@@ -1,5 +1,8 @@
 services:
   app:
+    container_name: antigravity-dev
+    restart: unless-stopped
+
     build:
       context: .
     ports:
@@ -7,6 +10,9 @@ services:
       - "3000:3000" # Fastify Web Server
     volumes:
       - .:/home/node/app
+      - antigravity_data:/home/node/.antigravity
+      - /home/node/app/node_modules
+      - /home/node/app/.next
     environment:
       - DATABASE_URL=postgresql://user:pass@db:5432/mydb
     depends_on:
@@ -23,3 +29,4 @@ services:
 
 volumes:
   pg-data:
+  antigravity_data:

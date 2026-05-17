@@ -2,8 +2,17 @@
 
 set -e
 
-# Instala dependências se necessário
-#npm install
+echo "Fixing permissions..."
 
-# Inicia o SSH (o comando principal do container)
-exec /usr/sbin/sshd -D -e
+mkdir -p /home/node/app/node_modules
+mkdir -p /home/node/app/.next
+
+chown -R node:node /home/node
+
+echo "Starting SSH..."
+
+/usr/sbin/sshd
+
+echo "Container ready."
+
+exec tail -f /dev/null

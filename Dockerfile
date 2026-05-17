@@ -6,6 +6,8 @@ USER root
 RUN apt-get update && apt-get install -y openssh-server git curl && \
     mkdir /var/run/sshd
 
+RUN npx -y playwright@latest install-deps
+
 RUN echo "PubkeyAuthentication yes" >> /etc/ssh/sshd_config && \
     echo "AuthorizedKeysFile .ssh/authorized_keys" >> /etc/ssh/sshd_config && \
     echo "PasswordAuthentication no" >> /etc/ssh/sshd_config && \

@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+:root {
+  /* Default page background is Warm Parchment, and default text is Ink Black */
+  --background: #F4E7C5;
+  --foreground: #1B1815;
+
+  /* Primary Colors */
+  --antique-yellow: #D8B65C;
+  --deep-blue: #1E3552;
+  --ink-black: #1B1815;
+  --ritual-crimson: #8C2F2F;
+
+  /* Neutral Palette */
+  --warm-parchment: #F4E7C5;
+  --aged-paper: #E7D6AE;
+  --soft-surface: #E0CFA6;
+  --secondary-text: #4A433D;
+
+  /* Semantic Colors */
+  --success: #5E7D4D;
+  --warning: #A86A32;
+  --error: #6B2A2A;
+  --info: #5A6F8E;
+}
+
+@theme {
+  /* Primary Colors mapping */
+  --color-antique-yellow: var(--antique-yellow);
+  --color-deep-blue: var(--deep-blue);
+  --color-ink-black: var(--ink-black);
+  --color-ritual-crimson: var(--ritual-crimson);
+
+  /* Neutral Palette mapping */
+  --color-warm-parchment: var(--warm-parchment);
+  --color-aged-paper: var(--aged-paper);
+  --color-soft-surface: var(--soft-surface);
+  --color-secondary-text: var(--secondary-text);
+
+  /* Semantic Colors mapping */
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-info: var(--info);
+
+  /* Typography / Fonts */
+  --font-display: var(--font-bodoni-moda), serif;
+  --font-section: var(--font-cormorant-garamond), serif;
+  --font-body: var(--font-eb-garamond), serif;
+  --font-label: var(--font-cinzel), serif;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-eb-garamond), serif;
+}
