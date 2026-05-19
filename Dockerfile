@@ -13,11 +13,11 @@ RUN echo "PubkeyAuthentication yes" >> /etc/ssh/sshd_config && \
     echo "PasswordAuthentication no" >> /etc/ssh/sshd_config && \
     echo "ChallengeResponseAuthentication no" >> /etc/ssh/sshd_config
 
-RUN ssh-keygen -A
-
 
 RUN mkdir -p /home/node/.ssh && \
     chown -R node:node /home/node
+
+COPY --chown=node:node . .
 
 
 COPY /antigravity_key.pub /home/node/.ssh/authorized_keys
@@ -28,10 +28,11 @@ RUN chmod 700 /home/node/.ssh && \
 
 WORKDIR /home/node/app
 
-RUN chown -R node:node /home/node/app
-
 EXPOSE 22 3000
 
 COPY --chown=node:node entrypoint.sh /entrypoint.sh
+
+RUN chmod +x /entrypoint.sh
+
 ENTRYPOINT ["/entrypoint.sh"]
 

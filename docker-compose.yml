@@ -10,13 +10,18 @@ services:
       - "3000:3000" # Fastify Web Server
     volumes:
       - .:/home/node/app
+      - /home/app/node_modules
       - antigravity_data:/home/node/.antigravity
-      - /home/node/app/node_modules
-      - /home/node/app/.next
+      - next_cache:/home/node/app/.next
+      - ssh_host_keys:/etc/ssh
     environment:
       - DATABASE_URL=postgresql://user:pass@db:5432/mydb
+      - REDIS_URL=redis://redis:6379
+      - WATCHPACK_POLLING=true
+      - CHOKIDAR_USEPOLLING=true
     depends_on:
       - db
+      - redis
 
   db:
     image: postgres:16-alpine
@@ -27,6 +32,16 @@ services:
     volumes:
       - pg-data:/var/lib/postgresql/data
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+
 volumes:
   pg-data:
+  redis-data:
   antigravity_data:
+  next_cache:
+  ssh_host_keys:
