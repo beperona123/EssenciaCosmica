@@ -1,19 +1,17 @@
 services:
-  app:
-    container_name: antigravity-dev
+  devenv:
+    container_name: devenv-container
     restart: unless-stopped
-
     build:
       context: .
     ports:
-      - "2222:22" # Connect via SSH on port 2222
-      - "3000:3000" # Fastify Web Server
+      - "3000:3000" # Fastify/Next Web Server
     volumes:
       - .:/home/node/app
-      - /home/app/node_modules
+      - node_modules:/home/node/app/node_modules
       - antigravity_data:/home/node/.antigravity
       - next_cache:/home/node/app/.next
-      - ssh_host_keys:/etc/ssh
+    command: sleep infinity
     environment:
       - DATABASE_URL=postgresql://user:pass@db:5432/mydb
       - REDIS_URL=redis://redis:6379
@@ -29,6 +27,8 @@ services:
       - POSTGRES_USER=user
       - POSTGRES_PASSWORD=pass
       - POSTGRES_DB=mydb
+    ports:
+      - "5432:5432"
     volumes:
       - pg-data:/var/lib/postgresql/data
 
@@ -40,8 +40,8 @@ services:
       - redis-data:/data
 
 volumes:
-  pg-data:
-  redis-data:
+  node_modules:
   antigravity_data:
   next_cache:
-  ssh_host_keys:
+  pg-data:
+  redis-data:
