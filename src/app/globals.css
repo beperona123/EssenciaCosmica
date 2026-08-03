@@ -1,57 +1,47 @@
 @import "tailwindcss";
 
-:root {
-  /* Default page background is Warm Parchment, and default text is Ink Black */
-  --background: #F4E7C5;
-  --foreground: #1B1815;
-
-  /* Primary Colors */
-  --antique-yellow: #D8B65C;
-  --deep-blue: #1E3552;
-  --ink-black: #1B1815;
-  --ritual-crimson: #8C2F2F;
-
-  /* Neutral Palette */
-  --warm-parchment: #F4E7C5;
-  --aged-paper: #E7D6AE;
-  --soft-surface: #E0CFA6;
-  --secondary-text: #4A433D;
-
-  /* Semantic Colors */
-  --success: #5E7D4D;
-  --warning: #A86A32;
-  --error: #6B2A2A;
-  --info: #5A6F8E;
-}
+@plugin "tailwindcss-animate";
 
 @theme {
-  /* Primary Colors mapping */
-  --color-antique-yellow: var(--antique-yellow);
-  --color-deep-blue: var(--deep-blue);
-  --color-ink-black: var(--ink-black);
-  --color-ritual-crimson: var(--ritual-crimson);
+  /* Dynamic CSS Variables from DesignSystemProvider */
+  --color-surface: var(--color-surface);
+  --color-surface-container: var(--color-surface-container);
+  --color-primary: var(--color-primary);
+  --color-primary-container: var(--color-primary-container);
+  --color-secondary: var(--color-secondary);
+  --color-secondary-container: var(--color-secondary-container);
+  --color-tertiary: var(--color-tertiary);
+  --color-tertiary-container: var(--color-tertiary-container);
+  --color-umber: var(--color-umber);
+  --color-starlight: var(--color-starlight);
+  --color-pure-white: var(--color-pure-white);
+  --color-void-black: var(--color-void-black);
+  
+  --color-on-surface: var(--color-on-surface);
+  --color-outline: var(--color-outline);
+  
+  --color-text-on-image-light: var(--color-text-on-image-light);
+  --color-text-on-image-dark: var(--color-text-on-image-dark);
+  --color-logo-color: var(--color-logo-color);
 
-  /* Neutral Palette mapping */
-  --color-warm-parchment: var(--warm-parchment);
-  --color-aged-paper: var(--aged-paper);
-  --color-soft-surface: var(--soft-surface);
-  --color-secondary-text: var(--secondary-text);
-
-  /* Semantic Colors mapping */
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-error: var(--error);
-  --color-info: var(--info);
-
-  /* Typography / Fonts */
-  --font-display: var(--font-bodoni-moda), serif;
-  --font-section: var(--font-cormorant-garamond), serif;
-  --font-body: var(--font-eb-garamond), serif;
-  --font-label: var(--font-cinzel), serif;
+  /* Typography Mapping */
+  --font-headline: var(--font-headline);
+  --font-body: var(--font-body);
+  --font-label: var(--font-label);
+  
+  --radius: var(--radius);
+  --spacing-page-margin: var(--page-margin);
 }
 
 body {
-  background-color: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-eb-garamond), serif;
+  background-color: var(--color-surface);
+  color: var(--color-on-surface);
+  font-family: var(--font-body);
+}
+
+/* Base Shadcn styles (Tailwind v4 applies via utility variables if needed, standard shadcn adds this if using css variables) */
+@layer base {
+  * {
+    border-color: var(--color-outline);
+  }
 }

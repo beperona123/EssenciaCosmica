@@ -31,6 +31,8 @@ export const metadata: Metadata = {
   description: "Ritualistic symbolic commerce & Tarot-based experiences",
 };
 
+import { DesignSystemProvider } from "@/components/providers/DesignSystemProvider";
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -41,8 +43,10 @@ export default function RootLayout({
       lang="en"
       className={`${bodoniModa.variable} ${cormorantGaramond.variable} ${ebGaramond.variable} ${cinzel.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-warm-parchment text-ink-black">
-        {children}
+      <body className="min-h-full flex flex-col bg-surface text-on-surface">
+        <DesignSystemProvider>
+          {children}
+        </DesignSystemProvider>
       </body>
     </html>
   );

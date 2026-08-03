@@ -1,0 +1,303 @@
+"use client";
+
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Slider } from "@/components/ui/slider";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Toggle } from "@/components/ui/toggle";
+import { toast } from "sonner";
+import { Toaster } from "@/components/ui/sonner";
+import { Bold, Italic, Underline } from "lucide-react";
+// Since chart requires specific setup with recharts, we'll provide a placeholder or a simple layout block for it to keep it clean.
+import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
+import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/components/ui/chart";
+import { LogoVertical } from "@/components/brand/LogoVertical";
+import { LogoIcon } from "@/components/brand/LogoIcon";
+import { LogoHorizontal } from "@/components/brand/LogoHorizontal";
+
+const chartData = [
+  { month: "January", desktop: 186, mobile: 80 },
+  { month: "February", desktop: 305, mobile: 200 },
+  { month: "March", desktop: 237, mobile: 120 },
+];
+
+const chartConfig = {
+  desktop: {
+    label: "Desktop",
+    color: "var(--color-primary)",
+  },
+  mobile: {
+    label: "Mobile",
+    color: "var(--color-secondary)",
+  },
+} satisfies ChartConfig;
+
+
+export function PreviewSection() {
+  return (
+    <div className="max-w-5xl mx-auto space-y-12 pb-24">
+      <Toaster />
+      <div className="space-y-2">
+        <h1 className="font-headline text-5xl">Live Preview</h1>
+        <p className="font-body text-on-surface/70 text-lg">
+          Any changes you make in the sidebar will instantly reflect here and across the entire application.
+        </p>
+      </div>
+
+      <Separator />
+
+      <section className="space-y-6">
+        <h2 className="font-headline text-3xl">Typography</h2>
+        <div className="space-y-4 bg-surfaceContainer p-6 rounded-[var(--radius)] border border-outline/30">
+          <h1 className="font-headline text-6xl">Display Large</h1>
+          <h2 className="font-headline text-4xl">Heading Medium</h2>
+          <p className="font-body text-base">
+            This is a block of body text. It demonstrates the primary readable font family. The quick brown fox jumps over the lazy dog. 
+            <strong> Bold text </strong> and <em>italic text</em> are supported.
+          </p>
+          <span className="font-label text-sm uppercase tracking-widest block text-primary">Label / Eyebrow Text</span>
+        </div>
+      </section>
+
+      <section className="space-y-6">
+        <h2 className="font-headline text-3xl">Navigation & Image Overlays</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <div className="space-y-4 bg-surfaceContainer p-6 rounded-[var(--radius)] border border-outline/30 flex flex-col items-center justify-center min-h-[200px]">
+             <h3 className="font-headline text-xl mb-4 text-center">Brand Logos (SVG)</h3>
+             <div className="flex flex-wrap items-center justify-center gap-8">
+                <Link
+                  href="/"
+                  title="Go to Home"
+                  className="flex flex-col items-center gap-2 text-[color:var(--color-logo-color)] hover:text-[color:var(--navbar-hover-color)] transition-colors cursor-pointer"
+                  style={{ transitionDuration: 'var(--navbar-transition-duration)' }}
+                >
+                  <LogoHorizontal className="w-40 h-auto" />
+                  <span className="text-xs text-on-surface/60 font-mono">Horizontal</span>
+                </Link>
+                <Link
+                  href="/"
+                  title="Go to Home"
+                  className="flex flex-col items-center gap-2 text-[color:var(--color-logo-color)] hover:text-[color:var(--navbar-hover-color)] transition-colors cursor-pointer"
+                  style={{ transitionDuration: 'var(--navbar-transition-duration)' }}
+                >
+                  <LogoVertical className="w-16 h-auto" />
+                  <span className="text-xs text-on-surface/60 font-mono">Vertical</span>
+                </Link>
+                <Link
+                  href="/"
+                  title="Go to Home"
+                  className="flex flex-col items-center gap-2 text-[color:var(--color-logo-color)] hover:text-[color:var(--navbar-hover-color)] transition-colors cursor-pointer"
+                  style={{ transitionDuration: 'var(--navbar-transition-duration)' }}
+                >
+                  <LogoIcon className="w-10 h-10" />
+                  <span className="text-xs text-on-surface/60 font-mono">Icon</span>
+                </Link>
+             </div>
+          </div>
+          <div className="space-y-4 p-6 rounded-[var(--radius)] border border-outline/30 flex flex-col justify-center min-h-[200px] relative overflow-hidden">
+             {/* Fake Dark Image Background */}
+             <div className="absolute inset-0 bg-surface/80" />
+             <div className="relative z-10 space-y-2">
+               <h3 className="font-headline text-2xl text-[color:var(--color-text-on-image-dark)]">Dark Image Overlay</h3>
+               <p className="font-body text-sm text-[color:var(--color-text-on-image-dark)] opacity-90">
+                 This text uses the "Text on Dark Image" color.
+               </p>
+             </div>
+          </div>
+          <div className="space-y-4 p-6 rounded-[var(--radius)] border border-outline/30 flex flex-col justify-center min-h-[200px] relative overflow-hidden md:col-span-2">
+             {/* Fake Light Image Background */}
+             <div className="absolute inset-0 bg-pureWhite" />
+             <div className="relative z-10 space-y-2">
+               <h3 className="font-headline text-2xl text-[color:var(--color-text-on-image-light)]">Light Image Overlay</h3>
+               <p className="font-body text-sm text-[color:var(--color-text-on-image-light)] opacity-90">
+                 This text uses the "Text on Light Image" color.
+               </p>
+             </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-6">
+        <h2 className="font-headline text-3xl">Buttons & Interactions</h2>
+        <div className="flex flex-wrap gap-4">
+          <Button>Primary Button</Button>
+          <Button variant="secondary">Secondary Button</Button>
+          <Button variant="destructive">Destructive</Button>
+          <Button variant="outline">Outline</Button>
+          <Button variant="ghost">Ghost</Button>
+          <Button variant="link">Link Style</Button>
+          
+          <div className="flex items-center gap-2 border p-1 rounded-[var(--radius)] border-outline/30">
+            <Toggle aria-label="Toggle bold">
+              <Bold className="h-4 w-4" />
+            </Toggle>
+            <Toggle aria-label="Toggle italic" variant="outline">
+              <Italic className="h-4 w-4" />
+            </Toggle>
+            <Toggle aria-label="Toggle underline">
+              <Underline className="h-4 w-4" />
+            </Toggle>
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-6">
+        <h2 className="font-headline text-3xl">Form Elements</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="email">Email address</Label>
+              <Input id="email" type="email" placeholder="nome@exemplo.com" />
+            </div>
+            
+            <div className="space-y-2">
+              <Label>Favorite Element</Label>
+              <Select>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select an element" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="fire">Fire</SelectItem>
+                  <SelectItem value="water">Water</SelectItem>
+                  <SelectItem value="earth">Earth</SelectItem>
+                  <SelectItem value="air">Air</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="space-y-2">
+              <Label>Intensity</Label>
+              <Slider defaultValue={[50]} max={100} step={1} />
+            </div>
+          </div>
+          
+          <div className="space-y-4">
+             <Card>
+              <CardHeader>
+                <CardTitle className="font-headline">Login Form</CardTitle>
+                <CardDescription className="font-body">Access your mystical portal.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="pass">Password</Label>
+                  <Input id="pass" type="password" />
+                </div>
+              </CardContent>
+              <CardFooter className="flex justify-between">
+                <Button variant="ghost">Cancel</Button>
+                <Button>Submit</Button>
+              </CardFooter>
+            </Card>
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-6">
+        <h2 className="font-headline text-3xl">Complex Components</h2>
+        
+        <Tabs defaultValue="account" className="w-full">
+          <TabsList>
+            <TabsTrigger value="account">Account</TabsTrigger>
+            <TabsTrigger value="password">Password</TabsTrigger>
+          </TabsList>
+          <TabsContent value="account" className="p-4 border rounded-[var(--radius)] mt-2">
+            Make changes to your account here.
+          </TabsContent>
+          <TabsContent value="password" className="p-4 border rounded-[var(--radius)] mt-2">
+            Change your password here.
+          </TabsContent>
+        </Tabs>
+
+        <Accordion type="single" collapsible className="w-full">
+          <AccordionItem value="item-1">
+            <AccordionTrigger className="font-headline">Is it accessible?</AccordionTrigger>
+            <AccordionContent className="font-body">
+              Yes. It adheres to the WAI-ARIA design pattern.
+            </AccordionContent>
+          </AccordionItem>
+          <AccordionItem value="item-2">
+            <AccordionTrigger className="font-headline">Is it styled?</AccordionTrigger>
+            <AccordionContent className="font-body">
+              Yes. It comes with default styles that matches the other components' aesthetic.
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      </section>
+
+      <section className="space-y-6">
+        <div className="flex items-center justify-between">
+          <h2 className="font-headline text-3xl">Data & Feedback</h2>
+          <Button onClick={() => toast("A mystical event occurred!", { description: "The stars have aligned perfectly." })}>
+            Trigger Toast
+          </Button>
+        </div>
+        
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-headline">Recent Orders</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableCaption>A list of your recent invoices.</TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[100px]">Invoice</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Method</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow>
+                  <TableCell className="font-medium">INV001</TableCell>
+                  <TableCell>Paid</TableCell>
+                  <TableCell>Credit Card</TableCell>
+                  <TableCell className="text-right">$250.00</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell className="font-medium">INV002</TableCell>
+                  <TableCell>Pending</TableCell>
+                  <TableCell>PayPal</TableCell>
+                  <TableCell className="text-right">$150.00</TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-headline">Analytics</CardTitle>
+            <CardDescription className="font-body">Traffic overview</CardDescription>
+          </CardHeader>
+          <CardContent>
+             <ChartContainer config={chartConfig} className="min-h-[200px] w-full">
+              <BarChart accessibilityLayer data={chartData}>
+                <CartesianGrid vertical={false} />
+                <XAxis
+                  dataKey="month"
+                  tickLine={false}
+                  tickMargin={10}
+                  axisLine={false}
+                  tickFormatter={(value) => value.slice(0, 3)}
+                />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <ChartLegend content={<ChartLegendContent />} />
+                <Bar dataKey="desktop" fill="var(--color-primary)" radius={4} />
+                <Bar dataKey="mobile" fill="var(--color-secondary)" radius={4} />
+              </BarChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
+      </section>
+
+    </div>
+  );
+}
