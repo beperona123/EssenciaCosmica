@@ -32,6 +32,7 @@ export const metadata: Metadata = {
 };
 
 import { DesignSystemProvider } from "@/components/providers/DesignSystemProvider";
+import { Toaster } from "@/components/ui/sonner";
 
 export default function RootLayout({
   children,
@@ -47,6 +48,7 @@ export default function RootLayout({
         <DesignSystemProvider>
           {children}
         </DesignSystemProvider>
+        <Toaster />
       </body>
     </html>
   );
