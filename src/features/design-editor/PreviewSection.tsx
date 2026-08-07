@@ -21,6 +21,8 @@ import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent, ChartLe
 import { LogoVertical } from "@/components/brand/LogoVertical";
 import { LogoIcon } from "@/components/brand/LogoIcon";
 import { LogoHorizontal } from "@/components/brand/LogoHorizontal";
+import { Typography } from "@/components/ui/typography";
+import { ButtonPrimary } from "@/components/ui/button-primary";
 
 const chartData = [
   { month: "January", desktop: 186, mobile: 80 },
@@ -56,13 +58,17 @@ export function PreviewSection() {
       <section className="space-y-6">
         <h2 className="font-headline text-3xl">Typography</h2>
         <div className="space-y-4 bg-surfaceContainer p-6 rounded-[var(--radius)] border border-outline/30">
-          <h1 className="font-headline text-6xl">Display Large</h1>
-          <h2 className="font-headline text-4xl">Heading Medium</h2>
-          <p className="font-body text-base">
+          <div className="mb-6 p-6 border border-outline/30 rounded-[var(--radius)] bg-surface text-center">
+            <Typography variant="hero" as="h1">Ative o magnetismo que existe em você.</Typography>
+            <Typography variant="subhero" as="p">Padrão de texto de subtítulo: Essências ardentes do universo prontas para um ritual.</Typography>
+          </div>
+          <Typography variant="h1" as="h1">Display Large</Typography>
+          <Typography variant="h2" as="h2">Heading Medium</Typography>
+          <Typography variant="body" as="p">
             This is a block of body text. It demonstrates the primary readable font family. The quick brown fox jumps over the lazy dog. 
             <strong> Bold text </strong> and <em>italic text</em> are supported.
-          </p>
-          <span className="font-label text-sm uppercase tracking-widest block text-primary">Label / Eyebrow Text</span>
+          </Typography>
+          <Typography variant="label" as="span" className="block mt-4">Label / Eyebrow Text</Typography>
         </div>
       </section>
 
@@ -126,7 +132,11 @@ export function PreviewSection() {
 
       <section className="space-y-6">
         <h2 className="font-headline text-3xl">Buttons & Interactions</h2>
-        <div className="flex flex-wrap gap-4">
+        <div className="flex flex-wrap gap-4 items-center mb-6 p-4 border border-outline/30 rounded-[var(--radius)] bg-surface">
+          <span className="font-label text-sm uppercase tracking-widest text-primary w-full block">Hero Call to Action</span>
+          <ButtonPrimary>Adquirir Desejo</ButtonPrimary>
+        </div>
+        <div className="flex flex-wrap gap-4 items-center">
           <Button>Primary Button</Button>
           <Button variant="secondary">Secondary Button</Button>
           <Button variant="destructive">Destructive</Button>
