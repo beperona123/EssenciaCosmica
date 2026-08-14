@@ -69,6 +69,10 @@ export function PreviewSection() {
             <strong> Bold text </strong> and <em>italic text</em> are supported.
           </Typography>
           <Typography variant="label" as="span" className="block mt-4">Label / Eyebrow Text</Typography>
+          <div className="mt-4 p-4 border border-outline/30 rounded bg-surface">
+            <Typography variant="footerLink" as="span" className="block mb-2 text-on-surface/50 text-xs">Exemplo de Link do Rodapé:</Typography>
+            <Typography variant="footerLink" as="a" href="#">Política de Privacidade</Typography>
+          </div>
         </div>
       </section>
 

@@ -31,6 +31,40 @@
   
   --radius: var(--radius);
   --spacing-page-margin: var(--page-margin);
+
+  /* Accordion Animations */
+  --animate-accordion-down: accordion-down 0.5s ease-out;
+  --animate-accordion-up: accordion-up 0.5s ease-out;
+
+  @keyframes accordion-down {
+    0% {
+      height: 0;
+      opacity: 0;
+    }
+    40% {
+      height: var(--radix-accordion-content-height);
+      opacity: 0.1;
+    }
+    100% {
+      height: var(--radix-accordion-content-height);
+      opacity: 1;
+    }
+  }
+
+  @keyframes accordion-up {
+    0% {
+      height: var(--radix-accordion-content-height);
+      opacity: 1;
+    }
+    40% {
+      height: var(--radix-accordion-content-height);
+      opacity: 0;
+    }
+    100% {
+      height: 0;
+      opacity: 0;
+    }
+  }
 }
 
 body {

@@ -33,6 +33,7 @@ export const metadata: Metadata = {
 
 import { DesignSystemProvider } from "@/components/providers/DesignSystemProvider";
 import { Toaster } from "@/components/ui/sonner";
+import { FooterSection } from "@/components/sections/FooterSection";
 
 export default function RootLayout({
   children,
@@ -46,7 +47,10 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col bg-surface text-on-surface">
         <DesignSystemProvider>
-          {children}
+          <div className="flex flex-col min-h-screen">
+            {children}
+            <FooterSection />
+          </div>
         </DesignSystemProvider>
         <Toaster />
       </body>
