@@ -71,7 +71,9 @@ export function PreviewSection() {
           <Typography variant="label" as="span" className="block mt-4">Label / Eyebrow Text</Typography>
           <div className="mt-4 p-4 border border-outline/30 rounded bg-surface">
             <Typography variant="footerLink" as="span" className="block mb-2 text-on-surface/50 text-xs">Exemplo de Link do Rodapé:</Typography>
-            <Typography variant="footerLink" as="a" href="#">Política de Privacidade</Typography>
+            <a href="#" className="hover:underline">
+            <Typography variant="footerLink" as="span">Política de Privacidade</Typography>
+          </a>
           </div>
         </div>
       </section>
