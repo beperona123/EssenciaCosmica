@@ -1,0 +1,436 @@
+"use client";
+
+import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { Loader2 } from 'lucide-react';
+import { FcGoogle } from 'react-icons/fc';
+import { toast } from 'sonner';
+import { useAuthLayout } from './AuthLayout';
+import { Typography } from '@/components/ui/typography';
+import { Input } from '@/components/ui/input';
+import { ButtonPrimary } from '@/components/ui/button-primary';
+import { Button } from '@/components/ui/button';
+import { PhoneInput } from '@/components/ui/form-inputs/PhoneInput';
+import { CpfInput } from '@/components/ui/form-inputs/CpfInput';
+import { CepInput } from '@/components/ui/form-inputs/CepInput';
+import { PasswordInput } from '@/components/ui/form-inputs/PasswordInput';
+import { CodeInput } from '@/components/ui/form-inputs/CodeInput';
+import { PasswordRequirements } from '@/features/auth/components/PasswordRequirements';
+import { Checkbox } from '@/components/ui/checkbox';
+import { FeedbackModal } from '@/components/ui/FeedbackModal';
+import { baseRegisterSchema, registerSchema } from '@/features/auth/schemas/auth.schema';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
+
+const steps = [
+  { title: 'E-mail' },
+  { title: 'Autorização' },
+  { title: 'Dados' },
+  { title: 'Senha' }
+];
+
+export function RegisterFlow() {
+  const [currentStep, setCurrentStep] = useState(0);
+  const authLayout = useAuthLayout();
+
+  React.useEffect(() => {
+    if (authLayout) {
+      authLayout.setSteps(steps);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  React.useEffect(() => {
+    if (authLayout) {
+      authLayout.setCurrentStep(currentStep);
+    }
+  }, [currentStep, authLayout]);
+
+  // Feedback Modal State
+  const [modalState, setModalState] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string | React.ReactNode;
+    type: 'success' | 'error' | 'info';
+    onConfirm?: () => void;
+  }>({ isOpen: false, title: '', message: '', type: 'info' });
+
+  const closeModal = () => setModalState(prev => ({ ...prev, isOpen: false }));
+
+  // Step 0: E-mail Form
+  const EmailForm = () => {
+    const form = useForm({
+      defaultValues: { email: '' },
+      resolver: zodResolver(z.object({ email: z.string().email('E-mail inválido') }))
+    });
+
+    const isLoading = form.formState.isSubmitting;
+
+    const onSubmit = async (data: any) => {
+      // Simulate API call
+      await new Promise(r => setTimeout(r, 1000));
+
+      setModalState({
+        isOpen: true,
+        type: 'success',
+        title: 'Verifique seu e-mail',
+        message: 'Um código de confirmação foi enviado para seu e-mail. Confira sua caixa de entrada e digite o código a seguir.',
+        onConfirm: () => {
+          closeModal();
+          setCurrentStep(1);
+        }
+      });
+    };
+
+    return (
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
+          <Typography variant="h3" as="h1" color="dark-bg" className="mb-2 text-center">Crie sua conta</Typography>
+
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full bg-white/90 flex items-center justify-center gap-3 !py-8 rounded-full tracking-wide hover:bg-white"
+            onClick={() => console.log('Google Login Click')}
+          >
+            Criar com o Google
+            <FcGoogle className="!w-10 !h-10" />
+          </Button>
+
+          <div className="flex items-center w-full gap-4 opacity-50 py-2">
+            <div className="flex-1 h-px bg-white" />
+            <Typography variant="body" color="dark-bg" className="text-xs uppercase tracking-widest">ou</Typography>
+            <div className="flex-1 h-px bg-white" />
+          </div>
+
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>E-mail</FormLabel>
+                <FormControl>
+                  <Input placeholder="Seu e-mail" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={isLoading || !form.formState.isValid}
+            className="text-lg w-full rounded-full bg-primary/90 hover:bg-primary flex justify-center items-center py-8 text-white"
+          >
+            {isLoading ? (
+              <motion.div
+                animate={{ rotate: 360 }}
+                transition={{ repeat: Infinity, duration: 1, ease: "linear" }}
+              >
+                <Loader2 className="w-5 h-5" />
+              </motion.div>
+            ) : (
+              'Cadastrar Email'
+            )}
+          </Button>
+        </form>
+      </Form>
+    );
+  };
+
+  // Step 1: Code Form
+  const CodeForm = () => {
+    const form = useForm({
+      defaultValues: { code: '' },
+      resolver: zodResolver(z.object({ code: z.string().length(6, 'Código incompleto') }))
+    });
+
+    const isLoading = form.formState.isSubmitting;
+
+    const onSubmit = async (data: any) => {
+      await new Promise(r => setTimeout(r, 1000));
+
+      // Simular erro se código for "000000"
+      if (data.code === '000000') {
+        setModalState({
+          isOpen: true,
+          title: 'Código Inválido',
+          type: 'error',
+          message: 'O código informado está incorreto.',
+          onConfirm: closeModal
+        });
+        return;
+      }
+
+      setModalState({
+        isOpen: true,
+        type: 'success',
+        title: 'Código Confirmado',
+        message: 'Código confirmado. Prossiga com a criação da sua conta.',
+        onConfirm: () => {
+          closeModal();
+          setCurrentStep(2);
+        }
+      });
+    };
+
+    return (
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
+          <Typography variant="h3" as="h1" className="mb-2 text-center text-gray-900">Confirme seu código</Typography>
+          <FormField
+            control={form.control}
+            name="code"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Código</FormLabel>
+                <FormControl>
+                  <CodeInput
+                    {...field}
+                    onChange={field.onChange}
+                    error={!!form.formState.errors.code}
+                  />
+                </FormControl>
+                <FormMessage className="text-center" />
+              </FormItem>
+            )}
+          />
+          <div className="flex justify-center w-full py-2">
+            <button
+              type="button"
+              onClick={() => toast.success('Novo código enviado com sucesso!')}
+              className="text-sm text-primary hover:underline font-label uppercase tracking-wide"
+            >
+              Não recebeu o código? Enviar novamente
+            </button>
+          </div>
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={isLoading || !form.formState.isValid}
+            className="text-lg w-full rounded-full bg-primary/90 hover:bg-primary flex justify-center items-center py-8 text-white mt-4"
+          >
+            {isLoading ? (
+              <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
+                <Loader2 className="w-5 h-5" />
+              </motion.div>
+            ) : 'Confirmar código'}
+          </Button>
+        </form>
+      </Form>
+    );
+  };
+
+  // Step 2: Data Form
+  const DataForm = () => {
+    const dataSchema = registerSchema.pick({
+      firstName: true, lastName: true, phone: true, cpf: true,
+      cep: true, street: true, number: true, neighborhood: true, complement: true,
+    });
+
+    const form = useForm({
+      defaultValues: {
+        firstName: '', lastName: '', phone: '', cpf: '',
+        cep: '', street: '', number: '', neighborhood: '', complement: '',
+      },
+      resolver: zodResolver(dataSchema),
+      mode: 'onChange',
+    });
+
+    const onSubmit = (data: any) => {
+      setCurrentStep(3);
+    };
+
+    return (
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full">
+          <Typography variant="h3" as="h1" className="mb-4 text-center text-gray-900">Seus dados</Typography>
+
+          <div className="grid grid-cols-2 gap-4">
+            <FormField control={form.control} name="firstName" render={({ field }) => (
+              <FormItem><FormLabel>Nome</FormLabel><FormControl><Input placeholder="João" {...field} /></FormControl><FormMessage /></FormItem>
+            )} />
+            <FormField control={form.control} name="lastName" render={({ field }) => (
+              <FormItem><FormLabel>Sobrenome</FormLabel><FormControl><Input placeholder="Silva" {...field} /></FormControl><FormMessage /></FormItem>
+            )} />
+          </div>
+
+          <FormField control={form.control} name="cpf" render={({ field }) => (
+            <FormItem><FormLabel>CPF</FormLabel><FormControl><CpfInput placeholder="000.000.000-00" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+
+          <FormField control={form.control} name="phone" render={({ field }) => (
+            <FormItem><FormLabel>Telefone</FormLabel><FormControl><PhoneInput placeholder="(00) 00000-0000" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+
+          <FormField control={form.control} name="cep" render={({ field }) => (
+            <FormItem><FormLabel>CEP</FormLabel><FormControl><CepInput placeholder="00000-000" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+
+          <FormField control={form.control} name="street" render={({ field }) => (
+            <FormItem><FormLabel>Rua</FormLabel><FormControl><Input placeholder="Nome da rua" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+
+          <div className="grid grid-cols-2 gap-4">
+            <FormField control={form.control} name="number" render={({ field }) => (
+              <FormItem><FormLabel>Número</FormLabel><FormControl><Input placeholder="123" {...field} /></FormControl><FormMessage /></FormItem>
+            )} />
+            <FormField control={form.control} name="neighborhood" render={({ field }) => (
+              <FormItem><FormLabel>Bairro</FormLabel><FormControl><Input placeholder="Bairro" {...field} /></FormControl><FormMessage /></FormItem>
+            )} />
+          </div>
+
+          <FormField control={form.control} name="complement" render={({ field }) => (
+            <FormItem><FormLabel>Complemento (opcional)</FormLabel><FormControl><Input placeholder="Apto, Sala..." {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={!form.formState.isValid}
+            className="text-lg w-full rounded-full bg-primary/90 hover:bg-primary flex justify-center items-center py-8 text-white mt-4"
+          >
+            Continuar
+          </Button>
+        </form>
+      </Form>
+    );
+  };
+
+  // Step 3: Password & Terms Form
+  const PasswordForm = () => {
+    const passwordSchema = baseRegisterSchema.pick({
+      password: true, confirmPassword: true, agreeToTerms: true,
+    }).refine((data) => data.password === data.confirmPassword, {
+      message: "As senhas não coincidem", path: ["confirmPassword"],
+    });
+
+    const form = useForm({
+      defaultValues: { password: '', confirmPassword: '', agreeToTerms: false },
+      resolver: zodResolver(passwordSchema),
+      mode: 'onChange',
+    });
+
+    const isLoading = form.formState.isSubmitting;
+
+    const onSubmit = async (data: any) => {
+      await new Promise(r => setTimeout(r, 1000));
+      setModalState({
+        isOpen: true,
+        type: 'success',
+        title: 'Parabéns!',
+        message: 'Sua conta foi criada com sucesso.',
+        onConfirm: () => {
+          closeModal();
+          window.location.href = '/';
+        }
+      });
+    };
+
+    return (
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full">
+          <Typography variant="h3" as="h1" className="mb-4 text-center text-gray-900">Crie uma senha</Typography>
+
+          <FormField control={form.control} name="password" render={({ field }) => (
+            <FormItem>
+              <FormLabel>Senha</FormLabel>
+              <FormControl>
+                <PasswordInput placeholder="Sua senha" {...field} />
+              </FormControl>
+              <PasswordRequirements password={field.value} />
+              <FormMessage />
+            </FormItem>
+          )} />
+
+          <FormField control={form.control} name="confirmPassword" render={({ field }) => (
+            <FormItem><FormLabel>Confirme a senha</FormLabel><FormControl><PasswordInput placeholder="Repita a senha" {...field} /></FormControl><FormMessage /></FormItem>
+          )} />
+
+          <FormField
+            control={form.control}
+            name="agreeToTerms"
+            render={({ field }) => (
+              <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-4 shadow-sm bg-white">
+                <FormControl>
+                  <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                </FormControl>
+                <div className="space-y-1 leading-none">
+                  <FormLabel className="text-gray-900">
+                    Li e concordo com os{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalState({
+                          isOpen: true,
+                          title: 'Termos de Uso',
+                          type: 'info',
+                          message: 'Este é um texto longo dos termos de uso. (No futuro, carregar de um arquivo markdown ou componente específico).',
+                          onConfirm: closeModal,
+                          confirmText: 'Li e Aceito'
+                        });
+                      }}
+                      className="text-primary hover:underline"
+                    >
+                      Termos de Uso
+                    </button>
+                  </FormLabel>
+                </div>
+              </FormItem>
+            )}
+          />
+
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={isLoading || !form.formState.isValid}
+            className="text-lg w-full rounded-full bg-primary/90 hover:bg-primary flex justify-center items-center py-8 text-white mt-6"
+          >
+            {isLoading ? (
+              <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
+                <Loader2 className="w-5 h-5" />
+              </motion.div>
+            ) : 'Concluir Cadastro'}
+          </Button>
+        </form>
+      </Form>
+    );
+  };
+
+  return (
+    <div className="w-full flex flex-col items-center">
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={currentStep}
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -20 }}
+          transition={{ duration: 0.3 }}
+          className="w-full"
+        >
+          {currentStep === 0 && <EmailForm />}
+          {currentStep === 1 && <CodeForm />}
+          {currentStep === 2 && <DataForm />}
+          {currentStep === 3 && <PasswordForm />}
+        </motion.div>
+      </AnimatePresence>
+
+      <FeedbackModal
+        isOpen={modalState.isOpen}
+        onClose={closeModal}
+        title={modalState.title}
+        message={modalState.message}
+        onConfirm={modalState.onConfirm}
+      />
+    </div>
+  );
+}

@@ -23,6 +23,9 @@ import { LogoIcon } from "@/components/brand/LogoIcon";
 import { LogoHorizontal } from "@/components/brand/LogoHorizontal";
 import { Typography } from "@/components/ui/typography";
 import { ButtonPrimary } from "@/components/ui/button-primary";
+import { LoginForm } from "@/features/auth/components/LoginForm";
+import { RecoveryForm } from "@/features/auth/components/RecoveryForm";
+import { AuthLayout } from "@/features/auth/components/AuthLayout";
 
 const chartData = [
   { month: "January", desktop: 186, mobile: 80 },
@@ -195,22 +198,18 @@ export function PreviewSection() {
           </div>
           
           <div className="space-y-4">
-             <Card>
-              <CardHeader>
-                <CardTitle className="font-headline">Login Form</CardTitle>
-                <CardDescription className="font-body">Access your mystical portal.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="pass">Password</Label>
-                  <Input id="pass" type="password" />
-                </div>
-              </CardContent>
-              <CardFooter className="flex justify-between">
-                <Button variant="ghost">Cancel</Button>
-                <Button>Submit</Button>
-              </CardFooter>
-            </Card>
+            <h3 className="font-headline text-xl mb-4 text-center">Auth Layout & Login Form</h3>
+             <div className="relative border border-outline/30 rounded-[var(--radius)] overflow-hidden min-h-[500px] flex items-center justify-center bg-surfaceContainer">
+               {/* Simulating a mini page for AuthLayout */}
+               <div className="transform scale-[0.8] origin-top w-[120%] h-[600px] pointer-events-none">
+                 <AuthLayout>
+                   <div className="flex flex-col items-center justify-center text-center space-y-6 w-full">
+                     <Typography variant="h3" as="h1" className="mb-2">Entre em sua conta</Typography>
+                     <LoginForm onSuccess={() => {}} />
+                   </div>
+                 </AuthLayout>
+               </div>
+             </div>
           </div>
         </div>
       </section>
