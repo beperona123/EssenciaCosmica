@@ -62,6 +62,7 @@ export function RegisterFlow() {
     message: string | React.ReactNode;
     type: 'success' | 'error' | 'info';
     onConfirm?: () => void;
+    confirmText?: string;
   }>({ isOpen: false, title: '', message: '', type: 'info' });
 
   const closeModal = () => setModalState(prev => ({ ...prev, isOpen: false }));
@@ -94,7 +95,7 @@ export function RegisterFlow() {
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
-          <Typography variant="h3" as="h1" color="dark-bg" className="mb-2 text-center">Crie sua conta</Typography>
+          <Typography variant="h3" as="h1" color="dark-bg" className="mb-12 text-center">Crie sua conta</Typography>
 
           <Button
             type="button"
@@ -175,7 +176,7 @@ export function RegisterFlow() {
         isOpen: true,
         type: 'success',
         title: 'Código Confirmado',
-        message: 'Código confirmado. Prossiga com a criação da sua conta.',
+        message: 'Prossiga com a criação da sua conta.',
         onConfirm: () => {
           closeModal();
           setCurrentStep(2);
@@ -186,31 +187,31 @@ export function RegisterFlow() {
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
-          <Typography variant="h3" as="h1" className="mb-2 text-center text-gray-900">Confirme seu código</Typography>
+          <Typography variant="h3" color="dark-bg" as="h1" className="mb-12 text-center">Insira o Código</Typography>
           <FormField
             control={form.control}
             name="code"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Código</FormLabel>
                 <FormControl>
                   <CodeInput
                     {...field}
                     onChange={field.onChange}
                     error={!!form.formState.errors.code}
+                    className="text-black"
                   />
                 </FormControl>
                 <FormMessage className="text-center" />
               </FormItem>
             )}
           />
-          <div className="flex justify-center w-full py-2">
+          <div className="flex justify-center w-full">
             <button
               type="button"
               onClick={() => toast.success('Novo código enviado com sucesso!')}
-              className="text-sm text-primary hover:underline font-label uppercase tracking-wide"
+              className="text-right text-md text-white hover:underline font-label tracking-wide"
             >
-              Não recebeu o código? Enviar novamente
+              Não chegou o código no seu email? Envie novamente!
             </button>
           </div>
           <Button
@@ -232,7 +233,7 @@ export function RegisterFlow() {
 
   // Step 2: Data Form
   const DataForm = () => {
-    const dataSchema = registerSchema.pick({
+    const dataSchema = baseRegisterSchema.pick({
       firstName: true, lastName: true, phone: true, cpf: true,
       cep: true, street: true, number: true, neighborhood: true, complement: true,
     });
@@ -253,45 +254,60 @@ export function RegisterFlow() {
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full">
-          <Typography variant="h3" as="h1" className="mb-4 text-center text-gray-900">Seus dados</Typography>
+          <Typography variant="h3" color="dark-bg" as="h1" className="mb-12 text-center">Insira suas Informações </Typography>
 
-          <div className="grid grid-cols-2 gap-4">
-            <FormField control={form.control} name="firstName" render={({ field }) => (
-              <FormItem><FormLabel>Nome</FormLabel><FormControl><Input placeholder="João" {...field} /></FormControl><FormMessage /></FormItem>
-            )} />
-            <FormField control={form.control} name="lastName" render={({ field }) => (
-              <FormItem><FormLabel>Sobrenome</FormLabel><FormControl><Input placeholder="Silva" {...field} /></FormControl><FormMessage /></FormItem>
-            )} />
+          <div className="flex flex-col gap-8">
+            {/* Seção Dados Pessoais */}
+            <div className="space-y-4">
+              <Typography variant="body" color="dark-bg" as="h2" className="text-left font-label text-lg mb-2">Dados Pessoais</Typography>
+
+              <div className="grid grid-cols-2 gap-4">
+                <FormField control={form.control} name="firstName" render={({ field }) => (
+                  <FormItem><FormLabel>Nome</FormLabel><FormControl><Input placeholder="João" {...field} /></FormControl><FormMessage /></FormItem>
+                )} />
+                <FormField control={form.control} name="lastName" render={({ field }) => (
+                  <FormItem><FormLabel>Sobrenome</FormLabel><FormControl><Input placeholder="Silva" {...field} /></FormControl><FormMessage /></FormItem>
+                )} />
+              </div>
+
+              <FormField control={form.control} name="cpf" render={({ field }) => (
+                <FormItem><FormLabel>CPF</FormLabel><FormControl><CpfInput placeholder="000.000.000-00" {...field} /></FormControl><FormMessage /></FormItem>
+              )} />
+
+              <FormField control={form.control} name="phone" render={({ field }) => (
+                <FormItem><FormLabel>Telefone</FormLabel><FormControl><PhoneInput placeholder="(00) 00000-0000" {...field} /></FormControl><FormMessage /></FormItem>
+              )} />
+            </div>
+
+            {/* Linha Divisória */}
+            <div className="h-px w-full bg-white/20"></div>
+
+            {/* Seção Endereço */}
+            <div className="space-y-4">
+              <Typography variant="body" color="dark-bg" as="h2" className="text-left font-label text-lg mb-2">Endereço</Typography>
+
+              <FormField control={form.control} name="street" render={({ field }) => (
+                <FormItem><FormLabel>Rua</FormLabel><FormControl><Input placeholder="Nome da rua" {...field} /></FormControl><FormMessage /></FormItem>
+              )} />
+
+              <div className="grid grid-cols-2 gap-4">
+                <FormField control={form.control} name="number" render={({ field }) => (
+                  <FormItem><FormLabel>Número</FormLabel><FormControl><Input placeholder="123" {...field} /></FormControl><FormMessage /></FormItem>
+                )} />
+                <FormField control={form.control} name="neighborhood" render={({ field }) => (
+                  <FormItem><FormLabel>Bairro</FormLabel><FormControl><Input placeholder="Bairro" {...field} /></FormControl><FormMessage /></FormItem>
+                )} />
+              </div>
+
+              <FormField control={form.control} name="complement" render={({ field }) => (
+                <FormItem><FormLabel>Complemento (opcional)</FormLabel><FormControl><Input placeholder="Apto, Sala..." {...field} /></FormControl><FormMessage /></FormItem>
+              )} />
+
+              <FormField control={form.control} name="cep" render={({ field }) => (
+                <FormItem><FormLabel>CEP</FormLabel><FormControl><CepInput placeholder="00000-000" {...field} /></FormControl><FormMessage /></FormItem>
+              )} />
+            </div>
           </div>
-
-          <FormField control={form.control} name="cpf" render={({ field }) => (
-            <FormItem><FormLabel>CPF</FormLabel><FormControl><CpfInput placeholder="000.000.000-00" {...field} /></FormControl><FormMessage /></FormItem>
-          )} />
-
-          <FormField control={form.control} name="phone" render={({ field }) => (
-            <FormItem><FormLabel>Telefone</FormLabel><FormControl><PhoneInput placeholder="(00) 00000-0000" {...field} /></FormControl><FormMessage /></FormItem>
-          )} />
-
-          <FormField control={form.control} name="cep" render={({ field }) => (
-            <FormItem><FormLabel>CEP</FormLabel><FormControl><CepInput placeholder="00000-000" {...field} /></FormControl><FormMessage /></FormItem>
-          )} />
-
-          <FormField control={form.control} name="street" render={({ field }) => (
-            <FormItem><FormLabel>Rua</FormLabel><FormControl><Input placeholder="Nome da rua" {...field} /></FormControl><FormMessage /></FormItem>
-          )} />
-
-          <div className="grid grid-cols-2 gap-4">
-            <FormField control={form.control} name="number" render={({ field }) => (
-              <FormItem><FormLabel>Número</FormLabel><FormControl><Input placeholder="123" {...field} /></FormControl><FormMessage /></FormItem>
-            )} />
-            <FormField control={form.control} name="neighborhood" render={({ field }) => (
-              <FormItem><FormLabel>Bairro</FormLabel><FormControl><Input placeholder="Bairro" {...field} /></FormControl><FormMessage /></FormItem>
-            )} />
-          </div>
-
-          <FormField control={form.control} name="complement" render={({ field }) => (
-            <FormItem><FormLabel>Complemento (opcional)</FormLabel><FormControl><Input placeholder="Apto, Sala..." {...field} /></FormControl><FormMessage /></FormItem>
-          )} />
 
           <Button
             type="submit"
@@ -339,7 +355,7 @@ export function RegisterFlow() {
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full">
-          <Typography variant="h3" as="h1" className="mb-4 text-center text-gray-900">Crie uma senha</Typography>
+          <Typography variant="h3" as="h1" color="dark-bg" className="mb-12 text-center">Crie uma senha</Typography>
 
           <FormField control={form.control} name="password" render={({ field }) => (
             <FormItem>
@@ -348,7 +364,6 @@ export function RegisterFlow() {
                 <PasswordInput placeholder="Sua senha" {...field} />
               </FormControl>
               <PasswordRequirements password={field.value} />
-              <FormMessage />
             </FormItem>
           )} />
 
@@ -362,7 +377,7 @@ export function RegisterFlow() {
             render={({ field }) => (
               <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-4 shadow-sm bg-white">
                 <FormControl>
-                  <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                  <Checkbox checked={field.value} onCheckedChange={field.onChange} className="cursor-pointer" />
                 </FormControl>
                 <div className="space-y-1 leading-none">
                   <FormLabel className="text-gray-900">
@@ -379,7 +394,7 @@ export function RegisterFlow() {
                           confirmText: 'Li e Aceito'
                         });
                       }}
-                      className="text-primary hover:underline"
+                      className="text-primary hover:underline cursor-pointer"
                     >
                       Termos de Uso
                     </button>
@@ -430,6 +445,7 @@ export function RegisterFlow() {
         title={modalState.title}
         message={modalState.message}
         onConfirm={modalState.onConfirm}
+        type={modalState.type}
       />
     </div>
   );
