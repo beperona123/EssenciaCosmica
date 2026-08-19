@@ -1,9 +1,9 @@
 "use client";
 
-import { useDesignSystem, DesignConfig } from "@/components/providers/DesignSystemProvider";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { useDesignSystem, DesignConfig } from "@/reusable/providers/DesignSystemProvider";
+import { Label } from "@/reusable/ui/label";
+import { Input } from "@/reusable/ui/input";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/reusable/ui/accordion";
 
 export function ColorEditor() {
   const { config, updateConfig } = useDesignSystem();
@@ -73,6 +73,20 @@ export function ColorEditor() {
         <AccordionContent className="space-y-4 pt-4">
           <ColorInput label="Text on Light Image" configKey="textOnImageLight" />
           <ColorInput label="Text on Dark Image" configKey="textOnImageDark" />
+        </AccordionContent>
+      </AccordionItem>
+      
+      <AccordionItem value="semantic">
+        <AccordionTrigger>Semantic & Feedback</AccordionTrigger>
+        <AccordionContent className="space-y-4 pt-4">
+          <ColorInput label="Success" configKey="success" />
+          <ColorInput label="Success Container" configKey="successContainer" />
+          <ColorInput label="Error" configKey="error" />
+          <ColorInput label="Error Container" configKey="errorContainer" />
+          <ColorInput label="Warning" configKey="warning" />
+          <ColorInput label="Warning Container" configKey="warningContainer" />
+          <ColorInput label="Info" configKey="info" />
+          <ColorInput label="Info Container" configKey="infoContainer" />
         </AccordionContent>
       </AccordionItem>
     </Accordion>

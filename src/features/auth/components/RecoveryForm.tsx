@@ -4,9 +4,9 @@ import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Typography } from '@/components/ui/typography';
-import { Input } from '@/components/ui/input';
-import { ButtonPrimary } from '@/components/ui/button-primary';
+import { Typography } from '@/reusable/ui/typography';
+import { Input } from '@/reusable/ui/input';
+import { Button } from '@/reusable/ui/button';
 import {
   Form,
   FormControl,
@@ -14,7 +14,7 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from '@/components/ui/form';
+} from '@/reusable/ui/form';
 
 const recoverySchema = z.object({
   email: z.string().email('E-mail inválido'),
@@ -71,9 +71,9 @@ export function RecoveryForm() {
               </FormItem>
             )}
           />
-          <ButtonPrimary type="submit" disabled={!form.formState.isValid} className="w-full h-12">
-            Enviar link de recuperação
-          </ButtonPrimary>
+          <Button type="submit" variant="auth" size="auth" disabled={!form.formState.isValid}>
+            Recuperar Senha
+          </Button>
         </form>
       </Form>
     </div>

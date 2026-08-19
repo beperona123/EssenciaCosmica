@@ -1,9 +1,9 @@
 "use client";
 
-import { useDesignSystem, DesignConfig } from "@/components/providers/DesignSystemProvider";
-import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
-import { Input } from "@/components/ui/input";
+import { useDesignSystem, DesignConfig } from "@/reusable/providers/DesignSystemProvider";
+import { Label } from "@/reusable/ui/label";
+import { Slider } from "@/reusable/ui/slider";
+import { Input } from "@/reusable/ui/input";
 
 export function ComponentEditor() {
   const { config, updateConfig } = useDesignSystem();

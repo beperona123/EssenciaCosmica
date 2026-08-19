@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState } from 'react';
 import { motion } from 'framer-motion';
-import { RoughCard } from '@/components/ui/RoughCard';
+import { RoughCard } from '@/reusable/ui/RoughCard';
 import { AuthStepIndicator } from './AuthStepIndicator';
 
 type AuthStep = { title: string };

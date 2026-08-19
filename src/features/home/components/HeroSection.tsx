@@ -4,14 +4,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { useState, useEffect, useRef } from "react";
-import { LogoHorizontal } from "@/components/brand/LogoHorizontal";
-import { LogoIcon } from "@/components/brand/LogoIcon";
-import { PageCurlOverlay } from "@/components/effects/PageCurlEffect";
+import { LogoHorizontal } from "@/reusable/brand/LogoHorizontal";
+import { LogoIcon } from "@/reusable/brand/LogoIcon";
+import { PageCurlOverlay } from "@/reusable/effects/PageCurlEffect";
 import { ShoppingCart, User } from "lucide-react";
-import { Typography } from "@/components/ui/typography";
-import { ButtonPrimary } from "@/components/ui/button-primary";
+import { Typography } from "@/reusable/ui/typography";
+import { Button } from "@/reusable/ui/button";
 import { useStitchedImage } from "@/hooks/useStitchedImage";
-import { PublicHeader } from "@/components/layout/PublicHeader";
+import { PublicHeader } from "@/reusable/layout/PublicHeader";
 
 function CanvasRenderer({ canvas, className }: { canvas: HTMLCanvasElement | null, className?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -130,9 +130,9 @@ export function HeroSection() {
             <span className="font-bold">Baunilha, Rosa, Lavanda e Sândalo:</span> Essências ardentes do universo prontas para um ritual diário de ativação da energia de atração.
           </Typography>
           <Link href="/products">
-            <ButtonPrimary>
+            <Button variant="main" size="main">
               Adquirir Desejo
-            </ButtonPrimary>
+            </Button>
           </Link>
         </motion.div>
       </div>

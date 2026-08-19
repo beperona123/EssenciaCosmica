@@ -9,18 +9,17 @@ import { Loader2 } from 'lucide-react';
 import { FcGoogle } from 'react-icons/fc';
 import { toast } from 'sonner';
 import { useAuthLayout } from './AuthLayout';
-import { Typography } from '@/components/ui/typography';
-import { Input } from '@/components/ui/input';
-import { ButtonPrimary } from '@/components/ui/button-primary';
-import { Button } from '@/components/ui/button';
-import { PhoneInput } from '@/components/ui/form-inputs/PhoneInput';
-import { CpfInput } from '@/components/ui/form-inputs/CpfInput';
-import { CepInput } from '@/components/ui/form-inputs/CepInput';
-import { PasswordInput } from '@/components/ui/form-inputs/PasswordInput';
-import { CodeInput } from '@/components/ui/form-inputs/CodeInput';
+import { Typography } from '@/reusable/ui/typography';
+import { Input } from '@/reusable/ui/input';
+import { Button } from '@/reusable/ui/button';
+import { PhoneInput } from '@/reusable/ui/form-inputs/PhoneInput';
+import { CpfInput } from '@/reusable/ui/form-inputs/CpfInput';
+import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
+import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
+import { CodeInput } from '@/reusable/ui/form-inputs/CodeInput';
 import { PasswordRequirements } from '@/features/auth/components/PasswordRequirements';
-import { Checkbox } from '@/components/ui/checkbox';
-import { FeedbackModal } from '@/components/ui/FeedbackModal';
+import { Checkbox } from '@/reusable/ui/checkbox';
+import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { baseRegisterSchema, registerSchema } from '@/features/auth/schemas/auth.schema';
 import {
   Form,
@@ -29,12 +28,12 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from '@/components/ui/form';
+} from '@/reusable/ui/form';
 
 const steps = [
   { title: 'E-mail' },
   { title: 'Autorização' },
-  { title: 'Dados' },
+  { title: 'Informações' },
   { title: 'Senha' }
 ];
 
@@ -128,9 +127,9 @@ export function RegisterFlow() {
           />
           <Button
             type="submit"
-            variant="secondary"
+            variant="auth"
+            size="auth"
             disabled={isLoading || !form.formState.isValid}
-            className="text-lg w-full rounded-full bg-primary/90 hover:bg-primary flex justify-center items-center py-8 text-white"
           >
             {isLoading ? (
               <motion.div
@@ -216,9 +215,10 @@ export function RegisterFlow() {
           </div>
           <Button
             type="submit"
-            variant="secondary"
+            variant="auth"
+            size="auth"
             disabled={isLoading || !form.formState.isValid}
-            className="text-lg w-full rounded-full bg-primary/90 hover:bg-primary flex justify-center items-center py-8 text-white mt-4"
+            className="mt-4"
           >
             {isLoading ? (
               <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
@@ -311,9 +311,10 @@ export function RegisterFlow() {
 
           <Button
             type="submit"
-            variant="secondary"
+            variant="auth"
+            size="auth"
             disabled={!form.formState.isValid}
-            className="text-lg w-full rounded-full bg-primary/90 hover:bg-primary flex justify-center items-center py-8 text-white mt-4"
+            className="mt-4"
           >
             Continuar
           </Button>
@@ -406,9 +407,11 @@ export function RegisterFlow() {
 
           <Button
             type="submit"
-            variant="secondary"
+            variant="auth"
+            size="auth"
             disabled={isLoading || !form.formState.isValid}
-            className="text-lg w-full rounded-full bg-primary/90 hover:bg-primary flex justify-center items-center py-8 text-white mt-6"
+            className="mt-6"
+
           >
             {isLoading ? (
               <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>

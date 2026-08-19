@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { motion } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
-import { FeedbackModal } from '@/components/ui/FeedbackModal';
+import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import {
   Form,
   FormControl,
@@ -14,10 +14,10 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
-import { PasswordInput } from '@/components/ui/form-inputs/PasswordInput';
-import { Button } from '@/components/ui/button';
+} from '@/reusable/ui/form';
+import { Input } from '@/reusable/ui/input';
+import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
+import { Button } from '@/reusable/ui/button';
 import { loginSchema } from '@/features/auth/schemas/auth.schema';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 
@@ -116,9 +116,9 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
 
           <Button
             type="submit"
-            variant="secondary"
+            variant="auth"
+            size="auth"
             disabled={isLoading || !form.formState.isValid}
-            className="text-lg w-full rounded-full bg-primary/90 hover:bg-primary flex justify-center items-center py-8 text-white"
           >
             {isLoading ? (
               <motion.div

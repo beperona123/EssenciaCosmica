@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { useDesignSystem } from "@/components/providers/DesignSystemProvider";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
+import { useDesignSystem } from "@/reusable/providers/DesignSystemProvider";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/reusable/ui/tabs";
+import { Button } from "@/reusable/ui/button";
 import { Download, Upload } from "lucide-react";
 import { ColorEditor } from "@/features/design-editor/ColorEditor";
 import { TypographyEditor } from "@/features/design-editor/TypographyEditor";

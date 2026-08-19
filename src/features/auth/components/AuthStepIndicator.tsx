@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Typography } from '@/components/ui/typography';
+import { Typography } from '@/reusable/ui/typography';
 
 interface Step {
   title: string;

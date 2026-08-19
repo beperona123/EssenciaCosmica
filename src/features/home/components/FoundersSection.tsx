@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 import { motion, useMotionValue, useTransform, useDragControls } from "framer-motion";
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown } from "lucide-react";
-import { Typography } from "@/components/ui/typography";
+import { Typography } from "@/reusable/ui/typography";
 
 const founders = {
   juliana: {

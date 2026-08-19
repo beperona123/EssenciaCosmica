@@ -31,9 +31,9 @@ export const metadata: Metadata = {
   description: "Ritualistic symbolic commerce & Tarot-based experiences",
 };
 
-import { DesignSystemProvider } from "@/components/providers/DesignSystemProvider";
-import { Toaster } from "@/components/ui/sonner";
-import { Footer } from "@/components/layout/Footer";
+import { DesignSystemProvider } from "@/reusable/providers/DesignSystemProvider";
+import { Toaster } from "@/reusable/ui/sonner";
+import { Footer } from "@/reusable/layout/Footer";
 import { AuthProvider } from "@/features/auth/providers/AuthProvider";
 
 export default function RootLayout({

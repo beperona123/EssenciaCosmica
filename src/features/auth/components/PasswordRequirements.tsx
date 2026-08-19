@@ -1,6 +1,6 @@
 import React from 'react';
 import { Check, X } from 'lucide-react';
-import { Typography } from '@/components/ui/typography';
+import { Typography } from '@/reusable/ui/typography';
 
 interface PasswordRequirementsProps {
   password?: string;

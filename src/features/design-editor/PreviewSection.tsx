@@ -1,28 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { Slider } from "@/components/ui/slider";
-import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Toggle } from "@/components/ui/toggle";
+import { Button } from "@/reusable/ui/button";
+import { Input } from "@/reusable/ui/input";
+import { Label } from "@/reusable/ui/label";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/reusable/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/reusable/ui/tabs";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/reusable/ui/accordion";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/reusable/ui/select";
+import { Separator } from "@/reusable/ui/separator";
+import { Slider } from "@/reusable/ui/slider";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/reusable/ui/table";
+import { Toggle } from "@/reusable/ui/toggle";
 import { toast } from "sonner";
-import { Toaster } from "@/components/ui/sonner";
+import { Toaster } from "@/reusable/ui/sonner";
 import { Bold, Italic, Underline } from "lucide-react";
 // Since chart requires specific setup with recharts, we'll provide a placeholder or a simple layout block for it to keep it clean.
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
-import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/components/ui/chart";
-import { LogoVertical } from "@/components/brand/LogoVertical";
-import { LogoIcon } from "@/components/brand/LogoIcon";
-import { LogoHorizontal } from "@/components/brand/LogoHorizontal";
-import { Typography } from "@/components/ui/typography";
-import { ButtonPrimary } from "@/components/ui/button-primary";
+import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/reusable/ui/chart";
+import { LogoVertical } from "@/reusable/brand/LogoVertical";
+import { LogoIcon } from "@/reusable/brand/LogoIcon";
+import { LogoHorizontal } from "@/reusable/brand/LogoHorizontal";
+import { Typography } from "@/reusable/ui/typography";
 import { LoginForm } from "@/features/auth/components/LoginForm";
 import { RecoveryForm } from "@/features/auth/components/RecoveryForm";
 import { AuthLayout } from "@/features/auth/components/AuthLayout";
@@ -143,7 +142,7 @@ export function PreviewSection() {
         <h2 className="font-headline text-3xl">Buttons & Interactions</h2>
         <div className="flex flex-wrap gap-4 items-center mb-6 p-4 border border-outline/30 rounded-[var(--radius)] bg-surface">
           <span className="font-label text-sm uppercase tracking-widest text-primary w-full block">Hero Call to Action</span>
-          <ButtonPrimary>Adquirir Desejo</ButtonPrimary>
+          <Button variant="main" size="main">Adquirir Desejo</Button>
         </div>
         <div className="flex flex-wrap gap-4 items-center">
           <Button>Primary Button</Button>

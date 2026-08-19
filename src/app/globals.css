@@ -23,6 +23,15 @@
   --color-text-on-image-light: var(--color-text-on-image-light);
   --color-text-on-image-dark: var(--color-text-on-image-dark);
   --color-logo-color: var(--color-logo-color);
+  
+  --color-success: var(--color-success);
+  --color-success-container: var(--color-success-container);
+  --color-error: var(--color-error);
+  --color-error-container: var(--color-error-container);
+  --color-warning: var(--color-warning);
+  --color-warning-container: var(--color-warning-container);
+  --color-info: var(--color-info);
+  --color-info-container: var(--color-info-container);
 
   /* Typography Mapping */
   --font-headline: var(--font-headline);

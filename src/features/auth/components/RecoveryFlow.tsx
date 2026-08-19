@@ -6,15 +6,14 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Loader2 } from 'lucide-react';
-import { Typography } from '@/components/ui/typography';
-import { Input } from '@/components/ui/input';
-import { ButtonPrimary } from '@/components/ui/button-primary';
-import { Button } from '@/components/ui/button';
-import { CodeInput } from '@/components/ui/form-inputs/CodeInput';
-import { PasswordInput } from '@/components/ui/form-inputs/PasswordInput';
+import { Typography } from '@/reusable/ui/typography';
+import { Input } from '@/reusable/ui/input';
+import { Button } from '@/reusable/ui/button';
+import { CodeInput } from '@/reusable/ui/form-inputs/CodeInput';
+import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
 import { PasswordRequirements } from '@/features/auth/components/PasswordRequirements';
 import { resetSchema } from '@/features/auth/schemas/auth.schema';
-import { FeedbackModal } from '@/components/ui/FeedbackModal';
+import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { toast } from 'sonner';
 import {
   Form,
@@ -23,7 +22,7 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from '@/components/ui/form';
+} from '@/reusable/ui/form';
 
 export function RecoveryFlow() {
   const [currentStep, setCurrentStep] = useState(0);
