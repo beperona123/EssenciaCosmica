@@ -11,7 +11,7 @@ const buttonVariants = cva(
       variant: {
         default: "bg-[image:var(--button-gradient)] shadow-[var(--button-shadow)] text-[color:var(--button-text-color)] hover:opacity-90",
         destructive:
-          "bg-error text-white hover:bg-error/90",
+          "bg-red-400 text-white hover:bg-red-500",
         success: "bg-success text-white hover:bg-success/90",
         outline:
           "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
@@ -20,7 +20,7 @@ const buttonVariants = cva(
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline cursor-pointer",
         auth: "bg-primary-container/90 hover:bg-primary-container text-white rounded-full flex justify-center items-center",
-        modal: "bg-black/80 hover:bg-black max-w-sm text-white rounded-md cursor-pointer",
+        modal: "bg-black/80 hover:bg-black text-white rounded-md cursor-pointer",
         main: "bg-primary shadow-[var(--button-shadow)] text-[color:var(--button-text-color)] font-light rounded-full  hover:scale-105  transition-all duration-600 hover:shadow-[0_20px_40px_rgba(255,255,255,0.2)] cursor-pointer  ease-in-out",
         header: "bg-secondary text-pure-white hover:bg-fuchsia-600  cursor-pointer text-sm font-label tracking-widest uppercase rounded-full",
         disabled: "bg-gray-400 font-light text-gray-300 !cursor-default",
@@ -30,10 +30,10 @@ const buttonVariants = cva(
       size: {
         default: "h-10 px-4 py-2",
         sm: "h-9 rounded-md px-3",
-        lg: "h-11 rounded-md px-8",
+        lg: "h-11 rounded-md px-8 w-full",
         icon: "h-10 w-10",
         auth: "text-base lg:text-lg max-w-2xl w-full py-2 md:py-6",
-        modal: "w-full text-md py-6",
+        modal: "max-w-sm w-full text-md py-6",
         main: "px-4 py-4 md:px-10 md:py-10 text-xl lg:text-3xl",
         header: "max-w-[80%] sm:max-w-[60%] lg:max-w-[80%] w-full h-12 px-4",
         integration: "w-full px-4 py-3"

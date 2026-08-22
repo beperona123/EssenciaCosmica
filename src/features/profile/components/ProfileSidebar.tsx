@@ -3,6 +3,7 @@
 import React from 'react';
 import { Typography } from '@/reusable/ui/typography';
 import { cn } from '@/lib/utils';
+import { Button } from '@/reusable/ui/button';
 
 export type ProfileSection = 'personal_data' | 'security' | 'addresses';
 
@@ -21,19 +22,19 @@ export function ProfileSidebar({
 }: ProfileSidebarProps) {
   const menuItems = [
     { id: 'personal_data', label: 'Dados pessoais' },
-    { id: 'security', label: 'Segurança' },
+    { id: 'security', label: 'Redefinir Senha' },
     { id: 'addresses', label: 'Endereços' },
   ] as const;
 
   return (
-    <aside className="w-full lg:w-[250px] shrink-0 flex flex-col gap-6 px-4 py-8 lg:py-12 border-b lg:border-b-0 lg:border-r border-black/10 h-full">
-      <div className="px-2">
+    <aside className="lg:w-[200px] 2xl:w-[350px] shrink-0 flex flex-col gap-4 px-4 2xl:px-8 pb-4 lg:py-12 border-b md:border-b-0 lg:border-r lg:border-outline/10">
+      <div className="w-full flex justify-center lg:justify-start px-2">
         <Typography variant="sidebarMenuHeader" color="light-bg">
           Olá, {firstName}!
         </Typography>
       </div>
 
-      <nav className="flex flex-col gap-2">
+      <nav className="flex flex-row lg:flex-col gap-2">
         {menuItems.map((item) => {
           const isSelected = currentSection === item.id;
           return (
@@ -41,7 +42,7 @@ export function ProfileSidebar({
               key={item.id}
               onClick={() => onSelectSection(item.id)}
               className={cn(
-                "px-3 py-3 rounded-lg transition-all text-left w-full cursor-pointer",
+                "px-3 py-3 rounded-lg transition-all w-fit lg:w-full text-center lg:text-left w-full cursor-pointer",
                 isSelected ? "bg-black/5" : "hover:bg-black/5"
               )}
             >
@@ -53,16 +54,15 @@ export function ProfileSidebar({
         })}
       </nav>
 
-      <div className="mt-auto pt-6 border-t border-black/10">
-        <button
+      <div className="w-full hidden lg:block flex flex-col justify-center lg:justify-start mt-auto pt-6 border-t border-black/10">
+        <Button
           onClick={onLogoutClick}
-          className="px-3 py-3 rounded-lg hover:bg-error-container/20 transition-all text-left w-full cursor-pointer group"
+          variant="destructive"
+          size="lg"
         >
-          <Typography variant="sidebarMenuLink" color="light-bg" className="text-error">
-            Sair da conta
-          </Typography>
-        </button>
+          Sair da conta
+        </Button>
       </div>
-    </aside>
+    </aside >
   );
 }

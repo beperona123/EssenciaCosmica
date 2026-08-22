@@ -75,7 +75,7 @@ export function FeedbackModal({
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
             transition={{ duration: 0.2, type: 'spring', bounce: 0.2 }}
             className={cn(
-              "relative flex justify-center items-center bg-gray-100 text-on-surface py-12 px-8 max-w-[80%] lg:max-w-3xl w-full z-10 flex-col text-center",
+              "relative flex justify-center items-center bg-gray-100 text-on-surface py-12 lg:py-18 px-8 max-w-[80%] lg:max-w-3xl w-full z-10 flex-col text-center",
               className
             )}
             style={{ borderRadius: "var(--radius)" }}
@@ -104,11 +104,11 @@ export function FeedbackModal({
               </div>
             )}
 
-            <Typography variant="h4" as="h2" className="mb-3">
+            <Typography variant="h2" as="h2" className="font-body mb-3">
               {title}
             </Typography>
 
-            <div className="text-on-surface opacity-80 mb-10 lg:max-w-[60%] max-w-[80%]">
+            <div className="text-on-surface opacity-80 mb-4 lg:max-w-[60%] max-w-[80%]">
               {typeof message === 'string' ? (
                 <Typography variant="body">{message}</Typography>
               ) : (
@@ -116,14 +116,14 @@ export function FeedbackModal({
               )}
             </div>
 
-            <div className="flex gap-4 items-center justify-center w-full mt-6">
+            <div className="flex gap-4 items-center justify-center w-full lg:max-w-[70%] mt-6">
               {onCancel && (
-                <Button onClick={onCancel} variant="destructive" size="lg" className="w-full">
+                <Button onClick={onCancel} variant="modal" size="modal" className="flex-1">
                   {cancelText}
                 </Button>
               )}
               {onConfirm && (
-                <Button onClick={onConfirm} variant="success" size="lg" className="w-full">
+                <Button onClick={onConfirm} variant={onCancel ? "destructive" : "modal"} size="modal" className="flex-2">
                   {confirmText}
                 </Button>
               )}

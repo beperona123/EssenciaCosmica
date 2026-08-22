@@ -10,7 +10,7 @@ import { PageCurlOverlay } from "@/reusable/effects/PageCurlEffect";
 import { ShoppingCart, User } from "lucide-react";
 import { Typography } from "@/reusable/ui/typography";
 import { Button } from "@/reusable/ui/button";
-import { useStitchedImage } from "@/hooks/useStitchedImage";
+import { useHeroTexture } from "@/hooks/useHeroTexture";
 import { PublicHeader } from "@/reusable/layout/PublicHeader";
 
 function CanvasRenderer({ canvas, className }: { canvas: HTMLCanvasElement | null, className?: string }) {
@@ -32,7 +32,7 @@ export function HeroSection() {
   const [isBottomPaperRemoved, setIsBottomPaperRemoved] = useState(false);
   const [isWebGLReady, setIsWebGLReady] = useState(false);
 
-  const bottomCanvas = useStitchedImage("/images/Main_Bottom_V2.png", "/images/Tile_Bottom.png");
+  const bottomCanvas = useHeroTexture("/images/Tile_Bottom.png");
 
   useEffect(() => {
     // Force scroll to top on page reload

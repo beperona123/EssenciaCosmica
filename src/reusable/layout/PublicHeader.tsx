@@ -8,54 +8,19 @@ import { LogoIcon } from '@/reusable/brand/LogoIcon';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { HeaderDropdownWindow, MenuType } from '@/reusable/layout/HeaderDropdownWindow';
 import { Typography } from '@/reusable/ui/typography';
-import { useStitchedImage } from "@/hooks/useStitchedImage";
-import { CanvasRenderer } from "@/reusable/effects/CanvasRenderer";
 import { motion } from "framer-motion";
 import { usePathname } from 'next/navigation';
+import { useTransition } from '@/reusable/providers/TransitionProvider';
 
-function HeaderCanvasBackground() {
-  const topCanvas = useStitchedImage("/images/Main_Top.png", "/images/Tile_Top.png");
+function HeaderBackground() {
   return (
-    <div className="fixed top-0 left-0 w-full h-screen z-20 pointer-events-none overflow-hidden">
-      <CanvasRenderer
-        canvas={topCanvas}
-        className="w-full h-full object-cover object-top pointer-events-none"
-      />
-    </div>
-  );
-}
-
-function HeaderStaticBackground() {
-  return (
-    <div className="fixed top-0 left-0 w-full h-screen z-20 pointer-events-none flex justify-center overflow-hidden">
-      {/* Left Tile */}
-      <div
-        className="flex-grow h-full"
+    <div className="fixed top-0 left-0 w-full h-[100vh] z-20 pointer-events-none overflow-hidden lg:translate-x-[0px]">
+      <div 
+        className="w-full h-full"
         style={{
           backgroundImage: "url('/images/Tile_Top.png')",
           backgroundRepeat: "repeat-x",
-          backgroundPosition: "right top",
-          backgroundSize: "auto 100%"
-        }}
-      />
-
-      {/* Center Image */}
-      <div className="flex-shrink-0 h-full flex justify-center items-start">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/images/Main_Top.png"
-          alt=""
-          className="h-full w-auto max-w-none block object-top"
-        />
-      </div>
-
-      {/* Right Tile */}
-      <div
-        className="flex-grow h-full"
-        style={{
-          backgroundImage: "url('/images/Tile_Top.png')",
-          backgroundRepeat: "repeat-x",
-          backgroundPosition: "left top",
+          backgroundPosition: "top center",
           backgroundSize: "auto 100%"
         }}
       />
@@ -79,6 +44,9 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
   const pathname = usePathname();
   const isHome = pathname === '/';
 
+  const { isTransitioning } = useTransition();
+  const isHidden = isTransitioning || (animateIntro && !isRevealed);
+
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   const clearMenuTimer = () => {
@@ -100,16 +68,12 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
 
   return (
     <>
-      {isHome ? (
-        <HeaderCanvasBackground />
-      ) : (
-        <HeaderStaticBackground />
-      )}
+      <HeaderBackground />
 
       <motion.header
-        initial={animateIntro ? { opacity: 0, y: -20 } : false}
-        animate={animateIntro ? (isRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: -20 }) : false}
-        transition={{ duration: 0.8, delay: 0.6, ease: "easeOut" }}
+        initial={{ opacity: 0, y: -20 }}
+        animate={isHidden ? { opacity: 0, y: -20 } : { opacity: 1, y: 0 }}
+        transition={{ duration: 0.8, delay: isHidden ? 0 : (animateIntro ? 0.6 : 0.2), ease: "easeOut" }}
         className="fixed top-0 left-0 w-full flex justify-between items-center px-page-margin py-4 z-[60]"
       >
         {/* Left: Logo */}

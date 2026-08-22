@@ -9,6 +9,7 @@ import { Button } from '@/reusable/ui/button';
 import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { PasswordRequirements } from '@/features/auth/components/PasswordRequirements';
+import { AuthStepIndicator } from '@/features/auth/components/AuthStepIndicator';
 import { resetSchema } from '@/features/auth/schemas/auth.schema';
 import {
   Form,
@@ -46,7 +47,18 @@ export function SecuritySection() {
 
   const onCurrentPasswordSubmit = (data: any) => {
     // Simula a validação da senha atual
-    setStep(2);
+    setModalState({
+      isOpen: true,
+      title: 'Senha verificada',
+      message: 'Sua senha atual foi verificada com sucesso.',
+      confirmText: 'OK',
+      type: 'success',
+      onConfirm: () => {
+        setModalState(prev => ({ ...prev, isOpen: false }));
+        setStep(1);
+      },
+      onCancel: undefined,
+    });
   };
 
   const onNewPasswordSubmit = (data: any) => {
@@ -77,35 +89,23 @@ export function SecuritySection() {
   };
 
   return (
-    <div className="w-full flex flex-col gap-6 max-w-2xl">
-      <div>
-        <Typography variant="profileSectionTitle" color="light-bg" className="mb-2">Segurança</Typography>
+    <div className="w-full flex flex-col gap-6 w-full lg:max-w-6xl">
+      <div className='flex flex-col gap-2'>
+        <Typography variant="h2" color="light-bg" className="font-body">Redefinir Senha</Typography>
+        <div className="mt-4">
+          <AuthStepIndicator
+            steps={[{ title: 'Confirmar Senha' }, { title: 'Nova Senha' }]}
+            currentStep={step}
+          />
+        </div>
       </div>
 
       {step === 0 && (
-        <div className="flex flex-col gap-6">
-          <div>
-            <Typography variant="body" color="light-bg" className="font-medium">
-              Deseja redefinir sua senha?
-            </Typography>
-            <Typography variant="body" color="light-bg" className="opacity-80">
-              Preencha os dados abaixo para criar uma nova senha.
-            </Typography>
-          </div>
-          <div className="w-fit">
-            <Button onClick={() => setStep(1)} variant="outline">
-              Redefinir senha
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {step === 1 && (
-        <div className="flex flex-col gap-6">
-          <Typography variant="body" color="light-bg" className="opacity-80">
-            Digite sua senha atual
+        <div className="flex flex-col lg:gap-4">
+          <Typography variant="h3" color="light-bg" className="font-body">
+            Confirme sua senha atual
           </Typography>
-          
+
           <Form {...currentPasswordForm}>
             <form onSubmit={currentPasswordForm.handleSubmit(onCurrentPasswordSubmit)} className="space-y-6">
               <FormField
@@ -113,16 +113,17 @@ export function SecuritySection() {
                 name="currentPassword"
                 render={({ field }) => (
                   <FormItem>
+                    <FormLabel className="text-secondary">Senha Atual</FormLabel>
                     <FormControl>
-                      <PasswordInput placeholder="Sua senha atual" {...field} />
+                      <PasswordInput variant="onLightBG" placeholder="Sua senha atual" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-              <div className="w-fit">
-                <Button type="submit" variant="auth" size="auth" disabled={!currentPasswordForm.formState.isValid}>
-                  Continuar
+              <div className="w-full">
+                <Button type="submit" variant="modal" size="modal" disabled={!currentPasswordForm.formState.isValid}>
+                  Verificar Senha
                 </Button>
               </div>
             </form>
@@ -130,10 +131,10 @@ export function SecuritySection() {
         </div>
       )}
 
-      {step === 2 && (
+      {step === 1 && (
         <div className="flex flex-col gap-6">
-          <Typography variant="body" color="light-bg" className="opacity-80">
-            Digite sua nova senha
+          <Typography variant="h3" color="light-bg">
+            Redefina sua Senha
           </Typography>
 
           <Form {...newPasswordForm}>
@@ -143,11 +144,11 @@ export function SecuritySection() {
                 name="password"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Nova Senha</FormLabel>
+                    <FormLabel className="text-secondary">Nova Senha</FormLabel>
                     <FormControl>
-                      <PasswordInput placeholder="Sua nova senha" {...field} />
+                      <PasswordInput variant="onLightBG" placeholder="Sua nova senha" {...field} />
                     </FormControl>
-                    <PasswordRequirements password={field.value} />
+                    <PasswordRequirements variant="onLightBG" password={field.value} />
                   </FormItem>
                 )}
               />
@@ -157,17 +158,17 @@ export function SecuritySection() {
                 name="confirmPassword"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Confirme a nova senha</FormLabel>
+                    <FormLabel className="text-secondary">Confirme a nova senha</FormLabel>
                     <FormControl>
-                      <PasswordInput placeholder="Confirme a nova senha" {...field} />
+                      <PasswordInput variant="onLightBG" placeholder="Confirme a nova senha" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
 
-              <div className="w-fit">
-                <Button type="submit" variant="auth" size="auth" disabled={!newPasswordForm.formState.isValid}>
+              <div className="w-full">
+                <Button type="submit" variant="modal" size="modal" disabled={!newPasswordForm.formState.isValid}>
                   Alterar senha
                 </Button>
               </div>

@@ -5,9 +5,9 @@ import { FaWhatsapp, FaInstagram, FaTiktok } from "react-icons/fa6";
 
 export function Footer() {
   return (
-    <footer className="w-full bg-surface-container-lowest border-t border-outline/10 py-12 px-page-margin relative z-10 mt-auto">
+    <footer className="w-full bg-surface-container-lowest border-t border-black/10 py-12 px-page-margin relative z-10 mt-auto">
       <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center md:items-start gap-8">
-        
+
         {/* Left Side: Logo & Copyright */}
         <div className="flex flex-col items-center md:items-start">
           <Image src="/brand/Logo_Essência_Cósmica_Horizontal.svg" alt="Essência Cósmica" width={180} height={50} className="mb-4 opacity-80" />
@@ -39,7 +39,7 @@ export function Footer() {
             </Link>
           </div>
         </div>
-        
+
       </div>
     </footer>
   );
