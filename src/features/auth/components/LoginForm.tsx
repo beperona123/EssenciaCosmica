@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { motion } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
+import { TransitionLink } from '@/reusable/ui/TransitionLink';
 import {
   Form,
   FormControl,
@@ -20,6 +21,7 @@ import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
 import { Button } from '@/reusable/ui/button';
 import { loginSchema } from '@/features/auth/schemas/auth.schema';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
+import { Typography } from '@/reusable/ui/typography';
 
 interface LoginFormProps {
   onSuccess?: () => void;
@@ -53,7 +55,7 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
     try {
       await login(values.email, values.password);
       if (onSuccess) onSuccess();
-      
+
       setModalState({
         isOpen: true,
         type: 'success',
@@ -93,25 +95,28 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
               </FormItem>
             )}
           />
+          <div className='flex flex-col gap-1 lg:gap-3 w-full'>
+            <FormField
+              control={form.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Senha</FormLabel>
+                  <FormControl>
+                    <PasswordInput placeholder="Sua senha" disabled={isLoading} {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-          <FormField
-            control={form.control}
-            name="password"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Senha</FormLabel>
-                <FormControl>
-                  <PasswordInput placeholder="Sua senha" disabled={isLoading} {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <div className="flex justify-end w-full pb-2">
-            <a href="/recuperar-senha" className="text-md text-white hover:underline font-label tracking-wide">
-              Esqueci minha senha
-            </a>
+            <div className="flex justify-end w-full pb-2">
+              <TransitionLink href="/recuperar-senha" className="text-md text-white hover:underline font-label tracking-wide">
+                <Typography variant="subtleLink">
+                  Esqueci minha senha
+                </Typography>
+              </TransitionLink>
+            </div>
           </div>
 
           <Button
@@ -140,6 +145,7 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
         title={modalState.title}
         message={modalState.message}
         onConfirm={modalState.onConfirm}
+        type={modalState.type}
       />
     </>
   );

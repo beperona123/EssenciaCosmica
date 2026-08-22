@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { Typography } from '@/reusable/ui/typography';
 import { Input } from '@/reusable/ui/input';
 import { Button } from '@/reusable/ui/button';
+import { TransitionLink } from '@/reusable/ui/TransitionLink';
 import {
   Form,
   FormControl,
@@ -42,9 +43,9 @@ export function RecoveryForm() {
         <Typography variant="body" className="text-gray-600">
           Se o e-mail estiver cadastrado, você receberá um link para redefinir sua senha.
         </Typography>
-        <a href="/entrar" className="mt-4 text-primary hover:underline font-label uppercase text-sm">
+        <TransitionLink href="/login" className="mt-4 text-primary hover:underline font-label uppercase text-sm">
           Voltar para o login
-        </a>
+        </TransitionLink>
       </div>
     );
   }

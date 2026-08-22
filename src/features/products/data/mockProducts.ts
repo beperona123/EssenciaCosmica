@@ -112,7 +112,7 @@ export const mockProducts: Product[] = [
       finalPrice: 90.00
     },
     media: {
-      cardImage: "https://images.unsplash.com/photo-1615397323605-2b4742e5bc01?auto=format&fit=crop&w=600&q=80",
+      cardImage: "https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?auto=format&fit=crop&w=600&q=80",
       cardHoverGif: "https://media.giphy.com/media/3o7TKsQ8gE0bO2p7iM/giphy.gif",
       galleryImages: [
         "https://images.unsplash.com/photo-1615397323605-2b4742e5bc01?auto=format&fit=crop&w=800&q=80",

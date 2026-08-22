@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Loader2 } from 'lucide-react';
+import { Loader2, ArrowLeft } from 'lucide-react';
 import { FcGoogle } from 'react-icons/fc';
 import { toast } from 'sonner';
 import { useAuthLayout } from './AuthLayout';
@@ -94,7 +94,7 @@ export function RegisterFlow() {
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
-          <Typography variant="h3" as="h1" color="dark-bg" className="mb-12 text-center">Crie sua conta</Typography>
+          <Typography variant="h1" as="h1" color="dark-bg" className="mb-4 lg:mb-12 text-center">Crie sua conta</Typography>
 
           <Button
             type="button"
@@ -186,32 +186,38 @@ export function RegisterFlow() {
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
-          <Typography variant="h3" color="dark-bg" as="h1" className="mb-12 text-center">Insira o Código</Typography>
-          <FormField
-            control={form.control}
-            name="code"
-            render={({ field }) => (
-              <FormItem>
-                <FormControl>
-                  <CodeInput
-                    {...field}
-                    onChange={field.onChange}
-                    error={!!form.formState.errors.code}
-                    className="text-black"
-                  />
-                </FormControl>
-                <FormMessage className="text-center" />
-              </FormItem>
-            )}
-          />
-          <div className="flex justify-center w-full">
-            <button
-              type="button"
-              onClick={() => toast.success('Novo código enviado com sucesso!')}
-              className="text-right text-md text-white hover:underline font-label tracking-wide"
-            >
-              Não chegou o código no seu email? Envie novamente!
-            </button>
+          <Typography variant="h1" color="dark-bg" as="h1" className="mb-4 lg:mb-12 text-center">Insira o Código</Typography>
+          <div className='w-full flex flex-col gap-2 md:gap-3'>
+
+
+            <FormField
+              control={form.control}
+              name="code"
+              render={({ field }) => (
+                <FormItem>
+                  <FormControl>
+                    <CodeInput
+                      {...field}
+                      onChange={field.onChange}
+                      error={!!form.formState.errors.code}
+                      className="text-black"
+                    />
+                  </FormControl>
+                  <FormMessage className="text-center" />
+                </FormItem>
+              )}
+            />
+            <div className="flex justify-end w-full">
+              <button
+                type="button"
+                onClick={() => toast.success('Novo código enviado com sucesso!')}
+              >
+                <Typography variant="subtleLink">
+                  Não achou o código no seu email? Envie um novo!
+                </Typography>
+              </button>
+            </div>
+
           </div>
           <Button
             type="submit"
@@ -254,12 +260,12 @@ export function RegisterFlow() {
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full">
-          <Typography variant="h3" color="dark-bg" as="h1" className="mb-12 text-center">Insira suas Informações </Typography>
+          <Typography variant="h1" color="dark-bg" as="h1" className="mb-4 lg:mb-12 text-center">Insira suas Informações </Typography>
 
           <div className="flex flex-col gap-8">
             {/* Seção Dados Pessoais */}
             <div className="space-y-4">
-              <Typography variant="body" color="dark-bg" as="h2" className="text-left font-label text-lg mb-2">Dados Pessoais</Typography>
+              <Typography variant="h3" color="dark-bg" as="h2" className="text-left font-label mb-2">Dados Pessoais</Typography>
 
               <div className="grid grid-cols-2 gap-4">
                 <FormField control={form.control} name="firstName" render={({ field }) => (
@@ -284,7 +290,7 @@ export function RegisterFlow() {
 
             {/* Seção Endereço */}
             <div className="space-y-4">
-              <Typography variant="body" color="dark-bg" as="h2" className="text-left font-label text-lg mb-2">Endereço</Typography>
+              <Typography variant="h3" color="dark-bg" as="h2" className="text-left font-label mb-2">Endereço</Typography>
 
               <FormField control={form.control} name="street" render={({ field }) => (
                 <FormItem><FormLabel>Rua</FormLabel><FormControl><Input placeholder="Nome da rua" {...field} /></FormControl><FormMessage /></FormItem>
@@ -356,7 +362,7 @@ export function RegisterFlow() {
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full">
-          <Typography variant="h3" as="h1" color="dark-bg" className="mb-12 text-center">Crie uma senha</Typography>
+          <Typography variant="h1" as="h1" color="dark-bg" className="mb-4 lg:mb-12 text-center">Crie uma senha</Typography>
 
           <FormField control={form.control} name="password" render={({ field }) => (
             <FormItem>
@@ -425,7 +431,17 @@ export function RegisterFlow() {
   };
 
   return (
-    <div className="w-full flex flex-col items-center">
+    <div className="w-full flex flex-col items-center relative">
+      {currentStep > 0 && (
+        <button
+          type="button"
+          onClick={() => setCurrentStep(prev => prev - 1)}
+          aria-label="Voltar"
+          className="absolute top-0 left-0 p-2 text-gray-200 hover:text-white transition-colors cursor-pointer z-10"
+        >
+          <ArrowLeft className="w-6 h-6" />
+        </button>
+      )}
       <AnimatePresence mode="wait">
         <motion.div
           key={currentStep}

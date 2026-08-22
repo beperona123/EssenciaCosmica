@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
-import { motion, useMotionValue, useTransform, useDragControls } from "framer-motion";
+import { motion, useMotionValue, useTransform, useDragControls, animate } from "framer-motion";
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown } from "lucide-react";
 import { Typography } from "@/reusable/ui/typography";
 
@@ -105,14 +105,14 @@ export function FoundersSection() {
   }, [sliderPos]);
 
   // clip-path for Juliana (top layer)
-  // Desktop: Left side. Mobile: Bottom side.
+  // Desktop: Left side. Mobile: Top side.
   const clipPathJulianaX = useTransform(sliderPos, (x) => `inset(0px calc(100% - ${x}px) 0px 0px)`);
-  const clipPathJulianaY = useTransform(sliderPos, (y) => `inset(${y}px 0px 0px 0px)`);
+  const clipPathJulianaY = useTransform(sliderPos, (y) => `inset(0px 0px calc(100% - ${y}px) 0px)`);
 
   // clip-path for Bernardo (bottom layer)
-  // Desktop: Right side. Mobile: Top side.
+  // Desktop: Right side. Mobile: Bottom side.
   const clipPathBernardoX = useTransform(sliderPos, (x) => `inset(0px 0px 0px ${x}px)`);
-  const clipPathBernardoY = useTransform(sliderPos, (y) => `inset(0px 0px calc(100% - ${y}px) 0px)`);
+  const clipPathBernardoY = useTransform(sliderPos, (y) => `inset(${y}px 0px 0px 0px)`);
 
   const halfBernardoOpacity = 0.2;
 
@@ -173,7 +173,7 @@ export function FoundersSection() {
 
   return (
     <section
-      className={` py-10 md:py-12 lg:py-24 px-page-margin relative z-10 bg-cover bg-center ${isDragging ? "select-none" : ""}`}
+      className={` py-10 md:py-12 lg:py-24 px-page-margin relative z-10 bg-cover bg-center w-full ${isDragging ? "select-none" : ""}`}
     >
       {/* Background Gradients for the whole section */}
       <motion.div className="absolute inset-0 z-1 pointer-events-none" style={{ background: bernardoGradient, opacity: bernardoOpacity }} />
@@ -190,12 +190,12 @@ export function FoundersSection() {
         />
       </div>
       <div className="bg-cover bg-center w-full h-full opacity-20  absolute inset-0 z-2" style={{ backgroundImage: "url('/images/Grungy_Texture.jpg')" }}></div>
-      <div className="mx-auto flex flex-col items-center relative z-10">
+      <div className="mx-auto flex flex-col items-center relative z-10 lg:max-w-6xl  w-full">
         <div className="flex flex-col justify-center items-center text-center mb-12">
           <Typography variant="h1" as="h1" color="light-bg" className="lg:mb-12 mb-6">
             A energia que move a Essência Cósmica
           </Typography>
-          <Typography variant="body" color="light-bg" className="max-w-3xl mb-6 ">
+          <Typography variant="body" color="light-bg" className="mb-6 ">
             Na Essência Cósmica, acreditamos que um ritual nasce quando a sua intenção encontra a força da natureza. Em vez de dedicar tempo reunindo ervas, aromas e ingredientes, nós fazemos esse trabalho por você, criando produtos artesanais prontos para o seu momento de autocuidado. Assim, você pode se concentrar apenas no que realmente importa: a intenção que deseja cultivar.
           </Typography>
           <Typography variant="body" color="light-bg" className="font-bold">
@@ -205,7 +205,7 @@ export function FoundersSection() {
 
         <div
           ref={containerRef}
-          className={`w-full bg-transparent ${isMobile ? 'bg-linear-to-b' : 'bg-linear-to-r'} from-[var(--color-surface)] from-50% to-[#2a2a33] to-50% rounded-[2rem] shadow-xl max-w-md md:max-w-2xl lg:max-w-4xl overflow-hidden relative max-h-[1000px]`}
+          className={`w-full bg-transparent ${isMobile ? 'bg-linear-to-b' : 'bg-linear-to-r'} from-[var(--color-surface)] from-50% to-[#2a2a33] to-50% rounded-[2rem] shadow-xl max-w-md md:max-w-2xl lg:max-w-4xl overflow-hidden relative`}
         >
           {/* Juliana (Top Layer) */}
           <motion.div
@@ -241,7 +241,25 @@ export function FoundersSection() {
               setIsDragging(true);
               hasDragged.current = true;
             }}
-            onDragEnd={() => setIsDragging(false)}
+            onDragEnd={() => {
+              setIsDragging(false);
+              const { width, height, isMobile } = sizeRef.current;
+              const size = isMobile ? height : width;
+              if (!size) return;
+
+              const currentPos = sliderPos.get();
+              const ratio = currentPos / size;
+
+              let target = size / 2;
+              if (ratio < 0.25) target = 0;
+              else if (ratio > 0.75) target = size;
+
+              animate(sliderPos, target, {
+                type: "spring",
+                stiffness: 400,
+                damping: 30
+              });
+            }}
           >
             <div
               onPointerDown={(e) => dragControls.start(e, { snapToCursor: false })}

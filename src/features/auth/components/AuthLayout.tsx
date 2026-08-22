@@ -24,7 +24,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthLayoutContext.Provider value={{ setSteps, setCurrentStep }}>
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-t from-surface via-surface to-white pt-[23vh] pb-[10vh] px-page-margin relative overflow-hidden">
+      <div className="min-h-screen flex items-center justify-center pt-[23vh] pb-[10vh] px-page-margin relative overflow-hidden">
         <motion.div
           className="w-full max-w-4xl z-10 flex flex-col items-center"
           initial={{ opacity: 0, y: 20, scale: 0.95 }}
@@ -38,7 +38,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
             </div>
           )}
           <RoughCard
-            className="flex flex-col items-center justify-center p-8 md:p-10"
+            className="flex flex-col items-center justify-center px-8 lg:px-32 py-10 md:py-16"
             containerClassName="rounded-2xl w-full"
             noiseScale={60}
             noiseFrequency={0.03}

@@ -11,7 +11,9 @@ interface FeedbackModalProps {
   title: string;
   message: string | React.ReactNode;
   onConfirm?: () => void;
+  onCancel?: () => void;
   confirmText?: string;
+  cancelText?: string;
   className?: string;
   hideCloseButton?: boolean;
   type?: 'success' | 'error' | 'info';
@@ -23,7 +25,9 @@ export function FeedbackModal({
   title,
   message,
   onConfirm,
+  onCancel,
   confirmText = 'OK',
+  cancelText = 'Cancelar',
   className,
   hideCloseButton = false,
   type = 'info',
@@ -71,7 +75,7 @@ export function FeedbackModal({
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
             transition={{ duration: 0.2, type: 'spring', bounce: 0.2 }}
             className={cn(
-              "relative flex justify-center items-center bg-surfaceContainer text-on-surface p-8 max-w-3xl w-full z-10 flex-col text-center",
+              "relative flex justify-center items-center bg-gray-100 text-on-surface py-12 px-8 max-w-[80%] lg:max-w-3xl w-full z-10 flex-col text-center",
               className
             )}
             style={{ borderRadius: "var(--radius)" }}
@@ -84,18 +88,18 @@ export function FeedbackModal({
                 className="absolute right-4 top-4 p-1 rounded-full transition-colors cursor-pointer"
                 aria-label="Fechar"
               >
-                <X className="w-5 h-5 text-outline hover:text-on-surface" />
+                <X className="w-5 h-5 text-black/80 hover:text-black" />
               </button>
             )}
 
             {type === 'success' && (
-              <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-successContainer">
+              <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-success-container">
                 <Check className="h-10 w-10 text-success" />
               </div>
             )}
-            
+
             {type === 'error' && (
-              <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-errorContainer">
+              <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-error-container">
                 <X className="h-10 w-10 text-error" />
               </div>
             )}
@@ -104,7 +108,7 @@ export function FeedbackModal({
               {title}
             </Typography>
 
-            <div className="text-on-surface opacity-80 mb-6">
+            <div className="text-on-surface opacity-80 mb-10 lg:max-w-[60%] max-w-[80%]">
               {typeof message === 'string' ? (
                 <Typography variant="body">{message}</Typography>
               ) : (
@@ -112,11 +116,18 @@ export function FeedbackModal({
               )}
             </div>
 
-            {onConfirm && (
-              <Button onClick={onConfirm} variant="modal" size="modal">
-                {confirmText}
-              </Button>
-            )}
+            <div className="flex gap-4 items-center justify-center w-full mt-6">
+              {onCancel && (
+                <Button onClick={onCancel} variant="destructive" size="lg" className="w-full">
+                  {cancelText}
+                </Button>
+              )}
+              {onConfirm && (
+                <Button onClick={onConfirm} variant="success" size="lg" className="w-full">
+                  {confirmText}
+                </Button>
+              )}
+            </div>
           </motion.div>
         </div>
       )}

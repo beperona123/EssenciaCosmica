@@ -16,14 +16,14 @@
   --color-starlight: var(--color-starlight);
   --color-pure-white: var(--color-pure-white);
   --color-void-black: var(--color-void-black);
-  
+
   --color-on-surface: var(--color-on-surface);
   --color-outline: var(--color-outline);
-  
+
   --color-text-on-image-light: var(--color-text-on-image-light);
   --color-text-on-image-dark: var(--color-text-on-image-dark);
   --color-logo-color: var(--color-logo-color);
-  
+
   --color-success: var(--color-success);
   --color-success-container: var(--color-success-container);
   --color-error: var(--color-error);
@@ -37,7 +37,7 @@
   --font-headline: var(--font-headline);
   --font-body: var(--font-body);
   --font-label: var(--font-label);
-  
+
   --radius: var(--radius);
   --spacing-page-margin: var(--page-margin);
 
@@ -50,10 +50,12 @@
       height: 0;
       opacity: 0;
     }
+
     40% {
       height: var(--radix-accordion-content-height);
       opacity: 0.1;
     }
+
     100% {
       height: var(--radix-accordion-content-height);
       opacity: 1;
@@ -65,10 +67,12 @@
       height: var(--radix-accordion-content-height);
       opacity: 1;
     }
+
     40% {
       height: var(--radix-accordion-content-height);
       opacity: 0;
     }
+
     100% {
       height: 0;
       opacity: 0;
@@ -78,7 +82,7 @@
 
 body {
   background-color: var(--color-surface);
-  color: var(--color-on-surface);
+  color: var(--color-text-on-image-light);
   font-family: var(--font-body);
 }
 

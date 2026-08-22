@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import { TransitionLink as Link } from "@/reusable/ui/TransitionLink";
 import { motion } from "framer-motion";
 import { useState, useEffect, useRef } from "react";
 import { LogoHorizontal } from "@/reusable/brand/LogoHorizontal";

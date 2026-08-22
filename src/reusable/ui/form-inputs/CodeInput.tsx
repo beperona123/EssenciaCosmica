@@ -29,7 +29,7 @@ export const CodeInput = React.forwardRef<HTMLInputElement, CodeInputProps>(
       setCode(newCode);
       const stringValue = newCode.join('');
       if (onCodeChange) onCodeChange(stringValue);
-      
+
       // trigger react-hook-form onChange if passed
       if (onChange) {
         onChange(stringValue);
@@ -41,7 +41,7 @@ export const CodeInput = React.forwardRef<HTMLInputElement, CodeInputProps>(
       if (!val) return;
 
       const newCode = [...code];
-      
+
       // Handle paste of multiple characters
       if (val.length > 1) {
         const chars = val.split('').slice(0, length - index);
@@ -49,7 +49,7 @@ export const CodeInput = React.forwardRef<HTMLInputElement, CodeInputProps>(
           newCode[index + i] = char;
         });
         updateCode(newCode);
-        
+
         // Focus the appropriate input
         const nextIndex = Math.min(index + chars.length, length - 1);
         inputRefs.current[nextIndex]?.focus();
@@ -85,27 +85,27 @@ export const CodeInput = React.forwardRef<HTMLInputElement, CodeInputProps>(
       e.preventDefault();
       const pastedData = e.clipboardData.getData('text/plain').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
       const chars = pastedData.split('').slice(0, length);
-      
+
       const newCode = [...code];
       chars.forEach((char, i) => {
         newCode[i] = char;
       });
       updateCode(newCode);
-      
+
       const focusIndex = Math.min(chars.length, length - 1);
       inputRefs.current[focusIndex]?.focus();
     };
 
     return (
-      <div className={cn("flex justify-center gap-2 md:gap-4 w-full", className)}>
+      <div className={cn("flex justify-between gap-1 md:gap-4 w-full", className)}>
         {/* Hidden input to hold the actual value for form validation */}
-        <input 
-          type="hidden" 
+        <input
+          type="hidden"
           ref={ref}
           value={code.join('')}
-          {...props} 
+          {...props}
         />
-        
+
         {Array.from({ length }).map((_, i) => (
           <input
             key={i}
@@ -121,7 +121,7 @@ export const CodeInput = React.forwardRef<HTMLInputElement, CodeInputProps>(
             onKeyDown={(e) => handleKeyDown(e, i)}
             onPaste={handlePaste}
             className={cn(
-              "w-12 h-14 md:w-16 md:h-16 text-center text-2xl font-bold uppercase border-2 rounded-xl bg-white transition-all outline-none",
+              "text-black w-10 h-14 md:w-24 md:h-32 text-center text-2xl lg:text-4xl font-bold uppercase border-2 rounded-xl bg-white transition-all outline-none",
               "focus:border-primary focus:ring-2 focus:ring-primary/20",
               code[i] ? "border-primary" : "border-gray-200",
               error && "border-red-500 focus:border-red-500 focus:ring-red-500/20"

@@ -11,13 +11,19 @@ const typographyVariants = cva(
       variant: {
         hero: "font-headline text-4xl md:text-5xl lg:text-6xl min-[120rem]:text-8xl mb-6 leading-tight",
         subhero: "max-w-[85%] md:w-full font-body font-light opacity-90 text-sm md:text-lg min-[120rem]:text-3xl mb-10",
-        h1: "font-headline text-5xl lg:text-6xl drop-shadow-md",
-        h2: "font-headline text-4xl md:text-5xl",
-        h3: "font-headline text-3xl md:text-4xl",
-        h4: "font-headline text-2xl md:text-3xl",
-        body: "font-body font-light text-[1rem] lg:text-[1.2rem]",
+        h1: "font-headline text-2xl lg:text-3xl drop-shadow-md",
+        h2: "font-headline text-xl md:text-2xl",
+        h3: "font-headline text-lg md:text-xl",
+        h4: "font-headline text-md md:text-lg",
+        body: "font-body font-light text-sm lg:text-[1.2rem]",
         label: "font-label text-sm uppercase tracking-widest text-primary",
         footerLink: "font-label text-xs uppercase tracking-widest text-on-surface hover:text-secondary transition-colors duration-300",
+        subtleLink: "text-xs md:text-base !text-white hover:underline font-label tracking-wide cursor-pointer",
+        headerLabel: "text-white font-body text-sm lg:text-lg",
+        navLink: "font-body font-light text-lg lg:text-2xl transition-colors tracking-widest cursor-pointer text-shadow-md/60 hover:text-shadow-[0_0_12px_var(--color-surface)]",
+        sidebarMenuHeader: "text-left tracking-wide text-xl md:text-xl font-medium",
+        sidebarMenuLink: "text-sm",
+        profileSectionTitle: "font-headline text-2xl lg:text-3xl font-medium tracking-wide"
       },
       color: {
         default: "text-on-surface",
@@ -29,7 +35,7 @@ const typographyVariants = cva(
     },
     defaultVariants: {
       variant: "body",
-      color: "default",
+      color: "light-bg",
     },
   }
 )

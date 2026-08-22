@@ -74,7 +74,7 @@ export function RoughCard({
       </div>
 
       {/* Content layer (unaffected by filter) */}
-      <div className={cn("relative z-10", className)}>
+      <div className={cn("relative z-10 w-full", className)}>
         {children}
       </div>
     </div>

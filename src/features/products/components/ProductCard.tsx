@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
-import Link from 'next/link';
+import { TransitionLink } from '@/reusable/ui/TransitionLink';
 import { motion } from 'framer-motion';
 import { Product } from '../data/mockProducts';
 import { Typography } from '@/reusable/ui/typography';
@@ -21,11 +21,11 @@ export function ProductCard({ product }: ProductCardProps) {
 
   return (
     <div
-      className={`group flex flex-col gap-4 relative w-full transition-opacity duration-300 ${isOutOfStock ? 'opacity-60 grayscale' : ''}`}
+      className={`group flex flex-col lg:flex-row gap-6 lg:gap-16 items-start justify-start relative w-full transition-opacity duration-300 `}
       onMouseEnter={() => !isOutOfStock && setIsHovered(true)}
       onMouseLeave={() => !isOutOfStock && setIsHovered(false)}
     >
-      <Link href={`/produtos/${product.id}`} className="block relative w-full aspect-[3/4] overflow-hidden rounded-lg bg-surface-container">
+      <TransitionLink href={`/produtos/${product.id}`} className="block relative w-full lg:w-[55%] shrink-0 aspect-[16/9] overflow-hidden rounded-lg bg-surface-container">
         {/* Imagem Estática ou GIF animado */}
         <motion.img
           src={isHovered ? product.media.cardHoverGif : product.media.cardImage}
@@ -37,7 +37,7 @@ export function ProductCard({ product }: ProductCardProps) {
         />
 
         {(isOutOfStock) && (
-          <div className="absolute top-0 left-0 w-full h-64 bg-gradient-to-b from-surface-container via-surface-container/40 to-transparent pointer-events-none z-10" />
+          <div className="absolute top-0 left-0 w-full h-full bg-gray-600/50 mix-blend-darken pointer-events-none z-10" />
         )}
 
         {(product.status === 'PRE_ORDER') && (
@@ -45,61 +45,56 @@ export function ProductCard({ product }: ProductCardProps) {
         )}
 
         {/* Tags Text */}
-        <div className="absolute top-6 left-4 flex flex-col gap-2 z-20">
+        <div className="absolute top-6 left-4 flex flex-col gap-2 z-20 2xl:top-10 2xl:left-8">
           {isOutOfStock && (
-            <Typography variant="body" color="dark-bg" className='!font-light !text-xl'>
+            <Typography variant="body" color="dark-bg" className='!font-light !text-xl 2xl:!text-4xl'>
               Esgotado
             </Typography>
           )}
           {!isOutOfStock && product.status === 'PRE_ORDER' && (
-            <Typography variant="body" color="dark-bg" className='!font-light !text-xl' >
+            <Typography variant="body" color="dark-bg" className='!font-light !text-xl 2xl:!text-4xl' >
               Pré-venda
             </Typography>
           )}
         </div>
-      </Link>
+      </TransitionLink>
 
-      <div className="flex flex-col gap-1">
-        <Typography variant="label" className="tracking-widest opacity-70 mb-1">
-          {product.category}
-        </Typography>
-        <Typography variant="h2" color="highlight-light-bg" className="text-xl">
-          {product.name}
-        </Typography>
-        <Typography variant="body" className="text-sm opacity-80 mb-2">
-          {product.attributes.aromas.join(' • ')}
-        </Typography>
-
-        <div className="flex justyfy-start items-end gap-3 mt-1">
-          <Typography variant="body" className="font-bold !text-2xl">
-            R$ {formatPrice(product.pricing.finalPrice)}
+      <div className="flex flex-col min-[550px]:max-lg:flex-row lg:flex-col h-full justify-end gap-1 w-full lg:w-fit">
+        <div className='flex flex-col min-[550px]:max-lg:w-[70%] lg:w-fit justify-end'>
+          <Typography variant="label" className="tracking-widest opacity-70 mb-1 2xl:text-lg 2xl:mb-3">
+            {product.category}
           </Typography>
-          {product.pricing.isDiscounted && (
-            <div className='flex flex-row justify-center items-end gap-2'>
+          <Typography variant="h2" color="highlight-light-bg" className="text-3xl md:text-4xl 2xl:text-6xl">
+            {product.name}
+          </Typography>
+          <Typography variant="body" className="text-body 2xl:text-2xl opacity-80 mb-2 min-[550px]:max-lg:mb-0 2xl:mb-6">
+            {product.attributes.aromas.join(' • ')}
+          </Typography>
+        </div>
 
-
-              <Typography variant="body" className="line-through text-sm opacity-50">
-                R$ {formatPrice(product.pricing.basePrice)}
-              </Typography>
-              <div className="flex items-center justify-center bg-green-100 px-2 py-0.5 rounded w-fit mb-1">
-                <Typography variant="label" className="text-green-800  text-xs font-bold">
+        <div className="flex flex-col gap-2 w-full">
+          <div className="flex justyfy-start items-end gap-3">
+            <Typography variant="body" className="font-bold !text-2xl 2xl:!text-4xl">
+              R$ {formatPrice(product.pricing.finalPrice)}
+            </Typography>
+            {product.pricing.isDiscounted && (
+              <div className='flex flex-col justify-end items-start w-fit'>
+                <Typography variant="label" className="text-green-700  text-xs 2xl:text-base font-bold">
                   {product.pricing.discountPercentage}% OFF
                 </Typography>
+
+                <Typography variant="body" className="line-through text-sm 2xl:text-lg opacity-50">
+                  R$ {formatPrice(product.pricing.basePrice)}
+                </Typography>
               </div>
-
-
-            </div>
-          )}
-        </div>
-        <Typography variant="label" className="text-xs text-left ">
-          {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.stock} unidades`}
-        </Typography>
-
-        <div className="mt-4 flex flex-col gap-2">
+            )}
+          </div>
+          <Typography variant="label" className="text-xs 2xl:text-lg text-left">
+            {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.stock} unidades`}
+          </Typography>
           <Button
-            className="w-full"
-            variant={isOutOfStock ? "disabled" : "default"}
-            disabled={isOutOfStock}
+            className="mt-2 w-full 2xl:text-3xl 2xl:py-8 2xl:px-12 w-full"
+            variant={isOutOfStock ? "disabled" : "main"}
           >
             {isOutOfStock ? 'Indisponível' : 'Conhecer o produto'}
           </Button>

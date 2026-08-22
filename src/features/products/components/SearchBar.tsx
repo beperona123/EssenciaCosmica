@@ -24,7 +24,7 @@ export function SearchBar({ onSearch, placeholder = "Pesquisar produtos, aromas,
 
   return (
     <motion.div
-      className="relative w-full max-w-xl group"
+      className="relative w-full max-w-3xl group"
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
@@ -34,7 +34,7 @@ export function SearchBar({ onSearch, placeholder = "Pesquisar produtos, aromas,
       </div>
       <input
         type="text"
-        className="block w-full pl-10 pr-12 py-3 md:py-4 bg-surface-container/50 rounded-full text-white placeholder:text-white/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all backdrop-blur-sm"
+        className="block w-full pl-10 pr-12 py-3 md:py-4 bg-surface-container/50 rounded-full text-white placeholder:text-white/70 focus:outline-none focus:ring-2 focus:ring-secondary-container focus:border-transparent transition-all backdrop-blur-sm"
         placeholder={placeholder}
         value={query}
         onChange={(e) => setQuery(e.target.value)}

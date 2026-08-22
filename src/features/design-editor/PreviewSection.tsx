@@ -50,7 +50,7 @@ export function PreviewSection() {
       <Toaster />
       <div className="space-y-2">
         <h1 className="font-headline text-5xl">Live Preview</h1>
-        <p className="font-body text-on-surface/70 text-lg">
+        <p className="font-body opacity-70 text-lg">
           Any changes you make in the sidebar will instantly reflect here and across the entire application.
         </p>
       </div>
@@ -59,23 +59,23 @@ export function PreviewSection() {
 
       <section className="space-y-6">
         <h2 className="font-headline text-3xl">Typography</h2>
-        <div className="space-y-4 bg-surfaceContainer p-6 rounded-[var(--radius)] border border-outline/30">
-          <div className="mb-6 p-6 border border-outline/30 rounded-[var(--radius)] bg-surface text-center">
+        <div className="space-y-4 p-6 rounded-[var(--radius)] border border-outline/30">
+          <div className="mb-6 p-6 border border-outline/30 rounded-[var(--radius)] text-center">
             <Typography variant="hero" as="h1">Ative o magnetismo que existe em você.</Typography>
             <Typography variant="subhero" as="p">Padrão de texto de subtítulo: Essências ardentes do universo prontas para um ritual.</Typography>
           </div>
           <Typography variant="h1" as="h1">Display Large</Typography>
           <Typography variant="h2" as="h2">Heading Medium</Typography>
           <Typography variant="body" as="p">
-            This is a block of body text. It demonstrates the primary readable font family. The quick brown fox jumps over the lazy dog. 
+            This is a block of body text. It demonstrates the primary readable font family. The quick brown fox jumps over the lazy dog.
             <strong> Bold text </strong> and <em>italic text</em> are supported.
           </Typography>
           <Typography variant="label" as="span" className="block mt-4">Label / Eyebrow Text</Typography>
-          <div className="mt-4 p-4 border border-outline/30 rounded bg-surface">
-            <Typography variant="footerLink" as="span" className="block mb-2 text-on-surface/50 text-xs">Exemplo de Link do Rodapé:</Typography>
+          <div className="mt-4 p-4 border border-outline/30 rounded">
+            <Typography variant="footerLink" as="span" className="block mb-2 opacity-50 text-xs">Exemplo de Link do Rodapé:</Typography>
             <a href="#" className="hover:underline">
-            <Typography variant="footerLink" as="span">Política de Privacidade</Typography>
-          </a>
+              <Typography variant="footerLink" as="span">Política de Privacidade</Typography>
+            </a>
           </div>
         </div>
       </section>
@@ -83,57 +83,57 @@ export function PreviewSection() {
       <section className="space-y-6">
         <h2 className="font-headline text-3xl">Navigation & Image Overlays</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="space-y-4 bg-surfaceContainer p-6 rounded-[var(--radius)] border border-outline/30 flex flex-col items-center justify-center min-h-[200px]">
-             <h3 className="font-headline text-xl mb-4 text-center">Brand Logos (SVG)</h3>
-             <div className="flex flex-wrap items-center justify-center gap-8">
-                <Link
-                  href="/"
-                  title="Go to Home"
-                  className="flex flex-col items-center gap-2 text-[color:var(--color-logo-color)] hover:text-[color:var(--navbar-hover-color)] transition-colors cursor-pointer"
-                  style={{ transitionDuration: 'var(--navbar-transition-duration)' }}
-                >
-                  <LogoHorizontal className="w-40 h-auto" />
-                  <span className="text-xs text-on-surface/60 font-mono">Horizontal</span>
-                </Link>
-                <Link
-                  href="/"
-                  title="Go to Home"
-                  className="flex flex-col items-center gap-2 text-[color:var(--color-logo-color)] hover:text-[color:var(--navbar-hover-color)] transition-colors cursor-pointer"
-                  style={{ transitionDuration: 'var(--navbar-transition-duration)' }}
-                >
-                  <LogoVertical className="w-16 h-auto" />
-                  <span className="text-xs text-on-surface/60 font-mono">Vertical</span>
-                </Link>
-                <Link
-                  href="/"
-                  title="Go to Home"
-                  className="flex flex-col items-center gap-2 text-[color:var(--color-logo-color)] hover:text-[color:var(--navbar-hover-color)] transition-colors cursor-pointer"
-                  style={{ transitionDuration: 'var(--navbar-transition-duration)' }}
-                >
-                  <LogoIcon className="w-10 h-10" />
-                  <span className="text-xs text-on-surface/60 font-mono">Icon</span>
-                </Link>
-             </div>
+          <div className="space-y-4 p-6 rounded-[var(--radius)] border border-outline/30 flex flex-col items-center justify-center min-h-[200px]">
+            <h3 className="font-headline text-xl mb-4 text-center">Brand Logos (SVG)</h3>
+            <div className="flex flex-wrap items-center justify-center gap-8">
+              <Link
+                href="/"
+                title="Go to Home"
+                className="flex flex-col items-center gap-2 text-[color:var(--color-logo-color)] hover:text-[color:var(--navbar-hover-color)] transition-colors cursor-pointer"
+                style={{ transitionDuration: 'var(--navbar-transition-duration)' }}
+              >
+                <LogoHorizontal className="w-40 h-auto" />
+                <span className="text-xs opacity-60 font-mono">Horizontal</span>
+              </Link>
+              <Link
+                href="/"
+                title="Go to Home"
+                className="flex flex-col items-center gap-2 text-[color:var(--color-logo-color)] hover:text-[color:var(--navbar-hover-color)] transition-colors cursor-pointer"
+                style={{ transitionDuration: 'var(--navbar-transition-duration)' }}
+              >
+                <LogoVertical className="w-16 h-auto" />
+                <span className="text-xs opacity-60 font-mono">Vertical</span>
+              </Link>
+              <Link
+                href="/"
+                title="Go to Home"
+                className="flex flex-col items-center gap-2 text-[color:var(--color-logo-color)] hover:text-[color:var(--navbar-hover-color)] transition-colors cursor-pointer"
+                style={{ transitionDuration: 'var(--navbar-transition-duration)' }}
+              >
+                <LogoIcon className="w-10 h-10" />
+                <span className="text-xs opacity-60 font-mono">Icon</span>
+              </Link>
+            </div>
           </div>
           <div className="space-y-4 p-6 rounded-[var(--radius)] border border-outline/30 flex flex-col justify-center min-h-[200px] relative overflow-hidden">
-             {/* Fake Dark Image Background */}
-             <div className="absolute inset-0 bg-surface/80" />
-             <div className="relative z-10 space-y-2">
-               <h3 className="font-headline text-2xl text-[color:var(--color-text-on-image-dark)]">Dark Image Overlay</h3>
-               <p className="font-body text-sm text-[color:var(--color-text-on-image-dark)] opacity-90">
-                 This text uses the "Text on Dark Image" color.
-               </p>
-             </div>
+            {/* Fake Dark Image Background */}
+            <div className="absolute inset-0 bg-surface/80" />
+            <div className="relative z-10 space-y-2">
+              <h3 className="font-headline text-2xl text-[color:var(--color-text-on-image-dark)]">Dark Image Overlay</h3>
+              <p className="font-body text-sm text-[color:var(--color-text-on-image-dark)] opacity-90">
+                This text uses the "Text on Dark Image" color.
+              </p>
+            </div>
           </div>
           <div className="space-y-4 p-6 rounded-[var(--radius)] border border-outline/30 flex flex-col justify-center min-h-[200px] relative overflow-hidden md:col-span-2">
-             {/* Fake Light Image Background */}
-             <div className="absolute inset-0 bg-pureWhite" />
-             <div className="relative z-10 space-y-2">
-               <h3 className="font-headline text-2xl text-[color:var(--color-text-on-image-light)]">Light Image Overlay</h3>
-               <p className="font-body text-sm text-[color:var(--color-text-on-image-light)] opacity-90">
-                 This text uses the "Text on Light Image" color.
-               </p>
-             </div>
+            {/* Fake Light Image Background */}
+            <div className="absolute inset-0 bg-pureWhite" />
+            <div className="relative z-10 space-y-2">
+              <h3 className="font-headline text-2xl text-[color:var(--color-text-on-image-light)]">Light Image Overlay</h3>
+              <p className="font-body text-sm text-[color:var(--color-text-on-image-light)] opacity-90">
+                This text uses the "Text on Light Image" color.
+              </p>
+            </div>
           </div>
         </div>
       </section>
@@ -141,7 +141,7 @@ export function PreviewSection() {
       <section className="space-y-6">
         <h2 className="font-headline text-3xl">Buttons & Interactions</h2>
         <div className="flex flex-wrap gap-4 items-center mb-6 p-4 border border-outline/30 rounded-[var(--radius)] bg-surface">
-          <span className="font-label text-sm uppercase tracking-widest text-primary w-full block">Hero Call to Action</span>
+          <span className="font-label text-sm uppercase tracking-widest w-full block">Hero Call to Action</span>
           <Button variant="main" size="main">Adquirir Desejo</Button>
         </div>
         <div className="flex flex-wrap gap-4 items-center">
@@ -151,7 +151,7 @@ export function PreviewSection() {
           <Button variant="outline">Outline</Button>
           <Button variant="ghost">Ghost</Button>
           <Button variant="link">Link Style</Button>
-          
+
           <div className="flex items-center gap-2 border p-1 rounded-[var(--radius)] border-outline/30">
             <Toggle aria-label="Toggle bold">
               <Bold className="h-4 w-4" />
@@ -174,7 +174,7 @@ export function PreviewSection() {
               <Label htmlFor="email">Email address</Label>
               <Input id="email" type="email" placeholder="nome@exemplo.com" />
             </div>
-            
+
             <div className="space-y-2">
               <Label>Favorite Element</Label>
               <Select>
@@ -189,33 +189,33 @@ export function PreviewSection() {
                 </SelectContent>
               </Select>
             </div>
-            
+
             <div className="space-y-2">
               <Label>Intensity</Label>
               <Slider defaultValue={[50]} max={100} step={1} />
             </div>
           </div>
-          
+
           <div className="space-y-4">
             <h3 className="font-headline text-xl mb-4 text-center">Auth Layout & Login Form</h3>
-             <div className="relative border border-outline/30 rounded-[var(--radius)] overflow-hidden min-h-[500px] flex items-center justify-center bg-surfaceContainer">
-               {/* Simulating a mini page for AuthLayout */}
-               <div className="transform scale-[0.8] origin-top w-[120%] h-[600px] pointer-events-none">
-                 <AuthLayout>
-                   <div className="flex flex-col items-center justify-center text-center space-y-6 w-full">
-                     <Typography variant="h3" as="h1" className="mb-2">Entre em sua conta</Typography>
-                     <LoginForm onSuccess={() => {}} />
-                   </div>
-                 </AuthLayout>
-               </div>
-             </div>
+            <div className="relative border border-outline/30 rounded-[var(--radius)] overflow-hidden min-h-[500px] flex items-center justify-center bg-surface-container">
+              {/* Simulating a mini page for AuthLayout */}
+              <div className="transform scale-[0.8] origin-top w-[120%] h-[600px] pointer-events-none">
+                <AuthLayout>
+                  <div className="flex flex-col items-center justify-center text-center space-y-6 w-full">
+                    <Typography variant="h3" as="h1" className="mb-2">Entre em sua conta</Typography>
+                    <LoginForm onSuccess={() => { }} />
+                  </div>
+                </AuthLayout>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       <section className="space-y-6">
         <h2 className="font-headline text-3xl">Complex Components</h2>
-        
+
         <Tabs defaultValue="account" className="w-full">
           <TabsList>
             <TabsTrigger value="account">Account</TabsTrigger>
@@ -252,7 +252,7 @@ export function PreviewSection() {
             Trigger Toast
           </Button>
         </div>
-        
+
         <Card>
           <CardHeader>
             <CardTitle className="font-headline">Recent Orders</CardTitle>
@@ -292,7 +292,7 @@ export function PreviewSection() {
             <CardDescription className="font-body">Traffic overview</CardDescription>
           </CardHeader>
           <CardContent>
-             <ChartContainer config={chartConfig} className="min-h-[200px] w-full">
+            <ChartContainer config={chartConfig} className="min-h-[200px] w-full">
               <BarChart accessibilityLayer data={chartData}>
                 <CartesianGrid vertical={false} />
                 <XAxis

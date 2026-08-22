@@ -35,6 +35,9 @@ import { DesignSystemProvider } from "@/reusable/providers/DesignSystemProvider"
 import { Toaster } from "@/reusable/ui/sonner";
 import { Footer } from "@/reusable/layout/Footer";
 import { AuthProvider } from "@/features/auth/providers/AuthProvider";
+import { TransitionProvider } from "@/reusable/providers/TransitionProvider";
+import { PageTransitionOverlay } from "@/reusable/layout/PageTransitionOverlay";
+import { TransitionRouterTracker } from "@/reusable/providers/TransitionRouterTracker";
 
 export default function RootLayout({
   children,
@@ -46,13 +49,17 @@ export default function RootLayout({
       lang="en"
       className={`${bodoniModa.variable} ${cormorantGaramond.variable} ${ebGaramond.variable} ${cinzel.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-surface text-on-surface">
+      <body className="min-h-full flex flex-col">
         <DesignSystemProvider>
           <AuthProvider>
-            <div className="flex flex-col min-h-screen">
-              {children}
-              <Footer />
-            </div>
+            <TransitionProvider>
+              <TransitionRouterTracker />
+              <PageTransitionOverlay />
+              <div className="flex flex-col min-h-screen">
+                {children}
+                <Footer />
+              </div>
+            </TransitionProvider>
           </AuthProvider>
         </DesignSystemProvider>
         <Toaster />

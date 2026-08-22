@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { TransitionLink as Link } from "@/reusable/ui/TransitionLink";
 import Image from "next/image";
 import { Typography } from "@/reusable/ui/typography";
 import { FaWhatsapp, FaInstagram, FaTiktok } from "react-icons/fa6";

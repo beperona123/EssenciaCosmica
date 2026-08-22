@@ -50,7 +50,7 @@ export type DesignConfig = {
 
 export const DEFAULT_DESIGN_CONFIG: DesignConfig = {
   colors: {
-    surface: "#1A120E",
+    surface: "#d6cede",
     surfaceContainer: "#261E1A",
     onSurface: "#F0DFD8",
     outline: "#8A919C",

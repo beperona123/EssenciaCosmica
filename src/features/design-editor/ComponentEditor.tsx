@@ -42,7 +42,7 @@ export function ComponentEditor() {
           value={[parseRem(config.spacing.radius)]} 
           onValueChange={(vals) => handleSpacingChange("radius", `${vals[0]}rem`)}
         />
-        <p className="text-xs text-on-surface/60">
+        <p className="text-xs opacity-60">
           Controls the roundness of cards, buttons, and inputs.
         </p>
       </div>
@@ -60,7 +60,7 @@ export function ComponentEditor() {
           value={[parseVw(config.spacing.pageMargin)]} 
           onValueChange={(vals) => handleSpacingChange("pageMargin", `${vals[0]}vw`)}
         />
-        <p className="text-xs text-on-surface/60">
+        <p className="text-xs opacity-60">
           Controls the horizontal padding of the main layout.
         </p>
       </div>
@@ -76,7 +76,7 @@ export function ComponentEditor() {
             value={config.components?.buttonGradient || ""}
             onChange={(e) => handleComponentChange("buttonGradient", e.target.value)}
             placeholder="linear-gradient(to right, #167FCC, #3C95E4)"
-            className="bg-surfaceContainer"
+            className="bg-surface-container"
           />
         </div>
         <div className="space-y-2">
@@ -86,7 +86,7 @@ export function ComponentEditor() {
             value={config.components?.buttonShadow || ""}
             onChange={(e) => handleComponentChange("buttonShadow", e.target.value)}
             placeholder="0 0 20px rgba(22, 127, 204, 0.3)"
-            className="bg-surfaceContainer"
+            className="bg-surface-container"
           />
         </div>
         <div className="space-y-2">
@@ -96,7 +96,7 @@ export function ComponentEditor() {
             value={config.components?.buttonTextColor || ""}
             onChange={(e) => handleComponentChange("buttonTextColor", e.target.value)}
             placeholder="#FFFFFF"
-            className="bg-surfaceContainer"
+            className="bg-surface-container"
           />
         </div>
       </div>
@@ -120,7 +120,7 @@ export function ComponentEditor() {
               value={config.components?.navbarHoverColor || ""}
               onChange={(e) => handleComponentChange("navbarHoverColor", e.target.value)}
               placeholder="var(--color-secondary) or #9342B3"
-              className="bg-surfaceContainer flex-1"
+              className="bg-surface-container flex-1"
             />
           </div>
         </div>
@@ -131,9 +131,9 @@ export function ComponentEditor() {
             value={config.components?.navbarTransitionDuration || ""}
             onChange={(e) => handleComponentChange("navbarTransitionDuration", e.target.value)}
             placeholder="0.3s"
-            className="bg-surfaceContainer"
+            className="bg-surface-container"
           />
-          <p className="text-xs text-on-surface/60">
+          <p className="text-xs opacity-60">
             Time it takes for the color to transition on hover (e.g. 0.3s or 300ms).
           </p>
         </div>

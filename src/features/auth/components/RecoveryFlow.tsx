@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Loader2 } from 'lucide-react';
+import { Loader2, ArrowLeft } from 'lucide-react';
 import { Typography } from '@/reusable/ui/typography';
 import { Input } from '@/reusable/ui/input';
 import { Button } from '@/reusable/ui/button';
@@ -26,7 +26,7 @@ import {
 
 export function RecoveryFlow() {
   const [currentStep, setCurrentStep] = useState(0);
-  
+
   // Feedback Modal State
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
@@ -51,7 +51,7 @@ export function RecoveryFlow() {
     const onSubmit = async (data: any) => {
       // Simulando requisição
       await new Promise(r => setTimeout(r, 1000));
-      
+
       setModalState({
         isOpen: true,
         title: 'Verifique seu e-mail',
@@ -67,11 +67,11 @@ export function RecoveryFlow() {
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
-          <Typography variant="h3" as="h1" className="mb-2 text-center text-gray-900">Esqueci minha senha</Typography>
-          <Typography variant="body" className="mb-6 text-center text-gray-600">
+          <Typography variant="h1" as="h1" color="dark-bg" className="mb-2 text-center ">Esqueci minha senha</Typography>
+          <Typography variant="body" color="dark-bg" className=" mb-4 lg:mb-12 text-center ">
             Digite seu e-mail para enviarmos uma confirmação.
           </Typography>
-          
+
           <FormField
             control={form.control}
             name="email"
@@ -85,18 +85,12 @@ export function RecoveryFlow() {
               </FormItem>
             )}
           />
-          
-          <div className="flex justify-start w-full pb-2">
-            <a href="/entrar" className="text-md text-primary hover:underline font-label tracking-wide">
-              Voltar para o login
-            </a>
-          </div>
 
           <Button
             type="submit"
-            variant="secondary"
+            variant="auth"
+            size="auth"
             disabled={isLoading || !form.formState.isValid}
-            className="text-lg w-full rounded-full bg-primary/90 hover:bg-primary flex justify-center items-center py-8 text-white mt-4"
           >
             {isLoading ? (
               <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
@@ -120,7 +114,7 @@ export function RecoveryFlow() {
 
     const onSubmit = async (data: any) => {
       await new Promise(r => setTimeout(r, 1000));
-      
+
       // Simular erro se código for "000000"
       if (data.code === '000000') {
         setModalState({
@@ -137,7 +131,7 @@ export function RecoveryFlow() {
         isOpen: true,
         title: 'Código Confirmado',
         type: 'success',
-        message: 'Código confirmado. Você pode criar uma nova senha.',
+        message: 'Você pode criar uma nova senha.',
         onConfirm: () => {
           closeModal();
           setCurrentStep(2);
@@ -147,19 +141,19 @@ export function RecoveryFlow() {
 
     return (
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
-          <Typography variant="h3" as="h1" className="mb-6 text-center text-gray-900">Confirme seu código</Typography>
-          
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full flex flex-col items-center">
+          <Typography variant="h1" color="dark-bg" as="h1" className="mb-12 text-center">Confirme seu código</Typography>
+
           <FormField
             control={form.control}
             name="code"
             render={({ field }) => (
               <FormItem>
                 <FormControl>
-                  <CodeInput 
-                    {...field} 
-                    onChange={field.onChange} 
-                    error={!!form.formState.errors.code} 
+                  <CodeInput
+                    {...field}
+                    onChange={field.onChange}
+                    error={!!form.formState.errors.code}
                   />
                 </FormControl>
                 <FormMessage className="text-center" />
@@ -167,30 +161,32 @@ export function RecoveryFlow() {
             )}
           />
 
-          <div className="flex justify-center w-full py-2">
-            <button 
-              type="button" 
-              onClick={() => toast.success('Novo código enviado com sucesso!')}
-              className="text-sm text-primary hover:underline font-label uppercase tracking-wide"
-            >
-              Não recebeu o código? Enviar novamente
+          <div className="flex justify-end w-full py-2">
+            <button
+              type="button"
+              onClick={() => toast.success('Novo código enviado com sucesso!')}>
+
+              <Typography variant="subtleLink">
+                Não recebeu o código? Enviar novamente
+              </Typography>
+
             </button>
           </div>
 
           <Button
             type="submit"
-            variant="secondary"
+            variant="auth"
+            size="auth"
             disabled={isLoading || !form.formState.isValid}
-            className="text-lg w-full rounded-full bg-primary/90 hover:bg-primary flex justify-center items-center py-8 text-white mt-4"
           >
-             {isLoading ? (
-               <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
-                 <Loader2 className="w-5 h-5" />
-               </motion.div>
-             ) : 'Confirmar código'}
+            {isLoading ? (
+              <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
+                <Loader2 className="w-5 h-5" />
+              </motion.div>
+            ) : 'Confirmar código'}
           </Button>
         </form>
-      </Form>
+      </Form >
     );
   };
 
@@ -206,7 +202,7 @@ export function RecoveryFlow() {
 
     const onSubmit = async (data: any) => {
       await new Promise(r => setTimeout(r, 1000));
-      
+
       setModalState({
         isOpen: true,
         title: 'Senha Alterada',
@@ -222,8 +218,8 @@ export function RecoveryFlow() {
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full text-left">
-          <Typography variant="h3" as="h1" className="mb-4 text-center text-gray-900">Redefina sua senha</Typography>
-          
+          <Typography variant="h1" as="h1" color="dark-bg" className="mb-4 lg:mb-12 text-center">Redefina sua senha</Typography>
+
           <FormField control={form.control} name="password" render={({ field }) => (
             <FormItem>
               <FormLabel>Nova Senha</FormLabel>
@@ -231,7 +227,6 @@ export function RecoveryFlow() {
                 <PasswordInput placeholder="Sua senha" disabled={isLoading} {...field} />
               </FormControl>
               <PasswordRequirements password={field.value} />
-              <FormMessage />
             </FormItem>
           )} />
 
@@ -247,15 +242,15 @@ export function RecoveryFlow() {
 
           <Button
             type="submit"
-            variant="secondary"
+            variant="auth"
+            size="auth"
             disabled={isLoading || !form.formState.isValid}
-            className="text-lg w-full rounded-full bg-primary/90 hover:bg-primary flex justify-center items-center py-8 text-white mt-6"
           >
             {isLoading ? (
-               <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
-                 <Loader2 className="w-5 h-5" />
-               </motion.div>
-             ) : 'Alterar minha senha'}
+              <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
+                <Loader2 className="w-5 h-5" />
+              </motion.div>
+            ) : 'Alterar minha senha'}
           </Button>
         </form>
       </Form>
@@ -263,7 +258,17 @@ export function RecoveryFlow() {
   };
 
   return (
-    <div className="w-full flex flex-col items-center">
+    <div className="w-full flex flex-col items-center relative">
+      {currentStep > 0 && (
+        <button
+          type="button"
+          onClick={() => setCurrentStep(prev => prev - 1)}
+          aria-label="Voltar"
+          className="absolute top-0 left-0 p-2 text-gray-200 hover:text-white transition-colors cursor-pointer z-10"
+        >
+          <ArrowLeft className="w-6 h-6" />
+        </button>
+      )}
       <AnimatePresence mode="wait">
         <motion.div
           key={currentStep}
@@ -286,6 +291,7 @@ export function RecoveryFlow() {
         message={modalState.message}
         onConfirm={modalState.onConfirm}
         confirmText={modalState.confirmText}
+        type={modalState.type}
       />
     </div>
   );
