@@ -33,7 +33,8 @@ describe('ProfileSidebar', () => {
       />
     );
     expect(screen.getByText('Dados pessoais')).toBeInTheDocument();
-    expect(screen.getByText('Segurança')).toBeInTheDocument();
+    expect(screen.getByText('Meus Pedidos')).toBeInTheDocument();
+    expect(screen.getByText('Redefinir Senha')).toBeInTheDocument();
     expect(screen.getByText('Endereços')).toBeInTheDocument();
     expect(screen.getByText('Sair da conta')).toBeInTheDocument();
   });
@@ -48,7 +49,7 @@ describe('ProfileSidebar', () => {
       />
     );
     
-    fireEvent.click(screen.getByText('Segurança'));
+    fireEvent.click(screen.getByText('Redefinir Senha'));
     expect(mockOnSelectSection).toHaveBeenCalledWith('security');
     
     fireEvent.click(screen.getByText('Endereços'));

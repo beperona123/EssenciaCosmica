@@ -5,7 +5,7 @@ import { Typography } from '@/reusable/ui/typography';
 import { cn } from '@/lib/utils';
 import { Button } from '@/reusable/ui/button';
 
-export type ProfileSection = 'personal_data' | 'security' | 'addresses';
+export type ProfileSection = 'personal_data' | 'orders' | 'security' | 'addresses';
 
 interface ProfileSidebarProps {
   firstName: string;
@@ -22,6 +22,7 @@ export function ProfileSidebar({
 }: ProfileSidebarProps) {
   const menuItems = [
     { id: 'personal_data', label: 'Dados pessoais' },
+    { id: 'orders', label: 'Meus Pedidos' },
     { id: 'security', label: 'Redefinir Senha' },
     { id: 'addresses', label: 'Endereços' },
   ] as const;

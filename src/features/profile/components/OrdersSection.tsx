@@ -1,0 +1,100 @@
+import React, { useState } from 'react';
+import { OrderData } from '../schemas/orders.schema';
+import { OrderDetailsSection } from './OrderDetailsSection';
+import { Typography } from '@/reusable/ui/typography';
+import { Button } from '@/reusable/ui/button';
+import { cn } from '@/lib/utils';
+
+interface OrdersSectionProps {
+  orders: OrderData[];
+}
+
+export function OrdersSection({ orders }: OrdersSectionProps) {
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+
+  const selectedOrder = orders.find((o) => o.id === selectedOrderId);
+
+  if (selectedOrder) {
+    return <OrderDetailsSection order={selectedOrder} onBack={() => setSelectedOrderId(null)} />;
+  }
+
+  const getStatusColor = (status: string) => {
+    if (status === 'Cancelado') return 'text-red-500';
+    return 'text-green-600';
+  };
+
+  const handleHelpClick = (orderId: string) => {
+    // Generates a whatsapp link
+    const message = encodeURIComponent(`Olá, tive um problema com o meu pedido ${orderId}. Quero falar sobre ele.`);
+    window.open(`https://wa.me/5511999999999?text=${message}`, '_blank');
+  };
+
+  if (orders.length === 0) {
+    return (
+      <div className="w-full flex flex-col items-center justify-center py-12">
+        <Typography variant="body" className="text-black/50">
+          Você ainda não possui pedidos.
+        </Typography>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full flex flex-col gap-6 animate-in fade-in duration-300">
+      <Typography variant="h3" className="mb-2">Meus Pedidos</Typography>
+
+      <div className="flex flex-col gap-4">
+        {orders.map((order) => (
+          <div key={order.id} className="flex flex-col md:flex-row rounded-xl px-6 py-10 gap-4 bg-white/10 items-center justify-between">
+            {/* Left Column: ID and Status */}
+            <div className="flex flex-col md:w-1/4">
+              <Typography variant="h3">Pedido {order.id}</Typography>
+              <Typography variant="body" className={cn("!text-md mt-1", getStatusColor(order.status))}>
+                {order.status}
+              </Typography>
+            </div>
+
+            {/* Center Column: Products */}
+            <div className="flex flex-col md:w-2/4 gap-2 border-y md:border-y-0 md:border-x border-outline/10 py-4 md:py-0 md:px-4">
+              {order.products.map((p) => (
+                <div key={p.productId} className="flex justify-between items-center">
+                  <div className="flex flex-col gap-1">
+                    <Typography variant="label" className="opacity-80">
+                      {p.category}
+                    </Typography>
+                    <Typography variant="body" className="text-sm font-medium">
+                      {p.name}
+                    </Typography>
+                  </div>
+                  <Typography variant="body" className="text-xs text-black/60 font-bold ml-4">
+                    {p.quantity}x
+                  </Typography>
+                </div>
+              ))}
+            </div>
+
+            {/* Right Column: Totals and Actions */}
+            <div className="flex flex-col md:w-1/4 md:items-end gap-3">
+              <div className="flex flex-col md:items-end gap-1">
+                <Typography variant="label" className="opacity-80">
+                  Data do pedido: {order.date.replace(/-/g, '/')}
+                </Typography>
+                <Typography variant="h2" as="span" className="mt-1 font-body">
+                  R$ {order.total.toFixed(2).replace('.', ',')}
+                </Typography>
+              </div>
+              <div className="flex flex-col md:flex-row gap-2 w-full md:w-auto">
+                <Button variant="outline" onClick={() => handleHelpClick(order.id)} title="Ajuda">
+                  Algum problema com o pedido?
+                </Button>
+                <Button variant="modal" className="flex-1 md:flex-none" onClick={() => setSelectedOrderId(order.id)}>
+                  Detalhes
+                </Button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

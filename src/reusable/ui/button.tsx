@@ -14,13 +14,13 @@ const buttonVariants = cva(
           "bg-red-400 text-white hover:bg-red-500",
         success: "bg-success text-white hover:bg-success/90",
         outline:
-          "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
+          "border border-input bg-background transition-colors duration-300 ease-in-out hover:bg-white/30 hover:text-accent-foreground",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80 cursor-pointer",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline cursor-pointer",
         auth: "bg-primary-container/90 hover:bg-primary-container text-white rounded-full flex justify-center items-center",
-        modal: "bg-black/80 hover:bg-black text-white rounded-md cursor-pointer",
+        modal: "bg-black/70 hover:bg-black text-white rounded-md cursor-pointer",
         main: "bg-primary shadow-[var(--button-shadow)] text-[color:var(--button-text-color)] font-light rounded-full  hover:scale-105  transition-all duration-600 hover:shadow-[0_20px_40px_rgba(255,255,255,0.2)] cursor-pointer  ease-in-out",
         header: "bg-secondary text-pure-white hover:bg-fuchsia-600  cursor-pointer text-sm font-label tracking-widest uppercase rounded-full",
         disabled: "bg-gray-400 font-light text-gray-300 !cursor-default",
