@@ -10,6 +10,8 @@ import { RoughCard } from '@/reusable/ui/RoughCard';
 import { mockProducts } from '../data/mockProducts';
 import { ShoppingCart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { useCartStore } from '@/store/useCartStore';
+import { toast } from 'sonner';
 
 export function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -44,6 +46,20 @@ export function ProductDetailPage() {
 
   const formatPrice = (price: number) => {
     return price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+
+  const { addItem } = useCartStore();
+
+  const handleAddToCart = () => {
+    addItem({
+      productId: product.id,
+      name: product.name,
+      price: product.pricing.finalPrice,
+      image: product.media.galleryImages[0],
+      category: product.category,
+      quantity: 1,
+    });
+    toast.success('Produto adicionado ao carrinho!');
   };
 
   return (
@@ -203,6 +219,7 @@ export function ProductDetailPage() {
                       size="lg"
                       className="flex-1 h-auto min-h-[60px] lg:min-h-[80px] py-4 lg:py-6 border-primary-container transition-all hover:bg-primary-container hover:text-white bg-white/20"
                       disabled={isOutOfStock}
+                      onClick={handleAddToCart}
                     >
                       <ShoppingCart className="w-5 h-5 shrink-0" />
                       <span className="whitespace-normal text-center leading-tight">

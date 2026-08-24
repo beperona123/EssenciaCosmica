@@ -8,7 +8,66 @@ import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { RoughCard } from '@/reusable/ui/RoughCard';
 
+import { useCartStore } from '@/store/useCartStore';
+
 export type MenuType = 'none' | 'auth' | 'cart';
+
+function CartDropdown({ onClose }: { onClose: () => void }) {
+  const { items } = useCartStore();
+  const formatPrice = (price: number) => 
+    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(price);
+
+  const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
+
+  if (items.length === 0) {
+    return (
+      <div className="w-full flex flex-col items-center justify-center gap-3">
+        <Typography variant="body" color="dark-bg" className="text-center opacity-80">
+          Seu carrinho está vazio
+        </Typography>
+        <Link href="/produtos" onClick={onClose} className="flex flex-col justify-center items-center w-full">
+          <Button variant="headerDropdown" size="header">
+            Confira nossos Produtos
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full flex flex-col gap-4">
+      <div className="flex flex-col gap-2 max-h-[250px] overflow-y-auto pr-2">
+        {items.map(item => (
+          <div key={item.productId} className="flex justify-between items-center py-2 border-b border-black/10 last:border-0">
+            <div className="flex flex-col">
+              <Typography variant="body" color="dark-bg" className="font-bold line-clamp-1">{item.name}</Typography>
+              <Typography variant="label" color="dark-bg" className="opacity-70">{item.quantity} un.</Typography>
+            </div>
+            <Typography variant="body" color="dark-bg" className="font-bold">{formatPrice(item.price * item.quantity)}</Typography>
+          </div>
+        ))}
+      </div>
+      
+      <div className="flex justify-between items-center border-t border-black/20 pt-4 mt-2">
+        <Typography variant="body" color="dark-bg">Subtotal</Typography>
+        <Typography variant="h4" color="dark-bg">{formatPrice(subtotal)}</Typography>
+      </div>
+
+      <div className="flex flex-col gap-2 mt-2 w-full">
+        <Link href="/carrinho" onClick={onClose} className="w-full">
+          <Button variant="headerDropdown" size="header" className="w-full">
+            Finalizar Compra
+          </Button>
+        </Link>
+        <Link href="/produtos" onClick={onClose} className="w-full">
+          <Button variant="outline" size="header" className="w-full border-black/20 text-black hover:bg-black/5 transition-colors">
+            Continuar Comprando
+          </Button>
+        </Link>
+      </div>
+    </div>
+  );
+}
 
 interface HeaderDropdownWindowProps {
   activeMenu: MenuType;
@@ -109,16 +168,7 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter }: He
                 )}
 
                 {activeMenu === 'cart' && (
-                  <div className="w-full flex flex-col items-center justify-center gap-3">
-                    <Typography variant="body" color="dark-bg" className="text-center opacity-80">
-                      Seu carrinho está vazio
-                    </Typography>
-                    <Link href="/produtos" className="flex flex-col justify-center items-center w-full">
-                      <Button variant="headerDropdown" size="header">
-                        Confira nossos Produtos
-                      </Button>
-                    </Link>
-                  </div>
+                  <CartDropdown onClose={onClose} />
                 )}
               </div>
             </RoughCard>

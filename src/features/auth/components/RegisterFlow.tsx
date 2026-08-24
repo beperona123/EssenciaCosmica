@@ -20,6 +20,7 @@ import { CodeInput } from '@/reusable/ui/form-inputs/CodeInput';
 import { PasswordRequirements } from '@/features/auth/components/PasswordRequirements';
 import { Checkbox } from '@/reusable/ui/checkbox';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
+import { useCartStore } from '@/store/useCartStore';
 import { baseRegisterSchema, registerSchema } from '@/features/auth/schemas/auth.schema';
 import {
   Form,
@@ -38,6 +39,7 @@ const steps = [
 ];
 
 export function RegisterFlow() {
+  const { isCheckoutFlow, checkoutCep } = useCartStore();
   const [currentStep, setCurrentStep] = useState(0);
   const authLayout = useAuthLayout();
 
@@ -94,7 +96,9 @@ export function RegisterFlow() {
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
-          <Typography variant="h1" as="h1" color="dark-bg" className="mb-4 lg:mb-12 text-center">Crie sua conta</Typography>
+          <Typography variant="h1" as="h1" color="dark-bg" className="mb-4 lg:mb-12 text-center">
+            {isCheckoutFlow ? 'Crie sua conta para finalizar sua compra' : 'Crie sua conta'}
+          </Typography>
 
           <Button
             type="button"
@@ -247,7 +251,7 @@ export function RegisterFlow() {
     const form = useForm({
       defaultValues: {
         firstName: '', lastName: '', phone: '', cpf: '',
-        cep: '', street: '', number: '', neighborhood: '', complement: '',
+        cep: checkoutCep || '', street: '', number: '', neighborhood: '', complement: '',
       },
       resolver: zodResolver(dataSchema),
       mode: 'onChange',
@@ -354,7 +358,7 @@ export function RegisterFlow() {
         message: 'Sua conta foi criada com sucesso.',
         onConfirm: () => {
           closeModal();
-          window.location.href = '/';
+          window.location.href = isCheckoutFlow ? '/carrinho' : '/';
         }
       });
     };

@@ -9,14 +9,15 @@ interface FeedbackModalProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
-  message: string | React.ReactNode;
+  message?: string | React.ReactNode;
+  children?: React.ReactNode;
   onConfirm?: () => void;
   onCancel?: () => void;
   confirmText?: string;
   cancelText?: string;
   className?: string;
   hideCloseButton?: boolean;
-  type?: 'success' | 'error' | 'info';
+  type?: 'success' | 'error' | 'info' | 'custom';
 }
 
 export function FeedbackModal({
@@ -24,6 +25,7 @@ export function FeedbackModal({
   onClose,
   title,
   message,
+  children,
   onConfirm,
   onCancel,
   confirmText = 'OK',
@@ -109,11 +111,14 @@ export function FeedbackModal({
             </Typography>
 
             <div className="text-on-surface opacity-80 mb-4 lg:max-w-[60%] max-w-[80%]">
-              {typeof message === 'string' ? (
-                <Typography variant="body">{message}</Typography>
-              ) : (
-                message
+              {message && (
+                typeof message === 'string' ? (
+                  <Typography variant="body">{message}</Typography>
+                ) : (
+                  message
+                )
               )}
+              {children}
             </div>
 
             <div className="flex gap-4 items-center justify-center w-full lg:max-w-[70%] mt-6">

@@ -129,7 +129,7 @@ export function HeroSection() {
           <Typography variant="subhero" as="p" color="dark-bg">
             <span className="font-bold">Baunilha, Rosa, Lavanda e Sândalo:</span> Essências ardentes do universo prontas para um ritual diário de ativação da energia de atração.
           </Typography>
-          <Link href="/products">
+          <Link href="/produtos/desejo">
             <Button variant="main" size="main">
               Adquirir Desejo
             </Button>

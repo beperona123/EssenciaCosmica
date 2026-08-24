@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { Input } from '@/reusable/ui/input';
@@ -27,6 +28,9 @@ interface AddressesSectionProps {
 type ViewState = 'list' | 'add' | 'edit';
 
 export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const origin = searchParams.get('origin');
   const [addresses, setAddresses] = useState<AddressData[]>(initialAddresses);
   const [viewState, setViewState] = useState<ViewState>('list');
   const [editingAddress, setEditingAddress] = useState<AddressData | null>(null);
@@ -127,6 +131,9 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
             setModalState(prev => ({ ...prev, isOpen: false }));
             setEditingFields(new Set());
             handleBack();
+            if (origin === 'cart') {
+              router.push('/carrinho');
+            }
           },
           onCancel: undefined,
         });

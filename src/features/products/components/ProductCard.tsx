@@ -92,12 +92,14 @@ export function ProductCard({ product }: ProductCardProps) {
           <Typography variant="label" className="text-xs 2xl:text-lg text-left">
             {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.stock} unidades`}
           </Typography>
-          <Button
-            className="mt-2 w-full 2xl:text-3xl 2xl:py-8 2xl:px-12 w-full"
-            variant={isOutOfStock ? "disabled" : "main"}
-          >
-            {isOutOfStock ? 'Indisponível' : 'Conhecer o produto'}
-          </Button>
+          <TransitionLink href={`/produtos/${product.id}`} className="w-full mt-2">
+            <Button
+              className="w-full 2xl:text-3xl 2xl:py-8 2xl:px-12"
+              variant={isOutOfStock ? "disabled" : "main"}
+            >
+              {isOutOfStock ? 'Indisponível' : 'Conhecer o produto'}
+            </Button>
+          </TransitionLink>
         </div>
       </div>
     </div>
