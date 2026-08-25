@@ -45,7 +45,7 @@ export function OrdersSection({ orders }: OrdersSectionProps) {
 
       <div className="flex flex-col gap-4">
         {orders.map((order) => (
-          <div key={order.id} className="flex flex-col md:flex-row rounded-xl px-6 py-10 gap-4 bg-white/10 items-center justify-between">
+          <div key={order.id} className="flex flex-col md:flex-row rounded-xl px-6 py-10 gap-4 bg-surface border-outline border rounded-[var(--radius)] items-center justify-between">
             {/* Left Column: ID and Status */}
             <div className="flex flex-col md:w-1/4">
               <Typography variant="h3">Pedido {order.id}</Typography>

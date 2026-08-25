@@ -3,6 +3,14 @@ import { Typography } from '@/reusable/ui/typography';
 import { Trash2 } from 'lucide-react';
 import { useCartStore, CartItem } from '@/store/useCartStore';
 import Image from 'next/image';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/reusable/ui/table";
 
 interface CartItemRowProps {
   item: CartItem;
@@ -13,7 +21,7 @@ function CartItemRow({ item }: CartItemRowProps) {
   const [localQuantity, setLocalQuantity] = useState(item.quantity);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
 
-  const formatPrice = (price: number) => 
+  const formatPrice = (price: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(price);
 
   useEffect(() => {
@@ -45,42 +53,50 @@ function CartItemRow({ item }: CartItemRowProps) {
   };
 
   return (
-    <div className="flex justify-between items-center py-4 border-b border-outline gap-4">
-      <div className="flex gap-4 items-center flex-1">
-        <div className="relative w-20 h-20 bg-surface-container rounded-md overflow-hidden flex-shrink-0">
-          <Image src={item.image} alt={item.name} fill className="object-cover" unoptimized />
+    <TableRow className="border-b border-outline hover:bg-transparent">
+      <TableCell className="p-1 lg:p-4 align-bottom">
+        <div className="flex gap-2 lg:gap-4 items-end flex-1">
+          <div className="relative w-16 h-16 lg:w-64 lg:h-64 rounded-md overflow-hidden flex-shrink-0">
+            <Image src={item.image} alt={item.name} fill className="object-cover" unoptimized />
+          </div>
+          <div className="flex flex-col gap-0.5 lg:gap-1 overflow-hidden min-w-0">
+            <Typography variant="label" color="light-bg" className="opacity-80 text-[8px] lg:text-xs break-words whitespace-normal">
+              {item.category}
+            </Typography>
+            <Typography variant="h4" as="span" color="highlight-light-bg" className="lg:font-headline lg:text-4xl text-xs sm:text-sm leading-tight line-clamp-2 break-words whitespace-normal">
+              {item.name}
+            </Typography>
+          </div>
         </div>
-        <div className="flex flex-col">
-          <Typography variant="label" color="light-bg" className="opacity-70">
-            {item.category}
-          </Typography>
-          <Typography variant="body" color="light-bg" className="font-headline font-bold">
-            {item.name}
-          </Typography>
-        </div>
-      </div>
+      </TableCell>
 
-      <div className="flex items-center gap-6">
-        <div className="flex items-center border border-outline rounded-md">
-          <button aria-label="-" onClick={handleDecrease} className="px-3 py-1 text-black hover:bg-surface-container transition-colors">-</button>
-          <span className="w-8 text-center text-black font-body">{localQuantity}</span>
-          <button aria-label="+" onClick={handleIncrease} className="px-3 py-1 text-black hover:bg-surface-container transition-colors">+</button>
-        </div>
+      <TableCell className="p-1 lg:p-4 align-bottom hidden md:table-cell">
+        <Typography variant="body" color="light-bg" className="opacity-70 text-xs lg:text-base">
+          {formatPrice(item.price)}
+        </Typography>
+      </TableCell>
 
-        <div className="flex flex-col items-end min-w-[100px]">
-          <Typography variant="label" color="light-bg" className="opacity-70">
-            {formatPrice(item.price)} un.
-          </Typography>
-          <Typography variant="body" color="light-bg" className="font-bold">
+      <TableCell className="p-1 lg:p-4 align-bottom w-20 lg:w-auto">
+        <div className="flex flex-col items-center gap-1">
+          <button aria-label="Remover" onClick={handleRemove} className="flex justify-center items-center cursor-pointer text-error opacity-60 hover:opacity-100 transition-opacity">
+            <Trash2 className="w-4 h-4 lg:w-5 lg:h-5" />
+          </button>
+          <div className="flex items-center border border-outline rounded-md">
+            <button aria-label="-" onClick={handleDecrease} className="px-1.5 lg:px-3 py-0.5 lg:py-1 text-black hover:text-secondary cursor-pointer transition-colors">-</button>
+            <span className="w-4 lg:w-8 text-center text-black font-body text-xs lg:text-base">{localQuantity}</span>
+            <button aria-label="+" onClick={handleIncrease} className="px-1.5 lg:px-3 py-0.5 lg:py-1 text-black hover:text-secondary cursor-pointer transition-colors">+</button>
+          </div>
+        </div>
+      </TableCell>
+
+      <TableCell className="p-1 lg:p-4 align-bottom text-right min-w-16">
+        <div className="flex items-center justify-end gap-2 lg:gap-6">
+          <Typography variant="body" color="light-bg" className="font-bold text-xs sm:text-sm lg:text-base whitespace-nowrap">
             {formatPrice(item.price * localQuantity)}
           </Typography>
         </div>
-
-        <button aria-label="Remover" onClick={handleRemove} className="text-error opacity-70 hover:opacity-100 transition-opacity p-2">
-          <Trash2 className="w-5 h-5" />
-        </button>
-      </div>
-    </div>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -88,19 +104,33 @@ export function CartItemList() {
   const { items } = useCartStore();
 
   return (
-    <div className="flex flex-col bg-surface rounded-[var(--radius)] border border-outline p-6">
-      <div className="hidden md:flex justify-between border-b border-outline pb-4 opacity-70">
-        <Typography variant="label" color="light-bg" className="font-bold flex-1">Produto</Typography>
-        <div className="flex justify-end gap-12 text-black">
-          <Typography variant="label" color="light-bg" className="font-bold">Quantidade</Typography>
-          <Typography variant="label" color="light-bg" className="font-bold mr-10">Total</Typography>
-        </div>
-      </div>
-      <div className="flex flex-col">
-        {items.map(item => (
-          <CartItemRow key={item.productId} item={item} />
-        ))}
-      </div>
+    <div className="flex flex-col bg-surface rounded-[var(--radius)] border border-outline p-4 lg:p-6 overflow-hidden w-full">
+      <Typography variant="h2" color="light-bg" className="pr-4">
+        Itens
+      </Typography>
+      <Table className="w-full">
+        <TableHeader className="[&_tr]:border-outline opacity-70">
+          <TableRow className="hover:bg-transparent">
+            <TableHead className="p-1 lg:p-4 w-[40%] md:w-auto">
+              <Typography variant="label" color="light-bg" className="font-bold text-[10px] sm:text-xs lg:text-sm">Produto</Typography>
+            </TableHead>
+            <TableHead className="hidden md:table-cell p-1 lg:p-4">
+              <Typography variant="label" color="light-bg" className="font-bold text-[10px] sm:text-xs lg:text-sm">Preço uni.</Typography>
+            </TableHead>
+            <TableHead className="p-1 lg:p-4 text-center w-[30%] md:w-auto">
+              <Typography variant="label" color="light-bg" className="font-bold text-[10px] sm:text-xs lg:text-sm">Qtd</Typography>
+            </TableHead>
+            <TableHead className="text-right p-1 lg:p-4 w-[30%] md:w-auto">
+              <Typography variant="label" color="light-bg" className="font-bold text-[10px] sm:text-xs lg:text-sm">Preço</Typography>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.map(item => (
+            <CartItemRow key={item.productId} item={item} />
+          ))}
+        </TableBody>
+      </Table>
     </div>
   );
 }

@@ -59,43 +59,51 @@ export function ProductCard({ product }: ProductCardProps) {
         </div>
       </TransitionLink>
 
-      <div className="flex flex-col min-[550px]:max-lg:flex-row lg:flex-col h-full justify-end gap-1 w-full lg:w-fit">
-        <div className='flex flex-col min-[550px]:max-lg:w-[70%] lg:w-fit justify-end'>
+      <div className="flex flex-col min-[550px]:max-lg:flex-row min-[550px]:max-lg:items-end lg:flex-col h-full justify-end gap-1 w-full lg:w-fit">
+        <div className='flex flex-col min-[550px]:max-lg:w-[70%] lg:w-fit justify-end mb-2'>
           <Typography variant="label" className="tracking-widest opacity-70 mb-1 2xl:text-lg 2xl:mb-3">
             {product.category}
           </Typography>
           <Typography variant="h2" color="highlight-light-bg" className="text-3xl md:text-4xl 2xl:text-6xl">
             {product.name}
           </Typography>
-          <Typography variant="body" className="text-body 2xl:text-2xl opacity-80 mb-2 min-[550px]:max-lg:mb-0 2xl:mb-6">
+          <Typography variant="body" className="text-body 2xl:text-2xl opacity-80 min-[550px]:max-lg:mb-0">
             {product.attributes.aromas.join(' • ')}
           </Typography>
+          <div className='w-fit flex flex-col bg-secondary-container/30 p-2 rounded-sm mt-2'>
+            <Typography variant="label" className="!text-xs lg:!text-md">
+              {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.stock} unidades`}
+            </Typography>
+          </div>
         </div>
 
-        <div className="flex flex-col gap-2 w-full">
+        <div className="flex flex-col gap-2 w-full mt-3">
           <div className="flex justyfy-start items-end gap-3">
-            <Typography variant="body" className="font-bold !text-2xl 2xl:!text-4xl">
-              R$ {formatPrice(product.pricing.finalPrice)}
-            </Typography>
+            <div className='flex flex-row items-end justify-start gap-1'>
+              <Typography variant="body" className="font-medium !text-2xl 2xl:!text-4xl !text-black">
+                R$ {formatPrice(product.pricing.finalPrice)}
+              </Typography>
+              <Typography variant="body" className="font-medium !text-lg !text-black text-right">
+                no Pix
+              </Typography>
+            </div>
+
             {product.pricing.isDiscounted && (
               <div className='flex flex-col justify-end items-start w-fit'>
-                <Typography variant="label" className="text-green-700  text-xs 2xl:text-base font-bold">
+                <Typography variant="label" className="text-green-700  !text-xs 2xl:!text-base font-bold">
                   {product.pricing.discountPercentage}% OFF
                 </Typography>
 
-                <Typography variant="body" className="line-through text-sm 2xl:text-lg opacity-50">
+                <Typography variant="body" className="line-through !text-sm 2xl:!text-lg opacity-50">
                   R$ {formatPrice(product.pricing.basePrice)}
                 </Typography>
               </div>
             )}
           </div>
-          <Typography variant="label" className="text-xs 2xl:text-lg text-left">
-            {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.stock} unidades`}
-          </Typography>
           <TransitionLink href={`/produtos/${product.id}`} className="w-full mt-2">
             <Button
-              className="w-full 2xl:text-3xl 2xl:py-8 2xl:px-12"
               variant={isOutOfStock ? "disabled" : "main"}
+              size="lg"
             >
               {isOutOfStock ? 'Indisponível' : 'Conhecer o produto'}
             </Button>

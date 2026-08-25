@@ -89,20 +89,14 @@ export function SecuritySection() {
   };
 
   return (
-    <div className="w-full flex flex-col gap-6 w-full lg:max-w-6xl">
-      <div className='flex flex-col gap-2'>
-        <Typography variant="h2" color="light-bg" className="font-body">Redefinir Senha</Typography>
-        <div className="mt-4">
-          <AuthStepIndicator
-            steps={[{ title: 'Confirmar Senha' }, { title: 'Nova Senha' }]}
-            currentStep={step}
-          />
-        </div>
+    <div className="w-full flex flex-col gap-2 w-full lg:max-w-6xl">
+      <div className='flex flex-col mb-2'>
+        <Typography variant="h3" color="light-bg">Redefinir Senha</Typography>
       </div>
 
       {step === 0 && (
         <div className="flex flex-col lg:gap-4">
-          <Typography variant="h3" color="light-bg" className="font-body">
+          <Typography variant="h4" color="light-bg" className="font-normal font-body">
             Confirme sua senha atual
           </Typography>
 
@@ -132,8 +126,8 @@ export function SecuritySection() {
       )}
 
       {step === 1 && (
-        <div className="flex flex-col gap-6">
-          <Typography variant="h3" color="light-bg">
+        <div className="flex flex-col gap-4">
+          <Typography variant="h4" color="light-bg" className="font-normal font-body">
             Redefina sua Senha
           </Typography>
 

@@ -8,14 +8,15 @@ import { LogoIcon } from '@/reusable/brand/LogoIcon';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { HeaderDropdownWindow, MenuType } from '@/reusable/layout/HeaderDropdownWindow';
 import { Typography } from '@/reusable/ui/typography';
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { useCartStore } from '@/store/useCartStore';
 import { usePathname } from 'next/navigation';
 import { useTransition } from '@/reusable/providers/TransitionProvider';
 
 function HeaderBackground() {
   return (
     <div className="fixed top-0 left-0 w-full h-[100vh] z-20 pointer-events-none overflow-hidden lg:translate-x-[0px]">
-      <div 
+      <div
         className="w-full h-full"
         style={{
           backgroundImage: "url('/images/Tile_Top.png')",
@@ -40,6 +41,8 @@ interface PublicHeaderProps {
 
 export function PublicHeader({ navItems = [], centerContent, animateIntro = false, isRevealed = true }: PublicHeaderProps & { animateIntro?: boolean, isRevealed?: boolean }) {
   const { isAuthenticated, user } = useAuth();
+  const { items } = useCartStore();
+  const totalQuantity = items.reduce((acc, item) => acc + item.quantity, 0);
   const [activeMenu, setActiveMenu] = useState<MenuType>('none');
   const pathname = usePathname();
   const isHome = pathname === '/';
@@ -65,6 +68,8 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
   useEffect(() => {
     return () => clearMenuTimer();
   }, []);
+
+
 
   return (
     <>
@@ -130,7 +135,28 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                   }
                 }}
               >
-                <ShoppingCart className="w-8 h-8 md:w-6 md:h-6 lg:w-8 lg:h-8" />
+                <motion.div
+                  key={totalQuantity}
+                  initial={totalQuantity > 0 ? { scale: 1.2 } : { scale: 1 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: "spring", stiffness: 300, damping: 15 }}
+                  className="relative flex items-center justify-center"
+                >
+                  <ShoppingCart className="w-8 h-8 md:w-6 md:h-6 lg:w-8 lg:h-8" />
+                  
+                  <AnimatePresence>
+                    {totalQuantity > 0 && (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0 }}
+                        className="absolute -top-2 -right-2 bg-primary text-white text-[10px] md:text-xs font-bold w-5 h-5 md:w-6 md:h-6 flex items-center justify-center rounded-full shadow-md"
+                      >
+                        {totalQuantity}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </motion.div>
               </button>
               <HeaderDropdownWindow
                 activeMenu={activeMenu === 'cart' ? 'cart' : 'none'}
@@ -151,7 +177,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
               onMouseLeave={startMenuTimer}
             >
               <button
-                className={`relative z-50 flex items-center gap-1 text-[color:var(--color-text-on-image-dark)] transition-colors cursor-pointer ${activeMenu === 'auth' ? 'drop-shadow-[0_0_12px_var(--color-surface)]' : 'hover:drop-shadow-[0_0_12px_var(--color-surface)] drop-shadow-sm/60 md:drop-shadow-md/60'}`}
+                className={`relative z-50 flex items-end justify-center gap-1 text-[color:var(--color-text-on-image-dark)] transition-colors cursor-pointer ${activeMenu === 'auth' ? 'drop-shadow-[0_0_12px_var(--color-surface)]' : 'hover:drop-shadow-[0_0_12px_var(--color-surface)] drop-shadow-sm/60 md:drop-shadow-md/60'}`}
                 onClick={() => {
                   if (activeMenu === 'auth') {
                     setActiveMenu('none');
@@ -161,10 +187,10 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                 }}
                 data-testid="profile-menu-trigger"
               >
+                <User className="w-8 h-8 md:w-6 md:h-6 lg:w-8 lg:h-8" />
                 <Typography variant="headerLabel" color="inherit" className="hidden md:block">
                   {isAuthenticated && user ? user.firstName : ''}
                 </Typography>
-                <User className="w-8 h-8 md:w-6 md:h-6 lg:w-8 lg:h-8" />
               </button>
               <HeaderDropdownWindow
                 activeMenu={activeMenu === 'auth' ? 'auth' : 'none'}

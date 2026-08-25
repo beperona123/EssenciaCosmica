@@ -42,12 +42,15 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
 
   const form = useForm<z.infer<typeof loginSchema>>({
     resolver: zodResolver(loginSchema),
-    mode: 'onChange',
+    mode: 'onSubmit',
     defaultValues: {
       email: '',
       password: '',
     },
   });
+
+  const { email, password } = form.watch();
+  const hasAnyValue = email?.length > 0 || password?.length > 0;
 
   const isLoading = form.formState.isSubmitting;
 
@@ -123,18 +126,10 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
             type="submit"
             variant="auth"
             size="auth"
-            disabled={isLoading || !form.formState.isValid}
+            isLoading={isLoading}
+            disabled={!hasAnyValue}
           >
-            {isLoading ? (
-              <motion.div
-                animate={{ rotate: 360 }}
-                transition={{ repeat: Infinity, duration: 1, ease: "linear" }}
-              >
-                <Loader2 className="w-5 h-5" />
-              </motion.div>
-            ) : (
-              'Entrar'
-            )}
+            Entrar
           </Button>
         </form>
       </Form>

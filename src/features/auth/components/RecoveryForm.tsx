@@ -27,8 +27,10 @@ export function RecoveryForm() {
   const form = useForm({
     defaultValues: { email: '' },
     resolver: zodResolver(recoverySchema),
-    mode: 'onChange',
+    mode: 'onSubmit',
   });
+
+  const email = form.watch('email');
 
   const onSubmit = (data: any) => {
     console.log('Recovery requested for:', data.email);
@@ -72,7 +74,7 @@ export function RecoveryForm() {
               </FormItem>
             )}
           />
-          <Button type="submit" variant="auth" size="auth" disabled={!form.formState.isValid}>
+          <Button type="submit" variant="auth" size="auth" disabled={!email || email.length === 0}>
             Recuperar Senha
           </Button>
         </form>

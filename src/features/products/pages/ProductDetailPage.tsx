@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Footer } from '@/reusable/layout/Footer';
 import { Typography } from '@/reusable/ui/typography';
@@ -11,10 +11,11 @@ import { mockProducts } from '../data/mockProducts';
 import { ShoppingCart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useCartStore } from '@/store/useCartStore';
-import { toast } from 'sonner';
+import { appToast as toast } from '@/lib/toast';
 
 export function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const product = mockProducts.find(p => p.id === id) || mockProducts[0]; // fallback for demo purposes
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [lastInteractionTime, setLastInteractionTime] = useState<number>(0);
@@ -49,6 +50,18 @@ export function ProductDetailPage() {
   };
 
   const { addItem } = useCartStore();
+
+  const handleBuyNow = () => {
+    addItem({
+      productId: product.id,
+      name: product.name,
+      price: product.pricing.finalPrice,
+      image: product.media.galleryImages[0],
+      category: product.category,
+      quantity: 1,
+    });
+    router.push('/carrinho');
+  };
 
   const handleAddToCart = () => {
     addItem({
@@ -113,15 +126,20 @@ export function ProductDetailPage() {
 
                 {/* --- MOBILE ONLY: Header & Carousel --- */}
                 <div className="flex flex-col lg:hidden">
-                  <Typography variant="label" className="text-lg tracking-widest opacity-70 mb-1 !text-black">
+                  <Typography variant="label" className="tracking-widest opacity-70 mb-1 !text-black">
                     {product.category}
                   </Typography>
-                  <Typography variant="h1" color="highlight-light-bg" className="mt-2 !drop-shadow-none">
+                  <Typography variant="h1" color="highlight-light-bg">
                     {product.name}
                   </Typography>
-                  <Typography variant="body" className="text-sm font-medium opacity-80 mt-1 !text-black">
+                  <Typography variant="body" className="text-sm font-medium opacity-80 mt-0 !text-black">
                     {product.attributes.aromas.join(' • ')}
                   </Typography>
+                  <div className='w-fit flex flex-col bg-secondary-container/30 p-2 rounded-sm mt-2'>
+                    <Typography variant="label" className="!text-xs">
+                      {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.stock} unidades`}
+                    </Typography>
+                  </div>
 
                   <div className="relative w-full aspect-[4/5] mt-6 mb-2">
                     <div className="absolute inset-0 overflow-hidden rounded-xl">
@@ -166,28 +184,40 @@ export function ProductDetailPage() {
 
                 {/* --- DESKTOP ONLY: Header --- */}
                 <div className="hidden lg:flex flex-col">
-                  <Typography variant="label" className="text-lg tracking-widest opacity-70 mb-1 !text-black">
+                  <Typography variant="label" className="tracking-widest opacity-70 mb-2 !text-black">
                     {product.category}
                   </Typography>
-                  <Typography variant="h1" color="highlight-light-bg" className="mt-3">
+                  <Typography variant="h1" color="highlight-light-bg" className="2xl:!text-6xl">
                     {product.name}
                   </Typography>
                   <Typography variant="body" className="text-sm font-medium opacity-80 !text-black">
                     {product.attributes.aromas.join(' • ')}
                   </Typography>
+                  <div className='w-fit flex flex-col bg-secondary-container/30 p-2 rounded-sm mt-4'>
+                    <Typography variant="label">
+                      {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.stock} unidades`}
+                    </Typography>
+                  </div>
                 </div>
+
 
                 {/* General Info & Price */}
                 <Typography variant="body" className="leading-relaxed opacity-90 mt-2 lg:mt-6 !text-black text-left">
                   {product.information.description}
                 </Typography>
 
-                <div className="flex justify-start items-end gap-3 mt-4">
-                  <Typography variant="body" className="font-medium text-3xl lg:!text-4xl !text-black">
-                    R$ {formatPrice(product.pricing.finalPrice)}
-                  </Typography>
+                <div className="flex flex-row justify-start items-end gap-2 2xl:gap-5 mt-4 mb-4 lg:mb-0 w-full">
+                  <div className='flex flex-row items-end justify-start gap-1'>
+                    <Typography variant="body" className="font-medium !text-3xl lg:!text-2xl 2xl:!text-4xl !text-black">
+                      R$ {formatPrice(product.pricing.finalPrice)}
+                    </Typography>
+                    <Typography variant="body" className="font-medium text-xs !text-black text-right">
+                      no Pix
+                    </Typography>
+                  </div>
+
                   {product.pricing.isDiscounted && (
-                    <div className='flex flex-col justify-end items-start w-fit'>
+                    <div className='flex flex-col justify-end items-start'>
                       <Typography variant="label" className="text-green-700  text-xs 2xl:text-base font-bold">
                         {product.pricing.discountPercentage}% OFF
                       </Typography>
@@ -201,23 +231,21 @@ export function ProductDetailPage() {
 
                 {/* Action Buttons */}
                 <div className="flex flex-col gap-1 lg:mt-4">
-                  <Typography variant="label" className="text-sm opacity-80 !text-black text-left">
-                    {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.stock} unidades`}
-                  </Typography>
                   <div className="flex flex-col xl:flex-row gap-4 items-stretch">
 
                     <Button
-                      variant={isOutOfStock ? "outline" : "default"}
+                      variant={isOutOfStock ? "disabled" : "main"}
                       size="lg"
-                      className="flex-1 h-auto min-h-[60px] lg:min-h-[80px] py-4 lg:py-6 text-lg shadow-xl whitespace-normal"
+                      className="flex-1"
                       disabled={isOutOfStock}
+                      onClick={handleBuyNow}
                     >
                       {isOutOfStock ? 'Esgotado' : 'Comprar agora'}
                     </Button>
                     <Button
                       variant="outline"
                       size="lg"
-                      className="flex-1 h-auto min-h-[60px] lg:min-h-[80px] py-4 lg:py-6 border-primary-container transition-all hover:bg-primary-container hover:text-white bg-white/20"
+                      className="flex-1"
                       disabled={isOutOfStock}
                       onClick={handleAddToCart}
                     >

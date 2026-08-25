@@ -9,6 +9,7 @@ import { CartItemList } from '../components/CartItemList';
 import { ShippingCalculator } from '../components/ShippingCalculator';
 import { OrderSummary } from '../components/OrderSummary';
 import { PixModal } from '../components/PixModal';
+import { AddressSelector } from '../components/AddressSelector';
 import { useCartStore } from '@/store/useCartStore';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
@@ -49,22 +50,15 @@ export function CartPage() {
             </Link>
           </div>
         ) : (
-          <div className="px-page-margin border-t border-outline  py-12 grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="w-full px-page-margin border-t border-outline  py-12 grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 flex flex-col gap-8">
               <CartItemList />
 
-              <div className=" grid grid-cols-1 md:grid-cols-2 gap-8">
+              <div className="w-full">
                 {isAuthenticated ? (
-                  <div className="flex flex-col gap-4 border border-outline rounded-[var(--radius)] p-4 bg-surface">
-                    <Typography variant="h4" color="light-bg" className="font-headline">Endereço de Entrega</Typography>
-                    {/* Placeholder para AddressSelector que será implementado posteriormente */}
-                    <div className="bg-surface-container p-4 rounded-md">
-                      <Typography variant="body" color="light-bg" className="font-bold">Endereço Principal</Typography>
-                      <Typography variant="label" color="light-bg">Rua Exemplo, 123</Typography>
-                    </div>
-                    <Button variant="outline" onClick={() => router.push('/perfil?origin=cart')}>
-                      Criar novo endereço
-                    </Button>
+                  <div className="flex flex-col gap-4">
+                    <Typography variant="h2" color="light-bg">Endereço de Entrega</Typography>
+                    <AddressSelector />
                   </div>
                 ) : (
                   <ShippingCalculator />
@@ -72,7 +66,7 @@ export function CartPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-1 h-fit sticky top-32">
+            <div className="lg:col-span-1 h-full">
               <OrderSummary onFinish={handleFinish} isAuthenticated={isAuthenticated} />
             </div>
           </div>

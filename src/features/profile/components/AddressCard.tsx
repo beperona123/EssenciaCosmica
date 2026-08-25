@@ -16,38 +16,35 @@ export function AddressCard({ address, onEdit }: AddressCardProps) {
     <div
       onClick={onEdit}
       className={cn(
-        "relative flex flex-col gap-2 p-6 border border-black/10 rounded-xl cursor-pointer group transition-all",
+        "relative flex flex-col p-4 lg:p-6 gap-1 border border-outline bg-surface rounded-xl cursor-pointer group transition-all",
         "hover:bg-black/5"
       )}
     >
       {address.isMain && (
-        <div className="absolute top-4 right-4 px-2 py-1 bg-secondary-container/20 rounded-full">
-          <Typography variant="label" color="light-bg" className="text-[10px] text-secondary-container">Endereço principal</Typography>
+        <div className="absolute top-4 right-4 px-2 py-1 bg-secondary-container/20 rounded-md max-w-[80px] lg:max-w-none text-center flex items-center justify-center">
+          <Typography variant="label" color="light-bg" className="text-[10px] break-words whitespace-normal leading-tight">Endereço principal</Typography>
         </div>
       )}
 
-      <div className="pr-20">
+      <div className="flex flex-col gap-0 ">
         <Typography variant="body" color="light-bg" className="font-medium text-lg">
           {address.street}, {address.number}
         </Typography>
+        <Typography variant="body" color="light-bg" className="!text-base opacity-80">
+          {address.complement && `${address.complement}`}
+        </Typography>
       </div>
-
-      <Typography variant="body" color="light-bg" className="opacity-80">
-        {address.complement && `${address.complement} - `}
-        {address.neighborhood}
+      <Typography variant="body">
+        {address.neighborhood}, {address.city} - {address.state}
       </Typography>
 
-      <Typography variant="body" className="opacity-80">
-        {address.city} - {address.state}
-      </Typography>
-
-      <Typography variant="body" className="opacity-60 text-sm mt-2">
+      <Typography variant="body" className="font-medium">
         CEP: {address.zipCode}
       </Typography>
 
-      <div className="absolute inset-0 bg-black/10 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity rounded-xl">
-        <div className="bg-white p-3 rounded-full shadow-lg flex items-center justify-center">
-          <Pencil className="w-5 h-5 text-black" aria-label="Editar endereço" />
+      <div className="absolute bottom-4 right-4">
+        <div className="w-12 h-12 rounded-full bg-black/5 flex items-center justify-center transition-colors group-hover:bg-black/10">
+          <Pencil className="w-6 h-6 text-black/60" aria-label="Editar endereço" />
         </div>
       </div>
     </div>

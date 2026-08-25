@@ -8,25 +8,80 @@ import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { RoughCard } from '@/reusable/ui/RoughCard';
 
-import { useCartStore } from '@/store/useCartStore';
+import { useCartStore, CartItem } from '@/store/useCartStore';
 
 export type MenuType = 'none' | 'auth' | 'cart';
 
+function CartDropdownItem({ item }: { item: CartItem }) {
+  const { updateQuantity, removeItem } = useCartStore();
+  const [localQuantity, setLocalQuantity] = React.useState(item.quantity);
+  const debounceRef = React.useRef<NodeJS.Timeout | null>(null);
+
+  const formatPrice = (price: number) =>
+    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(price);
+
+  React.useEffect(() => {
+    if (localQuantity !== item.quantity) {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = setTimeout(() => {
+        updateQuantity(item.productId, localQuantity);
+      }, 300);
+    }
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, [localQuantity, item.quantity, item.productId, updateQuantity]);
+
+  const handleDecrease = () => {
+    if (localQuantity === 1) {
+      removeItem(item.productId);
+    } else {
+      setLocalQuantity(prev => prev - 1);
+    }
+  };
+
+  const handleIncrease = () => {
+    setLocalQuantity(prev => prev + 1);
+  };
+
+  return (
+    <div className="flex justify-between items-end py-2 border-b border-surface last:border-0 w-full bg-white/10 rounded-sm px-2">
+      <div className="flex flex-row items-end gap-3 w-full">
+        <img src={item.image} alt={item.name} className="md:w-24 w-12 h-12 md:h-24 object-cover rounded-sm shrink-0" />
+        <div className="w-full flex flex-col">
+          <Typography variant="label" color="dark-bg" className="text-[0.5rem] md:!text-xs whitespace-nowrap opacity-70" >{item.category}</Typography>
+          <Typography variant="h3" color="dark-bg" className="whitespace-nowrap">{item.name}</Typography>
+        </div>
+      </div>
+
+      <div className="w-full flex flex-col items-end gap-2">
+        <div className="flex justify-stretch items-center border border-white rounded-md transition-opacity duration-300 opacity-70 hover:opacity-100">
+          <button aria-label="-" onClick={handleDecrease} className="px-2 md:px-3 py-0.5 md:py-1 text-white cursor-pointer transition-opacity">-</button>
+          <span className="w-6 text-center text-white font-body text-xs md:text-sm">{localQuantity}</span>
+          <button aria-label="+" onClick={handleIncrease} className="px-2 md:px-3 py-0.5 md:py-1 text-white cursor-pointer transition-opacity">+</button>
+        </div>
+        <Typography variant="body" color="dark-bg" className="!text-base">{formatPrice(item.price * localQuantity)}</Typography>
+      </div>
+    </div>
+  );
+}
+
 function CartDropdown({ onClose }: { onClose: () => void }) {
   const { items } = useCartStore();
-  const formatPrice = (price: number) => 
+  const formatPrice = (price: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(price);
 
   const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
 
   if (items.length === 0) {
     return (
-      <div className="w-full flex flex-col items-center justify-center gap-3">
+      <div className="w-full flex flex-col justify-center items-center gap-4 px-8 pt-10 pb-12 lg:min-w-[600px]">
+        <Typography variant="h3" color="dark-bg">Meu Carrinho</Typography>
         <Typography variant="body" color="dark-bg" className="text-center opacity-80">
           Seu carrinho está vazio
         </Typography>
         <Link href="/produtos" onClick={onClose} className="flex flex-col justify-center items-center w-full">
-          <Button variant="headerDropdown" size="header">
+          <Button variant="main" size="lg">
             Confira nossos Produtos
           </Button>
         </Link>
@@ -35,33 +90,28 @@ function CartDropdown({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="w-full flex flex-col gap-4">
-      <div className="flex flex-col gap-2 max-h-[250px] overflow-y-auto pr-2">
+    <div className="w-full flex flex-col justify-center items-center gap-4">
+      <Typography variant="h3" color="dark-bg">Meu Carrinho</Typography>
+      <div className="flex flex-col gap-2 justify-center items-center lg:min-w-[600px] w-full">
         {items.map(item => (
-          <div key={item.productId} className="flex justify-between items-center py-2 border-b border-black/10 last:border-0">
-            <div className="flex flex-col">
-              <Typography variant="body" color="dark-bg" className="font-bold line-clamp-1">{item.name}</Typography>
-              <Typography variant="label" color="dark-bg" className="opacity-70">{item.quantity} un.</Typography>
-            </div>
-            <Typography variant="body" color="dark-bg" className="font-bold">{formatPrice(item.price * item.quantity)}</Typography>
-          </div>
+          <CartDropdownItem key={item.productId} item={item} />
         ))}
       </div>
-      
-      <div className="flex justify-between items-center border-t border-black/20 pt-4 mt-2">
+
+      <div className="flex justify-between items-center border-t border-surface pt-4 mt-2 w-full">
         <Typography variant="body" color="dark-bg">Subtotal</Typography>
-        <Typography variant="h4" color="dark-bg">{formatPrice(subtotal)}</Typography>
+        <Typography variant="body" color="dark-bg" className="font-bold">{formatPrice(subtotal)}</Typography>
       </div>
 
-      <div className="flex flex-col gap-2 mt-2 w-full">
-        <Link href="/carrinho" onClick={onClose} className="w-full">
-          <Button variant="headerDropdown" size="header" className="w-full">
-            Finalizar Compra
+      <div className="flex flex-col justify-center items-stretch lg:flex-row gap-2 mt-1 w-full">
+        <Link href="/produtos" onClick={onClose} className="w-full flex lg:flex-[2]">
+          <Button variant="outline" size="lg" className="!text-white">
+            Continuar Comprando
           </Button>
         </Link>
-        <Link href="/produtos" onClick={onClose} className="w-full">
-          <Button variant="outline" size="header" className="w-full border-black/20 text-black hover:bg-black/5 transition-colors">
-            Continuar Comprando
+        <Link href="/carrinho" onClick={onClose} className="w-full flex lg:flex-[3]">
+          <Button variant="main" size="lg">
+            Finalizar Compra
           </Button>
         </Link>
       </div>
@@ -92,13 +142,13 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter }: He
 
           {/* Floating Menu */}
           <motion.div
-            className="fixed left-1/2 -translate-x-1/2 top-[15vh] lg:absolute mx-0 flex flex-col w-[90%] lg:min-w-[500px] min-h-[400px] lg:top-[60px] lg:h-full lg:right-0 lg:left-auto lg:translate-x-0 z-30 cursor-default"
+            className="fixed left-1/2 -translate-x-1/2 top-[15vh] lg:absolute mx-0 flex flex-col w-[90%] lg:w-fit lg:min-w-[300px] min-h-[400px] lg:top-[60px] lg:h-auto lg:right-0 lg:left-auto lg:translate-x-0 z-30 cursor-default"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
           >
-            <RoughCard showShadow={true} containerClassName="flex flex-col justify-center items-center w-full h-full"
+            <RoughCard showShadow={true} containerClassName="flex flex-col justify-center items-center w-full h-auto"
               noiseScale={10}
               noiseFrequency={0.1}
               backgroundContent={
@@ -116,7 +166,7 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter }: He
                   <div className="absolute inset-0 z-0 pointer-events-none bg-surface-container/80 mix-blend-multiply" />
                 </>
               }>
-              <div className="w-full flex flex-col justify-center items-center gap-2 px-8 pt-10 pb-12">
+              <div className="w-full flex flex-col justify-center items-center gap-2 px-4 md:px-8 pt-10 pb-12">
                 {activeMenu === 'auth' && (
                   <>
                     {!isAuthenticated ? (
@@ -149,20 +199,34 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter }: He
                         </div>
                       </>
                     ) : (
-                      <>
-                        <Link href="/perfil" onClick={onClose} className="w-full text-left py-2 hover:bg-primary/10 rounded px-2 transition-colors">
-                          <Typography variant="body" color="dark-bg">Acesso à conta</Typography>
-                        </Link>
-                        <button
-                          onClick={() => {
-                            logout();
-                            onClose();
-                          }}
-                          className="w-full text-left py-2 text-red-400 hover:bg-red-900/30 rounded px-2 transition-colors mt-2"
-                        >
-                          <Typography variant="body" color="dark-bg" className="text-red-400">Sair</Typography>
-                        </button>
-                      </>
+                      <div className='flex flex-col justify-center items-center w-full'>
+                        <Typography variant='h3' color="dark-bg" className="mb-6 ">
+                          Bem-vindo(a)!
+                        </Typography>
+                        <div className="flex flex-col justify-center items-center w-full gap-4">
+                          <Link href="/perfil" onClick={onClose} className="text-white cursor-pointer hover:text-shadow-md/60 hover:text-shadow-[0_0_12px_var(--color-surface)] transition-colors duration-300 w-fit flex flex-col justify-center items-end">
+                            <Typography variant="body" color="inherit" className="tracking-widest">
+                              Perfil
+                            </Typography>
+                          </Link>
+                          <Link href="/perfil/pedidos" onClick={onClose} className="hover:text-shadow-md/60 hover:text-shadow-[0_0_12px_var(--color-surface)] text-white cursor-pointer transition-colors duration-300 w-fit flex flex-col justify-center items-end">
+                            <Typography variant="body" color="inherit" className="tracking-widest">
+                              Pedidos
+                            </Typography>
+                          </Link>
+                          <a
+                            onClick={() => {
+                              logout();
+                              onClose();
+                            }}
+                            className="hover:text-shadow-md/60 hover:text-shadow-[0_0_12px_var(--color-surface)] text-red-400 cursor-pointer transition-colors duration-300 w-fit flex flex-col justify-center items-end"
+                          >
+                            <Typography variant="body" color="inherit" className="tracking-widest">
+                              Sair
+                            </Typography>
+                          </a>
+                        </div>
+                      </div>
                     )}
                   </>
                 )}

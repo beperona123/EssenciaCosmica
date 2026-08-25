@@ -43,9 +43,11 @@ export function RecoveryFlow() {
   const EmailForm = () => {
     const form = useForm({
       defaultValues: { email: '' },
-      resolver: zodResolver(z.object({ email: z.string().email('E-mail inválido') }))
+      resolver: zodResolver(z.object({ email: z.string().email('E-mail inválido') })),
+      mode: 'onSubmit',
     });
 
+    const email = form.watch('email');
     const isLoading = form.formState.isSubmitting;
 
     const onSubmit = async (data: any) => {
@@ -90,13 +92,10 @@ export function RecoveryFlow() {
             type="submit"
             variant="auth"
             size="auth"
-            disabled={isLoading || !form.formState.isValid}
+            isLoading={isLoading}
+            disabled={!email || email.length === 0}
           >
-            {isLoading ? (
-              <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
-                <Loader2 className="w-5 h-5" />
-              </motion.div>
-            ) : 'Enviar código'}
+            Enviar código
           </Button>
         </form>
       </Form>
@@ -107,9 +106,11 @@ export function RecoveryFlow() {
   const CodeForm = () => {
     const form = useForm({
       defaultValues: { code: '' },
-      resolver: zodResolver(z.object({ code: z.string().length(6, 'Código incompleto') }))
+      resolver: zodResolver(z.object({ code: z.string().length(6, 'Código incompleto') })),
+      mode: 'onSubmit'
     });
 
+    const code = form.watch('code');
     const isLoading = form.formState.isSubmitting;
 
     const onSubmit = async (data: any) => {
@@ -177,13 +178,10 @@ export function RecoveryFlow() {
             type="submit"
             variant="auth"
             size="auth"
-            disabled={isLoading || !form.formState.isValid}
+            isLoading={isLoading}
+            disabled={!code || code.length !== 6}
           >
-            {isLoading ? (
-              <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
-                <Loader2 className="w-5 h-5" />
-              </motion.div>
-            ) : 'Confirmar código'}
+            Confirmar código
           </Button>
         </form>
       </Form >
@@ -195,8 +193,11 @@ export function RecoveryFlow() {
     const form = useForm({
       defaultValues: { password: '', confirmPassword: '' },
       resolver: zodResolver(resetSchema),
-      mode: 'onChange',
+      mode: 'onSubmit',
     });
+
+    const { password, confirmPassword } = form.watch();
+    const hasAnyValue = (password && password.length > 0) || (confirmPassword && confirmPassword.length > 0);
 
     const isLoading = form.formState.isSubmitting;
 
@@ -244,13 +245,10 @@ export function RecoveryFlow() {
             type="submit"
             variant="auth"
             size="auth"
-            disabled={isLoading || !form.formState.isValid}
+            isLoading={isLoading}
+            disabled={!hasAnyValue}
           >
-            {isLoading ? (
-              <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
-                <Loader2 className="w-5 h-5" />
-              </motion.div>
-            ) : 'Alterar minha senha'}
+            Alterar minha senha
           </Button>
         </form>
       </Form>

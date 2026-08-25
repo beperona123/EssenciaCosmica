@@ -5,6 +5,14 @@ import { Button } from '@/reusable/ui/button';
 import { OrderTimeline } from './OrderTimeline';
 import { ChevronLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/reusable/ui/table";
 
 interface OrderDetailsSectionProps {
   order: OrderData;
@@ -23,7 +31,10 @@ export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps)
         <Button variant="outline" size="icon" onClick={onBack} className="rounded-full">
           <ChevronLeft className="w-5 h-5" />
         </Button>
-        <div>
+        <div className="flex flex-col">
+          <Typography variant="label" className="opacity-70 mb-1">
+            Data do pedido: {order.date}
+          </Typography>
           <Typography variant="h2">
             Pedido {order.id}
           </Typography>
@@ -43,41 +54,72 @@ export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps)
 
       <OrderTimeline status={order.status} timelineDates={order.timelineDates} />
 
-      <div>
-        <Typography variant="h3" className="font-body mb-4">Produtos</Typography>
-        <div className="flex flex-col gap-4 border border-outline/20 rounded-lg p-4 bg-black/5">
-          {order.products.map((product) => (
-            <div key={product.productId} className="flex items-center justify-between py-2 border-b border-outline/10 last:border-0">
-              <div className="flex items-center gap-4">
-                {product.image ? (
-                  <img src={product.image} alt={product.name} className="w-16 h-16 object-cover rounded-md bg-black/10" />
-                ) : (
-                  <div className="w-16 h-16 rounded-md bg-black/10 flex items-center justify-center">
-                    <Typography variant="body" className="text-xs text-black/40">Sem foto</Typography>
+      <div className="border border-outline rounded-[var(--radius)] p-6 overflow-auto flex flex-col gap-4 bg-surface">
+        <Typography variant="h3">Itens</Typography>
+        <Table className="min-w-[800px]">
+          <TableHeader className="[&_tr]:border-outline/20 opacity-70">
+            <TableRow className="hover:bg-transparent">
+              <TableHead>
+                <Typography variant="label" className="font-bold text-black">Produto</Typography>
+              </TableHead>
+              <TableHead>
+                <Typography variant="label" className="font-bold text-black">Valor por unidade</Typography>
+              </TableHead>
+              <TableHead>
+                <Typography variant="label" className="font-bold text-black">Quantidade</Typography>
+              </TableHead>
+              <TableHead className="text-right">
+                <Typography variant="label" className="font-bold text-black">Subtotal do produto</Typography>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {order.products.map((product) => (
+              <TableRow key={product.productId} className="border-b border-outline hover:bg-transparent">
+                <TableCell className="py-4 align-bottom">
+                  <div className="flex gap-4 items-center flex-1">
+                    <div className="relative w-24 h-24 lg:w-32 lg:h-32 rounded-md overflow-hidden flex-shrink-0">
+                      {product.image ? (
+                        <img src={product.image} alt={product.name} className="w-full h-full object-cover rounded-md bg-black/10" />
+                      ) : (
+                        <div className="w-full h-full rounded-md bg-black/10 flex items-center justify-center">
+                          <Typography variant="body" className="text-xs text-black/40">Sem foto</Typography>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-1 justify-center">
+                      <Typography variant="label" className="opacity-80">
+                        {product.category}
+                      </Typography>
+                      <Typography variant="body" className="font-medium">
+                        {product.name}
+                      </Typography>
+                    </div>
                   </div>
-                )}
-                <div>
-                  <Typography variant="body" className="text-xs text-black/60">{product.category}</Typography>
-                  <Typography variant="body" className="font-medium">{product.name}</Typography>
-                </div>
-              </div>
-              <div className="flex items-center gap-8">
-                <Typography variant="body" className="text-sm">
-                  {product.quantity}x
-                </Typography>
-                <Typography variant="body" className="font-bold w-24 text-right">
-                  R$ {(product.unitPrice * product.quantity).toFixed(2).replace('.', ',')}
-                </Typography>
-              </div>
-            </div>
-          ))}
-        </div>
+                </TableCell>
+                <TableCell className="py-4 align-bottom">
+                  <Typography variant="body" className="opacity-70">
+                    R$ {product.unitPrice.toFixed(2).replace('.', ',')}
+                  </Typography>
+                </TableCell>
+                <TableCell className="py-4 align-bottom">
+                  <Typography variant="body" >{product.quantity}x</Typography>
+                </TableCell>
+                <TableCell className="py-4 align-bottom text-right">
+                  <Typography variant="body" className="font-bold">
+                    R$ {(product.unitPrice * product.quantity).toFixed(2).replace('.', ',')}
+                  </Typography>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </div>
 
-      <div className="flex flex-col md:flex-row gap-8 items-stretch">
-        <div className="flex-1 flex flex-col">
-          <Typography variant="h3" className="font-body mb-4">Endereço de Entrega</Typography>
-          <div className="p-4 border border-outline/20 rounded-lg bg-black/5 flex-1">
+      <div className="flex flex-col md:flex-row gap-6">
+        <div className="flex-1 flex flex-col border border-outline rounded-[var(--radius)] p-6 gap-4 bg-surface">
+          <Typography variant="h3">Endereço de Entrega</Typography>
+          <div className="flex flex-col gap-1 flex-1">
             <Typography variant="body" className="text-sm">
               {order.address.street}, {order.address.number}
             </Typography>
@@ -90,9 +132,9 @@ export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps)
           </div>
         </div>
 
-        <div className="flex-1 flex flex-col">
-          <Typography variant="h3" className="font-body mb-4">Resumo do Pedido</Typography>
-          <div className="p-4 border border-outline/20 rounded-lg bg-black/5 flex flex-col gap-2 flex-1">
+        <div className="flex-1 flex flex-col border border-outline rounded-[var(--radius)] p-6 gap-4">
+          <Typography variant="h3">Resumo do Pedido</Typography>
+          <div className="flex flex-col gap-2 flex-1">
             <div className="flex justify-between">
               <Typography variant="body" className="text-sm">Subtotal</Typography>
               <Typography variant="body" className="text-sm">R$ {order.subtotal.toFixed(2).replace('.', ',')}</Typography>

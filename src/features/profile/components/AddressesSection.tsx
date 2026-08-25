@@ -12,14 +12,7 @@ import { Plus, ArrowLeft, Pencil } from 'lucide-react';
 import { addressSchema, AddressData } from '../schemas/profile.schema';
 import { AddressCard } from './AddressCard';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/reusable/ui/form';
+import { AddressForm } from './AddressForm';
 
 interface AddressesSectionProps {
   initialAddresses: AddressData[];
@@ -34,20 +27,6 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
   const [addresses, setAddresses] = useState<AddressData[]>(initialAddresses);
   const [viewState, setViewState] = useState<ViewState>('list');
   const [editingAddress, setEditingAddress] = useState<AddressData | null>(null);
-  const [editingFields, setEditingFields] = useState<Set<keyof AddressData>>(new Set());
-
-  const toggleEdit = (field: keyof AddressData) => {
-    setEditingFields(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(field)) {
-        newSet.delete(field);
-      } else {
-        newSet.add(field);
-      }
-      return newSet;
-    });
-  };
-
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
     title: string;
@@ -59,22 +38,10 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
     type?: 'success' | 'info' | 'error';
   }>({ isOpen: false, title: '', message: '' });
 
-  const form = useForm<AddressData>({
-    resolver: zodResolver(addressSchema),
-    defaultValues: {
-      zipCode: '',
-      street: '',
-      number: '',
-      complement: '',
-      neighborhood: '',
-      city: '',
-      state: '',
-      isMain: false,
-    },
-  });
+  const [initialFormData, setInitialFormData] = useState<Partial<AddressData>>({});
 
   const handleAddClick = () => {
-    form.reset({
+    setInitialFormData({
       zipCode: '',
       street: '',
       number: '',
@@ -84,21 +51,18 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
       state: '',
       isMain: addresses.length === 0, // Primeiro endereço deve ser principal
     });
-    setEditingFields(new Set());
     setViewState('add');
   };
 
   const handleEditClick = (address: AddressData) => {
-    form.reset(address);
+    setInitialFormData(address);
     setEditingAddress(address);
-    setEditingFields(new Set());
     setViewState('edit');
   };
 
   const handleBack = () => {
     setViewState('list');
     setEditingAddress(null);
-    setEditingFields(new Set());
   };
 
   const onSubmit = (data: AddressData) => {
@@ -129,7 +93,6 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
           confirmText: 'OK',
           onConfirm: () => {
             setModalState(prev => ({ ...prev, isOpen: false }));
-            setEditingFields(new Set());
             handleBack();
             if (origin === 'cart') {
               router.push('/carrinho');
@@ -141,262 +104,71 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
     });
   };
 
-  if (viewState === 'list') {
-    return (
-      <div className="w-full flex flex-col gap-6">
-        <div>
-          <Typography variant="h2" color="light-bg" className="font-body mb-2">Endereços</Typography>
-          <Typography variant="body" color="light-bg" className="opacity-80">
-            Gerencie seus locais de entrega.
-          </Typography>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
-          {addresses.map(address => (
-            <AddressCard
-              key={address.id}
-              address={address}
-              onEdit={() => handleEditClick(address)}
-            />
-          ))}
-
-          {addresses.length < 6 && (
-            <button
-              onClick={handleAddClick}
-              className="flex flex-col items-center justify-center gap-4 min-h-[200px] border border-dashed border-black/30 rounded-xl hover:bg-black/5 hover:border-black/50 transition-all cursor-pointer"
-            >
-              <div className="w-12 h-12 rounded-full bg-black/5 flex items-center justify-center">
-                <Plus className="w-6 h-6 text-black/60" />
-              </div>
-              <Typography variant="body" color="light-bg" className="font-medium text-black/60">
-                Adicionar endereço
-              </Typography>
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="w-full flex flex-col gap-6 lg:max-w-6xl">
-      <div>
-        <div className="gap-3 flex flex-row justify-start items-center mb-2">
-          <button
-            type="button"
-            onClick={handleBack}
-            aria-label="Voltar"
-            className={`${viewState === 'add' ? 'hidden' : 'block'} text-gray-800 hover:text-black transition-colors cursor-pointer z-10`}
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <Typography variant="h2" color="light-bg" className="font-body">
-            {viewState === 'add' ? 'Adicionar endereço' : 'Editar endereço'}
-          </Typography>
-        </div>
-
-        {form.watch('isMain') && viewState === 'edit' && (
-          <Typography variant="body" color="light-bg" className="text-secondary-container lg:mt-10 font-medium">
-            Endereço principal
-          </Typography>
-        )}
-      </div>
-
-      <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-          <FormField
-            control={form.control}
-            name="zipCode"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-secondary">CEP</FormLabel>
-                <div className="relative">
-                  <FormControl>
-                    <CepInput className="flex h-10 w-full rounded-md border border-surface-container bg-transparent text-black px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 text-xs md:text-sm" placeholder="CEP" disabled={viewState === 'edit' && !editingFields.has('zipCode')} {...field} />
-                  </FormControl>
-                  {viewState === 'edit' && (
-                    <button
-                      type="button"
-                      aria-label="Editar campo"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                      onClick={() => toggleEdit('zipCode')}
-                    >
-                      <Pencil className="text-secondary w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="street"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-secondary">Rua / Avenida / Travessa</FormLabel>
-                <div className="relative">
-                  <FormControl>
-                    <Input variant="onLightBG" placeholder="Sua rua" disabled={viewState === 'edit' && !editingFields.has('street')} {...field} />
-                  </FormControl>
-                  {viewState === 'edit' && (
-                    <button
-                      type="button"
-                      aria-label="Editar campo"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                      onClick={() => toggleEdit('street')}
-                    >
-                      <Pencil className="text-secondary w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <FormField
-              control={form.control}
-              name="number"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-secondary">Número</FormLabel>
-                  <div className="relative">
-                    <FormControl>
-                      <Input variant="onLightBG" placeholder="Número" disabled={viewState === 'edit' && !editingFields.has('number')} {...field} />
-                    </FormControl>
-                    {viewState === 'edit' && (
-                      <button
-                        type="button"
-                        aria-label="Editar campo"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                        onClick={() => toggleEdit('number')}
-                      >
-                        <Pencil className="text-secondary w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="complement"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-secondary">Complemento (opcional)</FormLabel>
-                  <div className="relative">
-                    <FormControl>
-                      <Input variant="onLightBG" placeholder="Apto, Bloco..." disabled={viewState === 'edit' && !editingFields.has('complement')} {...field} />
-                    </FormControl>
-                    {viewState === 'edit' && (
-                      <button
-                        type="button"
-                        aria-label="Editar campo"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                        onClick={() => toggleEdit('complement')}
-                      >
-                        <Pencil className="text-secondary w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+    <div className="w-full flex flex-col">
+      {viewState === 'list' ? (
+        <>
+          <div>
+            <Typography variant="h3" color="light-bg" className="mb-2">Endereços</Typography>
           </div>
 
-          <FormField
-            control={form.control}
-            name="neighborhood"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-secondary">Bairro</FormLabel>
-                <div className="relative">
-                  <FormControl>
-                    <Input variant="onLightBG" placeholder="Bairro" disabled={viewState === 'edit' && !editingFields.has('neighborhood')} {...field} />
-                  </FormControl>
-                  {viewState === 'edit' && (
-                    <button
-                      type="button"
-                      aria-label="Editar campo"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                      onClick={() => toggleEdit('neighborhood')}
-                    >
-                      <Pencil className="text-secondary w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
+            {addresses.map(address => (
+              <AddressCard
+                key={address.id}
+                address={address}
+                onEdit={() => handleEditClick(address)}
+              />
+            ))}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <FormField
-              control={form.control}
-              name="city"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-secondary">Cidade</FormLabel>
-                  <div className="relative">
-                    <FormControl>
-                      <Input variant="onLightBG" placeholder="Cidade" disabled={viewState === 'edit' && !editingFields.has('city')} {...field} />
-                    </FormControl>
-                    {viewState === 'edit' && (
-                      <button
-                        type="button"
-                        aria-label="Editar campo"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                        onClick={() => toggleEdit('city')}
-                      >
-                        <Pencil className="text-secondary w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="state"
-              render={({ field }) => (
-                <FormItem className="text-secondary">
-                  <FormLabel>Estado</FormLabel>
-                  <div className="relative">
-                    <FormControl>
-                      <Input variant="onLightBG" placeholder="Estado" maxLength={2} disabled={viewState === 'edit' && !editingFields.has('state')} {...field} />
-                    </FormControl>
-                    {viewState === 'edit' && (
-                      <button
-                        type="button"
-                        aria-label="Editar campo"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                        onClick={() => toggleEdit('state')}
-                      >
-                        <Pencil className="text-secondary w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            {addresses.length < 6 && (
+              <button
+                onClick={handleAddClick}
+                className="flex flex-col items-center justify-center gap-4 min-h-[200px] border border-dashed border-black/30 rounded-xl hover:bg-black/5 hover:border-black/50 transition-all cursor-pointer"
+              >
+                <div className="w-12 h-12 rounded-full bg-black/5 flex items-center justify-center">
+                  <Plus className="w-6 h-6 text-black/60" />
+                </div>
+                <Typography variant="body" color="light-bg" className="font-medium text-black/60">
+                  Adicionar endereço
+                </Typography>
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center gap-4 mb-6">
+            <button onClick={handleBack} className="p-2 -ml-2 hover:bg-black/5 rounded-full transition-colors cursor-pointer" aria-label="Voltar">
+              <ArrowLeft className="w-6 h-6 text-black" />
+            </button>
+            <Typography variant="h3" color="light-bg">
+              {viewState === 'add' ? 'Adicionar endereço' : 'Editar endereço'}
+            </Typography>
           </div>
 
-          {(viewState === 'add' || editingFields.size > 0) && (
-            <div className="flex gap-4 pt-4">
-              <Button type="submit" variant="modal" size="modal">
-                {viewState === 'add' ? 'Adicionar endereço' : 'Salvar endereço'}
-              </Button>
-            </div>
-          )}
-        </form>
-      </Form>
+          <div className="w-full text-left text-on-surface max-w-2xl">
+            {initialFormData.isMain && viewState === 'edit' && (
+              <Typography variant="body" color="light-bg" className="font-medium mb-4">
+                Endereço principal
+              </Typography>
+            )}
+            {!initialFormData.isMain && viewState === 'edit' && (
+              <Typography variant="body" color="light-bg" className="font-medium mb-4">
+                Endereço #{addresses.findIndex(a => a.id === editingAddress?.id) + 1}
+              </Typography>
+            )}
+
+            <AddressForm
+              key={viewState === 'add' ? 'add' : editingAddress?.id}
+              initialData={initialFormData}
+              onSubmit={onSubmit}
+              viewState={viewState as 'add' | 'edit'}
+              submitText={viewState === 'add' ? "Adicionar endereço" : "Salvar endereço"}
+            />
+          </div>
+        </>
+      )}
 
       <FeedbackModal
         isOpen={modalState.isOpen}

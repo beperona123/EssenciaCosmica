@@ -21,6 +21,7 @@ import { PasswordRequirements } from '@/features/auth/components/PasswordRequire
 import { Checkbox } from '@/reusable/ui/checkbox';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { useCartStore } from '@/store/useCartStore';
+import { useRegisterStore } from '@/store/useRegisterStore';
 import { baseRegisterSchema, registerSchema } from '@/features/auth/schemas/auth.schema';
 import {
   Form,
@@ -70,11 +71,14 @@ export function RegisterFlow() {
 
   // Step 0: E-mail Form
   const EmailForm = () => {
+    const { email: savedEmail, updateState } = useRegisterStore();
     const form = useForm({
-      defaultValues: { email: '' },
-      resolver: zodResolver(z.object({ email: z.string().email('E-mail inválido') }))
+      defaultValues: { email: savedEmail || '' },
+      resolver: zodResolver(z.object({ email: z.string().email('E-mail inválido') })),
+      mode: 'onSubmit'
     });
 
+    const email = form.watch('email');
     const isLoading = form.formState.isSubmitting;
 
     const onSubmit = async (data: any) => {
@@ -87,6 +91,7 @@ export function RegisterFlow() {
         title: 'Verifique seu e-mail',
         message: 'Um código de confirmação foi enviado para seu e-mail. Confira sua caixa de entrada e digite o código a seguir.',
         onConfirm: () => {
+          updateState({ email: data.email });
           closeModal();
           setCurrentStep(1);
         }
@@ -96,9 +101,12 @@ export function RegisterFlow() {
     return (
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
-          <Typography variant="h1" as="h1" color="dark-bg" className="mb-4 lg:mb-12 text-center">
-            {isCheckoutFlow ? 'Crie sua conta para finalizar sua compra' : 'Crie sua conta'}
-          </Typography>
+          <div className="flex flex-col items-center justify-center gap-2 mb-4 lg:mb-12">
+            <Typography variant="h1" as="h1" color="dark-bg" className="text-center">
+              Crie sua conta
+            </Typography>
+            {isCheckoutFlow && <Typography variant='body' color='dark-bg' className='text-center'>É necessário ter uma conta para finalizar sua compra</Typography>}
+          </div>
 
           <Button
             type="button"
@@ -133,18 +141,10 @@ export function RegisterFlow() {
             type="submit"
             variant="auth"
             size="auth"
-            disabled={isLoading || !form.formState.isValid}
+            isLoading={isLoading}
+            disabled={!email || email.length === 0}
           >
-            {isLoading ? (
-              <motion.div
-                animate={{ rotate: 360 }}
-                transition={{ repeat: Infinity, duration: 1, ease: "linear" }}
-              >
-                <Loader2 className="w-5 h-5" />
-              </motion.div>
-            ) : (
-              'Cadastrar Email'
-            )}
+            Cadastrar Email
           </Button>
         </form>
       </Form>
@@ -153,11 +153,14 @@ export function RegisterFlow() {
 
   // Step 1: Code Form
   const CodeForm = () => {
+    const { code: savedCode, updateState } = useRegisterStore();
     const form = useForm({
-      defaultValues: { code: '' },
-      resolver: zodResolver(z.object({ code: z.string().length(6, 'Código incompleto') }))
+      defaultValues: { code: savedCode || '' },
+      resolver: zodResolver(z.object({ code: z.string().length(6, 'Código incompleto') })),
+      mode: 'onSubmit'
     });
 
+    const code = form.watch('code');
     const isLoading = form.formState.isSubmitting;
 
     const onSubmit = async (data: any) => {
@@ -181,6 +184,7 @@ export function RegisterFlow() {
         title: 'Código Confirmado',
         message: 'Prossiga com a criação da sua conta.',
         onConfirm: () => {
+          updateState({ code: data.code });
           closeModal();
           setCurrentStep(2);
         }
@@ -227,14 +231,11 @@ export function RegisterFlow() {
             type="submit"
             variant="auth"
             size="auth"
-            disabled={isLoading || !form.formState.isValid}
             className="mt-4"
+            isLoading={isLoading}
+            disabled={!code || code.length !== 6}
           >
-            {isLoading ? (
-              <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
-                <Loader2 className="w-5 h-5" />
-              </motion.div>
-            ) : 'Confirmar código'}
+            Confirmar código
           </Button>
         </form>
       </Form>
@@ -248,16 +249,22 @@ export function RegisterFlow() {
       cep: true, street: true, number: true, neighborhood: true, complement: true,
     });
 
+    const store = useRegisterStore();
     const form = useForm({
       defaultValues: {
-        firstName: '', lastName: '', phone: '', cpf: '',
-        cep: checkoutCep || '', street: '', number: '', neighborhood: '', complement: '',
+        firstName: store.firstName || '', lastName: store.lastName || '', phone: store.phone || '', cpf: store.cpf || '',
+        cep: store.cep || checkoutCep || '', street: store.street || '', number: store.number || '', neighborhood: store.neighborhood || '', complement: store.complement || '',
       },
       resolver: zodResolver(dataSchema),
-      mode: 'onChange',
+      mode: 'onSubmit',
     });
 
+    const values = form.watch();
+    const hasAnyValue = Object.values(values).some(v => typeof v === 'string' && v.length > 0);
+    const isLoading = form.formState.isSubmitting;
+
     const onSubmit = (data: any) => {
+      store.updateState(data);
       setCurrentStep(3);
     };
 
@@ -323,8 +330,9 @@ export function RegisterFlow() {
             type="submit"
             variant="auth"
             size="auth"
-            disabled={!form.formState.isValid}
             className="mt-4"
+            disabled={!hasAnyValue}
+            isLoading={isLoading}
           >
             Continuar
           </Button>
@@ -344,10 +352,13 @@ export function RegisterFlow() {
     const form = useForm({
       defaultValues: { password: '', confirmPassword: '', agreeToTerms: false },
       resolver: zodResolver(passwordSchema),
-      mode: 'onChange',
+      mode: 'onSubmit',
     });
 
+    const { password, confirmPassword } = form.watch();
+    const hasAnyValue = (password && password.length > 0) || (confirmPassword && confirmPassword.length > 0);
     const isLoading = form.formState.isSubmitting;
+    const { clearState } = useRegisterStore();
 
     const onSubmit = async (data: any) => {
       await new Promise(r => setTimeout(r, 1000));
@@ -357,6 +368,7 @@ export function RegisterFlow() {
         title: 'Parabéns!',
         message: 'Sua conta foi criada com sucesso.',
         onConfirm: () => {
+          clearState();
           closeModal();
           window.location.href = isCheckoutFlow ? '/carrinho' : '/';
         }
@@ -419,15 +431,11 @@ export function RegisterFlow() {
             type="submit"
             variant="auth"
             size="auth"
-            disabled={isLoading || !form.formState.isValid}
             className="mt-6"
-
+            isLoading={isLoading}
+            disabled={!hasAnyValue}
           >
-            {isLoading ? (
-              <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
-                <Loader2 className="w-5 h-5" />
-              </motion.div>
-            ) : 'Concluir Cadastro'}
+            Concluir Cadastro
           </Button>
         </form>
       </Form>
