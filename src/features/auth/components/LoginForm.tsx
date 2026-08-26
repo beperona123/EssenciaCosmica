@@ -20,7 +20,7 @@ import { Input } from '@/reusable/ui/input';
 import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
 import { Button } from '@/reusable/ui/button';
 import { loginSchema } from '@/features/auth/schemas/auth.schema';
-import { useAuth } from '@/features/auth/providers/AuthProvider';
+import axios from 'axios';
 import { Typography } from '@/reusable/ui/typography';
 
 interface LoginFormProps {
@@ -29,7 +29,6 @@ interface LoginFormProps {
 }
 
 export function LoginForm({ onSuccess, onError }: LoginFormProps) {
-  const { login } = useAuth();
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
     title: string;
@@ -56,7 +55,8 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
 
   const onSubmit = async (values: z.infer<typeof loginSchema>) => {
     try {
-      await login(values.email, values.password);
+      await axios.post('/api/auth/login', { email: values.email, password: values.password });
+      
       if (onSuccess) onSuccess();
 
       setModalState({
@@ -69,12 +69,12 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
           window.location.href = '/';
         }
       });
-    } catch (error) {
+    } catch (error: any) {
       setModalState({
         isOpen: true,
         type: 'error',
-        title: 'Credenciais inválidas',
-        message: 'E-mail ou senha incorretos. Por favor, tente novamente.',
+        title: 'Erro no Login',
+        message: error.response?.data?.error || 'Ocorreu um erro inesperado',
         onConfirm: closeModal
       });
       if (onError) onError();

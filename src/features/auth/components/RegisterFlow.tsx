@@ -23,6 +23,7 @@ import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { useCartStore } from '@/store/useCartStore';
 import { useRegisterStore } from '@/store/useRegisterStore';
 import { baseRegisterSchema, registerSchema } from '@/features/auth/schemas/auth.schema';
+import axios from 'axios';
 import {
   Form,
   FormControl,
@@ -82,8 +83,18 @@ export function RegisterFlow() {
     const isLoading = form.formState.isSubmitting;
 
     const onSubmit = async (data: any) => {
-      // Simulate API call
-      await new Promise(r => setTimeout(r, 1000));
+      try {
+        await axios.post('/api/auth/register-otp', { email: data.email });
+      } catch (error: any) {
+        setModalState({
+          isOpen: true,
+          type: 'error',
+          title: 'Erro',
+          message: error.response?.data?.error || 'Ocorreu um erro',
+          onConfirm: closeModal
+        });
+        return;
+      }
 
       setModalState({
         isOpen: true,
@@ -153,7 +164,7 @@ export function RegisterFlow() {
 
   // Step 1: Code Form
   const CodeForm = () => {
-    const { code: savedCode, updateState } = useRegisterStore();
+    const { code: savedCode, email, updateState } = useRegisterStore();
     const form = useForm({
       defaultValues: { code: savedCode || '' },
       resolver: zodResolver(z.object({ code: z.string().length(6, 'Código incompleto') })),
@@ -164,15 +175,15 @@ export function RegisterFlow() {
     const isLoading = form.formState.isSubmitting;
 
     const onSubmit = async (data: any) => {
-      await new Promise(r => setTimeout(r, 1000));
-
-      // Simular erro se código for "000000"
-      if (data.code === '000000') {
+      try {
+        await axios.post('/api/auth/verify-otp', { email: savedCode || email || '', code: data.code });
+      } catch (error: any) {
+        const errCode = error.response?.data?.code;
         setModalState({
           isOpen: true,
-          title: 'Código Inválido',
+          title: errCode === 'OTP_EXPIRED' ? 'Código Expirado' : 'Código Inválido',
           type: 'error',
-          message: 'O código informado está incorreto.',
+          message: error.response?.data?.error || 'Erro ao verificar',
           onConfirm: closeModal
         });
         return;
@@ -358,10 +369,40 @@ export function RegisterFlow() {
     const { password, confirmPassword } = form.watch();
     const hasAnyValue = (password && password.length > 0) || (confirmPassword && confirmPassword.length > 0);
     const isLoading = form.formState.isSubmitting;
-    const { clearState } = useRegisterStore();
+    const store = useRegisterStore();
+    const { clearState } = store;
 
     const onSubmit = async (data: any) => {
-      await new Promise(r => setTimeout(r, 1000));
+      const fullData = { ...store, ...data };
+      
+      try {
+        await axios.post('/api/auth/register', {
+          email: fullData.email,
+          password: data.password,
+          name: `${fullData.firstName} ${fullData.lastName}`,
+          phone: fullData.phone,
+          address: {
+            cep: fullData.cep,
+            street: fullData.street,
+            number: fullData.number,
+            complement: fullData.complement,
+            district: fullData.neighborhood,
+            city: 'Cidade Padrão', // Should ideally be collected
+            state: 'Estado Padrão', // Should ideally be collected
+          }
+        });
+      } catch (error: any) {
+        const errCode = error.response?.data?.code;
+        setModalState({
+          isOpen: true,
+          type: 'error',
+          title: 'Erro no Cadastro',
+          message: error.response?.data?.error || 'Erro interno',
+          onConfirm: errCode === 'OAUTH_CONFLICT' ? () => { window.location.href = '/login'; } : closeModal
+        });
+        return;
+      }
+
       setModalState({
         isOpen: true,
         type: 'success',

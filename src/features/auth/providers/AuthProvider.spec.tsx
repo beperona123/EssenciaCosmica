@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { act } from 'react';
 import { AuthProvider, useAuth } from './AuthProvider';
 import React from 'react';
+import { getUserAction } from '@/actions/authActions';
 
 // Componente de teste para consumir o contexto
 const TestComponent = () => {
@@ -20,16 +21,27 @@ const TestComponent = () => {
 };
 
 describe('AuthProvider', () => {
-  it('should initially be unauthenticated', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('should initially be unauthenticated (loading state)', async () => {
+    (getUserAction as jest.Mock).mockResolvedValueOnce(null);
+    
     render(
       <AuthProvider>
         <TestComponent />
       </AuthProvider>
     );
+
+    // It starts as Loading now because it fetches the session on mount
+    expect(screen.getByTestId('loading-status').textContent).toBe('Loading');
     
-    expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
-    expect(screen.getByTestId('user-name').textContent).toBe('None');
-    expect(screen.getByTestId('loading-status').textContent).toBe('Idle');
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
+      expect(screen.getByTestId('user-name').textContent).toBe('None');
+      expect(screen.getByTestId('loading-status').textContent).toBe('Idle');
+    });
   });
 
   it('should handle login correctly', async () => {
@@ -39,18 +51,18 @@ describe('AuthProvider', () => {
       </AuthProvider>
     );
 
-    const loginButton = screen.getByText('Login');
-    
-    // Inicia o login
-    act(() => {
-      loginButton.click();
+    await waitFor(() => {
+      expect(screen.getByTestId('loading-status').textContent).toBe('Idle');
     });
-    
+
+    const loginButton = screen.getByText('Login');
+    fireEvent.click(loginButton);
+
     expect(screen.getByTestId('loading-status').textContent).toBe('Loading');
-    
+
     await waitFor(() => {
       expect(screen.getByTestId('auth-status').textContent).toBe('Logged In');
-      expect(screen.getByTestId('user-name').textContent).toBe('Usuário'); // Mock name
+      expect(screen.getByTestId('user-name').textContent).toBe('User'); // Mock name in actions mock is "User"
       expect(screen.getByTestId('loading-status').textContent).toBe('Idle');
     });
   });
@@ -62,24 +74,21 @@ describe('AuthProvider', () => {
       </AuthProvider>
     );
 
+    // Simulate login first
     const loginButton = screen.getByText('Login');
-    const logoutButton = screen.getByText('Logout');
-    
-    // Login primeiro
-    act(() => {
-      loginButton.click();
-    });
+    fireEvent.click(loginButton);
 
     await waitFor(() => {
       expect(screen.getByTestId('auth-status').textContent).toBe('Logged In');
     });
 
     // Logout
-    act(() => {
-      logoutButton.click();
-    });
+    const logoutButton = screen.getByText('Logout');
+    fireEvent.click(logoutButton);
 
-    expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
-    expect(screen.getByTestId('user-name').textContent).toBe('None');
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
+      expect(screen.getByTestId('user-name').textContent).toBe('None');
+    });
   });
 });

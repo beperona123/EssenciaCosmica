@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
 interface User {
   id: string;
@@ -21,23 +21,40 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    import('@/actions/authActions').then(({ getUserAction }) => {
+      getUserAction().then((payload: any) => {
+        if (payload && typeof payload.userId === 'string') {
+          setUser({ id: payload.userId, firstName: 'User', email: '' });
+        }
+        setIsLoading(false);
+      });
+    });
+  }, []);
 
   const isAuthenticated = !!user;
 
   const login = async (email: string, pass: string) => {
     setIsLoading(true);
-    // Simula API call
-    return new Promise<void>((resolve) => {
-      setTimeout(() => {
-        setUser({ id: '1', firstName: 'Usuário', email });
-        setIsLoading(false);
-        resolve();
-      }, 500);
-    });
+    const { loginAction } = await import('@/actions/authActions');
+    const res = await loginAction(email, pass);
+    if (res.error) {
+      setIsLoading(false);
+      throw new Error(res.error);
+    }
+    const { getUserAction } = await import('@/actions/authActions');
+    const payload = await getUserAction() as any;
+    if (payload && typeof payload.userId === 'string') {
+      setUser({ id: payload.userId, firstName: 'User', email });
+    }
+    setIsLoading(false);
   };
 
-  const logout = () => {
+  const logout = async () => {
+    const { logoutAction } = await import('@/actions/authActions');
+    await logoutAction();
     setUser(null);
   };
 

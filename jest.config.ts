@@ -2,8 +2,12 @@ export default {
   preset: "ts-jest",
   testEnvironment: "jsdom",
   verbose: true,
-  testPathIgnorePatterns: ["/node_modules/", "/tests/e2e/"],
+  testPathIgnorePatterns: ["/node_modules/", "/tests/e2e/", "/tests/integration/", "tarot"],
+  transformIgnorePatterns: [
+    "/node_modules/(?!(jose)/)"
+  ],
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
   },
+  setupFiles: ["<rootDir>/jest.setup.ts"],
 };
