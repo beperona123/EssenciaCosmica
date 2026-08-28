@@ -1,6 +1,6 @@
 'use server';
 
-import { ProfileService } from '@/services/profileService';
+import { ProfileService } from '@/services/profile.service';
 import { getUserAction } from './authActions';
 import { ValidationError } from '@/lib/errors';
 import { revalidatePath } from 'next/cache';

@@ -2,7 +2,7 @@ export default {
   preset: "ts-jest",
   testEnvironment: "node",
   verbose: true,
-  testMatch: ["<rootDir>/tests/integration/**/*.test.ts"],
+  testMatch: ["<rootDir>/tests/integration/**/*.integration.ts"],
   transformIgnorePatterns: [
     "/node_modules/(?!(jose)/)"
   ],

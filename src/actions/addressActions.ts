@@ -1,6 +1,6 @@
 'use server';
 
-import { AddressService, CreateAddressDTO } from '@/services/addressService';
+import { AddressService, CreateAddressDTO } from '@/services/address.service';
 import { getUserAction } from './authActions';
 import { revalidatePath } from 'next/cache';
 

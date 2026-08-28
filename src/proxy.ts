@@ -19,7 +19,7 @@ export async function proxy(request: NextRequest) {
 
   if (!payload) {
     const refreshToken = request.cookies.get('refreshToken')?.value;
-    
+
     if (refreshToken) {
       try {
         const refreshUrl = new URL('/api/auth/refresh', request.url);
@@ -27,18 +27,18 @@ export async function proxy(request: NextRequest) {
           method: 'POST',
           headers: { Cookie: request.headers.get('cookie') || '' }
         });
-        
+
         if (refreshRes.ok) {
           const setCookies = refreshRes.headers.getSetCookie();
           const newAccessCookie = setCookies.find(c => c.startsWith('accessToken='));
-          
+
           if (newAccessCookie) {
             token = newAccessCookie.split(';')[0].split('=')[1];
             payload = await verifyAccessToken(token);
-            
+
             const response = NextResponse.next();
             setCookies.forEach(cookie => response.headers.append('Set-Cookie', cookie));
-            
+
             if (isAdminRoute && payload?.role !== 'ADMIN') {
               return new NextResponse('Not Found', { status: 404 });
             }
@@ -51,7 +51,7 @@ export async function proxy(request: NextRequest) {
     }
 
     if (isAdminRoute) {
-       return new NextResponse('Not Found', { status: 404 });
+      return new NextResponse('Not Found', { status: 404 });
     }
     return NextResponse.redirect(new URL('/login', request.url));
   }

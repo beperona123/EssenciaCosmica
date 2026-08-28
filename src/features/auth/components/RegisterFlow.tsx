@@ -215,7 +215,8 @@ export function RegisterFlow() {
 
     const onSubmit = async (data: any) => {
       try {
-        await axios.post('/api/auth/verify-otp', { email: savedCode || email || '', code: data.code });
+        const response = await axios.post('/api/auth/verify-otp', { email: savedCode || email || '', code: data.code });
+        updateState({ registerToken: response.data.registerToken });
       } catch (error: any) {
         const errCode = error.response?.data?.code;
         setModalState({
@@ -300,6 +301,7 @@ export function RegisterFlow() {
     const dataSchema = baseRegisterSchema.pick({
       firstName: true, lastName: true, phone: true, cpf: true,
       cep: true, street: true, number: true, neighborhood: true, complement: true,
+      city: true, state: true,
     });
 
     const store = useRegisterStore();
@@ -307,6 +309,7 @@ export function RegisterFlow() {
       defaultValues: {
         firstName: store.firstName || '', lastName: store.lastName || '', phone: store.phone || '', cpf: store.cpf || '',
         cep: store.cep || checkoutCep || '', street: store.street || '', number: store.number || '', neighborhood: store.neighborhood || '', complement: store.complement || '',
+        city: store.city || '', state: store.state || '',
       },
       resolver: zodResolver(dataSchema),
       mode: 'onSubmit',
@@ -376,6 +379,14 @@ export function RegisterFlow() {
               <FormField control={form.control} name="cep" render={({ field }) => (
                 <FormItem><FormLabel>CEP</FormLabel><FormControl><CepInput placeholder="00000-000" {...field} /></FormControl><FormMessage /></FormItem>
               )} />
+              <div className="grid grid-cols-2 gap-4">
+                <FormField control={form.control} name="city" render={({ field }) => (
+                  <FormItem><FormLabel>Cidade</FormLabel><FormControl><Input placeholder="Sua cidade" {...field} /></FormControl><FormMessage /></FormItem>
+                )} />
+                <FormField control={form.control} name="state" render={({ field }) => (
+                  <FormItem><FormLabel>Estado</FormLabel><FormControl><Input placeholder="Seu estado (Ex: SP)" {...field} /></FormControl><FormMessage /></FormItem>
+                )} />
+              </div>
             </div>
           </div>
 
@@ -418,18 +429,20 @@ export function RegisterFlow() {
       
       try {
         await axios.post('/api/auth/register', {
+          registerToken: fullData.registerToken,
           email: fullData.email,
           password: data.password,
           name: `${fullData.firstName} ${fullData.lastName}`,
           phone: fullData.phone,
+          cpf: fullData.cpf,
           address: {
             cep: fullData.cep,
             street: fullData.street,
             number: fullData.number,
             complement: fullData.complement,
             district: fullData.neighborhood,
-            city: 'Cidade Padrão', // Should ideally be collected
-            state: 'Estado Padrão', // Should ideally be collected
+            city: fullData.city,
+            state: fullData.state,
           }
         });
       } catch (error: any) {

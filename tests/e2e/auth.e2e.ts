@@ -1,0 +1,539 @@
+import { test, expect } from './fixtures';
+import { prisma } from '../../src/lib/prisma';
+import { redis } from '../../src/lib/redis';
+import crypto from 'crypto';
+
+test.describe('Authentication Flows', () => {
+
+  test.beforeEach(async ({ page }) => {
+    const uniqueIp = `10.0.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`;
+    await page.setExtraHTTPHeaders({ 'x-forwarded-for': uniqueIp });
+    await page.context().clearCookies();
+  });
+
+  test.describe('Cadastro Flow', () => {
+    test('Should return HTTP 429 when spamming OTP request', async ({ page }) => {
+      await page.goto('/cadastro');
+      
+      const uniqueEmail = `spam-otp-${Date.now()}@test.com`;
+      const emailInput = page.locator('input[name="email"]');
+      await expect(emailInput).toBeVisible();
+      await emailInput.clear();
+      await emailInput.fill(uniqueEmail);
+      
+      const submitButton = page.getByRole('button', { name: /cadastrar email/i });
+      const initialResponsePromise = page.waitForResponse(res => res.url().includes('/api/auth/register-otp') && res.request().method() === 'POST');
+      await submitButton.click();
+      await initialResponsePromise;
+      
+      // Close initial success modal
+      const emailModal = page.getByTestId('feedback-modal');
+      await expect(emailModal).toHaveAttribute('data-type', 'success');
+      await expect(emailModal).toContainText('Verifique seu e-mail');
+      await page.getByRole('button', { name: /ok/i }).click();
+      await expect(emailModal).toBeHidden();
+
+      // Ensure Step 1 (Code Form) is mounted and visible
+      await expect(page.getByText('Insira o Código')).toBeVisible();
+
+      // The email limit is 3 requests. 1 was already made.
+      // So i=0 and i=1 will return 200, i=2 and i=3 will return 429.
+      const generateAgainButton = page.getByRole('button', { name: /gerar novamente/i });
+      
+      for (let i = 0; i < 4; i++) {
+        const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/register-otp') && res.request().method() === 'POST');
+        await generateAgainButton.click();
+        const response = await responsePromise;
+        
+        if (i < 2) {
+          expect(response.status()).toBe(200);
+          const successModal = page.getByTestId('feedback-modal');
+          await expect(successModal).toHaveAttribute('data-type', 'success');
+          await expect(successModal).toContainText('Código gerado');
+          await page.getByRole('button', { name: /ok/i }).click();
+          await expect(successModal).toBeHidden();
+        } else {
+          expect(response.status()).toBe(429);
+          const errorModal = page.getByTestId('feedback-modal');
+          await expect(errorModal).toHaveAttribute('data-type', 'error');
+          await expect(errorModal).toContainText(/limite de códigos|Muitas requisições|limite de tentativas/i);
+          await page.getByRole('button', { name: /ok/i }).click();
+          await expect(errorModal).toBeHidden();
+        }
+      }
+    });
+
+    test('Should complete the successful registration flow', async ({ page }) => {
+      await page.goto('/cadastro');
+      
+      const uniqueEmail = `new-e2e-user-${Date.now()}@test.com`;
+      const emailInput = page.locator('input[name="email"]');
+      await expect(emailInput).toBeVisible();
+      await emailInput.clear();
+      await emailInput.fill(uniqueEmail);
+      
+      const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/register-otp') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: /cadastrar email/i }).click();
+      
+      const response = await responsePromise;
+      expect(response.status()).toBe(200);
+
+      const successModal1 = page.getByTestId('feedback-modal');
+      await expect(successModal1).toHaveAttribute('data-type', 'success');
+      await expect(successModal1).toContainText('Verifique seu e-mail');
+      await page.getByRole('button', { name: /ok/i }).click();
+      await expect(successModal1).toBeHidden();
+
+      // Wait for step 1 animation and visibility
+      await expect(page.getByText('Insira o Código')).toBeVisible();
+      
+      const codeInputs = page.getByRole('textbox');
+      await codeInputs.first().fill('123456');
+      
+      const otpResponsePromise = page.waitForResponse(res => res.url().includes('/api/auth/verify-otp') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: /confirmar código/i }).click();
+      
+      const otpResponse = await otpResponsePromise;
+      expect(otpResponse.status()).toBe(200);
+      
+      const successModal2 = page.getByTestId('feedback-modal');
+      await expect(successModal2).toHaveAttribute('data-type', 'success');
+      await expect(successModal2).toContainText('Código Confirmado');
+      await page.getByRole('button', { name: /ok/i }).click();
+      await expect(successModal2).toBeHidden();
+      
+      // Wait for step 2 (Personal & Address data)
+      await expect(page.getByText('Insira suas Informações')).toBeVisible();
+      
+      await page.fill('input[name="firstName"]', 'John');
+      await page.fill('input[name="lastName"]', 'Doe E2E');
+      
+      await page.locator('input[name="cpf"]').type('12345678909', { delay: 10 });
+      await page.locator('input[name="phone"]').type('11999999999', { delay: 10 });
+      
+      await page.fill('input[name="street"]', 'Rua Teste E2E');
+      await page.fill('input[name="number"]', '123');
+      await page.fill('input[name="neighborhood"]', 'Bairro Teste');
+      await page.fill('input[name="complement"]', 'Apto 1');
+      await page.locator('input[name="cep"]').type('01001000', { delay: 10 });
+      await page.fill('input[name="city"]', 'São Paulo');
+      await page.fill('input[name="state"]', 'SP');
+
+      await page.getByRole('button', { name: /continuar/i }).click();
+
+      // Wait for step 3 (Password and Terms)
+      await expect(page.getByText('Crie uma senha')).toBeVisible();
+      
+      await page.fill('input[name="password"]', 'StrongPass123!');
+      await page.fill('input[name="confirmPassword"]', 'StrongPass123!');
+      
+      await page.locator('button[role="checkbox"]').click();
+      
+      const registerResponsePromise = page.waitForResponse(res => res.url().includes('/api/auth/register') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: /concluir cadastro/i }).click();
+      
+      const registerResponse = await registerResponsePromise;
+      expect(registerResponse.status()).toBe(201);
+      
+      // Final confirmation modal
+      const successModal3 = page.getByTestId('feedback-modal');
+      await expect(successModal3).toHaveAttribute('data-type', 'success');
+      await expect(successModal3).toContainText('Parabéns!');
+      await page.getByRole('button', { name: /ok/i }).click();
+      
+      await expect(page).toHaveURL('/', { timeout: 10000 });
+    });
+
+    test('Should block OTP verification after 5 failed attempts', async ({ page }) => {
+      await page.goto('/cadastro');
+      
+      const uniqueEmail = `blocked-otp-${Date.now()}@test.com`;
+      const emailInput = page.locator('input[name="email"]');
+      await expect(emailInput).toBeVisible();
+      await emailInput.clear();
+      await emailInput.fill(uniqueEmail);
+      
+      const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/register-otp') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: /cadastrar email/i }).click();
+      await responsePromise;
+
+      const emailModal = page.getByTestId('feedback-modal');
+      await expect(emailModal).toBeVisible();
+      await page.getByRole('button', { name: /ok/i }).click();
+      await expect(emailModal).toBeHidden();
+      
+      // Wait for step 1 (Code Form) to be visible before interacting
+      await expect(page.getByText('Insira o Código')).toBeVisible();
+      
+      const codeInputs = page.getByRole('textbox');
+      
+      // Try wrong OTP 5 times
+      for (let i = 0; i < 5; i++) {
+        await codeInputs.first().fill('000000');
+        const confirmButton = page.getByRole('button', { name: /confirmar código/i });
+        await expect(confirmButton).toBeEnabled();
+
+        const verifyPromise = page.waitForResponse(res => res.url().includes('/api/auth/verify-otp') && res.request().method() === 'POST');
+        await confirmButton.click();
+        
+        const response = await verifyPromise;
+        if (i < 4) {
+          expect(response.status()).toBe(401);
+          const errorModal = page.getByTestId('feedback-modal');
+          await expect(errorModal).toHaveAttribute('data-type', 'error');
+          await page.getByRole('button', { name: /ok/i }).click();
+          await expect(errorModal).toBeHidden();
+        } else {
+          expect(response.status()).toBe(429);
+          const errorModal = page.getByTestId('feedback-modal');
+          await expect(errorModal).toHaveAttribute('data-type', 'error');
+          await page.getByRole('button', { name: /ok/i }).click();
+          await expect(errorModal).toBeHidden();
+        }
+      }
+    });
+  });
+
+  test.describe('Login Flow', () => {
+    test('Should return HTTP 401 on invalid credentials', async ({ page }) => {
+      await page.goto('/login');
+      
+      const emailInput = page.locator('input[name="email"]');
+      await expect(emailInput).toBeVisible();
+      await emailInput.clear();
+      await emailInput.fill('wrong@test.com');
+      await page.fill('input[name="password"]', 'WrongPassword123!');
+      
+      const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/login') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: /entrar/i }).click();
+      
+      const response = await responsePromise;
+      expect(response.status()).toBe(401);
+
+      const errorModal = page.getByTestId('feedback-modal');
+      await expect(errorModal).toHaveAttribute('data-type', 'error');
+      await expect(errorModal).toContainText('Credenciais inválidas');
+    });
+
+    test('Should complete the successful login flow', async ({ page, request }) => {
+      // 1. Create a user via API
+      const email = `login-success-${Date.now()}@test.com`;
+      const password = 'StrongPass123!';
+      const emailHash = crypto.createHash('sha256').update(email).digest('hex');
+      await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+      
+      const res = await request.post('/api/auth/register', {
+        data: {
+          registerToken: 'mock-token',
+          email,
+          password,
+          name: 'Login User',
+          phone: '11999999999',
+          cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
+          address: { cep: '12345', street: 'Rua Login', number: '10', district: 'Centro', city: 'SP', state: 'SP' }
+        }
+      });
+      expect(res.ok()).toBeTruthy();
+
+      // 2. Navigate to /login
+      await page.goto('/login');
+      const emailInput = page.locator('input[name="email"]');
+      await expect(emailInput).toBeVisible();
+      await emailInput.clear();
+      await emailInput.fill(email);
+      await page.fill('input[name="password"]', password);
+
+      const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/login') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: /entrar/i }).click();
+
+      const response = await responsePromise;
+      expect(response.status()).toBe(200);
+
+      // Verify success modal
+      const successModal = page.getByTestId('feedback-modal');
+      await expect(successModal).toHaveAttribute('data-type', 'success');
+      await expect(successModal).toContainText('Login realizado com sucesso');
+      await page.getByRole('button', { name: /ok/i }).click();
+
+      await expect(page).toHaveURL('/', { timeout: 10000 });
+    });
+
+    test('Should refresh token successfully via proxy middleware', async ({ page, request }) => {
+      // 1. Create a user manually via API
+      const email = `refresh-test-${Date.now()}@test.com`;
+      const pass = 'StrongPass123!';
+      
+      const emailHash = crypto.createHash('sha256').update(email).digest('hex');
+      await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+      const res = await request.post('/api/auth/register', {
+        data: {
+          registerToken: 'mock-token',
+          email,
+          password: pass,
+          name: 'Refresh User',
+          phone: '11999999999',
+          cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
+          address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+        }
+      });
+      if (!res.ok()) {
+        console.log('Register failed in refresh test:', await res.json());
+      }
+      expect(res.ok()).toBeTruthy();
+
+      // Get cookies from the register response
+      const headersArr = res.headersArray();
+      const setCookies = headersArr.filter(h => h.name.toLowerCase() === 'set-cookie').map(h => h.value);
+      
+      // Inject cookies into the browser page context
+      const cookiesArr = setCookies.map(c => {
+        const parts = c.split(';');
+        const [name, value] = parts[0].split('=');
+        return {
+          name, value,
+          domain: 'localhost', path: '/',
+          httpOnly: c.includes('HttpOnly'), secure: c.includes('Secure')
+        };
+      });
+
+      await page.context().addCookies(cookiesArr);
+
+      // Save original session info
+      const initialSession = await prisma.session.findFirst({ where: { user: { email } } });
+      expect(initialSession).toBeDefined();
+
+      // Go to a protected route to verify we are logged in
+      await page.goto('/perfil');
+      await expect(page.url()).toContain('/perfil');
+
+      // Now, delete the access token cookie to simulate expiration
+      await page.context().clearCookies({ name: 'accessToken' });
+      
+      // Reload page. The middleware should intercept the request, see no accessToken,
+      // but see refreshToken, and call /api/auth/refresh to rotate it.
+      await page.goto('/perfil');
+      
+      // If it worked, we shouldn't be redirected to /login
+      await expect(page.url()).toContain('/perfil');
+      
+      // Check the new cookies
+      const updatedCookies = await page.context().cookies();
+      expect(updatedCookies.find(c => c.name === 'accessToken')).toBeDefined();
+      expect(updatedCookies.find(c => c.name === 'refreshToken')).toBeDefined();
+
+      // Check DB that session is updated but expiresAt is the SAME
+      const updatedSession = await prisma.session.findFirst({ where: { user: { email } } });
+      expect(updatedSession?.id).toBe(initialSession?.id); // Same session ID
+      expect(updatedSession?.refreshTokenHash).not.toBe(initialSession?.refreshTokenHash); // Different hashed refresh token
+      expect(updatedSession?.expiresAt.getTime()).toBe(initialSession?.expiresAt.getTime()); // Same expiration
+    });
+  });
+
+  test.describe('Password Reset Flow', () => {
+    test('Should return HTTP 429 when spamming reset OTP request', async ({ page, request }) => {
+      await page.goto('/recuperar-senha');
+      
+      const uniqueEmail = `spam-reset-${Date.now()}@test.com`;
+      const pass = 'StrongPass123!';
+      
+      const emailHash = crypto.createHash('sha256').update(uniqueEmail).digest('hex');
+      await redis.set(`register_token:mock-token-spam`, uniqueEmail, 'EX', 1800);
+      
+      await request.post('/api/auth/register', {
+        data: {
+          registerToken: 'mock-token-spam',
+          email: uniqueEmail,
+          password: pass,
+          name: 'Spam User',
+          phone: '11999999999',
+          cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
+          address: { cep: '12345', street: 'Rua Login', number: '10', district: 'Centro', city: 'SP', state: 'SP' }
+        }
+      });
+      const emailInput = page.locator('input[name="email"]');
+      await expect(emailInput).toBeVisible();
+      await emailInput.fill(uniqueEmail);
+      
+      const submitButton = page.getByRole('button', { name: /enviar código/i });
+      const initialResponsePromise = page.waitForResponse(res => res.url().includes('/api/auth/reset-otp') && res.request().method() === 'POST');
+      await submitButton.click();
+      await initialResponsePromise;
+      
+      const emailModal = page.getByTestId('feedback-modal');
+      await expect(emailModal).toHaveAttribute('data-type', 'info');
+      await page.getByRole('button', { name: /ok/i }).click();
+
+      await expect(page.getByText('Confirme seu código')).toBeVisible();
+
+      const generateAgainButton = page.getByRole('button', { name: /enviar novamente/i });
+      
+      // Limit is 3, first one used. Trying 4 more times.
+      for (let i = 0; i < 4; i++) {
+        const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/reset-otp') && res.request().method() === 'POST');
+        await generateAgainButton.click();
+        const response = await responsePromise;
+        
+        if (i < 2) {
+          expect(response.status()).toBe(200);
+          await page.waitForTimeout(500); 
+        } else {
+          expect(response.status()).toBe(429);
+          // Assuming it shows the FeedbackModal with error on 429
+          const errorModal = page.getByTestId('feedback-modal');
+          await expect(errorModal).toHaveAttribute('data-type', 'error');
+          await expect(errorModal).toContainText(/Muitas requisições|limite de tentativas/i);
+          await page.getByRole('button', { name: /ok/i }).click();
+          await expect(errorModal).toBeHidden();
+        }
+      }
+      
+      await redis.del('rate_limit:reset_otp_request:ip:127.0.0.1');
+      await redis.del('rate_limit:reset_otp_request:ip:::1');
+      await redis.del('rate_limit:reset_otp_request:ip:unknown');
+      const hashedEmail = crypto.createHash('sha256').update(uniqueEmail.toLowerCase()).digest('hex');
+      await redis.del(`rate_limit:reset_otp_request:id:${hashedEmail}`);
+    });
+
+    test('Should complete the successful password reset flow', async ({ page, request }) => {
+      // Create user first
+      const email = `reset-success-${Date.now()}@test.com`;
+      const password = 'OldPassword123!';
+      const emailHash = crypto.createHash('sha256').update(email).digest('hex');
+      await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+      const registerRes = await request.post('/api/auth/register', {
+        data: {
+          registerToken: 'mock-token',
+          email, password, name: 'Reset User', phone: '11999999999', cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
+          address: { cep: '12345', street: 'R', number: '1', district: 'B', city: 'C', state: 'S' }
+        }
+      });
+      expect(registerRes.ok()).toBeTruthy();
+
+      await page.goto('/recuperar-senha');
+      
+      const emailInput = page.locator('input[name="email"]');
+      await emailInput.fill(email);
+      
+      const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/reset-otp') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: /enviar código/i }).click();
+      await responsePromise;
+
+      const infoModal = page.getByTestId('feedback-modal');
+      await expect(infoModal).toHaveAttribute('data-type', 'info');
+      await page.getByRole('button', { name: /ok/i }).click();
+      
+      await expect(page.getByText('Confirme seu código')).toBeVisible();
+      
+      const codeInputs = page.getByRole('textbox');
+      await codeInputs.first().fill('123456');
+      
+      const otpResponsePromise = page.waitForResponse(res => res.url().includes('/api/auth/reset-verify') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: /confirmar código/i }).click();
+      await otpResponsePromise;
+      
+      const successModal2 = page.getByTestId('feedback-modal');
+      await expect(successModal2).toHaveAttribute('data-type', 'success');
+      await page.getByRole('button', { name: /ok/i }).click();
+      
+      // Step 3
+      await expect(page.getByText('Redefina sua senha')).toBeVisible();
+      
+      await page.fill('input[name="password"]', 'NewStrongPass123!');
+      await page.fill('input[name="confirmPassword"]', 'NewStrongPass123!');
+      
+      const resetResponsePromise = page.waitForResponse(res => res.url().includes('/api/auth/reset-password') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: /alterar minha senha/i }).click();
+      const resetResponse = await resetResponsePromise;
+      expect(resetResponse.status()).toBe(200);
+      
+      const successModal3 = page.getByTestId('feedback-modal');
+      await expect(successModal3).toHaveAttribute('data-type', 'success');
+      await page.getByRole('button', { name: /fazer login/i }).click();
+      
+      await expect(page).toHaveURL(/\/login/);
+    });
+  });
+
+  test.describe('Logout Flow', () => {
+    test('Should redirect to login if unauthenticated user accesses /perfil', async ({ page }) => {
+      await page.goto('/perfil');
+      // Should eventually redirect to /login
+      await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
+    });
+
+    test('Should show logout modal on /login if already logged in', async ({ page, request }) => {
+      // 1. Create a user via API and get session
+      const email = `already-logged-login-${Date.now()}@test.com`;
+      const pass = 'StrongPass123!';
+      const emailHash = crypto.createHash('sha256').update(email).digest('hex');
+      await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+      const res = await request.post('/api/auth/register', {
+        data: { registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '11999999999', cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'), address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' } }
+      });
+      const headersArr = res.headersArray();
+      const setCookies = headersArr.filter(h => h.name.toLowerCase() === 'set-cookie').map(h => h.value);
+      const cookiesArr = setCookies.map(c => {
+        const parts = c.split(';');
+        const [name, value] = parts[0].split('=');
+        return { name, value, domain: 'localhost', path: '/', httpOnly: c.includes('HttpOnly'), secure: c.includes('Secure') };
+      });
+      await page.context().addCookies(cookiesArr);
+
+      // Now go to /login
+      await page.goto('/login');
+
+      // Modal should appear
+      const logoutModal = page.getByTestId('feedback-modal');
+      await expect(logoutModal).toBeVisible();
+      await expect(logoutModal).toContainText('Sair da Conta');
+      
+      const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/logout') && res.request().method() === 'POST');
+      // In the login page, the modal's confirm button has the text "Sair da Conta"
+      // the login button is "Entrar" or something else, but "Sair da Conta" is only in the modal.
+      await page.getByRole('button', { name: /sair da conta/i }).click();
+      await responsePromise;
+
+      // Cookies should be removed
+      const finalCookies = await page.context().cookies();
+      expect(finalCookies.find(c => c.name === 'accessToken')).toBeUndefined();
+    });
+
+    test('Should logout from Profile page button', async ({ page, request }) => {
+      const email = `profile-logout-${Date.now()}@test.com`;
+      const pass = 'StrongPass123!';
+      const emailHash = crypto.createHash('sha256').update(email).digest('hex');
+      await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+      const res = await request.post('/api/auth/register', {
+        data: { registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '11999999999', cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'), address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' } }
+      });
+      const headersArr = res.headersArray();
+      const setCookies = headersArr.filter(h => h.name.toLowerCase() === 'set-cookie').map(h => h.value);
+      const cookiesArr = setCookies.map(c => {
+        const parts = c.split(';');
+        const [name, value] = parts[0].split('=');
+        return { name, value, domain: 'localhost', path: '/', httpOnly: c.includes('HttpOnly'), secure: c.includes('Secure') };
+      });
+      await page.context().addCookies(cookiesArr);
+
+      // Navigate to /perfil
+      await page.goto('/perfil');
+      await expect(page).toHaveURL(/\/perfil/);
+
+      // Click the logout button in ProfileSidebar (or mobile one)
+      await page.getByRole('button', { name: /sair da conta/i }).first().click();
+
+      const logoutModal = page.getByTestId('feedback-modal');
+      await expect(logoutModal).toBeVisible();
+      await expect(logoutModal).toContainText('Quer mesmo sair');
+      
+      const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/logout') && res.request().method() === 'POST');
+      // The modal confirm button has "Sair da Conta". The sidebar button is also "Sair da Conta".
+      await logoutModal.getByRole('button', { name: /sair da conta/i }).click();
+      await responsePromise;
+
+      await expect(page).toHaveURL('/');
+      const finalCookies = await page.context().cookies();
+      expect(finalCookies.find(c => c.name === 'accessToken')).toBeUndefined();
+    });
+  });
+});

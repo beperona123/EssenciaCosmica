@@ -1,0 +1,69 @@
+import { AddressService } from '@/services/address.service';
+import { prisma } from '@/lib/prisma';
+import { ConflictError, NotFoundError } from '@/lib/errors';
+
+describe('AddressService Integration', () => {
+  let userId: string;
+
+  beforeEach(async () => {
+    await prisma.address.deleteMany();
+    await prisma.user.deleteMany();
+
+    const user = await prisma.user.create({
+      data: {
+        name: 'Address User',
+        email: 'address@test.com',
+        phone: '11999999999',
+        cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
+      }
+    });
+    userId = user.id;
+  });
+
+  describe('createAddress', () => {
+    it('should create an address and set as main if it is the first', async () => {
+      const address = await AddressService.createAddress(userId, {
+        cep: '111', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
+      });
+      expect(address.isMain).toBe(true);
+    });
+
+    it('should not allow more than 6 addresses', async () => {
+      for (let i = 0; i < 6; i++) {
+        await AddressService.createAddress(userId, {
+          cep: '111', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
+        });
+      }
+
+      await expect(
+        AddressService.createAddress(userId, {
+          cep: '111', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
+        })
+      ).rejects.toThrow(ConflictError);
+    });
+  });
+
+  describe('deleteAddress', () => {
+    it('should not allow deleting the main address', async () => {
+      const address = await AddressService.createAddress(userId, {
+        cep: '111', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
+      });
+      
+      await expect(AddressService.deleteAddress(userId, address.id)).rejects.toThrow(ConflictError);
+    });
+
+    it('should delete non-main address', async () => {
+      await AddressService.createAddress(userId, {
+        cep: '111', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
+      });
+      
+      const secondAddress = await AddressService.createAddress(userId, {
+        cep: '222', street: 'E', number: '2', district: 'F', city: 'G', state: 'H', isMain: false
+      });
+      
+      await AddressService.deleteAddress(userId, secondAddress.id);
+      const dbAddr = await prisma.address.findUnique({ where: { id: secondAddress.id } });
+      expect(dbAddr).toBeNull();
+    });
+  });
+});

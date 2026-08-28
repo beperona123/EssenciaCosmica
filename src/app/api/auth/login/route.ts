@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { AuthService } from '@/services/authService';
+import { AuthService } from '@/services/auth.service';
 import { apiHandler } from '@/lib/api-handler';
 import { ValidationError } from '@/lib/errors';
 

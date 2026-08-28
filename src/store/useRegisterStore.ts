@@ -3,6 +3,7 @@ import { create } from 'zustand';
 interface RegisterState {
   email: string;
   code: string;
+  registerToken: string;
   firstName: string;
   lastName: string;
   cpf: string;
@@ -12,6 +13,8 @@ interface RegisterState {
   neighborhood: string;
   complement: string;
   cep: string;
+  city: string;
+  state: string;
   updateState: (updates: Partial<RegisterState>) => void;
   clearState: () => void;
 }
@@ -19,6 +22,7 @@ interface RegisterState {
 const initialState = {
   email: '',
   code: '',
+  registerToken: '',
   firstName: '',
   lastName: '',
   cpf: '',
@@ -28,6 +32,8 @@ const initialState = {
   neighborhood: '',
   complement: '',
   cep: '',
+  city: '',
+  state: '',
 };
 
 export const useRegisterStore = create<RegisterState>((set) => ({

@@ -15,6 +15,13 @@ async function globalSetup() {
     }
   });
   
+  // Clean DB
+  const { prisma } = require('../../src/lib/prisma');
+  await prisma.session.deleteMany();
+  await prisma.address.deleteMany();
+  await prisma.user.deleteMany();
+  await prisma.$disconnect();
+
   console.log('Database setup complete.');
 }
 

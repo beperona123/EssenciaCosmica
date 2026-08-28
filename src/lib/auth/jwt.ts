@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
-import crypto from 'crypto';
+
 
 const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-default-key-for-dev';
 const encodedSecret = new TextEncoder().encode(JWT_SECRET);

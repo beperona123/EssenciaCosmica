@@ -27,6 +27,7 @@ import {
 export function RecoveryFlow() {
   const [currentStep, setCurrentStep] = useState(0);
   const [email, setEmail] = useState('');
+  const [resetToken, setResetToken] = useState('');
 
   // Feedback Modal State
   const [modalState, setModalState] = useState<{
@@ -154,6 +155,9 @@ export function RecoveryFlow() {
           return;
         }
 
+        const dataRes = await res.json();
+        setResetToken(dataRes.resetToken);
+
         setModalState({
           isOpen: true,
           title: 'Código Confirmado',
@@ -253,7 +257,7 @@ export function RecoveryFlow() {
         const res = await fetch('/api/auth/reset-password', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password: data.password })
+          body: JSON.stringify({ password: data.password, resetToken })
         });
         
         if (!res.ok) {

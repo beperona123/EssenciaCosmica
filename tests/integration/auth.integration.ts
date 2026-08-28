@@ -1,0 +1,209 @@
+import { AuthService } from '@/services/auth.service';
+import { prisma } from '@/lib/prisma';
+import { redis } from '@/lib/redis';
+import { ConflictError, AuthorizationError } from '@/lib/errors';
+
+describe('AuthService Integration (Database)', () => {
+  
+  const testEmail = 'integration@test.com';
+
+  beforeAll(async () => {
+    // Basic setup if needed
+  });
+
+  beforeEach(async () => {
+    await prisma.session.deleteMany();
+    await prisma.address.deleteMany();
+    await prisma.user.deleteMany();
+    await redis.flushdb();
+  });
+  
+  it('should successfully register a user and create a session in PostgreSQL', async () => {
+    await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
+    
+    const data = {
+      email: testEmail,
+      password: 'password123',
+      name: 'Integration Test User',
+      phone: '11999999999',
+      address: {
+        cep: '12345-678',
+        street: 'Test St',
+        number: '123',
+        district: 'Center',
+        city: 'Test City',
+        state: 'TS'
+      }
+    };
+    
+    const { accessToken, refreshToken } = await AuthService.register(data, 'mock-token');
+    
+    expect(accessToken).toBeDefined();
+    expect(refreshToken).toBeDefined();
+    
+    const user = await prisma.user.findUnique({ where: { email: testEmail }, include: { addresses: true, sessions: true } });
+    
+    expect(user).not.toBeNull();
+    expect(user?.name).toBe('Integration Test User');
+    expect(user?.addresses).toHaveLength(1);
+    
+    expect(user?.sessions).toHaveLength(1);
+    const session = await prisma.session.findFirst({ where: { userId: user!.id } });
+    expect(session).toBeDefined();
+    expect(session?.refreshTokenHash).toBe(AuthService.hashValue(refreshToken));
+  });
+  
+  it('should block registration if email already exists', async () => {
+    await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
+    
+    const data = {
+      email: testEmail,
+      password: 'password123',
+      name: 'User One',
+      phone: '11999999999',
+      address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+    };
+    await AuthService.register(data, 'mock-token');
+    
+    await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
+    
+    await expect(AuthService.register(data, 'mock-token')).rejects.toThrow(ConflictError);
+  });
+
+  it('should rotate session successfully keeping the original expiration date', async () => {
+    await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
+    
+    const data = {
+      email: testEmail,
+      password: 'password123',
+      name: 'Refresh Test User',
+      phone: '11999999999',
+      address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+    };
+    const { refreshToken } = await AuthService.register(data, 'mock-token');
+    
+    const initialSession = await prisma.session.findFirst();
+    expect(initialSession).toBeDefined();
+    
+    const { refreshToken: newRefreshToken } = await AuthService.refreshSession(refreshToken, '127.0.0.1');
+    
+    const updatedSession = await prisma.session.findFirst();
+    expect(updatedSession).toBeDefined();
+    
+    expect(updatedSession?.id).toBe(initialSession?.id);
+    expect(updatedSession?.expiresAt.getTime()).toBe(initialSession?.expiresAt.getTime());
+    expect(updatedSession?.refreshTokenHash).not.toBe(initialSession?.refreshTokenHash);
+    expect(updatedSession?.refreshTokenHash).toBe(AuthService.hashValue(newRefreshToken));
+  });
+
+  it('should deny refresh if session is expired in DB', async () => {
+    await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
+    const data = {
+      email: testEmail, password: 'password123', name: 'Refresh Expired User', phone: '11999999999',
+      address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+    };
+    const { refreshToken } = await AuthService.register(data, 'mock-token');
+
+    // Manually expire session
+    await prisma.session.updateMany({
+      data: { expiresAt: new Date(Date.now() - 1000) }
+    });
+
+    await expect(AuthService.refreshSession(refreshToken, '127.0.0.1')).rejects.toThrow(AuthorizationError);
+
+    // Should be deleted
+    const sessionCount = await prisma.session.count();
+    expect(sessionCount).toBe(0);
+  });
+
+  describe('Action Token Security (Registration)', () => {
+    it('should reject registration if token is missing', async () => {
+      const data = {
+        email: 'hacker@test.com', password: 'password', name: 'Hacker', phone: '1199',
+        address: { cep: '123', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+      };
+      await expect(AuthService.register(data, '')).rejects.toThrow(AuthorizationError);
+    });
+
+    it('should reject registration if email in payload does not match token', async () => {
+      await redis.set('register_token:valid-token', 'victim@test.com', 'EX', 1800);
+      const data = {
+        email: 'hacker@test.com', password: 'password', name: 'Hacker', phone: '1199',
+        address: { cep: '123', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+      };
+      await expect(AuthService.register(data, 'valid-token')).rejects.toThrow(AuthorizationError);
+    });
+
+    it('should consume and delete token after registration', async () => {
+      await redis.set('register_token:single-use', testEmail, 'EX', 1800);
+      const data = {
+        email: testEmail, password: 'password', name: 'User', phone: '1199',
+        address: { cep: '123', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+      };
+      await AuthService.register(data, 'single-use');
+      const tokenExists = await redis.get('register_token:single-use');
+      expect(tokenExists).toBeNull();
+    });
+  });
+
+  describe('Password Reset Flow', () => {
+    const resetEmail = 'reset@test.com';
+
+    beforeEach(async () => {
+      // Cria um usuário para o teste
+      await redis.set(`register_token:mock-token`, resetEmail, 'EX', 1800);
+      const data = {
+        email: resetEmail,
+        password: 'oldPassword123',
+        name: 'Reset Test User',
+        phone: '11999999999',
+        address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+      };
+      await AuthService.register(data, 'mock-token');
+    });
+
+    it('should request a password reset OTP and save it in redis', async () => {
+      process.env.MOCK_OTP = '123456';
+      await AuthService.requestPasswordReset(resetEmail, '127.0.0.1');
+
+      const emailHash = AuthService.hashValue(resetEmail);
+      const storedHash = await redis.get(`otp:reset:${emailHash}`);
+      expect(storedHash).toBeDefined();
+      
+      const expectedOtpHash = AuthService.hashValue('123456');
+      expect(storedHash).toBe(expectedOtpHash);
+    });
+
+    it('should verify password reset OTP and generate reset_token', async () => {
+      const emailHash = AuthService.hashValue(resetEmail);
+      const otpHash = AuthService.hashValue('123456');
+      await redis.set(`otp:reset:${emailHash}`, otpHash, 'EX', 900);
+
+      const { valid, resetToken } = await AuthService.verifyPasswordResetOTP(resetEmail, '123456');
+      expect(valid).toBe(true);
+      expect(resetToken).toBeDefined();
+
+      const storedEmail = await redis.get(`reset_token:${resetToken}`);
+      expect(storedEmail).toBe(resetEmail);
+    });
+
+    it('should reject password reset if token is missing', async () => {
+      await expect(AuthService.resetPassword('newPassword', '')).rejects.toThrow(AuthorizationError);
+    });
+
+    it('should reset the password successfully with valid token and delete it', async () => {
+      await redis.set(`reset_token:valid-reset-token`, resetEmail, 'EX', 1800);
+
+      await AuthService.resetPassword('newPassword123', 'valid-reset-token');
+
+      // Check if password changed by trying to login
+      const { accessToken } = await AuthService.login(resetEmail, 'newPassword123', '127.0.0.1');
+      expect(accessToken).toBeDefined();
+
+      // reset_token should be deleted
+      const storedToken = await redis.get(`reset_token:valid-reset-token`);
+      expect(storedToken).toBeNull();
+    });
+  });
+
+});
