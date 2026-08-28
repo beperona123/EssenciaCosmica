@@ -3,20 +3,20 @@
 import React from 'react';
 import { AddressData } from '../schemas/profile.schema';
 import { Typography } from '@/reusable/ui/typography';
-import { Pencil } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface AddressCardProps {
   address: AddressData;
   onEdit: () => void;
+  onDelete?: () => void;
 }
 
-export function AddressCard({ address, onEdit }: AddressCardProps) {
+export function AddressCard({ address, onEdit, onDelete }: AddressCardProps) {
   return (
     <div
-      onClick={onEdit}
       className={cn(
-        "relative flex flex-col p-4 lg:p-6 gap-1 border border-outline bg-surface rounded-xl cursor-pointer group transition-all",
+        "relative flex flex-col p-4 lg:p-6 gap-1 border border-outline bg-surface rounded-xl group transition-all h-full min-h-[220px]",
         "hover:bg-black/5"
       )}
     >
@@ -42,10 +42,24 @@ export function AddressCard({ address, onEdit }: AddressCardProps) {
         CEP: {address.zipCode}
       </Typography>
 
-      <div className="absolute bottom-4 right-4">
-        <div className="w-12 h-12 rounded-full bg-black/5 flex items-center justify-center transition-colors group-hover:bg-black/10">
-          <Pencil className="w-6 h-6 text-black/60" aria-label="Editar endereço" />
-        </div>
+      <div className="absolute bottom-4 right-4 left-4 flex justify-end gap-3 opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity">
+        <button 
+          onClick={onEdit}
+          className="w-12 h-12 rounded-full bg-black/5 flex items-center justify-center transition-colors hover:bg-black/10 cursor-pointer"
+          aria-label="Editar endereço"
+        >
+          <Pencil className="w-5 h-5 text-black/60" />
+        </button>
+
+        {!address.isMain && onDelete && (
+          <button 
+            onClick={onDelete}
+            className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center transition-colors hover:bg-red-200 cursor-pointer"
+            aria-label="Deletar endereço"
+          >
+            <Trash2 className="w-5 h-5 text-red-600" />
+          </button>
+        )}
       </div>
     </div>
   );

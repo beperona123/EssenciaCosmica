@@ -26,6 +26,7 @@ import {
 
 export function RecoveryFlow() {
   const [currentStep, setCurrentStep] = useState(0);
+  const [email, setEmail] = useState('');
 
   // Feedback Modal State
   const [modalState, setModalState] = useState<{
@@ -51,20 +52,41 @@ export function RecoveryFlow() {
     const isLoading = form.formState.isSubmitting;
 
     const onSubmit = async (data: any) => {
-      // Simulando requisição
-      await new Promise(r => setTimeout(r, 1000));
-
-      setModalState({
-        isOpen: true,
-        title: 'Verifique seu e-mail',
-        type: 'info',
-        message: 'Se este e-mail estiver cadastrado, enviaremos um código para redefinir sua senha.',
-        onConfirm: () => {
-          closeModal();
-          setCurrentStep(1);
+      try {
+        const res = await fetch('/api/auth/reset-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: data.email })
+        });
+        
+        if (!res.ok) {
+          const err = await res.json();
+          setModalState({
+            isOpen: true,
+            title: 'Erro',
+            type: 'error',
+            message: err.error || 'Erro ao solicitar código.',
+            onConfirm: closeModal
+          });
+          return;
         }
-      });
+
+        setEmail(data.email);
+        setModalState({
+          isOpen: true,
+          title: 'Verifique seu e-mail',
+          type: 'info',
+          message: 'Se este e-mail estiver cadastrado, enviaremos um código para redefinir sua senha.',
+          onConfirm: () => {
+            closeModal();
+            setCurrentStep(1);
+          }
+        });
+      } catch (error) {
+        toast.error('Ocorreu um erro inesperado.');
+      }
     };
+
 
     return (
       <Form {...form}>
@@ -93,7 +115,6 @@ export function RecoveryFlow() {
             variant="auth"
             size="auth"
             isLoading={isLoading}
-            disabled={!email || email.length === 0}
           >
             Enviar código
           </Button>
@@ -114,30 +135,38 @@ export function RecoveryFlow() {
     const isLoading = form.formState.isSubmitting;
 
     const onSubmit = async (data: any) => {
-      await new Promise(r => setTimeout(r, 1000));
+      try {
+        const res = await fetch('/api/auth/reset-verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, code: data.code })
+        });
+        
+        if (!res.ok) {
+          const err = await res.json();
+          setModalState({
+            isOpen: true,
+            title: 'Código Inválido',
+            type: 'error',
+            message: err.error || 'O código informado está incorreto ou expirado.',
+            onConfirm: closeModal
+          });
+          return;
+        }
 
-      // Simular erro se código for "000000"
-      if (data.code === '000000') {
         setModalState({
           isOpen: true,
-          title: 'Código Inválido',
-          type: 'error',
-          message: 'O código informado está incorreto.',
-          onConfirm: closeModal
+          title: 'Código Confirmado',
+          type: 'success',
+          message: 'Você pode criar uma nova senha.',
+          onConfirm: () => {
+            closeModal();
+            setCurrentStep(2);
+          }
         });
-        return;
+      } catch (e) {
+        toast.error('Ocorreu um erro inesperado.');
       }
-
-      setModalState({
-        isOpen: true,
-        title: 'Código Confirmado',
-        type: 'success',
-        message: 'Você pode criar uma nova senha.',
-        onConfirm: () => {
-          closeModal();
-          setCurrentStep(2);
-        }
-      });
     };
 
     return (
@@ -165,7 +194,25 @@ export function RecoveryFlow() {
           <div className="flex justify-end w-full py-2">
             <button
               type="button"
-              onClick={() => toast.success('Novo código enviado com sucesso!')}>
+              onClick={async () => {
+                const res = await fetch('/api/auth/reset-otp', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ email })
+                });
+                if (!res.ok) {
+                  const err = await res.json();
+                  setModalState({
+                    isOpen: true,
+                    title: 'Erro',
+                    type: 'error',
+                    message: err.error || 'Não foi possível reenviar o código.',
+                    onConfirm: closeModal
+                  });
+                } else {
+                  toast.success('Novo código enviado com sucesso!');
+                }
+              }}>
 
               <Typography variant="subtleLink">
                 Não recebeu o código? Enviar novamente
@@ -202,18 +249,32 @@ export function RecoveryFlow() {
     const isLoading = form.formState.isSubmitting;
 
     const onSubmit = async (data: any) => {
-      await new Promise(r => setTimeout(r, 1000));
-
-      setModalState({
-        isOpen: true,
-        title: 'Senha Alterada',
-        type: 'success',
-        message: 'Parabéns! Sua senha foi alterada com sucesso. Faça login para continuar.',
-        confirmText: 'Fazer login',
-        onConfirm: () => {
-          window.location.href = '/entrar';
+      try {
+        const res = await fetch('/api/auth/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password: data.password })
+        });
+        
+        if (!res.ok) {
+          const err = await res.json();
+          toast.error(err.error || 'Erro ao alterar a senha.');
+          return;
         }
-      });
+
+        setModalState({
+          isOpen: true,
+          title: 'Senha Alterada',
+          type: 'success',
+          message: 'Parabéns! Sua senha foi alterada com sucesso. Faça login para continuar.',
+          confirmText: 'Fazer login',
+          onConfirm: () => {
+            window.location.href = '/login';
+          }
+        });
+      } catch (e) {
+        toast.error('Erro de conexão.');
+      }
     };
 
     return (
@@ -246,7 +307,6 @@ export function RecoveryFlow() {
             variant="auth"
             size="auth"
             isLoading={isLoading}
-            disabled={!hasAnyValue}
           >
             Alterar minha senha
           </Button>

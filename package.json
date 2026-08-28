@@ -9,7 +9,7 @@
     "lint": "eslint",
     "test:unit": "jest --runInBand",
     "test:integration": "jest --config jest.integration.config.ts --runInBand",
-    "test:e2e": "playwright test --workers=1",
+    "test:e2e": "playwright test",
     "test": "npm run test:all",
     "test:all": "dotenv -e .env.test -o -- npm run test:unit && dotenv -e .env.test -o -- npm run test:integration && dotenv -e .env.test -o -- npm run test:e2e",
     "test:dev": "dotenv -e .env.development -o -- npm run test:unit && dotenv -e .env.development -o -- npm run test:integration && dotenv -e .env.development -o -- npm run test:e2e",
@@ -79,6 +79,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/wait-on": "^5.3.4",
     "dotenv-cli": "^11.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
@@ -89,6 +90,7 @@
     "tailwindcss": "^4",
     "ts-jest": "^29.4.11",
     "ts-node": "^10.9.2",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wait-on": "^9.1.0"
   }
 }

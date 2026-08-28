@@ -21,6 +21,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/reusable/ui/form';
+import { updatePersonalDataAction } from '@/actions/profileActions';
 
 interface PersonalInfoSectionProps {
   initialData: PersonalInfoData;
@@ -92,16 +93,34 @@ export function PersonalInfoSection({ initialData, onSave }: PersonalInfoSection
             onCancel: undefined,
           });
         } else {
-          if (onSave) onSave(data);
-          setEditingFields(new Set());
-          setModalState({
-            isOpen: true,
-            title: 'Dados atualizados',
-            message: 'Seus dados foram atualizados com sucesso.',
-            confirmText: 'OK',
-            type: 'success',
-            onConfirm: () => setModalState(prev => ({ ...prev, isOpen: false })),
-            onCancel: undefined,
+          updatePersonalDataAction({
+            name: `${data.firstName} ${data.lastName}`,
+            phone: data.phone,
+            cpf: data.cpf,
+          }).then(res => {
+            if (res.error) {
+              setModalState({
+                isOpen: true,
+                title: 'Erro',
+                message: res.error,
+                confirmText: 'OK',
+                type: 'error',
+                onConfirm: () => setModalState(prev => ({ ...prev, isOpen: false })),
+                onCancel: undefined,
+              });
+            } else {
+              if (onSave) onSave(data);
+              setEditingFields(new Set());
+              setModalState({
+                isOpen: true,
+                title: 'Dados atualizados',
+                message: 'Seus dados foram atualizados com sucesso.',
+                confirmText: 'OK',
+                type: 'success',
+                onConfirm: () => setModalState(prev => ({ ...prev, isOpen: false })),
+                onCancel: undefined,
+              });
+            }
           });
         }
       },

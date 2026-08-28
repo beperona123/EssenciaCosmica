@@ -13,6 +13,7 @@ import { addressSchema, AddressData } from '../schemas/profile.schema';
 import { AddressCard } from './AddressCard';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { AddressForm } from './AddressForm';
+import { createAddressAction, updateAddressAction, deleteAddressAction } from '@/actions/addressActions';
 
 interface AddressesSectionProps {
   initialAddresses: AddressData[];
@@ -65,6 +66,46 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
     setEditingAddress(null);
   };
 
+  const handleDeleteClick = (address: AddressData) => {
+    setModalState({
+      isOpen: true,
+      title: 'Deletar endereço?',
+      message: 'Tem certeza que deseja deletar este endereço?',
+      confirmText: 'Deletar',
+      cancelText: 'Cancelar',
+      onCancel: () => setModalState(prev => ({ ...prev, isOpen: false })),
+      onConfirm: async () => {
+        setModalState(prev => ({ ...prev, isOpen: false }));
+        
+        if (!address.id) return;
+        const res = await deleteAddressAction(address.id);
+        if (res.error) {
+          setModalState({
+            isOpen: true,
+            title: 'Erro',
+            message: res.error,
+            type: 'error',
+            confirmText: 'OK',
+            onConfirm: () => setModalState(prev => ({ ...prev, isOpen: false })),
+            onCancel: undefined,
+          });
+          return;
+        }
+
+        setAddresses(addresses.filter(a => a.id !== address.id));
+        setModalState({
+          isOpen: true,
+          title: 'Endereço deletado',
+          message: 'Endereço removido com sucesso.',
+          type: 'success',
+          confirmText: 'OK',
+          onConfirm: () => setModalState(prev => ({ ...prev, isOpen: false })),
+          onCancel: undefined,
+        });
+      }
+    });
+  };
+
   const onSubmit = (data: AddressData) => {
     const isEditing = viewState === 'edit';
 
@@ -77,8 +118,30 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       onCancel: () => setModalState(prev => ({ ...prev, isOpen: false })),
-      onConfirm: () => {
-        // Atualiza estado local (simulação)
+      onConfirm: async () => {
+        setModalState(prev => ({ ...prev, isOpen: false }));
+        
+        let res;
+        if (isEditing && editingAddress && editingAddress.id) {
+          res = await updateAddressAction(editingAddress.id, data as any);
+        } else {
+          res = await createAddressAction(data as any);
+        }
+
+        if (res.error) {
+          setModalState({
+            isOpen: true,
+            title: 'Erro',
+            message: res.error,
+            type: 'error',
+            confirmText: 'OK',
+            onConfirm: () => setModalState(prev => ({ ...prev, isOpen: false })),
+            onCancel: undefined,
+          });
+          return;
+        }
+
+        // Atualiza estado local para UI
         if (isEditing && editingAddress) {
           setAddresses(addresses.map(a => a.id === editingAddress.id ? { ...data, id: editingAddress.id } : a));
         } else {
@@ -118,6 +181,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
                 key={address.id}
                 address={address}
                 onEdit={() => handleEditClick(address)}
+                onDelete={() => handleDeleteClick(address)}
               />
             ))}
 

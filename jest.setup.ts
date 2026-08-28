@@ -3,6 +3,9 @@ import { TextEncoder, TextDecoder } from 'util';
 global.TextEncoder = TextEncoder as any;
 global.TextDecoder = TextDecoder as any;
 
+global.Request = class Request {} as any;
+global.Response = class Response {} as any;
+
 jest.mock('jose', () => {
   return {
     SignJWT: class {
@@ -43,6 +46,17 @@ jest.mock('@/actions/authActions', () => ({
   getUserAction: jest.fn().mockResolvedValue({ userId: '123', role: 'CUSTOMER' }),
 }));
 
+jest.mock('@/actions/profileActions', () => ({
+  updatePersonalDataAction: jest.fn().mockResolvedValue({ success: true }),
+  changePasswordAction: jest.fn().mockResolvedValue({ success: true }),
+}));
+
+jest.mock('@/actions/addressActions', () => ({
+  createAddressAction: jest.fn().mockResolvedValue({ success: true }),
+  updateAddressAction: jest.fn().mockResolvedValue({ success: true }),
+  deleteAddressAction: jest.fn().mockResolvedValue({ success: true }),
+}));
+
 jest.mock('next/navigation', () => ({
   useRouter: () => ({
     push: jest.fn(),
@@ -51,4 +65,18 @@ jest.mock('next/navigation', () => ({
   }),
   usePathname: () => '/',
   useSearchParams: () => new URLSearchParams(),
+}));
+
+jest.mock('axios', () => ({
+  __esModule: true,
+  default: {
+    get: jest.fn().mockResolvedValue({ data: {} }),
+    post: jest.fn().mockResolvedValue({ data: { success: true } }),
+    put: jest.fn().mockResolvedValue({ data: {} }),
+    delete: jest.fn().mockResolvedValue({ data: {} }),
+  },
+  get: jest.fn().mockResolvedValue({ data: {} }),
+  post: jest.fn().mockResolvedValue({ data: { success: true } }),
+  put: jest.fn().mockResolvedValue({ data: {} }),
+  delete: jest.fn().mockResolvedValue({ data: {} }),
 }));

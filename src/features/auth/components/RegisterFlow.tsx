@@ -153,7 +153,6 @@ export function RegisterFlow() {
             variant="auth"
             size="auth"
             isLoading={isLoading}
-            disabled={!email || email.length === 0}
           >
             Cadastrar Email
           </Button>
@@ -165,6 +164,46 @@ export function RegisterFlow() {
   // Step 1: Code Form
   const CodeForm = () => {
     const { code: savedCode, email, updateState } = useRegisterStore();
+    const [timeLeft, setTimeLeft] = useState(1800); // 30 minutes
+    
+    React.useEffect(() => {
+      const interval = setInterval(() => {
+        setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
+      }, 1000);
+      return () => clearInterval(interval);
+    }, []);
+    
+    const formatTime = (seconds: number) => {
+      const m = Math.floor(seconds / 60);
+      const s = seconds % 60;
+      return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    };
+
+    const handleResend = async () => {
+      try {
+        await axios.post('/api/auth/register-otp', { email: email || '' });
+        setModalState({
+          isOpen: true,
+          type: 'success',
+          title: 'Código gerado',
+          message: 'Verifique seu e-mail para o novo código.',
+          onConfirm: closeModal
+        });
+        setTimeLeft(1800);
+      } catch (error: any) {
+        const isRateLimit = error.response?.status === 429 || error.response?.data?.code === 'TOO_MANY_REQUESTS';
+        setModalState({
+          isOpen: true,
+          type: 'error',
+          title: isRateLimit ? 'Limite Atingido' : 'Erro',
+          message: isRateLimit
+            ? 'Você atingiu o limite de códigos gerados para o seu e-mail. Tente novamente em 15 minutos.'
+            : (error.response?.data?.error || 'Muitas requisições'),
+          onConfirm: closeModal
+        });
+      }
+    };
+
     const form = useForm({
       defaultValues: { code: savedCode || '' },
       resolver: zodResolver(z.object({ code: z.string().length(6, 'Código incompleto') })),
@@ -226,13 +265,16 @@ export function RegisterFlow() {
                 </FormItem>
               )}
             />
-            <div className="flex justify-end w-full">
+            <div className="flex flex-col sm:flex-row justify-between items-center w-full mt-2 gap-2">
+              <Typography variant="body" color="dark-bg" className="text-sm opacity-80">
+                Seu código expira em {formatTime(timeLeft)}
+              </Typography>
               <button
                 type="button"
-                onClick={() => toast.success('Novo código enviado com sucesso!')}
+                onClick={handleResend}
               >
                 <Typography variant="subtleLink">
-                  Não achou o código no seu email? Envie um novo!
+                  Não recebeu? Gerar novamente
                 </Typography>
               </button>
             </div>
@@ -342,7 +384,6 @@ export function RegisterFlow() {
             variant="auth"
             size="auth"
             className="mt-4"
-            disabled={!hasAnyValue}
             isLoading={isLoading}
           >
             Continuar
@@ -411,7 +452,7 @@ export function RegisterFlow() {
         onConfirm: () => {
           clearState();
           closeModal();
-          window.location.href = isCheckoutFlow ? '/carrinho' : '/';
+          window.location.href = '/';
         }
       });
     };
@@ -463,6 +504,7 @@ export function RegisterFlow() {
                       Termos de Uso
                     </button>
                   </FormLabel>
+                  <FormMessage />
                 </div>
               </FormItem>
             )}
@@ -474,7 +516,6 @@ export function RegisterFlow() {
             size="auth"
             className="mt-6"
             isLoading={isLoading}
-            disabled={!hasAnyValue}
           >
             Concluir Cadastro
           </Button>

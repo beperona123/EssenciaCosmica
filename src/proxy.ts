@@ -14,18 +14,42 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const token = request.cookies.get('accessToken')?.value;
-
-  if (!token) {
-    if (isAdminRoute) {
-       return new NextResponse('Not Found', { status: 404 });
-    }
-    return NextResponse.redirect(new URL('/login', request.url));
-  }
-
-  const payload = await verifyAccessToken(token);
+  let token = request.cookies.get('accessToken')?.value;
+  let payload = token ? await verifyAccessToken(token) : null;
 
   if (!payload) {
+    const refreshToken = request.cookies.get('refreshToken')?.value;
+    
+    if (refreshToken) {
+      try {
+        const refreshUrl = new URL('/api/auth/refresh', request.url);
+        const refreshRes = await fetch(refreshUrl.toString(), {
+          method: 'POST',
+          headers: { Cookie: request.headers.get('cookie') || '' }
+        });
+        
+        if (refreshRes.ok) {
+          const setCookies = refreshRes.headers.getSetCookie();
+          const newAccessCookie = setCookies.find(c => c.startsWith('accessToken='));
+          
+          if (newAccessCookie) {
+            token = newAccessCookie.split(';')[0].split('=')[1];
+            payload = await verifyAccessToken(token);
+            
+            const response = NextResponse.next();
+            setCookies.forEach(cookie => response.headers.append('Set-Cookie', cookie));
+            
+            if (isAdminRoute && payload?.role !== 'ADMIN') {
+              return new NextResponse('Not Found', { status: 404 });
+            }
+            return response;
+          }
+        }
+      } catch (error) {
+        console.error('Failed to refresh token in middleware:', error);
+      }
+    }
+
     if (isAdminRoute) {
        return new NextResponse('Not Found', { status: 404 });
     }

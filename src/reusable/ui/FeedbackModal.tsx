@@ -108,6 +108,8 @@ export function FeedbackModal({
             )}
             role="dialog"
             aria-modal="true"
+            data-testid="feedback-modal"
+            data-type={type}
           >
             <RoughCard
               className="flex flex-col items-center justify-center px-6 py-12 text-center text-on-surface lg:px-8 lg:py-18"

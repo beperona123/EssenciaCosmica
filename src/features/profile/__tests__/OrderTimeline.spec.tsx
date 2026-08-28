@@ -5,11 +5,10 @@ import { OrderTimeline } from '../components/OrderTimeline';
 
 describe('OrderTimeline', () => {
   it('renders cancelled status correctly', () => {
-    render(<OrderTimeline status="Cancelado" dateStr="2023-10-01" />);
+    render(<OrderTimeline status="Cancelado" timelineDates={{ 'Cancelado': '2023-10-01' }} />);
     
     expect(screen.getByText('Cancelado')).toBeInTheDocument();
-    // Assuming we test for the red color class or specific text
-    // We will expect this to fail right now
+    expect(screen.getByText('2023-10-01')).toBeInTheDocument();
     expect(screen.getByTestId('timeline-cancel')).toBeInTheDocument();
   });
 

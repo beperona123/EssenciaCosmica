@@ -7,6 +7,7 @@ import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { RoughCard } from '@/reusable/ui/RoughCard';
+import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 
 import { useCartStore, CartItem } from '@/store/useCartStore';
 
@@ -128,8 +129,19 @@ interface HeaderDropdownWindowProps {
 export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter }: HeaderDropdownWindowProps) {
   const { isAuthenticated, logout } = useAuth();
   const isOpen = activeMenu !== 'none';
+  const [modalState, setModalState] = React.useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    type: 'success' | 'error' | 'info';
+    onConfirm?: () => void;
+    onCancel?: () => void;
+  }>({ isOpen: false, title: '', message: '', type: 'info' });
+
+  const closeModal = () => setModalState(prev => ({ ...prev, isOpen: false }));
 
   return (
+    <>
     <AnimatePresence>
       {isOpen && (
         <>
@@ -216,8 +228,18 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter }: He
                           </Link>
                           <a
                             onClick={() => {
-                              logout();
                               onClose();
+                              setModalState({
+                                isOpen: true,
+                                title: 'Sair da conta',
+                                message: 'Você realmente deseja sair da sua conta?',
+                                type: 'info',
+                                onConfirm: async () => {
+                                  await logout();
+                                  window.location.href = '/';
+                                },
+                                onCancel: closeModal
+                              });
                             }}
                             className="hover:text-shadow-md/60 hover:text-shadow-[0_0_12px_var(--color-surface)] text-red-400 cursor-pointer transition-colors duration-300 w-fit flex flex-col justify-center items-end"
                           >
@@ -240,5 +262,16 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter }: He
         </>
       )}
     </AnimatePresence>
+
+    <FeedbackModal
+      isOpen={modalState.isOpen}
+      onClose={closeModal}
+      title={modalState.title}
+      message={modalState.message}
+      onConfirm={modalState.onConfirm}
+      onCancel={modalState.onCancel}
+      type={modalState.type}
+    />
+    </>
   );
 }

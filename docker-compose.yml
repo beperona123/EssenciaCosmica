@@ -6,6 +6,7 @@ services:
       context: .
     ports:
       - "3000:3000" # Fastify/Next Web Server
+      - "9323:9323" # Playwright Report Server
     volumes:
       - .:/home/node/app
       - node_modules:/home/node/app/node_modules

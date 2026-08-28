@@ -57,8 +57,6 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
     try {
       await axios.post('/api/auth/login', { email: values.email, password: values.password });
       
-      if (onSuccess) onSuccess();
-
       setModalState({
         isOpen: true,
         type: 'success',
@@ -66,7 +64,11 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
         message: 'Login realizado com sucesso.',
         onConfirm: () => {
           closeModal();
-          window.location.href = '/';
+          if (onSuccess) {
+            onSuccess();
+          } else {
+            window.location.href = '/';
+          }
         }
       });
     } catch (error: any) {
@@ -127,7 +129,6 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
             variant="auth"
             size="auth"
             isLoading={isLoading}
-            disabled={!hasAnyValue}
           >
             Entrar
           </Button>

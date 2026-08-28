@@ -10,7 +10,7 @@ export function Footer() {
 
         {/* Left Side: Logo & Copyright */}
         <div className="flex flex-col items-center md:items-start">
-          <Image src="/brand/Logo_Essência_Cósmica_Horizontal.svg" alt="Essência Cósmica" width={180} height={50} className="mb-4 opacity-80" />
+          <Image src="/brand/Logo_Essência_Cósmica_Horizontal.svg" alt="Essência Cósmica" width={180} height={50} className="mb-4 opacity-80" priority style={{ height: "auto" }} />
           <Typography variant="body" className="text-center md:text-left opacity-80 text-sm">
             © 2026 Essência Cósmica. Todos os direitos reservados.
           </Typography>

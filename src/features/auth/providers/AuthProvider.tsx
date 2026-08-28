@@ -27,7 +27,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     import('@/actions/authActions').then(({ getUserAction }) => {
       getUserAction().then((payload: any) => {
         if (payload && typeof payload.userId === 'string') {
-          setUser({ id: payload.userId, firstName: 'User', email: '' });
+          setUser({ id: payload.userId, firstName: payload.firstName || 'User', email: '' });
         }
         setIsLoading(false);
       });
@@ -38,23 +38,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const login = async (email: string, pass: string) => {
     setIsLoading(true);
-    const { loginAction } = await import('@/actions/authActions');
-    const res = await loginAction(email, pass);
-    if (res.error) {
+    try {
+      const { default: axios } = await import('axios');
+      await axios.post('/api/auth/login', { email, password: pass });
+      const { getUserAction } = await import('@/actions/authActions');
+      const payload = await getUserAction() as any;
+      if (payload && typeof payload.userId === 'string') {
+        setUser({ id: payload.userId, firstName: payload.firstName || 'User', email });
+      }
+    } catch (error: any) {
       setIsLoading(false);
-      throw new Error(res.error);
-    }
-    const { getUserAction } = await import('@/actions/authActions');
-    const payload = await getUserAction() as any;
-    if (payload && typeof payload.userId === 'string') {
-      setUser({ id: payload.userId, firstName: 'User', email });
+      throw new Error(error.response?.data?.error || 'Erro no login');
     }
     setIsLoading(false);
   };
 
   const logout = async () => {
-    const { logoutAction } = await import('@/actions/authActions');
-    await logoutAction();
+    try {
+      const { default: axios } = await import('axios');
+      await axios.post('/api/auth/logout');
+    } catch (e) {}
     setUser(null);
   };
 

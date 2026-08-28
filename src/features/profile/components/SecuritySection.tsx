@@ -20,8 +20,11 @@ import {
   FormMessage,
 } from '@/reusable/ui/form';
 
+import { changePasswordAction } from '@/actions/profileActions';
+
 export function SecuritySection() {
   const [step, setStep] = useState(0);
+  const [oldPassword, setOldPassword] = useState('');
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
     title: string;
@@ -46,19 +49,8 @@ export function SecuritySection() {
   });
 
   const onCurrentPasswordSubmit = (data: any) => {
-    // Simula a validação da senha atual
-    setModalState({
-      isOpen: true,
-      title: 'Senha verificada',
-      message: 'Sua senha atual foi verificada com sucesso.',
-      confirmText: 'OK',
-      type: 'success',
-      onConfirm: () => {
-        setModalState(prev => ({ ...prev, isOpen: false }));
-        setStep(1);
-      },
-      onCancel: undefined,
-    });
+    setOldPassword(data.currentPassword);
+    setStep(1);
   };
 
   const onNewPasswordSubmit = (data: any) => {
@@ -69,21 +61,36 @@ export function SecuritySection() {
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       onCancel: () => setModalState(prev => ({ ...prev, isOpen: false })),
-      onConfirm: () => {
-        setModalState({
-          isOpen: true,
-          title: 'Senha alterada com sucesso.',
-          message: 'Sua senha foi atualizada. Use-a no seu próximo acesso.',
-          confirmText: 'OK',
-          type: 'success',
-          onConfirm: () => {
-            setModalState(prev => ({ ...prev, isOpen: false }));
-            setStep(0);
-            currentPasswordForm.reset();
-            newPasswordForm.reset();
-          },
-          onCancel: undefined,
-        });
+      onConfirm: async () => {
+        setModalState(prev => ({ ...prev, isOpen: false }));
+        const res = await changePasswordAction(oldPassword, data.password);
+        
+        if (res.error) {
+          setModalState({
+            isOpen: true,
+            title: 'Erro',
+            message: res.error,
+            type: 'error',
+            confirmText: 'OK',
+            onConfirm: () => setModalState(prev => ({ ...prev, isOpen: false })),
+          });
+        } else {
+          setModalState({
+            isOpen: true,
+            title: 'Senha alterada com sucesso.',
+            message: 'Sua senha foi atualizada. Use-a no seu próximo acesso.',
+            confirmText: 'OK',
+            type: 'success',
+            onConfirm: () => {
+              setModalState(prev => ({ ...prev, isOpen: false }));
+              setStep(0);
+              setOldPassword('');
+              currentPasswordForm.reset();
+              newPasswordForm.reset();
+            },
+            onCancel: undefined,
+          });
+        }
       },
     });
   };
