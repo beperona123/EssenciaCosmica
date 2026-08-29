@@ -1,13 +1,12 @@
 import { redis } from '@/lib/redis';
 import crypto from 'crypto';
-import { PrismaClient, Role } from '@prisma/client';
-import { sendOTPEmail } from './email.service';
+import { sendOTPEmail, sendGoogleAccountNoticeEmail } from './email.service';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
-import { signAccessToken, verifyAccessToken } from '@/lib/auth/jwt';
+import { signAccessToken, JwtPayload } from '@/lib/auth/jwt';
 import { decodeJwt } from 'jose';
-import { RateLimitError, AuthenticationError, AuthorizationError, ConflictError } from '@/lib/errors';
+import { AuthenticationError, AuthorizationError, ConflictError } from '@/lib/errors';
 
-import { prisma } from '@/lib/prisma';
+import { db } from '@/prisma/db';
 
 import { RateLimiter } from '@/lib/rate-limiter';
 
@@ -29,6 +28,12 @@ export class AuthService {
       identifierLimit: 3,
       windowSeconds: 900
     });
+
+    const existingUser = await db.orm.public.User.where({ email }).first();
+    if (existingUser && existingUser.authProvider === 'GOOGLE') {
+      await sendGoogleAccountNoticeEmail(email);
+      return;
+    }
 
     const otp = process.env.MOCK_OTP || this.generateOTP();
     const emailHash = this.hashValue(email);
@@ -83,9 +88,14 @@ export class AuthService {
       windowSeconds: 900
     });
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await db.orm.public.User.first({ email });
     if (!user) {
       throw new AuthenticationError('E-mail não encontrado no sistema.');
+    }
+
+    if (user.authProvider === 'GOOGLE') {
+      await sendGoogleAccountNoticeEmail(email);
+      return;
     }
 
     const otp = process.env.MOCK_OTP || this.generateOTP();
@@ -141,15 +151,15 @@ export class AuthService {
 
     const hashedPassword = await hashPassword(newPassword);
 
-    await prisma.user.update({
-      where: { email },
-      data: { passwordHash: hashedPassword }
-    });
+    await db.orm.public.User.where({ email }).update({ passwordHash: hashedPassword });
 
     await redis.del(`reset_token:${resetToken}`);
   }
 
-  static async register(data: any, registerToken: string): Promise<{ accessToken: string, refreshToken: string }> {
+  static async register(
+    data: { email: string; password: string; name: string; phone: string; cpf?: string; address: { cep: string; street: string; number: string; complement?: string; district: string; city: string; state: string } },
+    registerToken: string
+  ): Promise<{ accessToken: string, refreshToken: string }> {
     const { email, password, name, phone, address, cpf } = data;
     if (!registerToken) {
       throw new AuthorizationError('REGISTRATION_NOT_AUTHORIZED');
@@ -159,55 +169,61 @@ export class AuthService {
       throw new AuthorizationError('REGISTRATION_NOT_AUTHORIZED');
     }
 
-    const existingUser = await prisma.user.findUnique({ where: { email } });
+    const existingUser = await db.orm.public.User.where({ email }).first();
     if (existingUser) {
-      throw new ConflictError('Você já possui uma conta registrada fora dos serviços Google.', 'OAUTH_CONFLICT'); // Assuming any existing is a conflict as per requirements
+      throw new ConflictError('Você já possui uma conta registrada fora dos serviços Google.', 'OAUTH_CONFLICT');
     }
 
     const hashedPassword = await hashPassword(password);
 
-    const user = await prisma.user.create({
-      data: {
+    const { accessToken, rawRefreshToken } = await db.transaction(async (tx) => {
+      const user = await tx.orm.public.User.create({
+        id: crypto.randomUUID(),
         email,
         passwordHash: hashedPassword,
         name,
         phone,
-        cpf,
-        addresses: {
-          create: {
-            cep: address.cep,
-            street: address.street,
-            number: address.number,
-            complement: address.complement,
-            district: address.district,
-            city: address.city,
-            state: address.state,
-            isMain: true
-          }
-        }
-      },
+        updatedAt: new Date(),
+        ...(cpf && { cpf }),
+      });
+
+      await tx.orm.public.Address.create({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        cep: address.cep,
+        street: address.street,
+        number: address.number,
+        complement: address.complement,
+        district: address.district,
+        city: address.city,
+        state: address.state,
+        isMain: true,
+      });
+
+      const jwtPayload: JwtPayload = {
+        userId: user.id,
+        role: user.role,
+        firstName: user.name ? user.name.split(' ')[0] : 'User',
+        authProvider: user.authProvider,
+        isProfileComplete: !!(user.cpf && user.phone),
+      };
+      const token = await signAccessToken(jwtPayload);
+      const raw = crypto.randomBytes(32).toString('hex');
+      const refreshTokenHash = this.hashValue(raw);
+
+      await tx.orm.public.Session.create({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        refreshTokenHash,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+      });
+
+      return { accessToken: token, rawRefreshToken: raw };
     });
 
     await redis.del(`register_token:${registerToken}`);
 
-    const accessToken = await signAccessToken({
-      userId: user.id,
-      role: user.role,
-      firstName: user.name ? user.name.split(' ')[0] : 'User'
-    });
-    const rawRefreshToken = crypto.randomBytes(32).toString('hex');
-    const refreshTokenHash = this.hashValue(rawRefreshToken);
-
-    await prisma.session.create({
-      data: {
-        userId: user.id,
-        refreshTokenHash: refreshTokenHash,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
-      }
-    });
-
-    // Lazy cleanup of expired sessions
-    prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(console.error);
+    // Note: expired session cleanup is handled by a scheduled background job.
 
     return { accessToken, refreshToken: rawRefreshToken };
   }
@@ -222,8 +238,8 @@ export class AuthService {
       windowSeconds: 900
     });
 
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user || !user.passwordHash) {
+    const user = await db.orm.public.User.where({ email }).first();
+    if (!user || !user.passwordHash || user.authProvider === 'GOOGLE') {
       throw new AuthenticationError('Credenciais inválidas');
     }
 
@@ -233,59 +249,67 @@ export class AuthService {
     }
 
     await RateLimiter.reset('login', email, ip);
-    const accessToken = await signAccessToken({
-      userId: user.id,
-      role: user.role,
-      firstName: user.name ? user.name.split(' ')[0] : 'User'
-    });
-    const rawRefreshToken = crypto.randomBytes(32).toString('hex');
-    const refreshTokenHash = this.hashValue(rawRefreshToken);
 
-    await prisma.session.create({
-      data: {
+    const { accessToken, rawRefreshToken } = await db.transaction(async (tx) => {
+      const jwtPayload: JwtPayload = {
         userId: user.id,
-        refreshTokenHash: refreshTokenHash,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
-      }
+        role: user.role,
+        firstName: user.name ? user.name.split(' ')[0] : 'User',
+        authProvider: user.authProvider,
+      };
+      const token = await signAccessToken(jwtPayload);
+      const raw = crypto.randomBytes(32).toString('hex');
+      const refreshTokenHash = this.hashValue(raw);
+
+      await tx.orm.public.Session.create({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        refreshTokenHash,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+      });
+
+      return { accessToken: token, rawRefreshToken: raw };
     });
 
-    // Lazy cleanup of expired sessions
-    prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(console.error);
+    // Note: expired session cleanup is handled by a scheduled background job.
 
     return { accessToken, refreshToken: rawRefreshToken };
   }
 
   static async refreshSession(refreshTokenInput: string, ip?: string): Promise<{ accessToken: string, refreshToken: string }> {
     const refreshTokenHash = this.hashValue(refreshTokenInput);
-    const session = await prisma.session.findUnique({
-      where: { refreshTokenHash: refreshTokenHash },
-      include: { user: true }
-    });
+    const session = await db.orm.public.Session
+      .where({ refreshTokenHash })
+      .include('user')
+      .first();
 
     if (!session) {
       throw new AuthorizationError('INVALID_SESSION');
     }
 
     if (new Date() > session.expiresAt) {
-      await prisma.session.delete({ where: { id: session.id } });
+      await db.orm.public.Session.where({ id: session.id }).delete();
       throw new AuthorizationError('SESSION_EXPIRED');
     }
 
-    const newAccessToken = await signAccessToken({
+    const user = session.user as any;
+    const jwtPayload: JwtPayload = {
       userId: session.userId,
-      role: (session as any).user.role,
-      firstName: (session as any).user.name ? (session as any).user.name.split(' ')[0] : 'User'
-    });
+      role: user.role,
+      firstName: user.name ? user.name.split(' ')[0] : 'User',
+      authProvider: user.authProvider,
+      isProfileComplete: !!(user.cpf && user.phone),
+    };
+    const newAccessToken = await signAccessToken(jwtPayload);
     const rawRefreshToken = crypto.randomBytes(32).toString('hex');
     const newRefreshTokenHash = this.hashValue(rawRefreshToken);
 
-    await prisma.session.update({
-      where: { id: session.id },
-      data: {
+    await db.orm.public.Session
+      .where({ id: session.id })
+      .update({
         refreshTokenHash: newRefreshTokenHash,
-        ipAddress: ip || session.ipAddress
-      }
-    });
+        ipAddress: ip ?? session.ipAddress,
+      });
 
     return { accessToken: newAccessToken, refreshToken: rawRefreshToken };
   }
@@ -299,8 +323,54 @@ export class AuthService {
           await redis.set(`blocklist:jti:${payload.jti}`, 'blocked', 'EX', expiresInSeconds);
         }
       }
-    } catch (e) {
+    } catch {
       // If token is completely invalid/malformed, ignore
     }
+  }
+
+  static async googleLoginOrRegister(email: string, name: string): Promise<{ accessToken: string, refreshToken: string, isNewUser: boolean }> {
+    let isNewUser = false;
+
+    const { accessToken, rawRefreshToken } = await db.transaction(async (tx) => {
+      let user = await tx.orm.public.User.where({ email }).first();
+
+      if (user) {
+        if (user.authProvider === 'LOCAL') {
+          throw new ConflictError('Este e-mail já está em uso por uma conta local. Faça login com sua senha.', 'OAUTH_CONFLICT');
+        }
+      } else {
+        user = await tx.orm.public.User.create({
+          id: crypto.randomUUID(),
+          email,
+          name,
+          authProvider: 'GOOGLE',
+          updatedAt: new Date(),
+        });
+        isNewUser = true;
+      }
+
+      const jwtPayload: JwtPayload = {
+        userId: user.id,
+        role: user.role,
+        firstName: user.name ? user.name.split(' ')[0] : 'User',
+        authProvider: user.authProvider,
+      };
+      const token = await signAccessToken(jwtPayload);
+      const raw = crypto.randomBytes(32).toString('hex');
+      const refreshTokenHash = this.hashValue(raw);
+
+      await tx.orm.public.Session.create({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        refreshTokenHash,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+      });
+
+      return { accessToken: token, rawRefreshToken: raw };
+    });
+
+    // Note: expired session cleanup is handled by a scheduled background job.
+
+    return { accessToken, refreshToken: rawRefreshToken, isNewUser };
   }
 }

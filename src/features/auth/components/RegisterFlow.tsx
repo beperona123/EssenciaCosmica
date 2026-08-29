@@ -22,7 +22,7 @@ import { Checkbox } from '@/reusable/ui/checkbox';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { useCartStore } from '@/store/useCartStore';
 import { useRegisterStore } from '@/store/useRegisterStore';
-import { baseRegisterSchema, registerSchema } from '@/features/auth/schemas/auth.schema';
+import { baseRegisterSchema, registerSchema } from '@/schemas/auth.schema';
 import axios from 'axios';
 import {
   Form,
@@ -83,6 +83,8 @@ export function RegisterFlow() {
     const isLoading = form.formState.isSubmitting;
 
     const onSubmit = async (data: any) => {
+      // Save input value to Zustand before sending
+      updateState({ email: data.email, code: '' });
       try {
         await axios.post('/api/auth/register-otp', { email: data.email });
       } catch (error: any) {
@@ -102,7 +104,6 @@ export function RegisterFlow() {
         title: 'Verifique seu e-mail',
         message: 'Um código de confirmação foi enviado para seu e-mail. Confira sua caixa de entrada e digite o código a seguir.',
         onConfirm: () => {
-          updateState({ email: data.email });
           closeModal();
           setCurrentStep(1);
         }
@@ -181,6 +182,8 @@ export function RegisterFlow() {
 
     const handleResend = async () => {
       try {
+        updateState({ code: '' });
+        form.setValue('code', '');
         await axios.post('/api/auth/register-otp', { email: email || '' });
         setModalState({
           isOpen: true,
@@ -214,8 +217,10 @@ export function RegisterFlow() {
     const isLoading = form.formState.isSubmitting;
 
     const onSubmit = async (data: any) => {
+      // Save current input to Zustand
+      updateState({ code: data.code });
       try {
-        const response = await axios.post('/api/auth/verify-otp', { email: savedCode || email || '', code: data.code });
+        const response = await axios.post('/api/auth/verify-otp', { email: email || '', code: data.code });
         updateState({ registerToken: response.data.registerToken });
       } catch (error: any) {
         const errCode = error.response?.data?.code;
@@ -235,7 +240,6 @@ export function RegisterFlow() {
         title: 'Código Confirmado',
         message: 'Prossiga com a criação da sua conta.',
         onConfirm: () => {
-          updateState({ code: data.code });
           closeModal();
           setCurrentStep(2);
         }

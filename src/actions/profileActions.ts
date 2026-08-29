@@ -4,6 +4,8 @@ import { ProfileService } from '@/services/profile.service';
 import { getUserAction } from './authActions';
 import { ValidationError } from '@/lib/errors';
 import { revalidatePath } from 'next/cache';
+import { updatePersonalDataSchema, changePasswordSchema } from '@/schemas/profile.schema';
+import { db } from '@/prisma/db';
 
 export async function updatePersonalDataAction(data: { name: string; phone: string; cpf?: string }) {
   try {
@@ -12,17 +14,17 @@ export async function updatePersonalDataAction(data: { name: string; phone: stri
       throw new Error('Não autenticado');
     }
 
-    // Validações básicas
-    if (!data.name || data.name.length < 3) {
-      throw new ValidationError('Nome muito curto');
+    // Validações com Zod
+    const parseResult = updatePersonalDataSchema.safeParse(data);
+    if (!parseResult.success) {
+      const errorMessages = parseResult.error.issues.map((e: any) => e.message).join(', ');
+      throw new ValidationError(errorMessages);
     }
-    if (!data.phone || data.phone.length < 10) {
-      throw new ValidationError('Telefone inválido');
-    }
+    const validatedData = parseResult.data;
 
     await ProfileService.updatePersonalData(user.userId, {
-      name: data.name,
-      phone: data.phone,
+      name: validatedData.name,
+      phone: validatedData.phone,
     });
 
     revalidatePath('/perfil');
@@ -39,11 +41,49 @@ export async function changePasswordAction(oldPassword: string, newPassword: str
       throw new Error('Não autenticado');
     }
 
-    if (newPassword.length < 8) {
-      throw new ValidationError('Nova senha muito curta');
+    const parseResult = changePasswordSchema.safeParse({ oldPassword, newPassword });
+    if (!parseResult.success) {
+      const errorMessages = parseResult.error.issues.map((e: any) => e.message).join(', ');
+      throw new ValidationError(errorMessages);
+    }
+    const validatedData = parseResult.data;
+
+    await ProfileService.changePassword(user.userId, validatedData.oldPassword, validatedData.newPassword);
+
+    return { success: true };
+  } catch (error: any) {
+    return { error: error.message };
+  }
+}
+
+export async function completeProfileAction(data: { cpf: string; phone: string; address: { cep: string; street: string; number: string; complement?: string; neighborhood: string; city: string; state: string } }) {
+  try {
+    const user = await getUserAction() as any;
+    if (!user || !user.userId) {
+      throw new Error('Não autenticado');
     }
 
-    await ProfileService.changePassword(user.userId, oldPassword, newPassword);
+    if (!data.cpf || !data.phone || !data.address) {
+      throw new ValidationError('Todos os dados são obrigatórios');
+    }
+
+    await ProfileService.updatePersonalData(user.userId, {
+      phone: data.phone,
+    });
+    
+    await db.orm.public.User.where({ id: user.userId }).update({
+      cpf: data.cpf
+    });
+
+    await ProfileService.createOrUpdateMainAddress(user.userId, {
+      cep: data.address.cep,
+      street: data.address.street,
+      number: data.address.number,
+      complement: data.address.complement,
+      district: data.address.neighborhood,
+      city: data.address.city,
+      state: data.address.state
+    });
 
     return { success: true };
   } catch (error: any) {

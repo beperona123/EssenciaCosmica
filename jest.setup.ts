@@ -1,26 +1,97 @@
 import { TextEncoder, TextDecoder } from 'util';
+import crypto from 'crypto';
 
-global.TextEncoder = TextEncoder as any;
+global.TextEncoder = TextEncoder as unknown as typeof TextEncoder;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 global.TextDecoder = TextDecoder as any;
-
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 global.Request = class Request {} as any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 global.Response = class Response {} as any;
 
+
+// Crypto-based jose mock: produces real HS256 JWT structures so jwt.spec.ts
+// can test signing, verification, expiry, jti uniqueness, and tampered signatures.
+// Other specs (auth.service.spec.ts) just check that tokens are defined strings.
 jest.mock('jose', () => {
-  return {
-    SignJWT: class {
-      setProtectedHeader() { return this; }
-      setJti() { return this; }
-      setIssuedAt() { return this; }
-      setExpirationTime() { return this; }
-      async sign() { return 'mocked-jwt-token'; }
-    },
-    jwtVerify: async (token: string) => {
-      if (token === 'invalid.token.here') throw new Error('Invalid token');
-      return { payload: { userId: '123', role: 'CUSTOMER' } };
+  const cryptoModule = require('crypto');
+
+  const SECRET = process.env.JWT_SECRET || 'super-secret-default-key-for-dev';
+
+  function b64url(obj: unknown): string {
+    return Buffer.from(JSON.stringify(obj)).toString('base64url');
+  }
+
+  function sign(header: string, payload: string, secret: string): string {
+    return cryptoModule
+      .createHmac('sha256', secret)
+      .update(`${header}.${payload}`)
+      .digest('base64url');
+  }
+
+  class MockSignJWT {
+    private _payload: Record<string, unknown> = {};
+    private _header: Record<string, unknown> = { alg: 'HS256' };
+
+    constructor(payload: Record<string, unknown>) {
+      this._payload = { ...payload };
     }
+
+    setProtectedHeader(h: Record<string, unknown>) { this._header = h; return this; }
+
+    setJti(jti: string) { this._payload.jti = jti; return this; }
+
+    setIssuedAt(iat?: number) {
+      this._payload.iat = iat ?? Math.floor(Date.now() / 1000);
+      return this;
+    }
+
+    setExpirationTime(exp: string | number) {
+      if (typeof exp === 'number') {
+        this._payload.exp = exp;
+      } else {
+        // Parse "15m", "7d", etc.
+        const match = String(exp).match(/^(\d+)([smhd])$/);
+        if (match) {
+          const units: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
+          this._payload.exp = Math.floor(Date.now() / 1000) + Number(match[1]) * (units[match[2]] ?? 1);
+        }
+      }
+      return this;
+    }
+
+    async sign(_key: unknown) {
+      const header = b64url(this._header);
+      const payload = b64url(this._payload);
+      const signature = sign(header, payload, SECRET);
+      return `${header}.${payload}.${signature}`;
+    }
+  }
+
+  return {
+    SignJWT: MockSignJWT,
+    jwtVerify: async (token: string, _key: unknown) => {
+      const parts = token.split('.');
+      if (parts.length !== 3) throw new Error('Invalid JWT structure');
+
+      const [header, payload, signature] = parts;
+      const expected = sign(header, payload, SECRET);
+      if (signature !== expected) throw new Error('Signature verification failed');
+
+      const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString());
+      const now = Math.floor(Date.now() / 1000);
+      if (decoded.exp && decoded.exp < now) throw new Error('Token expired');
+
+      return { payload: decoded };
+    },
+    decodeJwt: (token: string) => {
+      const parts = token.split('.');
+      if (parts.length !== 3) throw new Error('Invalid JWT');
+      return JSON.parse(Buffer.from(parts[1], 'base64url').toString());
+    },
   };
 });
+
 
 jest.mock('@prisma/client', () => {
   return {

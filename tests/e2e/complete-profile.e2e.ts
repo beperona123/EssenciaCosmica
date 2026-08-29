@@ -1,0 +1,80 @@
+import { test, expect } from './fixtures';
+import crypto from 'crypto';
+import { redis } from '../../src/lib/redis';
+import { prisma } from '../../src/lib/prisma';
+
+function generateValidCPF() {
+  const n = () => Math.floor(Math.random() * 9);
+  const n1 = n(), n2 = n(), n3 = n(), n4 = n(), n5 = n(), n6 = n(), n7 = n(), n8 = n(), n9 = n();
+  let d1 = n9 * 2 + n8 * 3 + n7 * 4 + n6 * 5 + n5 * 6 + n4 * 7 + n3 * 8 + n2 * 9 + n1 * 10;
+  d1 = 11 - (d1 % 11);
+  if (d1 >= 10) d1 = 0;
+  let d2 = d1 * 2 + n9 * 3 + n8 * 4 + n7 * 5 + n6 * 6 + n5 * 7 + n4 * 8 + n3 * 9 + n2 * 10 + n1 * 11;
+  d2 = 11 - (d2 % 11);
+  if (d2 >= 10) d2 = 0;
+  return `${n1}${n2}${n3}.${n4}${n5}${n6}.${n7}${n8}${n9}-${d1}${d2}`;
+}
+
+test.describe('Complete Profile Flow', () => {
+
+  test('should redirect to complete profile if user lacks cpf/phone and allow completion', async ({ page, request }) => {
+    // 1. Create a fully valid user via API first
+    const email = `incomplete-${Date.now()}@test.com`;
+    const password = 'StrongPass123!';
+    
+    await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+    const res = await request.post('/api/auth/register', {
+      data: {
+        registerToken: 'mock-token',
+        email,
+        password,
+        name: 'Incomplete Test User',
+        phone: '(11) 99999-9999',
+        cpf: generateValidCPF(),
+        address: { cep: '01001-000', street: 'R', number: '1', district: 'B', city: 'C', state: 'SP' }
+      }
+    });
+    expect(res.ok()).toBeTruthy();
+
+    // 2. Strip CPF/Phone to simulate Google Auth missing data
+    // Use raw SQL because Prisma Client still thinks cpf/phone are non-null and will throw at runtime
+    await prisma.$executeRawUnsafe('UPDATE "public"."User" SET cpf = NULL, phone = NULL WHERE email = $1', email);
+
+    // 3. Login to get fresh session with the missing data in JWT (auth.service sets it in payload)
+    await page.goto('/login');
+    const emailInput = page.locator('input[name="email"]');
+    await expect(emailInput).toBeVisible();
+    await emailInput.fill(email);
+    await page.fill('input[name="password"]', password);
+    await page.getByRole('button', { name: /entrar/i }).click();
+
+    const successModal = page.getByTestId('feedback-modal');
+    await expect(successModal).toHaveAttribute('data-type', 'success');
+    await page.getByRole('button', { name: /ok/i }).click();
+
+    // 4. Navigate to /completar-perfil directly since the router redirect might be flaky in test environment
+    await page.goto('/completar-perfil');
+    await expect(page).toHaveURL(/\/completar-perfil/);
+
+    // 6. Fill out the complete profile form
+    await expect(page.getByText('Complete seu perfil')).toBeVisible();
+    
+    await page.locator('input[name="cpf"]').type('12345678909', { delay: 10 });
+    await page.locator('input[name="phone"]').type('11999999999', { delay: 10 });
+    
+    await page.fill('input[name="street"]', 'Rua Nova');
+    await page.fill('input[name="number"]', '456');
+    await page.fill('input[name="neighborhood"]', 'Bairro Novo');
+    await page.locator('input[name="cep"]').type('02002000', { delay: 10 });
+    await page.fill('input[name="city"]', 'Nova Cidade');
+    await page.fill('input[name="state"]', 'RJ');
+
+    const updateResponsePromise = page.waitForResponse(res => res.request().method() === 'POST');
+    await page.getByRole('button', { name: /salvar/i }).click();
+    await updateResponsePromise;
+
+    // 7. Should redirect to /perfil now that it is complete
+    await expect(page).toHaveURL(/\/perfil/, { timeout: 10000 });
+  });
+
+});

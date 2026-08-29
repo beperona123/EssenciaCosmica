@@ -6,6 +6,8 @@ interface User {
   id: string;
   firstName: string;
   email: string;
+  authProvider?: string;
+  isProfileComplete?: boolean;
 }
 
 interface AuthContextType {
@@ -27,7 +29,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     import('@/actions/authActions').then(({ getUserAction }) => {
       getUserAction().then((payload: any) => {
         if (payload && typeof payload.userId === 'string') {
-          setUser({ id: payload.userId, firstName: payload.firstName || 'User', email: '' });
+          setUser({ id: payload.userId, firstName: payload.firstName || 'User', email: '', authProvider: payload.authProvider, isProfileComplete: payload.isProfileComplete });
         }
         setIsLoading(false);
       });
@@ -44,7 +46,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const { getUserAction } = await import('@/actions/authActions');
       const payload = await getUserAction() as any;
       if (payload && typeof payload.userId === 'string') {
-        setUser({ id: payload.userId, firstName: payload.firstName || 'User', email });
+        setUser({ id: payload.userId, firstName: payload.firstName || 'User', email, authProvider: payload.authProvider, isProfileComplete: payload.isProfileComplete });
       }
     } catch (error: any) {
       setIsLoading(false);

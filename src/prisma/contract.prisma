@@ -1,0 +1,124 @@
+// use prisma-next
+// Contract inferred from the live database schema. Edit as needed, then run `prisma contract emit`.
+
+namespace public {
+  model User {
+    id           String        @id(map: "User_pkey")
+    name         String
+    email        String
+    phone        String?
+    passwordHash String?
+    createdAt    Timestamp(3)  @default(now())
+    updatedAt    Timestamp(3)
+    cpf          String?
+    authProvider String        @default("LOCAL")
+    role         pg.enum(Role) @default("CUSTOMER")
+    addresses    Address[]
+    orders       Order[]
+    sessions     Session[]
+
+    @@map("User")
+    @@index([cpf], map: "User_cpf_key", unique: true)
+    @@index([email], map: "User_email_key", unique: true)
+  }
+
+  model Address {
+    id         String  @id(map: "Address_pkey")
+    userId     String
+    cep        String
+    street     String
+    number     String
+    complement String?
+    district   String
+    city       String
+    state      String
+    isMain     Boolean @default(false)
+    user       User    @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Address_userId_fkey", index: false)
+
+    @@map("Address")
+  }
+
+  model DiscountCode {
+    id         String       @id(map: "DiscountCode_pkey")
+    tarotCard  String?
+    code       String
+    percentage Float
+    active     Boolean      @default(true)
+    createdAt  Timestamp(3) @default(now())
+    updatedAt  Timestamp(3)
+    orders     Order[]
+
+    @@map("DiscountCode")
+    @@index([code], map: "DiscountCode_code_key", unique: true)
+  }
+
+  model Order {
+    id             String         @id(map: "Order_pkey")
+    userId         String
+    status         String
+    subtotal       Numeric(10, 2)
+    shipping       Numeric(10, 2)
+    discount       Numeric(10, 2)
+    total          Numeric(10, 2)
+    createdAt      Timestamp(3)   @default(now())
+    updatedAt      Timestamp(3)
+    discountCodeId String?
+    orderItems     OrderItem[]
+    discountCode   DiscountCode?  @relation(fields: [discountCodeId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Order_discountCodeId_fkey", index: false)
+    user           User           @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "Order_userId_fkey", index: false)
+
+    @@map("Order")
+  }
+
+  model Product {
+    id             String         @id(map: "Product_pkey")
+    category       String
+    tarotCard      String
+    name           String
+    subtitle       String?
+    description    String
+    ingredients    String?
+    size           String?
+    volume         String?
+    fragrance      String?
+    ritualGuidance String?
+    price          Numeric(10, 2)
+    stock          Int
+    createdAt      Timestamp(3)   @default(now())
+    updatedAt      Timestamp(3)
+    orderItems     OrderItem[]
+
+    @@map("Product")
+  }
+
+  model OrderItem {
+    id        String         @id(map: "OrderItem_pkey")
+    orderId   String
+    productId String
+    quantity  Int
+    price     Numeric(10, 2)
+    order     Order          @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "OrderItem_orderId_fkey", index: false)
+    product   Product        @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "OrderItem_productId_fkey", index: false)
+
+    @@map("OrderItem")
+  }
+
+  model Session {
+    id               String       @id(map: "Session_pkey")
+    userId           String
+    refreshTokenHash String
+    userAgent        String?
+    ipAddress        String?
+    expiresAt        Timestamp(3)
+    user             User         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Session_userId_fkey", index: false)
+
+    @@map("Session")
+    @@index([refreshTokenHash], map: "Session_refreshTokenHash_key", unique: true)
+  }
+
+  native_enum Role {
+    CUSTOMER = "CUSTOMER"
+    ADMIN = "ADMIN"
+  }
+}
+

@@ -1,26 +1,23 @@
-import { prisma } from '@/lib/prisma';
+import { db } from '@/prisma/db';
 import { NotFoundError, AuthorizationError } from '@/lib/errors';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
 
 export class ProfileService {
   
   static async updatePersonalData(userId: string, data: { name?: string; phone?: string }) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const user = await db.orm.public.User.where({ id: userId }).first();
     if (!user) throw new NotFoundError('Usuário não encontrado');
 
-    const updated = await prisma.user.update({
-      where: { id: userId },
-      data: {
+    const updated = await db.orm.public.User.where({ id: userId }).update({
         ...(data.name && { name: data.name }),
         ...(data.phone && { phone: data.phone }),
-      }
     });
 
     return updated;
   }
 
   static async changePassword(userId: string, oldPasswordRaw: string, newPasswordRaw: string) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const user = await db.orm.public.User.where({ id: userId }).first();
     if (!user) throw new NotFoundError('Usuário não encontrado');
     if (!user.passwordHash) throw new AuthorizationError('Usuário não tem senha (pode ser login social)');
 
@@ -30,9 +27,21 @@ export class ProfileService {
     }
 
     const newHash = await hashPassword(newPasswordRaw);
-    await prisma.user.update({
-      where: { id: userId },
-      data: { passwordHash: newHash }
-    });
+    await db.orm.public.User.where({ id: userId }).update({ passwordHash: newHash });
+  }
+
+  static async createOrUpdateMainAddress(userId: string, addressData: { cep: string; street: string; number: string; complement?: string; district: string; city: string; state: string }) {
+    const existingMain = await db.orm.public.Address.where({ userId, isMain: true }).first();
+
+    if (existingMain) {
+      return await db.orm.public.Address.where({ id: existingMain.id }).update(addressData);
+    } else {
+      return await db.orm.public.Address.create({
+          id: crypto.randomUUID(),
+          ...addressData,
+          userId,
+          isMain: true
+      });
+    }
   }
 }

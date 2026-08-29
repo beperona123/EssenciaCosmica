@@ -1,5 +1,8 @@
 import { AuthService } from './auth.service';
 import { redis } from '@/lib/redis';
+import { AuthenticationError, AuthorizationError, ConflictError, RateLimitError } from '@/lib/errors';
+
+// ─── Infrastructure mocks ─────────────────────────────────────────────────────
 
 jest.mock('@/lib/redis', () => ({
   redis: {
@@ -8,47 +11,142 @@ jest.mock('@/lib/redis', () => ({
     set: jest.fn(),
     get: jest.fn(),
     del: jest.fn(),
-  }
+  },
 }));
 
 jest.mock('./email.service', () => ({
   sendOTPEmail: jest.fn(),
+  sendGoogleAccountNoticeEmail: jest.fn(),
 }));
 
-import { RateLimitError } from '@/lib/errors';
+jest.mock('@/lib/auth/password', () => ({
+  hashPassword: jest.fn().mockResolvedValue('hashed-password'),
+  comparePassword: jest.fn().mockResolvedValue(true),
+}));
+
+const mockSessionCreate = jest.fn().mockResolvedValue({});
+const makeSessionWhere = (overrides: Record<string, unknown> = {}) => ({
+  update: jest.fn().mockResolvedValue({}),
+  delete: jest.fn().mockResolvedValue({}),
+  include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(null) }),
+  first: jest.fn().mockResolvedValue(null),
+  ...overrides,
+});
+const mockSessionWhere = jest.fn().mockReturnValue(makeSessionWhere());
+const mockUserWhere = jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(null), update: jest.fn().mockResolvedValue({}) });
+const mockUserCreate = jest.fn().mockResolvedValue({ id: '1', role: 'CUSTOMER', name: 'Test User', authProvider: 'LOCAL', cpf: null, phone: '11999' });
+
+// Transaction mock — the cb receives a tx object that delegates to the same
+// mockedDb.orm.* stubs so per-test mockReturnValueOnce overrides are respected.
+// This is defined lazily via a factory re-applied in beforeEach.
+const mockTransactionFn = jest.fn();
+
+jest.mock('@/prisma/db', () => ({
+  db: {
+    orm: {
+      public: {
+        User: { where: jest.fn(), create: jest.fn() },
+        Address: { create: jest.fn() },
+        Session: { where: jest.fn(), create: jest.fn() },
+      },
+    },
+    transaction: jest.fn(),
+  },
+}));
+
+jest.mock('@/lib/rate-limiter', () => ({
+  RateLimiter: {
+    check: jest.fn().mockResolvedValue(undefined),
+    reset: jest.fn().mockResolvedValue(undefined),
+  },
+}));
+
+// ─── Inject mocks before each test ───────────────────────────────────────────
+// We import db after jest.mock so the factory is already registered.
+import { db } from '@/prisma/db';
+
+// Cast through unknown: the jest.mock factory above replaces db with plain jest.fn() stubs,
+// but TS still sees the real Prisma 8 CollectionImpl types which don't overlap with jest.Mock.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const mockedDb = db as unknown as Record<string, any>;
+
+// ─── Test suite ───────────────────────────────────────────────────────────────
 
 describe('AuthService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // Wire db.orm mocks fresh on each test so individual tests can override
+    mockedDb.orm.public.User.where.mockReturnValue({ first: jest.fn().mockResolvedValue(null), update: jest.fn().mockResolvedValue({}) });
+    mockedDb.orm.public.User.create.mockResolvedValue({ id: '1', role: 'CUSTOMER', name: 'Test User', authProvider: 'LOCAL', cpf: null, phone: '11999' });
+    mockedDb.orm.public.Session.where.mockReturnValue(makeSessionWhere());
+    mockedDb.orm.public.Session.create.mockResolvedValue({});
+
+    // Wire transaction to delegate to the SAME mockedDb.orm.* stubs so per-test
+    // mockReturnValueOnce overrides propagate into the transaction callback.
+    mockedDb.transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
+      cb({
+        orm: {
+          public: {
+            User: { where: mockedDb.orm.public.User.where, create: mockedDb.orm.public.User.create },
+            Address: { create: jest.fn().mockResolvedValue({}) },
+            Session: { create: mockedDb.orm.public.Session.create, where: mockedDb.orm.public.Session.where },
+          },
+        },
+      })
+    );
   });
 
-  it('generates a 6-digit OTP', () => {
-    const otp = AuthService.generateOTP();
-    expect(otp).toHaveLength(6);
-    expect(Number(otp)).toBeGreaterThanOrEqual(100000);
-    expect(Number(otp)).toBeLessThanOrEqual(999999);
+  // ── Pure helpers ─────────────────────────────────────────────────────────────
+
+  describe('generateOTP', () => {
+    it('generates a 6-digit string', () => {
+      const otp = AuthService.generateOTP();
+      expect(otp).toHaveLength(6);
+      expect(Number(otp)).toBeGreaterThanOrEqual(100000);
+      expect(Number(otp)).toBeLessThanOrEqual(999999);
+    });
   });
 
-  it('hashes a value deterministically', () => {
-    const value = 'test@example.com';
-    const hash1 = AuthService.hashValue(value);
-    const hash2 = AuthService.hashValue(value);
-    expect(hash1).toBe(hash2);
+  describe('hashValue', () => {
+    it('hashes a value deterministically', () => {
+      expect(AuthService.hashValue('test@example.com')).toBe(AuthService.hashValue('test@example.com'));
+    });
+
+    it('produces different hashes for different inputs', () => {
+      expect(AuthService.hashValue('a')).not.toBe(AuthService.hashValue('b'));
+    });
   });
 
-  describe('OTP Rate Limiter', () => {
-    it('throws RateLimitError when limit exceeded', async () => {
-      (redis.incr as jest.Mock).mockResolvedValue(4);
+  // ── requestOTP ───────────────────────────────────────────────────────────────
+
+  describe('requestOTP', () => {
+    it('throws RateLimitError when rate limit is exceeded', async () => {
+      const { RateLimiter } = await import('@/lib/rate-limiter');
+      (RateLimiter.check as jest.Mock).mockRejectedValueOnce(new RateLimitError());
       await expect(AuthService.requestOTP('test@example.com', '127.0.0.1')).rejects.toThrow(RateLimitError);
     });
 
-    it('processes OTP request when limit is not exceeded', async () => {
-      (redis.incr as jest.Mock).mockResolvedValue(1);
+    it('sends notice email and returns early for GOOGLE accounts', async () => {
+      const { sendGoogleAccountNoticeEmail } = await import('./email.service');
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ authProvider: 'GOOGLE' }) });
+      await AuthService.requestOTP('google@test.com', '127.0.0.1');
+      expect(sendGoogleAccountNoticeEmail).toHaveBeenCalledWith('google@test.com');
+      expect(redis.set).not.toHaveBeenCalled();
+    });
+
+    it('stores OTP hash in redis and sends email', async () => {
       (redis.set as jest.Mock).mockResolvedValue('OK');
-      await expect(AuthService.requestOTP('test@example.com', '127.0.0.1')).resolves.not.toThrow();
-      expect(redis.set).toHaveBeenCalled();
+      await AuthService.requestOTP('test@example.com', '127.0.0.1');
+      expect(redis.set).toHaveBeenCalledWith(
+        expect.stringContaining('otp:register:'),
+        expect.any(String),
+        'EX',
+        900,
+      );
     });
   });
+
+  // ── verifyOTP ────────────────────────────────────────────────────────────────
 
   describe('verifyOTP', () => {
     it('throws OTP_EXPIRED when hash is not in redis', async () => {
@@ -62,14 +160,230 @@ describe('AuthService', () => {
       expect(result).toEqual({ valid: false });
     });
 
-    it('returns { valid: true, registerToken } and sets register_token when hash matches', async () => {
+    it('returns { valid: true, registerToken } and stores register_token when hash matches', async () => {
       const code = '123456';
-      const hash = AuthService.hashValue(code);
-      (redis.get as jest.Mock).mockResolvedValue(hash);
+      (redis.get as jest.Mock).mockResolvedValue(AuthService.hashValue(code));
       const result = await AuthService.verifyOTP('test@example.com', code);
       expect(result.valid).toBe(true);
       expect(result.registerToken).toBeDefined();
-      expect(redis.set).toHaveBeenCalledWith(expect.stringContaining('register_token'), 'test@example.com', 'EX', 1800);
+      expect(redis.set).toHaveBeenCalledWith(
+        expect.stringContaining('register_token:'),
+        'test@example.com',
+        'EX',
+        1800,
+      );
+    });
+
+    it('deletes OTP key and re-throws when rate limiter throws', async () => {
+      const { RateLimiter } = await import('@/lib/rate-limiter');
+      (RateLimiter.check as jest.Mock).mockRejectedValueOnce(new RateLimitError());
+      await expect(AuthService.verifyOTP('test@example.com', '123456')).rejects.toThrow(RateLimitError);
+      expect(redis.del).toHaveBeenCalled();
+    });
+  });
+
+  // ── register ──────────────────────────────────────────────────────────────────
+
+  describe('register', () => {
+    const validData = {
+      email: 'new@test.com',
+      password: 'pass123',
+      name: 'User',
+      phone: '11999',
+      address: { cep: '123', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' },
+    };
+
+    it('throws AuthorizationError when registerToken is empty', async () => {
+      await expect(AuthService.register(validData, '')).rejects.toThrow(AuthorizationError);
+    });
+
+    it('throws AuthorizationError when token email does not match payload email', async () => {
+      (redis.get as jest.Mock).mockResolvedValue('other@test.com');
+      await expect(AuthService.register(validData, 'some-token')).rejects.toThrow(AuthorizationError);
+    });
+
+    it('throws ConflictError when user already exists', async () => {
+      (redis.get as jest.Mock).mockResolvedValue('new@test.com');
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ id: '1' }) });
+      await expect(AuthService.register(validData, 'some-token')).rejects.toThrow(ConflictError);
+    });
+
+    it('returns accessToken and refreshToken on successful registration', async () => {
+      (redis.get as jest.Mock).mockResolvedValue('new@test.com');
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(null) });
+      const result = await AuthService.register(validData, 'some-token');
+      expect(result.accessToken).toBeDefined();
+      expect(result.refreshToken).toBeDefined();
+    });
+  });
+
+  // ── login ─────────────────────────────────────────────────────────────────────
+
+  describe('login', () => {
+    it('throws RateLimitError when rate limit is exceeded', async () => {
+      const { RateLimiter } = await import('@/lib/rate-limiter');
+      (RateLimiter.check as jest.Mock).mockRejectedValueOnce(new RateLimitError());
+      await expect(AuthService.login('a@b.com', 'pass', '127.0.0.1')).rejects.toThrow(RateLimitError);
+    });
+
+    it('throws AuthenticationError when user does not exist', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(null) });
+      await expect(AuthService.login('a@b.com', 'pass', '127.0.0.1')).rejects.toThrow(AuthenticationError);
+    });
+
+    it('throws AuthenticationError for GOOGLE accounts', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '1', authProvider: 'GOOGLE', passwordHash: null }),
+      });
+      await expect(AuthService.login('a@b.com', 'pass', '127.0.0.1')).rejects.toThrow(AuthenticationError);
+    });
+
+    it('throws AuthenticationError when password is wrong', async () => {
+      const { comparePassword } = await import('@/lib/auth/password');
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '1', authProvider: 'LOCAL', passwordHash: 'hash', role: 'CUSTOMER', name: 'User' }),
+      });
+      (comparePassword as jest.Mock).mockResolvedValueOnce(false);
+      await expect(AuthService.login('a@b.com', 'wrongpass', '127.0.0.1')).rejects.toThrow(AuthenticationError);
+    });
+
+    it('returns tokens on successful login', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '1', authProvider: 'LOCAL', passwordHash: 'hash', role: 'CUSTOMER', name: 'User' }),
+      });
+      const result = await AuthService.login('a@b.com', 'pass', '127.0.0.1');
+      expect(result.accessToken).toBeDefined();
+      expect(result.refreshToken).toBeDefined();
+    });
+  });
+
+  // ── refreshSession ────────────────────────────────────────────────────────────
+
+  describe('refreshSession', () => {
+    it('throws AuthorizationError when session is not found', async () => {
+      mockedDb.orm.public.Session.where.mockReturnValueOnce(
+        makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(null) }) }),
+      );
+      await expect(AuthService.refreshSession('invalid-token')).rejects.toThrow(AuthorizationError);
+    });
+
+    it('throws AuthorizationError and deletes session when session is expired', async () => {
+      const expiredSession = {
+        id: 's1',
+        userId: 'u1',
+        expiresAt: new Date(Date.now() - 1000),
+        refreshTokenHash: 'hash',
+        ipAddress: null,
+      };
+      mockedDb.orm.public.Session.where
+        .mockReturnValueOnce(
+          makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(expiredSession) }) }),
+        )
+        .mockReturnValueOnce({ delete: jest.fn().mockResolvedValue({}) });
+
+      await expect(AuthService.refreshSession('expired-token')).rejects.toThrow(AuthorizationError);
+    });
+
+    it('returns new tokens for a valid session', async () => {
+      const validSession = {
+        id: 's1',
+        userId: 'u1',
+        refreshTokenHash: 'hash',
+        ipAddress: '127.0.0.1',
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        user: { id: 'u1', role: 'CUSTOMER', name: 'User', authProvider: 'LOCAL', isProfileComplete: true },
+      };
+      mockedDb.orm.public.Session.where
+        .mockReturnValueOnce(
+          makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(validSession) }) }),
+        )
+        .mockReturnValueOnce({ update: jest.fn().mockResolvedValue({}) });
+
+      const result = await AuthService.refreshSession('valid-token');
+      expect(result.accessToken).toBeDefined();
+      expect(result.refreshToken).toBeDefined();
+    });
+  });
+
+  // ── logout ────────────────────────────────────────────────────────────────────
+
+  describe('logout', () => {
+    it('does not throw on malformed/expired access token', async () => {
+      await expect(AuthService.logout('not.a.valid.token')).resolves.not.toThrow();
+    });
+
+    it('adds jti to blocklist when token has valid jti and exp', async () => {
+      // Obtain a properly-structured JWT from signAccessToken (uses the crypto-based mock)
+      const { signAccessToken } = await import('@/lib/auth/jwt');
+      const accessToken = await signAccessToken({
+        userId: 'u1',
+        role: 'CUSTOMER',
+        firstName: 'Test',
+        authProvider: 'LOCAL',
+      });
+      await AuthService.logout(accessToken);
+      expect(redis.set).toHaveBeenCalledWith(
+        expect.stringContaining('blocklist:jti:'),
+        'blocked',
+        'EX',
+        expect.any(Number),
+      );
+    });
+  });
+
+  // ── resetPassword ─────────────────────────────────────────────────────────────
+
+  describe('resetPassword', () => {
+    it('throws AuthorizationError when resetToken is empty', async () => {
+      await expect(AuthService.resetPassword('newPass', '')).rejects.toThrow(AuthorizationError);
+    });
+
+    it('throws AuthorizationError when token is not in redis', async () => {
+      (redis.get as jest.Mock).mockResolvedValue(null);
+      await expect(AuthService.resetPassword('newPass', 'invalid-token')).rejects.toThrow(AuthorizationError);
+    });
+
+    it('updates the password and deletes the token on success', async () => {
+      (redis.get as jest.Mock).mockResolvedValue('user@test.com');
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ update: jest.fn().mockResolvedValue({}) });
+      await AuthService.resetPassword('newPass', 'valid-token');
+      expect(redis.del).toHaveBeenCalledWith('reset_token:valid-token');
+    });
+  });
+
+  // ── googleLoginOrRegister ─────────────────────────────────────────────────────
+
+  describe('googleLoginOrRegister', () => {
+    it('throws ConflictError when email belongs to a LOCAL account', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '1', authProvider: 'LOCAL' }),
+      });
+      await expect(AuthService.googleLoginOrRegister('local@test.com', 'Name')).rejects.toThrow(ConflictError);
+    });
+
+    it('returns isNewUser: true when creating a new google user', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(null) });
+      mockedDb.orm.public.User.create.mockResolvedValue({ id: '2', role: 'CUSTOMER', name: 'Name', authProvider: 'GOOGLE' });
+      const result = await AuthService.googleLoginOrRegister('new@google.com', 'Name');
+      expect(result.isNewUser).toBe(true);
+    });
+
+    it('returns isNewUser: false for a returning google user', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '3', authProvider: 'GOOGLE', role: 'CUSTOMER', name: 'Name' }),
+      });
+      const result = await AuthService.googleLoginOrRegister('existing@google.com', 'Name');
+      expect(result.isNewUser).toBe(false);
+    });
+
+    it('returns accessToken and refreshToken', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '3', authProvider: 'GOOGLE', role: 'CUSTOMER', name: 'Name' }),
+      });
+      const result = await AuthService.googleLoginOrRegister('existing@google.com', 'Name');
+      expect(result.accessToken).toBeDefined();
+      expect(result.refreshToken).toBeDefined();
     });
   });
 });
+

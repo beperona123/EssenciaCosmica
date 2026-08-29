@@ -2,10 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
 import { apiHandler } from '@/lib/api-handler';
-import { AuthorizationError } from '@/lib/errors';
+import { AuthorizationError, ValidationError } from '@/lib/errors';
+import { backendRegisterSchema } from '@/schemas/auth.schema';
 
 export const POST = apiHandler(async (req: NextRequest) => {
-  const data = await req.json();
+  const body = await req.json();
+  const parseResult = backendRegisterSchema.safeParse(body);
+  if (!parseResult.success) {
+    const errorMessages = parseResult.error.issues.map((e: any) => e.message).join(', ');
+    throw new ValidationError('Dados de registro inválidos: ' + errorMessages);
+  }
+  const data = parseResult.data;
+
   const authHeader = req.headers.get('Authorization');
   const registerToken = authHeader?.replace('Bearer ', '') || data.registerToken;
 

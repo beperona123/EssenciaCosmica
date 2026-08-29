@@ -12,18 +12,20 @@ interface ProfileSidebarProps {
   currentSection: ProfileSection;
   onSelectSection: (section: ProfileSection) => void;
   onLogoutClick: () => void;
+  authProvider?: string;
 }
 
 export function ProfileSidebar({
   firstName,
   currentSection,
   onSelectSection,
-  onLogoutClick
+  onLogoutClick,
+  authProvider
 }: ProfileSidebarProps) {
   const menuItems = [
     { id: 'personal_data', label: 'Dados pessoais' },
     { id: 'orders', label: 'Meus Pedidos' },
-    { id: 'security', label: 'Redefinir Senha' },
+    ...(authProvider !== 'GOOGLE' ? [{ id: 'security', label: 'Redefinir Senha' } as const] : []),
     { id: 'addresses', label: 'Endereços' },
   ] as const;
 

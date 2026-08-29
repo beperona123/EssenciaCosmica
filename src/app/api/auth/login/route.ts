@@ -3,16 +3,20 @@ import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
 import { apiHandler } from '@/lib/api-handler';
 import { ValidationError } from '@/lib/errors';
+import { loginSchema } from '@/schemas/auth.schema';
 
 function getClientIp(req: NextRequest): string {
   return req.headers.get('x-forwarded-for') || '127.0.0.1';
 }
 
 export const POST = apiHandler(async (req: NextRequest) => {
-  const { email, password } = await req.json();
-  if (!email || !password) {
-    throw new ValidationError('Email e senha são obrigatórios');
+  const body = await req.json();
+  const parseResult = loginSchema.safeParse(body);
+  if (!parseResult.success) {
+    const errorMessages = parseResult.error.issues.map((e: any) => e.message).join(', ');
+    throw new ValidationError('Dados de login inválidos: ' + errorMessages);
   }
+  const { email, password } = parseResult.data;
 
   const ip = getClientIp(req);
   const { accessToken, refreshToken } = await AuthService.login(email, password, ip);

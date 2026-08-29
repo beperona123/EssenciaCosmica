@@ -10,7 +10,7 @@ import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { PasswordRequirements } from '@/features/auth/components/PasswordRequirements';
 import { AuthStepIndicator } from '@/features/auth/components/AuthStepIndicator';
-import { resetSchema } from '@/features/auth/schemas/auth.schema';
+import { resetSchema } from '@/schemas/auth.schema';
 import {
   Form,
   FormControl,

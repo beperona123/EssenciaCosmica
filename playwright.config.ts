@@ -12,8 +12,8 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: 3,
   reporter: 'html',
-  globalSetup: require.resolve('./tests/e2e/global-setup'),
-  globalTeardown: require.resolve('./tests/e2e/global-teardown'),
+  globalSetup: './tests/e2e/global-setup.ts',
+  globalTeardown: './tests/e2e/global-teardown.ts',
   use: {
     baseURL: 'http://localhost:3001',
     trace: 'on-first-retry',

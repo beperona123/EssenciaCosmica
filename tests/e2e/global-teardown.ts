@@ -1,10 +1,10 @@
 import { redis } from '../../src/lib/redis';
+import { prisma } from '../../src/lib/prisma';
 
 async function globalTeardown() {
   console.log('Running global teardown for E2E tests...');
   
   // Clean DB
-  const { prisma } = require('../../src/lib/prisma');
   await prisma.session.deleteMany();
   await prisma.address.deleteMany();
   await prisma.user.deleteMany();

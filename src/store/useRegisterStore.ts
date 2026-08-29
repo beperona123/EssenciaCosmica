@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 
 interface RegisterState {
   email: string;
@@ -36,8 +37,22 @@ const initialState = {
   state: '',
 };
 
-export const useRegisterStore = create<RegisterState>((set) => ({
-  ...initialState,
-  updateState: (updates) => set((state) => ({ ...state, ...updates })),
-  clearState: () => set(initialState),
-}));
+export const useRegisterStore = create<RegisterState>()(
+  persist(
+    (set) => ({
+      ...initialState,
+      updateState: (updates) => set((state) => ({ ...state, ...updates })),
+      clearState: () => set(initialState),
+    }),
+    {
+      name: 'register-storage',
+      storage: createJSONStorage(() =>
+        typeof window !== 'undefined' ? window.sessionStorage : {
+          getItem: () => null,
+          setItem: () => {},
+          removeItem: () => {},
+        }
+      ),
+    }
+  )
+);

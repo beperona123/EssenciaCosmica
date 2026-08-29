@@ -3,6 +3,18 @@ import { prisma } from '../../src/lib/prisma';
 import { redis } from '../../src/lib/redis';
 import crypto from 'crypto';
 
+function generateValidCPF() {
+  const n = () => Math.floor(Math.random() * 9);
+  const n1 = n(), n2 = n(), n3 = n(), n4 = n(), n5 = n(), n6 = n(), n7 = n(), n8 = n(), n9 = n();
+  let d1 = n9 * 2 + n8 * 3 + n7 * 4 + n6 * 5 + n5 * 6 + n4 * 7 + n3 * 8 + n2 * 9 + n1 * 10;
+  d1 = 11 - (d1 % 11);
+  if (d1 >= 10) d1 = 0;
+  let d2 = d1 * 2 + n9 * 3 + n8 * 4 + n7 * 5 + n6 * 6 + n5 * 7 + n4 * 8 + n3 * 9 + n2 * 10 + n1 * 11;
+  d2 = 11 - (d2 % 11);
+  if (d2 >= 10) d2 = 0;
+  return `${n1}${n2}${n3}.${n4}${n5}${n6}.${n7}${n8}${n9}-${d1}${d2}`;
+}
+
 test.describe('Authentication Flows', () => {
 
   test.beforeEach(async ({ page }) => {
@@ -228,9 +240,9 @@ test.describe('Authentication Flows', () => {
           email,
           password,
           name: 'Login User',
-          phone: '11999999999',
-          cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
-          address: { cep: '12345', street: 'Rua Login', number: '10', district: 'Centro', city: 'SP', state: 'SP' }
+          phone: '(11) 99999-9999',
+          cpf: generateValidCPF(),
+          address: { cep: '01001-000', street: 'Rua Login', number: '10', district: 'Centro', city: 'Sao Paulo', state: 'SP' }
         }
       });
       expect(res.ok()).toBeTruthy();
@@ -271,9 +283,9 @@ test.describe('Authentication Flows', () => {
           email,
           password: pass,
           name: 'Refresh User',
-          phone: '11999999999',
-          cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
-          address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+          phone: '(11) 99999-9999',
+          cpf: generateValidCPF(),
+          address: { cep: '01001-000', street: 'X', number: '1', district: 'Bairro', city: 'Cidade', state: 'SP' }
         }
       });
       if (!res.ok()) {
@@ -345,9 +357,9 @@ test.describe('Authentication Flows', () => {
           email: uniqueEmail,
           password: pass,
           name: 'Spam User',
-          phone: '11999999999',
-          cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
-          address: { cep: '12345', street: 'Rua Login', number: '10', district: 'Centro', city: 'SP', state: 'SP' }
+          phone: '(11) 99999-9999',
+          cpf: generateValidCPF(),
+          address: { cep: '01001-000', street: 'Rua Login', number: '10', district: 'Centro', city: 'Sao Paulo', state: 'SP' }
         }
       });
       const emailInput = page.locator('input[name="email"]');
@@ -403,8 +415,8 @@ test.describe('Authentication Flows', () => {
       const registerRes = await request.post('/api/auth/register', {
         data: {
           registerToken: 'mock-token',
-          email, password, name: 'Reset User', phone: '11999999999', cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
-          address: { cep: '12345', street: 'R', number: '1', district: 'B', city: 'C', state: 'S' }
+          email, password, name: 'Reset User', phone: '(11) 99999-9999', cpf: generateValidCPF(),
+          address: { cep: '01001-000', street: 'R', number: '1', district: 'B', city: 'Cid', state: 'SP' }
         }
       });
       expect(registerRes.ok()).toBeTruthy();
@@ -468,7 +480,7 @@ test.describe('Authentication Flows', () => {
       const emailHash = crypto.createHash('sha256').update(email).digest('hex');
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
-        data: { registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '11999999999', cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'), address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' } }
+        data: { registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '(11) 99999-9999', cpf: generateValidCPF(), address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' } }
       });
       const headersArr = res.headersArray();
       const setCookies = headersArr.filter(h => h.name.toLowerCase() === 'set-cookie').map(h => h.value);
@@ -504,7 +516,7 @@ test.describe('Authentication Flows', () => {
       const emailHash = crypto.createHash('sha256').update(email).digest('hex');
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
-        data: { registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '11999999999', cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'), address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' } }
+        data: { registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '(11) 99999-9999', cpf: generateValidCPF(), address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' } }
       });
       const headersArr = res.headersArray();
       const setCookies = headersArr.filter(h => h.name.toLowerCase() === 'set-cookie').map(h => h.value);

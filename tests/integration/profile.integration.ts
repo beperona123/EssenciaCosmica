@@ -1,5 +1,5 @@
 import { ProfileService } from '@/services/profile.service';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/prisma/db';
 import { AuthService } from '@/services/auth.service';
 import { redis } from '@/lib/redis';
 import { AuthenticationError, AuthorizationError } from '@/lib/errors';
@@ -9,9 +9,9 @@ describe('ProfileService Integration', () => {
   let userId: string;
 
   beforeEach(async () => {
-    await prisma.address.deleteMany();
-    await prisma.session.deleteMany();
-    await prisma.user.deleteMany();
+    await db.runtime().execute(db.sql.public.Address.delete().build());
+    await db.runtime().execute(db.sql.public.Session.delete().build());
+    await db.runtime().execute(db.sql.public.User.delete().build());
     await redis.flushdb();
 
     await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
@@ -32,7 +32,7 @@ describe('ProfileService Integration', () => {
     };
     
     await AuthService.register(data, 'mock-token');
-    const user = await prisma.user.findUnique({ where: { email: testEmail } });
+    const user = await db.orm.public.User.where({ email: testEmail }).first();
     userId = user!.id;
   });
 
@@ -43,10 +43,10 @@ describe('ProfileService Integration', () => {
         phone: '11888888888'
       });
 
-      expect(updatedUser.name).toBe('New Name');
-      expect(updatedUser.phone).toBe('11888888888');
+      expect(updatedUser?.name).toBe('New Name');
+      expect(updatedUser?.phone).toBe('11888888888');
 
-      const dbUser = await prisma.user.findUnique({ where: { id: userId } });
+      const dbUser = await db.orm.public.User.where({ id: userId }).first();
       expect(dbUser?.name).toBe('New Name');
       expect(dbUser?.phone).toBe('11888888888');
     });

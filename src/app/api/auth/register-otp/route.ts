@@ -2,16 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AuthService } from '@/services/auth.service';
 import { apiHandler } from '@/lib/api-handler';
 import { ValidationError } from '@/lib/errors';
+import { emailSchema } from '@/schemas/auth.schema';
 
 function getClientIp(req: NextRequest): string {
   return req.headers.get('x-forwarded-for') || '127.0.0.1';
 }
 
 export const POST = apiHandler(async (req: NextRequest) => {
-  const { email } = await req.json();
-  if (!email) {
-    throw new ValidationError('Email obrigatório');
+  const body = await req.json();
+  const parseResult = emailSchema.safeParse(body);
+  if (!parseResult.success) {
+    throw new ValidationError('Email inválido');
   }
+  const { email } = parseResult.data;
 
   const ip = getClientIp(req);
   await AuthService.requestOTP(email, ip);

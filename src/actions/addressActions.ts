@@ -3,6 +3,8 @@
 import { AddressService, CreateAddressDTO } from '@/services/address.service';
 import { getUserAction } from './authActions';
 import { revalidatePath } from 'next/cache';
+import { addressSchema, updateAddressSchema } from '@/schemas/address.schema';
+import { ValidationError } from '@/lib/errors';
 
 export async function getUserAddressesAction() {
   try {
@@ -21,7 +23,14 @@ export async function createAddressAction(data: CreateAddressDTO) {
     const user = await getUserAction() as any;
     if (!user || !user.userId) throw new Error('Não autenticado');
 
-    await AddressService.createAddress(user.userId, data);
+    const parseResult = addressSchema.safeParse(data);
+    if (!parseResult.success) {
+      const errorMessages = parseResult.error.issues.map((e: any) => e.message).join(', ');
+      throw new ValidationError(errorMessages);
+    }
+    const validatedData = parseResult.data;
+
+    await AddressService.createAddress(user.userId, validatedData);
     
     revalidatePath('/perfil');
     return { success: true };
@@ -35,7 +44,14 @@ export async function updateAddressAction(id: string, data: Partial<CreateAddres
     const user = await getUserAction() as any;
     if (!user || !user.userId) throw new Error('Não autenticado');
 
-    await AddressService.updateAddress(user.userId, id, data);
+    const parseResult = updateAddressSchema.safeParse(data);
+    if (!parseResult.success) {
+      const errorMessages = parseResult.error.issues.map((e: any) => e.message).join(', ');
+      throw new ValidationError(errorMessages);
+    }
+    const validatedData = parseResult.data;
+
+    await AddressService.updateAddress(user.userId, id, validatedData);
     
     revalidatePath('/perfil');
     return { success: true };

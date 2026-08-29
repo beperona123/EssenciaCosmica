@@ -49,3 +49,6 @@ playwright-report/
 # Antigravity artifacts
 artifacts/
 skills-lock.json
+node_modules/
+dist/
+.env

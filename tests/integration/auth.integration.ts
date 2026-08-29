@@ -1,5 +1,5 @@
 import { AuthService } from '@/services/auth.service';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/prisma/db';
 import { redis } from '@/lib/redis';
 import { ConflictError, AuthorizationError } from '@/lib/errors';
 
@@ -12,10 +12,7 @@ describe('AuthService Integration (Database)', () => {
   });
 
   beforeEach(async () => {
-    await prisma.session.deleteMany();
-    await prisma.address.deleteMany();
-    await prisma.user.deleteMany();
-    await redis.flushdb();
+    // Teardown is handled by tests/integration/setup.ts (TRUNCATE + redis.flushdb)
   });
   
   it('should successfully register a user and create a session in PostgreSQL', async () => {
@@ -41,14 +38,21 @@ describe('AuthService Integration (Database)', () => {
     expect(accessToken).toBeDefined();
     expect(refreshToken).toBeDefined();
     
-    const user = await prisma.user.findUnique({ where: { email: testEmail }, include: { addresses: true, sessions: true } });
+    const user = await db.orm.public.User
+      .where({ email: testEmail })
+      .include('addresses')
+      .include('sessions')
+      .first();
     
     expect(user).not.toBeNull();
     expect(user?.name).toBe('Integration Test User');
     expect(user?.addresses).toHaveLength(1);
     
     expect(user?.sessions).toHaveLength(1);
-    const session = await prisma.session.findFirst({ where: { userId: user!.id } });
+    const session = await db.orm.public.Session
+      .where({ userId: user!.id })
+      .first();
+
     expect(session).toBeDefined();
     expect(session?.refreshTokenHash).toBe(AuthService.hashValue(refreshToken));
   });
@@ -82,12 +86,12 @@ describe('AuthService Integration (Database)', () => {
     };
     const { refreshToken } = await AuthService.register(data, 'mock-token');
     
-    const initialSession = await prisma.session.findFirst();
+    const initialSession = await db.orm.public.Session.first();
     expect(initialSession).toBeDefined();
     
     const { refreshToken: newRefreshToken } = await AuthService.refreshSession(refreshToken, '127.0.0.1');
     
-    const updatedSession = await prisma.session.findFirst();
+    const updatedSession = await db.orm.public.Session.first();
     expect(updatedSession).toBeDefined();
     
     expect(updatedSession?.id).toBe(initialSession?.id);
@@ -104,15 +108,14 @@ describe('AuthService Integration (Database)', () => {
     };
     const { refreshToken } = await AuthService.register(data, 'mock-token');
 
-    // Manually expire session
-    await prisma.session.updateMany({
-      data: { expiresAt: new Date(Date.now() - 1000) }
-    });
+    await db.orm.public.Session
+      .where({ refreshTokenHash: AuthService.hashValue(refreshToken) })
+      .update({ expiresAt: new Date(Date.now() - 1000) });
 
     await expect(AuthService.refreshSession(refreshToken, '127.0.0.1')).rejects.toThrow(AuthorizationError);
 
     // Should be deleted
-    const sessionCount = await prisma.session.count();
+    const sessionCount = await db.orm.public.Session.count();
     expect(sessionCount).toBe(0);
   });
 

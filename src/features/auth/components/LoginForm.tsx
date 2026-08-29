@@ -19,7 +19,7 @@ import {
 import { Input } from '@/reusable/ui/input';
 import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
 import { Button } from '@/reusable/ui/button';
-import { loginSchema } from '@/features/auth/schemas/auth.schema';
+import { loginSchema } from '@/schemas/auth.schema';
 import axios from 'axios';
 import { Typography } from '@/reusable/ui/typography';
 

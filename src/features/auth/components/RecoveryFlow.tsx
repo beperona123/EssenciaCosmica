@@ -12,7 +12,7 @@ import { Button } from '@/reusable/ui/button';
 import { CodeInput } from '@/reusable/ui/form-inputs/CodeInput';
 import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
 import { PasswordRequirements } from '@/features/auth/components/PasswordRequirements';
-import { resetSchema } from '@/features/auth/schemas/auth.schema';
+import { resetSchema } from '@/schemas/auth.schema';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { toast } from 'sonner';
 import {

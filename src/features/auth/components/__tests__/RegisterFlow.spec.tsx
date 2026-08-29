@@ -1,0 +1,88 @@
+import '@testing-library/jest-dom';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import React from 'react';
+import { RegisterFlow } from '../RegisterFlow';
+import { useRegisterStore } from '@/store/useRegisterStore';
+import axios from 'axios';
+
+jest.mock('axios');
+const mockedAxios = axios as jest.Mocked<typeof axios>;
+
+// Mock AuthLayout context
+jest.mock('../AuthLayout', () => ({
+  useAuthLayout: () => ({
+    setSteps: jest.fn(),
+    setCurrentStep: jest.fn(),
+  }),
+}));
+
+describe('RegisterFlow OTP & Store Sync', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useRegisterStore.getState().clearState();
+  });
+
+  it('submits email and transitions to CodeForm with store cleared for code', async () => {
+    mockedAxios.post.mockResolvedValueOnce({ data: { message: 'OTP enviado' } });
+
+    render(<RegisterFlow />);
+
+    const emailInput = screen.getByPlaceholderText('Seu e-mail');
+    fireEvent.change(emailInput, { target: { value: 'user@example.com' } });
+
+    const submitBtn = screen.getByRole('button', { name: /cadastrar email/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(mockedAxios.post).toHaveBeenCalledWith('/api/auth/register-otp', {
+        email: 'user@example.com',
+      });
+    });
+
+    expect(useRegisterStore.getState().email).toBe('user@example.com');
+    expect(useRegisterStore.getState().code).toBe('');
+  });
+
+  it('verifies OTP passing email (not code) to /api/auth/verify-otp', async () => {
+    render(<RegisterFlow />);
+
+    // Fast forward to step 1 (CodeForm) by submitting email in step 0
+    const emailInput = screen.getByPlaceholderText('Seu e-mail');
+    fireEvent.change(emailInput, { target: { value: 'user@example.com' } });
+
+    mockedAxios.post.mockResolvedValueOnce({ data: { message: 'OTP enviado' } });
+    fireEvent.click(screen.getByRole('button', { name: /cadastrar email/i }));
+
+    // Confirm modal
+    await waitFor(() => {
+      expect(screen.getByText('Verifique seu e-mail')).toBeInTheDocument();
+    });
+    // Confirm modal - click OK button inside modal
+    const okBtn = screen.getByRole('button', { name: 'OK' });
+    fireEvent.click(okBtn);
+
+    // Now in step 1 (Insira o Código)
+    await waitFor(() => {
+      expect(screen.getByText('Insira o Código')).toBeInTheDocument();
+    });
+
+    const digitInputs = document.querySelectorAll('input[autocomplete="one-time-code"]');
+    fireEvent.change(digitInputs[0], { target: { value: '654321' } });
+
+    mockedAxios.post.mockResolvedValueOnce({
+      data: { registerToken: 'mock-reg-token' },
+    });
+
+    const confirmCodeBtn = screen.getByRole('button', { name: /confirmar código/i });
+    fireEvent.click(confirmCodeBtn);
+
+    await waitFor(() => {
+      expect(mockedAxios.post).toHaveBeenCalledWith('/api/auth/verify-otp', {
+        email: 'user@example.com',
+        code: '654321',
+      });
+    });
+
+    expect(useRegisterStore.getState().registerToken).toBe('mock-reg-token');
+  });
+});
