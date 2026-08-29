@@ -17,6 +17,7 @@ jest.mock('@/lib/redis', () => ({
 jest.mock('./email.service', () => ({
   sendOTPEmail: jest.fn(),
   sendGoogleAccountNoticeEmail: jest.fn(),
+  sendExistingAccountNoticeEmail: jest.fn(),
 }));
 
 jest.mock('@/lib/auth/password', () => ({
@@ -134,9 +135,18 @@ describe('AuthService', () => {
       expect(redis.set).not.toHaveBeenCalled();
     });
 
-    it('stores OTP hash in redis and sends email', async () => {
+    it('sends notice email and returns early for LOCAL accounts', async () => {
+      const { sendExistingAccountNoticeEmail } = await import('./email.service');
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ authProvider: 'LOCAL' }) });
+      await AuthService.requestOTP('existing@test.com', '127.0.0.1');
+      expect(sendExistingAccountNoticeEmail).toHaveBeenCalledWith('existing@test.com');
+      expect(redis.set).not.toHaveBeenCalled();
+    });
+
+    it('deletes stale OTP, stores new OTP hash in redis, and sends email', async () => {
       (redis.set as jest.Mock).mockResolvedValue('OK');
       await AuthService.requestOTP('test@example.com', '127.0.0.1');
+      expect(redis.del).toHaveBeenCalledWith(expect.stringContaining('otp:register:'));
       expect(redis.set).toHaveBeenCalledWith(
         expect.stringContaining('otp:register:'),
         expect.any(String),
@@ -160,12 +170,13 @@ describe('AuthService', () => {
       expect(result).toEqual({ valid: false });
     });
 
-    it('returns { valid: true, registerToken } and stores register_token when hash matches', async () => {
+    it('deletes OTP key (single-use), returns { valid: true, registerToken } when hash matches', async () => {
       const code = '123456';
       (redis.get as jest.Mock).mockResolvedValue(AuthService.hashValue(code));
       const result = await AuthService.verifyOTP('test@example.com', code);
       expect(result.valid).toBe(true);
       expect(result.registerToken).toBeDefined();
+      expect(redis.del).toHaveBeenCalledWith(expect.stringContaining('otp:register:'));
       expect(redis.set).toHaveBeenCalledWith(
         expect.stringContaining('register_token:'),
         'test@example.com',

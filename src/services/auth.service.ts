@@ -1,6 +1,6 @@
 import { redis } from '@/lib/redis';
 import crypto from 'crypto';
-import { sendOTPEmail, sendGoogleAccountNoticeEmail } from './email.service';
+import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail } from './email.service';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
 import { signAccessToken, JwtPayload } from '@/lib/auth/jwt';
 import { decodeJwt } from 'jose';
@@ -19,7 +19,7 @@ export class AuthService {
     return crypto.createHash('sha256').update(value).digest('hex');
   }
 
-  static async requestOTP(email: string, ip: string): Promise<void> {
+  static async requestRegisterOTP(email: string, ip: string): Promise<void> {
     await RateLimiter.check({
       prefix: 'otp_request',
       ip,
@@ -30,13 +30,21 @@ export class AuthService {
     });
 
     const existingUser = await db.orm.public.User.where({ email }).first();
-    if (existingUser && existingUser.authProvider === 'GOOGLE') {
-      await sendGoogleAccountNoticeEmail(email);
+    if (existingUser) {
+      if (existingUser.authProvider === 'GOOGLE') {
+        await sendGoogleAccountNoticeEmail(email);
+      } else {
+        await sendExistingAccountNoticeEmail(email);
+      }
       return;
     }
 
-    const otp = process.env.MOCK_OTP || this.generateOTP();
     const emailHash = this.hashValue(email);
+
+    // Delete any stale OTP before setting a new one
+    await redis.del(`otp:register:${emailHash}`);
+
+    const otp = process.env.MOCK_OTP || this.generateOTP();
     const otpHash = this.hashValue(otp);
 
     await redis.set(`otp:register:${emailHash}`, otpHash, 'EX', 900); // 15 min
@@ -44,7 +52,11 @@ export class AuthService {
     await sendOTPEmail(email, otp);
   }
 
-  static async verifyOTP(email: string, code: string): Promise<{ valid: boolean, registerToken?: string }> {
+  static async requestOTP(email: string, ip: string): Promise<void> {
+    return this.requestRegisterOTP(email, ip);
+  }
+
+  static async verifyRegisterOTP(email: string, code: string): Promise<{ valid: boolean, registerToken?: string }> {
     const emailHash = this.hashValue(email);
 
     // Rate limit failed OTP verification attempts (max 5 attempts before lock out)
@@ -69,6 +81,9 @@ export class AuthService {
 
     const codeHash = this.hashValue(code);
     if (storedHash === codeHash) {
+      // Delete OTP immediately upon successful verification so it cannot be reused
+      await redis.del(`otp:register:${emailHash}`);
+
       const registerToken = crypto.randomBytes(32).toString('hex');
       await redis.set(`register_token:${registerToken}`, email, 'EX', 1800); // 30 min
       await RateLimiter.reset('otp_verify', email);
@@ -76,6 +91,10 @@ export class AuthService {
     }
 
     return { valid: false };
+  }
+
+  static async verifyOTP(email: string, code: string): Promise<{ valid: boolean, registerToken?: string }> {
+    return this.verifyRegisterOTP(email, code);
   }
 
   static async requestPasswordReset(email: string, ip: string): Promise<void> {
@@ -98,8 +117,12 @@ export class AuthService {
       return;
     }
 
-    const otp = process.env.MOCK_OTP || this.generateOTP();
     const emailHash = this.hashValue(email);
+
+    // Delete any stale reset OTP before setting a new one
+    await redis.del(`otp:reset:${emailHash}`);
+
+    const otp = process.env.MOCK_OTP || this.generateOTP();
     const otpHash = this.hashValue(otp);
 
     await redis.set(`otp:reset:${emailHash}`, otpHash, 'EX', 900); // 15 min
@@ -131,6 +154,9 @@ export class AuthService {
 
     const codeHash = this.hashValue(code);
     if (storedHash === codeHash) {
+      // Delete reset OTP immediately upon successful verification so it cannot be reused
+      await redis.del(`otp:reset:${emailHash}`);
+
       const resetToken = crypto.randomBytes(32).toString('hex');
       await redis.set(`reset_token:${resetToken}`, email, 'EX', 1800); // 30 min
       await RateLimiter.reset('reset_otp_verify', email);

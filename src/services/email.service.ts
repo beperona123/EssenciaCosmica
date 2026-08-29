@@ -70,3 +70,39 @@ export async function sendGoogleAccountNoticeEmail(email: string): Promise<void>
     throw new Error('Failed to send Google account notice email');
   }
 }
+
+export async function sendExistingAccountNoticeEmail(email: string): Promise<void> {
+  const apiKey = process.env.BREVO_API_KEY;
+  if (!apiKey) {
+    console.warn(`[DEV MODE] Existing account notice for ${email}`);
+    return;
+  }
+
+  const contentHtml = `
+    <p>Saudações.</p>
+    <p>Identificamos uma tentativa de cadastro com este endereço de e-mail, mas você já possui uma conta ativa na Essência Cósmica.</p>
+    <p>Caso tenha esquecido sua senha, você pode solicitar a redefinição de senha na página de login.</p>
+    <p>Caso não tenha sido você, ignore esta mensagem ou entre em contato com nosso suporte.</p>
+    <p>Atenciosamente, Equipe Essência Cósmica</p>
+  `;
+
+  const htmlContent = generateEmailLayout('Conta Já Cadastrada', contentHtml);
+
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'api-key': apiKey,
+    },
+    body: JSON.stringify({
+      sender: { email: 'essenciacosmicacontato@gmail.com', name: 'Essência Cósmica' },
+      to: [{ email }],
+      subject: 'Tentativa de cadastro - Conta existente',
+      htmlContent,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to send existing account notice email');
+  }
+}
