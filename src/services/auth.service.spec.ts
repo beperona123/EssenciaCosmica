@@ -285,6 +285,7 @@ describe('AuthService', () => {
         expiresAt: new Date(Date.now() - 1000),
         refreshTokenHash: 'hash',
         ipAddress: null,
+        user: { id: 'u1', role: 'CUSTOMER', name: 'User', authProvider: 'LOCAL' },
       };
       mockedDb.orm.public.Session.where
         .mockReturnValueOnce(
@@ -356,7 +357,9 @@ describe('AuthService', () => {
 
     it('updates the password and deletes the token on success', async () => {
       (redis.get as jest.Mock).mockResolvedValue('user@test.com');
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ id: 'u1' }) });
       mockedDb.orm.public.User.where.mockReturnValueOnce({ update: jest.fn().mockResolvedValue({}) });
+      mockedDb.orm.public.Session.where.mockReturnValueOnce({ delete: jest.fn().mockResolvedValue({}) });
       await AuthService.resetPassword('newPass', 'valid-token');
       expect(redis.del).toHaveBeenCalledWith('reset_token:valid-token');
     });

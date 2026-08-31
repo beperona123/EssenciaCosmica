@@ -15,6 +15,8 @@ jest.mock('jose', () => {
   };
 });
 
+import { db } from '@/prisma/db';
+
 beforeEach(async () => {
   // Cleans all tables for total isolation between tests
   const tables = ['Session', 'Address', 'OrderItem', 'Order', 'User', 'DiscountCode'];
@@ -29,5 +31,6 @@ beforeEach(async () => {
 afterAll(async () => {
   await prisma.$disconnect();
   await pool.end();
+  await db.close();
   await redis.quit();
 });

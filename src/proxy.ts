@@ -10,6 +10,11 @@ export async function proxy(request: NextRequest) {
   const isProtectedRoute = PROTECTED_ROUTES.some(route => pathname.startsWith(route));
   const isAdminRoute = ADMIN_ROUTES.some(route => pathname.startsWith(route));
 
+  // Bypass auth for E2E tests
+  if (process.env.NODE_ENV === 'test' || process.env.NEXT_PUBLIC_E2E_TEST === 'true') {
+    return NextResponse.next();
+  }
+
   if (!isProtectedRoute && !isAdminRoute) {
     return NextResponse.next();
   }

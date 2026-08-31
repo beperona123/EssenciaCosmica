@@ -66,6 +66,8 @@ namespace public {
     orderItems     OrderItem[]
     discountCode   DiscountCode?  @relation(fields: [discountCodeId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Order_discountCodeId_fkey", index: false)
     user           User           @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "Order_userId_fkey", index: false)
+    promotionId    String?
+    promotion      Promotion?     @relation(fields: [promotionId], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
     @@map("Order")
   }
@@ -87,6 +89,8 @@ namespace public {
     createdAt      Timestamp(3)   @default(now())
     updatedAt      Timestamp(3)
     orderItems     OrderItem[]
+    productMedia   ProductMedia[]
+    batches        Batch[]
 
     @@map("Product")
   }
@@ -97,8 +101,10 @@ namespace public {
     productId String
     quantity  Int
     price     Numeric(10, 2)
+    batchId   String?
     order     Order          @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "OrderItem_orderId_fkey", index: false)
     product   Product        @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "OrderItem_productId_fkey", index: false)
+    batch     Batch?         @relation(fields: [batchId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
     @@map("OrderItem")
   }
@@ -116,9 +122,97 @@ namespace public {
     @@index([refreshTokenHash], map: "Session_refreshTokenHash_key", unique: true)
   }
 
+  model ProductMedia {
+    id           String             @id @default(uuid())
+    productId    String
+    url          String
+    mediaType    pg.enum(MediaType)
+    displayOrder Int
+    product      Product            @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@map("ProductMedia")
+  }
+
+  model Promotion {
+    id              String                     @id @default(uuid())
+    name            String
+    code            String?                    @unique
+    isAutomatic     Boolean                    @default(false)
+    discountType    pg.enum(DiscountType)
+    value           Numeric(10, 2)
+    targetType      pg.enum(PromotionTargetType)
+    targetProductId String?
+    minimumSubtotal Numeric(10, 2)?
+    minimumQuantity Int?
+    isActive        Boolean                    @default(true)
+    expirationDate  Timestamp(3)?
+    createdAt       Timestamp(3)               @default(now())
+    updatedAt       Timestamp(3)               @default(now())
+    orders          Order[]
+
+    @@map("Promotion")
+  }
+
+  model Batch {
+    id                String               @id @default(uuid())
+    productId         String
+    totalQuantity     Int
+    availableQuantity Int
+    preSalePrice      Numeric(10, 2)?
+    regularPrice      Numeric(10, 2)
+    launchDate        Timestamp(3)?
+    status            pg.enum(BatchStatus) @default("DRAFT")
+    product           Product              @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+    orderItems        OrderItem[]
+
+    @@map("Batch")
+  }
+
+  model ShippingRule {
+    id       String  @id @default(uuid())
+    state    String  @unique
+    price    Numeric(10, 2)
+    isActive Boolean @default(true)
+
+    @@map("ShippingRule")
+  }
+
+  model OrderStatusHistory {
+    id        String       @id @default(uuid())
+    orderId   String
+    status    String
+    createdAt Timestamp(3) @default(now())
+    order     Order        @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@map("OrderStatusHistory")
+  }
+
   native_enum Role {
     CUSTOMER = "CUSTOMER"
     ADMIN = "ADMIN"
+  }
+
+  native_enum MediaType {
+    CATALOG_PHOTO = "CATALOG_PHOTO"
+    CATALOG_GIF = "CATALOG_GIF"
+    CAROUSEL_PHOTO = "CAROUSEL_PHOTO"
+  }
+
+  native_enum DiscountType {
+    PERCENTAGE = "PERCENTAGE"
+    FIXED = "FIXED"
+  }
+
+  native_enum PromotionTargetType {
+    CART_TOTAL = "CART_TOTAL"
+    SPECIFIC_PRODUCT = "SPECIFIC_PRODUCT"
+  }
+
+  native_enum BatchStatus {
+    DRAFT = "DRAFT"
+    PRE_SALE = "PRE_SALE"
+    ACTIVE = "ACTIVE"
+    SOLD_OUT = "SOLD_OUT"
   }
 }
 

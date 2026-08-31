@@ -20,6 +20,7 @@ export class AuthService {
   }
 
   static async requestRegisterOTP(email: string, ip: string): Promise<void> {
+    email = email.trim().toLowerCase();
     await RateLimiter.check({
       prefix: 'otp_request',
       ip,
@@ -57,6 +58,7 @@ export class AuthService {
   }
 
   static async verifyRegisterOTP(email: string, code: string): Promise<{ valid: boolean, registerToken?: string }> {
+    email = email.trim().toLowerCase();
     const emailHash = this.hashValue(email);
 
     // Rate limit failed OTP verification attempts (max 5 attempts before lock out)
@@ -98,6 +100,7 @@ export class AuthService {
   }
 
   static async requestPasswordReset(email: string, ip: string): Promise<void> {
+    email = email.trim().toLowerCase();
     await RateLimiter.check({
       prefix: 'reset_otp_request',
       ip,
@@ -131,6 +134,7 @@ export class AuthService {
   }
 
   static async verifyPasswordResetOTP(email: string, code: string): Promise<{ valid: boolean, resetToken?: string }> {
+    email = email.trim().toLowerCase();
     const emailHash = this.hashValue(email);
 
     try {
@@ -175,9 +179,14 @@ export class AuthService {
       throw new AuthorizationError('RESET_NOT_AUTHORIZED');
     }
 
+    const cleanEmail = email.trim().toLowerCase();
     const hashedPassword = await hashPassword(newPassword);
 
-    await db.orm.public.User.where({ email }).update({ passwordHash: hashedPassword });
+    const user = await db.orm.public.User.where({ email: cleanEmail }).first();
+    if (user) {
+      await db.orm.public.User.where({ id: user.id }).update({ passwordHash: hashedPassword });
+      await db.orm.public.Session.where({ userId: user.id }).delete();
+    }
 
     await redis.del(`reset_token:${resetToken}`);
   }
@@ -186,14 +195,17 @@ export class AuthService {
     data: { email: string; password: string; name: string; phone: string; cpf?: string; address: { cep: string; street: string; number: string; complement?: string; district: string; city: string; state: string } },
     registerToken: string
   ): Promise<{ accessToken: string, refreshToken: string }> {
+    data.email = data.email.trim().toLowerCase();
     const { email, password, name, phone, address, cpf } = data;
     if (!registerToken) {
       throw new AuthorizationError('REGISTRATION_NOT_AUTHORIZED');
     }
     const tokenEmail = await redis.get(`register_token:${registerToken}`);
-    if (!tokenEmail || tokenEmail !== email) {
+    if (!tokenEmail || tokenEmail.trim().toLowerCase() !== email) {
       throw new AuthorizationError('REGISTRATION_NOT_AUTHORIZED');
     }
+
+    await redis.del(`register_token:${registerToken}`);
 
     const existingUser = await db.orm.public.User.where({ email }).first();
     if (existingUser) {
@@ -247,14 +259,13 @@ export class AuthService {
       return { accessToken: token, rawRefreshToken: raw };
     });
 
-    await redis.del(`register_token:${registerToken}`);
-
     // Note: expired session cleanup is handled by a scheduled background job.
 
     return { accessToken, refreshToken: rawRefreshToken };
   }
 
   static async login(email: string, password: string, ip: string): Promise<{ accessToken: string, refreshToken: string }> {
+    email = email.trim().toLowerCase();
     await RateLimiter.check({
       prefix: 'login',
       ip,
@@ -309,7 +320,7 @@ export class AuthService {
       .include('user')
       .first();
 
-    if (!session) {
+    if (!session || !session.user) {
       throw new AuthorizationError('INVALID_SESSION');
     }
 
@@ -355,6 +366,7 @@ export class AuthService {
   }
 
   static async googleLoginOrRegister(email: string, name: string): Promise<{ accessToken: string, refreshToken: string, isNewUser: boolean }> {
+    email = email.trim().toLowerCase();
     let isNewUser = false;
 
     const { accessToken, rawRefreshToken } = await db.transaction(async (tx) => {

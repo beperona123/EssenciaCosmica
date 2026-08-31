@@ -11,12 +11,12 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: 3,
-  reporter: 'html',
+  reporter: process.env.CI ? 'html' : [['list'], ['html', { open: 'never' }]],
   globalSetup: './tests/e2e/global-setup.ts',
   globalTeardown: './tests/e2e/global-teardown.ts',
   use: {
     baseURL: 'http://localhost:3001',
-    trace: 'on-first-retry',
+    trace: 'on',
   },
   projects: [
     {
@@ -28,5 +28,6 @@ export default defineConfig({
     command: 'dotenv -e .env.test -- npm run build -- --webpack && PORT=3001 dotenv -e .env.test -- npm start',
     url: 'http://localhost:3001',
     reuseExistingServer: false,
+    timeout: 180000,
   },
 });

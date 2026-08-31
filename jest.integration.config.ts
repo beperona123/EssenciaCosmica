@@ -1,5 +1,5 @@
 export default {
-  preset: "ts-jest",
+  preset: "ts-jest/presets/default-esm",
   testEnvironment: "node",
   verbose: true,
   testMatch: ["<rootDir>/tests/integration/**/*.integration.ts"],
@@ -7,11 +7,14 @@ export default {
     "/node_modules/(?!(jose|@prisma)/)"
   ],
   transform: {
-    "^.+\\.[tjm]sx?$": ["ts-jest", { useESM: true }]
+    "^.+\\.[tjm]sx?$": ["ts-jest", {
+      useESM: true
+    }]
   },
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
     "^jose$": "<rootDir>/tests/integration/__mocks__/jose.ts"
   },
   setupFilesAfterEnv: ["<rootDir>/tests/integration/setup.ts"],
+  extensionsToTreatAsEsm: [".ts"],
 };

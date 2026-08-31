@@ -1,4 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
+import { redis } from '@/lib/redis';
 
 export interface JwtPayload {
   userId: string;
@@ -23,6 +24,12 @@ export async function signAccessToken(payload: JwtPayload): Promise<string> {
 export async function verifyAccessToken(token: string): Promise<JwtPayload | null> {
   try {
     const { payload } = await jwtVerify(token, encodedSecret);
+    if (payload.jti) {
+      const isBlocked = await redis.get(`blocklist:jti:${payload.jti}`);
+      if (isBlocked) {
+        return null;
+      }
+    }
     return payload as unknown as JwtPayload;
   } catch {
     return null;
