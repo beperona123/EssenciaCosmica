@@ -1,27 +1,103 @@
-import { test, expect } from '@playwright/test';
+import crypto from 'crypto';
+import { test, expect } from './fixtures';
+import { prisma } from '../../src/lib/prisma';
+import { hashPassword } from '../../src/lib/auth/password';
+import type { Page } from '@playwright/test';
+
+const ADMIN_PASSWORD = 'Sup3r-S3cret!';
+const MFA_CODE = process.env.MOCK_OTP ?? '123456';
+
+async function createAdmin() {
+  const email = `admin-dash-e2e-${Date.now()}-${Math.floor(Math.random() * 1e4)}@test.com`;
+  await prisma.user.create({
+    data: {
+      id: crypto.randomUUID(),
+      email,
+      name: 'E2E Dash Admin',
+      passwordHash: await hashPassword(ADMIN_PASSWORD),
+      phone: '11999999999',
+      cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
+      role: 'ADMIN',
+      updatedAt: new Date(),
+    },
+  });
+  return email;
+}
+
+// Kill CSS animations/transitions so Playwright's actionability checks don't
+// wait on `animate-pulse` skeletons or the popover's enter/exit animation.
+async function stillAnimations(page: Page) {
+  await page.addStyleTag({
+    content:
+      '*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; }',
+  });
+}
+
+async function signIn(page: Page, email: string) {
+  await page.goto('/admin/login');
+  await page.locator('#admin-email').fill(email);
+  await page.locator('#admin-password').fill(ADMIN_PASSWORD);
+  await page.locator('#admin-login-submit').click();
+  await expect(page.locator('#admin-mfa-code')).toBeVisible();
+  await page.locator('#admin-mfa-code').fill(MFA_CODE);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/admin/auth/verify-otp') && r.status() === 200),
+    page.locator('#admin-mfa-submit').click(),
+  ]);
+}
 
 test.describe('Admin Layout & Dashboard', () => {
-  test('should render the admin layout with sidebar and header', async ({ page }) => {
+  test('renders the admin layout shell', async ({ page }) => {
+    const email = await createAdmin();
+    await signIn(page, email);
     await page.goto('/admin');
-    
-    // Check for Sidebar elements
+    await stillAnimations(page);
+
     await expect(page.getByRole('navigation', { name: /admin sidebar/i })).toBeVisible();
     await expect(page.getByRole('link', { name: /dashboard/i })).toBeVisible();
     await expect(page.getByRole('link', { name: /produtos/i })).toBeVisible();
-
-    // Check for Header
     await expect(page.getByRole('banner', { name: /admin header/i })).toBeVisible();
   });
 
-  test('should render the dashboard KPI cards and sales chart', async ({ page }) => {
+  test('zone 1 surfaces the orders-to-ship action card and links to the filtered order list', async ({ page }) => {
+    const email = await createAdmin();
+    await signIn(page, email);
     await page.goto('/admin');
+    await stillAnimations(page);
 
-    // KPI Cards
-    await expect(page.getByText(/pedidos aguardando/i)).toBeVisible();
-    await expect(page.getByText(/produtos ativos/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /ação necessária/i })).toBeVisible();
 
-    // Chart and Period Filter
+    const toShip = page.getByRole('link', { name: /pedidos a enviar/i });
+    await expect(toShip).toBeVisible();
+    await expect(toShip).toHaveAttribute('href', /\/admin\/orders\?status=PAYMENT_APPROVED/);
+
+    await expect(page.getByText(/em produção/i)).toBeVisible();
+    await expect(page.getByText(/aguardando pagamento/i)).toBeVisible();
+  });
+
+  test('zone 2 shows the sales chart and a working calendar range picker', async ({ page }) => {
+    const email = await createAdmin();
+    await signIn(page, email);
+    await page.goto('/admin');
+    await stillAnimations(page);
+
+    await expect(page.getByRole('heading', { name: /desempenho/i })).toBeVisible();
     await expect(page.getByTestId('sales-chart')).toBeVisible();
-    await expect(page.getByRole('combobox', { name: /period/i })).toBeVisible();
+    await expect(page.getByText(/receita/i).first()).toBeVisible();
+
+    // The calendar range picker opens and picking a day refetches zone 2.
+    const trigger = page.getByRole('button', { name: /selecionar período/i });
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+    await expect(page.getByRole('grid').first()).toBeVisible();
+
+    const dayButton = page.getByRole('button', { name: /\d+ de \w+ de \d{4}/ }).nth(10);
+    const [resp] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/admin/dashboard') && r.url().includes('from='),
+      ),
+      dayButton.click(),
+    ]);
+    expect(resp.status()).toBe(200);
   });
 });

@@ -16,7 +16,9 @@ async function globalSetup() {
     }
   });
   
-  // Clean DB
+  // Clean DB. Order rows (which reference User) can exist once dashboard/order
+  // suites have run, so clear them before deleting users.
+  await prisma.$executeRawUnsafe('TRUNCATE TABLE "OrderItem", "Order" CASCADE;');
   await prisma.session.deleteMany();
   await prisma.address.deleteMany();
   await prisma.user.deleteMany();

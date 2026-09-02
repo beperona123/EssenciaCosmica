@@ -4,7 +4,8 @@ import { prisma } from '../../src/lib/prisma';
 async function globalTeardown() {
   console.log('Running global teardown for E2E tests...');
   
-  // Clean DB
+  // Clean DB. Clear Order rows (FK to User) before deleting users.
+  await prisma.$executeRawUnsafe('TRUNCATE TABLE "OrderItem", "Order" CASCADE;');
   await prisma.session.deleteMany();
   await prisma.address.deleteMany();
   await prisma.user.deleteMany();

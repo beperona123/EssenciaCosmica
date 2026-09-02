@@ -62,7 +62,7 @@ describe('Admin Auth MFA Integration (DB + Redis)', () => {
     const res = await dashboardGET(dashboardRequest(accessToken));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toHaveProperty('metrics');
+    expect(body).toHaveProperty('actionRequired');
   });
 
   it('rejects the dashboard route when no admin token is present', async () => {
