@@ -365,6 +365,109 @@ describe('AuthService', () => {
     });
   });
 
+  // ── requestAdminMFA ──────────────────────────────────────────────────────────
+
+  describe('requestAdminMFA', () => {
+    const adminUser = { id: 'a1', authProvider: 'LOCAL', passwordHash: 'hash', role: 'ADMIN', name: 'Admin' };
+
+    it('throws RateLimitError when the admin_login limit is exceeded', async () => {
+      const { RateLimiter } = await import('@/lib/rate-limiter');
+      (RateLimiter.check as jest.Mock).mockRejectedValueOnce(new RateLimitError());
+      await expect(AuthService.requestAdminMFA('admin@test.com', 'pass', '127.0.0.1')).rejects.toThrow(RateLimitError);
+      expect(redis.set).not.toHaveBeenCalled();
+    });
+
+    it('throws AuthenticationError when the user is not an ADMIN', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ ...adminUser, role: 'CUSTOMER' }),
+      });
+      await expect(AuthService.requestAdminMFA('admin@test.com', 'pass', '127.0.0.1')).rejects.toThrow(AuthenticationError);
+      expect(redis.set).not.toHaveBeenCalled();
+    });
+
+    it('throws AuthenticationError for a GOOGLE account even with ADMIN role', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ ...adminUser, authProvider: 'GOOGLE', passwordHash: null }),
+      });
+      await expect(AuthService.requestAdminMFA('admin@test.com', 'pass', '127.0.0.1')).rejects.toThrow(AuthenticationError);
+    });
+
+    it('throws AuthenticationError when the password is wrong', async () => {
+      const { comparePassword } = await import('@/lib/auth/password');
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(adminUser) });
+      (comparePassword as jest.Mock).mockResolvedValueOnce(false);
+      await expect(AuthService.requestAdminMFA('admin@test.com', 'wrong', '127.0.0.1')).rejects.toThrow(AuthenticationError);
+      expect(redis.set).not.toHaveBeenCalled();
+    });
+
+    it('deletes a stale code, stores a new hash at otp:admin_mfa:* and emails it on valid admin credentials', async () => {
+      const { sendOTPEmail } = await import('./email.service');
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(adminUser) });
+      await AuthService.requestAdminMFA('admin@test.com', 'pass', '127.0.0.1');
+      expect(redis.del).toHaveBeenCalledWith(expect.stringContaining('otp:admin_mfa:'));
+      expect(redis.set).toHaveBeenCalledWith(
+        expect.stringContaining('otp:admin_mfa:'),
+        expect.any(String),
+        'EX',
+        900,
+      );
+      expect(sendOTPEmail).toHaveBeenCalledWith('admin@test.com', expect.any(String));
+    });
+  });
+
+  // ── verifyAdminMFA ───────────────────────────────────────────────────────────
+
+  describe('verifyAdminMFA', () => {
+    const adminUser = { id: 'a1', authProvider: 'LOCAL', passwordHash: 'hash', role: 'ADMIN', name: 'Admin' };
+
+    it('throws OTP_EXPIRED when no code is stored', async () => {
+      (redis.get as jest.Mock).mockResolvedValue(null);
+      await expect(
+        AuthService.verifyAdminMFA('admin@test.com', 'pass', '123456', '127.0.0.1'),
+      ).rejects.toThrow('OTP_EXPIRED');
+    });
+
+    it('throws OTP_INVALID when the stored hash does not match the code', async () => {
+      (redis.get as jest.Mock).mockResolvedValue('some-other-hash');
+      await expect(
+        AuthService.verifyAdminMFA('admin@test.com', 'pass', '123456', '127.0.0.1'),
+      ).rejects.toThrow('OTP_INVALID');
+    });
+
+    it('deletes the code key and re-throws when the verify rate limiter trips', async () => {
+      const { RateLimiter } = await import('@/lib/rate-limiter');
+      (RateLimiter.check as jest.Mock).mockRejectedValueOnce(new RateLimitError());
+      await expect(
+        AuthService.verifyAdminMFA('admin@test.com', 'pass', '123456', '127.0.0.1'),
+      ).rejects.toThrow(RateLimitError);
+      expect(redis.del).toHaveBeenCalledWith(expect.stringContaining('otp:admin_mfa:'));
+    });
+
+    it('consumes the code and mints tokens via login() on a matching password and code', async () => {
+      const code = '123456';
+      (redis.get as jest.Mock).mockResolvedValue(AuthService.hashValue(code));
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(adminUser) });
+
+      const result = await AuthService.verifyAdminMFA('admin@test.com', 'pass', code, '127.0.0.1');
+
+      expect(result.accessToken).toBeDefined();
+      expect(result.refreshToken).toBeDefined();
+      expect(redis.del).toHaveBeenCalledWith(expect.stringContaining('otp:admin_mfa:'));
+    });
+
+    it('rejects sign-in when login() rejects the re-checked password', async () => {
+      const { comparePassword } = await import('@/lib/auth/password');
+      const code = '123456';
+      (redis.get as jest.Mock).mockResolvedValue(AuthService.hashValue(code));
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(adminUser) });
+      (comparePassword as jest.Mock).mockResolvedValueOnce(false);
+
+      await expect(
+        AuthService.verifyAdminMFA('admin@test.com', 'wrong', code, '127.0.0.1'),
+      ).rejects.toThrow(AuthenticationError);
+    });
+  });
+
   // ── googleLoginOrRegister ─────────────────────────────────────────────────────
 
   describe('googleLoginOrRegister', () => {

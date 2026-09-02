@@ -313,6 +313,71 @@ export class AuthService {
     return { accessToken, refreshToken: rawRefreshToken };
   }
 
+  static async requestAdminMFA(email: string, password: string, ip: string): Promise<void> {
+    email = email.trim().toLowerCase();
+    await RateLimiter.check({
+      prefix: 'admin_login',
+      ip,
+      identifier: email,
+      ipLimit: 10,
+      identifierLimit: 5,
+      windowSeconds: 900
+    });
+
+    const user = await db.orm.public.User.where({ email }).first();
+    if (!user || !user.passwordHash || user.authProvider === 'GOOGLE' || user.role !== 'ADMIN') {
+      throw new AuthenticationError('Credenciais inválidas ou acesso não autorizado');
+    }
+
+    const isValid = await comparePassword(password, user.passwordHash);
+    if (!isValid) {
+      throw new AuthenticationError('Credenciais inválidas ou acesso não autorizado');
+    }
+
+    const emailHash = this.hashValue(email);
+    await redis.del(`otp:admin_mfa:${emailHash}`);
+
+    const otp = process.env.MOCK_OTP || this.generateOTP();
+    const otpHash = this.hashValue(otp);
+
+    await redis.set(`otp:admin_mfa:${emailHash}`, otpHash, 'EX', 900); // 15 min
+
+    await sendOTPEmail(email, otp);
+  }
+
+  static async verifyAdminMFA(email: string, password: string, code: string, ip: string): Promise<{ accessToken: string, refreshToken: string }> {
+    email = email.trim().toLowerCase();
+    const emailHash = this.hashValue(email);
+
+    try {
+      await RateLimiter.check({
+        prefix: 'admin_mfa_verify',
+        identifier: email,
+        identifierLimit: 4,
+        windowSeconds: 900,
+        customMessage: 'Muitas tentativas incorretas. O código foi invalidado.'
+      });
+    } catch (err) {
+      await redis.del(`otp:admin_mfa:${emailHash}`);
+      throw err;
+    }
+
+    const storedHash = await redis.get(`otp:admin_mfa:${emailHash}`);
+    if (!storedHash) {
+      throw new AuthenticationError('OTP_EXPIRED');
+    }
+
+    const codeHash = this.hashValue(code);
+    if (storedHash !== codeHash) {
+      throw new AuthenticationError('OTP_INVALID');
+    }
+
+    await redis.del(`otp:admin_mfa:${emailHash}`);
+
+    // Call login directly since we just verified password again before calling this (or we verify it inside login anyway)
+    return this.login(email, password, ip);
+  }
+
   static async refreshSession(refreshTokenInput: string, ip?: string): Promise<{ accessToken: string, refreshToken: string }> {
     const refreshTokenHash = this.hashValue(refreshTokenInput);
     const session = await db.orm.public.Session
@@ -324,7 +389,7 @@ export class AuthService {
       throw new AuthorizationError('INVALID_SESSION');
     }
 
-    if (new Date() > session.expiresAt) {
+    if (new Date() > new Date(session.expiresAt)) {
       await db.orm.public.Session.where({ id: session.id }).delete();
       throw new AuthorizationError('SESSION_EXPIRED');
     }
