@@ -12,6 +12,7 @@ export default {
     }]
   },
   moduleNameMapper: {
+    "(^|/)email\\.service$": "<rootDir>/tests/integration/__mocks__/email.service.ts",
     "^@/(.*)$": "<rootDir>/src/$1",
     "^jose$": "<rootDir>/tests/integration/__mocks__/jose.ts"
   },

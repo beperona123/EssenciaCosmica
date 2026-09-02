@@ -95,7 +95,7 @@ describe('AuthService Integration (Database)', () => {
     expect(updatedSession).toBeDefined();
     
     expect(updatedSession?.id).toBe(initialSession?.id);
-    expect(updatedSession?.expiresAt.getTime()).toBe(initialSession?.expiresAt.getTime());
+    expect(new Date(updatedSession!.expiresAt).getTime()).toBe(new Date(initialSession!.expiresAt).getTime());
     expect(updatedSession?.refreshTokenHash).not.toBe(initialSession?.refreshTokenHash);
     expect(updatedSession?.refreshTokenHash).toBe(AuthService.hashValue(newRefreshToken));
   });
@@ -110,13 +110,13 @@ describe('AuthService Integration (Database)', () => {
 
     await db.orm.public.Session
       .where({ refreshTokenHash: AuthService.hashValue(refreshToken) })
-      .update({ expiresAt: new Date(Date.now() - 1000) });
+      .update({ expiresAt: new Date(Date.now() - 1000).toISOString() });
 
     await expect(AuthService.refreshSession(refreshToken, '127.0.0.1')).rejects.toThrow(AuthorizationError);
 
     // Should be deleted
-    const sessionCount = await db.orm.public.Session.count();
-    expect(sessionCount).toBe(0);
+    const remainingSessions = await db.orm.public.Session.all();
+    expect(remainingSessions).toHaveLength(0);
   });
 
   describe('Action Token Security (Registration)', () => {
