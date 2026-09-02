@@ -1,7 +1,7 @@
 import { generateEmailLayout } from './email/email-layout';
 
 export async function sendOTPEmail(email: string, code: string): Promise<void> {
-  const apiKey = process.env.BREVO_API_KEY;
+  const apiKey = process.env.MOCK_OTP ? undefined : process.env.BREVO_API_KEY;
   if (!apiKey) {
     console.warn(`[DEV MODE] OTP for ${email} is ${code}`);
     return;
@@ -38,7 +38,7 @@ export async function sendOTPEmail(email: string, code: string): Promise<void> {
 }
 
 export async function sendGoogleAccountNoticeEmail(email: string): Promise<void> {
-  const apiKey = process.env.BREVO_API_KEY;
+  const apiKey = process.env.MOCK_OTP ? undefined : process.env.BREVO_API_KEY;
   if (!apiKey) {
     console.warn(`[DEV MODE] Google account notice for ${email}`);
     return;
@@ -72,7 +72,7 @@ export async function sendGoogleAccountNoticeEmail(email: string): Promise<void>
 }
 
 export async function sendExistingAccountNoticeEmail(email: string): Promise<void> {
-  const apiKey = process.env.BREVO_API_KEY;
+  const apiKey = process.env.MOCK_OTP ? undefined : process.env.BREVO_API_KEY;
   if (!apiKey) {
     console.warn(`[DEV MODE] Existing account notice for ${email}`);
     return;

@@ -1,4 +1,10 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
+import dotenv from 'dotenv';
+
+// Load test env for the runner and every worker (seeding needs DATABASE_URL etc.),
+// so `npx playwright test` works without an external `dotenv -e .env.test` wrapper.
+dotenv.config({ path: fileURLToPath(new URL('.env.test', import.meta.url)), override: true });
 
 export default defineConfig({
   testDir: './tests',

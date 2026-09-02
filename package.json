@@ -15,7 +15,8 @@
     "test:all": "dotenv -e .env.test -o -- npm run test:unit && dotenv -e .env.test -o -- npm run test:integration && dotenv -e .env.test -o -- npm run test:e2e",
     "test:dev": "dotenv -e .env.development -o -- npm run test:unit && dotenv -e .env.development -o -- npm run test:integration && dotenv -e .env.development -o -- npm run test:e2e",
     "report": "playwright show-report --host 0.0.0.0 --port 9323",
-    "contract:emit": "prisma contract emit"
+    "contract:emit": "prisma contract emit && node scripts/loosen-contract-dts.mjs",
+    "spec:check": "openspec validate --all --strict"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",

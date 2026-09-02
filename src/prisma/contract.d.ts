@@ -8,17 +8,21 @@ import type {
   CodecTypes as PgTypes,
   Interval,
   JsonValue,
-  Numeric,
   Time,
   TimeString,
   Timestamp,
-  TimestampString,
   Timestamptz,
   TimestamptzString,
   Timetz,
   VarBit,
   Varchar,
 } from '@prisma/orm-postgres/target/codec-types';
+
+// LOOSENED (see scripts/loosen-contract-dts.mjs): the RC types timestamp/numeric write inputs as branded codec
+// types the app never constructs; the string codecs accept plain
+// string / number / Date at runtime. Aliased to base primitives.
+type TimestampString<_P = unknown> = string | Date;
+type Numeric<_P = unknown, _S = unknown> = string | number;
 
 import type {
   ContractWithTypeMaps,
