@@ -80,7 +80,10 @@ export function DateRangePicker({
           </Typography>
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0 border-umber" align="start">
+      <PopoverContent
+        className="w-auto p-0 bg-pure-white text-umber border-umber shadow-lg"
+        align="start"
+      >
         <Calendar
           mode="range"
           defaultMonth={value.from}

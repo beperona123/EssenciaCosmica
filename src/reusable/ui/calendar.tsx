@@ -15,7 +15,7 @@ const CALENDAR_CLASS_NAMES: CalendarProps["classNames"] = {
   months: "flex flex-col sm:flex-row gap-2",
   month: "flex flex-col gap-4",
   month_caption: "flex justify-center pt-1 relative items-center w-full",
-  caption_label: "text-sm font-medium text-on-surface",
+  caption_label: "text-sm font-medium text-umber",
   nav: "flex items-center gap-1",
   button_previous: cn(
     buttonVariants({ variant: "outline" }),
@@ -27,7 +27,7 @@ const CALENDAR_CLASS_NAMES: CalendarProps["classNames"] = {
   ),
   month_grid: "w-full border-collapse space-x-1",
   weekdays: "flex",
-  weekday: "text-on-surface/60 rounded-md w-8 font-normal text-[0.8rem]",
+  weekday: "text-umber/60 rounded-md w-8 font-normal text-[0.8rem]",
   week: "flex w-full mt-2",
   day: cn(
     "relative p-0 text-center text-sm focus-within:relative focus-within:z-20",
@@ -37,15 +37,15 @@ const CALENDAR_CLASS_NAMES: CalendarProps["classNames"] = {
   ),
   day_button: cn(
     buttonVariants({ variant: "ghost" }),
-    "size-8 p-0 font-normal aria-selected:opacity-100",
+    "size-8 p-0 font-normal text-umber hover:bg-umber/10 aria-selected:opacity-100",
   ),
   range_start: "range_start rounded-l-md bg-primary text-[color:var(--button-text-color)]",
   range_end: "range_end rounded-r-md bg-primary text-[color:var(--button-text-color)]",
-  range_middle: "rounded-none bg-primary/10 text-on-surface",
+  range_middle: "rounded-none bg-primary/10 text-umber",
   selected: "bg-primary text-[color:var(--button-text-color)]",
   today: "border border-umber rounded-md",
-  outside: "text-on-surface/40",
-  disabled: "text-on-surface/30 opacity-50",
+  outside: "text-umber/40",
+  disabled: "text-umber/30 opacity-50",
   hidden: "invisible",
 }
 
