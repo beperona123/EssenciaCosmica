@@ -10,6 +10,15 @@ import { AuthorizationError } from '@/lib/errors';
  *  - the decoded role is not ADMIN.
  */
 export async function requireAdmin(req: NextRequest): Promise<void> {
+  // Local development bypasses admin auth so the panel can be exercised against
+  // seeded data without a login round-trip — this mirrors the same bypass in
+  // `src/proxy.ts`. Kept narrow: only `next dev` (NODE_ENV === 'development').
+  // `NODE_ENV === 'test'` (Jest) and the production e2e server keep the guard on,
+  // so the integration tests that assert 403 still hold.
+  if (process.env.NODE_ENV === 'development') {
+    return;
+  }
+
   const token = req.cookies.get('accessToken')?.value;
 
   if (!token) {
