@@ -59,22 +59,37 @@ test.describe('Complete Profile Flow', () => {
     // 6. Fill out the complete profile form
     await expect(page.getByText('Complete seu perfil')).toBeVisible();
     
-    await page.locator('input[name="cpf"]').type('12345678909', { delay: 10 });
-    await page.locator('input[name="phone"]').type('11999999999', { delay: 10 });
-    
+    // Masked inputs (imask): type key-by-key with a slower delay and assert a
+    // fully-formatted value settled before submitting — a fast `type` drops
+    // digits. The CPF must be unique per run: `User.cpf` is UNIQUE in the DB, so
+    // a hardcoded value collides with other specs under parallel execution and
+    // the server action then fails with a duplicate-key error.
+    const cpfDigits = generateValidCPF().replace(/\D/g, '');
+    const cpf = page.locator('input[name="cpf"]');
+    await cpf.pressSequentially(cpfDigits, { delay: 60 });
+    await expect(cpf).toHaveValue(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
+
+    const phone = page.locator('input[name="phone"]');
+    await phone.pressSequentially('11999999999', { delay: 60 });
+    await expect(phone).toHaveValue(/^\(\d{2}\) \d{4,5}-\d{4}$/);
+
     await page.fill('input[name="street"]', 'Rua Nova');
     await page.fill('input[name="number"]', '456');
     await page.fill('input[name="neighborhood"]', 'Bairro Novo');
-    await page.locator('input[name="cep"]').type('02002000', { delay: 10 });
+
+    const cep = page.locator('input[name="cep"]');
+    await cep.pressSequentially('02002000', { delay: 60 });
+    await expect(cep).toHaveValue('02002-000');
+
     await page.fill('input[name="city"]', 'Nova Cidade');
     await page.fill('input[name="state"]', 'RJ');
 
-    const updateResponsePromise = page.waitForResponse(res => res.request().method() === 'POST');
     await page.getByRole('button', { name: /salvar/i }).click();
-    await updateResponsePromise;
 
-    // 7. Should redirect to /perfil now that it is complete
-    await expect(page).toHaveURL(/\/perfil/, { timeout: 10000 });
+    // 7. On success the page toasts and router.push('/perfil'). Under parallel
+    // load the server action is slower, so give the redirect a generous window
+    // rather than racing it against a generic "any POST" wait.
+    await expect(page).toHaveURL(/\/perfil/, { timeout: 25000 });
   });
 
 });

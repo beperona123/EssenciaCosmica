@@ -1,0 +1,42 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { apiHandler } from '@/lib/api-handler';
+import { requireAdmin } from '@/lib/admin-guard';
+import { NotFoundError, ValidationError } from '@/lib/errors';
+import { db } from '@/prisma/db';
+
+const updateMediaSchema = z.object({
+  url: z.string().url().optional(),
+  mediaType: z.enum(['CATALOG_PHOTO', 'CATALOG_GIF', 'CAROUSEL_PHOTO']).optional(),
+  displayOrder: z.number().int().min(1).optional(),
+});
+
+export const PATCH = apiHandler(
+  async (req: NextRequest, context?: { params: Promise<{ id: string; mediaId: string }> }) => {
+    await requireAdmin(req);
+    const { mediaId } = await context!.params;
+
+    const existing = await db.orm.public.ProductMedia.where({ id: mediaId }).first();
+    if (!existing) throw new NotFoundError('Mídia não encontrada.');
+
+    const body = await req.json();
+    const parsed = updateMediaSchema.safeParse(body);
+    if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
+
+    const updated = await db.orm.public.ProductMedia.where({ id: mediaId }).update(parsed.data);
+    return NextResponse.json({ data: updated }, { status: 200 });
+  }
+);
+
+export const DELETE = apiHandler(
+  async (req: NextRequest, context?: { params: Promise<{ id: string; mediaId: string }> }) => {
+    await requireAdmin(req);
+    const { mediaId } = await context!.params;
+
+    const existing = await db.orm.public.ProductMedia.where({ id: mediaId }).first();
+    if (!existing) throw new NotFoundError('Mídia não encontrada.');
+
+    await db.orm.public.ProductMedia.where({ id: mediaId }).delete();
+    return NextResponse.json({ success: true }, { status: 200 });
+  }
+);

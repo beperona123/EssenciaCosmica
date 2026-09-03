@@ -8,6 +8,13 @@ RUN apt-get update && apt-get install -y git curl
 # Install playwright dependencies securely
 RUN npx -y playwright@latest install-deps
 
+
+# --- NEW: Install Claude Code globally ---
+RUN npm install -g @anthropic-ai/claude-code
+
+# --- Install OpenSpec globally (spec-driven development framework) ---
+RUN npm install -g @fission-ai/openspec@latest
+
 # Create app directory with proper permissions
 RUN mkdir -p /home/node/app && chown -R node:node /home/node
 

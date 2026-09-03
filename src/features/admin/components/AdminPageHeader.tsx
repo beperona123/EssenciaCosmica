@@ -1,0 +1,75 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { Button } from '@/reusable/ui/button';
+import { Typography } from '@/reusable/ui/typography';
+import { ArrowLeft } from 'lucide-react';
+
+interface AdminPageHeaderProps {
+  title: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  actionHref?: string;
+  backHref?: string;
+  backLabel?: string;
+}
+
+export function AdminPageHeader({
+  title,
+  actionLabel,
+  onAction,
+  actionHref,
+  backHref,
+  backLabel = 'Voltar',
+}: AdminPageHeaderProps) {
+  return (
+    <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center gap-3">
+        {backHref && (
+          <Link href={backHref}>
+            <Button variant="outline" size="sm" className="border-umber">
+              <ArrowLeft className="w-4 h-4" />
+              <Typography as="span" variant="label" color="light-bg" className="text-umber normal-case tracking-normal">
+                {backLabel}
+              </Typography>
+            </Button>
+          </Link>
+        )}
+        <Typography variant="h1" as="h1" color="light-bg" className="text-umber">
+          {title}
+        </Typography>
+      </div>
+
+      {actionLabel && (
+        <>
+          {actionHref ? (
+            <Link href={actionHref}>
+              <Button variant="default" id="admin-header-action">
+                <Typography
+                  as="span"
+                  variant="label"
+                  color="light-bg"
+                  className="text-[color:var(--color-text-on-image-dark)] normal-case tracking-normal"
+                >
+                  {actionLabel}
+                </Typography>
+              </Button>
+            </Link>
+          ) : (
+            <Button variant="default" onClick={onAction} id="admin-header-action">
+              <Typography
+                as="span"
+                variant="label"
+                color="light-bg"
+                className="text-[color:var(--color-text-on-image-dark)] normal-case tracking-normal"
+              >
+                {actionLabel}
+              </Typography>
+            </Button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

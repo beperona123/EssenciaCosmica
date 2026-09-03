@@ -119,8 +119,11 @@ test.describe('Authentication Flows', () => {
       
       await page.fill('input[name="firstName"]', 'John');
       await page.fill('input[name="lastName"]', 'Doe E2E');
-      
-      await page.locator('input[name="cpf"]').type('12345678909', { delay: 10 });
+
+      // Unique CPF per run — `cpf` is UNIQUE in the DB, so a hardcoded value
+      // collides with other specs under Playwright's parallel execution.
+      const cpfDigits = generateValidCPF().replace(/\D/g, '');
+      await page.locator('input[name="cpf"]').type(cpfDigits, { delay: 10 });
       await page.locator('input[name="phone"]').type('11999999999', { delay: 10 });
       
       await page.fill('input[name="street"]', 'Rua Teste E2E');

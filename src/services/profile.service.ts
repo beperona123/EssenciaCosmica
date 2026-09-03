@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { NotFoundError, AuthorizationError } from '@/lib/errors';
 import { hashPassword, comparePassword } from '@/lib/auth/password';

@@ -1,0 +1,269 @@
+import crypto from 'crypto';
+import { test, expect } from './fixtures';
+import type { Page } from '@playwright/test';
+import { prisma } from '../../src/lib/prisma';
+import { db } from '../../src/prisma/db';
+import { hashPassword } from '../../src/lib/auth/password';
+
+const ADMIN_PASSWORD = 'Sup3r-S3cret!';
+const MFA_CODE = process.env.MOCK_OTP ?? '123456';
+
+// One tagged run of seed data per spec file, so assertions can scope to rows
+// this file created and parallel e2e suites don't collide.
+const RUN = crypto.randomUUID().slice(0, 8);
+
+async function createAdmin(): Promise<string> {
+  const email = `admin-orders-e2e-${RUN}-${Math.floor(Math.random() * 1e4)}@test.com`;
+  await prisma.user.create({
+    data: {
+      id: crypto.randomUUID(),
+      email,
+      name: 'E2E Orders Admin',
+      passwordHash: await hashPassword(ADMIN_PASSWORD),
+      phone: '11999999999',
+      cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
+      role: 'ADMIN',
+      updatedAt: new Date(),
+    },
+  });
+  return email;
+}
+
+async function signIn(page: Page, email: string): Promise<void> {
+  await page.goto('/admin/login');
+  await page.locator('#admin-email').fill(email);
+  await page.locator('#admin-password').fill(ADMIN_PASSWORD);
+  await page.locator('#admin-login-submit').click();
+  await expect(page.locator('#admin-mfa-code')).toBeVisible();
+  await page.locator('#admin-mfa-code').fill(MFA_CODE);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/admin/auth/verify-otp') && r.status() === 200),
+    page.locator('#admin-mfa-submit').click(),
+  ]);
+}
+
+async function stillAnimations(page: Page): Promise<void> {
+  await page.addStyleTag({
+    content:
+      '*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; }',
+  });
+}
+
+let productId: string;
+let customerId: string;
+let customerName: string;
+
+async function seedProduct(): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.Product.create({
+    id,
+    name: `Óleo E2E ${RUN}`,
+    category: 'Óleo',
+    tarotCard: 'The Star',
+    description: 'Item de teste',
+    price: '50',
+    stock: 100,
+    updatedAt: new Date(),
+  });
+  return id;
+}
+
+async function seedCustomer(): Promise<{ id: string; name: string }> {
+  const id = crypto.randomUUID();
+  const name = `Cliente ${RUN}`;
+  await db.orm.public.User.create({
+    id,
+    email: `c-${id}@test.com`,
+    name,
+    passwordHash: await hashPassword(ADMIN_PASSWORD),
+    role: 'CUSTOMER',
+    updatedAt: new Date(),
+  });
+  return { id, name };
+}
+
+/** Seeds an order with one item and a time-ordered status history up to `status`. */
+async function seedOrder(opts: {
+  status: string;
+  createdAt: Date;
+  history: Array<{ status: string; at: Date }>;
+}): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.Order.create({
+    id,
+    userId: customerId,
+    status: opts.status,
+    subtotal: '100',
+    shipping: '20',
+    discount: '0',
+    total: '120',
+    createdAt: opts.createdAt,
+    updatedAt: opts.createdAt,
+  });
+  await db.orm.public.OrderItem.create({
+    id: crypto.randomUUID(),
+    orderId: id,
+    productId,
+    quantity: 2,
+    price: '50',
+  });
+  for (const h of opts.history) {
+    await db.orm.public.OrderStatusHistory.create({
+      id: crypto.randomUUID(),
+      orderId: id,
+      status: h.status,
+      createdAt: h.at,
+    });
+  }
+  return id;
+}
+
+let awaitingId: string;
+let approvedId: string;
+let producingId: string;
+
+test.beforeAll(async () => {
+  productId = await seedProduct();
+  const c = await seedCustomer();
+  customerId = c.id;
+  customerName = c.name;
+
+  awaitingId = await seedOrder({
+    status: 'AWAITING_PAYMENT',
+    createdAt: new Date('2026-02-01T10:00:00Z'),
+    history: [{ status: 'AWAITING_PAYMENT', at: new Date('2026-02-01T10:00:00Z') }],
+  });
+  approvedId = await seedOrder({
+    status: 'PAYMENT_APPROVED',
+    createdAt: new Date('2026-02-10T10:00:00Z'),
+    history: [
+      { status: 'AWAITING_PAYMENT', at: new Date('2026-02-10T10:00:00Z') },
+      { status: 'PAYMENT_APPROVED', at: new Date('2026-02-10T12:00:00Z') },
+    ],
+  });
+  producingId = await seedOrder({
+    status: 'PRODUCING',
+    createdAt: new Date('2026-02-20T10:00:00Z'),
+    history: [
+      { status: 'AWAITING_PAYMENT', at: new Date('2026-02-20T10:00:00Z') },
+      { status: 'PAYMENT_APPROVED', at: new Date('2026-02-20T11:00:00Z') },
+      { status: 'PRODUCING', at: new Date('2026-02-20T15:00:00Z') },
+    ],
+  });
+});
+
+test.afterAll(async () => {
+  await prisma.$executeRawUnsafe(
+    `DELETE FROM "OrderStatusHistory" WHERE "orderId" IN ('${awaitingId}','${approvedId}','${producingId}');`,
+  );
+  await prisma.$executeRawUnsafe(
+    `DELETE FROM "OrderItem" WHERE "orderId" IN ('${awaitingId}','${approvedId}','${producingId}');`,
+  );
+  await prisma.$executeRawUnsafe(
+    `DELETE FROM "Order" WHERE id IN ('${awaitingId}','${approvedId}','${producingId}');`,
+  );
+  await prisma.$executeRawUnsafe(`DELETE FROM "Product" WHERE id = '${productId}';`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "User" WHERE id = '${customerId}';`);
+  // Don't close the shared `db` / `prisma` singletons here: a Playwright worker
+  // may run another spec afterwards that still needs them. Global teardown and
+  // worker exit handle connection cleanup.
+});
+
+test.describe('Admin Orders', () => {
+  test('lists seeded orders newest-first with the customer name and filters by status', async ({ page }) => {
+    const email = await createAdmin();
+    await signIn(page, email);
+    await page.goto('/admin/orders');
+    await stillAnimations(page);
+
+    await expect(page.getByRole('heading', { name: /pedidos/i })).toBeVisible();
+
+    const rows = page.getByRole('row').filter({ hasText: customerName });
+    await expect(rows).toHaveCount(3);
+
+    // Newest first: PRODUCING (2026-02-20) row precedes AWAITING_PAYMENT (2026-02-01).
+    const firstId = producingId.slice(0, 8);
+    const lastId = awaitingId.slice(0, 8);
+    const bodyText = await page.getByRole('table').textContent();
+    expect(bodyText?.indexOf(firstId)).toBeLessThan(bodyText?.indexOf(lastId) ?? -1);
+
+    // Filter by PRODUCING narrows to the single matching seeded order.
+    await page.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Confeccionando', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: customerName })).toHaveCount(1);
+    await expect(page.getByRole('row').filter({ hasText: producingId.slice(0, 8) })).toBeVisible();
+  });
+
+  test('opens an order and shows items, customer and time-sorted status history', async ({ page }) => {
+    const email = await createAdmin();
+    await signIn(page, email);
+    await page.goto(`/admin/orders/${producingId}`);
+    await stillAnimations(page);
+
+    await expect(page.getByRole('heading', { name: new RegExp(`Pedido #${producingId.slice(0, 8)}`, 'i') })).toBeVisible();
+    await expect(page.getByText(customerName)).toBeVisible();
+
+    // The single seeded item is listed.
+    await expect(page.getByText(new RegExp(`Produto ${productId.slice(0, 8)}`))).toBeVisible();
+
+    // History section lists the three entries in chronological order.
+    const history = page.getByText('Histórico de Status').locator('..');
+    await expect(history).toContainText('Aguardando Pagamento');
+    await expect(history).toContainText('Pagamento Aprovado');
+    await expect(history).toContainText('Confeccionando');
+    const histText = (await history.textContent()) ?? '';
+    expect(histText.indexOf('Aguardando Pagamento')).toBeLessThan(histText.indexOf('Pagamento Aprovado'));
+    expect(histText.indexOf('Pagamento Aprovado')).toBeLessThan(histText.indexOf('Confeccionando'));
+  });
+
+  test('advances a paid order through the fulfilment dropdown and records history', async ({ page }) => {
+    const email = await createAdmin();
+    await signIn(page, email);
+    await page.goto(`/admin/orders/${approvedId}`);
+    await stillAnimations(page);
+
+    await page.getByRole('combobox').click();
+    // Only the fulfilment stages are offered — never AWAITING_PAYMENT / PAYMENT_APPROVED.
+    await expect(page.getByRole('option', { name: /aguardando pagamento/i })).toHaveCount(0);
+    await expect(page.getByRole('option', { name: /pagamento aprovado/i })).toHaveCount(0);
+    await expect(page.getByRole('option', { name: 'Confeccionando' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Enviado' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Entregue' })).toBeVisible();
+
+    await page.getByRole('option', { name: 'Enviado' }).click();
+    await page.getByRole('button', { name: /atualizar/i }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(/atualizar status do pedido/i);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/admin/orders/${approvedId}`) && r.request().method() === 'PATCH' && r.status() === 200),
+      dialog.getByRole('button', { name: /confirmar/i }).click(),
+    ]);
+
+    await expect(page.getByText(/status atualizado com sucesso/i)).toBeVisible();
+
+    const history = page.getByText('Histórico de Status').locator('..');
+    await expect(history).toContainText('Enviado');
+  });
+
+  test('blocks advancing an order that is still awaiting payment', async ({ page }) => {
+    const email = await createAdmin();
+    await signIn(page, email);
+    await page.goto(`/admin/orders/${awaitingId}`);
+    await stillAnimations(page);
+
+    await page.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Confeccionando' }).click();
+    await page.getByRole('button', { name: /atualizar/i }).click();
+
+    const dialog = page.getByRole('dialog');
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/admin/orders/${awaitingId}`) && r.request().method() === 'PATCH' && r.status() === 400),
+      dialog.getByRole('button', { name: /confirmar/i }).click(),
+    ]);
+
+    await expect(page.getByText(/apenas o gateway pode aprovar pagamento/i)).toBeVisible();
+    // Status badge is unchanged.
+    await expect(page.getByText('Aguardando Pagamento').first()).toBeVisible();
+  });
+});

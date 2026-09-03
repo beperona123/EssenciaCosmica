@@ -9,13 +9,36 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isProtectedRoute = PROTECTED_ROUTES.some(route => pathname.startsWith(route));
   const isAdminRoute = ADMIN_ROUTES.some(route => pathname.startsWith(route));
+  const isAdminLogin = pathname === '/admin/login';
 
-  // Bypass auth for E2E tests
-  if (process.env.NODE_ENV === 'test' || process.env.NEXT_PUBLIC_E2E_TEST === 'true') {
+  // Bypass auth only for `next dev` and Jest — manual local click-through of the
+  // admin UI without a login. The Playwright e2e server runs a production build
+  // and keeps the guard ON: e2e specs sign in for real, and the auth/profile
+  // redirect specs depend on the proxy actually enforcing.
+  if (process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development') {
     return NextResponse.next();
   }
 
   if (!isProtectedRoute && !isAdminRoute) {
+    return NextResponse.next();
+  }
+
+  // Se for a página de login do admin, tentamos verificar o token. Se não tiver, deixa passar.
+  if (isAdminLogin) {
+    let token = request.cookies.get('accessToken')?.value;
+    if (!token) return NextResponse.next();
+    
+    // Se tiver token, vamos validar para ver se redireciona pro admin
+    let payload = null;
+    try {
+      payload = await verifyAccessToken(token);
+    } catch {
+      return NextResponse.next();
+    }
+    
+    if (payload?.role === 'ADMIN') {
+      return NextResponse.redirect(new URL('/admin', request.url));
+    }
     return NextResponse.next();
   }
 
@@ -56,7 +79,7 @@ export async function proxy(request: NextRequest) {
     }
 
     if (isAdminRoute) {
-      return new NextResponse('Not Found', { status: 404 });
+      return NextResponse.redirect(new URL('/admin/login', request.url));
     }
     return NextResponse.redirect(new URL('/login', request.url));
   }

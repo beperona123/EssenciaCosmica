@@ -1,76 +1,162 @@
-import { test, expect } from '@playwright/test';
+import crypto from 'crypto';
+import { test, expect } from './fixtures';
+import type { Page } from '@playwright/test';
+import { prisma } from '../../src/lib/prisma';
+import { db } from '../../src/prisma/db';
+import { hashPassword } from '../../src/lib/auth/password';
+
+const ADMIN_PASSWORD = 'Sup3r-S3cret!';
+const MFA_CODE = process.env.MOCK_OTP ?? '123456';
+const RUN = crypto.randomUUID().slice(0, 8);
+
+async function createAdmin(): Promise<string> {
+  const email = `admin-products-e2e-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+  await prisma.user.create({
+    data: {
+      id: crypto.randomUUID(),
+      email,
+      name: 'E2E Products Admin',
+      passwordHash: await hashPassword(ADMIN_PASSWORD),
+      phone: '11999999999',
+      cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
+      role: 'ADMIN',
+      updatedAt: new Date(),
+    },
+  });
+  return email;
+}
+
+async function signIn(page: Page, email: string): Promise<void> {
+  await page.goto('/admin/login');
+  await page.locator('#admin-email').fill(email);
+  await page.locator('#admin-password').fill(ADMIN_PASSWORD);
+  await page.locator('#admin-login-submit').click();
+  await expect(page.locator('#admin-mfa-code')).toBeVisible();
+  await page.locator('#admin-mfa-code').fill(MFA_CODE);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/admin/auth/verify-otp') && r.status() === 200),
+    page.locator('#admin-mfa-submit').click(),
+  ]);
+}
+
+async function stillAnimations(page: Page): Promise<void> {
+  await page.addStyleTag({
+    content:
+      '*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; }',
+  });
+}
+
+/** Seed a product row directly. Returns its id. */
+async function seedProduct(name: string): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.Product.create({
+    id,
+    name,
+    category: 'Óleo',
+    tarotCard: 'A Estrela',
+    description: 'Descrição de teste',
+    price: '0',
+    stock: 0,
+    updatedAt: new Date(),
+  });
+  return id;
+}
+
+test.afterAll(async () => {
+  await prisma.$executeRawUnsafe(`DELETE FROM "Product" WHERE name LIKE '%${RUN}';`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "User" WHERE email LIKE 'admin-products-e2e-${RUN}-%';`);
+  // Leave the shared `db` / `prisma` singletons open for other specs on this worker.
+});
 
 test.describe('Admin Products CRUD', () => {
-  test.beforeEach(async ({ page }) => {
-    // Navigate to the products listing page
+  test('lists products with a working table', async ({ page }) => {
+    const name = `Produto Lista ${RUN}`;
+    await seedProduct(name);
+    await signIn(page, await createAdmin());
     await page.goto('/admin/products');
-  });
+    await stillAnimations(page);
 
-  test('should list products and show empty state if none exist', async ({ page }) => {
     await expect(page.getByRole('heading', { name: /produtos/i })).toBeVisible();
-    
-    // We assume the table is present. We can look for table rows or empty state
-    const table = page.getByRole('table');
-    await expect(table).toBeVisible();
+    await expect(page.getByRole('table')).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible();
   });
 
-  test('should create a new product and show success toast', async ({ page }) => {
+  test('creates a product through the form and confirmation dialog', async ({ page }) => {
+    const name = `Produto Novo ${RUN}`;
+    await signIn(page, await createAdmin());
+    await page.goto('/admin/products');
+    await stillAnimations(page);
+
     await page.getByRole('button', { name: /novo produto/i }).click();
-    
-    // Verify we navigated to the form
     await expect(page).toHaveURL(/\/admin\/products\/new/);
-    await expect(page.getByRole('heading', { name: /criar produto/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /novo produto/i })).toBeVisible();
 
-    // Fill out the form
-    await page.getByLabel(/nome/i).fill('Test Product');
-    await page.getByLabel(/categoria/i).fill('Oleo');
+    await page.getByLabel(/nome \*/i).fill(name);
     await page.getByLabel(/tarot card/i).fill('A Estrela');
-    await page.getByLabel(/descrição/i).fill('Descrição do produto');
-    await page.getByLabel(/preço/i).fill('100.50');
-    await page.getByLabel(/estoque/i).fill('10');
+    await page.getByLabel(/descrição/i).fill('Descrição do produto de teste');
 
-    // Submit the form
-    await page.getByRole('button', { name: /salvar/i }).click();
+    // Categoria is a Select, not a text field.
+    await page.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Óleo', exact: true }).click();
 
-    // Wait for the CustomToast (sonner/toast element) to appear with success message
-    const toast = page.getByText(/produto criado com sucesso/i);
-    await expect(toast).toBeVisible();
+    await page.getByRole('button', { name: /salvar produto/i }).click();
 
-    // Verify it navigates back to list
-    await expect(page).toHaveURL(/\/admin\/products/);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(/criar produto/i);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/api/admin/products') && r.request().method() === 'POST' && r.status() === 201),
+      dialog.getByRole('button', { name: /confirmar/i }).click(),
+    ]);
+
+    await expect(page.getByText(/produto criado com sucesso/i)).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/products$/);
+    await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible();
   });
 
-  test('should update a product and show success toast', async ({ page }) => {
-    // Wait for mock data to load in table
-    const firstProductEditButton = page.getByRole('button', { name: /editar/i }).first();
-    await expect(firstProductEditButton).toBeVisible();
-    await firstProductEditButton.click();
+  test('updates a product and shows a success toast', async ({ page }) => {
+    const name = `Produto Editar ${RUN}`;
+    const updated = `Produto Editado ${RUN}`;
+    const id = await seedProduct(name);
+    await signIn(page, await createAdmin());
+    await page.goto(`/admin/products/${id}`);
+    await stillAnimations(page);
 
-    // Fill out updated information
-    await page.getByLabel(/nome/i).fill('Updated Product Name');
-    await page.getByRole('button', { name: /salvar/i }).click();
+    await expect(page.getByRole('heading', { name: new RegExp(`Editar: ${name}`, 'i') })).toBeVisible();
 
-    // Assert Toast
-    const toast = page.getByText(/produto atualizado com sucesso/i);
-    await expect(toast).toBeVisible();
+    await page.getByLabel(/nome \*/i).fill(updated);
+    await page.getByRole('button', { name: /salvar alterações/i }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(/salvar alterações/i);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/admin/products/${id}`) && r.request().method() === 'PATCH' && r.status() === 200),
+      dialog.getByRole('button', { name: /confirmar/i }).click(),
+    ]);
+
+    await expect(page.getByText(/produto atualizado com sucesso/i)).toBeVisible();
   });
 
-  test('should delete a product, confirm in FeedbackModal, and show toast', async ({ page }) => {
-    const firstProductDeleteButton = page.getByRole('button', { name: /excluir/i }).first();
-    await expect(firstProductDeleteButton).toBeVisible();
-    await firstProductDeleteButton.click();
+  test('deletes a product after confirming in the dialog', async ({ page }) => {
+    const name = `Produto Excluir ${RUN}`;
+    const id = await seedProduct(name);
+    await signIn(page, await createAdmin());
+    await page.goto('/admin/products');
+    await stillAnimations(page);
 
-    // Verify FeedbackModal appears (from reusable/ui/FeedbackModal)
-    const modal = page.getByRole('dialog');
-    await expect(modal).toBeVisible();
-    await expect(modal).toContainText(/você tem certeza/i);
-    await expect(modal).toContainText(/esta ação não poderá ser desfeita/i);
+    const row = page.getByRole('row').filter({ hasText: name });
+    await expect(row).toBeVisible();
+    await row.getByRole('button', { name: /excluir/i }).click();
 
-    // Confirm deletion
-    await page.getByRole('button', { name: /confirmar/i }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(name);
+    await expect(dialog).toContainText(/esta ação não poderá ser desfeita/i);
 
-    // Assert Toast
-    const toast = page.getByText(/produto excluído com sucesso/i);
-    await expect(toast).toBeVisible();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/admin/products/${id}`) && r.request().method() === 'DELETE' && r.status() === 200),
+      dialog.getByRole('button', { name: /^excluir$/i }).click(),
+    ]);
+
+    await expect(page.getByText(/excluído com sucesso/i)).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: name })).toHaveCount(0);
   });
 });

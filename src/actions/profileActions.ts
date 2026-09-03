@@ -70,7 +70,7 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
     await ProfileService.updatePersonalData(user.userId, {
       phone: data.phone,
     });
-    
+
     await db.orm.public.User.where({ id: user.userId }).update({
       cpf: data.cpf
     });
@@ -87,6 +87,7 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
 
     return { success: true };
   } catch (error: any) {
+    console.error('[completeProfileAction] failed:', error?.message ?? error);
     return { error: error.message };
   }
 }

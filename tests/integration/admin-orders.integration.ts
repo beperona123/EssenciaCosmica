@@ -1,0 +1,187 @@
+import crypto from 'crypto';
+import { NextRequest } from 'next/server';
+import { AuthService } from '@/services/auth.service';
+import { db } from '@/prisma/db';
+import { hashPassword } from '@/lib/auth/password';
+import {
+  GET as orderDetailGET,
+  PATCH as orderPATCH,
+} from '@/app/api/admin/orders/[id]/route';
+
+const PASSWORD = 'Sup3r-S3cret!';
+const MFA_CODE = process.env.MOCK_OTP ?? '123456';
+
+async function adminToken(): Promise<string> {
+  const email = `admin-orders-${crypto.randomUUID()}@test.com`;
+  await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'Orders Admin',
+    passwordHash: await hashPassword(PASSWORD),
+    role: 'ADMIN',
+    updatedAt: new Date(),
+  });
+  await AuthService.requestAdminMFA(email, PASSWORD, '127.0.0.1');
+  const { accessToken } = await AuthService.verifyAdminMFA(email, PASSWORD, MFA_CODE, '127.0.0.1');
+  return accessToken;
+}
+
+async function seedCustomer(): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.User.create({
+    id,
+    email: `c-${id}@test.com`,
+    name: 'Cliente Teste',
+    passwordHash: await hashPassword(PASSWORD),
+    role: 'CUSTOMER',
+    updatedAt: new Date(),
+  });
+  return id;
+}
+
+async function seedOrder(status: string): Promise<string> {
+  const id = crypto.randomUUID();
+  const userId = await seedCustomer();
+  await db.orm.public.Order.create({
+    id,
+    userId,
+    status,
+    subtotal: '100',
+    shipping: '0',
+    discount: '0',
+    total: '100',
+    updatedAt: new Date(),
+  });
+  return id;
+}
+
+function params(id: string) {
+  return { params: Promise.resolve({ id }) };
+}
+
+function patch(token: string, id: string, body: unknown) {
+  return Promise.resolve(
+    orderPATCH(
+      new NextRequest(`http://localhost/api/admin/orders/${id}`, {
+        method: 'PATCH',
+        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+      params(id),
+    ),
+  );
+}
+
+function detail(token: string, id: string) {
+  return Promise.resolve(
+    orderDetailGET(
+      new NextRequest(`http://localhost/api/admin/orders/${id}`, {
+        headers: { cookie: `accessToken=${token}` },
+      }),
+      params(id),
+    ),
+  );
+}
+
+async function historyFor(orderId: string) {
+  const rows = await db.orm.public.OrderStatusHistory.where({ orderId }).all();
+  return [...rows].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+  );
+}
+
+describe('PATCH /api/admin/orders/[id] (DB integration)', () => {
+  it('rejects a request with no admin token', async () => {
+    const id = await seedOrder('PAYMENT_APPROVED');
+    const res = await orderPATCH(
+      new NextRequest(`http://localhost/api/admin/orders/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'PRODUCING' }),
+      }),
+      params(id),
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it('applies an allowed fulfilment transition and appends a history row', async () => {
+    const token = await adminToken();
+    const id = await seedOrder('PAYMENT_APPROVED');
+
+    const res = await patch(token, id, { status: 'PRODUCING' });
+    expect(res.status).toBe(200);
+
+    const order = await db.orm.public.Order.where({ id }).first();
+    expect(order?.status).toBe('PRODUCING');
+
+    const history = await historyFor(id);
+    expect(history).toHaveLength(1);
+    expect(history[0].status).toBe('PRODUCING');
+
+    // A second accepted change appends without touching the prior row.
+    const firstRowId = history[0].id;
+    const res2 = await patch(token, id, { status: 'SHIPPED' });
+    expect(res2.status).toBe(200);
+
+    const history2 = await historyFor(id);
+    expect(history2.map((h) => h.status)).toEqual(['PRODUCING', 'SHIPPED']);
+    expect(history2[0].id).toBe(firstRowId);
+  });
+
+  it('blocks every manual transition out of AWAITING_PAYMENT', async () => {
+    const token = await adminToken();
+
+    const toApproved = await seedOrder('AWAITING_PAYMENT');
+    const res1 = await patch(token, toApproved, { status: 'PAYMENT_APPROVED' });
+    expect(res1.status).toBe(400);
+    expect((await db.orm.public.Order.where({ id: toApproved }).first())?.status).toBe('AWAITING_PAYMENT');
+    expect(await historyFor(toApproved)).toHaveLength(0);
+
+    const toProducing = await seedOrder('AWAITING_PAYMENT');
+    const res2 = await patch(token, toProducing, { status: 'PRODUCING' });
+    expect(res2.status).toBe(400);
+    expect((await db.orm.public.Order.where({ id: toProducing }).first())?.status).toBe('AWAITING_PAYMENT');
+    expect(await historyFor(toProducing)).toHaveLength(0);
+  });
+
+  it('rejects a status value outside the allowed set with a validation error', async () => {
+    const token = await adminToken();
+    const id = await seedOrder('PAYMENT_APPROVED');
+
+    const res = await patch(token, id, { status: 'CANCELLED' });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.code).toBe('VALIDATION_ERROR');
+
+    expect((await db.orm.public.Order.where({ id }).first())?.status).toBe('PAYMENT_APPROVED');
+    expect(await historyFor(id)).toHaveLength(0);
+  });
+
+  it('returns 404 for an unknown order id', async () => {
+    const token = await adminToken();
+    const res = await patch(token, crypto.randomUUID(), { status: 'PRODUCING' });
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('GET /api/admin/orders/[id] (DB integration)', () => {
+  it('includes items, the customer, and time-sorted status history', async () => {
+    const token = await adminToken();
+    const id = await seedOrder('PAYMENT_APPROVED');
+
+    await patch(token, id, { status: 'PRODUCING' });
+    await patch(token, id, { status: 'SHIPPED' });
+
+    const body = await detail(token, id).then((r) => r.json());
+    expect(body.data.id).toBe(id);
+    expect(body.data.user).toBeTruthy();
+    expect(Array.isArray(body.data.orderItems)).toBe(true);
+    expect(body.data.statusHistory.map((h: { status: string }) => h.status)).toEqual(['PRODUCING', 'SHIPPED']);
+  });
+
+  it('returns 404 for an unknown order id', async () => {
+    const token = await adminToken();
+    const res = await detail(token, crypto.randomUUID());
+    expect(res.status).toBe(404);
+  });
+});
