@@ -1,50 +1,40 @@
 import React from 'react';
-import { OrderStatus } from '../schemas/orders.schema';
+import { OrderStatus, ORDER_STATUS_DISPLAY_LABELS, ORDER_STATUSES } from '../schemas/orders.schema';
 import { Typography } from '@/reusable/ui/typography';
 import { cn } from '@/lib/utils';
-import { CreditCard, CheckCircle, Truck, Package, XCircle } from 'lucide-react';
+import { CreditCard, CheckCircle, Package, Truck, PackageCheck } from 'lucide-react';
 
 interface OrderTimelineProps {
   status: OrderStatus;
   timelineDates?: Record<string, string>;
 }
 
-const steps = [
-  { label: 'Aguardando Pagamento', icon: CreditCard },
-  { label: 'Pagamento Confirmado', icon: CheckCircle },
-  { label: 'Pedido Enviado', icon: Truck },
-  { label: 'Pedido Entregue', icon: Package },
-];
+const ICONS_BY_STATUS: Record<OrderStatus, typeof CreditCard> = {
+  AWAITING_PAYMENT: CreditCard,
+  PAYMENT_APPROVED: CheckCircle,
+  PRODUCING: Package,
+  SHIPPED: Truck,
+  DELIVERED: PackageCheck,
+};
+
+const steps = ORDER_STATUSES.map((status) => ({
+  status,
+  label: ORDER_STATUS_DISPLAY_LABELS[status],
+  icon: ICONS_BY_STATUS[status],
+}));
 
 export function OrderTimeline({ status, timelineDates }: OrderTimelineProps) {
-  if (status === 'Cancelado') {
-    return (
-      <div className="flex flex-col items-center justify-center py-6">
-        <XCircle className="w-8 h-8 text-red-600 mb-2" data-testid="timeline-cancel" />
-        <Typography variant="body" className="text-red-600 font-bold">
-          Cancelado
-        </Typography>
-        {timelineDates?.['Cancelado'] && (
-          <Typography variant="body" className="text-sm text-red-600/80">
-            {timelineDates['Cancelado']}
-          </Typography>
-        )}
-      </div>
-    );
-  }
-
-  const currentStepIndex = steps.findIndex((s) => s.label === status);
+  const currentStepIndex = steps.findIndex((s) => s.status === status);
   const safeIndex = currentStepIndex === -1 ? 0 : currentStepIndex;
 
   return (
     <div className="w-full py-6 flex items-start justify-between">
       {steps.map((step, index) => {
         const isCompleted = index <= safeIndex;
-        const isCurrent = index === safeIndex;
         const Icon = step.icon;
 
         return (
-          <React.Fragment key={step.label}>
+          <React.Fragment key={step.status}>
             {/* Step Container (Icon + Texts) */}
             <div className="flex flex-col items-center w-28 shrink-0 z-10 gap-2">
               <Icon
@@ -56,9 +46,9 @@ export function OrderTimeline({ status, timelineDates }: OrderTimelineProps) {
               <Typography variant="body" className="text-center text-xs font-medium">
                 {step.label}
               </Typography>
-              {isCompleted && timelineDates?.[step.label] && (
+              {isCompleted && timelineDates?.[step.status] && (
                 <Typography variant="body" className="text-[10px] text-black/60 text-center">
-                  {timelineDates[step.label]}
+                  {timelineDates[step.status]}
                 </Typography>
               )}
             </div>

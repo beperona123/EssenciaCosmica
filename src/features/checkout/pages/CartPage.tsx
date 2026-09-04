@@ -16,20 +16,25 @@ import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { useRouter } from 'next/navigation';
 
 export function CartPage() {
-  const { items, setIsCheckoutFlow } = useCartStore();
+  const { items, setIsCheckoutFlow, clearCart } = useCartStore();
   const { isAuthenticated } = useAuth();
   const router = useRouter();
-  const [isPixModalOpen, setIsPixModalOpen] = useState(false);
+  const [pixOrderId, setPixOrderId] = useState<string | null>(null);
 
   const isEmpty = items.length === 0;
 
-  const handleFinish = () => {
-    if (!isAuthenticated) {
-      setIsCheckoutFlow(true);
-      router.push('/cadastro');
-    } else {
-      setIsPixModalOpen(true);
-    }
+  const handleNotAuthenticated = () => {
+    setIsCheckoutFlow(true);
+    router.push('/cadastro');
+  };
+
+  const handleOrderPlaced = (orderId: string) => {
+    setPixOrderId(orderId);
+  };
+
+  const handlePaymentConfirmed = (orderId: string) => {
+    clearCart();
+    router.push(`/pedido/${orderId}`);
   };
 
   return (
@@ -67,12 +72,16 @@ export function CartPage() {
             </div>
 
             <div className="lg:col-span-1 h-full">
-              <OrderSummary onFinish={handleFinish} isAuthenticated={isAuthenticated} />
+              <OrderSummary
+                onFinish={handleNotAuthenticated}
+                onOrderPlaced={handleOrderPlaced}
+                isAuthenticated={isAuthenticated}
+              />
             </div>
           </div>
         )}
       </div>
-      <PixModal isOpen={isPixModalOpen} onClose={() => setIsPixModalOpen(false)} />
+      <PixModal orderId={pixOrderId} onClose={() => setPixOrderId(null)} onConfirmed={handlePaymentConfirmed} />
     </main>
   );
 }

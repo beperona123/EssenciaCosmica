@@ -76,3 +76,15 @@ export class ExternalServiceError extends ApplicationError {
     super(message, 'EXTERNAL_SERVICE_ERROR', 502);
   }
 }
+
+/**
+ * 500 - Infrastructure Error (missing/invalid required configuration, e.g. an
+ * unset signing secret). Fails closed rather than falling through to the
+ * generic unhandled-exception branch, so misconfiguration is a deliberate,
+ * logged 500 rather than an accident.
+ */
+export class InfrastructureError extends ApplicationError {
+  constructor(message: string = 'Erro de configuração do servidor.') {
+    super(message, 'INFRASTRUCTURE_ERROR', 500);
+  }
+}

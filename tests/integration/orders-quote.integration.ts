@@ -1,0 +1,132 @@
+import crypto from 'crypto';
+import { NextRequest } from 'next/server';
+import { db } from '@/prisma/db';
+import { AuthService } from '@/services/auth.service';
+import { hashPassword } from '@/lib/auth/password';
+import { POST as quotePOST } from '@/app/api/orders/quote/route';
+
+const PASSWORD = 'Sup3r-S3cret!';
+
+async function customer(): Promise<{ userId: string; token: string; addressId: string }> {
+  const email = `buyer-quote-${crypto.randomUUID()}@test.com`;
+  const user = await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'Cliente Teste',
+    passwordHash: await hashPassword(PASSWORD),
+    role: 'CUSTOMER',
+    updatedAt: new Date(),
+  });
+  const { accessToken } = await AuthService.login(email, PASSWORD, '127.0.0.1');
+
+  const address = await db.orm.public.Address.create({
+    id: crypto.randomUUID(),
+    userId: user.id,
+    cep: '01000-000',
+    street: 'Rua Teste',
+    number: '100',
+    district: 'Centro',
+    city: 'São Paulo',
+    state: 'SP',
+    isMain: true,
+  });
+
+  return { userId: user.id, token: accessToken, addressId: address.id };
+}
+
+async function seedProduct(): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.Product.create({
+    id,
+    name: 'Óleo Teste',
+    category: 'Óleo',
+    tarotCard: 'A Estrela',
+    description: 'Item de teste',
+    price: '100',
+    stock: 100,
+    updatedAt: new Date(),
+  });
+  await db.orm.public.Batch.create({
+    id: crypto.randomUUID(),
+    productId: id,
+    totalQuantity: 50,
+    availableQuantity: 50,
+    preSalePrice: null,
+    regularPrice: '100.00',
+    status: 'ACTIVE',
+  });
+  return id;
+}
+
+function quote(token: string, body: unknown) {
+  return Promise.resolve(
+    quotePOST(
+      new NextRequest('http://localhost/api/orders/quote', {
+        method: 'POST',
+        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    ),
+  );
+}
+
+describe('POST /api/orders/quote (DB integration)', () => {
+  it('rejects an unauthenticated request', async () => {
+    const res = await quote('', { addressId: 'x', couponCodes: [], lines: [], shipping: 0 });
+    expect(res.status).toBe(401);
+  });
+
+  it('returns a valid quote for a real cart and address', async () => {
+    const { token, addressId } = await customer();
+    const productId = await seedProduct();
+
+    const res = await quote(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 2 }],
+      shipping: 10,
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.subtotal).toBe(200);
+    expect(body.data.total).toBe(210);
+  });
+
+  it('succeeds with an unknown coupon code, simply not applying it', async () => {
+    const { token, addressId } = await customer();
+    const productId = await seedProduct();
+
+    const res = await quote(token, {
+      addressId,
+      couponCodes: ['NAOEXISTE'],
+      lines: [{ productId, quantity: 1 }],
+      shipping: 0,
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.applied).toEqual([]);
+    expect(body.data.discount).toBe(0);
+  });
+
+  it('rejects an invalid body with a validation error', async () => {
+    const { token } = await customer();
+    const res = await quote(token, { addressId: '', couponCodes: [], lines: [], shipping: -1 });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('rejects an address that does not belong to the caller', async () => {
+    const { token } = await customer();
+    const other = await customer();
+    const productId = await seedProduct();
+
+    const res = await quote(token, {
+      addressId: other.addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 1 }],
+      shipping: 0,
+    });
+    expect(res.status).toBe(404);
+  });
+});

@@ -1,55 +1,112 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import axios from 'axios';
+import { apiErrorMessage } from '@/lib/http-error';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
-import { generatePix, PixPaymentResponse, simulatePixPayment } from '@/services/mocks/abacatePayApi';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { Loader2, Copy, Check } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useCartStore } from '@/store/useCartStore';
+import { appToast } from '@/lib/toast';
 
-interface PixModalProps {
-  isOpen: boolean;
-  onClose: () => void;
+interface PixCharge {
+  id: string;
+  status: string;
+  brCode: string;
+  brCodeBase64: string;
+  devMode: boolean;
 }
 
-export function PixModal({ isOpen, onClose }: PixModalProps) {
-  const router = useRouter();
-  const { items, clearCart } = useCartStore();
-  const [pixData, setPixData] = useState<PixPaymentResponse | null>(null);
-  const [isGenerating, setIsGenerating] = useState(false);
+interface PixModalProps {
+  /** The just-placed order's id. The modal is open exactly when this is set. */
+  orderId: string | null;
+  onClose: () => void;
+  /**
+   * Called once, the moment the order is confirmed paid (poll or simulate) —
+   * navigate, refetch, clear the cart, whatever the call site needs. Defaults
+   * to `onClose` (useful when the caller re-polls itself, e.g. a page already
+   * showing this order).
+   */
+  onConfirmed?: (orderId: string) => void;
+}
+
+const POLL_INTERVAL_MS = 4000;
+
+export function PixModal({ orderId, onClose, onConfirmed }: PixModalProps) {
+  const [charge, setCharge] = useState<PixCharge | null>(null);
+  const [isLoadingCharge, setIsLoadingCharge] = useState(false);
+  const [isSimulating, setIsSimulating] = useState(false);
   const [copied, setCopied] = useState(false);
+  const confirmedRef = useRef(false);
 
-  const total = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
+  const isOpen = orderId !== null;
 
+  const confirmAndRedirect = (id: string) => {
+    if (confirmedRef.current) return;
+    confirmedRef.current = true;
+    if (onConfirmed) onConfirmed(id);
+    else onClose();
+  };
+
+  // Create the real AbacatePay PIX charge once, when the modal opens.
   useEffect(() => {
-    if (isOpen && !pixData && !isGenerating) {
-      setIsGenerating(true);
-      generatePix(total).then((data) => {
-        setPixData(data);
-        setIsGenerating(false);
+    if (!orderId) {
+      // Resetting the charge when the modal's order identity clears is an
+      // approved effect use (synchronizing with props, not with an event).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setCharge(null);
+      confirmedRef.current = false;
+      return;
+    }
+    setIsLoadingCharge(true);
+    axios.post(`/api/orders/${orderId}/pix`)
+      .then((res) => {
+        setCharge(res.data.data);
+      })
+      .catch((err: unknown) => {
+        appToast.error(apiErrorMessage(err, 'Erro ao gerar código Pix.'));
+        onClose();
+      })
+      .finally(() => setIsLoadingCharge(false));
+    // Only the order identity should re-trigger charge creation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderId]);
 
-        // Simulando webhook de pagamento 
-        // 80% chance de sucesso, 20% de falha/expirar
-        const willSucceed = Math.random() > 0.2;
-        simulatePixPayment(willSucceed, (result) => {
-          if (result.success) {
-            clearCart();
-            router.push('/sucesso-pagamento');
-          } else {
-            router.push('/falha-pagamento');
-          }
-        }, 5000); // aguarda 5s antes do webhook
-      });
+  // Poll our own order status — covers a real webhook confirming payment
+  // (production, or a dev tunnel registered with AbacatePay) without the
+  // buyer needing to do anything.
+  useEffect(() => {
+    if (!orderId || !charge) return;
+    const interval = setInterval(async () => {
+      try {
+        const res = await axios.get(`/api/orders/${orderId}`);
+        const { data } = res.data;
+        if (data.status === 'PAYMENT_APPROVED') {
+          clearInterval(interval);
+          confirmAndRedirect(orderId);
+        }
+      } catch {
+        // transient — the next tick retries
+      }
+    }, POLL_INTERVAL_MS);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderId, charge]);
+
+  const handleSimulate = async () => {
+    if (!orderId || !charge) return;
+    setIsSimulating(true);
+    try {
+      await axios.post(`/api/orders/${orderId}/pix/simulate`, { chargeId: charge.id });
+      confirmAndRedirect(orderId);
+    } catch (err: unknown) {
+      appToast.error(apiErrorMessage(err, 'Erro ao simular pagamento.'));
+    } finally {
+      setIsSimulating(false);
     }
-    
-    if (!isOpen) {
-      setPixData(null);
-    }
-  }, [isOpen, pixData, isGenerating, total, clearCart, router]);
+  };
 
   const handleCopy = () => {
-    if (pixData) {
-      navigator.clipboard.writeText(pixData.copyPasteKey);
+    if (charge) {
+      navigator.clipboard.writeText(charge.brCode);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
@@ -63,11 +120,11 @@ export function PixModal({ isOpen, onClose }: PixModalProps) {
       hideCloseButton
     >
       <div className="flex flex-col items-center justify-center gap-6 mt-4 w-full">
-        {isGenerating || !pixData ? (
+        {isLoadingCharge || !charge ? (
           <div className="flex flex-col items-center gap-4 py-8">
             <Loader2 className="w-10 h-10 animate-spin text-primary" />
             <Typography variant="body" className="text-on-surface opacity-70">
-              Gerando seu código Pix Seguro...
+              Gerando seu código Pix...
             </Typography>
           </div>
         ) : (
@@ -77,16 +134,14 @@ export function PixModal({ isOpen, onClose }: PixModalProps) {
             </Typography>
 
             <div className="w-48 h-48 bg-white p-2 rounded-lg flex items-center justify-center border-2 border-primary border-dashed">
-              {/* Mock de Imagem do QRCode */}
-              <div className="w-full h-full bg-gray-200 flex items-center justify-center text-gray-500 font-bold">
-                [QR CODE]
-              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element -- data: URI from AbacatePay, not an optimizable asset */}
+              <img src={charge.brCodeBase64} alt="QR Code Pix" className="w-full h-full object-contain" />
             </div>
 
             <div className="w-full max-w-sm flex items-center gap-2 bg-surface-container p-2 rounded-md border border-outline">
               <div className="flex-1 overflow-hidden">
                 <p className="truncate text-sm font-mono text-on-surface opacity-70">
-                  {pixData.copyPasteKey}
+                  {charge.brCode}
                 </p>
               </div>
               <Button variant="secondary" size="sm" onClick={handleCopy} className="flex-shrink-0">
@@ -95,11 +150,17 @@ export function PixModal({ isOpen, onClose }: PixModalProps) {
               </Button>
             </div>
 
+            {charge.devMode && (
+              <Button variant="main" onClick={handleSimulate} disabled={isSimulating} isLoading={isSimulating} className="w-full max-w-sm">
+                Simular pagamento (modo de testes)
+              </Button>
+            )}
+
             <div className="flex items-center gap-2 mt-4 text-primary animate-pulse">
               <Loader2 className="w-4 h-4 animate-spin" />
               <Typography variant="label" className="font-bold">Aguardando confirmação do pagamento...</Typography>
             </div>
-            
+
             <Button variant="outline" onClick={onClose} className="mt-4 w-full max-w-sm">
               Cancelar compra
             </Button>

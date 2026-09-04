@@ -1,10 +1,9 @@
 import React from 'react';
-import { OrderData } from '../schemas/orders.schema';
+import { OrderData, ORDER_STATUS_DISPLAY_LABELS } from '../schemas/orders.schema';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { OrderTimeline } from './OrderTimeline';
 import { ChevronLeft } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import {
   Table,
   TableBody,
@@ -20,11 +19,6 @@ interface OrderDetailsSectionProps {
 }
 
 export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps) {
-  const getStatusColor = (status: string) => {
-    if (status === 'Cancelado') return 'text-red-500';
-    return 'text-green-600';
-  };
-
   return (
     <div className="w-full flex flex-col gap-8 animate-in fade-in zoom-in-95 duration-300">
       <div className="flex items-center gap-4">
@@ -38,13 +32,13 @@ export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps)
           <Typography variant="h2">
             Pedido {order.id}
           </Typography>
-          <Typography variant="body" className={cn(getStatusColor(order.status))}>
-            {order.status}
+          <Typography variant="body" className="text-green-600">
+            {ORDER_STATUS_DISPLAY_LABELS[order.status]}
           </Typography>
         </div>
       </div>
 
-      {order.status === 'Pedido Enviado' && order.shippingCode && (
+      {order.status === 'SHIPPED' && order.shippingCode && (
         <div className="w-full text-center">
           <Typography variant="body" className="text-sm">
             Código de rastreio: <span className="font-bold">{order.shippingCode}</span>
@@ -117,20 +111,22 @@ export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps)
       </div>
 
       <div className="flex flex-col md:flex-row gap-6">
-        <div className="flex-1 flex flex-col border border-outline rounded-[var(--radius)] p-6 gap-4 bg-surface">
-          <Typography variant="h3">Endereço de Entrega</Typography>
-          <div className="flex flex-col gap-1 flex-1">
-            <Typography variant="body" className="text-sm">
-              {order.address.street}, {order.address.number}
-            </Typography>
-            <Typography variant="body" className="text-sm">
-              {order.address.neighborhood} - {order.address.city}, {order.address.state}
-            </Typography>
-            <Typography variant="body" className="text-sm">
-              CEP: {order.address.zipCode}
-            </Typography>
+        {order.address && (
+          <div className="flex-1 flex flex-col border border-outline rounded-[var(--radius)] p-6 gap-4 bg-surface">
+            <Typography variant="h3">Endereço de Entrega</Typography>
+            <div className="flex flex-col gap-1 flex-1">
+              <Typography variant="body" className="text-sm">
+                {order.address.street}, {order.address.number}
+              </Typography>
+              <Typography variant="body" className="text-sm">
+                {order.address.neighborhood} - {order.address.city}, {order.address.state}
+              </Typography>
+              <Typography variant="body" className="text-sm">
+                CEP: {order.address.zipCode}
+              </Typography>
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="flex-1 flex flex-col border border-outline rounded-[var(--radius)] p-6 gap-4">
           <Typography variant="h3">Resumo do Pedido</Typography>
@@ -143,18 +139,14 @@ export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps)
               <Typography variant="body" className="text-sm">Frete</Typography>
               <Typography variant="body" className="text-sm">R$ {order.shippingValue.toFixed(2).replace('.', ',')}</Typography>
             </div>
-            {order.promotionDiscount > 0 && (
-              <div className="flex justify-between text-green-600">
-                <Typography variant="body" className="text-sm">Desconto Promocional</Typography>
-                <Typography variant="body" className="text-sm">- R$ {order.promotionDiscount.toFixed(2).replace('.', ',')}</Typography>
+            {order.promotions.map((promo) => (
+              <div key={promo.id} className="flex justify-between text-green-600">
+                <Typography variant="body" className="text-sm">
+                  {promo.code ? `Cupom ${promo.name}` : `Desconto ${promo.name}`}
+                </Typography>
+                <Typography variant="body" className="text-sm">- R$ {promo.appliedAmount.toFixed(2).replace('.', ',')}</Typography>
               </div>
-            )}
-            {order.couponDiscount > 0 && (
-              <div className="flex justify-between text-green-600">
-                <Typography variant="body" className="text-sm">Cupom de Desconto</Typography>
-                <Typography variant="body" className="text-sm">- R$ {order.couponDiscount.toFixed(2).replace('.', ',')}</Typography>
-              </div>
-            )}
+            ))}
             <div className="pt-2 mt-2 border-t border-outline/20 flex justify-between">
               <Typography variant="body" className="font-bold">Total</Typography>
               <div className="flex flex-col items-end">

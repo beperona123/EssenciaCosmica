@@ -1,0 +1,173 @@
+import crypto from 'crypto';
+import { NextRequest } from 'next/server';
+import { db } from '@/prisma/db';
+import { AuthService } from '@/services/auth.service';
+import { hashPassword } from '@/lib/auth/password';
+import { POST as pixPOST } from '@/app/api/orders/[id]/pix/route';
+import { POST as pixSimulatePOST } from '@/app/api/orders/[id]/pix/simulate/route';
+
+const PASSWORD = 'Sup3r-S3cret!';
+
+// This suite exercises AbacatePayService through its real HTTP boundary
+// (`global.fetch`) rather than mocking the module: the ESM integration-test
+// config doesn't inject `jest` as an ambient global, so `jest.mock(...)` isn't
+// available here (see tests/integration/__mocks__ for the module-mapper
+// convention this repo uses instead — not applicable when a test needs
+// per-case return values).
+const originalFetch = global.fetch;
+type FetchCall = { url: string; init: RequestInit };
+let fetchCalls: FetchCall[] = [];
+
+function mockAbacatePayResponse(data: unknown, ok = true): void {
+  fetchCalls = [];
+  global.fetch = (async (url: string, init: RequestInit) => {
+    fetchCalls.push({ url, init });
+    return {
+      ok,
+      json: async () => ({ success: ok, error: ok ? null : 'error', data }),
+    } as Response;
+  }) as typeof fetch;
+}
+
+afterEach(() => {
+  global.fetch = originalFetch;
+});
+
+async function customer(): Promise<{ userId: string; token: string }> {
+  const email = `buyer-pix-${crypto.randomUUID()}@test.com`;
+  const user = await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'Cliente Teste',
+    passwordHash: await hashPassword(PASSWORD),
+    role: 'CUSTOMER',
+    updatedAt: new Date(),
+  });
+  const { accessToken } = await AuthService.login(email, PASSWORD, '127.0.0.1');
+  return { userId: user.id, token: accessToken };
+}
+
+async function seedOrder(userId: string, status = 'AWAITING_PAYMENT', total = '110.00'): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.Order.create({
+    id,
+    userId,
+    status,
+    subtotal: '100',
+    shipping: '10',
+    discount: '0',
+    total,
+    updatedAt: new Date(),
+  });
+  await db.orm.public.OrderStatusHistory.create({ id: crypto.randomUUID(), orderId: id, status });
+  return id;
+}
+
+function createPix(token: string, orderId: string) {
+  return Promise.resolve(
+    pixPOST(
+      new NextRequest(`http://localhost/api/orders/${orderId}/pix`, {
+        method: 'POST',
+        headers: { cookie: `accessToken=${token}` },
+      }),
+      { params: Promise.resolve({ id: orderId }) },
+    ),
+  );
+}
+
+function simulatePix(token: string, orderId: string, chargeId: string) {
+  return Promise.resolve(
+    pixSimulatePOST(
+      new NextRequest(`http://localhost/api/orders/${orderId}/pix/simulate`, {
+        method: 'POST',
+        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ chargeId }),
+      }),
+      { params: Promise.resolve({ id: orderId }) },
+    ),
+  );
+}
+
+describe('POST /api/orders/[id]/pix (DB integration)', () => {
+  it('creates a real PIX charge for the caller\'s own AWAITING_PAYMENT order', async () => {
+    const { userId, token } = await customer();
+    const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '110.00');
+    mockAbacatePayResponse({
+      id: 'pix_1',
+      status: 'PENDING',
+      brCode: 'code',
+      brCodeBase64: 'data:...',
+      expiresAt: '2026-01-01T00:00:00Z',
+      devMode: true,
+    });
+
+    const res = await createPix(token, orderId);
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.data.id).toBe('pix_1');
+
+    expect(fetchCalls).toHaveLength(1);
+    expect(fetchCalls[0].url).toBe('https://api.abacatepay.com/v2/transparents/create');
+    const sentBody = JSON.parse(fetchCalls[0].init.body as string);
+    expect(sentBody.data.amount).toBe(11000); // R$110.00 in cents
+    expect(sentBody.data.externalId).toBe(orderId);
+  });
+
+  it('rejects charging an order that already moved past AWAITING_PAYMENT', async () => {
+    const { userId, token } = await customer();
+    const orderId = await seedOrder(userId, 'PRODUCING');
+    mockAbacatePayResponse({});
+
+    const res = await createPix(token, orderId);
+    expect(res.status).toBe(409);
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it('rejects creating a charge for another user\'s order', async () => {
+    const owner = await customer();
+    const stranger = await customer();
+    const orderId = await seedOrder(owner.userId);
+
+    const res = await createPix(stranger.token, orderId);
+    expect(res.status).toBe(404);
+  });
+});
+
+function setNodeEnv(value: string): void {
+  Object.defineProperty(process.env, 'NODE_ENV', { value, configurable: true, writable: true });
+}
+
+describe('POST /api/orders/[id]/pix/simulate (DB integration)', () => {
+  const originalEnv = process.env.NODE_ENV;
+  afterEach(() => {
+    setNodeEnv(originalEnv);
+  });
+
+  it('simulates payment and confirms the order without a webhook round-trip', async () => {
+    const { userId, token } = await customer();
+    const orderId = await seedOrder(userId);
+    mockAbacatePayResponse({ id: 'pix_1', status: 'PAID', expiresAt: '2026-01-01T00:00:00Z' });
+
+    const res = await simulatePix(token, orderId, 'pix_1');
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.status).toBe('PAYMENT_APPROVED');
+
+    expect(fetchCalls).toHaveLength(1);
+    expect(fetchCalls[0].url).toBe('https://api.abacatepay.com/v2/transparents/simulate-payment?id=pix_1');
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('PAYMENT_APPROVED');
+  });
+
+  it('is unavailable in production', async () => {
+    setNodeEnv('production');
+    const { userId, token } = await customer();
+    const orderId = await seedOrder(userId);
+    mockAbacatePayResponse({});
+
+    const res = await simulatePix(token, orderId, 'pix_1');
+    expect(res.status).toBe(403);
+    expect(fetchCalls).toHaveLength(0);
+  });
+});

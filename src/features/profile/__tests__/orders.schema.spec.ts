@@ -1,21 +1,34 @@
-import { orderSchema, OrderData } from '../schemas/orders.schema';
+import { orderSchema } from '../schemas/orders.schema';
 
 describe('Orders Schema', () => {
   it('should validate a correct order', () => {
     const validOrder = {
       id: '#12345',
-      status: 'Aguardando Pagamento',
+      status: 'AWAITING_PAYMENT',
       date: '2023-10-01',
       products: [],
-      address: {},
+      address: null,
       subtotal: 100,
       shippingValue: 10,
-      promotionDiscount: 0,
-      couponDiscount: 0,
+      promotions: [],
       total: 110,
     };
-    
+
     const result = orderSchema.safeParse(validOrder);
     expect(result.success).toBe(true);
+  });
+
+  it('should reject a status outside the real order lifecycle', () => {
+    const result = orderSchema.safeParse({
+      id: '#12345',
+      status: 'Cancelado',
+      date: '2023-10-01',
+      products: [],
+      subtotal: 100,
+      shippingValue: 10,
+      promotions: [],
+      total: 110,
+    });
+    expect(result.success).toBe(false);
   });
 });

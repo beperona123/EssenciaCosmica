@@ -7,14 +7,13 @@ import { OrderData } from '../schemas/orders.schema';
 const mockOrders: OrderData[] = [
   {
     id: '#999',
-    status: 'Aguardando Pagamento',
+    status: 'AWAITING_PAYMENT',
     date: '2023-10-01',
     products: [],
-    address: {},
+    address: null,
     subtotal: 100,
     shippingValue: 10,
-    promotionDiscount: 0,
-    couponDiscount: 0,
+    promotions: [],
     total: 110,
   }
 ];

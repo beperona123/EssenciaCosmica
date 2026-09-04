@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
-import { OrderData } from '../schemas/orders.schema';
+import { OrderData, ORDER_STATUS_DISPLAY_LABELS } from '../schemas/orders.schema';
 import { OrderDetailsSection } from './OrderDetailsSection';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
-import { cn } from '@/lib/utils';
 
 interface OrdersSectionProps {
   orders: OrderData[];
@@ -17,11 +16,6 @@ export function OrdersSection({ orders }: OrdersSectionProps) {
   if (selectedOrder) {
     return <OrderDetailsSection order={selectedOrder} onBack={() => setSelectedOrderId(null)} />;
   }
-
-  const getStatusColor = (status: string) => {
-    if (status === 'Cancelado') return 'text-red-500';
-    return 'text-green-600';
-  };
 
   const handleHelpClick = (orderId: string) => {
     // Generates a whatsapp link
@@ -49,8 +43,8 @@ export function OrdersSection({ orders }: OrdersSectionProps) {
             {/* Left Column: ID and Status */}
             <div className="flex flex-col md:w-1/4">
               <Typography variant="h3">Pedido {order.id}</Typography>
-              <Typography variant="body" className={cn("!text-md mt-1", getStatusColor(order.status))}>
-                {order.status}
+              <Typography variant="body" className="!text-md mt-1 text-green-600">
+                {ORDER_STATUS_DISPLAY_LABELS[order.status]}
               </Typography>
             </div>
 

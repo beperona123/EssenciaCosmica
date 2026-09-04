@@ -1,67 +1,113 @@
-import React, { useState } from 'react';
+'use client';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AddressData } from '@/features/profile/schemas/profile.schema';
 import { AddressCard } from '@/features/profile/components/AddressCard';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { AddressForm } from '@/features/profile/components/AddressForm';
 import { Typography } from '@/reusable/ui/typography';
+import { Button } from '@/reusable/ui/button';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from '@/reusable/ui/select';
 import { useCartStore } from '@/store/useCartStore';
-import { useEffect } from 'react';
+import { getUserAddressesAction, createAddressAction, updateAddressAction } from '@/actions/addressActions';
+import { appToast } from '@/lib/toast';
 
-const initialAddressesMock: AddressData[] = [
-  {
-    id: '1',
-    zipCode: '12345-678',
-    street: 'Rua das Flores',
-    number: '123',
-    complement: 'Apto 45',
-    neighborhood: 'Centro',
-    city: 'São Paulo',
-    state: 'SP',
-    isMain: true,
-  },
-  {
-    id: '2',
-    zipCode: '98765-432',
-    street: 'Avenida das Árvores',
-    number: '456',
-    neighborhood: 'Jardins',
-    city: 'São Paulo',
-    state: 'SP',
-    isMain: false,
-  }
-];
+interface AddressRow {
+  id: string;
+  cep: string;
+  street: string;
+  number: string;
+  complement: string | null;
+  district: string;
+  city: string;
+  state: string;
+  isMain: boolean;
+}
+
+/** UI form shape (`AddressData`: zipCode/neighborhood) → `AddressService`'s real DTO (cep/district). */
+function toCreateAddressDTO(data: AddressData) {
+  return {
+    cep: data.zipCode,
+    street: data.street,
+    number: data.number,
+    complement: data.complement,
+    district: data.neighborhood,
+    city: data.city,
+    state: data.state,
+    isMain: data.isMain,
+  };
+}
+
+/** A real `Address` row → the UI form shape. */
+function fromAddressRow(row: AddressRow): AddressData {
+  return {
+    id: row.id,
+    zipCode: row.cep,
+    street: row.street,
+    number: row.number,
+    complement: row.complement ?? '',
+    neighborhood: row.district,
+    city: row.city,
+    state: row.state,
+    isMain: row.isMain,
+  };
+}
 
 interface AddressSelectorProps {
   onAddressSelected?: (address: AddressData | null) => void;
 }
 
+/**
+ * Real address picker for checkout: lists the buyer's own `Address` rows
+ * (`AddressService`, via the existing `addressActions` server actions — the
+ * same backend `src/features/profile` uses) and writes the chosen id to
+ * `useCartStore().selectedAddressId`, so `OrderSummary` can send a real,
+ * buyer-owned `addressId` to `POST /api/orders/quote` and `POST /api/orders`.
+ */
 export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
-  const [addresses, setAddresses] = useState<AddressData[]>(initialAddressesMock);
-  const [selectedId, setSelectedId] = useState<string>(
-    initialAddressesMock.find(a => a.isMain)?.id || initialAddressesMock[0]?.id || ''
-  );
+  const [addresses, setAddresses] = useState<AddressData[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState<string>('');
   const [modalState, setModalState] = useState<{ isOpen: boolean; mode: 'add' | 'edit'; address?: AddressData }>({
     isOpen: false,
-    mode: 'add'
+    mode: 'add',
   });
 
-  const selectedAddress = addresses.find(a => a.id === selectedId);
-  const { setCheckoutShippingCost } = useCartStore();
+  const { setCheckoutShippingCost, setSelectedAddressId } = useCartStore();
+
+  const load = useCallback(async () => {
+    setIsLoading(true);
+    const res = await getUserAddressesAction();
+    const rows = ((res as { data?: AddressRow[] }).data ?? []).map(fromAddressRow);
+    setAddresses(rows);
+    setSelectedId((current) => {
+      if (current && rows.some((a) => a.id === current)) return current;
+      return rows.find((a) => a.isMain)?.id ?? rows[0]?.id ?? '';
+    });
+    setIsLoading(false);
+  }, []);
 
   useEffect(() => {
-    if (selectedAddress) {
-      setCheckoutShippingCost(15.90);
-    } else {
-      setCheckoutShippingCost(null);
-    }
-  }, [selectedAddress, setCheckoutShippingCost]);
+    // Fetching data on mount is an approved effect use; `load` only ever
+    // calls its own setters.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  const selectedAddress = addresses.find((a) => a.id === selectedId) ?? null;
+
+  useEffect(() => {
+    setSelectedAddressId(selectedAddress?.id ?? null);
+    setCheckoutShippingCost(selectedAddress ? 15.90 : null);
+    onAddressSelected?.(selectedAddress);
+    // Only the selected address's identity should re-trigger this; the
+    // setters are stable store actions and onAddressSelected is optional.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedAddress?.id]);
 
   const handleSelect = (value: string) => {
     if (value === 'add_new') {
@@ -69,27 +115,52 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
       return;
     }
     setSelectedId(value);
-    const address = addresses.find(a => a.id === value) || null;
-    if (onAddressSelected) {
-      onAddressSelected(address);
-    }
   };
 
-  const handleAddressAddedOrEdited = (address: AddressData) => {
-    if (modalState.mode === 'add') {
-      setAddresses([...addresses, address]);
-    } else {
-      setAddresses(addresses.map(a => (a.id === address.id ? address : a)));
+  const handleSubmit = async (data: AddressData) => {
+    const editingId = modalState.mode === 'edit' ? modalState.address?.id : undefined;
+    const res = editingId
+      ? await updateAddressAction(editingId, toCreateAddressDTO(data))
+      : await createAddressAction(toCreateAddressDTO(data));
+
+    if ('error' in res && res.error) {
+      appToast.error(res.error);
+      return;
     }
-    setSelectedId(address.id || '');
-    if (onAddressSelected) {
-      onAddressSelected(address);
-    }
+    setModalState({ isOpen: false, mode: 'add' });
+    await load();
   };
 
-  // Simulação de cálculo de frete
-  const shippingCost = selectedAddress ? "R$ 15,90" : "--";
-  const shippingDays = selectedAddress ? "3 dias" : "--";
+  // Simulação de cálculo de frete — real-shipping-calculation cobre isso.
+  const shippingCost = selectedAddress ? 'R$ 15,90' : '--';
+  const shippingDays = selectedAddress ? '3 dias' : '--';
+
+  if (isLoading) {
+    return <div className="h-24 rounded-[var(--radius)] bg-surface border border-outline animate-pulse" />;
+  }
+
+  if (addresses.length === 0) {
+    return (
+      <div className="flex flex-col gap-4 border border-outline rounded-[var(--radius)] p-4 bg-surface">
+        <Typography variant="body" color="light-bg">
+          Você ainda não tem um endereço cadastrado.
+        </Typography>
+        <Button onClick={() => setModalState({ isOpen: true, mode: 'add' })} className="self-start">
+          Adicionar endereço
+        </Button>
+        <FeedbackModal
+          isOpen={modalState.isOpen}
+          onClose={() => setModalState({ isOpen: false, mode: 'add' })}
+          title="Adicionar endereço"
+          type="custom"
+          hideCloseButton={false}
+          className="w-full"
+        >
+          <AddressForm viewState="add" onSubmit={handleSubmit} submitText="Adicionar endereço" />
+        </FeedbackModal>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -132,7 +203,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
       <FeedbackModal
         isOpen={modalState.isOpen}
         onClose={() => setModalState({ ...modalState, isOpen: false })}
-        title={modalState.mode === 'add' ? "Adicionar endereço" : "Editar endereço"}
+        title={modalState.mode === 'add' ? 'Adicionar endereço' : 'Editar endereço'}
         type="custom"
         hideCloseButton={false}
         className="w-full"
@@ -140,12 +211,8 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
         <AddressForm
           viewState={modalState.mode}
           initialData={modalState.address}
-          onSubmit={(data) => {
-            const newAddress = { ...data, id: modalState.mode === 'edit' ? modalState.address?.id || String(Date.now()) : String(Date.now()) };
-            handleAddressAddedOrEdited(newAddress);
-            setModalState({ ...modalState, isOpen: false });
-          }}
-          submitText={modalState.mode === 'add' ? "Adicionar endereço" : "Salvar endereço"}
+          onSubmit={handleSubmit}
+          submitText={modalState.mode === 'add' ? 'Adicionar endereço' : 'Salvar endereço'}
         />
       </FeedbackModal>
     </div>

@@ -1,0 +1,53 @@
+import '@testing-library/jest-dom';
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import { OrderDetailsSection } from '../components/OrderDetailsSection';
+import { OrderData } from '../schemas/orders.schema';
+
+const baseOrder: OrderData = {
+  id: '#999',
+  status: 'DELIVERED',
+  date: '2023-10-01',
+  products: [
+    { productId: 'p1', name: 'Óleo Essencial', category: 'Óleo', quantity: 2, unitPrice: 50 },
+  ],
+  address: null,
+  subtotal: 100,
+  shippingValue: 10,
+  promotions: [],
+  total: 110,
+};
+
+describe('OrderDetailsSection', () => {
+  it('lists each applied promotion by name with its own amount, no aggregate figure', () => {
+    render(
+      <OrderDetailsSection
+        order={{
+          ...baseOrder,
+          promotions: [
+            { id: 'op-1', code: 'BEMVINDO10', name: 'Boas-vindas', appliedAmount: 10 },
+            { id: 'op-2', code: null, name: 'Frete fixo', appliedAmount: 5 },
+          ],
+          total: 95,
+        }}
+        onBack={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Cupom Boas-vindas')).toBeInTheDocument();
+    expect(screen.getByText('- R$ 10,00')).toBeInTheDocument();
+    expect(screen.getByText('Desconto Frete fixo')).toBeInTheDocument();
+    expect(screen.getByText('- R$ 5,00')).toBeInTheDocument();
+    expect(screen.getByText('R$ 95,00')).toBeInTheDocument();
+  });
+
+  it('shows no discount lines for an order with no promotions', () => {
+    render(<OrderDetailsSection order={baseOrder} onBack={jest.fn()} />);
+    expect(screen.queryByText(/Cupom|Desconto/)).not.toBeInTheDocument();
+  });
+
+  it('omits the address block when the order has none', () => {
+    render(<OrderDetailsSection order={baseOrder} onBack={jest.fn()} />);
+    expect(screen.queryByText('Endereço de Entrega')).not.toBeInTheDocument();
+  });
+});
