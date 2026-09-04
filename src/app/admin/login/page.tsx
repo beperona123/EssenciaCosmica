@@ -1,6 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import axios from 'axios';
+import { apiErrorMessage, hasErrorResponse } from '@/lib/http-error';
 import { Typography } from '@/reusable/ui/typography';
 import { Input } from '@/reusable/ui/input';
 import { Button } from '@/reusable/ui/button';
@@ -21,22 +23,13 @@ export default function AdminLogin() {
     setIsLoading(true);
     setErrorMessage('');
     try {
-      const res = await fetch('/api/admin/auth/request-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        appToast.success('Código MFA enviado para o seu e-mail');
-        setStep(2);
-      } else {
-        const msg = data.error || 'Credenciais inválidas ou acesso negado.';
-        setErrorMessage(msg);
-        appToast.error(msg);
-      }
-    } catch {
-      const msg = 'Ocorreu um erro ao processar o login.';
+      await axios.post('/api/admin/auth/request-otp', { email, password });
+      appToast.success('Código MFA enviado para o seu e-mail');
+      setStep(2);
+    } catch (err: unknown) {
+      const msg = hasErrorResponse(err)
+        ? apiErrorMessage(err, 'Credenciais inválidas ou acesso negado.')
+        : 'Ocorreu um erro ao processar o login.';
       setErrorMessage(msg);
       appToast.error(msg);
     } finally {
@@ -49,23 +42,14 @@ export default function AdminLogin() {
     setIsLoading(true);
     setErrorMessage('');
     try {
-      const res = await fetch('/api/admin/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, code }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        appToast.success('Autenticação concluída');
-        router.push('/admin');
-        router.refresh();
-      } else {
-        const msg = data.error || 'Código inválido ou expirado.';
-        setErrorMessage(msg);
-        appToast.error(msg);
-      }
-    } catch {
-      const msg = 'Ocorreu um erro ao verificar o código.';
+      await axios.post('/api/admin/auth/verify-otp', { email, password, code });
+      appToast.success('Autenticação concluída');
+      router.push('/admin');
+      router.refresh();
+    } catch (err: unknown) {
+      const msg = hasErrorResponse(err)
+        ? apiErrorMessage(err, 'Código inválido ou expirado.')
+        : 'Ocorreu um erro ao verificar o código.';
       setErrorMessage(msg);
       appToast.error(msg);
     } finally {

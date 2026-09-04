@@ -1,5 +1,7 @@
 'use client';
 import { useState, useCallback } from 'react';
+import axios from 'axios';
+import { apiErrorMessage } from '@/lib/http-error';
 
 export interface AdminProduct {
   id: string;
@@ -48,23 +50,21 @@ export async function fetchAdminProducts(
   limit = 20,
   q = ''
 ): Promise<ListResponse> {
-  const params = new URLSearchParams({ page: String(page), limit: String(limit), q });
-  const res = await fetch(`/api/admin/products?${params}`);
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error ?? 'Erro ao carregar produtos');
+  try {
+    const res = await axios.get('/api/admin/products', { params: { page, limit, q } });
+    return res.data;
+  } catch (err) {
+    throw new Error(apiErrorMessage(err, 'Erro ao carregar produtos'));
   }
-  return res.json();
 }
 
 export async function fetchAdminProduct(id: string): Promise<AdminProductDetail> {
-  const res = await fetch(`/api/admin/products/${id}`);
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error ?? 'Produto não encontrado');
+  try {
+    const res = await axios.get(`/api/admin/products/${id}`);
+    return res.data.data;
+  } catch (err) {
+    throw new Error(apiErrorMessage(err, 'Produto não encontrado'));
   }
-  const json = await res.json();
-  return json.data;
 }
 
 type AdminProductInput = Omit<
@@ -79,40 +79,30 @@ type AdminProductInput = Omit<
 };
 
 export async function createAdminProduct(data: AdminProductInput): Promise<AdminProduct> {
-  const res = await fetch('/api/admin/products', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error ?? 'Erro ao criar produto');
+  try {
+    const res = await axios.post('/api/admin/products', data);
+    return res.data.data;
+  } catch (err) {
+    throw new Error(apiErrorMessage(err, 'Erro ao criar produto'));
   }
-  const json = await res.json();
-  return json.data;
 }
 
 export async function updateAdminProduct(
   id: string,
   data: Partial<Omit<AdminProduct, 'id' | 'createdAt' | 'updatedAt'>>
 ): Promise<AdminProduct> {
-  const res = await fetch(`/api/admin/products/${id}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error ?? 'Erro ao atualizar produto');
+  try {
+    const res = await axios.patch(`/api/admin/products/${id}`, data);
+    return res.data.data;
+  } catch (err) {
+    throw new Error(apiErrorMessage(err, 'Erro ao atualizar produto'));
   }
-  const json = await res.json();
-  return json.data;
 }
 
 export async function deleteAdminProduct(id: string): Promise<void> {
-  const res = await fetch(`/api/admin/products/${id}`, { method: 'DELETE' });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error ?? 'Erro ao excluir produto');
+  try {
+    await axios.delete(`/api/admin/products/${id}`);
+  } catch (err) {
+    throw new Error(apiErrorMessage(err, 'Erro ao excluir produto'));
   }
 }

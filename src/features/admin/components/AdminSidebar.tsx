@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import axios from 'axios';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Typography } from '@/reusable/ui/typography';
@@ -85,7 +86,7 @@ export function AdminSidebar() {
 
   const handleLogout = async () => {
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      await axios.post('/api/auth/logout');
       router.push('/admin/login');
     } catch {
       appToast.error('Erro ao fazer logout. Tente novamente.');

@@ -123,6 +123,7 @@ jest.mock('@/actions/profileActions', () => ({
 }));
 
 jest.mock('@/actions/addressActions', () => ({
+  getUserAddressesAction: jest.fn().mockResolvedValue({ data: [] }),
   createAddressAction: jest.fn().mockResolvedValue({ success: true }),
   updateAddressAction: jest.fn().mockResolvedValue({ success: true }),
   deleteAddressAction: jest.fn().mockResolvedValue({ success: true }),
@@ -144,10 +145,12 @@ jest.mock('axios', () => ({
     get: jest.fn().mockResolvedValue({ data: {} }),
     post: jest.fn().mockResolvedValue({ data: { success: true } }),
     put: jest.fn().mockResolvedValue({ data: {} }),
+    patch: jest.fn().mockResolvedValue({ data: {} }),
     delete: jest.fn().mockResolvedValue({ data: {} }),
   },
   get: jest.fn().mockResolvedValue({ data: {} }),
   post: jest.fn().mockResolvedValue({ data: { success: true } }),
   put: jest.fn().mockResolvedValue({ data: {} }),
+  patch: jest.fn().mockResolvedValue({ data: {} }),
   delete: jest.fn().mockResolvedValue({ data: {} }),
 }));

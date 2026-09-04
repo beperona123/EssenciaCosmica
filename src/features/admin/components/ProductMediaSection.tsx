@@ -1,5 +1,7 @@
 'use client';
 import { useState } from 'react';
+import axios from 'axios';
+import { apiErrorMessage } from '@/lib/http-error';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { Input } from '@/reusable/ui/input';
@@ -57,24 +59,19 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
     }
     setIsSavingNew(true);
     try {
-      const res = await fetch(`/api/admin/products/${productId}/media`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: newUrl, mediaType: newType, displayOrder: parseInt(newOrder, 10) || 1 }),
+      const res = await axios.post(`/api/admin/products/${productId}/media`, {
+        url: newUrl,
+        mediaType: newType,
+        displayOrder: parseInt(newOrder, 10) || 1,
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error ?? 'Erro ao adicionar mídia');
-      }
-      const json = await res.json();
-      setMedia((prev) => [...prev, json.data]);
+      setMedia((prev) => [...prev, res.data.data]);
       setNewUrl('');
       setNewType('CATALOG_PHOTO');
       setNewOrder('1');
       setIsAdding(false);
       appToast.success('Mídia adicionada com sucesso.');
     } catch (err: unknown) {
-      appToast.error(err instanceof Error ? err.message : 'Erro ao adicionar mídia.');
+      appToast.error(apiErrorMessage(err, 'Erro ao adicionar mídia.'));
     } finally {
       setIsSavingNew(false);
     }
@@ -89,21 +86,16 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
 
   const handleEditSave = async (id: string) => {
     try {
-      const res = await fetch(`/api/admin/products/${productId}/media/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: editUrl, mediaType: editType, displayOrder: parseInt(editOrder, 10) || 1 }),
+      const res = await axios.patch(`/api/admin/products/${productId}/media/${id}`, {
+        url: editUrl,
+        mediaType: editType,
+        displayOrder: parseInt(editOrder, 10) || 1,
       });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error ?? 'Erro ao atualizar mídia');
-      }
-      const json = await res.json();
-      setMedia((prev) => prev.map((m) => (m.id === id ? json.data : m)));
+      setMedia((prev) => prev.map((m) => (m.id === id ? res.data.data : m)));
       setEditingId(null);
       appToast.success('Mídia atualizada.');
     } catch (err: unknown) {
-      appToast.error(err instanceof Error ? err.message : 'Erro ao atualizar mídia.');
+      appToast.error(apiErrorMessage(err, 'Erro ao atualizar mídia.'));
     }
   };
 
@@ -111,18 +103,12 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
     if (!deleteTarget) return;
     setIsDeleting(true);
     try {
-      const res = await fetch(`/api/admin/products/${productId}/media/${deleteTarget.id}`, {
-        method: 'DELETE',
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error ?? 'Erro ao excluir mídia');
-      }
+      await axios.delete(`/api/admin/products/${productId}/media/${deleteTarget.id}`);
       setMedia((prev) => prev.filter((m) => m.id !== deleteTarget.id));
       setDeleteTarget(null);
       appToast.success('Mídia excluída.');
     } catch (err: unknown) {
-      appToast.error(err instanceof Error ? err.message : 'Erro ao excluir mídia.');
+      appToast.error(apiErrorMessage(err, 'Erro ao excluir mídia.'));
     } finally {
       setIsDeleting(false);
     }

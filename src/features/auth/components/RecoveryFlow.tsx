@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from 'react';
+import axios from 'axios';
+import { apiErrorMessage, hasErrorResponse } from '@/lib/http-error';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -54,23 +56,7 @@ export function RecoveryFlow() {
 
     const onSubmit = async (data: any) => {
       try {
-        const res = await fetch('/api/auth/reset-otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: data.email })
-        });
-        
-        if (!res.ok) {
-          const err = await res.json();
-          setModalState({
-            isOpen: true,
-            title: 'Erro',
-            type: 'error',
-            message: err.error || 'Erro ao solicitar código.',
-            onConfirm: closeModal
-          });
-          return;
-        }
+        await axios.post('/api/auth/reset-otp', { email: data.email });
 
         setEmail(data.email);
         setModalState({
@@ -83,7 +69,17 @@ export function RecoveryFlow() {
             setCurrentStep(1);
           }
         });
-      } catch (error) {
+      } catch (error: unknown) {
+        if (hasErrorResponse(error)) {
+          setModalState({
+            isOpen: true,
+            title: 'Erro',
+            type: 'error',
+            message: apiErrorMessage(error, 'Erro ao solicitar código.'),
+            onConfirm: closeModal
+          });
+          return;
+        }
         toast.error('Ocorreu um erro inesperado.');
       }
     };
@@ -137,26 +133,8 @@ export function RecoveryFlow() {
 
     const onSubmit = async (data: any) => {
       try {
-        const res = await fetch('/api/auth/reset-verify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, code: data.code })
-        });
-        
-        if (!res.ok) {
-          const err = await res.json();
-          setModalState({
-            isOpen: true,
-            title: 'Código Inválido',
-            type: 'error',
-            message: err.error || 'O código informado está incorreto ou expirado.',
-            onConfirm: closeModal
-          });
-          return;
-        }
-
-        const dataRes = await res.json();
-        setResetToken(dataRes.resetToken);
+        const res = await axios.post('/api/auth/reset-verify', { email, code: data.code });
+        setResetToken(res.data.resetToken);
 
         setModalState({
           isOpen: true,
@@ -168,7 +146,17 @@ export function RecoveryFlow() {
             setCurrentStep(2);
           }
         });
-      } catch (e) {
+      } catch (e: unknown) {
+        if (hasErrorResponse(e)) {
+          setModalState({
+            isOpen: true,
+            title: 'Código Inválido',
+            type: 'error',
+            message: apiErrorMessage(e, 'O código informado está incorreto ou expirado.'),
+            onConfirm: closeModal
+          });
+          return;
+        }
         toast.error('Ocorreu um erro inesperado.');
       }
     };
@@ -199,22 +187,17 @@ export function RecoveryFlow() {
             <button
               type="button"
               onClick={async () => {
-                const res = await fetch('/api/auth/reset-otp', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ email })
-                });
-                if (!res.ok) {
-                  const err = await res.json();
+                try {
+                  await axios.post('/api/auth/reset-otp', { email });
+                  toast.success('Novo código enviado com sucesso!');
+                } catch (err: unknown) {
                   setModalState({
                     isOpen: true,
                     title: 'Erro',
                     type: 'error',
-                    message: err.error || 'Não foi possível reenviar o código.',
+                    message: apiErrorMessage(err, 'Não foi possível reenviar o código.'),
                     onConfirm: closeModal
                   });
-                } else {
-                  toast.success('Novo código enviado com sucesso!');
                 }
               }}>
 
@@ -254,17 +237,7 @@ export function RecoveryFlow() {
 
     const onSubmit = async (data: any) => {
       try {
-        const res = await fetch('/api/auth/reset-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: data.password, resetToken })
-        });
-        
-        if (!res.ok) {
-          const err = await res.json();
-          toast.error(err.error || 'Erro ao alterar a senha.');
-          return;
-        }
+        await axios.post('/api/auth/reset-password', { password: data.password, resetToken });
 
         setModalState({
           isOpen: true,
@@ -276,8 +249,8 @@ export function RecoveryFlow() {
             window.location.href = '/login';
           }
         });
-      } catch (e) {
-        toast.error('Erro de conexão.');
+      } catch (e: unknown) {
+        toast.error(apiErrorMessage(e, 'Erro de conexão.'));
       }
     };
 
