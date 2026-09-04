@@ -28,7 +28,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
 
   const offset = (page - 1) * limit;
 
-  const allProducts = await db.orm.public.Product.all();
+  const allProducts = await db.orm.public.Product.orderBy((p) => p.createdAt.desc()).all();
 
   const filtered = q
     ? allProducts.filter(
