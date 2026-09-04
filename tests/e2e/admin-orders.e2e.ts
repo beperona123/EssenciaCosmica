@@ -244,7 +244,7 @@ test.describe('Admin Orders', () => {
     expect(bodyText?.indexOf(firstId)).toBeLessThan(bodyText?.indexOf(lastId) ?? -1);
 
     // Filter by PRODUCING narrows to the single matching seeded order.
-    await page.getByRole('combobox').click();
+    await page.getByRole('combobox', { name: 'Filtrar por status' }).click();
     await page.getByRole('option', { name: 'Confeccionando', exact: true }).click();
     await expect(page.getByRole('row').filter({ hasText: customerName })).toHaveCount(1);
     await expect(page.getByRole('row').filter({ hasText: producingId.slice(0, 8) })).toBeVisible();

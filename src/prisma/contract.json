@@ -197,6 +197,16 @@
                   "kind": "scalar"
                 }
               },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -297,6 +307,9 @@
               "fields": {
                 "availableQuantity": {
                   "column": "availableQuantity"
+                },
+                "createdAt": {
+                  "column": "createdAt"
                 },
                 "id": {
                   "column": "id"
@@ -1989,6 +2002,18 @@
                   "nativeType": "int4",
                   "nullable": false
                 },
+                "createdAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "id": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -3267,7 +3292,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "bfbe73186fcebe2ae7d733c9a8dc62f48546263f32fa9692b747f0363f655be2"
+    "storageHash": "57a85d7b181f5202857afe10856ffc5d4205c470f4c2b1c4a85ec7c76ac97005"
   },
   "execution": {
     "executionHash": "5bcf06fe9445e0e1559285cb584ba93dea872dcf582fffe87e150b0d60b467fb",

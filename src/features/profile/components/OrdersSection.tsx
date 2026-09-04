@@ -3,12 +3,28 @@ import { OrderData, ORDER_STATUS_DISPLAY_LABELS } from '../schemas/orders.schema
 import { OrderDetailsSection } from './OrderDetailsSection';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
+import { ListPagination } from '@/reusable/ui/ListPagination';
 
 interface OrdersSectionProps {
   orders: OrderData[];
+  /** Pagination — all optional so existing callers/tests keep working unpaginated. */
+  page?: number;
+  totalPages?: number;
+  limit?: number;
+  total?: number;
+  onPageChange?: (page: number) => void;
+  onLimitChange?: (limit: number) => void;
 }
 
-export function OrdersSection({ orders }: OrdersSectionProps) {
+export function OrdersSection({
+  orders,
+  page = 1,
+  totalPages = 1,
+  limit = 20,
+  total = orders.length,
+  onPageChange,
+  onLimitChange,
+}: OrdersSectionProps) {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
   const selectedOrder = orders.find((o) => o.id === selectedOrderId);
@@ -89,6 +105,21 @@ export function OrdersSection({ orders }: OrdersSectionProps) {
           </div>
         ))}
       </div>
+
+      {onPageChange && onLimitChange && total > 0 && (
+        <div className="flex items-center justify-between pt-2 flex-wrap gap-3">
+          <Typography as="span" variant="body" className="text-sm text-black/60">
+            {`${total} pedido${total !== 1 ? 's' : ''}`}
+          </Typography>
+          <ListPagination
+            page={page}
+            totalPages={totalPages}
+            limit={limit}
+            onPageChange={onPageChange}
+            onLimitChange={onLimitChange}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -25,7 +25,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const productId = searchParams.get('productId');
   const status = searchParams.get('status');
 
-  const allBatches = await db.orm.public.Batch.all();
+  const allBatches = await db.orm.public.Batch.orderBy((b) => b.createdAt.desc()).all();
 
   let filtered = allBatches;
   if (productId) filtered = filtered.filter((b) => b.productId === productId);

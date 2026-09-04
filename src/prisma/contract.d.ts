@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'bfbe73186fcebe2ae7d733c9a8dc62f48546263f32fa9692b747f0363f655be2'>;
+  StorageHashBase<'57a85d7b181f5202857afe10856ffc5d4205c470f4c2b1c4a85ec7c76ac97005'>;
 export type ExecutionHash =
   ExecutionHashBase<'5bcf06fe9445e0e1559285cb584ba93dea872dcf582fffe87e150b0d60b467fb'>;
 export type ProfileHash =
@@ -266,6 +266,7 @@ export type FieldOutputTypes = {
       readonly regularPrice: Numeric<10, 2>;
       readonly launchDate: TimestampString<3> | null;
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
+      readonly createdAt: TimestampString<3>;
     };
     readonly Order: {
       readonly id: CodecTypes['pg/text@1']['output'];
@@ -405,6 +406,7 @@ export type FieldInputTypes = {
       readonly regularPrice: CodecTypes['pg/numeric@1']['input'];
       readonly launchDate: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly Order: {
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -537,6 +539,7 @@ export type StorageColumnTypes = {
     };
     readonly Batch: {
       readonly availableQuantity: CodecTypes['pg/int4@1']['output'];
+      readonly createdAt: TimestampString<3>;
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly launchDate: TimestampString<3> | null;
       readonly preSalePrice: Numeric<10, 2> | null;
@@ -676,6 +679,7 @@ export type StorageColumnInputTypes = {
     };
     readonly Batch: {
       readonly availableQuantity: CodecTypes['pg/int4@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly launchDate: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly preSalePrice: CodecTypes['pg/numeric@1']['input'] | null;
@@ -942,6 +946,13 @@ type ContractBase = Omit<
                     readonly value: DefaultLiteralValue<'pg/enum@1', 'DRAFT'>;
                   };
                   readonly typeParams: { readonly typeName: 'BatchStatus' };
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
                 };
               };
               primaryKey: { readonly columns: readonly ['id'] };
@@ -1997,6 +2008,14 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly typeName: 'BatchStatus' };
                 };
               };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
             };
             readonly relations: {
               readonly orderItems: {
@@ -2034,6 +2053,7 @@ type ContractBase = Omit<
                 readonly regularPrice: { readonly column: 'regularPrice' };
                 readonly launchDate: { readonly column: 'launchDate' };
                 readonly status: { readonly column: 'status' };
+                readonly createdAt: { readonly column: 'createdAt' };
               };
             };
           };

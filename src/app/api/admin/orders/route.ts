@@ -12,7 +12,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const status = searchParams.get('status');
   const q = searchParams.get('q')?.trim() ?? '';
 
-  const all = await db.orm.public.Order.all();
+  const all = await db.orm.public.Order.orderBy((o) => o.createdAt.desc()).all();
 
   let filtered = all;
   if (status) filtered = filtered.filter((o) => o.status === status);
@@ -21,11 +21,6 @@ export const GET = apiHandler(async (req: NextRequest) => {
       o.id.toLowerCase().includes(q.toLowerCase())
     );
   }
-
-  // Sort newest first
-  filtered = filtered.sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  );
 
   const total = filtered.length;
   const data = filtered.slice((page - 1) * limit, page * limit);

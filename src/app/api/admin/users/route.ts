@@ -11,7 +11,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') ?? '20', 10)));
   const q = searchParams.get('q')?.trim() ?? '';
 
-  const all = await db.orm.public.User.where({ role: 'CUSTOMER' }).all();
+  const all = await db.orm.public.User.where({ role: 'CUSTOMER' }).orderBy((u) => u.createdAt.desc()).all();
 
   const filtered = q
     ? all.filter(

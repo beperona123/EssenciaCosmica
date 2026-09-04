@@ -187,6 +187,7 @@ namespace public {
     regularPrice      Numeric(10, 2)
     launchDate        TimestampString(3)?
     status            pg.enum(BatchStatus) @default("DRAFT")
+    createdAt         TimestampString(3)   @default(now())
     product           Product              @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade)
     orderItems        OrderItem[]
 

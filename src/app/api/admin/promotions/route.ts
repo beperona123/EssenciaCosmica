@@ -32,7 +32,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const isActive = searchParams.get('isActive');
   const isAutomatic = searchParams.get('isAutomatic');
 
-  const all = await db.orm.public.Promotion.all();
+  const all = await db.orm.public.Promotion.orderBy((p) => p.createdAt.desc()).all();
 
   let filtered = all;
   if (isActive !== null) filtered = filtered.filter((p) => p.isActive === (isActive === 'true'));
