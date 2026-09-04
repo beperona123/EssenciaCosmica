@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import { AuthService } from '@/services/auth.service';
 import { db } from '@/prisma/db';
 import { hashPassword } from '@/lib/auth/password';
-import { POST as promotionsPOST } from '@/app/api/admin/promotions/route';
+import { GET as promotionsGET, POST as promotionsPOST } from '@/app/api/admin/promotions/route';
 import {
   GET as promotionGET,
   PATCH as promotionPATCH,
@@ -38,6 +38,17 @@ function create(token: string, body: unknown) {
         method: 'POST',
         headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(body),
+      }),
+    ),
+  );
+}
+
+function list(token: string, params: Record<string, string>) {
+  const qs = new URLSearchParams(params).toString();
+  return Promise.resolve(
+    promotionsGET(
+      new NextRequest(`http://localhost/api/admin/promotions?${qs}`, {
+        headers: { cookie: `accessToken=${token}` },
       }),
     ),
   );
@@ -137,6 +148,143 @@ describe('POST /api/admin/promotions — usage limits, stacking, minimumQuantity
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('POST /api/admin/promotions — code/target consistency (DB integration)', () => {
+  it('rejects a non-automatic promotion with no code', async () => {
+    const token = await adminToken();
+
+    const res = await create(token, {
+      ...baseCoupon,
+      code: undefined,
+      isAutomatic: false,
+    });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('nulls the code on an automatic promotion even when one is submitted', async () => {
+    const token = await adminToken();
+
+    const res = await create(token, {
+      ...baseCoupon,
+      code: `AUTO-${crypto.randomUUID().slice(0, 8)}`,
+      isAutomatic: true,
+    });
+    expect(res.status).toBe(201);
+
+    const { data } = await res.json();
+    expect(data.code).toBeNull();
+
+    const stored = await db.orm.public.Promotion.where({ id: data.id }).first();
+    expect(stored?.code ?? null).toBeNull();
+  });
+
+  it('rejects a SPECIFIC_PRODUCT promotion with no targetProductId', async () => {
+    const token = await adminToken();
+
+    const res = await create(token, {
+      ...baseCoupon,
+      code: `TGT-${crypto.randomUUID().slice(0, 8)}`,
+      targetType: 'SPECIFIC_PRODUCT',
+      targetProductId: undefined,
+    });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('POST/PATCH /api/admin/promotions — code uniqueness (DB integration)', () => {
+  it('rejects creating a promotion whose code is already in use', async () => {
+    const token = await adminToken();
+    const code = `DUP-${crypto.randomUUID().slice(0, 8)}`;
+
+    const first = await create(token, { ...baseCoupon, code });
+    expect(first.status).toBe(201);
+
+    const second = await create(token, { ...baseCoupon, name: 'Outro Cupom', code });
+    expect(second.status).toBe(409);
+    const body = await second.json();
+    expect(body.code).toBe('PROMOTION_CODE_TAKEN');
+
+    // Only the first promotion persisted with this code.
+    const all = await db.orm.public.Promotion.where({ code }).all();
+    expect(all.length).toBe(1);
+  });
+
+  it('rejects updating a promotion to a code already used by another promotion', async () => {
+    const token = await adminToken();
+    const takenCode = `TAKEN-${crypto.randomUUID().slice(0, 8)}`;
+    const ownCode = `OWN-${crypto.randomUUID().slice(0, 8)}`;
+
+    await create(token, { ...baseCoupon, code: takenCode });
+    const owner = await create(token, { ...baseCoupon, code: ownCode }).then((r) => r.json());
+
+    const res = await patch(token, owner.data.id, { code: takenCode });
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.code).toBe('PROMOTION_CODE_TAKEN');
+
+    const stored = await db.orm.public.Promotion.where({ id: owner.data.id }).first();
+    expect(stored?.code).toBe(ownCode);
+  });
+
+  it('allows patching a promotion with its own unchanged code', async () => {
+    const token = await adminToken();
+    const code = `SELF-${crypto.randomUUID().slice(0, 8)}`;
+
+    const created = await create(token, { ...baseCoupon, code }).then((r) => r.json());
+
+    const res = await patch(token, created.data.id, { code, name: 'Nome Atualizado' });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.code).toBe(code);
+    expect(data.name).toBe('Nome Atualizado');
+  });
+});
+
+describe('GET /api/admin/promotions — DB-level filtering and pagination (DB integration)', () => {
+  it('filters by isActive and isAutomatic at the DB query level', async () => {
+    const token = await adminToken();
+    const suffix = crypto.randomUUID().slice(0, 8);
+
+    await create(token, { ...baseCoupon, code: `FLT-ACTIVE-${suffix}`, isActive: true });
+    await create(token, { ...baseCoupon, code: `FLT-INACTIVE-${suffix}`, isActive: false });
+    await create(token, { ...baseCoupon, code: undefined, name: `Auto ${suffix}`, isAutomatic: true, isActive: true });
+
+    const activeRes = await list(token, { limit: '100', isActive: 'true' }).then((r) => r.json());
+    const activeCodes = (activeRes.data as { code: string | null }[]).map((p) => p.code);
+    expect(activeCodes).toContain(`FLT-ACTIVE-${suffix}`);
+    expect(activeCodes).not.toContain(`FLT-INACTIVE-${suffix}`);
+
+    const automaticRes = await list(token, { limit: '100', isAutomatic: 'true' }).then((r) => r.json());
+    const automaticNames = (automaticRes.data as { name: string }[]).map((p) => p.name);
+    expect(automaticNames).toContain(`Auto ${suffix}`);
+  });
+
+  it('paginates at the DB query level — page 1 and page 2 partition the same filtered set', async () => {
+    const token = await adminToken();
+    const suffix = crypto.randomUUID().slice(0, 8);
+
+    for (let i = 0; i < 3; i++) {
+      await create(token, { ...baseCoupon, code: `PAGE-${suffix}-${i}`, name: `Page Test ${suffix}` });
+    }
+
+    const page1 = await list(token, { limit: '2', page: '1', isActive: 'true' }).then((r) => r.json());
+    const page2 = await list(token, { limit: '2', page: '2', isActive: 'true' }).then((r) => r.json());
+
+    const ours = (codes: { code: string | null }[]) =>
+      codes.filter((p) => p.code?.startsWith(`PAGE-${suffix}-`)).map((p) => p.code);
+
+    expect(page1.data.length).toBeLessThanOrEqual(2);
+    // No overlap between the two pages, and together they account for every
+    // one of our 3 seeded promotions.
+    const seen = new Set([...ours(page1.data), ...ours(page2.data)]);
+    expect(seen.size).toBe(3);
+    expect(page1.total).toBe(page2.total);
   });
 });
 

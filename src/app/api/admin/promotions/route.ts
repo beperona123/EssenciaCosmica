@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/api-handler';
 import { requireAdmin } from '@/lib/admin-guard';
-import { ValidationError } from '@/lib/errors';
+import { ConflictError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
 import crypto from 'crypto';
 
@@ -32,14 +32,12 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const isActive = searchParams.get('isActive');
   const isAutomatic = searchParams.get('isAutomatic');
 
-  const all = await db.orm.public.Promotion.orderBy((p) => p.createdAt.desc()).all();
+  let query = db.orm.public.Promotion.orderBy((p) => p.createdAt.desc());
+  if (isActive !== null) query = query.where((p) => p.isActive.eq(isActive === 'true'));
+  if (isAutomatic !== null) query = query.where((p) => p.isAutomatic.eq(isAutomatic === 'true'));
 
-  let filtered = all;
-  if (isActive !== null) filtered = filtered.filter((p) => p.isActive === (isActive === 'true'));
-  if (isAutomatic !== null) filtered = filtered.filter((p) => p.isAutomatic === (isAutomatic === 'true'));
-
-  const total = filtered.length;
-  const data = filtered.slice((page - 1) * limit, page * limit);
+  const { count: total } = await query.aggregate((a) => ({ count: a.count() }));
+  const data = await query.limit(limit).offset((page - 1) * limit).all();
 
   return NextResponse.json({ data, total, page, limit }, { status: 200 });
 });
@@ -60,10 +58,18 @@ export const POST = apiHandler(async (req: NextRequest) => {
     throw new ValidationError('Produto alvo é obrigatório para promoções de produto específico.');
   }
 
+  const finalCode = isAutomatic ? null : (code ?? null);
+  if (finalCode) {
+    const existing = await db.orm.public.Promotion.where({ code: finalCode }).first();
+    if (existing) {
+      throw new ConflictError('Já existe uma promoção com este código.', 'PROMOTION_CODE_TAKEN');
+    }
+  }
+
   const promotion = await db.orm.public.Promotion.create({
     id: crypto.randomUUID(),
     ...parsed.data,
-    code: isAutomatic ? null : (parsed.data.code ?? null),
+    code: finalCode,
     targetProductId: parsed.data.targetProductId ?? null,
     minimumSubtotal: parsed.data.minimumSubtotal ?? null,
     minimumQuantity: parsed.data.minimumQuantity ?? null,

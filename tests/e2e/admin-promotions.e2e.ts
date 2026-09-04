@@ -128,4 +128,89 @@ test.describe('Admin Promotions', () => {
     await expect(page.getByLabel('Quantidade mínima')).toHaveValue('3');
     await expect(page.getByLabel('Não (exclusiva)')).toBeChecked();
   });
+
+  test('creates an automatic (couponless) promotion applied to the whole cart', async ({ page }) => {
+    const promoName = `10% no carrinho ${RUN}`;
+
+    await signIn(page, await createAdmin());
+    await page.goto('/admin/promotions/new');
+    await stillAnimations(page);
+
+    await page.getByLabel('Nome *').fill(promoName);
+    await page.getByLabel('Automática').check();
+    // No code field for an automatic promotion, and the cart-total target is
+    // the default — nothing else to select.
+    await expect(page.getByLabel('Código *')).toHaveCount(0);
+    await page.getByLabel(/valor \*/i).fill('10');
+
+    await page.getByRole('button', { name: /salvar promoção/i }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(/criar promoção/i);
+    await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url().endsWith('/api/admin/promotions') &&
+          r.request().method() === 'POST' &&
+          r.status() === 201,
+      ),
+      dialog.getByRole('button', { name: /confirmar/i }).click(),
+    ]);
+
+    await expect(page.getByText(/promoção criada com sucesso/i)).toBeVisible();
+    const row = page.getByRole('row').filter({ hasText: promoName });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText('Automática');
+    await expect(row).toContainText('10%');
+    await expect(row).toContainText('Carrinho');
+  });
+
+  test('toggles a promotion active/inactive from the list', async ({ page }) => {
+    const promoName = `Toggle Coupon ${RUN}`;
+    const code = `TOGGLE${RUN.toUpperCase()}`;
+    await db.orm.public.Promotion.create({
+      id: crypto.randomUUID(),
+      name: promoName,
+      code,
+      isAutomatic: false,
+      discountType: 'PERCENTAGE',
+      value: '5',
+      targetType: 'CART_TOTAL',
+      stackable: true,
+      isActive: true,
+      updatedAt: new Date(),
+    });
+
+    await signIn(page, await createAdmin());
+    await page.goto('/admin/promotions');
+    await stillAnimations(page);
+
+    const row = page.getByRole('row').filter({ hasText: promoName });
+    await expect(row).toBeVisible();
+    await expect(row.getByText('Ativa', { exact: true })).toBeVisible();
+
+    // Toggling opens a confirmation dialog; the PATCH only fires on confirm.
+    await row.getByRole('button', { name: /desativar/i }).click();
+    const deactivateDialog = page.getByRole('dialog');
+    await expect(deactivateDialog).toContainText(/desativar promoção/i);
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/admin/promotions/') && r.request().method() === 'PATCH' && r.status() === 200,
+      ),
+      deactivateDialog.getByRole('button', { name: /confirmar/i }).click(),
+    ]);
+    await expect(page.getByText(/promoção desativada/i)).toBeVisible();
+    await expect(row.getByText('Inativa', { exact: true })).toBeVisible();
+
+    await row.getByRole('button', { name: /ativar/i }).click();
+    const activateDialog = page.getByRole('dialog');
+    await expect(activateDialog).toContainText(/ativar promoção/i);
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/api/admin/promotions/') && r.request().method() === 'PATCH' && r.status() === 200,
+      ),
+      activateDialog.getByRole('button', { name: /confirmar/i }).click(),
+    ]);
+    await expect(page.getByText(/promoção ativada/i)).toBeVisible();
+    await expect(row.getByText('Ativa', { exact: true })).toBeVisible();
+  });
 });

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/api-handler';
 import { requireAdmin } from '@/lib/admin-guard';
-import { NotFoundError, ValidationError } from '@/lib/errors';
+import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
 
 const updatePromotionSchema = z.object({
@@ -42,6 +42,13 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
   const body = await req.json();
   const parsed = updatePromotionSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
+
+  if (parsed.data.code && parsed.data.code !== existing.code) {
+    const conflict = await db.orm.public.Promotion.where({ code: parsed.data.code }).first();
+    if (conflict && conflict.id !== id) {
+      throw new ConflictError('Já existe uma promoção com este código.', 'PROMOTION_CODE_TAKEN');
+    }
+  }
 
   const updated = await db.orm.public.Promotion.where({ id }).update({
     ...parsed.data,
