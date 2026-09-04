@@ -16,6 +16,7 @@ namespace public {
     addresses    Address[]
     orders       Order[]
     sessions     Session[]
+    promotionRedemptions PromotionRedemption[]
 
     @@map("User")
     @@index([cpf], map: "User_cpf_key", unique: true)
@@ -38,20 +39,6 @@ namespace public {
     @@map("Address")
   }
 
-  model DiscountCode {
-    id         String       @id(map: "DiscountCode_pkey")
-    tarotCard  String?
-    code       String
-    percentage Float
-    active     Boolean      @default(true)
-    createdAt  TimestampString(3) @default(now())
-    updatedAt  TimestampString(3)
-    orders     Order[]
-
-    @@map("DiscountCode")
-    @@index([code], map: "DiscountCode_code_key", unique: true)
-  }
-
   model Order {
     id                  String                @id(map: "Order_pkey")
     userId              String
@@ -62,13 +49,11 @@ namespace public {
     total               Numeric(10, 2)
     createdAt           TimestampString(3)          @default(now())
     updatedAt           TimestampString(3)
-    discountCodeId      String?
     orderItems          OrderItem[]
-    discountCode        DiscountCode?         @relation(fields: [discountCodeId], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Order_discountCodeId_fkey", index: false)
     user                User                  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "Order_userId_fkey", index: false)
-    promotionId         String?
-    promotion           Promotion?            @relation(fields: [promotionId], references: [id], onDelete: SetNull, onUpdate: Cascade)
     orderStatusHistory  OrderStatusHistory[]
+    promotions          OrderPromotion[]
+    redemptions         PromotionRedemption[]
 
     @@map("Order")
   }
@@ -136,23 +121,61 @@ namespace public {
   }
 
   model Promotion {
-    id              String                     @id @default(uuid())
-    name            String
-    code            String?                    @unique
-    isAutomatic     Boolean                    @default(false)
-    discountType    pg.enum(DiscountType)
-    value           Numeric(10, 2)
-    targetType      pg.enum(PromotionTargetType)
-    targetProductId String?
-    minimumSubtotal Numeric(10, 2)?
-    minimumQuantity Int?
-    isActive        Boolean                    @default(true)
-    expirationDate  TimestampString(3)?
-    createdAt       TimestampString(3)               @default(now())
-    updatedAt       TimestampString(3)               @default(now())
-    orders          Order[]
+    id                String                     @id @default(uuid())
+    name              String
+    code              String?                    @unique
+    isAutomatic       Boolean                    @default(false)
+    discountType      pg.enum(DiscountType)
+    value             Numeric(10, 2)
+    targetType        pg.enum(PromotionTargetType)
+    targetProductId   String?
+    minimumSubtotal   Numeric(10, 2)?
+    minimumQuantity   Int?
+    usageLimit        Int?
+    usageLimitPerUser Int?
+    stackable         Boolean                    @default(true)
+    isActive          Boolean                    @default(true)
+    expirationDate    TimestampString(3)?
+    createdAt         TimestampString(3)               @default(now())
+    updatedAt         TimestampString(3)               @default(now())
+    orderPromotions   OrderPromotion[]
+    redemptions       PromotionRedemption[]
 
     @@map("Promotion")
+  }
+
+  model OrderPromotion {
+    id            String                      @id @default(uuid())
+    orderId       String
+    promotionId   String?
+    code          String?
+    name          String
+    discountType  pg.enum(DiscountType)
+    value         Numeric(10, 2)
+    targetType    pg.enum(PromotionTargetType)
+    appliedAmount Numeric(10, 2)
+    createdAt     TimestampString(3)                @default(now())
+    order         Order                       @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    promotion     Promotion?                  @relation(fields: [promotionId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@map("OrderPromotion")
+    @@index([orderId])
+    @@index([promotionId])
+  }
+
+  model PromotionRedemption {
+    id          String       @id @default(uuid())
+    promotionId String
+    userId      String
+    orderId     String
+    createdAt   TimestampString(3) @default(now())
+    promotion   Promotion    @relation(fields: [promotionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    user        User         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@map("PromotionRedemption")
+    @@index([promotionId, userId])
+    @@index([promotionId, userId, orderId], unique: true)
   }
 
   model Batch {

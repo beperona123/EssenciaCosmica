@@ -15,6 +15,9 @@ const updatePromotionSchema = z.object({
   targetProductId: z.string().uuid().nullable().optional(),
   minimumSubtotal: z.number().positive().nullable().optional(),
   minimumQuantity: z.number().int().positive().nullable().optional(),
+  usageLimit: z.number().int().positive().nullable().optional(),
+  usageLimitPerUser: z.number().int().positive().nullable().optional(),
+  stackable: z.boolean().optional(),
   isActive: z.boolean().optional(),
   expirationDate: z.string().datetime().nullable().optional(),
 });

@@ -37,9 +37,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'ee6cddb8bd7f276b53dc1921503ddf9092624a09988ab533aaca55997d586eec'>;
+  StorageHashBase<'bfbe73186fcebe2ae7d733c9a8dc62f48546263f32fa9692b747f0363f655be2'>;
 export type ExecutionHash =
-  ExecutionHashBase<'2db02029abb81656e245583ddedf7f1c9eaa3182a8cb5c0e0d9d46ef7225b60a'>;
+  ExecutionHashBase<'5bcf06fe9445e0e1559285cb584ba93dea872dcf582fffe87e150b0d60b467fb'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -267,15 +267,6 @@ export type FieldOutputTypes = {
       readonly launchDate: TimestampString<3> | null;
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
     };
-    readonly DiscountCode: {
-      readonly id: CodecTypes['pg/text@1']['output'];
-      readonly tarotCard: CodecTypes['pg/text@1']['output'] | null;
-      readonly code: CodecTypes['pg/text@1']['output'];
-      readonly percentage: CodecTypes['pg/float8@1']['output'];
-      readonly active: CodecTypes['pg/bool@1']['output'];
-      readonly createdAt: TimestampString<3>;
-      readonly updatedAt: TimestampString<3>;
-    };
     readonly Order: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly userId: CodecTypes['pg/text@1']['output'];
@@ -286,8 +277,6 @@ export type FieldOutputTypes = {
       readonly total: Numeric<10, 2>;
       readonly createdAt: TimestampString<3>;
       readonly updatedAt: TimestampString<3>;
-      readonly discountCodeId: CodecTypes['pg/text@1']['output'] | null;
-      readonly promotionId: CodecTypes['pg/text@1']['output'] | null;
     };
     readonly OrderItem: {
       readonly id: CodecTypes['pg/text@1']['output'];
@@ -296,6 +285,18 @@ export type FieldOutputTypes = {
       readonly quantity: CodecTypes['pg/int4@1']['output'];
       readonly price: Numeric<10, 2>;
       readonly batchId: CodecTypes['pg/text@1']['output'] | null;
+    };
+    readonly OrderPromotion: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly orderId: CodecTypes['pg/text@1']['output'];
+      readonly promotionId: CodecTypes['pg/text@1']['output'] | null;
+      readonly code: CodecTypes['pg/text@1']['output'] | null;
+      readonly name: CodecTypes['pg/text@1']['output'];
+      readonly discountType: 'PERCENTAGE' | 'FIXED';
+      readonly value: Numeric<10, 2>;
+      readonly targetType: 'CART_TOTAL' | 'SPECIFIC_PRODUCT';
+      readonly appliedAmount: Numeric<10, 2>;
+      readonly createdAt: TimestampString<3>;
     };
     readonly OrderStatusHistory: {
       readonly id: CodecTypes['pg/text@1']['output'];
@@ -338,10 +339,20 @@ export type FieldOutputTypes = {
       readonly targetProductId: CodecTypes['pg/text@1']['output'] | null;
       readonly minimumSubtotal: Numeric<10, 2> | null;
       readonly minimumQuantity: CodecTypes['pg/int4@1']['output'] | null;
+      readonly usageLimit: CodecTypes['pg/int4@1']['output'] | null;
+      readonly usageLimitPerUser: CodecTypes['pg/int4@1']['output'] | null;
+      readonly stackable: CodecTypes['pg/bool@1']['output'];
       readonly isActive: CodecTypes['pg/bool@1']['output'];
       readonly expirationDate: TimestampString<3> | null;
       readonly createdAt: TimestampString<3>;
       readonly updatedAt: TimestampString<3>;
+    };
+    readonly PromotionRedemption: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly promotionId: CodecTypes['pg/text@1']['output'];
+      readonly userId: CodecTypes['pg/text@1']['output'];
+      readonly orderId: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: TimestampString<3>;
     };
     readonly Session: {
       readonly id: CodecTypes['pg/text@1']['output'];
@@ -395,15 +406,6 @@ export type FieldInputTypes = {
       readonly launchDate: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
     };
-    readonly DiscountCode: {
-      readonly id: CodecTypes['pg/text@1']['input'];
-      readonly tarotCard: CodecTypes['pg/text@1']['input'] | null;
-      readonly code: CodecTypes['pg/text@1']['input'];
-      readonly percentage: CodecTypes['pg/float8@1']['input'];
-      readonly active: CodecTypes['pg/bool@1']['input'];
-      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
-      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
-    };
     readonly Order: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly userId: CodecTypes['pg/text@1']['input'];
@@ -414,8 +416,6 @@ export type FieldInputTypes = {
       readonly total: CodecTypes['pg/numeric@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
-      readonly discountCodeId: CodecTypes['pg/text@1']['input'] | null;
-      readonly promotionId: CodecTypes['pg/text@1']['input'] | null;
     };
     readonly OrderItem: {
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -424,6 +424,18 @@ export type FieldInputTypes = {
       readonly quantity: CodecTypes['pg/int4@1']['input'];
       readonly price: CodecTypes['pg/numeric@1']['input'];
       readonly batchId: CodecTypes['pg/text@1']['input'] | null;
+    };
+    readonly OrderPromotion: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly orderId: CodecTypes['pg/text@1']['input'];
+      readonly promotionId: CodecTypes['pg/text@1']['input'] | null;
+      readonly code: CodecTypes['pg/text@1']['input'] | null;
+      readonly name: CodecTypes['pg/text@1']['input'];
+      readonly discountType: 'PERCENTAGE' | 'FIXED';
+      readonly value: CodecTypes['pg/numeric@1']['input'];
+      readonly targetType: 'CART_TOTAL' | 'SPECIFIC_PRODUCT';
+      readonly appliedAmount: CodecTypes['pg/numeric@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly OrderStatusHistory: {
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -466,10 +478,20 @@ export type FieldInputTypes = {
       readonly targetProductId: CodecTypes['pg/text@1']['input'] | null;
       readonly minimumSubtotal: CodecTypes['pg/numeric@1']['input'] | null;
       readonly minimumQuantity: CodecTypes['pg/int4@1']['input'] | null;
+      readonly usageLimit: CodecTypes['pg/int4@1']['input'] | null;
+      readonly usageLimitPerUser: CodecTypes['pg/int4@1']['input'] | null;
+      readonly stackable: CodecTypes['pg/bool@1']['input'];
       readonly isActive: CodecTypes['pg/bool@1']['input'];
       readonly expirationDate: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
+    readonly PromotionRedemption: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly promotionId: CodecTypes['pg/text@1']['input'];
+      readonly userId: CodecTypes['pg/text@1']['input'];
+      readonly orderId: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly Session: {
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -523,21 +545,10 @@ export type StorageColumnTypes = {
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
       readonly totalQuantity: CodecTypes['pg/int4@1']['output'];
     };
-    readonly DiscountCode: {
-      readonly active: CodecTypes['pg/bool@1']['output'];
-      readonly code: CodecTypes['pg/text@1']['output'];
-      readonly createdAt: TimestampString<3>;
-      readonly id: CodecTypes['pg/text@1']['output'];
-      readonly percentage: CodecTypes['pg/float8@1']['output'];
-      readonly tarotCard: CodecTypes['pg/text@1']['output'] | null;
-      readonly updatedAt: TimestampString<3>;
-    };
     readonly Order: {
       readonly createdAt: TimestampString<3>;
       readonly discount: Numeric<10, 2>;
-      readonly discountCodeId: CodecTypes['pg/text@1']['output'] | null;
       readonly id: CodecTypes['pg/text@1']['output'];
-      readonly promotionId: CodecTypes['pg/text@1']['output'] | null;
       readonly shipping: Numeric<10, 2>;
       readonly status: CodecTypes['pg/text@1']['output'];
       readonly subtotal: Numeric<10, 2>;
@@ -552,6 +563,18 @@ export type StorageColumnTypes = {
       readonly price: Numeric<10, 2>;
       readonly productId: CodecTypes['pg/text@1']['output'];
       readonly quantity: CodecTypes['pg/int4@1']['output'];
+    };
+    readonly OrderPromotion: {
+      readonly appliedAmount: Numeric<10, 2>;
+      readonly code: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: TimestampString<3>;
+      readonly discountType: 'PERCENTAGE' | 'FIXED';
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly name: CodecTypes['pg/text@1']['output'];
+      readonly orderId: CodecTypes['pg/text@1']['output'];
+      readonly promotionId: CodecTypes['pg/text@1']['output'] | null;
+      readonly targetType: 'CART_TOTAL' | 'SPECIFIC_PRODUCT';
+      readonly value: Numeric<10, 2>;
     };
     readonly OrderStatusHistory: {
       readonly createdAt: TimestampString<3>;
@@ -594,10 +617,20 @@ export type StorageColumnTypes = {
       readonly minimumQuantity: CodecTypes['pg/int4@1']['output'] | null;
       readonly minimumSubtotal: Numeric<10, 2> | null;
       readonly name: CodecTypes['pg/text@1']['output'];
+      readonly stackable: CodecTypes['pg/bool@1']['output'];
       readonly targetProductId: CodecTypes['pg/text@1']['output'] | null;
       readonly targetType: 'CART_TOTAL' | 'SPECIFIC_PRODUCT';
       readonly updatedAt: TimestampString<3>;
+      readonly usageLimit: CodecTypes['pg/int4@1']['output'] | null;
+      readonly usageLimitPerUser: CodecTypes['pg/int4@1']['output'] | null;
       readonly value: Numeric<10, 2>;
+    };
+    readonly PromotionRedemption: {
+      readonly createdAt: TimestampString<3>;
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly orderId: CodecTypes['pg/text@1']['output'];
+      readonly promotionId: CodecTypes['pg/text@1']['output'];
+      readonly userId: CodecTypes['pg/text@1']['output'];
     };
     readonly Session: {
       readonly expiresAt: TimestampString<3>;
@@ -651,21 +684,10 @@ export type StorageColumnInputTypes = {
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
       readonly totalQuantity: CodecTypes['pg/int4@1']['input'];
     };
-    readonly DiscountCode: {
-      readonly active: CodecTypes['pg/bool@1']['input'];
-      readonly code: CodecTypes['pg/text@1']['input'];
-      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
-      readonly id: CodecTypes['pg/text@1']['input'];
-      readonly percentage: CodecTypes['pg/float8@1']['input'];
-      readonly tarotCard: CodecTypes['pg/text@1']['input'] | null;
-      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
-    };
     readonly Order: {
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly discount: CodecTypes['pg/numeric@1']['input'];
-      readonly discountCodeId: CodecTypes['pg/text@1']['input'] | null;
       readonly id: CodecTypes['pg/text@1']['input'];
-      readonly promotionId: CodecTypes['pg/text@1']['input'] | null;
       readonly shipping: CodecTypes['pg/numeric@1']['input'];
       readonly status: CodecTypes['pg/text@1']['input'];
       readonly subtotal: CodecTypes['pg/numeric@1']['input'];
@@ -680,6 +702,18 @@ export type StorageColumnInputTypes = {
       readonly price: CodecTypes['pg/numeric@1']['input'];
       readonly productId: CodecTypes['pg/text@1']['input'];
       readonly quantity: CodecTypes['pg/int4@1']['input'];
+    };
+    readonly OrderPromotion: {
+      readonly appliedAmount: CodecTypes['pg/numeric@1']['input'];
+      readonly code: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly discountType: 'PERCENTAGE' | 'FIXED';
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly name: CodecTypes['pg/text@1']['input'];
+      readonly orderId: CodecTypes['pg/text@1']['input'];
+      readonly promotionId: CodecTypes['pg/text@1']['input'] | null;
+      readonly targetType: 'CART_TOTAL' | 'SPECIFIC_PRODUCT';
+      readonly value: CodecTypes['pg/numeric@1']['input'];
     };
     readonly OrderStatusHistory: {
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
@@ -722,10 +756,20 @@ export type StorageColumnInputTypes = {
       readonly minimumQuantity: CodecTypes['pg/int4@1']['input'] | null;
       readonly minimumSubtotal: CodecTypes['pg/numeric@1']['input'] | null;
       readonly name: CodecTypes['pg/text@1']['input'];
+      readonly stackable: CodecTypes['pg/bool@1']['input'];
       readonly targetProductId: CodecTypes['pg/text@1']['input'] | null;
       readonly targetType: 'CART_TOTAL' | 'SPECIFIC_PRODUCT';
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly usageLimit: CodecTypes['pg/int4@1']['input'] | null;
+      readonly usageLimitPerUser: CodecTypes['pg/int4@1']['input'] | null;
       readonly value: CodecTypes['pg/numeric@1']['input'];
+    };
+    readonly PromotionRedemption: {
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly orderId: CodecTypes['pg/text@1']['input'];
+      readonly promotionId: CodecTypes['pg/text@1']['input'];
+      readonly userId: CodecTypes['pg/text@1']['input'];
     };
     readonly Session: {
       readonly expiresAt: CodecTypes['pg/timestamp-string@1']['input'];
@@ -925,62 +969,6 @@ type ContractBase = Omit<
                 },
               ];
             };
-            readonly DiscountCode: {
-              columns: {
-                readonly id: {
-                  readonly nativeType: 'text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                };
-                readonly tarotCard: {
-                  readonly nativeType: 'text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                };
-                readonly code: {
-                  readonly nativeType: 'text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                };
-                readonly percentage: {
-                  readonly nativeType: 'float8';
-                  readonly codecId: 'pg/float8@1';
-                  readonly nullable: false;
-                };
-                readonly active: {
-                  readonly nativeType: 'bool';
-                  readonly codecId: 'pg/bool@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
-                  };
-                };
-                readonly createdAt: {
-                  readonly nativeType: 'timestamp';
-                  readonly codecId: 'pg/timestamp-string@1';
-                  readonly nullable: false;
-                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
-                  readonly typeParams: { readonly precision: 3 };
-                };
-                readonly updatedAt: {
-                  readonly nativeType: 'timestamp';
-                  readonly codecId: 'pg/timestamp-string@1';
-                  readonly nullable: false;
-                  readonly typeParams: { readonly precision: 3 };
-                };
-              };
-              primaryKey: { readonly columns: readonly ['id']; readonly name: 'DiscountCode_pkey' };
-              uniques: readonly [];
-              indexes: readonly [
-                {
-                  readonly name: 'DiscountCode_code_key';
-                  readonly columns: readonly ['code'];
-                  readonly unique: true;
-                },
-              ];
-              foreignKeys: readonly [];
-            };
             readonly Order: {
               columns: {
                 readonly id: {
@@ -1035,41 +1023,11 @@ type ContractBase = Omit<
                   readonly nullable: false;
                   readonly typeParams: { readonly precision: 3 };
                 };
-                readonly discountCodeId: {
-                  readonly nativeType: 'text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                };
-                readonly promotionId: {
-                  readonly nativeType: 'text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
-                };
               };
               primaryKey: { readonly columns: readonly ['id']; readonly name: 'Order_pkey' };
               uniques: readonly [];
-              indexes: readonly [
-                {
-                  readonly name: 'Order_promotionId_idx_61ce0068';
-                  readonly prefix: 'Order_promotionId_idx';
-                  readonly columns: readonly ['promotionId'];
-                  readonly unique: false;
-                },
-              ];
+              indexes: readonly [];
               foreignKeys: readonly [
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'Order';
-                    readonly columns: readonly ['discountCodeId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'DiscountCode';
-                    readonly columns: readonly ['id'];
-                  };
-                  readonly name: 'Order_discountCodeId_fkey';
-                },
                 {
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
@@ -1082,18 +1040,6 @@ type ContractBase = Omit<
                     readonly columns: readonly ['id'];
                   };
                   readonly name: 'Order_userId_fkey';
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'Order';
-                    readonly columns: readonly ['promotionId'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'Promotion';
-                    readonly columns: readonly ['id'];
-                  };
                 },
               ];
             };
@@ -1177,6 +1123,108 @@ type ContractBase = Omit<
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'Batch';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
+            readonly OrderPromotion: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly orderId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly promotionId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly code: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly name: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly discountType: {
+                  readonly nativeType: 'DiscountType';
+                  readonly codecId: 'pg/enum@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly typeName: 'DiscountType' };
+                };
+                readonly value: {
+                  readonly nativeType: 'numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                };
+                readonly targetType: {
+                  readonly nativeType: 'PromotionTargetType';
+                  readonly codecId: 'pg/enum@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly typeName: 'PromotionTargetType' };
+                };
+                readonly appliedAmount: {
+                  readonly nativeType: 'numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'OrderPromotion_orderId_idx_d284871b';
+                  readonly prefix: 'OrderPromotion_orderId_idx';
+                  readonly columns: readonly ['orderId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'OrderPromotion_promotionId_idx_61ce0068';
+                  readonly prefix: 'OrderPromotion_promotionId_idx';
+                  readonly columns: readonly ['promotionId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'OrderPromotion';
+                    readonly columns: readonly ['orderId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Order';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'OrderPromotion';
+                    readonly columns: readonly ['promotionId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Promotion';
                     readonly columns: readonly ['id'];
                   };
                 },
@@ -1433,6 +1481,25 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/int4@1';
                   readonly nullable: true;
                 };
+                readonly usageLimit: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly usageLimitPerUser: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly stackable: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                };
                 readonly isActive: {
                   readonly nativeType: 'bool';
                   readonly codecId: 'pg/bool@1';
@@ -1467,6 +1534,109 @@ type ContractBase = Omit<
               uniques: readonly [{ readonly columns: readonly ['code'] }];
               indexes: readonly [];
               foreignKeys: readonly [];
+            };
+            readonly PromotionRedemption: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly promotionId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly userId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly orderId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'PromotionRedemption_promotionId_userId_idx_60003654';
+                  readonly prefix: 'PromotionRedemption_promotionId_userId_idx';
+                  readonly columns: readonly ['promotionId', 'userId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'PromotionRedemption_promotionId_userId_orderId_idx_33412e55';
+                  readonly prefix: 'PromotionRedemption_promotionId_userId_orderId_idx';
+                  readonly columns: readonly ['promotionId', 'userId', 'orderId'];
+                  readonly unique: true;
+                },
+                {
+                  readonly name: 'PromotionRedemption_promotionId_idx_61ce0068';
+                  readonly prefix: 'PromotionRedemption_promotionId_idx';
+                  readonly columns: readonly ['promotionId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'PromotionRedemption_userId_idx_a489d58a';
+                  readonly prefix: 'PromotionRedemption_userId_idx';
+                  readonly columns: readonly ['userId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'PromotionRedemption_orderId_idx_d284871b';
+                  readonly prefix: 'PromotionRedemption_orderId_idx';
+                  readonly columns: readonly ['orderId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'PromotionRedemption';
+                    readonly columns: readonly ['promotionId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Promotion';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'PromotionRedemption';
+                    readonly columns: readonly ['userId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'User';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'PromotionRedemption';
+                    readonly columns: readonly ['orderId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Order';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
             };
             readonly Session: {
               columns: {
@@ -1676,10 +1846,6 @@ type ContractBase = Omit<
   readonly roots: {
     readonly User: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
     readonly Address: { readonly namespace: 'public' & NamespaceId; readonly model: 'Address' };
-    readonly DiscountCode: {
-      readonly namespace: 'public' & NamespaceId;
-      readonly model: 'DiscountCode';
-    };
     readonly Order: { readonly namespace: 'public' & NamespaceId; readonly model: 'Order' };
     readonly Product: { readonly namespace: 'public' & NamespaceId; readonly model: 'Product' };
     readonly OrderItem: { readonly namespace: 'public' & NamespaceId; readonly model: 'OrderItem' };
@@ -1689,6 +1855,14 @@ type ContractBase = Omit<
       readonly model: 'ProductMedia';
     };
     readonly Promotion: { readonly namespace: 'public' & NamespaceId; readonly model: 'Promotion' };
+    readonly OrderPromotion: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'OrderPromotion';
+    };
+    readonly PromotionRedemption: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'PromotionRedemption';
+    };
     readonly Batch: { readonly namespace: 'public' & NamespaceId; readonly model: 'Batch' };
     readonly ShippingRule: {
       readonly namespace: 'public' & NamespaceId;
@@ -1863,72 +2037,6 @@ type ContractBase = Omit<
               };
             };
           };
-          readonly DiscountCode: {
-            readonly fields: {
-              readonly id: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly tarotCard: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly code: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly percentage: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/float8@1' };
-              };
-              readonly active: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
-              };
-              readonly createdAt: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamp-string@1';
-                  readonly typeParams: { readonly precision: 3 };
-                };
-              };
-              readonly updatedAt: {
-                readonly nullable: false;
-                readonly type: {
-                  readonly kind: 'scalar';
-                  readonly codecId: 'pg/timestamp-string@1';
-                  readonly typeParams: { readonly precision: 3 };
-                };
-              };
-            };
-            readonly relations: {
-              readonly orders: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Order';
-                };
-                readonly cardinality: '1:N';
-                readonly on: {
-                  readonly localFields: readonly ['id'];
-                  readonly targetFields: readonly ['discountCodeId'];
-                };
-              };
-            };
-            readonly storage: {
-              readonly table: 'DiscountCode';
-              readonly namespaceId: 'public';
-              readonly fields: {
-                readonly id: { readonly column: 'id' };
-                readonly tarotCard: { readonly column: 'tarotCard' };
-                readonly code: { readonly column: 'code' };
-                readonly percentage: { readonly column: 'percentage' };
-                readonly active: { readonly column: 'active' };
-                readonly createdAt: { readonly column: 'createdAt' };
-                readonly updatedAt: { readonly column: 'updatedAt' };
-              };
-            };
-          };
           readonly Order: {
             readonly fields: {
               readonly id: {
@@ -1991,27 +2099,8 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
-              readonly discountCodeId: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly promotionId: {
-                readonly nullable: true;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
             };
             readonly relations: {
-              readonly discountCode: {
-                readonly to: {
-                  readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'DiscountCode';
-                };
-                readonly cardinality: 'N:1';
-                readonly on: {
-                  readonly localFields: readonly ['discountCodeId'];
-                  readonly targetFields: readonly ['id'];
-                };
-              };
               readonly orderItems: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -2034,15 +2123,26 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['orderId'];
                 };
               };
-              readonly promotion: {
+              readonly promotions: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Promotion';
+                  readonly model: 'OrderPromotion';
                 };
-                readonly cardinality: 'N:1';
+                readonly cardinality: '1:N';
                 readonly on: {
-                  readonly localFields: readonly ['promotionId'];
-                  readonly targetFields: readonly ['id'];
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['orderId'];
+                };
+              };
+              readonly redemptions: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'PromotionRedemption';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['orderId'];
                 };
               };
               readonly user: {
@@ -2067,8 +2167,6 @@ type ContractBase = Omit<
                 readonly total: { readonly column: 'total' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
-                readonly discountCodeId: { readonly column: 'discountCodeId' };
-                readonly promotionId: { readonly column: 'promotionId' };
               };
             };
           };
@@ -2148,6 +2246,110 @@ type ContractBase = Omit<
                 readonly quantity: { readonly column: 'quantity' };
                 readonly price: { readonly column: 'price' };
                 readonly batchId: { readonly column: 'batchId' };
+              };
+            };
+          };
+          readonly OrderPromotion: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly orderId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly promotionId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly code: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly name: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly discountType: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'DiscountType' };
+                };
+              };
+              readonly value: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                };
+              };
+              readonly targetType: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'PromotionTargetType' };
+                };
+              };
+              readonly appliedAmount: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: {
+              readonly order: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Order';
+                };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['orderId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly promotion: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Promotion';
+                };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['promotionId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'OrderPromotion';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly orderId: { readonly column: 'orderId' };
+                readonly promotionId: { readonly column: 'promotionId' };
+                readonly code: { readonly column: 'code' };
+                readonly name: { readonly column: 'name' };
+                readonly discountType: { readonly column: 'discountType' };
+                readonly value: { readonly column: 'value' };
+                readonly targetType: { readonly column: 'targetType' };
+                readonly appliedAmount: { readonly column: 'appliedAmount' };
+                readonly createdAt: { readonly column: 'createdAt' };
               };
             };
           };
@@ -2440,6 +2642,18 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly usageLimit: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly usageLimitPerUser: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly stackable: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly isActive: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
@@ -2470,10 +2684,21 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
-              readonly orders: {
+              readonly orderPromotions: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
-                  readonly model: 'Order';
+                  readonly model: 'OrderPromotion';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['promotionId'];
+                };
+              };
+              readonly redemptions: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'PromotionRedemption';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
@@ -2496,10 +2721,84 @@ type ContractBase = Omit<
                 readonly targetProductId: { readonly column: 'targetProductId' };
                 readonly minimumSubtotal: { readonly column: 'minimumSubtotal' };
                 readonly minimumQuantity: { readonly column: 'minimumQuantity' };
+                readonly usageLimit: { readonly column: 'usageLimit' };
+                readonly usageLimitPerUser: { readonly column: 'usageLimitPerUser' };
+                readonly stackable: { readonly column: 'stackable' };
                 readonly isActive: { readonly column: 'isActive' };
                 readonly expirationDate: { readonly column: 'expirationDate' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly PromotionRedemption: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly promotionId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly orderId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: {
+              readonly order: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Order';
+                };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['orderId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly promotion: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Promotion';
+                };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['promotionId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly user: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'PromotionRedemption';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly promotionId: { readonly column: 'promotionId' };
+                readonly userId: { readonly column: 'userId' };
+                readonly orderId: { readonly column: 'orderId' };
+                readonly createdAt: { readonly column: 'createdAt' };
               };
             };
           };
@@ -2670,6 +2969,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['userId'];
                 };
               };
+              readonly promotionRedemptions: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'PromotionRedemption';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
               readonly sessions: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -2737,6 +3047,14 @@ type ContractBase = Omit<
         {
           readonly ref: {
             readonly namespace: 'public';
+            readonly table: 'OrderPromotion';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
             readonly table: 'OrderStatusHistory';
             readonly column: 'id';
           };
@@ -2754,6 +3072,14 @@ type ContractBase = Omit<
           readonly ref: {
             readonly namespace: 'public';
             readonly table: 'Promotion';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'PromotionRedemption';
             readonly column: 'id';
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };

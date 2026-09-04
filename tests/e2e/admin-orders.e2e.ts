@@ -82,21 +82,32 @@ async function seedCustomer(): Promise<{ id: string; name: string }> {
   return { id, name };
 }
 
+interface SeedPromotion {
+  name: string;
+  code: string | null;
+  discountType: 'PERCENTAGE' | 'FIXED';
+  value: string;
+  targetType: 'CART_TOTAL' | 'SPECIFIC_PRODUCT';
+  appliedAmount: string;
+}
+
 /** Seeds an order with one item and a time-ordered status history up to `status`. */
 async function seedOrder(opts: {
   status: string;
   createdAt: Date;
   history: Array<{ status: string; at: Date }>;
+  promotions?: SeedPromotion[];
 }): Promise<string> {
   const id = crypto.randomUUID();
+  const discount = (opts.promotions ?? []).reduce((sum, p) => sum + Number(p.appliedAmount), 0);
   await db.orm.public.Order.create({
     id,
     userId: customerId,
     status: opts.status,
     subtotal: '100',
     shipping: '20',
-    discount: '0',
-    total: '120',
+    discount: discount.toFixed(2),
+    total: (100 + 20 - discount).toFixed(2),
     createdAt: opts.createdAt,
     updatedAt: opts.createdAt,
   });
@@ -115,12 +126,27 @@ async function seedOrder(opts: {
       createdAt: h.at,
     });
   }
+  for (const [i, p] of (opts.promotions ?? []).entries()) {
+    await db.orm.public.OrderPromotion.create({
+      id: crypto.randomUUID(),
+      orderId: id,
+      promotionId: null,
+      code: p.code,
+      name: p.name,
+      discountType: p.discountType,
+      value: p.value,
+      targetType: p.targetType,
+      appliedAmount: p.appliedAmount,
+      createdAt: new Date(opts.createdAt.getTime() + i * 1000),
+    });
+  }
   return id;
 }
 
 let awaitingId: string;
 let approvedId: string;
 let producingId: string;
+let promoOrderId: string;
 
 test.beforeAll(async () => {
   productId = await seedProduct();
@@ -150,17 +176,47 @@ test.beforeAll(async () => {
       { status: 'PRODUCING', at: new Date('2026-02-20T15:00:00Z') },
     ],
   });
+  promoOrderId = await seedOrder({
+    status: 'PAYMENT_APPROVED',
+    createdAt: new Date('2026-02-25T10:00:00Z'),
+    history: [
+      { status: 'AWAITING_PAYMENT', at: new Date('2026-02-25T10:00:00Z') },
+      { status: 'PAYMENT_APPROVED', at: new Date('2026-02-25T12:00:00Z') },
+    ],
+    promotions: [
+      {
+        name: `Boas-vindas ${RUN}`,
+        code: `BEMVINDO-${RUN}`,
+        discountType: 'PERCENTAGE',
+        value: '10',
+        targetType: 'CART_TOTAL',
+        appliedAmount: '10.00',
+      },
+      {
+        name: `Frete fixo ${RUN}`,
+        code: null,
+        discountType: 'FIXED',
+        value: '5',
+        targetType: 'CART_TOTAL',
+        appliedAmount: '5.00',
+      },
+    ],
+  });
 });
 
 test.afterAll(async () => {
+  const ids = `'${awaitingId}','${approvedId}','${producingId}','${promoOrderId}'`;
   await prisma.$executeRawUnsafe(
-    `DELETE FROM "OrderStatusHistory" WHERE "orderId" IN ('${awaitingId}','${approvedId}','${producingId}');`,
+    `DELETE FROM "OrderStatusHistory" WHERE "orderId" IN (${ids});`,
   );
   await prisma.$executeRawUnsafe(
-    `DELETE FROM "OrderItem" WHERE "orderId" IN ('${awaitingId}','${approvedId}','${producingId}');`,
+    `DELETE FROM "OrderPromotion" WHERE "orderId" IN (${ids});`,
   );
   await prisma.$executeRawUnsafe(
-    `DELETE FROM "Order" WHERE id IN ('${awaitingId}','${approvedId}','${producingId}');`,
+    `DELETE FROM "OrderItem" WHERE "orderId" IN (${ids});`,
+  );
+  await prisma.$executeRawUnsafe(
+    `DELETE FROM "Order" WHERE id IN (${ids});`,
   );
   await prisma.$executeRawUnsafe(`DELETE FROM "Product" WHERE id = '${productId}';`);
   await prisma.$executeRawUnsafe(`DELETE FROM "User" WHERE id = '${customerId}';`);
@@ -179,7 +235,7 @@ test.describe('Admin Orders', () => {
     await expect(page.getByRole('heading', { name: /pedidos/i })).toBeVisible();
 
     const rows = page.getByRole('row').filter({ hasText: customerName });
-    await expect(rows).toHaveCount(3);
+    await expect(rows).toHaveCount(4);
 
     // Newest first: PRODUCING (2026-02-20) row precedes AWAITING_PAYMENT (2026-02-01).
     const firstId = producingId.slice(0, 8);
@@ -214,6 +270,40 @@ test.describe('Admin Orders', () => {
     const histText = (await history.textContent()) ?? '';
     expect(histText.indexOf('Aguardando Pagamento')).toBeLessThan(histText.indexOf('Pagamento Aprovado'));
     expect(histText.indexOf('Pagamento Aprovado')).toBeLessThan(histText.indexOf('Confeccionando'));
+  });
+
+  test('shows an itemised promotion breakdown that sums to the order discount', async ({ page }) => {
+    const email = await createAdmin();
+    await signIn(page, email);
+    await page.goto(`/admin/orders/${promoOrderId}`);
+    await stillAnimations(page);
+
+    const info = page.getByText('Informações').locator('..');
+
+    // One line per OrderPromotion: name, coupon code (when present), rule, amount.
+    await expect(info.getByText(new RegExp(`Boas-vindas ${RUN}.*BEMVINDO-${RUN}.*10%`))).toBeVisible();
+    await expect(info.getByText(new RegExp(`Frete fixo ${RUN}`))).toBeVisible();
+    await expect(info.getByText('−R$ 10,00')).toBeVisible();
+    await expect(info.getByText('−R$ 5,00')).toBeVisible();
+
+    // Discount total equals the sum of the promotion amounts, and feeds the order total.
+    await expect(info.getByText('Desconto total')).toBeVisible();
+    await expect(info.getByText('−R$ 15,00')).toBeVisible();
+    await expect(info.getByText('R$ 105,00')).toBeVisible();
+
+    // No lumped, unattributed "Desconto" line remains.
+    await expect(info.getByText('Desconto', { exact: true })).toHaveCount(0);
+  });
+
+  test('shows no discount line for an order without promotions', async ({ page }) => {
+    const email = await createAdmin();
+    await signIn(page, email);
+    await page.goto(`/admin/orders/${producingId}`);
+    await stillAnimations(page);
+
+    const info = page.getByText('Informações').locator('..');
+    await expect(info.getByText('Subtotal')).toBeVisible();
+    await expect(info.getByText(/desconto/i)).toHaveCount(0);
   });
 
   test('advances a paid order through the fulfilment dropdown and records history', async ({ page }) => {

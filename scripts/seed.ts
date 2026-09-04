@@ -53,8 +53,9 @@ async function main() {
   console.log('Seeding database…');
 
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE
+    "PromotionRedemption", "OrderPromotion",
     "OrderStatusHistory", "OrderItem", "Order", "ProductMedia", "Batch",
-    "Promotion", "Product", "ShippingRule", "DiscountCode", "Address",
+    "Promotion", "Product", "ShippingRule", "Address",
     "Session", "User"
     RESTART IDENTITY CASCADE;`);
 
@@ -118,17 +119,9 @@ async function main() {
     });
   }
 
-  // --- Discount codes ------------------------------------------------------
-  for (const code of ['CUPOM5', 'CUPOM10', 'TAROT20']) {
-    await db.orm.public.DiscountCode.create({
-      id: uid(),
-      code,
-      percentage: Number(code.replace(/\D/g, '')) || 5,
-      active: true,
-      createdAt: subDays(new Date(), 40),
-      updatedAt: new Date(),
-    });
-  }
+  // Coupons are now `Promotion` rows with a `code` (see the promotions block
+  // below); the legacy `DiscountCode` model was removed by
+  // `promotions-engine-and-admin`.
 
   // --- Products + media --------------------------------------------------
   const products = [];
@@ -192,17 +185,32 @@ async function main() {
   }
 
   // --- Promotions (some expiring within 7 days) -----------------------
+  // Coupons are just `Promotion` rows with a `code`; a couple carry per-user /
+  // global usage limits, a non-stackable flag, and a product-quantity threshold.
   const promoDefs = [
-    { name: 'Boas-vindas 10%', code: 'BEMVINDO10', isAutomatic: false, discountType: 'PERCENTAGE', value: '10', targetType: 'CART_TOTAL', isActive: true, expiresInDays: 30 },
-    { name: 'Frete fixo fim de semana', code: null, isAutomatic: true, discountType: 'FIXED', value: '25.00', targetType: 'CART_TOTAL', isActive: true, expiresInDays: 3 },
-    { name: 'Lançamento -15%', code: 'LANCA15', isAutomatic: false, discountType: 'PERCENTAGE', value: '15', targetType: 'SPECIFIC_PRODUCT', isActive: true, expiresInDays: 5 },
-    { name: 'Black Friday 30%', code: 'BLACK30', isAutomatic: false, discountType: 'PERCENTAGE', value: '30', targetType: 'CART_TOTAL', isActive: false, expiresInDays: 90 },
-    { name: 'Clube Cósmico 5%', code: null, isAutomatic: true, discountType: 'PERCENTAGE', value: '5', targetType: 'CART_TOTAL', isActive: true, expiresInDays: null },
+    { name: 'Boas-vindas 10%', code: 'BEMVINDO10', isAutomatic: false, discountType: 'PERCENTAGE', value: '10', targetType: 'CART_TOTAL', isActive: true, expiresInDays: 30, usageLimit: null, usageLimitPerUser: 1, stackable: true, minimumQuantity: null },
+    { name: 'Frete fixo fim de semana', code: null, isAutomatic: true, discountType: 'FIXED', value: '25.00', targetType: 'CART_TOTAL', isActive: true, expiresInDays: 3, usageLimit: null, usageLimitPerUser: null, stackable: true, minimumQuantity: null },
+    { name: 'Lançamento -15%', code: 'LANCA15', isAutomatic: false, discountType: 'PERCENTAGE', value: '15', targetType: 'SPECIFIC_PRODUCT', isActive: true, expiresInDays: 5, usageLimit: null, usageLimitPerUser: null, stackable: true, minimumQuantity: null },
+    { name: 'Black Friday 30%', code: 'BLACK30', isAutomatic: false, discountType: 'PERCENTAGE', value: '30', targetType: 'CART_TOTAL', isActive: false, expiresInDays: 90, usageLimit: null, usageLimitPerUser: null, stackable: false, minimumQuantity: null },
+    { name: 'Clube Cósmico 5%', code: null, isAutomatic: true, discountType: 'PERCENTAGE', value: '5', targetType: 'CART_TOTAL', isActive: true, expiresInDays: null, usageLimit: null, usageLimitPerUser: null, stackable: true, minimumQuantity: null },
+    { name: 'Cupom Exclusivo R$40', code: 'SO40', isAutomatic: false, discountType: 'FIXED', value: '40.00', targetType: 'CART_TOTAL', isActive: true, expiresInDays: 20, usageLimit: 200, usageLimitPerUser: 1, stackable: false, minimumQuantity: null },
+    { name: 'Leve 3 do produto -20%', code: 'TRIO20', isAutomatic: false, discountType: 'PERCENTAGE', value: '20', targetType: 'SPECIFIC_PRODUCT', isActive: true, expiresInDays: 15, usageLimit: null, usageLimitPerUser: 2, stackable: true, minimumQuantity: 3 },
   ] as const;
 
+  const promotions: Array<{
+    id: string;
+    name: string;
+    code: string | null;
+    discountType: (typeof promoDefs)[number]['discountType'];
+    value: string;
+    targetType: (typeof promoDefs)[number]['targetType'];
+    limited: boolean;
+  }> = [];
+
   for (const d of promoDefs) {
+    const id = uid();
     await db.orm.public.Promotion.create({
-      id: uid(),
+      id,
       name: d.name,
       code: d.code,
       isAutomatic: d.isAutomatic,
@@ -211,11 +219,23 @@ async function main() {
       targetType: d.targetType,
       targetProductId: d.targetType === 'SPECIFIC_PRODUCT' ? pick(products).id : null,
       minimumSubtotal: d.discountType === 'FIXED' ? '150.00' : null,
-      minimumQuantity: null,
+      minimumQuantity: d.minimumQuantity,
+      usageLimit: d.usageLimit,
+      usageLimitPerUser: d.usageLimitPerUser,
+      stackable: d.stackable,
       isActive: d.isActive,
       expirationDate: d.expiresInDays == null ? null : addDays(new Date(), d.expiresInDays),
       createdAt: subDays(new Date(), rand(10, 60)),
       updatedAt: new Date(),
+    });
+    promotions.push({
+      id,
+      name: d.name,
+      code: d.code,
+      discountType: d.discountType,
+      value: d.value,
+      targetType: d.targetType,
+      limited: d.usageLimit != null || d.usageLimitPerUser != null,
     });
   }
 
@@ -272,6 +292,42 @@ async function main() {
         status: ORDER_FLOW[s]!,
         createdAt: addDays(createdAt, s),
       });
+    }
+
+    // Attribute every non-zero discount to real promotions: 1–2 immutable
+    // `OrderPromotion` snapshots whose amounts sum exactly to `Order.discount`,
+    // plus a `PromotionRedemption` for any promotion that carries a usage limit.
+    if (discount > 0) {
+      const applied = chance(0.4) && promotions.length > 1
+        ? [pick(promotions), pick(promotions)].filter((p, i, a) => a.indexOf(p) === i)
+        : [pick(promotions)];
+      const amounts = applied.length === 2
+        ? [Math.round(discount * 60) / 100, money(discount - Math.round(discount * 60) / 100)].map(Number)
+        : [discount];
+      for (let p = 0; p < applied.length; p++) {
+        const promo = applied[p]!;
+        await db.orm.public.OrderPromotion.create({
+          id: uid(),
+          orderId: order.id,
+          promotionId: promo.id,
+          code: promo.code,
+          name: promo.name,
+          discountType: promo.discountType,
+          value: promo.value,
+          targetType: promo.targetType,
+          appliedAmount: money(amounts[p]!),
+          createdAt,
+        });
+        if (promo.limited) {
+          await db.orm.public.PromotionRedemption.create({
+            id: uid(),
+            promotionId: promo.id,
+            userId: buyer.id,
+            orderId: order.id,
+            createdAt,
+          });
+        }
+      }
     }
   }
 

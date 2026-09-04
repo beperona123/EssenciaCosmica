@@ -16,6 +16,9 @@ const createPromotionSchema = z.object({
   targetProductId: z.string().uuid().nullable().optional(),
   minimumSubtotal: z.number().positive().nullable().optional(),
   minimumQuantity: z.number().int().positive().nullable().optional(),
+  usageLimit: z.number().int().positive().nullable().optional(),
+  usageLimitPerUser: z.number().int().positive().nullable().optional(),
+  stackable: z.boolean().default(true),
   isActive: z.boolean().default(true),
   expirationDate: z.string().datetime().nullable().optional(),
 });
@@ -64,6 +67,9 @@ export const POST = apiHandler(async (req: NextRequest) => {
     targetProductId: parsed.data.targetProductId ?? null,
     minimumSubtotal: parsed.data.minimumSubtotal ?? null,
     minimumQuantity: parsed.data.minimumQuantity ?? null,
+    usageLimit: parsed.data.usageLimit ?? null,
+    usageLimitPerUser: parsed.data.usageLimitPerUser ?? null,
+    stackable: parsed.data.stackable,
     expirationDate: parsed.data.expirationDate ? new Date(parsed.data.expirationDate) : null,
     updatedAt: new Date(),
   });

@@ -19,6 +19,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
     .where({ id })
     .include('orderItems')
     .include('user')
+    .include('promotions')
     .first();
 
   if (!order) throw new NotFoundError('Pedido não encontrado.');
@@ -31,7 +32,25 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
   );
 
-  return NextResponse.json({ data: { ...order, statusHistory: sortedHistory } }, { status: 200 });
+  // Immutable per-order promotion snapshot (`OrderPromotion`), oldest first.
+  const promotions = [...(order.promotions ?? [])]
+    .map((p) => ({
+      id: p.id,
+      promotionId: p.promotionId ?? null,
+      code: p.code ?? null,
+      name: p.name,
+      discountType: p.discountType,
+      value: Number(p.value),
+      targetType: p.targetType,
+      appliedAmount: Number(p.appliedAmount),
+      createdAt: String(p.createdAt),
+    }))
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
+  return NextResponse.json(
+    { data: { ...order, promotions, statusHistory: sortedHistory } },
+    { status: 200 }
+  );
 });
 
 export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {

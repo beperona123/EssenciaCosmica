@@ -31,6 +31,9 @@ export const promotionSchema = z.object({
   targetProductId: z.string().optional(),
   minimumSubtotal: z.string().optional(),
   minimumQuantity: z.string().optional(),
+  usageLimit: z.string().optional(),
+  usageLimitPerUser: z.string().optional(),
+  stackable: z.boolean().default(true),
   isActive: z.boolean().default(true),
   expirationDate: z.string().optional(),
 });
@@ -60,6 +63,9 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
       targetProductId: initialData?.targetProductId ?? '',
       minimumSubtotal: initialData?.minimumSubtotal ?? '',
       minimumQuantity: initialData?.minimumQuantity ?? '',
+      usageLimit: initialData?.usageLimit ?? '',
+      usageLimitPerUser: initialData?.usageLimitPerUser ?? '',
+      stackable: initialData?.stackable ?? true,
       isActive: initialData?.isActive ?? true,
       expirationDate: initialData?.expirationDate
         ? new Date(initialData.expirationDate).toISOString().slice(0, 16)
@@ -72,8 +78,8 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
   const discountType = useWatch({ control: form.control, name: 'discountType' });
 
   const SectionHeader = ({ children }: { children: React.ReactNode }) => (
-    <div className="border-b border-outline pb-2 mb-4">
-      <Typography variant="h4" color="default">{children}</Typography>
+    <div className="border-b border-umber pb-2 mb-4">
+      <Typography variant="h4" color="light-bg" className="text-umber">{children}</Typography>
     </div>
   );
 
@@ -87,8 +93,8 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
           <div className="space-y-4">
             <FormField control={form.control} name="name" render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Nome *</FormLabel>
-                <FormControl><Input placeholder="Nome da promoção" {...field} className="text-on-surface border-outline" /></FormControl>
+                <FormLabel className="text-umber">Nome *</FormLabel>
+                <FormControl><Input placeholder="Nome da promoção" {...field} className="text-umber border-umber" /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
@@ -96,9 +102,9 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
             {/* Aplicação */}
             <FormField control={form.control} name="isAutomatic" render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Aplicação</FormLabel>
+                <FormLabel className="text-umber">Aplicação</FormLabel>
                 <div className="flex gap-4 mt-1">
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-on-surface">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm text-umber">
                     <input
                       type="radio"
                       checked={!field.value}
@@ -107,7 +113,7 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
                     />
                     Código de cupom
                   </label>
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-on-surface">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm text-umber">
                     <input
                       type="radio"
                       checked={!!field.value}
@@ -124,8 +130,8 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
             {!isAutomatic && (
               <FormField control={form.control} name="code" render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-on-surface">Código *</FormLabel>
-                  <FormControl><Input placeholder="PROMO10" {...field} className="text-on-surface border-outline uppercase" /></FormControl>
+                  <FormLabel className="text-umber">Código *</FormLabel>
+                  <FormControl><Input placeholder="PROMO10" {...field} className="text-umber border-umber uppercase" /></FormControl>
                   <FormMessage />
                 </FormItem>
               )} />
@@ -139,10 +145,10 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <FormField control={form.control} name="discountType" render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Tipo *</FormLabel>
+                <FormLabel className="text-umber">Tipo *</FormLabel>
                 <Select onValueChange={field.onChange} defaultValue={field.value}>
                   <FormControl>
-                    <SelectTrigger className="text-on-surface border-outline"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="text-umber border-umber"><SelectValue /></SelectTrigger>
                   </FormControl>
                   <SelectContent>
                     <SelectItem value="PERCENTAGE">Percentual (%)</SelectItem>
@@ -154,11 +160,11 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
             )} />
             <FormField control={form.control} name="value" render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Valor * {discountType === 'PERCENTAGE' ? '(%)' : '(R$)'}</FormLabel>
+                <FormLabel className="text-umber">Valor * {discountType === 'PERCENTAGE' ? '(%)' : '(R$)'}</FormLabel>
                 <FormControl>
                   <Input type="number" step="0.01" min="0.01"
                     max={discountType === 'PERCENTAGE' ? '100' : undefined}
-                    {...field} value={field.value as string | number} className="text-on-surface border-outline"
+                    {...field} value={field.value as string | number} className="text-umber border-umber"
                   />
                 </FormControl>
                 <FormMessage />
@@ -173,13 +179,13 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
           <div className="space-y-4">
             <FormField control={form.control} name="targetType" render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Aplica sobre</FormLabel>
+                <FormLabel className="text-umber">Aplica sobre</FormLabel>
                 <div className="flex gap-4 mt-1">
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-on-surface">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm text-umber">
                     <input type="radio" checked={field.value === 'CART_TOTAL'} onChange={() => field.onChange('CART_TOTAL')} className="accent-primary" />
                     Carrinho inteiro
                   </label>
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-on-surface">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm text-umber">
                     <input type="radio" checked={field.value === 'SPECIFIC_PRODUCT'} onChange={() => field.onChange('SPECIFIC_PRODUCT')} className="accent-primary" />
                     Produto específico
                   </label>
@@ -190,10 +196,10 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
             {targetType === 'SPECIFIC_PRODUCT' && (
               <FormField control={form.control} name="targetProductId" render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-on-surface">Produto alvo *</FormLabel>
+                  <FormLabel className="text-umber">Produto alvo *</FormLabel>
                   <Select onValueChange={field.onChange} defaultValue={field.value}>
                     <FormControl>
-                      <SelectTrigger className="text-on-surface border-outline"><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                      <SelectTrigger className="text-umber border-umber"><SelectValue placeholder="Selecione..." /></SelectTrigger>
                     </FormControl>
                     <SelectContent>
                       {products.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
@@ -212,15 +218,54 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <FormField control={form.control} name="minimumSubtotal" render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Subtotal mínimo (R$)</FormLabel>
-                <FormControl><Input type="number" step="0.01" min="0.01" placeholder="Opcional" {...field} className="text-on-surface border-outline" /></FormControl>
+                <FormLabel className="text-umber">Subtotal mínimo (R$)</FormLabel>
+                <FormControl><Input type="number" step="0.01" min="0.01" placeholder="Opcional" {...field} className="text-umber border-umber" /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
             <FormField control={form.control} name="minimumQuantity" render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Quantidade mínima</FormLabel>
-                <FormControl><Input type="number" min="1" placeholder="Opcional" {...field} className="text-on-surface border-outline" /></FormControl>
+                <FormLabel className="text-umber">Quantidade mínima</FormLabel>
+                <FormControl><Input type="number" min="1" placeholder="Opcional" {...field} className="text-umber border-umber" /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+          </div>
+        </div>
+
+        {/* Limites de uso */}
+        <div>
+          <SectionHeader>Limites de uso (opcional)</SectionHeader>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <FormField control={form.control} name="usageLimit" render={({ field }) => (
+              <FormItem>
+                <FormLabel className="text-umber">Limite total de usos</FormLabel>
+                <FormControl><Input type="number" min="1" placeholder="Ilimitado" {...field} className="text-umber border-umber" /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+            <FormField control={form.control} name="usageLimitPerUser" render={({ field }) => (
+              <FormItem>
+                <FormLabel className="text-umber">Limite por cliente</FormLabel>
+                <FormControl><Input type="number" min="1" placeholder="Ilimitado" {...field} className="text-umber border-umber" /></FormControl>
+                <FormMessage />
+              </FormItem>
+            )} />
+          </div>
+          <div className="mt-4">
+            <FormField control={form.control} name="stackable" render={({ field }) => (
+              <FormItem>
+                <FormLabel className="text-umber">Acumula com outras promoções</FormLabel>
+                <div className="flex gap-4 mt-1">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm text-umber">
+                    <input type="radio" checked={!!field.value} onChange={() => field.onChange(true)} className="accent-primary" />
+                    Sim
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer text-sm text-umber">
+                    <input type="radio" checked={!field.value} onChange={() => field.onChange(false)} className="accent-primary" />
+                    Não (exclusiva)
+                  </label>
+                </div>
                 <FormMessage />
               </FormItem>
             )} />
@@ -233,13 +278,13 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <FormField control={form.control} name="isActive" render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Status</FormLabel>
+                <FormLabel className="text-umber">Status</FormLabel>
                 <div className="flex gap-4 mt-1">
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-on-surface">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm text-umber">
                     <input type="radio" checked={!!field.value} onChange={() => field.onChange(true)} className="accent-primary" />
                     Ativa
                   </label>
-                  <label className="flex items-center gap-2 cursor-pointer text-sm text-on-surface">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm text-umber">
                     <input type="radio" checked={!field.value} onChange={() => field.onChange(false)} className="accent-primary" />
                     Inativa
                   </label>
@@ -248,15 +293,24 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
             )} />
             <FormField control={form.control} name="expirationDate" render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Data de expiração</FormLabel>
-                <FormControl><Input type="datetime-local" {...field} className="text-on-surface border-outline" /></FormControl>
+                <FormLabel className="text-umber">Data de expiração</FormLabel>
+                <FormControl><Input type="datetime-local" {...field} className="text-umber border-umber" /></FormControl>
                 <FormMessage />
               </FormItem>
             )} />
           </div>
         </div>
 
-        <Button type="submit" disabled={isLoading} isLoading={isLoading}>{submitLabel}</Button>
+        <Button type="submit" variant="default" disabled={isLoading} isLoading={isLoading}>
+          <Typography
+            as="span"
+            variant="label"
+            color="light-bg"
+            className="text-[color:var(--color-text-on-image-dark)] normal-case tracking-normal"
+          >
+            {submitLabel}
+          </Typography>
+        </Button>
       </form>
     </Form>
   );

@@ -12,16 +12,16 @@
       "model": "Batch",
       "namespace": "public"
     },
-    "DiscountCode": {
-      "model": "DiscountCode",
-      "namespace": "public"
-    },
     "Order": {
       "model": "Order",
       "namespace": "public"
     },
     "OrderItem": {
       "model": "OrderItem",
+      "namespace": "public"
+    },
+    "OrderPromotion": {
+      "model": "OrderPromotion",
       "namespace": "public"
     },
     "OrderStatusHistory": {
@@ -38,6 +38,10 @@
     },
     "Promotion": {
       "model": "Promotion",
+      "namespace": "public"
+    },
+    "PromotionRedemption": {
+      "model": "PromotionRedemption",
       "namespace": "public"
     },
     "Session": {
@@ -320,109 +324,6 @@
               "table": "Batch"
             }
           },
-          "DiscountCode": {
-            "fields": {
-              "active": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/bool@1",
-                  "kind": "scalar"
-                }
-              },
-              "code": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "createdAt": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/timestamp-string@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 3
-                  }
-                }
-              },
-              "id": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "percentage": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/float8@1",
-                  "kind": "scalar"
-                }
-              },
-              "tarotCard": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "updatedAt": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/timestamp-string@1",
-                  "kind": "scalar",
-                  "typeParams": {
-                    "precision": 3
-                  }
-                }
-              }
-            },
-            "relations": {
-              "orders": {
-                "cardinality": "1:N",
-                "on": {
-                  "localFields": [
-                    "id"
-                  ],
-                  "targetFields": [
-                    "discountCodeId"
-                  ]
-                },
-                "to": {
-                  "model": "Order",
-                  "namespace": "public"
-                }
-              }
-            },
-            "storage": {
-              "fields": {
-                "active": {
-                  "column": "active"
-                },
-                "code": {
-                  "column": "code"
-                },
-                "createdAt": {
-                  "column": "createdAt"
-                },
-                "id": {
-                  "column": "id"
-                },
-                "percentage": {
-                  "column": "percentage"
-                },
-                "tarotCard": {
-                  "column": "tarotCard"
-                },
-                "updatedAt": {
-                  "column": "updatedAt"
-                }
-              },
-              "namespaceId": "public",
-              "table": "DiscountCode"
-            }
-          },
           "Order": {
             "fields": {
               "createdAt": {
@@ -446,22 +347,8 @@
                   }
                 }
               },
-              "discountCodeId": {
-                "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
               "id": {
                 "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "promotionId": {
-                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -526,21 +413,6 @@
               }
             },
             "relations": {
-              "discountCode": {
-                "cardinality": "N:1",
-                "on": {
-                  "localFields": [
-                    "discountCodeId"
-                  ],
-                  "targetFields": [
-                    "id"
-                  ]
-                },
-                "to": {
-                  "model": "DiscountCode",
-                  "namespace": "public"
-                }
-              },
               "orderItems": {
                 "cardinality": "1:N",
                 "on": {
@@ -571,18 +443,33 @@
                   "namespace": "public"
                 }
               },
-              "promotion": {
-                "cardinality": "N:1",
+              "promotions": {
+                "cardinality": "1:N",
                 "on": {
                   "localFields": [
-                    "promotionId"
+                    "id"
                   ],
                   "targetFields": [
-                    "id"
+                    "orderId"
                   ]
                 },
                 "to": {
-                  "model": "Promotion",
+                  "model": "OrderPromotion",
+                  "namespace": "public"
+                }
+              },
+              "redemptions": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "orderId"
+                  ]
+                },
+                "to": {
+                  "model": "PromotionRedemption",
                   "namespace": "public"
                 }
               },
@@ -610,14 +497,8 @@
                 "discount": {
                   "column": "discount"
                 },
-                "discountCodeId": {
-                  "column": "discountCodeId"
-                },
                 "id": {
                   "column": "id"
-                },
-                "promotionId": {
-                  "column": "promotionId"
                 },
                 "shipping": {
                   "column": "shipping"
@@ -761,6 +642,165 @@
               },
               "namespaceId": "public",
               "table": "OrderItem"
+            }
+          },
+          "OrderPromotion": {
+            "fields": {
+              "appliedAmount": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
+                }
+              },
+              "code": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "discountType": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/enum@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "typeName": "DiscountType"
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "name": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "orderId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "promotionId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "targetType": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/enum@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "typeName": "PromotionTargetType"
+                  }
+                }
+              },
+              "value": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
+                }
+              }
+            },
+            "relations": {
+              "order": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "orderId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Order",
+                  "namespace": "public"
+                }
+              },
+              "promotion": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "promotionId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Promotion",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "appliedAmount": {
+                  "column": "appliedAmount"
+                },
+                "code": {
+                  "column": "code"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "discountType": {
+                  "column": "discountType"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "name": {
+                  "column": "name"
+                },
+                "orderId": {
+                  "column": "orderId"
+                },
+                "promotionId": {
+                  "column": "promotionId"
+                },
+                "targetType": {
+                  "column": "targetType"
+                },
+                "value": {
+                  "column": "value"
+                }
+              },
+              "namespaceId": "public",
+              "table": "OrderPromotion"
             }
           },
           "OrderStatusHistory": {
@@ -1215,6 +1255,13 @@
                   "kind": "scalar"
                 }
               },
+              "stackable": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "targetProductId": {
                 "nullable": true,
                 "type": {
@@ -1242,6 +1289,20 @@
                   }
                 }
               },
+              "usageLimit": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "usageLimitPerUser": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "value": {
                 "nullable": false,
                 "type": {
@@ -1255,7 +1316,7 @@
               }
             },
             "relations": {
-              "orders": {
+              "orderPromotions": {
                 "cardinality": "1:N",
                 "on": {
                   "localFields": [
@@ -1266,7 +1327,22 @@
                   ]
                 },
                 "to": {
-                  "model": "Order",
+                  "model": "OrderPromotion",
+                  "namespace": "public"
+                }
+              },
+              "redemptions": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "promotionId"
+                  ]
+                },
+                "to": {
+                  "model": "PromotionRedemption",
                   "namespace": "public"
                 }
               }
@@ -1303,6 +1379,9 @@
                 "name": {
                   "column": "name"
                 },
+                "stackable": {
+                  "column": "stackable"
+                },
                 "targetProductId": {
                   "column": "targetProductId"
                 },
@@ -1312,12 +1391,128 @@
                 "updatedAt": {
                   "column": "updatedAt"
                 },
+                "usageLimit": {
+                  "column": "usageLimit"
+                },
+                "usageLimitPerUser": {
+                  "column": "usageLimitPerUser"
+                },
                 "value": {
                   "column": "value"
                 }
               },
               "namespaceId": "public",
               "table": "Promotion"
+            }
+          },
+          "PromotionRedemption": {
+            "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "orderId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "promotionId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "order": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "orderId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Order",
+                  "namespace": "public"
+                }
+              },
+              "promotion": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "promotionId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Promotion",
+                  "namespace": "public"
+                }
+              },
+              "user": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "orderId": {
+                  "column": "orderId"
+                },
+                "promotionId": {
+                  "column": "promotionId"
+                },
+                "userId": {
+                  "column": "userId"
+                }
+              },
+              "namespaceId": "public",
+              "table": "PromotionRedemption"
             }
           },
           "Session": {
@@ -1575,6 +1770,21 @@
                 },
                 "to": {
                   "model": "Order",
+                  "namespace": "public"
+                }
+              },
+              "promotionRedemptions": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "PromotionRedemption",
                   "namespace": "public"
                 }
               },
@@ -1876,76 +2086,6 @@
               },
               "uniques": []
             },
-            "DiscountCode": {
-              "columns": {
-                "active": {
-                  "codecId": "pg/bool@1",
-                  "default": {
-                    "kind": "literal",
-                    "value": true
-                  },
-                  "nativeType": "bool",
-                  "nullable": false
-                },
-                "code": {
-                  "codecId": "pg/text@1",
-                  "nativeType": "text",
-                  "nullable": false
-                },
-                "createdAt": {
-                  "codecId": "pg/timestamp-string@1",
-                  "default": {
-                    "expression": "now()",
-                    "kind": "function"
-                  },
-                  "nativeType": "timestamp",
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 3
-                  }
-                },
-                "id": {
-                  "codecId": "pg/text@1",
-                  "nativeType": "text",
-                  "nullable": false
-                },
-                "percentage": {
-                  "codecId": "pg/float8@1",
-                  "nativeType": "float8",
-                  "nullable": false
-                },
-                "tarotCard": {
-                  "codecId": "pg/text@1",
-                  "nativeType": "text",
-                  "nullable": true
-                },
-                "updatedAt": {
-                  "codecId": "pg/timestamp-string@1",
-                  "nativeType": "timestamp",
-                  "nullable": false,
-                  "typeParams": {
-                    "precision": 3
-                  }
-                }
-              },
-              "foreignKeys": [],
-              "indexes": [
-                {
-                  "columns": [
-                    "code"
-                  ],
-                  "name": "DiscountCode_code_key",
-                  "unique": true
-                }
-              ],
-              "primaryKey": {
-                "columns": [
-                  "id"
-                ],
-                "name": "DiscountCode_pkey"
-              },
-              "uniques": []
-            },
             "Order": {
               "columns": {
                 "createdAt": {
@@ -1969,20 +2109,10 @@
                     "scale": 2
                   }
                 },
-                "discountCodeId": {
-                  "codecId": "pg/text@1",
-                  "nativeType": "text",
-                  "nullable": true
-                },
                 "id": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
                   "nullable": false
-                },
-                "promotionId": {
-                  "codecId": "pg/text@1",
-                  "nativeType": "text",
-                  "nullable": true
                 },
                 "shipping": {
                   "codecId": "pg/numeric@1",
@@ -2032,25 +2162,6 @@
               },
               "foreignKeys": [
                 {
-                  "name": "Order_discountCodeId_fkey",
-                  "onDelete": "setNull",
-                  "onUpdate": "cascade",
-                  "source": {
-                    "columns": [
-                      "discountCodeId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "Order"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "DiscountCode"
-                  }
-                },
-                {
                   "name": "Order_userId_fkey",
                   "onDelete": "restrict",
                   "onUpdate": "cascade",
@@ -2068,36 +2179,9 @@
                     "namespaceId": "public",
                     "tableName": "User"
                   }
-                },
-                {
-                  "onDelete": "setNull",
-                  "onUpdate": "cascade",
-                  "source": {
-                    "columns": [
-                      "promotionId"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "Order"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "Promotion"
-                  }
                 }
               ],
-              "indexes": [
-                {
-                  "columns": [
-                    "promotionId"
-                  ],
-                  "name": "Order_promotionId_idx_61ce0068",
-                  "prefix": "Order_promotionId_idx",
-                  "unique": false
-                }
-              ],
+              "indexes": [],
               "primaryKey": {
                 "columns": [
                   "id"
@@ -2216,6 +2300,155 @@
                   "id"
                 ],
                 "name": "OrderItem_pkey"
+              },
+              "uniques": []
+            },
+            "OrderPromotion": {
+              "columns": {
+                "appliedAmount": {
+                  "codecId": "pg/numeric@1",
+                  "nativeType": "numeric",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
+                },
+                "code": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "discountType": {
+                  "codecId": "pg/enum@1",
+                  "nativeType": "DiscountType",
+                  "nullable": false,
+                  "typeParams": {
+                    "typeName": "DiscountType"
+                  },
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "DiscountType",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "name": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "orderId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "promotionId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "targetType": {
+                  "codecId": "pg/enum@1",
+                  "nativeType": "PromotionTargetType",
+                  "nullable": false,
+                  "typeParams": {
+                    "typeName": "PromotionTargetType"
+                  },
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "PromotionTargetType",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "value": {
+                  "codecId": "pg/numeric@1",
+                  "nativeType": "numeric",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
+                }
+              },
+              "foreignKeys": [
+                {
+                  "onDelete": "cascade",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "orderId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "OrderPromotion"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Order"
+                  }
+                },
+                {
+                  "onDelete": "setNull",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "promotionId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "OrderPromotion"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Promotion"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "orderId"
+                  ],
+                  "name": "OrderPromotion_orderId_idx_d284871b",
+                  "prefix": "OrderPromotion_orderId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "promotionId"
+                  ],
+                  "name": "OrderPromotion_promotionId_idx_61ce0068",
+                  "prefix": "OrderPromotion_promotionId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
               },
               "uniques": []
             },
@@ -2545,6 +2778,15 @@
                   "nativeType": "text",
                   "nullable": false
                 },
+                "stackable": {
+                  "codecId": "pg/bool@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": true
+                  },
+                  "nativeType": "bool",
+                  "nullable": false
+                },
                 "targetProductId": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -2576,6 +2818,16 @@
                     "precision": 3
                   }
                 },
+                "usageLimit": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": true
+                },
+                "usageLimitPerUser": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": true
+                },
                 "value": {
                   "codecId": "pg/numeric@1",
                   "nativeType": "numeric",
@@ -2600,6 +2852,149 @@
                   ]
                 }
               ]
+            },
+            "PromotionRedemption": {
+              "columns": {
+                "createdAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "orderId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "promotionId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "onDelete": "cascade",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "promotionId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "PromotionRedemption"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Promotion"
+                  }
+                },
+                {
+                  "onDelete": "cascade",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "userId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "PromotionRedemption"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "User"
+                  }
+                },
+                {
+                  "onDelete": "cascade",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "orderId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "PromotionRedemption"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Order"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "orderId"
+                  ],
+                  "name": "PromotionRedemption_orderId_idx_d284871b",
+                  "prefix": "PromotionRedemption_orderId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "promotionId"
+                  ],
+                  "name": "PromotionRedemption_promotionId_idx_61ce0068",
+                  "prefix": "PromotionRedemption_promotionId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "promotionId",
+                    "userId"
+                  ],
+                  "name": "PromotionRedemption_promotionId_userId_idx_60003654",
+                  "prefix": "PromotionRedemption_promotionId_userId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "promotionId",
+                    "userId",
+                    "orderId"
+                  ],
+                  "name": "PromotionRedemption_promotionId_userId_orderId_idx_33412e55",
+                  "prefix": "PromotionRedemption_promotionId_userId_orderId_idx",
+                  "unique": true
+                },
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "PromotionRedemption_userId_idx_a489d58a",
+                  "prefix": "PromotionRedemption_userId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
             },
             "Session": {
               "columns": {
@@ -2872,10 +3267,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "ee6cddb8bd7f276b53dc1921503ddf9092624a09988ab533aaca55997d586eec"
+    "storageHash": "bfbe73186fcebe2ae7d733c9a8dc62f48546263f32fa9692b747f0363f655be2"
   },
   "execution": {
-    "executionHash": "2db02029abb81656e245583ddedf7f1c9eaa3182a8cb5c0e0d9d46ef7225b60a",
+    "executionHash": "5bcf06fe9445e0e1559285cb584ba93dea872dcf582fffe87e150b0d60b467fb",
     "mutations": {
       "defaults": [
         {
@@ -2887,6 +3282,17 @@
             "column": "id",
             "namespace": "public",
             "table": "Batch"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv4",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "id",
+            "namespace": "public",
+            "table": "OrderPromotion"
           }
         },
         {
@@ -2920,6 +3326,17 @@
             "column": "id",
             "namespace": "public",
             "table": "Promotion"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv4",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "id",
+            "namespace": "public",
+            "table": "PromotionRedemption"
           }
         },
         {

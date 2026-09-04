@@ -55,6 +55,32 @@ async function seedOrder(status: string): Promise<string> {
   return id;
 }
 
+async function addOrderPromotion(
+  orderId: string,
+  over: {
+    name?: string;
+    code?: string | null;
+    discountType?: 'PERCENTAGE' | 'FIXED';
+    value?: string;
+    targetType?: 'CART_TOTAL' | 'SPECIFIC_PRODUCT';
+    appliedAmount?: string;
+    createdAt?: Date;
+  } = {},
+): Promise<void> {
+  await db.orm.public.OrderPromotion.create({
+    id: crypto.randomUUID(),
+    orderId,
+    promotionId: null,
+    code: over.code ?? null,
+    name: over.name ?? 'Promo',
+    discountType: over.discountType ?? 'PERCENTAGE',
+    value: over.value ?? '10',
+    targetType: over.targetType ?? 'CART_TOTAL',
+    appliedAmount: over.appliedAmount ?? '10.00',
+    createdAt: over.createdAt ?? new Date(),
+  });
+}
+
 function params(id: string) {
   return { params: Promise.resolve({ id }) };
 }
@@ -183,5 +209,55 @@ describe('GET /api/admin/orders/[id] (DB integration)', () => {
     const token = await adminToken();
     const res = await detail(token, crypto.randomUUID());
     expect(res.status).toBe(404);
+  });
+
+  it('includes every OrderPromotion row (name, code, type, value, target, appliedAmount), oldest first', async () => {
+    const token = await adminToken();
+    const id = await seedOrder('PAYMENT_APPROVED');
+
+    await addOrderPromotion(id, {
+      name: 'Boas-vindas',
+      code: 'BEMVINDO10',
+      discountType: 'PERCENTAGE',
+      value: '10',
+      targetType: 'CART_TOTAL',
+      appliedAmount: '10.00',
+      createdAt: new Date('2026-01-01T10:00:00Z'),
+    });
+    await addOrderPromotion(id, {
+      name: 'Frete fixo',
+      code: null,
+      discountType: 'FIXED',
+      value: '5',
+      targetType: 'CART_TOTAL',
+      appliedAmount: '5.00',
+      createdAt: new Date('2026-01-02T10:00:00Z'),
+    });
+
+    const body = await detail(token, id).then((r) => r.json());
+    expect(body.data.promotions).toHaveLength(2);
+    expect(body.data.promotions[0]).toMatchObject({
+      name: 'Boas-vindas',
+      code: 'BEMVINDO10',
+      discountType: 'PERCENTAGE',
+      value: 10,
+      targetType: 'CART_TOTAL',
+      appliedAmount: 10,
+    });
+    expect(body.data.promotions[1]).toMatchObject({
+      name: 'Frete fixo',
+      code: null,
+      discountType: 'FIXED',
+      appliedAmount: 5,
+    });
+  });
+
+  it('returns an empty promotions list for an order with no promotions applied', async () => {
+    const token = await adminToken();
+    const id = await seedOrder('PAYMENT_APPROVED');
+
+    const body = await detail(token, id).then((r) => r.json());
+    expect(body.data.promotions).toEqual([]);
+    expect(Number(body.data.discount)).toBe(0);
   });
 });

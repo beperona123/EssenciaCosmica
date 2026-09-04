@@ -6,8 +6,10 @@ import { db } from '@/prisma/db';
 // moduleNameMapper (a round-tripping test double).
 
 beforeEach(async () => {
-  // Cleans all tables for total isolation between tests
-  const tables = ['Session', 'Address', 'OrderItem', 'Order', 'User', 'DiscountCode'];
+  // Cleans all tables for total isolation between tests.
+  // OrderPromotion / PromotionRedemption are FK-cascaded from Order, User, and
+  // Promotion, so truncating those three with CASCADE clears them too.
+  const tables = ['Session', 'Address', 'OrderItem', 'Order', 'Promotion', 'User'];
   for (const table of tables) {
     await prisma.$executeRawUnsafe(`TRUNCATE TABLE "${table}" CASCADE;`);
   }
