@@ -86,14 +86,14 @@ export function BatchForm({
           name="productId"
           render={({ field }) => (
             <FormItem>
-              <FormLabel className="text-on-surface">Produto *</FormLabel>
+              <FormLabel className="text-umber">Produto *</FormLabel>
               <Select
                 onValueChange={field.onChange}
                 defaultValue={field.value}
                 disabled={disableProductSelect}
               >
                 <FormControl>
-                  <SelectTrigger className="text-on-surface border-outline">
+                  <SelectTrigger className="text-umber border-umber">
                     <SelectValue placeholder="Selecione um produto..." />
                   </SelectTrigger>
                 </FormControl>
@@ -115,9 +115,9 @@ export function BatchForm({
             name="totalQuantity"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Quantidade Total *</FormLabel>
+                <FormLabel className="text-umber">Quantidade Total *</FormLabel>
                 <FormControl>
-                  <Input type="number" min="1" {...field} value={field.value as string | number} className="text-on-surface border-outline" />
+                  <Input type="number" min="1" {...field} value={field.value as string | number} className="text-umber border-umber" />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -128,9 +128,9 @@ export function BatchForm({
             name="availableQuantity"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Quantidade Disponível *</FormLabel>
+                <FormLabel className="text-umber">Quantidade Disponível *</FormLabel>
                 <FormControl>
-                  <Input type="number" min="0" {...field} value={field.value as string | number} className="text-on-surface border-outline" />
+                  <Input type="number" min="0" {...field} value={field.value as string | number} className="text-umber border-umber" />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -145,9 +145,9 @@ export function BatchForm({
             name="regularPrice"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Preço Regular (R$) *</FormLabel>
+                <FormLabel className="text-umber">Preço Regular (R$) *</FormLabel>
                 <FormControl>
-                  <Input type="number" step="0.01" min="0.01" {...field} value={field.value as string | number} className="text-on-surface border-outline" />
+                  <Input type="number" step="0.01" min="0.01" {...field} value={field.value as string | number} className="text-umber border-umber" />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -158,9 +158,9 @@ export function BatchForm({
             name="preSalePrice"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Preço Pré-venda (R$)</FormLabel>
+                <FormLabel className="text-umber">Preço Pré-venda (R$)</FormLabel>
                 <FormControl>
-                  <Input type="number" step="0.01" min="0.01" placeholder="Opcional" {...field} className="text-on-surface border-outline" />
+                  <Input type="number" step="0.01" min="0.01" placeholder="Opcional" {...field} className="text-umber border-umber" />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -175,9 +175,9 @@ export function BatchForm({
             name="launchDate"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Data de Lançamento</FormLabel>
+                <FormLabel className="text-umber">Data de Lançamento</FormLabel>
                 <FormControl>
-                  <Input type="datetime-local" {...field} className="text-on-surface border-outline" />
+                  <Input type="datetime-local" {...field} className="text-umber border-umber" />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -188,10 +188,10 @@ export function BatchForm({
             name="status"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Status *</FormLabel>
+                <FormLabel className="text-umber">Status *</FormLabel>
                 <Select onValueChange={field.onChange} defaultValue={field.value}>
                   <FormControl>
-                    <SelectTrigger className="text-on-surface border-outline">
+                    <SelectTrigger className="text-umber border-umber">
                       <SelectValue />
                     </SelectTrigger>
                   </FormControl>

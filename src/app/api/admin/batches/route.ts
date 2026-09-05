@@ -25,14 +25,12 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const productId = searchParams.get('productId');
   const status = searchParams.get('status');
 
-  const allBatches = await db.orm.public.Batch.orderBy((b) => b.createdAt.desc()).all();
+  let query = db.orm.public.Batch.orderBy((b) => b.createdAt.desc());
+  if (productId) query = query.where((b) => b.productId.eq(productId));
+  if (status) query = query.where((b) => b.status.eq(status as 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT'));
 
-  let filtered = allBatches;
-  if (productId) filtered = filtered.filter((b) => b.productId === productId);
-  if (status) filtered = filtered.filter((b) => b.status === status);
-
-  const total = filtered.length;
-  const data = filtered.slice((page - 1) * limit, page * limit);
+  const { count: total } = await query.aggregate((a) => ({ count: a.count() }));
+  const data = await query.limit(limit).offset((page - 1) * limit).all();
 
   // Attach product names
   const productIds = [...new Set(data.map((b) => b.productId))];

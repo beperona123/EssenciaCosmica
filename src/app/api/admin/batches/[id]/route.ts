@@ -14,6 +14,9 @@ const updateBatchSchema = z.object({
   status: z.enum(['DRAFT', 'PRE_SALE', 'ACTIVE', 'SOLD_OUT']).optional(),
 });
 
+/** Fixed forward-only lifecycle — see admin-batches spec "Status lifecycle". */
+const STATUS_ORDER = ['DRAFT', 'PRE_SALE', 'ACTIVE', 'SOLD_OUT'] as const;
+
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);
   const { id } = await context!.params;
@@ -35,8 +38,28 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
   const parsed = updateBatchSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
+  if (parsed.data.status !== undefined && parsed.data.status !== existing.status) {
+    const fromIndex = STATUS_ORDER.indexOf(existing.status as typeof STATUS_ORDER[number]);
+    const toIndex = STATUS_ORDER.indexOf(parsed.data.status);
+    if (toIndex !== fromIndex + 1) {
+      throw new ValidationError(
+        `Transição de status inválida: ${existing.status} → ${parsed.data.status}. O status só pode avançar um passo por vez (${STATUS_ORDER.join(' → ')}).`,
+      );
+    }
+  }
+
+  // A batch that runs out of stock while ACTIVE is no longer sellable —
+  // reflect that in status automatically rather than leaving an ACTIVE batch
+  // with 0 available units. Only applies when the batch is (or is becoming)
+  // ACTIVE; DRAFT/PRE_SALE batches with 0 stock aren't "sold out", they just
+  // haven't shipped yet.
+  const effectiveStatus = parsed.data.status ?? existing.status;
+  const effectiveAvailable = parsed.data.availableQuantity ?? existing.availableQuantity;
+  const finalStatus = effectiveStatus === 'ACTIVE' && effectiveAvailable === 0 ? 'SOLD_OUT' : parsed.data.status;
+
   const updated = await db.orm.public.Batch.where({ id }).update({
     ...parsed.data,
+    status: finalStatus,
     launchDate: parsed.data.launchDate !== undefined
       ? (parsed.data.launchDate ? new Date(parsed.data.launchDate) : null)
       : undefined,

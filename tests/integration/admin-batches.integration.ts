@@ -1,0 +1,228 @@
+import crypto from 'crypto';
+import { NextRequest } from 'next/server';
+import { AuthService } from '@/services/auth.service';
+import { db } from '@/prisma/db';
+import { hashPassword } from '@/lib/auth/password';
+import { GET as batchesGET, POST as batchesPOST } from '@/app/api/admin/batches/route';
+import {
+  GET as batchGET,
+  PATCH as batchPATCH,
+} from '@/app/api/admin/batches/[id]/route';
+
+const PASSWORD = 'Sup3r-S3cret!';
+const MFA_CODE = process.env.MOCK_OTP ?? '123456';
+
+async function adminToken(): Promise<string> {
+  const email = `admin-batches-${crypto.randomUUID()}@test.com`;
+  await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'Batches Admin',
+    passwordHash: await hashPassword(PASSWORD),
+    role: 'ADMIN',
+    updatedAt: new Date(),
+  });
+  await AuthService.requestAdminMFA(email, PASSWORD, '127.0.0.1');
+  const { accessToken } = await AuthService.verifyAdminMFA(email, PASSWORD, MFA_CODE, '127.0.0.1');
+  return accessToken;
+}
+
+async function seedProduct(): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.Product.create({
+    id,
+    name: `Produto Teste ${id.slice(0, 8)}`,
+    category: 'Óleo',
+    tarotCard: 'A Estrela',
+    description: 'x',
+    price: 0,
+    stock: 0,
+    updatedAt: new Date(),
+  });
+  return id;
+}
+
+function params(id: string) {
+  return { params: Promise.resolve({ id }) };
+}
+
+function create(token: string, body: unknown) {
+  return Promise.resolve(
+    batchesPOST(
+      new NextRequest('http://localhost/api/admin/batches', {
+        method: 'POST',
+        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    ),
+  );
+}
+
+function list(token: string, qs: Record<string, string>) {
+  const search = new URLSearchParams(qs).toString();
+  return Promise.resolve(
+    batchesGET(
+      new NextRequest(`http://localhost/api/admin/batches?${search}`, {
+        headers: { cookie: `accessToken=${token}` },
+      }),
+    ),
+  );
+}
+
+function read(token: string, id: string) {
+  return Promise.resolve(
+    batchGET(
+      new NextRequest(`http://localhost/api/admin/batches/${id}`, {
+        headers: { cookie: `accessToken=${token}` },
+      }),
+      params(id),
+    ),
+  );
+}
+
+function patch(token: string, id: string, body: unknown) {
+  return Promise.resolve(
+    batchPATCH(
+      new NextRequest(`http://localhost/api/admin/batches/${id}`, {
+        method: 'PATCH',
+        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+      params(id),
+    ),
+  );
+}
+
+const baseBatch = {
+  totalQuantity: 10,
+  availableQuantity: 10,
+  regularPrice: 50,
+};
+
+describe('PATCH /api/admin/batches/[id] — status lifecycle enforcement (DB integration)', () => {
+  it('advances DRAFT to PRE_SALE (one step forward)', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const created = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+
+    const res = await patch(token, created.data.id, { status: 'PRE_SALE' });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.status).toBe('PRE_SALE');
+  });
+
+  it('rejects skipping a step (DRAFT -> ACTIVE)', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const created = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+
+    const res = await patch(token, created.data.id, { status: 'ACTIVE' });
+    expect(res.status).toBe(400);
+
+    const stored = await read(token, created.data.id).then((r) => r.json());
+    expect(stored.data.status).toBe('DRAFT');
+  });
+
+  it('rejects a reversal (ACTIVE -> DRAFT)', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const created = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+    await patch(token, created.data.id, { status: 'PRE_SALE' });
+    await patch(token, created.data.id, { status: 'ACTIVE' });
+
+    const res = await patch(token, created.data.id, { status: 'DRAFT' });
+    expect(res.status).toBe(400);
+
+    const stored = await read(token, created.data.id).then((r) => r.json());
+    expect(stored.data.status).toBe('ACTIVE');
+  });
+
+  it('allows a PATCH that leaves status unchanged (no transition)', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const created = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+
+    const res = await patch(token, created.data.id, { status: 'DRAFT', totalQuantity: 20 });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.status).toBe('DRAFT');
+    expect(data.totalQuantity).toBe(20);
+  });
+});
+
+describe('PATCH /api/admin/batches/[id] — auto SOLD_OUT on zero stock (DB integration)', () => {
+  it('auto-transitions an ACTIVE batch to SOLD_OUT when availableQuantity is set to 0', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const created = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+    await patch(token, created.data.id, { status: 'PRE_SALE' });
+    await patch(token, created.data.id, { status: 'ACTIVE' });
+
+    const res = await patch(token, created.data.id, { availableQuantity: 0 });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.status).toBe('SOLD_OUT');
+    expect(data.availableQuantity).toBe(0);
+  });
+
+  it('does not auto-transition a DRAFT batch to SOLD_OUT at zero stock (not yet sellable)', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const created = await create(token, { ...baseBatch, productId, availableQuantity: 0, status: 'DRAFT' }).then((r) => r.json());
+
+    const res = await patch(token, created.data.id, { totalQuantity: 5 });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.status).toBe('DRAFT');
+  });
+
+  it('leaves a positive-stock ACTIVE batch alone', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const created = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+    await patch(token, created.data.id, { status: 'PRE_SALE' });
+    await patch(token, created.data.id, { status: 'ACTIVE' });
+
+    const res = await patch(token, created.data.id, { availableQuantity: 3 });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.status).toBe('ACTIVE');
+  });
+});
+
+describe('GET /api/admin/batches — DB-level filtering and pagination (DB integration)', () => {
+  it('filters by productId and status at the DB query level', async () => {
+    const token = await adminToken();
+    const productA = await seedProduct();
+    const productB = await seedProduct();
+    const batchA = await create(token, { ...baseBatch, productId: productA, status: 'DRAFT' }).then((r) => r.json());
+    await create(token, { ...baseBatch, productId: productB, status: 'DRAFT' });
+    await patch(token, batchA.data.id, { status: 'PRE_SALE' });
+
+    const byProduct = await list(token, { limit: '100', productId: productA }).then((r) => r.json());
+    expect((byProduct.data as { productId: string }[]).every((b) => b.productId === productA)).toBe(true);
+
+    const byStatus = await list(token, { limit: '100', status: 'PRE_SALE' }).then((r) => r.json());
+    const ids = (byStatus.data as { id: string; status: string }[]).map((b) => b.id);
+    expect(ids).toContain(batchA.data.id);
+    expect((byStatus.data as { status: string }[]).every((b) => b.status === 'PRE_SALE')).toBe(true);
+  });
+
+  it('paginates at the DB query level — page 1 and page 2 partition the same filtered set', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const created = [];
+    for (let i = 0; i < 3; i++) {
+      created.push(await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json()));
+    }
+
+    const page1 = await list(token, { limit: '2', page: '1', productId }).then((r) => r.json());
+    const page2 = await list(token, { limit: '2', page: '2', productId }).then((r) => r.json());
+
+    expect(page1.data.length).toBeLessThanOrEqual(2);
+    const seenIds = new Set([...page1.data, ...page2.data].map((b: { id: string }) => b.id));
+    expect(seenIds.size).toBe(3);
+    expect(page1.total).toBe(page2.total);
+    expect(page1.total).toBe(3);
+  });
+});
