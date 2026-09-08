@@ -14,16 +14,20 @@ const updateMediaSchema = z.object({
 export const PATCH = apiHandler(
   async (req: NextRequest, context?: { params: Promise<{ id: string; mediaId: string }> }) => {
     await requireAdmin(req);
-    const { mediaId } = await context!.params;
+    const { id: productId, mediaId } = await context!.params;
 
-    const existing = await db.orm.public.ProductMedia.where({ id: mediaId }).first();
+    // Scope the lookup to the product in the path: a media id that belongs to
+    // another product must read as "not found" here, never be patched.
+    const existing = await db.orm.public.ProductMedia.where({ id: mediaId, productId }).first();
     if (!existing) throw new NotFoundError('Mídia não encontrada.');
 
     const body = await req.json();
     const parsed = updateMediaSchema.safeParse(body);
     if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
-    const updated = await db.orm.public.ProductMedia.where({ id: mediaId }).update(parsed.data);
+    const updated = await db.orm.public.ProductMedia
+      .where({ id: mediaId, productId })
+      .update(parsed.data);
     return NextResponse.json({ data: updated }, { status: 200 });
   }
 );
@@ -31,12 +35,12 @@ export const PATCH = apiHandler(
 export const DELETE = apiHandler(
   async (req: NextRequest, context?: { params: Promise<{ id: string; mediaId: string }> }) => {
     await requireAdmin(req);
-    const { mediaId } = await context!.params;
+    const { id: productId, mediaId } = await context!.params;
 
-    const existing = await db.orm.public.ProductMedia.where({ id: mediaId }).first();
+    const existing = await db.orm.public.ProductMedia.where({ id: mediaId, productId }).first();
     if (!existing) throw new NotFoundError('Mídia não encontrada.');
 
-    await db.orm.public.ProductMedia.where({ id: mediaId }).delete();
+    await db.orm.public.ProductMedia.where({ id: mediaId, productId }).delete();
     return NextResponse.json({ success: true }, { status: 200 });
   }
 );

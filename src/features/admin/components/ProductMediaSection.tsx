@@ -138,6 +138,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <Input
               placeholder="URL da imagem/gif"
+              aria-label="URL da mídia"
               value={newUrl}
               onChange={(e) => setNewUrl(e.target.value)}
               className="text-umber border-umber md:col-span-2"
@@ -158,6 +159,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
             <Input
               type="number"
               min="1"
+              aria-label="Ordem da nova mídia"
               value={newOrder}
               onChange={(e) => setNewOrder(e.target.value)}
               className="w-20 text-umber border-umber"
@@ -178,9 +180,9 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
       {sorted.length === 0 && !isAdding ? (
         <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber/50 py-4">Nenhuma mídia adicionada.</Typography>
       ) : (
-        <div className="space-y-2">
+        <ul className="space-y-2">
           {sorted.map((m) => (
-            <div
+            <li
               key={m.id}
               className="flex items-center gap-3 border border-umber rounded-lg p-3 bg-surface"
             >
@@ -209,13 +211,13 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
                   </Select>
                   <div className="flex items-center gap-2">
                     <Typography asChild variant="label" color="light-bg" className="text-xs normal-case tracking-normal text-umber"><label>Ordem:</label></Typography>
-                    <Input type="number" min="1" value={editOrder} onChange={(e) => setEditOrder(e.target.value)} className="w-16 text-umber border-umber" />
+                    <Input type="number" min="1" aria-label="Ordem" value={editOrder} onChange={(e) => setEditOrder(e.target.value)} className="w-16 text-umber border-umber" />
                   </div>
                   <div className="flex gap-1">
-                    <Button variant="success" size="sm" onClick={() => handleEditSave(m.id)}>
+                    <Button variant="success" size="sm" aria-label="Salvar edição" onClick={() => handleEditSave(m.id)}>
                       <Check className="w-4 h-4" />
                     </Button>
-                    <Button variant="outline" size="sm" className="text-umber border-umber" onClick={() => setEditingId(null)}>
+                    <Button variant="outline" size="sm" aria-label="Cancelar edição" className="text-umber border-umber" onClick={() => setEditingId(null)}>
                       <X className="w-4 h-4" />
                     </Button>
                   </div>
@@ -230,17 +232,17 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
 
               {editingId !== m.id && (
                 <div className="flex gap-1 shrink-0">
-                  <Button variant="outline" size="sm" className="text-umber border-umber" onClick={() => startEdit(m)}>
+                  <Button variant="outline" size="sm" aria-label="Editar mídia" className="text-umber border-umber" onClick={() => startEdit(m)}>
                     <Pencil className="w-3 h-3" />
                   </Button>
-                  <Button variant="destructive" size="sm" onClick={() => setDeleteTarget(m)}>
+                  <Button variant="destructive" size="sm" aria-label="Excluir mídia" onClick={() => setDeleteTarget(m)}>
                     <Trash2 className="w-3 h-3" />
                   </Button>
                 </div>
               )}
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
       <ConfirmDialog
