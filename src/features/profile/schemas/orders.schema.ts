@@ -22,6 +22,25 @@ export const ORDER_STATUS_DISPLAY_LABELS: Record<OrderStatus, string> = {
   DELIVERED: 'Pedido Entregue',
 };
 
+/**
+ * Semantic colour per stage — "awaiting payment" needs the buyer's attention,
+ * the middle stages are in-progress, "delivered" is the done/positive state.
+ * Not everything is green.
+ */
+export const ORDER_STATUS_TEXT_COLOR: Record<OrderStatus, string> = {
+  AWAITING_PAYMENT: 'text-amber-600',
+  PAYMENT_APPROVED: 'text-blue-600',
+  PRODUCING: 'text-blue-600',
+  SHIPPED: 'text-blue-600',
+  DELIVERED: 'text-green-600',
+};
+
+/** `OrderData.date` is `YYYY-MM-DD`; render it pt-BR (`DD/MM/YYYY`) everywhere. */
+export function formatOrderDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-');
+  return y && m && d ? `${d}/${m}/${y}` : isoDate;
+}
+
 export const productOrderSchema = z.object({
   productId: z.string(),
   name: z.string(),

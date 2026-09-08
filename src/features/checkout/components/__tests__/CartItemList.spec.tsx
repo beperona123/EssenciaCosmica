@@ -72,6 +72,28 @@ describe('CartItemList', () => {
     jest.useRealTimers();
   });
 
+  it('disables the steppers while a reserve is in flight so rapid "+" taps issue one request', async () => {
+    let resolveReserve!: (v: unknown) => void;
+    mockReserve.mockImplementation(() => new Promise((r) => { resolveReserve = r; }));
+    render(<CartItemList />);
+
+    const plus = screen.getByRole('button', { name: '+' });
+    fireEvent.click(plus);
+    fireEvent.click(plus);
+    fireEvent.click(plus);
+
+    expect(mockReserve).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(plus).toBeDisabled();
+      expect(screen.getByRole('button', { name: '-' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /remover/i })).toBeDisabled();
+    });
+
+    resolveReserve({ batchId: 'b1', granted: 3, requested: 3, expiresAt: 'x', shortfall: 0 });
+    await waitFor(() => expect(plus).not.toBeDisabled());
+    expect(mockReserve).toHaveBeenCalledTimes(1);
+  });
+
   it('caps the stepper and shows "Apenas N unidades disponíveis" on a clamped grant', async () => {
     mockReserve.mockResolvedValue({ batchId: 'b1', granted: 2, requested: 3, expiresAt: 'x', shortfall: 1 });
     render(<CartItemList />);

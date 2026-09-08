@@ -1,5 +1,6 @@
 import React from 'react';
-import { OrderData, ORDER_STATUS_DISPLAY_LABELS } from '../schemas/orders.schema';
+import Image from 'next/image';
+import { OrderData, ORDER_STATUS_DISPLAY_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDate } from '../schemas/orders.schema';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { OrderTimeline } from './OrderTimeline';
@@ -27,12 +28,12 @@ export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps)
         </Button>
         <div className="flex flex-col">
           <Typography variant="label" className="opacity-70 mb-1">
-            Data do pedido: {order.date}
+            Data do pedido: {formatOrderDate(order.date)}
           </Typography>
           <Typography variant="h2">
             Pedido {order.id}
           </Typography>
-          <Typography variant="body" className="text-green-600">
+          <Typography variant="body" className={ORDER_STATUS_TEXT_COLOR[order.status]}>
             {ORDER_STATUS_DISPLAY_LABELS[order.status]}
           </Typography>
         </div>
@@ -74,7 +75,7 @@ export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps)
                   <div className="flex gap-4 items-center flex-1">
                     <div className="relative w-24 h-24 lg:w-32 lg:h-32 rounded-md overflow-hidden flex-shrink-0">
                       {product.image ? (
-                        <img src={product.image} alt={product.name} className="w-full h-full object-cover rounded-md bg-black/10" />
+                        <Image src={product.image} alt={product.name} fill className="object-cover rounded-md bg-black/10" unoptimized />
                       ) : (
                         <div className="w-full h-full rounded-md bg-black/10 flex items-center justify-center">
                           <Typography variant="body" className="text-xs text-black/40">Sem foto</Typography>

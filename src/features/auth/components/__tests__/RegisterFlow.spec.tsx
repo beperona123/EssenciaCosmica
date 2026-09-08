@@ -85,4 +85,45 @@ describe('RegisterFlow OTP & Store Sync', () => {
 
     expect(useRegisterStore.getState().registerToken).toBe('mock-reg-token');
   });
+
+  it('keeps the step mounted across a modal open/close (no remount, no focus loss)', async () => {
+    mockedAxios.post.mockRejectedValueOnce({ response: { data: { error: 'falha' } } });
+    render(<RegisterFlow />);
+
+    const emailInput = screen.getByPlaceholderText('Seu e-mail');
+    fireEvent.change(emailInput, { target: { value: 'user@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /cadastrar email/i }));
+
+    await waitFor(() => expect(screen.getByText('Erro')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(screen.queryByText('Erro')).not.toBeInTheDocument());
+
+    // Same DOM node — the step form was not remounted by the modal render.
+    expect(screen.getByPlaceholderText('Seu e-mail')).toBe(emailInput);
+    expect(emailInput).toHaveValue('user@example.com');
+  });
+
+  it('single-fires the OTP resend: three rapid clicks send one register-otp', async () => {
+    render(<RegisterFlow />);
+
+    // Advance to the code step.
+    fireEvent.change(screen.getByPlaceholderText('Seu e-mail'), { target: { value: 'user@example.com' } });
+    mockedAxios.post.mockResolvedValueOnce({ data: { message: 'ok' } });
+    fireEvent.click(screen.getByRole('button', { name: /cadastrar email/i }));
+    await waitFor(() => expect(screen.getByText('Verifique seu e-mail')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(screen.getByText('Insira o Código')).toBeInTheDocument());
+
+    mockedAxios.post.mockClear();
+    mockedAxios.post.mockImplementation(() => new Promise(() => {})); // resend hangs
+
+    const resend = screen.getByRole('button', { name: /gerar novamente/i });
+    fireEvent.click(resend);
+    fireEvent.click(resend);
+    fireEvent.click(resend);
+
+    expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+    expect(mockedAxios.post).toHaveBeenCalledWith('/api/auth/register-otp', { email: 'user@example.com' });
+    await waitFor(() => expect(resend).toBeDisabled());
+  });
 });

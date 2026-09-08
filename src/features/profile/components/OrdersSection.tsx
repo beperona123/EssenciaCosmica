@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
-import { OrderData, ORDER_STATUS_DISPLAY_LABELS } from '../schemas/orders.schema';
+import { OrderData, ORDER_STATUS_DISPLAY_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDate } from '../schemas/orders.schema';
 import { OrderDetailsSection } from './OrderDetailsSection';
+
+/** Support contact — configurable per environment, digits only (no `+`). */
+const SUPPORT_WHATSAPP = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '5511999999999';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { ListPagination } from '@/reusable/ui/ListPagination';
@@ -34,9 +37,8 @@ export function OrdersSection({
   }
 
   const handleHelpClick = (orderId: string) => {
-    // Generates a whatsapp link
     const message = encodeURIComponent(`Olá, tive um problema com o meu pedido ${orderId}. Quero falar sobre ele.`);
-    window.open(`https://wa.me/5511999999999?text=${message}`, '_blank');
+    window.open(`https://wa.me/${SUPPORT_WHATSAPP}?text=${message}`, '_blank');
   };
 
   if (orders.length === 0) {
@@ -59,7 +61,7 @@ export function OrdersSection({
             {/* Left Column: ID and Status */}
             <div className="flex flex-col md:w-1/4">
               <Typography variant="h3">Pedido {order.id}</Typography>
-              <Typography variant="body" className="!text-md mt-1 text-green-600">
+              <Typography variant="body" className={`!text-md mt-1 ${ORDER_STATUS_TEXT_COLOR[order.status]}`}>
                 {ORDER_STATUS_DISPLAY_LABELS[order.status]}
               </Typography>
             </div>
@@ -87,7 +89,7 @@ export function OrdersSection({
             <div className="flex flex-col md:w-1/4 md:items-end gap-3">
               <div className="flex flex-col md:items-end gap-1">
                 <Typography variant="label" className="opacity-80">
-                  Data do pedido: {order.date.replace(/-/g, '/')}
+                  Data do pedido: {formatOrderDate(order.date)}
                 </Typography>
                 <Typography variant="h2" as="span" className="mt-1 font-body">
                   R$ {order.total.toFixed(2).replace('.', ',')}

@@ -120,6 +120,9 @@ jest.mock('@/actions/authActions', () => ({
 jest.mock('@/actions/profileActions', () => ({
   updatePersonalDataAction: jest.fn().mockResolvedValue({ success: true }),
   changePasswordAction: jest.fn().mockResolvedValue({ success: true }),
+  getProfileAction: jest.fn().mockResolvedValue({
+    data: { firstName: '', lastName: '', email: '', phone: '', cpf: '' },
+  }),
 }));
 
 jest.mock('@/actions/addressActions', () => ({

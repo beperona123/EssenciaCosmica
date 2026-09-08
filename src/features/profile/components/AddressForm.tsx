@@ -55,10 +55,11 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText }: Ad
   const defaultSubmitText = viewState === 'add' ? 'Adicionar endereço' : 'Salvar endereço';
 
   const handleFormSubmit = async (data: AddressData) => {
+    // Success feedback is the caller's job — it only fires once the real
+    // create/update (and any confirmation step) has actually resolved.
     try {
       await onSubmit(data);
-      appToast.success('Endereço salvo com sucesso!');
-    } catch (error) {
+    } catch {
       appToast.error('Erro ao salvar endereço.');
     }
   };
@@ -252,7 +253,7 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText }: Ad
 
 
         <div className="flex gap-4 pt-4 justify-center itens-center">
-          <Button type="submit" variant="auth" size="lg">
+          <Button type="submit" variant="auth" size="lg" isLoading={form.formState.isSubmitting}>
             {submitText || defaultSubmitText}
           </Button>
         </div>

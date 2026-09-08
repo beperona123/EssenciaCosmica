@@ -79,7 +79,11 @@ export function PixModal({ orderId, onClose, onConfirmed }: PixModalProps) {
       try {
         const res = await axios.get(`/api/orders/${orderId}`);
         const { data } = res.data;
-        if (data.status === 'PAYMENT_APPROVED') {
+        // Any status other than AWAITING_PAYMENT is terminal for this modal:
+        // the order is no longer awaiting payment, so stop polling. Every such
+        // status today (PAYMENT_APPROVED and beyond) means the order is paid, so
+        // confirm and redirect.
+        if (data.status && data.status !== 'AWAITING_PAYMENT') {
           clearInterval(interval);
           confirmAndRedirect(orderId);
         }
@@ -104,11 +108,14 @@ export function PixModal({ orderId, onClose, onConfirmed }: PixModalProps) {
     }
   };
 
-  const handleCopy = () => {
-    if (charge) {
-      navigator.clipboard.writeText(charge.brCode);
+  const handleCopy = async () => {
+    if (!charge) return;
+    try {
+      await navigator.clipboard.writeText(charge.brCode);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    } catch {
+      appToast.error('Não foi possível copiar. Selecione e copie o código manualmente.');
     }
   };
 
@@ -161,9 +168,14 @@ export function PixModal({ orderId, onClose, onConfirmed }: PixModalProps) {
               <Typography variant="label" className="font-bold">Aguardando confirmação do pagamento...</Typography>
             </div>
 
-            <Button variant="outline" onClick={onClose} className="mt-4 w-full max-w-sm">
-              Cancelar compra
-            </Button>
+            <div className="mt-4 w-full max-w-sm flex flex-col items-center gap-1.5">
+              <Button variant="outline" onClick={onClose} className="w-full">
+                Continuar depois
+              </Button>
+              <Typography variant="label" className="text-on-surface opacity-60 normal-case tracking-normal text-center">
+                Seu pedido fica salvo em “Meus Pedidos” — você pode voltar e pagar quando quiser.
+              </Typography>
+            </div>
           </div>
         )}
       </div>

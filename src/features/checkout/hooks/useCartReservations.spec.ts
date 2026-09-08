@@ -1,21 +1,25 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import axios from 'axios';
 import { useCartReservations } from './useCartReservations';
 import { useCartStore } from '@/store/useCartStore';
 
-function jsonResponse(body: unknown, ok = true, status = 200) {
-  return Promise.resolve({
-    ok,
-    status,
-    json: () => Promise.resolve(body),
-  } as Response);
-}
+// `axios` is mocked globally in jest.setup.ts.
+const mockGet = axios.get as jest.Mock;
+const mockPut = axios.put as jest.Mock;
 
-const fetchMock = jest.fn();
+const ENDPOINT = '/api/cart/reservations';
+
+function ok(data: unknown) {
+  return Promise.resolve({ data });
+}
+function httpError(status: number) {
+  return Promise.reject({ response: { status, data: { error: 'down' } } });
+}
 
 beforeEach(() => {
   jest.useRealTimers();
-  fetchMock.mockReset();
-  global.fetch = fetchMock as unknown as typeof fetch;
+  mockGet.mockReset();
+  mockPut.mockReset();
   useCartStore.setState({ items: [] });
 });
 
@@ -24,40 +28,31 @@ afterEach(() => {
 });
 
 describe('useCartReservations', () => {
-  it('GETs the current holds on mount', async () => {
-    fetchMock.mockReturnValue(jsonResponse({ holds: [], soonestExpiresAt: null }));
+  it('GETs the current holds on mount via axios', async () => {
+    mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null }));
 
     renderHook(() => useCartReservations());
 
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith('/api/cart/reservations', { method: 'GET' }),
-    );
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith(ENDPOINT));
   });
 
   it('re-GETs on window focus', async () => {
-    fetchMock.mockReturnValue(jsonResponse({ holds: [], soonestExpiresAt: null }));
+    mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null }));
     renderHook(() => useCartReservations());
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
 
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
     });
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
   });
 
-  it('reserve() PUTs the line and returns the grant', async () => {
-    fetchMock
-      .mockReturnValueOnce(jsonResponse({ holds: [], soonestExpiresAt: null })) // mount GET
-      .mockReturnValueOnce(
-        jsonResponse({ batchId: 'b1', granted: 2, requested: 2, expiresAt: 'x', shortfall: 0 }),
-      ) // PUT
-      .mockReturnValueOnce(
-        jsonResponse({
-          holds: [{ batchId: 'b1', quantity: 2, expiresAt: 'x' }],
-          soonestExpiresAt: 'x',
-        }),
-      ); // refresh GET
+  it('reserve() PUTs the line (url, body) and returns the grant', async () => {
+    mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null }));
+    mockPut.mockReturnValueOnce(
+      ok({ batchId: 'b1', granted: 2, requested: 2, expiresAt: 'x', shortfall: 0 }),
+    );
 
     const { result } = renderHook(() => useCartReservations());
 
@@ -67,22 +62,16 @@ describe('useCartReservations', () => {
     });
 
     expect(grant).toMatchObject({ batchId: 'b1', granted: 2, shortfall: 0 });
-    const putCall = fetchMock.mock.calls.find((c) => c[1]?.method === 'PUT');
-    expect(JSON.parse(putCall![1].body)).toEqual({ productId: 'p1', quantity: 2 });
+    expect(mockPut).toHaveBeenCalledWith(ENDPOINT, { productId: 'p1', quantity: 2 });
   });
 
   it('records a shortfall when a grant is clamped', async () => {
-    fetchMock
-      .mockReturnValueOnce(jsonResponse({ holds: [], soonestExpiresAt: null }))
-      .mockReturnValueOnce(
-        jsonResponse({ batchId: 'b1', granted: 1, requested: 3, expiresAt: 'x', shortfall: 2 }),
-      )
-      .mockReturnValue(
-        jsonResponse({
-          holds: [{ batchId: 'b1', quantity: 1, expiresAt: 'x' }],
-          soonestExpiresAt: 'x',
-        }),
-      );
+    mockGet.mockReturnValue(
+      ok({ holds: [{ batchId: 'b1', quantity: 1, expiresAt: 'x' }], soonestExpiresAt: 'x' }),
+    );
+    mockPut.mockReturnValueOnce(
+      ok({ batchId: 'b1', granted: 1, requested: 3, expiresAt: 'x', shortfall: 2 }),
+    );
 
     const { result } = renderHook(() => useCartReservations());
     await act(async () => {
@@ -94,22 +83,34 @@ describe('useCartReservations', () => {
     ]);
   });
 
-  it('marks the store unavailable when a PUT fails', async () => {
-    fetchMock
-      .mockReturnValueOnce(jsonResponse({ holds: [], soonestExpiresAt: null }))
-      .mockReturnValueOnce(jsonResponse({ error: 'down' }, false, 503));
+  it('marks the store unavailable and rethrows with the status when a PUT fails', async () => {
+    mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null }));
+    mockPut.mockReturnValueOnce(httpError(503));
 
     const { result } = renderHook(() => useCartReservations());
 
     await act(async () => {
-      await expect(result.current.reserve({ productId: 'p1', quantity: 1 })).rejects.toThrow();
+      await expect(
+        result.current.reserve({ productId: 'p1', quantity: 1 }),
+      ).rejects.toMatchObject({ status: 503 });
     });
     expect(result.current.storeUnavailable).toBe(true);
   });
 
+  it('marks the store unavailable when the mount GET fails', async () => {
+    mockGet.mockReturnValue(httpError(500));
+
+    const { result } = renderHook(() => useCartReservations());
+
+    await waitFor(() => expect(result.current.storeUnavailable).toBe(true));
+    expect(result.current.hasHolds).toBe(false);
+  });
+
   it('counts secondsLeft down locally from soonestExpiresAt', async () => {
     const expiresAt = new Date(Date.now() + 10_000).toISOString();
-    fetchMock.mockReturnValue(jsonResponse({ holds: [{ batchId: 'b1', quantity: 1, expiresAt }], soonestExpiresAt: expiresAt }));
+    mockGet.mockReturnValue(
+      ok({ holds: [{ batchId: 'b1', quantity: 1, expiresAt }], soonestExpiresAt: expiresAt }),
+    );
 
     const { result } = renderHook(() => useCartReservations());
     await waitFor(() => expect(result.current.secondsLeft).not.toBeNull());
@@ -124,35 +125,25 @@ describe('useCartReservations', () => {
         { productId: 'p2', name: 'B', category: 'c', image: 'i', price: 1, quantity: 1 },
       ],
     });
-    const expiresAt = new Date(Date.now() + 900).toISOString(); // ~0.9s out
+    const expiresAt = new Date(Date.now() + 900).toISOString();
 
-    fetchMock.mockImplementation((_url, opts) => {
-      if (!opts || opts.method === 'GET') {
-        return jsonResponse({
-          holds: [{ batchId: 'b1', quantity: 2, expiresAt }],
-          soonestExpiresAt: expiresAt,
-        });
-      }
-      const { productId, quantity } = JSON.parse(opts.body);
-      return jsonResponse({
-        batchId: productId,
-        granted: quantity,
-        requested: quantity,
+    mockGet.mockReturnValue(
+      ok({ holds: [{ batchId: 'b1', quantity: 2, expiresAt }], soonestExpiresAt: expiresAt }),
+    );
+    mockPut.mockImplementation((_url, body) =>
+      ok({
+        batchId: body.productId,
+        granted: body.quantity,
+        requested: body.quantity,
         expiresAt,
         shortfall: 0,
-      });
-    });
+      }),
+    );
 
     const { result } = renderHook(() => useCartReservations());
     await waitFor(() => expect(result.current.secondsLeft).not.toBeNull());
 
-    await waitFor(
-      () => {
-        const puts = fetchMock.mock.calls.filter((c) => c[1]?.method === 'PUT');
-        expect(puts).toHaveLength(2);
-      },
-      { timeout: 3000 },
-    );
+    await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(2), { timeout: 3000 });
     expect(result.current.shortfalls).toEqual([]);
   });
 
@@ -162,21 +153,12 @@ describe('useCartReservations', () => {
     });
     const expiresAt = new Date(Date.now() + 900).toISOString();
 
-    fetchMock.mockImplementation((_url, opts) => {
-      if (!opts || opts.method === 'GET') {
-        return jsonResponse({
-          holds: [{ batchId: 'p1', quantity: 5, expiresAt }],
-          soonestExpiresAt: expiresAt,
-        });
-      }
-      return jsonResponse({
-        batchId: 'p1',
-        granted: 2,
-        requested: 5,
-        expiresAt,
-        shortfall: 3,
-      });
-    });
+    mockGet.mockReturnValue(
+      ok({ holds: [{ batchId: 'p1', quantity: 5, expiresAt }], soonestExpiresAt: expiresAt }),
+    );
+    mockPut.mockImplementation(() =>
+      ok({ batchId: 'p1', granted: 2, requested: 5, expiresAt, shortfall: 3 }),
+    );
 
     const { result } = renderHook(() => useCartReservations());
     await waitFor(() => expect(result.current.secondsLeft).not.toBeNull());

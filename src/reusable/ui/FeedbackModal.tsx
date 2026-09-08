@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Check } from 'lucide-react';
@@ -15,12 +15,19 @@ interface FeedbackModalProps {
   title: string;
   message?: string | React.ReactNode;
   children?: React.ReactNode;
-  onConfirm?: () => void;
+  onConfirm?: () => void | Promise<unknown>;
   onCancel?: () => void;
   confirmText?: string;
   cancelText?: string;
   className?: string;
   hideCloseButton?: boolean;
+  /**
+   * Marks the confirm action as destructive / irreversible: the confirm button
+   * takes the error treatment and an "esta ação não pode ser desfeita" line is
+   * shown. Benign confirmations (save, add) leave this unset and render a
+   * neutral confirm button.
+   */
+  destructive?: boolean;
   type?: 'success' | 'error' | 'info' | 'custom';
 }
 
@@ -36,39 +43,56 @@ export function FeedbackModal({
   cancelText = 'Cancelar',
   className,
   hideCloseButton = false,
+  destructive = false,
   type = 'info',
 }: FeedbackModalProps) {
 
   const [mounted, setMounted] = useState(false);
+  const [isConfirming, setIsConfirming] = useState(false);
 
   useEffect(() => {
+    // Portal target only exists after mount (SSR-safe).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
   }, []);
 
   const hasCancel = !!onCancel;
   const effectiveHideCloseButton = hideCloseButton || hasCancel;
 
-  const handleCloseAction = () => {
-    if (hasCancel) {
-      // Modais de confirmação (com onCancel) não fecham no Esc ou clicando fora.
-      return;
-    } else if (onConfirm) {
-      onConfirm();
-    } else {
-      onClose();
+  // Esc / backdrop / the ✕ button only ever *dismiss* the dialog — they never
+  // stand in for the confirm action. A confirmation dialog (one with onCancel)
+  // ignores them entirely; the user must pick a button.
+  const handleDismiss = useCallback(() => {
+    if (hasCancel) return;
+    onClose();
+  }, [hasCancel, onClose]);
+
+  const handleConfirm = useCallback(() => {
+    if (isConfirming || !onConfirm) return;
+    const result = onConfirm();
+    if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+      setIsConfirming(true);
+      Promise.resolve(result).finally(() => setIsConfirming(false));
     }
-  };
+  }, [isConfirming, onConfirm]);
+
+  // Reset the in-flight flag whenever the dialog is closed — synchronising
+  // derived state with a prop, not reacting to an event.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!isOpen) setIsConfirming(false);
+  }, [isOpen]);
 
   // Fechamento por ESC
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
-        handleCloseAction();
+        handleDismiss();
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onConfirm, onClose]);
+  }, [isOpen, handleDismiss]);
 
   // Prevenir scroll do body quando aberto
   useEffect(() => {
@@ -93,7 +117,7 @@ export function FeedbackModal({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             className="absolute inset-0 bg-black/40 backdrop-blur-sm overflow-y-auto"
-            onClick={handleCloseAction}
+            onClick={handleDismiss}
           />
 
           {/* Modal Card */}
@@ -131,7 +155,7 @@ export function FeedbackModal({
             >
               {!effectiveHideCloseButton && (
                 <button
-                  onClick={handleCloseAction}
+                  onClick={handleDismiss}
                   className="absolute right-4 top-4 p-1 rounded-full transition-colors cursor-pointer"
                   aria-label="Fechar"
                 >
@@ -165,16 +189,28 @@ export function FeedbackModal({
                 )}
                 {children}
               </div>
+
+              {destructive && (
+                <Typography variant="label" className="text-error mb-2 normal-case tracking-normal">
+                  Esta ação não pode ser desfeita.
+                </Typography>
+              )}
               {
                 type != "custom" && (
                   <div className="flex gap-4 items-center justify-center w-full lg:max-w-[70%] mt-6">
                     {onCancel && (
-                      <Button onClick={onCancel} variant="modal" size="modal" className="flex-1">
+                      <Button onClick={onCancel} variant="modal" size="modal" className="flex-1" disabled={isConfirming}>
                         {cancelText}
                       </Button>
                     )}
                     {onConfirm && (
-                      <Button onClick={onConfirm} variant={onCancel ? "destructive" : "modal"} size="modal" className="flex-2">
+                      <Button
+                        onClick={handleConfirm}
+                        variant={destructive ? "destructive" : "modal"}
+                        size="modal"
+                        className="flex-2"
+                        isLoading={isConfirming}
+                      >
                         {confirmText}
                       </Button>
                     )}

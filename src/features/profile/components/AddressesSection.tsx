@@ -1,22 +1,60 @@
 "use client";
 
-import React, { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Typography } from '@/reusable/ui/typography';
-import { Button } from '@/reusable/ui/button';
-import { Input } from '@/reusable/ui/input';
-import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
-import { Plus, ArrowLeft, Pencil } from 'lucide-react';
-import { addressSchema, AddressData } from '../schemas/profile.schema';
+import { Plus, ArrowLeft } from 'lucide-react';
+import { AddressData } from '../schemas/profile.schema';
 import { AddressCard } from './AddressCard';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { AddressForm } from './AddressForm';
-import { createAddressAction, updateAddressAction, deleteAddressAction } from '@/actions/addressActions';
+import { getUserAddressesAction, createAddressAction, updateAddressAction, deleteAddressAction } from '@/actions/addressActions';
+import type { CreateAddressDTO } from '@/services/address.service';
+
+interface AddressRow {
+  id: string;
+  cep: string;
+  street: string;
+  number: string;
+  complement: string | null;
+  district: string;
+  city: string;
+  state: string;
+  isMain: boolean;
+}
+
+/** Real `Address` row → the UI form shape (`zipCode`/`neighborhood`). */
+function fromRow(row: AddressRow): AddressData {
+  return {
+    id: row.id,
+    zipCode: row.cep,
+    street: row.street,
+    number: row.number,
+    complement: row.complement ?? '',
+    neighborhood: row.district,
+    city: row.city,
+    state: row.state,
+    isMain: row.isMain,
+  };
+}
+
+/** UI form shape → `AddressService`'s DTO (`cep`/`district`). */
+function toDTO(data: AddressData): CreateAddressDTO {
+  return {
+    cep: data.zipCode,
+    street: data.street,
+    number: data.number,
+    complement: data.complement,
+    district: data.neighborhood,
+    city: data.city,
+    state: data.state,
+    isMain: data.isMain,
+  };
+}
 
 interface AddressesSectionProps {
-  initialAddresses: AddressData[];
+  /** Optional override for tests; otherwise the real addresses are loaded. */
+  initialAddresses?: AddressData[];
 }
 
 type ViewState = 'list' | 'add' | 'edit';
@@ -25,7 +63,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const origin = searchParams.get('origin');
-  const [addresses, setAddresses] = useState<AddressData[]>(initialAddresses);
+  const [addresses, setAddresses] = useState<AddressData[]>(initialAddresses ?? []);
   const [viewState, setViewState] = useState<ViewState>('list');
   const [editingAddress, setEditingAddress] = useState<AddressData | null>(null);
   const [modalState, setModalState] = useState<{
@@ -36,10 +74,24 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
     onCancel?: () => void;
     confirmText?: string;
     cancelText?: string;
+    destructive?: boolean;
     type?: 'success' | 'info' | 'error';
   }>({ isOpen: false, title: '', message: '' });
 
   const [initialFormData, setInitialFormData] = useState<Partial<AddressData>>({});
+
+  const load = useCallback(async () => {
+    const res = await getUserAddressesAction();
+    const rows = ((res as { data?: AddressRow[] }).data ?? []).map(fromRow);
+    setAddresses(rows);
+  }, []);
+
+  useEffect(() => {
+    if (initialAddresses) return;
+    // Data fetch on mount; `load` only calls its own setters.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [initialAddresses, load]);
 
   const handleAddClick = () => {
     setInitialFormData({
@@ -73,6 +125,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
       message: 'Tem certeza que deseja deletar este endereço?',
       confirmText: 'Deletar',
       cancelText: 'Cancelar',
+      destructive: true,
       onCancel: () => setModalState(prev => ({ ...prev, isOpen: false })),
       onConfirm: async () => {
         setModalState(prev => ({ ...prev, isOpen: false }));
@@ -92,7 +145,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
           return;
         }
 
-        setAddresses(addresses.filter(a => a.id !== address.id));
+        await load();
         setModalState({
           isOpen: true,
           title: 'Endereço deletado',
@@ -121,14 +174,11 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
       onConfirm: async () => {
         setModalState(prev => ({ ...prev, isOpen: false }));
         
-        let res;
-        if (isEditing && editingAddress && editingAddress.id) {
-          res = await updateAddressAction(editingAddress.id, data as any);
-        } else {
-          res = await createAddressAction(data as any);
-        }
+        const res = (isEditing && editingAddress?.id)
+          ? await updateAddressAction(editingAddress.id, toDTO(data))
+          : await createAddressAction(toDTO(data));
 
-        if (res.error) {
+        if ('error' in res && res.error) {
           setModalState({
             isOpen: true,
             title: 'Erro',
@@ -141,12 +191,8 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
           return;
         }
 
-        // Atualiza estado local para UI
-        if (isEditing && editingAddress) {
-          setAddresses(addresses.map(a => a.id === editingAddress.id ? { ...data, id: editingAddress.id } : a));
-        } else {
-          setAddresses([...addresses, { ...data, id: String(Date.now()) }]);
-        }
+        // Re-read from the backend so every row carries its real server id.
+        await load();
 
         setModalState({
           isOpen: true,
@@ -243,6 +289,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
         onCancel={modalState.onCancel}
         confirmText={modalState.confirmText}
         cancelText={modalState.cancelText}
+        destructive={modalState.destructive}
         type={modalState.type}
       />
     </div>

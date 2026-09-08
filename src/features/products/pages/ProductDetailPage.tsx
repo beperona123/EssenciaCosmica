@@ -7,18 +7,45 @@ import { Footer } from '@/reusable/layout/Footer';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { RoughCard } from '@/reusable/ui/RoughCard';
+import Image from 'next/image';
 import { mockProducts } from '../data/mockProducts';
 import { ShoppingCart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useCartStore } from '@/store/useCartStore';
 import { useCartReservations } from '@/features/checkout/hooks/useCartReservations';
 import { capToGrant } from '@/features/checkout/lib/reservationCap';
+import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
+import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { appToast as toast } from '@/lib/toast';
+
+type CatalogProduct = (typeof mockProducts)[number];
+
+/** Not-found state for `/produtos/[id]` with an unknown id. */
+function ProductNotFound() {
+  return (
+    <main className="min-h-screen flex flex-col">
+      <PublicHeader animateIntro={false} />
+      <div className="flex-1 flex flex-col items-center justify-center gap-6 px-page-margin text-center pt-[23vh] pb-[10vh]">
+        <Typography variant="h1" color="light-bg">Produto não encontrado</Typography>
+        <Typography variant="body" color="light-bg" className="opacity-70 max-w-md">
+          O produto que você procura não existe ou saiu do catálogo.
+        </Typography>
+        <Link href="/produtos"><Button size="lg">Ver todos os produtos</Button></Link>
+      </div>
+      <Footer />
+    </main>
+  );
+}
 
 export function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const product = mockProducts.find((p) => p.id === id) ?? null;
+  if (!product) return <ProductNotFound />;
+  return <ProductDetailView product={product} />;
+}
+
+function ProductDetailView({ product }: { product: CatalogProduct }) {
   const router = useRouter();
-  const product = mockProducts.find(p => p.id === id) || mockProducts[0]; // fallback for demo purposes
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [lastInteractionTime, setLastInteractionTime] = useState<number>(0);
 
@@ -53,6 +80,7 @@ export function ProductDetailPage() {
 
   const { addItem, updateQuantity, items } = useCartStore();
   const { reserve } = useCartReservations();
+  const { pending: isReserving, run: runReservation } = useAsyncGuard();
 
   /**
    * Reserve one more unit before it lands in the cart, capping the stored
@@ -88,15 +116,19 @@ export function ProductDetailPage() {
     }
   };
 
-  const handleBuyNow = async () => {
-    const outcome = await reserveOneMore();
-    if (outcome !== 'none') router.push('/carrinho');
-  };
+  // Single-fire: a double-tap while the reservation request is in flight is a
+  // no-op, so it can't issue a second reserve or add the unit twice.
+  const handleBuyNow = () =>
+    runReservation(async () => {
+      const outcome = await reserveOneMore();
+      if (outcome !== 'none') router.push('/carrinho');
+    });
 
-  const handleAddToCart = async () => {
-    const outcome = await reserveOneMore();
-    if (outcome === 'full') toast.success('Produto adicionado ao carrinho!');
-  };
+  const handleAddToCart = () =>
+    runReservation(async () => {
+      const outcome = await reserveOneMore();
+      if (outcome === 'full') toast.success('Produto adicionado ao carrinho!');
+    });
 
   return (
     <main className="min-h-screen flex flex-col">
@@ -117,8 +149,8 @@ export function ProductDetailPage() {
           <div className="hidden lg:block w-full lg:w-[60%]">
             <div className="grid grid-cols-2 grid-rows-3 gap-4 h-full">
               {product.media.galleryImages.slice(0, 6).map((img, idx) => (
-                <div key={idx} className="w-full h-full bg-surface-container overflow-hidden rounded-xl shadow-md min-h-0">
-                  <img src={img} alt={`${product.name} - imagem ${idx + 1}`} className="w-full h-full object-cover" />
+                <div key={idx} className="relative w-full h-full bg-surface-container overflow-hidden rounded-xl shadow-md min-h-0">
+                  <Image src={img} alt={`${product.name} - imagem ${idx + 1}`} fill className="object-cover" unoptimized />
                 </div>
               ))}
             </div>
@@ -174,7 +206,7 @@ export function ProductDetailPage() {
                             style={{ transform: `translateX(-${currentImageIndex * 100}%)` }}
                           >
                             <div className="w-full h-full rounded-xl overflow-hidden shadow-md bg-surface-container relative">
-                              <img src={img} alt={`${product.name} - imagem ${idx + 1}`} className="w-full h-full object-cover pointer-events-none" />
+                              <Image src={img} alt={`${product.name} - imagem ${idx + 1}`} fill className="object-cover pointer-events-none" unoptimized />
                             </div>
                           </div>
                         ))}
@@ -261,6 +293,7 @@ export function ProductDetailPage() {
                       size="lg"
                       className="flex-1"
                       disabled={isOutOfStock}
+                      isLoading={isReserving}
                       onClick={handleBuyNow}
                     >
                       {isOutOfStock ? 'Esgotado' : 'Comprar agora'}
@@ -270,6 +303,7 @@ export function ProductDetailPage() {
                       size="lg"
                       className="flex-1"
                       disabled={isOutOfStock}
+                      isLoading={isReserving}
                       onClick={handleAddToCart}
                     >
                       <ShoppingCart className="w-5 h-5 shrink-0" />

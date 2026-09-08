@@ -61,6 +61,31 @@ describe('OrderSummary — coupon application', () => {
     expect(screen.getAllByText('- R$ 15,00').length).toBeGreaterThanOrEqual(1);
   });
 
+  it('single-fires the coupon quote: three rapid clicks issue one /api/orders/quote', async () => {
+    // Mount quote (no codes) resolves; a coupon attempt (>=1 code) hangs.
+    (axios.post as jest.Mock).mockImplementation((url: string, body: { couponCodes: string[] }) => {
+      if (url === '/api/orders/quote' && (body.couponCodes?.length ?? 0) === 0) {
+        return Promise.resolve({
+          data: { data: { subtotal: 100, shipping: 10, applied: [], discount: 0, total: 110 } },
+        });
+      }
+      return new Promise(() => {}); // coupon attempt never resolves
+    });
+
+    render(<OrderSummary onFinish={jest.fn()} onOrderPlaced={jest.fn()} isAuthenticated />);
+    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
+    (axios.post as jest.Mock).mockClear();
+
+    fireEvent.change(screen.getByPlaceholderText('Cupom de desconto'), { target: { value: 'PROMO' } });
+    const btn = screen.getByRole('button', { name: 'Inserir' });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+
+    expect(axios.post as jest.Mock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(btn).toBeDisabled());
+  });
+
   it('rejects an invalid coupon and leaves the breakdown unchanged', async () => {
     mockQuoteFetch(() => ({ applied: [], discount: 0 }));
 

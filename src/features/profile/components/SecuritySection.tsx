@@ -33,6 +33,7 @@ export function SecuritySection() {
     onCancel?: () => void;
     confirmText?: string;
     cancelText?: string;
+    destructive?: boolean;
     type?: 'success' | 'info' | 'error';
   }>({ isOpen: false, title: '', message: '' });
 
@@ -60,6 +61,7 @@ export function SecuritySection() {
       message: 'Tem certeza que deseja alterar sua senha?',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
+      destructive: true,
       onCancel: () => setModalState(prev => ({ ...prev, isOpen: false })),
       onConfirm: async () => {
         setModalState(prev => ({ ...prev, isOpen: false }));
@@ -187,6 +189,7 @@ export function SecuritySection() {
         onCancel={modalState.onCancel}
         confirmText={modalState.confirmText}
         cancelText={modalState.cancelText}
+        destructive={modalState.destructive}
         type={modalState.type}
       />
     </div>

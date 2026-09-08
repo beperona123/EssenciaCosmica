@@ -71,6 +71,7 @@ interface AddressSelectorProps {
 export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
   const [addresses, setAddresses] = useState<AddressData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [selectedId, setSelectedId] = useState<string>('');
   const [modalState, setModalState] = useState<{ isOpen: boolean; mode: 'add' | 'edit'; address?: AddressData }>({
     isOpen: false,
@@ -81,14 +82,24 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
 
   const load = useCallback(async () => {
     setIsLoading(true);
-    const res = await getUserAddressesAction();
-    const rows = ((res as { data?: AddressRow[] }).data ?? []).map(fromAddressRow);
-    setAddresses(rows);
-    setSelectedId((current) => {
-      if (current && rows.some((a) => a.id === current)) return current;
-      return rows.find((a) => a.isMain)?.id ?? rows[0]?.id ?? '';
-    });
-    setIsLoading(false);
+    setLoadError(false);
+    try {
+      const res = await getUserAddressesAction();
+      if (res && 'error' in res && res.error) {
+        setLoadError(true);
+        return;
+      }
+      const rows = ((res as { data?: AddressRow[] }).data ?? []).map(fromAddressRow);
+      setAddresses(rows);
+      setSelectedId((current) => {
+        if (current && rows.some((a) => a.id === current)) return current;
+        return rows.find((a) => a.isMain)?.id ?? rows[0]?.id ?? '';
+      });
+    } catch {
+      setLoadError(true);
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -137,6 +148,19 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
 
   if (isLoading) {
     return <div className="h-24 rounded-[var(--radius)] bg-surface border border-outline animate-pulse" />;
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex flex-col gap-4 border border-outline rounded-[var(--radius)] p-4 bg-surface">
+        <Typography variant="body" color="light-bg">
+          Não foi possível carregar seus endereços.
+        </Typography>
+        <Button variant="outline" onClick={() => load()} className="self-start">
+          Tentar novamente
+        </Button>
+      </div>
+    );
   }
 
   if (addresses.length === 0) {

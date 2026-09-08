@@ -99,7 +99,8 @@ test.describe('Admin Product Media', () => {
     await page.goto(`/admin/products/${productId}`);
     await stillAnimations(page);
 
-    await expect(page.getByText('Product Media')).toBeVisible();
+    // Scope to the page heading — the sidebar nav also has a "Product Media" link.
+    await expect(page.getByRole('main').getByText('Product Media')).toBeVisible();
     await page.getByRole('button', { name: /adicionar mídia/i }).click();
 
     await page.getByLabel('URL da mídia').fill(url);

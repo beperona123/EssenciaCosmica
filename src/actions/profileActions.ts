@@ -7,6 +7,39 @@ import { revalidatePath } from 'next/cache';
 import { updatePersonalDataSchema, changePasswordSchema } from '@/schemas/profile.schema';
 import { db } from '@/prisma/db';
 
+/**
+ * Reads the signed-in user's own personal fields for the profile form. The JWT
+ * payload only carries `firstName`/`role`, so the full name / phone / cpf / email
+ * come from the `User` row.
+ */
+export async function getProfileAction(): Promise<
+  | { data: { firstName: string; lastName: string; email: string; phone: string; cpf: string } }
+  | { error: string }
+> {
+  try {
+    const auth = (await getUserAction()) as { userId?: string } | null;
+    if (!auth?.userId) {
+      return { error: 'Não autenticado' };
+    }
+    const user = await db.orm.public.User.where({ id: auth.userId }).first();
+    if (!user) {
+      return { error: 'Perfil não encontrado' };
+    }
+    const parts = (user.name ?? '').trim().split(/\s+/);
+    return {
+      data: {
+        firstName: parts[0] ?? '',
+        lastName: parts.slice(1).join(' '),
+        email: user.email,
+        phone: user.phone ?? '',
+        cpf: user.cpf ?? '',
+      },
+    };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+}
+
 export async function updatePersonalDataAction(data: { name: string; phone: string; cpf?: string }) {
   try {
     const user = await getUserAction() as any;

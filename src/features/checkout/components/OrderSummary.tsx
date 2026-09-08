@@ -5,6 +5,7 @@ import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { Input } from '@/reusable/ui/input';
 import { useCartStore } from '@/store/useCartStore';
+import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { appToast } from '@/lib/toast';
 
 interface QuotedPromotion {
@@ -41,6 +42,7 @@ export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: Order
   const [quote, setQuote] = useState<Quote | null>(null);
   const [isQuoting, setIsQuoting] = useState(false);
   const [isPlacing, setIsPlacing] = useState(false);
+  const { pending: isApplyingCoupon, run: runApplyCoupon } = useAsyncGuard();
   const requestSeq = useRef(0);
 
   const canQuote = isAuthenticated && !!selectedAddressId && items.length > 0;
@@ -81,32 +83,35 @@ export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: Order
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canQuote, selectedAddressId, items, shipping]);
 
-  const handleApplyCoupon = async () => {
-    const code = coupon.trim();
-    if (!code) return;
-    if (couponCodes.some((c) => c.toLowerCase() === code.toLowerCase())) {
-      appToast.warning('Este cupom já foi aplicado.');
-      return;
-    }
-    if (!canQuote) {
-      appToast.error('Selecione um endereço de entrega para aplicar um cupom.');
-      return;
-    }
+  // Single-fire: a second activation before the quote request resolves is a
+  // no-op, so one click / Enter = one `/api/orders/quote`.
+  const handleApplyCoupon = () =>
+    runApplyCoupon(async () => {
+      const code = coupon.trim();
+      if (!code) return;
+      if (couponCodes.some((c) => c.toLowerCase() === code.toLowerCase())) {
+        appToast.warning('Este cupom já foi aplicado.');
+        return;
+      }
+      if (!canQuote) {
+        appToast.error('Selecione um endereço de entrega para aplicar um cupom.');
+        return;
+      }
 
-    const trialCodes = [...couponCodes, code];
-    const trial = await fetchQuote(trialCodes);
-    const wasApplied = trial?.applied.some((p) => p.code?.toLowerCase() === code.toLowerCase());
+      const trialCodes = [...couponCodes, code];
+      const trial = await fetchQuote(trialCodes);
+      const wasApplied = trial?.applied.some((p) => p.code?.toLowerCase() === code.toLowerCase());
 
-    if (!trial || !wasApplied) {
-      appToast.error('Cupom inválido ou expirado.');
-      return;
-    }
+      if (!trial || !wasApplied) {
+        appToast.error('Cupom inválido ou expirado.');
+        return;
+      }
 
-    setCouponCodes(trialCodes);
-    setQuote(trial);
-    setCoupon('');
-    appToast.success('Cupom aplicado com sucesso!');
-  };
+      setCouponCodes(trialCodes);
+      setQuote(trial);
+      setCoupon('');
+      appToast.success('Cupom aplicado com sucesso!');
+    });
 
   const handlePlaceOrder = async () => {
     if (!isAuthenticated) {
@@ -157,7 +162,7 @@ export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: Order
           className="flex-1 h-10"
           variant="onLightBG"
         />
-        <Button variant="subtleHighlight" onClick={handleApplyCoupon} disabled={isQuoting} className="h-10 w-24 lg:w-32">Inserir</Button>
+        <Button variant="subtleHighlight" onClick={handleApplyCoupon} disabled={isQuoting || isApplyingCoupon} isLoading={isApplyingCoupon} className="h-10 w-24 lg:w-32">Inserir</Button>
       </div>
 
       <div className="flex flex-col gap-3 border-t border-outline pt-4 flex-1">

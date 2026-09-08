@@ -3,8 +3,9 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 const push = jest.fn();
+let paramId = 'prod_001_desejo';
 jest.mock('next/navigation', () => ({
-  useParams: () => ({ id: 'prod_001_desejo' }),
+  useParams: () => ({ id: paramId }),
   useRouter: () => ({ push }),
 }));
 
@@ -12,6 +13,11 @@ jest.mock('@/reusable/layout/PublicHeader', () => ({ PublicHeader: () => null })
 jest.mock('@/reusable/layout/Footer', () => ({ Footer: () => null }));
 jest.mock('@/reusable/ui/RoughCard', () => ({
   RoughCard: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+jest.mock('@/reusable/ui/TransitionLink', () => ({
+  TransitionLink: ({ href, children }: { href: string; children: React.ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
 }));
 jest.mock('framer-motion', () => {
   const Div = (props: React.ComponentPropsWithoutRef<'div'>) => <div {...props} />;
@@ -39,6 +45,7 @@ import { ProductDetailPage } from './ProductDetailPage';
 beforeEach(() => {
   jest.clearAllMocks();
   cartItems = [];
+  paramId = 'prod_001_desejo';
 });
 
 describe('ProductDetailPage add-to-cart reservation', () => {
@@ -88,5 +95,35 @@ describe('ProductDetailPage add-to-cart reservation', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /comprar agora/i })[0]);
 
     await waitFor(() => expect(push).toHaveBeenCalledWith('/carrinho'));
+  });
+
+  it('single-fires: a double-tap while the reservation is in flight issues one reserve and one add', async () => {
+    let resolveReserve!: (v: unknown) => void;
+    reserve.mockImplementation(
+      () => new Promise((r) => { resolveReserve = r; }),
+    );
+    render(<ProductDetailPage />);
+
+    const btn = screen.getAllByRole('button', { name: /adicionar ao carrinho/i })[0];
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+
+    expect(reserve).toHaveBeenCalledTimes(1);
+
+    resolveReserve({ batchId: 'b1', granted: 1, requested: 1, expiresAt: 'x', shortfall: 0 });
+    await waitFor(() => expect(addItem).toHaveBeenCalledTimes(1));
+    expect(reserve).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ProductDetailPage unknown id', () => {
+  it('renders a not-found state, not another product', () => {
+    paramId = 'nope-does-not-exist';
+    render(<ProductDetailPage />);
+
+    expect(screen.getByText('Produto não encontrado')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /ver todos os produtos/i })).toHaveAttribute('href', '/produtos');
+    expect(screen.queryByRole('button', { name: /adicionar ao carrinho/i })).not.toBeInTheDocument();
   });
 });

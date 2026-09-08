@@ -4,6 +4,7 @@ import { Trash2 } from 'lucide-react';
 import { useCartStore, CartItem } from '@/store/useCartStore';
 import { useCartReservations } from '../hooks/useCartReservations';
 import { capToGrant } from '../lib/reservationCap';
+import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import Image from 'next/image';
 import {
   Table,
@@ -21,6 +22,7 @@ interface CartItemRowProps {
 function CartItemRow({ item }: CartItemRowProps) {
   const { updateQuantity, removeItem } = useCartStore();
   const { reserve } = useCartReservations();
+  const { pending: isReserving, run: runReserve } = useAsyncGuard();
   const [localQuantity, setLocalQuantity] = useState(item.quantity);
   const [capMessage, setCapMessage] = useState<string | null>(null);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
@@ -54,21 +56,24 @@ function CartItemRow({ item }: CartItemRowProps) {
     }
   };
 
-  const handleIncrease = async () => {
-    const desired = localQuantity + 1;
-    try {
-      const { granted } = await reserve({ productId: item.productId, quantity: desired });
-      const { nextQuantity, outcome, message } = capToGrant({
-        existing: localQuantity,
-        desired,
-        granted,
-      });
-      setLocalQuantity(Math.max(1, nextQuantity));
-      setCapMessage(outcome === 'full' ? null : message);
-    } catch {
-      setCapMessage('Não foi possível reservar o estoque. Tente novamente.');
-    }
-  };
+  // Single-fire: while a reserve request is in flight the stepper is disabled and
+  // a second click is a no-op, so rapid `+` taps can't race the granted quantity.
+  const handleIncrease = () =>
+    runReserve(async () => {
+      const desired = localQuantity + 1;
+      try {
+        const { granted } = await reserve({ productId: item.productId, quantity: desired });
+        const { nextQuantity, outcome, message } = capToGrant({
+          existing: localQuantity,
+          desired,
+          granted,
+        });
+        setLocalQuantity(Math.max(1, nextQuantity));
+        setCapMessage(outcome === 'full' ? null : message);
+      } catch {
+        setCapMessage('Não foi possível reservar o estoque. Tente novamente.');
+      }
+    });
 
   const handleRemove = () => {
     releaseHold();
@@ -101,13 +106,13 @@ function CartItemRow({ item }: CartItemRowProps) {
 
       <TableCell className="p-1 lg:p-4 align-bottom w-20 lg:w-auto">
         <div className="flex flex-col items-center gap-1">
-          <button aria-label="Remover" onClick={handleRemove} className="flex justify-center items-center cursor-pointer text-error opacity-60 hover:opacity-100 transition-opacity">
+          <button aria-label="Remover" onClick={handleRemove} disabled={isReserving} className="flex justify-center items-center cursor-pointer text-error opacity-60 hover:opacity-100 transition-opacity disabled:opacity-30 disabled:cursor-not-allowed">
             <Trash2 className="w-4 h-4 lg:w-5 lg:h-5" />
           </button>
           <div className="flex items-center border border-outline rounded-md">
-            <button aria-label="-" onClick={handleDecrease} className="px-1.5 lg:px-3 py-0.5 lg:py-1 text-black hover:text-secondary cursor-pointer transition-colors">-</button>
+            <button aria-label="-" onClick={handleDecrease} disabled={isReserving} className="px-1.5 lg:px-3 py-0.5 lg:py-1 text-black hover:text-secondary cursor-pointer transition-colors disabled:opacity-30 disabled:cursor-not-allowed">-</button>
             <span className="w-4 lg:w-8 text-center text-black font-body text-xs lg:text-base">{localQuantity}</span>
-            <button aria-label="+" onClick={handleIncrease} className="px-1.5 lg:px-3 py-0.5 lg:py-1 text-black hover:text-secondary cursor-pointer transition-colors">+</button>
+            <button aria-label="+" onClick={handleIncrease} disabled={isReserving} className="px-1.5 lg:px-3 py-0.5 lg:py-1 text-black hover:text-secondary cursor-pointer transition-colors disabled:opacity-30 disabled:cursor-not-allowed">+</button>
           </div>
           {capMessage && (
             <Typography

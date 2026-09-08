@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { OrdersSection } from '../components/OrdersSection';
 import { OrderData } from '../schemas/orders.schema';
 
@@ -21,8 +21,33 @@ const mockOrders: OrderData[] = [
 describe('OrdersSection', () => {
   it('renders a list of orders', () => {
     render(<OrdersSection orders={mockOrders} />);
-    
+
     // Asserting that it displays the ID
     expect(screen.getByText('Pedido #999')).toBeInTheDocument();
+  });
+
+  it('colours the status label semantically (awaiting = amber, delivered = green)', () => {
+    const { rerender } = render(<OrdersSection orders={mockOrders} />);
+    expect(screen.getByText('Aguardando Pagamento').className).toMatch(/amber/);
+    expect(screen.getByText('Aguardando Pagamento').className).not.toMatch(/green/);
+
+    rerender(<OrdersSection orders={[{ ...mockOrders[0], status: 'DELIVERED' }]} />);
+    expect(screen.getByText('Pedido Entregue').className).toMatch(/green/);
+  });
+
+  it('formats the order date as DD/MM/YYYY', () => {
+    render(<OrdersSection orders={mockOrders} />);
+    expect(screen.getByText(/Data do pedido: 01\/10\/2023/)).toBeInTheDocument();
+  });
+
+  it('builds the support link from the configured WhatsApp number', () => {
+    const openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
+    render(<OrdersSection orders={mockOrders} />);
+    fireEvent.click(screen.getByRole('button', { name: /algum problema com o pedido/i }));
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.stringContaining('https://wa.me/5511999999999?text='),
+      '_blank',
+    );
+    openSpy.mockRestore();
   });
 });

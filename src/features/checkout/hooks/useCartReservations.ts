@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import axios from 'axios';
+import { errorStatus } from '@/lib/http-error';
 import { useCartStore } from '@/store/useCartStore';
 
 /**
@@ -87,14 +89,9 @@ export function useCartReservations() {
 
   const fetchHolds = useCallback(async () => {
     try {
-      const res = await fetch(ENDPOINT, { method: 'GET' });
-      if (!res.ok) {
-        setStoreUnavailable(true);
-        applyHolds({ holds: [], soonestExpiresAt: null });
-        return;
-      }
+      const res = await axios.get<HoldsResponse>(ENDPOINT);
       setStoreUnavailable(false);
-      applyHolds((await res.json()) as HoldsResponse);
+      applyHolds(res.data);
     } catch {
       setStoreUnavailable(true);
       applyHolds({ holds: [], soonestExpiresAt: null });
@@ -103,19 +100,17 @@ export function useCartReservations() {
 
   const reserve = useCallback(
     async (input: ReserveInput): Promise<ReserveResult> => {
-      const res = await fetch(ENDPOINT, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      if (!res.ok) {
+      let result: ReserveResult;
+      try {
+        const res = await axios.put<ReserveResult>(ENDPOINT, input);
+        result = res.data;
+      } catch (e) {
         setStoreUnavailable(true);
         const err = new Error('reservation-unavailable') as Error & { status?: number };
-        err.status = res.status;
+        err.status = errorStatus(e);
         throw err;
       }
       setStoreUnavailable(false);
-      const result = (await res.json()) as ReserveResult;
 
       setShortfalls((prev) => {
         const rest = prev.filter((s) => s.batchId !== result.batchId);
@@ -145,17 +140,12 @@ export function useCartReservations() {
       const next: Shortfall[] = [];
       for (const line of lines) {
         try {
-          const res = await fetch(ENDPOINT, {
-            method: 'PUT',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ productId: line.productId, quantity: line.quantity }),
+          const res = await axios.put<ReserveResult>(ENDPOINT, {
+            productId: line.productId,
+            quantity: line.quantity,
           });
-          if (!res.ok) {
-            setStoreUnavailable(true);
-            continue;
-          }
           setStoreUnavailable(false);
-          const result = (await res.json()) as ReserveResult;
+          const result = res.data;
           if (result.shortfall > 0) {
             next.push({
               batchId: result.batchId,

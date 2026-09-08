@@ -32,9 +32,9 @@ export function RecoveryForm() {
 
   const email = form.watch('email');
 
-  const onSubmit = (data: any) => {
-    console.log('Recovery requested for:', data.email);
-    // Generic message as per OWASP
+  const onSubmit = () => {
+    // Generic message as per OWASP — this legacy form (design-editor preview
+    // only) does not call an endpoint; the real flow is RecoveryFlow.
     setIsSuccess(true);
   };
 

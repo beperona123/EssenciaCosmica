@@ -2,13 +2,19 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { verifyAccessToken } from '@/lib/auth/jwt';
 
-const PROTECTED_ROUTES = ['/perfil', '/carrinho']; // Adjust as needed
+const PROTECTED_ROUTES = ['/perfil', '/carrinho', '/completar-perfil']; // Adjust as needed
 const ADMIN_ROUTES = ['/admin'];
+// Developer / operator-only tooling. Not part of the storefront: reachable only
+// with a valid ADMIN session, and a non-admin gets a 404 (never a login prompt).
+// `/tarot` also covers `/tarot/config`.
+const DEV_TOOL_ROUTES = ['/tarot', '/tarotconfig', '/design-editor'];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isProtectedRoute = PROTECTED_ROUTES.some(route => pathname.startsWith(route));
   const isAdminRoute = ADMIN_ROUTES.some(route => pathname.startsWith(route));
+  const isDevToolRoute = DEV_TOOL_ROUTES.some(route => pathname === route || pathname.startsWith(`${route}/`));
+  const requiresAdmin = isAdminRoute || isDevToolRoute;
   const isAdminLogin = pathname === '/admin/login';
 
   // Bypass auth only for `next dev` and Jest — manual local click-through of the
@@ -19,7 +25,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (!isProtectedRoute && !isAdminRoute) {
+  if (!isProtectedRoute && !isAdminRoute && !isDevToolRoute) {
     return NextResponse.next();
   }
 
@@ -27,7 +33,7 @@ export async function proxy(request: NextRequest) {
   if (isAdminLogin) {
     let token = request.cookies.get('accessToken')?.value;
     if (!token) return NextResponse.next();
-    
+
     // Se tiver token, vamos validar para ver se redireciona pro admin
     let payload = null;
     try {
@@ -35,7 +41,7 @@ export async function proxy(request: NextRequest) {
     } catch {
       return NextResponse.next();
     }
-    
+
     if (payload?.role === 'ADMIN') {
       return NextResponse.redirect(new URL('/admin', request.url));
     }
@@ -67,7 +73,7 @@ export async function proxy(request: NextRequest) {
             const response = NextResponse.next();
             setCookies.forEach(cookie => response.headers.append('Set-Cookie', cookie));
 
-            if (isAdminRoute && payload?.role !== 'ADMIN') {
+            if (requiresAdmin && payload?.role !== 'ADMIN') {
               return new NextResponse('Not Found', { status: 404 });
             }
             return response;
@@ -78,13 +84,17 @@ export async function proxy(request: NextRequest) {
       }
     }
 
+    // Dev-tool routes never advertise a login page — a non-authenticated hit is a 404.
+    if (isDevToolRoute) {
+      return new NextResponse('Not Found', { status: 404 });
+    }
     if (isAdminRoute) {
       return NextResponse.redirect(new URL('/admin/login', request.url));
     }
     return NextResponse.redirect(new URL('/login', request.url));
   }
 
-  if (isAdminRoute && payload.role !== 'ADMIN') {
+  if (requiresAdmin && payload.role !== 'ADMIN') {
     return new NextResponse('Not Found', { status: 404 });
   }
 

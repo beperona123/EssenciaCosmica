@@ -84,6 +84,7 @@ export function CartPage() {
         )}
       </div>
       <PixModal orderId={pixOrderId} onClose={() => setPixOrderId(null)} onConfirmed={handlePaymentConfirmed} />
+      <Footer />
     </main>
   );
 }
