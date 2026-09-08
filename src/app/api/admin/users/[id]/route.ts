@@ -3,7 +3,15 @@ import { apiHandler } from '@/lib/api-handler';
 import { requireAdmin } from '@/lib/admin-guard';
 import { NotFoundError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { toPublicUser } from '@/features/admin/lib/publicUser';
 
+/**
+ * Customer detail for support: the customer's own contact fields (never their
+ * credential material — see `toPublicUser`), their addresses, and their orders
+ * newest first. Unknown id → 404.
+ *
+ * Contract: `openspec/specs/admin-customers/spec.md`.
+ */
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);
   const { id } = await context!.params;
@@ -13,7 +21,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
     .include('addresses')
     .first();
 
-  if (!user) throw new NotFoundError('Usuário não encontrado.');
+  if (!user || user.role !== 'CUSTOMER') throw new NotFoundError('Usuário não encontrado.');
 
   const orders = await db.orm.public.Order
     .where({ userId: id })
@@ -23,5 +31,8 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 
-  return NextResponse.json({ data: { ...user, orders: sortedOrders } }, { status: 200 });
+  return NextResponse.json(
+    { data: { ...toPublicUser(user), addresses: user.addresses ?? [], orders: sortedOrders } },
+    { status: 200 },
+  );
 });
