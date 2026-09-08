@@ -14,6 +14,11 @@ import { apiHandler } from '@/lib/api-handler';
 import { requireAdmin } from '@/lib/admin-guard';
 import { ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import {
+  salesByBucket,
+  topProductsInRange,
+  unitsSoldInRange,
+} from '@/services/admin/dashboard-metrics.service';
 
 const UNPAID = 'AWAITING_PAYMENT';
 const MAX_SPAN_DAYS = 366;
@@ -42,10 +47,11 @@ function resolveRange(from?: Date, to?: Date) {
 }
 
 const dayKey = (d: Date | string) => format(new Date(d), 'yyyy-MM-dd');
-const pgStamp = (d: Date) => format(d, 'yyyy-MM-dd HH:mm:ss');
 
 // The ORM exposes `count()` only through `aggregate(...)` — a bare `.count()`
-// terminal is reserved for `include()` reducers.
+// terminal is reserved for `include()` reducers. Analytics the query builder
+// cannot express (`date_trunc` bucketing, multi-table roll-ups) live in
+// `@/services/admin/dashboard-metrics.service` (see `admin-data-access`).
 
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
@@ -60,8 +66,8 @@ export const GET = apiHandler(async (req: NextRequest) => {
   }
 
   const { start, end, bucket } = resolveRange(parsed.data.from, parsed.data.to);
+  const range = { start, end };
   const now = new Date();
-  const runtime = db.runtime();
 
   // --- Always-current "action required" block (never date-filtered) ---
   const [orderStatus, batchStatus, lowStockAgg, promoExpiringAgg, recent] =
@@ -129,57 +135,14 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const newCustomers = newCustomersAgg.count;
   const revenue = Number(revenueAgg.sum ?? 0);
 
-  const unitsPlan = db.raw.sql`
-    SELECT COALESCE(SUM(oi.quantity), 0)::int AS units
-    FROM "OrderItem" oi
-    JOIN "Order" o ON o.id = oi."orderId"
-    WHERE o."createdAt" >= ${pgStamp(start)}::timestamp
-      AND o."createdAt" <= ${pgStamp(end)}::timestamp
-      AND o.status <> ${UNPAID}
-  `.returnsRow({ units: 'pg/int4@1' }).build();
-
-  const salesPlan = db.raw.sql`
-    SELECT date_trunc(${bucket}, o."createdAt")::text AS bucket,
-           COALESCE(SUM(CASE WHEN o.status <> ${UNPAID} THEN o.total ELSE 0 END), 0)::numeric AS revenue,
-           COUNT(*)::int AS orders
-    FROM "Order" o
-    WHERE o."createdAt" >= ${pgStamp(start)}::timestamp
-      AND o."createdAt" <= ${pgStamp(end)}::timestamp
-    GROUP BY 1
-    ORDER BY 1
-  `.returnsRow({ bucket: 'pg/text@1', revenue: 'pg/numeric@1', orders: 'pg/int4@1' }).build();
-
-  const topPlan = db.raw.sql`
-    SELECT oi."productId" AS "productId",
-           p.name AS name,
-           COALESCE(SUM(oi.quantity), 0)::int AS units,
-           COALESCE(SUM(oi.quantity * oi.price), 0)::numeric AS revenue
-    FROM "OrderItem" oi
-    JOIN "Order" o ON o.id = oi."orderId"
-    JOIN "Product" p ON p.id = oi."productId"
-    WHERE o."createdAt" >= ${pgStamp(start)}::timestamp
-      AND o."createdAt" <= ${pgStamp(end)}::timestamp
-      AND o.status <> ${UNPAID}
-    GROUP BY oi."productId", p.name
-    ORDER BY units DESC
-    LIMIT 5
-  `.returnsRow({
-    productId: 'pg/text@1',
-    name: 'pg/text@1',
-    units: 'pg/int4@1',
-    revenue: 'pg/numeric@1',
-  }).build();
-
-  const [unitsRows, salesRows, topRows] = await Promise.all([
-    runtime.query(unitsPlan),
-    runtime.query(salesPlan),
-    runtime.query(topPlan),
+  const [unitsSold, salesRows, topProducts] = await Promise.all([
+    unitsSoldInRange(range),
+    salesByBucket(range, bucket),
+    topProductsInRange(range),
   ]);
 
-  const unitsSold = Number(unitsRows[0]?.units ?? 0);
-
   const salesByKey = new Map(
-    salesRows.map((r) => [dayKey(r.bucket), { revenue: Number(r.revenue), orders: r.orders }]),
+    salesRows.map((r) => [dayKey(r.bucket), { revenue: r.revenue, orders: r.orders }]),
   );
   const bucketStarts =
     bucket === 'week'
@@ -193,13 +156,6 @@ export const GET = apiHandler(async (req: NextRequest) => {
       orders: hit?.orders ?? 0,
     };
   });
-
-  const topProducts = topRows.map((r) => ({
-    productId: r.productId,
-    name: r.name,
-    units: r.units,
-    revenue: Number(r.revenue),
-  }));
 
   return NextResponse.json(
     {
