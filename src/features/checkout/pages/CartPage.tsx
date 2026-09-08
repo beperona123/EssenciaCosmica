@@ -6,6 +6,7 @@ import { Footer } from '@/reusable/layout/Footer';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { CartItemList } from '../components/CartItemList';
+import { CheckoutReservationBar } from '../components/CheckoutReservationBar';
 import { ShippingCalculator } from '../components/ShippingCalculator';
 import { OrderSummary } from '../components/OrderSummary';
 import { PixModal } from '../components/PixModal';
@@ -57,6 +58,7 @@ export function CartPage() {
         ) : (
           <div className="w-full px-page-margin border-t border-outline  py-12 grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 flex flex-col gap-8">
+              <CheckoutReservationBar />
               <CartItemList />
 
               <div className="w-full">

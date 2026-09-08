@@ -4,6 +4,7 @@ import { apiHandler } from '@/lib/api-handler';
 import { requireAuth } from '@/lib/auth-guard';
 import { ValidationError } from '@/lib/errors';
 import { OrderService } from '@/services/orders/order.service';
+import { CART_TOKEN_COOKIE } from '@/lib/constants/cart-reservation';
 
 const lineSchema = z.object({
   productId: z.string().min(1),
@@ -52,11 +53,15 @@ export const POST = apiHandler(async (req: NextRequest) => {
 
   await OrderService.assertAddressOwnership(userId, parsed.data.addressId);
 
-  const order = await OrderService.createOrder(userId, {
-    lines: parsed.data.lines,
-    couponCodes: parsed.data.couponCodes,
-    shipping: parsed.data.shipping,
-  });
+  const order = await OrderService.createOrder(
+    userId,
+    {
+      lines: parsed.data.lines,
+      couponCodes: parsed.data.couponCodes,
+      shipping: parsed.data.shipping,
+    },
+    req.cookies.get(CART_TOKEN_COOKIE)?.value,
+  );
 
   return NextResponse.json({ data: order }, { status: 201 });
 });

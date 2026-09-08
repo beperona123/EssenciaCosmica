@@ -119,11 +119,11 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <Typography variant="h3" color="default">Product Media</Typography>
+        <Typography variant="h3" color="light-bg" className="text-umber">Product Media</Typography>
         <Button
           variant="outline"
           size="sm"
-          className="text-on-surface border-outline"
+          className="text-umber border-umber"
           onClick={() => setIsAdding(true)}
           disabled={isAdding}
         >
@@ -133,17 +133,17 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
 
       {/* Add form */}
       {isAdding && (
-        <div className="border border-outline rounded-lg p-4 bg-gray-50 space-y-3">
-          <Typography variant="body" color="default" className="font-medium text-sm">Nova Mídia</Typography>
+        <div className="border border-umber rounded-lg p-4 bg-surface-container/30 space-y-3">
+          <Typography variant="body" color="light-bg" className="font-medium text-sm text-umber">Nova Mídia</Typography>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <Input
               placeholder="URL da imagem/gif"
               value={newUrl}
               onChange={(e) => setNewUrl(e.target.value)}
-              className="text-on-surface border-outline md:col-span-2"
+              className="text-umber border-umber md:col-span-2"
             />
             <Select value={newType} onValueChange={(v) => setNewType(v as MediaType)}>
-              <SelectTrigger className="text-on-surface border-outline">
+              <SelectTrigger className="text-umber border-umber">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -154,20 +154,20 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
             </Select>
           </div>
           <div className="flex items-center gap-2">
-            <label className="text-sm text-on-surface">Ordem:</label>
+            <Typography asChild variant="label" color="light-bg" className="text-sm normal-case tracking-normal text-umber"><label>Ordem:</label></Typography>
             <Input
               type="number"
               min="1"
               value={newOrder}
               onChange={(e) => setNewOrder(e.target.value)}
-              className="w-20 text-on-surface border-outline"
+              className="w-20 text-umber border-umber"
             />
           </div>
           <div className="flex gap-2">
             <Button variant="default" size="sm" onClick={handleAddSave} isLoading={isSavingNew}>
               Salvar
             </Button>
-            <Button variant="outline" size="sm" className="text-on-surface border-outline" onClick={() => setIsAdding(false)}>
+            <Button variant="outline" size="sm" className="text-umber border-umber" onClick={() => setIsAdding(false)}>
               Cancelar
             </Button>
           </div>
@@ -176,16 +176,16 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
 
       {/* Media list */}
       {sorted.length === 0 && !isAdding ? (
-        <p className="text-sm text-on-surface opacity-50 py-4">Nenhuma mídia adicionada.</p>
+        <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber/50 py-4">Nenhuma mídia adicionada.</Typography>
       ) : (
         <div className="space-y-2">
           {sorted.map((m) => (
             <div
               key={m.id}
-              className="flex items-center gap-3 border border-outline rounded-lg p-3 bg-white"
+              className="flex items-center gap-3 border border-umber rounded-lg p-3 bg-surface"
             >
               {/* Preview */}
-              <div className="w-14 h-14 shrink-0 rounded overflow-hidden border border-outline bg-gray-100">
+              <div className="w-14 h-14 shrink-0 rounded overflow-hidden border border-umber bg-surface-container">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={m.url} alt="preview" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
               </div>
@@ -195,10 +195,10 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
                   <Input
                     value={editUrl}
                     onChange={(e) => setEditUrl(e.target.value)}
-                    className="text-on-surface border-outline md:col-span-2"
+                    className="text-umber border-umber md:col-span-2"
                   />
                   <Select value={editType} onValueChange={(v) => setEditType(v as MediaType)}>
-                    <SelectTrigger className="text-on-surface border-outline">
+                    <SelectTrigger className="text-umber border-umber">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -208,29 +208,29 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
                     </SelectContent>
                   </Select>
                   <div className="flex items-center gap-2">
-                    <label className="text-xs text-on-surface">Ordem:</label>
-                    <Input type="number" min="1" value={editOrder} onChange={(e) => setEditOrder(e.target.value)} className="w-16 text-on-surface border-outline" />
+                    <Typography asChild variant="label" color="light-bg" className="text-xs normal-case tracking-normal text-umber"><label>Ordem:</label></Typography>
+                    <Input type="number" min="1" value={editOrder} onChange={(e) => setEditOrder(e.target.value)} className="w-16 text-umber border-umber" />
                   </div>
                   <div className="flex gap-1">
                     <Button variant="success" size="sm" onClick={() => handleEditSave(m.id)}>
                       <Check className="w-4 h-4" />
                     </Button>
-                    <Button variant="outline" size="sm" className="text-on-surface border-outline" onClick={() => setEditingId(null)}>
+                    <Button variant="outline" size="sm" className="text-umber border-umber" onClick={() => setEditingId(null)}>
                       <X className="w-4 h-4" />
                     </Button>
                   </div>
                 </div>
               ) : (
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs text-on-surface font-medium">{MEDIA_TYPE_LABELS[m.mediaType]}</p>
-                  <p className="text-xs text-on-surface opacity-60 truncate">{m.url}</p>
-                  <p className="text-xs text-on-surface opacity-40">Ordem: {m.displayOrder}</p>
+                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber font-medium">{MEDIA_TYPE_LABELS[m.mediaType]}</Typography>
+                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/60 truncate">{m.url}</Typography>
+                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/40">{`Ordem: ${m.displayOrder}`}</Typography>
                 </div>
               )}
 
               {editingId !== m.id && (
                 <div className="flex gap-1 shrink-0">
-                  <Button variant="outline" size="sm" className="text-on-surface border-outline" onClick={() => startEdit(m)}>
+                  <Button variant="outline" size="sm" className="text-umber border-umber" onClick={() => startEdit(m)}>
                     <Pencil className="w-3 h-3" />
                   </Button>
                   <Button variant="destructive" size="sm" onClick={() => setDeleteTarget(m)}>

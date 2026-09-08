@@ -10,6 +10,8 @@ import { RoughCard } from '@/reusable/ui/RoughCard';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 
 import { useCartStore, CartItem } from '@/store/useCartStore';
+import { useCartReservations } from '@/features/checkout/hooks/useCartReservations';
+import { ReservationCountdown } from '@/reusable/ui/ReservationCountdown';
 
 export type MenuType = 'none' | 'auth' | 'cart';
 
@@ -69,6 +71,7 @@ function CartDropdownItem({ item }: { item: CartItem }) {
 
 function CartDropdown({ onClose }: { onClose: () => void }) {
   const { items } = useCartStore();
+  const { secondsLeft, hasHolds } = useCartReservations();
   const formatPrice = (price: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(price);
 
@@ -93,6 +96,7 @@ function CartDropdown({ onClose }: { onClose: () => void }) {
   return (
     <div className="w-full flex flex-col justify-center items-center gap-4">
       <Typography variant="h3" color="dark-bg">Meu Carrinho</Typography>
+      {hasHolds && <ReservationCountdown secondsLeft={secondsLeft} />}
       <div className="flex flex-col gap-2 justify-center items-center lg:min-w-[600px] w-full">
         {items.map(item => (
           <CartDropdownItem key={item.productId} item={item} />

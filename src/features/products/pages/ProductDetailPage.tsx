@@ -11,6 +11,8 @@ import { mockProducts } from '../data/mockProducts';
 import { ShoppingCart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useCartStore } from '@/store/useCartStore';
+import { useCartReservations } from '@/features/checkout/hooks/useCartReservations';
+import { capToGrant } from '@/features/checkout/lib/reservationCap';
 import { appToast as toast } from '@/lib/toast';
 
 export function ProductDetailPage() {
@@ -49,30 +51,51 @@ export function ProductDetailPage() {
     return price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
-  const { addItem } = useCartStore();
+  const { addItem, updateQuantity, items } = useCartStore();
+  const { reserve } = useCartReservations();
 
-  const handleBuyNow = () => {
-    addItem({
+  /**
+   * Reserve one more unit before it lands in the cart, capping the stored
+   * quantity at what the server actually granted (spec: cart quantity cannot
+   * exceed the granted amount).
+   */
+  const reserveOneMore = async (): Promise<'full' | 'partial' | 'none'> => {
+    const existing = items.find((i) => i.productId === product.id)?.quantity ?? 0;
+    const desired = existing + 1;
+    const line = {
       productId: product.id,
       name: product.name,
       price: product.pricing.finalPrice,
       image: product.media.galleryImages[0],
       category: product.category,
-      quantity: 1,
-    });
-    router.push('/carrinho');
+    };
+    try {
+      const { granted } = await reserve({ productId: product.id, quantity: desired });
+      const { nextQuantity, outcome, message } = capToGrant({ existing, desired, granted });
+      if (outcome === 'full') {
+        addItem({ ...line, quantity: 1 });
+        return 'full';
+      }
+      if (message) toast.error(message);
+      if (nextQuantity > existing) {
+        if (existing === 0) addItem({ ...line, quantity: nextQuantity });
+        else updateQuantity(product.id, nextQuantity);
+      }
+      return outcome;
+    } catch {
+      toast.error('Não foi possível reservar o estoque. Tente novamente.');
+      return 'none';
+    }
   };
 
-  const handleAddToCart = () => {
-    addItem({
-      productId: product.id,
-      name: product.name,
-      price: product.pricing.finalPrice,
-      image: product.media.galleryImages[0],
-      category: product.category,
-      quantity: 1,
-    });
-    toast.success('Produto adicionado ao carrinho!');
+  const handleBuyNow = async () => {
+    const outcome = await reserveOneMore();
+    if (outcome !== 'none') router.push('/carrinho');
+  };
+
+  const handleAddToCart = async () => {
+    const outcome = await reserveOneMore();
+    if (outcome === 'full') toast.success('Produto adicionado ao carrinho!');
   };
 
   return (

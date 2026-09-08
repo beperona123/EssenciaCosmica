@@ -47,12 +47,12 @@ async function stillAnimations(page: Page): Promise<void> {
 }
 
 /** Seed a product row directly. Returns its id. */
-async function seedProduct(name: string): Promise<string> {
+async function seedProduct(name: string, category = 'Óleo'): Promise<string> {
   const id = crypto.randomUUID();
   await db.orm.public.Product.create({
     id,
     name,
-    category: 'Óleo',
+    category,
     tarotCard: 'A Estrela',
     description: 'Descrição de teste',
     price: '0',
@@ -62,8 +62,27 @@ async function seedProduct(name: string): Promise<string> {
   return id;
 }
 
+/** Seed `n` products named `<prefix> NN`, oldest first. */
+async function seedProducts(n: number, prefix: string): Promise<void> {
+  const base = Date.now();
+  for (let i = 0; i < n; i++) {
+    const id = crypto.randomUUID();
+    await db.orm.public.Product.create({
+      id,
+      name: `${prefix} ${String(i + 1).padStart(2, '0')}`,
+      category: 'Óleo',
+      tarotCard: 'A Estrela',
+      description: 'Descrição de teste',
+      price: '0',
+      stock: 0,
+      createdAt: new Date(base - (n - i) * 1000),
+      updatedAt: new Date(),
+    });
+  }
+}
+
 test.afterAll(async () => {
-  await prisma.$executeRawUnsafe(`DELETE FROM "Product" WHERE name LIKE '%${RUN}';`);
+  await prisma.$executeRawUnsafe(`DELETE FROM "Product" WHERE name LIKE '%${RUN}%';`);
   await prisma.$executeRawUnsafe(`DELETE FROM "User" WHERE email LIKE 'admin-products-e2e-${RUN}-%';`);
   // Leave the shared `db` / `prisma` singletons open for other specs on this worker.
 });
@@ -134,6 +153,60 @@ test.describe('Admin Products CRUD', () => {
     ]);
 
     await expect(page.getByText(/produto atualizado com sucesso/i)).toBeVisible();
+  });
+
+  test('filters the list by the q search box (name or category)', async ({ page }) => {
+    const needle = `Filtravel-${RUN}`;
+    const other = `Invisivel-${RUN}`;
+    await seedProduct(needle);
+    await seedProduct(other);
+    await signIn(page, await createAdmin());
+    await page.goto('/admin/products');
+    await stillAnimations(page);
+
+    await expect(page.getByRole('row').filter({ hasText: needle })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: other })).toBeVisible();
+
+    await page.locator('#products-search').fill(needle);
+
+    await expect(page.getByRole('row').filter({ hasText: needle })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: other })).toHaveCount(0);
+  });
+
+  test('pages through results with the shared pagination controls', async ({ page }) => {
+    const prefix = `Paginado ${RUN}`;
+    await seedProducts(11, prefix);
+    await signIn(page, await createAdmin());
+    await page.goto('/admin/products');
+    await stillAnimations(page);
+
+    // Isolate this run's 11 rows.
+    await page.locator('#products-search').fill(prefix);
+    await expect(page.getByText(/11 produtos encontrados/i)).toBeVisible();
+
+    // Page size 10 -> 2 pages.
+    await page.getByLabel('Itens por página').click();
+    await page.getByRole('option', { name: '10', exact: true }).click();
+    await expect(page.getByText('1 / 2')).toBeVisible();
+
+    // Newest first: "11" on page 1, "01" only on page 2.
+    await expect(page.getByRole('row').filter({ hasText: `${prefix} 11` })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: `${prefix} 01` })).toHaveCount(0);
+
+    await page.getByRole('button', { name: /próxima/i }).click();
+    await expect(page.getByText('2 / 2')).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: `${prefix} 01` })).toBeVisible();
+
+    // Jump straight back to page 1.
+    await page.getByLabel('Ir para a página').fill('1');
+    await page.getByRole('button', { name: /^ir$/i }).click();
+    await expect(page.getByText('1 / 2')).toBeVisible();
+
+    // Bump the page size so everything fits on one page.
+    await page.getByLabel('Itens por página').click();
+    await page.getByRole('option', { name: '50', exact: true }).click();
+    await expect(page.getByText('1 / 1')).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: `${prefix} 01` })).toBeVisible();
   });
 
   test('deletes a product after confirming in the dialog', async ({ page }) => {

@@ -1,7 +1,6 @@
 'use client';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
 import { Button } from '@/reusable/ui/button';
 import {
   Form,
@@ -19,30 +18,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/reusable/ui/select';
+import {
+  PRODUCT_CATEGORIES,
+  productFormSchema,
+  type ProductFormValues,
+} from '@/features/admin/schemas/product.schema';
 
-const PRODUCT_CATEGORIES = [
-  'Óleo',
-  'Blend',
-  'Essência',
-  'Hidratante',
-  'Sérum',
-  'Kit',
-  'Outro',
-] as const;
-
-export const productSchema = z.object({
-  name: z.string().min(1, 'Nome é obrigatório'),
-  category: z.string().min(1, 'Categoria é obrigatória'),
-  tarotCard: z.string().min(1, 'Tarot Card é obrigatório'),
-  subtitle: z.string().optional(),
-  description: z.string().min(1, 'Descrição é obrigatória'),
-  ingredients: z.string().optional(),
-  volume: z.string().optional(),
-  fragrance: z.string().optional(),
-  ritualGuidance: z.string().optional(),
-});
-
-export type ProductFormValues = z.infer<typeof productSchema>;
+export { productFormSchema, type ProductFormValues };
 
 interface ProductFormProps {
   initialData?: Partial<ProductFormValues>;
@@ -58,7 +40,7 @@ export function ProductForm({
   submitLabel = 'Salvar',
 }: ProductFormProps) {
   const form = useForm<ProductFormValues>({
-    resolver: zodResolver(productSchema),
+    resolver: zodResolver(productFormSchema),
     defaultValues: {
       name: initialData?.name ?? '',
       category: initialData?.category ?? '',

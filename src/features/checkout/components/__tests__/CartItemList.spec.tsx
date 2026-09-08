@@ -1,69 +1,85 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CartItemList } from '../CartItemList';
 import { useCartStore } from '@/store/useCartStore';
+import { useCartReservations } from '../../hooks/useCartReservations';
 
 jest.mock('@/store/useCartStore');
+jest.mock('../../hooks/useCartReservations');
+
+const mockReserve = jest.fn();
+const mockUpdateQuantity = jest.fn();
+const mockRemoveItem = jest.fn();
+
+function setCart(quantity: number) {
+  (useCartStore as unknown as jest.Mock).mockReturnValue({
+    items: [
+      {
+        productId: '1',
+        name: 'Product 1',
+        category: 'Cat 1',
+        image: '/img.jpg',
+        price: 100,
+        quantity,
+      },
+    ],
+    updateQuantity: mockUpdateQuantity,
+    removeItem: mockRemoveItem,
+  });
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockReserve.mockResolvedValue({ batchId: 'b1', granted: 99, requested: 1, expiresAt: 'x', shortfall: 0 });
+  (useCartReservations as jest.Mock).mockReturnValue({ reserve: mockReserve });
+  setCart(2);
+});
 
 describe('CartItemList', () => {
-  const mockUpdateQuantity = jest.fn();
-  const mockRemoveItem = jest.fn();
-
-  beforeEach(() => {
-    (useCartStore as unknown as jest.Mock).mockReturnValue({
-      items: [
-        {
-          productId: '1',
-          name: 'Product 1',
-          category: 'Cat 1',
-          image: '/img.jpg',
-          price: 100,
-          quantity: 2,
-        },
-      ],
-      updateQuantity: mockUpdateQuantity,
-      removeItem: mockRemoveItem,
-    });
-  });
-
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('renders correctly', () => {
+  it('renders the line', () => {
     render(<CartItemList />);
     expect(screen.getByText('Product 1')).toBeInTheDocument();
-    expect(screen.getByText('Cat 1')).toBeInTheDocument();
     expect(screen.getByText(/200,00/)).toBeInTheDocument();
   });
 
-  it('removes item when quantity is 1 and minus is clicked', () => {
-    (useCartStore as unknown as jest.Mock).mockReturnValue({
-      items: [{ productId: '1', name: 'Product 1', category: 'Cat 1', image: '/img.jpg', price: 100, quantity: 1 }],
-      updateQuantity: mockUpdateQuantity,
-      removeItem: mockRemoveItem,
-    });
+  it('releases the hold (quantity 0) and removes the line on trash click', () => {
     render(<CartItemList />);
-    const minusBtn = screen.getByRole('button', { name: /-/i });
-    fireEvent.click(minusBtn);
+    fireEvent.click(screen.getByRole('button', { name: /remover/i }));
+    expect(mockReserve).toHaveBeenCalledWith({ productId: '1', quantity: 0 });
     expect(mockRemoveItem).toHaveBeenCalledWith('1');
   });
 
-  it('updates quantity with debounce', () => {
+  it('releases the hold when the stepper decrements a 1-qty line to nothing', () => {
+    setCart(1);
+    render(<CartItemList />);
+    fireEvent.click(screen.getByRole('button', { name: '-' }));
+    expect(mockReserve).toHaveBeenCalledWith({ productId: '1', quantity: 0 });
+    expect(mockRemoveItem).toHaveBeenCalledWith('1');
+  });
+
+  it('reserves the next unit and advances the stepper on a full grant', async () => {
+    mockReserve.mockResolvedValue({ batchId: 'b1', granted: 3, requested: 3, expiresAt: 'x', shortfall: 0 });
     jest.useFakeTimers();
     render(<CartItemList />);
-    
-    const plusBtn = screen.getByRole('button', { name: /\+/i });
-    fireEvent.click(plusBtn);
-    fireEvent.click(plusBtn);
-    fireEvent.click(plusBtn);
 
-    expect(mockUpdateQuantity).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '+' }));
+    await waitFor(() => expect(mockReserve).toHaveBeenCalledWith({ productId: '1', quantity: 3 }));
 
+    expect(await screen.findByText('3')).toBeInTheDocument();
     jest.advanceTimersByTime(300);
-
-    expect(mockUpdateQuantity).toHaveBeenCalledWith('1', 5); // 2 + 3
+    expect(mockUpdateQuantity).toHaveBeenCalledWith('1', 3);
     jest.useRealTimers();
+  });
+
+  it('caps the stepper and shows "Apenas N unidades disponíveis" on a clamped grant', async () => {
+    mockReserve.mockResolvedValue({ batchId: 'b1', granted: 2, requested: 3, expiresAt: 'x', shortfall: 1 });
+    render(<CartItemList />);
+
+    fireEvent.click(screen.getByRole('button', { name: '+' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Apenas 2 unidades disponíveis');
+    // Line stays at 2.
+    expect(screen.getByText('2')).toBeInTheDocument();
   });
 });

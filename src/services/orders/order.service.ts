@@ -6,6 +6,7 @@ import type { DiscountType, PromotionTargetType } from '@/lib/constants/promotio
 import { PromotionService } from '@/services/promotions/promotion.service';
 import { toOrderPromotionInputs } from '@/services/promotions/mapping';
 import { resolveSellableBatch } from './resolve-batch';
+import { ReservationService } from '@/services/cart/reservation.service';
 import type { CreatedOrder, PriceCartInput, PriceCartResult, PricedLine } from './types';
 
 /**
@@ -136,11 +137,18 @@ export class OrderService {
    * `priceCart`'s result is advisory only. Retries once on a serialization
    * failure before surfacing it.
    *
+   * When `cartToken` is given, that cart's stock holds are released once the
+   * order commits (see `cart-stock-reservation`): the units are now decremented
+   * from `Batch.availableQuantity`, so a lingering hold would double-count
+   * against availability. A hold is never a substitute for the stock check
+   * above — an insufficient true `availableQuantity` still fails the order.
+   *
    * Contract: `specs/customer-order-lifecycle/spec.md`.
    */
   static async createOrder(
     userId: string,
     input: Omit<PriceCartInput, 'userId'>,
+    cartToken?: string,
   ): Promise<CreatedOrder> {
     const pricing = await this.priceCart({ ...input, userId });
 
@@ -262,14 +270,28 @@ export class OrderService {
       return { id: orderId, status: INITIAL_ORDER_STATUS };
     });
 
+    let created: CreatedOrder;
     try {
-      return await attempt();
+      created = await attempt();
     } catch (err) {
       if (isSerializationFailure(err)) {
-        return attempt();
+        created = await attempt();
+      } else {
+        throw err;
       }
-      throw err;
     }
+
+    // Best-effort: the order is already committed, so a reservation-store
+    // hiccup here must not fail it. The holds also expire on their own.
+    if (cartToken) {
+      try {
+        await ReservationService.releaseCartHolds(cartToken);
+      } catch (relErr) {
+        console.error('[order.service] releaseCartHolds after order', created.id, 'failed:', relErr);
+      }
+    }
+
+    return created;
   }
 
   /**

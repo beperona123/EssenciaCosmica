@@ -88,3 +88,16 @@ export class InfrastructureError extends ApplicationError {
     super(message, 'INFRASTRUCTURE_ERROR', 500);
   }
 }
+
+/**
+ * 503 - Service Unavailable. A backing store the request needs (e.g. the Redis
+ * reservation store) could not be reached. Distinct from `InfrastructureError`
+ * (500, misconfiguration): the deployment is correct but a dependency is down,
+ * and the caller should retry. Reservation writes fail closed on this rather
+ * than granting unverified stock.
+ */
+export class ServiceUnavailableError extends ApplicationError {
+  constructor(message: string = 'Serviço temporariamente indisponível. Tente novamente.') {
+    super(message, 'SERVICE_UNAVAILABLE', 503);
+  }
+}

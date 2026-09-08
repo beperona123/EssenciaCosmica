@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Typography } from '@/reusable/ui/typography';
 import { Trash2 } from 'lucide-react';
 import { useCartStore, CartItem } from '@/store/useCartStore';
+import { useCartReservations } from '../hooks/useCartReservations';
+import { capToGrant } from '../lib/reservationCap';
 import Image from 'next/image';
 import {
   Table,
@@ -18,7 +20,9 @@ interface CartItemRowProps {
 
 function CartItemRow({ item }: CartItemRowProps) {
   const { updateQuantity, removeItem } = useCartStore();
+  const { reserve } = useCartReservations();
   const [localQuantity, setLocalQuantity] = useState(item.quantity);
+  const [capMessage, setCapMessage] = useState<string | null>(null);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
 
   const formatPrice = (price: number) =>
@@ -36,19 +40,38 @@ function CartItemRow({ item }: CartItemRowProps) {
     };
   }, [localQuantity, item.quantity, item.productId, updateQuantity]);
 
+  const releaseHold = () => {
+    void reserve({ productId: item.productId, quantity: 0 }).catch(() => {});
+  };
+
   const handleDecrease = () => {
     if (localQuantity === 1) {
+      releaseHold();
       removeItem(item.productId);
     } else {
+      setCapMessage(null);
       setLocalQuantity(prev => prev - 1);
     }
   };
 
-  const handleIncrease = () => {
-    setLocalQuantity(prev => prev + 1);
+  const handleIncrease = async () => {
+    const desired = localQuantity + 1;
+    try {
+      const { granted } = await reserve({ productId: item.productId, quantity: desired });
+      const { nextQuantity, outcome, message } = capToGrant({
+        existing: localQuantity,
+        desired,
+        granted,
+      });
+      setLocalQuantity(Math.max(1, nextQuantity));
+      setCapMessage(outcome === 'full' ? null : message);
+    } catch {
+      setCapMessage('Não foi possível reservar o estoque. Tente novamente.');
+    }
   };
 
   const handleRemove = () => {
+    releaseHold();
     removeItem(item.productId);
   };
 
@@ -86,6 +109,16 @@ function CartItemRow({ item }: CartItemRowProps) {
             <span className="w-4 lg:w-8 text-center text-black font-body text-xs lg:text-base">{localQuantity}</span>
             <button aria-label="+" onClick={handleIncrease} className="px-1.5 lg:px-3 py-0.5 lg:py-1 text-black hover:text-secondary cursor-pointer transition-colors">+</button>
           </div>
+          {capMessage && (
+            <Typography
+              as="span"
+              variant="label"
+              role="alert"
+              className="text-error text-[9px] lg:text-xs normal-case tracking-normal text-center"
+            >
+              {capMessage}
+            </Typography>
+          )}
         </div>
       </TableCell>
 

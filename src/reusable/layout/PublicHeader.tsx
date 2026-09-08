@@ -126,6 +126,8 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
               onMouseLeave={startMenuTimer}
             >
               <button
+                data-testid="header-cart-trigger"
+                aria-label="Abrir carrinho"
                 className={`relative z-50 text-[color:var(--color-text-on-image-dark)] transition-colors cursor-pointer ${activeMenu === 'cart' ? 'drop-shadow-[0_0_12px_var(--color-surface)]' : 'hover:drop-shadow-[0_0_12px_var(--color-surface)] drop-shadow-sm/60 md:drop-shadow-md/60'}`}
                 onClick={() => {
                   if (activeMenu === 'cart') {
