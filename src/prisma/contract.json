@@ -957,6 +957,13 @@
                   "kind": "scalar"
                 }
               },
+              "cfop": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -981,6 +988,13 @@
                   "kind": "scalar"
                 }
               },
+              "heightMm": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -995,10 +1009,31 @@
                   "kind": "scalar"
                 }
               },
+              "lengthMm": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
               "name": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "ncm": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "originCode": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
                   "kind": "scalar"
                 }
               },
@@ -1048,6 +1083,13 @@
                   "kind": "scalar"
                 }
               },
+              "unidadeComercial": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "updatedAt": {
                 "nullable": false,
                 "type": {
@@ -1062,6 +1104,20 @@
                 "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "weightGrams": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "widthMm": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
                   "kind": "scalar"
                 }
               }
@@ -1118,6 +1174,9 @@
                 "category": {
                   "column": "category"
                 },
+                "cfop": {
+                  "column": "cfop"
+                },
                 "createdAt": {
                   "column": "createdAt"
                 },
@@ -1127,14 +1186,26 @@
                 "fragrance": {
                   "column": "fragrance"
                 },
+                "heightMm": {
+                  "column": "heightMm"
+                },
                 "id": {
                   "column": "id"
                 },
                 "ingredients": {
                   "column": "ingredients"
                 },
+                "lengthMm": {
+                  "column": "lengthMm"
+                },
                 "name": {
                   "column": "name"
+                },
+                "ncm": {
+                  "column": "ncm"
+                },
+                "originCode": {
+                  "column": "originCode"
                 },
                 "price": {
                   "column": "price"
@@ -1154,11 +1225,20 @@
                 "tarotCard": {
                   "column": "tarotCard"
                 },
+                "unidadeComercial": {
+                  "column": "unidadeComercial"
+                },
                 "updatedAt": {
                   "column": "updatedAt"
                 },
                 "volume": {
                   "column": "volume"
+                },
+                "weightGrams": {
+                  "column": "weightGrams"
+                },
+                "widthMm": {
+                  "column": "widthMm"
                 }
               },
               "namespaceId": "public",
@@ -2675,6 +2755,11 @@
                   "nativeType": "text",
                   "nullable": false
                 },
+                "cfop": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
                 "createdAt": {
                   "codecId": "pg/timestamp-string@1",
                   "default": {
@@ -2697,6 +2782,11 @@
                   "nativeType": "text",
                   "nullable": true
                 },
+                "heightMm": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": true
+                },
                 "id": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -2707,10 +2797,25 @@
                   "nativeType": "text",
                   "nullable": true
                 },
+                "lengthMm": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": true
+                },
                 "name": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
                   "nullable": false
+                },
+                "ncm": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "originCode": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": true
                 },
                 "price": {
                   "codecId": "pg/numeric@1",
@@ -2746,6 +2851,11 @@
                   "nativeType": "text",
                   "nullable": false
                 },
+                "unidadeComercial": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
                 "updatedAt": {
                   "codecId": "pg/timestamp-string@1",
                   "nativeType": "timestamp",
@@ -2757,6 +2867,16 @@
                 "volume": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
+                  "nullable": true
+                },
+                "weightGrams": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": true
+                },
+                "widthMm": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
                   "nullable": true
                 }
               },
@@ -3428,7 +3548,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "bcccc48275762ee58be40f3a38715a6193224b010cfc0f90cab3c9a94236c74e"
+    "storageHash": "a000835f1a1878eb696192c25b7f0f0410df882fc6b92795bbeda2a4b87d2a51"
   },
   "execution": {
     "executionHash": "5bcf06fe9445e0e1559285cb584ba93dea872dcf582fffe87e150b0d60b467fb",

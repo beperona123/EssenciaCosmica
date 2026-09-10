@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'bcccc48275762ee58be40f3a38715a6193224b010cfc0f90cab3c9a94236c74e'>;
+  StorageHashBase<'a000835f1a1878eb696192c25b7f0f0410df882fc6b92795bbeda2a4b87d2a51'>;
 export type ExecutionHash =
   ExecutionHashBase<'5bcf06fe9445e0e1559285cb584ba93dea872dcf582fffe87e150b0d60b467fb'>;
 export type ProfileHash =
@@ -336,6 +336,14 @@ export type FieldOutputTypes = {
       readonly volume: CodecTypes['pg/text@1']['output'] | null;
       readonly fragrance: CodecTypes['pg/text@1']['output'] | null;
       readonly ritualGuidance: CodecTypes['pg/text@1']['output'] | null;
+      readonly weightGrams: CodecTypes['pg/int4@1']['output'] | null;
+      readonly heightMm: CodecTypes['pg/int4@1']['output'] | null;
+      readonly widthMm: CodecTypes['pg/int4@1']['output'] | null;
+      readonly lengthMm: CodecTypes['pg/int4@1']['output'] | null;
+      readonly ncm: CodecTypes['pg/text@1']['output'] | null;
+      readonly cfop: CodecTypes['pg/text@1']['output'] | null;
+      readonly originCode: CodecTypes['pg/int4@1']['output'] | null;
+      readonly unidadeComercial: CodecTypes['pg/text@1']['output'] | null;
       readonly price: Numeric<10, 2>;
       readonly stock: CodecTypes['pg/int4@1']['output'];
       readonly createdAt: TimestampString<3>;
@@ -495,6 +503,14 @@ export type FieldInputTypes = {
       readonly volume: CodecTypes['pg/text@1']['input'] | null;
       readonly fragrance: CodecTypes['pg/text@1']['input'] | null;
       readonly ritualGuidance: CodecTypes['pg/text@1']['input'] | null;
+      readonly weightGrams: CodecTypes['pg/int4@1']['input'] | null;
+      readonly heightMm: CodecTypes['pg/int4@1']['input'] | null;
+      readonly widthMm: CodecTypes['pg/int4@1']['input'] | null;
+      readonly lengthMm: CodecTypes['pg/int4@1']['input'] | null;
+      readonly ncm: CodecTypes['pg/text@1']['input'] | null;
+      readonly cfop: CodecTypes['pg/text@1']['input'] | null;
+      readonly originCode: CodecTypes['pg/int4@1']['input'] | null;
+      readonly unidadeComercial: CodecTypes['pg/text@1']['input'] | null;
       readonly price: CodecTypes['pg/numeric@1']['input'];
       readonly stock: CodecTypes['pg/int4@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
@@ -644,20 +660,28 @@ export type StorageColumnTypes = {
     };
     readonly Product: {
       readonly category: CodecTypes['pg/text@1']['output'];
+      readonly cfop: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: TimestampString<3>;
       readonly description: CodecTypes['pg/text@1']['output'];
       readonly fragrance: CodecTypes['pg/text@1']['output'] | null;
+      readonly heightMm: CodecTypes['pg/int4@1']['output'] | null;
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly ingredients: CodecTypes['pg/text@1']['output'] | null;
+      readonly lengthMm: CodecTypes['pg/int4@1']['output'] | null;
       readonly name: CodecTypes['pg/text@1']['output'];
+      readonly ncm: CodecTypes['pg/text@1']['output'] | null;
+      readonly originCode: CodecTypes['pg/int4@1']['output'] | null;
       readonly price: Numeric<10, 2>;
       readonly ritualGuidance: CodecTypes['pg/text@1']['output'] | null;
       readonly size: CodecTypes['pg/text@1']['output'] | null;
       readonly stock: CodecTypes['pg/int4@1']['output'];
       readonly subtitle: CodecTypes['pg/text@1']['output'] | null;
       readonly tarotCard: CodecTypes['pg/text@1']['output'];
+      readonly unidadeComercial: CodecTypes['pg/text@1']['output'] | null;
       readonly updatedAt: TimestampString<3>;
       readonly volume: CodecTypes['pg/text@1']['output'] | null;
+      readonly weightGrams: CodecTypes['pg/int4@1']['output'] | null;
+      readonly widthMm: CodecTypes['pg/int4@1']['output'] | null;
     };
     readonly ProductMedia: {
       readonly displayOrder: CodecTypes['pg/int4@1']['output'];
@@ -803,20 +827,28 @@ export type StorageColumnInputTypes = {
     };
     readonly Product: {
       readonly category: CodecTypes['pg/text@1']['input'];
+      readonly cfop: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly description: CodecTypes['pg/text@1']['input'];
       readonly fragrance: CodecTypes['pg/text@1']['input'] | null;
+      readonly heightMm: CodecTypes['pg/int4@1']['input'] | null;
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly ingredients: CodecTypes['pg/text@1']['input'] | null;
+      readonly lengthMm: CodecTypes['pg/int4@1']['input'] | null;
       readonly name: CodecTypes['pg/text@1']['input'];
+      readonly ncm: CodecTypes['pg/text@1']['input'] | null;
+      readonly originCode: CodecTypes['pg/int4@1']['input'] | null;
       readonly price: CodecTypes['pg/numeric@1']['input'];
       readonly ritualGuidance: CodecTypes['pg/text@1']['input'] | null;
       readonly size: CodecTypes['pg/text@1']['input'] | null;
       readonly stock: CodecTypes['pg/int4@1']['input'];
       readonly subtitle: CodecTypes['pg/text@1']['input'] | null;
       readonly tarotCard: CodecTypes['pg/text@1']['input'];
+      readonly unidadeComercial: CodecTypes['pg/text@1']['input'] | null;
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly volume: CodecTypes['pg/text@1']['input'] | null;
+      readonly weightGrams: CodecTypes['pg/int4@1']['input'] | null;
+      readonly widthMm: CodecTypes['pg/int4@1']['input'] | null;
     };
     readonly ProductMedia: {
       readonly displayOrder: CodecTypes['pg/int4@1']['input'];
@@ -1449,6 +1481,46 @@ type ContractBase = Omit<
                   readonly nullable: true;
                 };
                 readonly ritualGuidance: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly weightGrams: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly heightMm: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly widthMm: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly lengthMm: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly ncm: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly cfop: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly originCode: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly unidadeComercial: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
@@ -2624,6 +2696,38 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly weightGrams: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly heightMm: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly widthMm: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly lengthMm: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly ncm: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly cfop: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly originCode: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly unidadeComercial: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly price: {
                 readonly nullable: false;
                 readonly type: {
@@ -2703,6 +2807,14 @@ type ContractBase = Omit<
                 readonly volume: { readonly column: 'volume' };
                 readonly fragrance: { readonly column: 'fragrance' };
                 readonly ritualGuidance: { readonly column: 'ritualGuidance' };
+                readonly weightGrams: { readonly column: 'weightGrams' };
+                readonly heightMm: { readonly column: 'heightMm' };
+                readonly widthMm: { readonly column: 'widthMm' };
+                readonly lengthMm: { readonly column: 'lengthMm' };
+                readonly ncm: { readonly column: 'ncm' };
+                readonly cfop: { readonly column: 'cfop' };
+                readonly originCode: { readonly column: 'originCode' };
+                readonly unidadeComercial: { readonly column: 'unidadeComercial' };
                 readonly price: { readonly column: 'price' };
                 readonly stock: { readonly column: 'stock' };
                 readonly createdAt: { readonly column: 'createdAt' };

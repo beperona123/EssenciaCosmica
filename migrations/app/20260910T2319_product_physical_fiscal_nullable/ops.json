@@ -1,0 +1,338 @@
+[
+  {
+    "id": "column.public.Product.cfop",
+    "label": "Add column \"cfop\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "cfop",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"cfop\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "cfop"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"cfop\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"cfop\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"cfop\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "cfop"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.heightMm",
+    "label": "Add column \"heightMm\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "heightMm",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"heightMm\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "heightMm"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"heightMm\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"heightMm\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"heightMm\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "heightMm"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.lengthMm",
+    "label": "Add column \"lengthMm\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "lengthMm",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"lengthMm\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "lengthMm"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"lengthMm\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"lengthMm\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"lengthMm\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "lengthMm"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.ncm",
+    "label": "Add column \"ncm\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ncm",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ncm\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ncm"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"ncm\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"ncm\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ncm\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ncm"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.originCode",
+    "label": "Add column \"originCode\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "originCode",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"originCode\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "originCode"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"originCode\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"originCode\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"originCode\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "originCode"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.unidadeComercial",
+    "label": "Add column \"unidadeComercial\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "unidadeComercial",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"unidadeComercial\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "unidadeComercial"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"unidadeComercial\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"unidadeComercial\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"unidadeComercial\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "unidadeComercial"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.weightGrams",
+    "label": "Add column \"weightGrams\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "weightGrams",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"weightGrams\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "weightGrams"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"weightGrams\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"weightGrams\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"weightGrams\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "weightGrams"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.widthMm",
+    "label": "Add column \"widthMm\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "widthMm",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"widthMm\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "widthMm"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"widthMm\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"widthMm\" int4"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"widthMm\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "widthMm"
+        ]
+      }
+    ]
+  }
+]

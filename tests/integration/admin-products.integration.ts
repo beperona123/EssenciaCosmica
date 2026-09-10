@@ -4,6 +4,19 @@ import { AuthService } from '@/services/auth.service';
 import { db } from '@/prisma/db';
 import { hashPassword } from '@/lib/auth/password';
 import { GET as productsGET, POST as productsPOST } from '@/app/api/admin/products/route';
+import { PATCH as productPATCH } from '@/app/api/admin/products/[id]/route';
+
+/** A valid physical + fiscal group for a create payload. */
+const validPhysicalFiscal = {
+  weightGrams: 150,
+  heightMm: 110,
+  widthMm: 60,
+  lengthMm: 60,
+  ncm: '33030010',
+  cfop: '5102',
+  originCode: 0,
+  unidadeComercial: 'UN',
+};
 
 /**
  * `admin-products`: the list endpoint filters (`q` on name/category) and pages
@@ -53,6 +66,7 @@ async function seedProduct(over: {
     category: over.category ?? 'Óleo',
     tarotCard: 'A Estrela',
     description: 'seed',
+    ...validPhysicalFiscal,
     price: 0,
     stock: 0,
     createdAt: over.createdAt ?? new Date(),
@@ -156,42 +170,135 @@ describe('GET /api/admin/products — DB-level filter + pagination', () => {
   });
 });
 
+function postProduct(token: string, body: Record<string, unknown>) {
+  return productsPOST(
+    new NextRequest('http://localhost/api/admin/products', {
+      method: 'POST',
+      headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+function patchProduct(token: string, id: string, body: Record<string, unknown>) {
+  return productPATCH(
+    new NextRequest(`http://localhost/api/admin/products/${id}`, {
+      method: 'PATCH',
+      headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ id }) },
+  );
+}
+
 describe('POST /api/admin/products — category enum', () => {
   it('rejects a category outside the fixed list with 400', async () => {
     const token = await adminToken();
-    const req = new NextRequest('http://localhost/api/admin/products', {
-      method: 'POST',
-      headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        name: `Bad cat ${TAG}`,
-        category: 'Xampu',
-        tarotCard: 'A Lua',
-        description: 'x',
-      }),
+    const res = await postProduct(token, {
+      name: `Bad cat ${TAG}`,
+      category: 'Xampu',
+      tarotCard: 'A Lua',
+      description: 'x',
+      ...validPhysicalFiscal,
     });
-    const res = await productsPOST(req);
     expect(res.status).toBe(400);
   });
 
   it('creates with price/stock defaulted to 0', async () => {
     const token = await adminToken();
-    const req = new NextRequest('http://localhost/api/admin/products', {
-      method: 'POST',
-      headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        name: `Good ${TAG}`,
-        category: 'Blend',
-        tarotCard: 'O Sol',
-        description: 'ok',
-        price: 999,
-        stock: 50,
-      }),
+    const res = await postProduct(token, {
+      name: `Good ${TAG}`,
+      category: 'Blend',
+      tarotCard: 'O Sol',
+      description: 'ok',
+      price: 999,
+      stock: 50,
+      ...validPhysicalFiscal,
     });
-    const res = await productsPOST(req);
     expect(res.status).toBe(201);
     const { data } = await res.json();
     createdProductIds.push(data.id);
     expect(Number(data.price)).toBe(0);
     expect(data.stock).toBe(0);
+  });
+});
+
+describe('POST /api/admin/products — physical & fiscal group', () => {
+  const baseBody = {
+    name: `PF ${TAG}`,
+    category: 'Óleo',
+    tarotCard: 'A Estrela',
+    description: 'ok',
+  };
+
+  it('rejects a create that omits the physical/fiscal fields with 400', async () => {
+    const token = await adminToken();
+    const res = await postProduct(token, baseBody);
+    expect(res.status).toBe(400);
+  });
+
+  it.each([
+    ['ncm', '123'],
+    ['cfop', '51022'],
+    ['originCode', 9],
+    ['weightGrams', 0],
+  ] as const)('rejects a malformed %s with 400', async (field, value) => {
+    const token = await adminToken();
+    const res = await postProduct(token, {
+      ...baseBody,
+      ...validPhysicalFiscal,
+      [field]: value,
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it('persists all eight fields on a valid create (numbers coerced from strings)', async () => {
+    const token = await adminToken();
+    const res = await postProduct(token, {
+      ...baseBody,
+      name: `PF ok ${TAG}`,
+      weightGrams: '150',
+      heightMm: '110',
+      widthMm: '60',
+      lengthMm: '60',
+      ncm: '33030010',
+      cfop: '5102',
+      originCode: '0',
+      unidadeComercial: 'UN',
+    });
+    expect(res.status).toBe(201);
+    const { data } = await res.json();
+    createdProductIds.push(data.id);
+    expect(data).toMatchObject({
+      weightGrams: 150,
+      heightMm: 110,
+      widthMm: 60,
+      lengthMm: 60,
+      ncm: '33030010',
+      cfop: '5102',
+      originCode: 0,
+      unidadeComercial: 'UN',
+    });
+  });
+
+  it('PATCH validates a single physical/fiscal field and changes only it', async () => {
+    const token = await adminToken();
+    const id = await seedProduct({ name: `PF patch ${TAG}` });
+
+    const bad = await patchProduct(token, id, { ncm: 'nope' });
+    expect(bad.status).toBe(400);
+
+    const ok = await patchProduct(token, id, { ncm: '33049900' });
+    expect(ok.status).toBe(200);
+    const { data } = await ok.json();
+    expect(data.ncm).toBe('33049900');
+    expect(data.weightGrams).toBe(validPhysicalFiscal.weightGrams);
+  });
+
+  it('PATCH refuses to clear a physical/fiscal field to null with 400', async () => {
+    const token = await adminToken();
+    const id = await seedProduct({ name: `PF patch null ${TAG}` });
+    const res = await patchProduct(token, id, { weightGrams: null });
+    expect(res.status).toBe(400);
   });
 });

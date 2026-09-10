@@ -39,6 +39,21 @@ async function signIn(page: Page, email: string): Promise<void> {
   ]);
 }
 
+/** Fill the required "Envio e Fiscal" section of the product form. */
+async function fillEnvioEFiscal(
+  page: Page,
+  over: Partial<Record<'peso' | 'altura' | 'largura' | 'comprimento' | 'ncm' | 'cfop' | 'origem' | 'unidade', string>> = {},
+): Promise<void> {
+  await page.getByLabel('Peso (g) *').fill(over.peso ?? '150');
+  await page.getByLabel('Altura (mm) *').fill(over.altura ?? '110');
+  await page.getByLabel('Largura (mm) *').fill(over.largura ?? '60');
+  await page.getByLabel('Comprimento (mm) *').fill(over.comprimento ?? '60');
+  await page.getByLabel('NCM *').fill(over.ncm ?? '33030010');
+  await page.getByLabel('CFOP *').fill(over.cfop ?? '5102');
+  await page.getByLabel('Origem (ICMS) *').fill(over.origem ?? '0');
+  await page.getByLabel('Unidade comercial *').fill(over.unidade ?? 'UN');
+}
+
 async function stillAnimations(page: Page): Promise<void> {
   await page.addStyleTag({
     content:
@@ -118,6 +133,9 @@ test.describe('Admin Products CRUD', () => {
     await page.getByRole('combobox').click();
     await page.getByRole('option', { name: 'Óleo', exact: true }).click();
 
+    // Envio e Fiscal — required for every new product.
+    await fillEnvioEFiscal(page);
+
     await page.getByRole('button', { name: /salvar produto/i }).click();
 
     const dialog = page.getByRole('dialog');
@@ -143,6 +161,8 @@ test.describe('Admin Products CRUD', () => {
     await expect(page.getByRole('heading', { name: new RegExp(`Editar: ${name}`, 'i') })).toBeVisible();
 
     await page.getByLabel(/nome \*/i).fill(updated);
+    // Fill the Envio e Fiscal section (the seeded row has them null).
+    await fillEnvioEFiscal(page, { peso: '175', ncm: '33049900', unidade: 'CX' });
     await page.getByRole('button', { name: /salvar alterações/i }).click();
 
     const dialog = page.getByRole('dialog');
@@ -153,6 +173,13 @@ test.describe('Admin Products CRUD', () => {
     ]);
 
     await expect(page.getByText(/produto atualizado com sucesso/i)).toBeVisible();
+
+    // Round-trips: reload the edit page and the section shows the saved values.
+    await page.goto(`/admin/products/${id}`);
+    await stillAnimations(page);
+    await expect(page.getByLabel('Peso (g) *')).toHaveValue('175');
+    await expect(page.getByLabel('NCM *')).toHaveValue('33049900');
+    await expect(page.getByLabel('Unidade comercial *')).toHaveValue('CX');
   });
 
   test('filters the list by the q search box (name or category)', async ({ page }) => {

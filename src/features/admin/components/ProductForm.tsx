@@ -11,6 +11,7 @@ import {
   FormMessage,
 } from '@/reusable/ui/form';
 import { Input } from '@/reusable/ui/input';
+import { Typography } from '@/reusable/ui/typography';
 import {
   Select,
   SelectContent,
@@ -51,8 +52,31 @@ export function ProductForm({
       volume: initialData?.volume ?? '',
       fragrance: initialData?.fragrance ?? '',
       ritualGuidance: initialData?.ritualGuidance ?? '',
+      weightGrams: initialData?.weightGrams ?? '',
+      heightMm: initialData?.heightMm ?? '',
+      widthMm: initialData?.widthMm ?? '',
+      lengthMm: initialData?.lengthMm ?? '',
+      ncm: initialData?.ncm ?? '',
+      cfop: initialData?.cfop ?? '',
+      originCode: initialData?.originCode ?? '',
+      unidadeComercial: initialData?.unidadeComercial ?? '',
     },
   });
+
+  const physicalFiscalFields: Array<{
+    name: keyof ProductFormValues;
+    label: string;
+    placeholder: string;
+  }> = [
+    { name: 'weightGrams', label: 'Peso (g) *', placeholder: 'Ex: 150' },
+    { name: 'heightMm', label: 'Altura (mm) *', placeholder: 'Ex: 110' },
+    { name: 'widthMm', label: 'Largura (mm) *', placeholder: 'Ex: 60' },
+    { name: 'lengthMm', label: 'Comprimento (mm) *', placeholder: 'Ex: 60' },
+    { name: 'ncm', label: 'NCM *', placeholder: '8 dígitos' },
+    { name: 'cfop', label: 'CFOP *', placeholder: '4 dígitos (venda no estado)' },
+    { name: 'originCode', label: 'Origem (ICMS) *', placeholder: '0 a 8' },
+    { name: 'unidadeComercial', label: 'Unidade comercial *', placeholder: 'Ex: UN' },
+  ];
 
   return (
     <Form {...form}>
@@ -218,6 +242,38 @@ export function ProductForm({
             </FormItem>
           )}
         />
+
+        {/* Envio e Fiscal */}
+        <fieldset className="space-y-4 border-t border-umber/30 pt-5">
+          <legend>
+            <Typography
+              as="span"
+              variant="label"
+              color="light-bg"
+              className="text-sm font-medium text-umber normal-case tracking-normal"
+            >
+              Envio e Fiscal
+            </Typography>
+          </legend>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {physicalFiscalFields.map(({ name, label, placeholder }) => (
+              <FormField
+                key={name}
+                control={form.control}
+                name={name}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-umber">{label}</FormLabel>
+                    <FormControl>
+                      <Input variant="onLightBG" placeholder={placeholder} {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            ))}
+          </div>
+        </fieldset>
 
         <Button type="submit" disabled={isLoading} isLoading={isLoading}>
           {submitLabel}

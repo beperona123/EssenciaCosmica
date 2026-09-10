@@ -74,6 +74,14 @@ namespace public {
     volume         String?
     fragrance      String?
     ritualGuidance String?
+    weightGrams    Int?
+    heightMm       Int?
+    widthMm        Int?
+    lengthMm       Int?
+    ncm            String?
+    cfop           String?
+    originCode     Int?
+    unidadeComercial String?
     price          Numeric(10, 2)
     stock          Int
     createdAt      TimestampString(3)   @default(now())

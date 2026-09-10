@@ -14,6 +14,14 @@ export interface AdminProduct {
   volume: string | null;
   fragrance: string | null;
   ritualGuidance: string | null;
+  weightGrams: number | null;
+  heightMm: number | null;
+  widthMm: number | null;
+  lengthMm: number | null;
+  ncm: string | null;
+  cfop: string | null;
+  originCode: number | null;
+  unidadeComercial: string | null;
   price: number;
   stock: number;
   createdAt: string;
@@ -69,13 +77,39 @@ export async function fetchAdminProduct(id: string): Promise<AdminProductDetail>
 
 type AdminProductInput = Omit<
   AdminProduct,
-  'id' | 'price' | 'stock' | 'createdAt' | 'updatedAt' | 'subtitle' | 'ingredients' | 'volume' | 'fragrance' | 'ritualGuidance'
+  | 'id'
+  | 'price'
+  | 'stock'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'subtitle'
+  | 'ingredients'
+  | 'volume'
+  | 'fragrance'
+  | 'ritualGuidance'
+  | 'weightGrams'
+  | 'heightMm'
+  | 'widthMm'
+  | 'lengthMm'
+  | 'ncm'
+  | 'cfop'
+  | 'originCode'
+  | 'unidadeComercial'
 > & {
   subtitle?: string | null;
   ingredients?: string | null;
   volume?: string | null;
   fragrance?: string | null;
   ritualGuidance?: string | null;
+  // The form submits these as text; the API coerces the numeric members.
+  weightGrams: string | number;
+  heightMm: string | number;
+  widthMm: string | number;
+  lengthMm: string | number;
+  ncm: string;
+  cfop: string;
+  originCode: string | number;
+  unidadeComercial: string;
 };
 
 export async function createAdminProduct(data: AdminProductInput): Promise<AdminProduct> {
@@ -89,7 +123,7 @@ export async function createAdminProduct(data: AdminProductInput): Promise<Admin
 
 export async function updateAdminProduct(
   id: string,
-  data: Partial<Omit<AdminProduct, 'id' | 'createdAt' | 'updatedAt'>>
+  data: Partial<AdminProductInput>
 ): Promise<AdminProduct> {
   try {
     const res = await axios.patch(`/api/admin/products/${id}`, data);

@@ -57,8 +57,25 @@ export const POST = apiHandler(async (req: NextRequest) => {
     throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
   }
 
-  const { name, category, tarotCard, subtitle, description, ingredients, volume, fragrance, ritualGuidance } =
-    parsed.data;
+  const {
+    name,
+    category,
+    tarotCard,
+    subtitle,
+    description,
+    ingredients,
+    volume,
+    fragrance,
+    ritualGuidance,
+    weightGrams,
+    heightMm,
+    widthMm,
+    lengthMm,
+    ncm,
+    cfop,
+    originCode,
+    unidadeComercial,
+  } = parsed.data;
 
   const product = await db.orm.public.Product.create({
     id: crypto.randomUUID(),
@@ -71,6 +88,14 @@ export const POST = apiHandler(async (req: NextRequest) => {
     volume: volume ?? null,
     fragrance: fragrance ?? null,
     ritualGuidance: ritualGuidance ?? null,
+    weightGrams,
+    heightMm,
+    widthMm,
+    lengthMm,
+    ncm,
+    cfop,
+    originCode,
+    unidadeComercial,
     price: 0,
     stock: 0,
     updatedAt: new Date(),
