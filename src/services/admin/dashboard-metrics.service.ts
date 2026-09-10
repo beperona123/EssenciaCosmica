@@ -41,7 +41,7 @@ export async function unitsSoldInRange({ start, end }: DashboardDateRange): Prom
     JOIN "Order" o ON o.id = oi."orderId"
     WHERE o."createdAt" >= ${pgStamp(start)}::timestamp
       AND o."createdAt" <= ${pgStamp(end)}::timestamp
-      AND o.status <> ${INITIAL_ORDER_STATUS}
+      AND o.status IN ('PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED', 'REPLACED')
   `.returnsRow({ units: 'pg/int4@1' }).build();
 
   const rows = await db.runtime().query(plan);
@@ -55,7 +55,7 @@ export async function salesByBucket(
 ): Promise<SalesBucketRow[]> {
   const plan = db.raw.sql`
     SELECT date_trunc(${bucket}, o."createdAt")::text AS bucket,
-           COALESCE(SUM(CASE WHEN o.status <> ${INITIAL_ORDER_STATUS} THEN o.total ELSE 0 END), 0)::numeric AS revenue,
+           COALESCE(SUM(CASE WHEN o.status IN ('PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED', 'REPLACED') THEN o.total ELSE 0 END), 0)::numeric AS revenue,
            COUNT(*)::int AS orders
     FROM "Order" o
     WHERE o."createdAt" >= ${pgStamp(start)}::timestamp
@@ -80,7 +80,7 @@ export async function topProductsInRange({ start, end }: DashboardDateRange): Pr
     JOIN "Product" p ON p.id = oi."productId"
     WHERE o."createdAt" >= ${pgStamp(start)}::timestamp
       AND o."createdAt" <= ${pgStamp(end)}::timestamp
-      AND o.status <> ${INITIAL_ORDER_STATUS}
+      AND o.status IN ('PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED', 'REPLACED')
     GROUP BY oi."productId", p.name
     ORDER BY units DESC
     LIMIT 5

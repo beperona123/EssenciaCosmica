@@ -9,7 +9,6 @@ import { cn } from '@/lib/utils';
 import {
   LayoutDashboard,
   Package,
-  Image,
   ShoppingCart,
   Users,
   Tag,
@@ -36,7 +35,6 @@ const NAV_SECTIONS: NavSection[] = [
     header: 'Catálogo',
     items: [
       { label: 'Produtos', href: '/admin/products', icon: <Package className="w-4 h-4" /> },
-      { label: 'Product Media', href: '/admin/products', icon: <Image className="w-4 h-4" /> },
     ],
   },
   {
@@ -70,12 +68,14 @@ function NavLink({ href, label, icon }: NavItem) {
     <Link
       href={href}
       className={cn(
-        'flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors text-on-surface hover:bg-black/5',
+        'flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors text-umber hover:bg-black/5',
         isActive && 'bg-black/10 font-medium'
       )}
     >
-      <span className="text-on-surface opacity-70">{icon}</span>
-      <span>{label}</span>
+      <span className="opacity-70">{icon}</span>
+      <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal text-umber">
+        {label}
+      </Typography>
     </Link>
   );
 }
@@ -100,12 +100,17 @@ export function AdminSidebar() {
     >
       {/* Brand */}
       <div className="px-6 py-5 border-b border-outline">
-        <Typography variant="h3" color="default" className="font-headline">
+        <Typography variant="h3" color="light-bg" className="font-headline text-umber">
           Essência Cósmica
         </Typography>
-        <span className="text-xs text-on-surface opacity-50 uppercase tracking-widest">
+        <Typography
+          as="span"
+          variant="label"
+          color="light-bg"
+          className="text-xs text-umber opacity-50 uppercase tracking-widest block"
+        >
           Admin
-        </span>
+        </Typography>
       </div>
 
       {/* Dashboard */}
@@ -113,12 +118,14 @@ export function AdminSidebar() {
         <Link
           href="/admin"
           className={cn(
-            'flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors text-on-surface hover:bg-black/5',
+            'flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors text-umber hover:bg-black/5',
             pathname === '/admin' && 'bg-black/10 font-medium'
           )}
         >
           <LayoutDashboard className="w-4 h-4 opacity-70" />
-          <span>Dashboard</span>
+          <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal text-umber">
+            Dashboard
+          </Typography>
         </Link>
       </div>
 
@@ -128,8 +135,8 @@ export function AdminSidebar() {
           <div key={section.header}>
             <Typography
               variant="label"
-              color="default"
-              className="px-3 py-1 text-[10px] opacity-50 uppercase tracking-widest block"
+              color="light-bg"
+              className="px-3 py-1 text-[10px] text-umber opacity-50 uppercase tracking-widest block"
             >
               {section.header}
             </Typography>
@@ -146,11 +153,13 @@ export function AdminSidebar() {
       <div className="px-3 py-4 border-t border-outline">
         <button
           onClick={handleLogout}
-          className="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-on-surface hover:bg-black/5 transition-colors w-full text-left cursor-pointer"
+          className="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-umber hover:bg-black/5 transition-colors w-full text-left cursor-pointer"
           aria-label="Sair do painel administrativo"
         >
           <LogOut className="w-4 h-4 opacity-70" />
-          <span>Sair</span>
+          <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal text-umber">
+            Sair
+          </Typography>
         </button>
       </div>
     </nav>

@@ -81,11 +81,16 @@ export function PixModal({ orderId, onClose, onConfirmed }: PixModalProps) {
         const { data } = res.data;
         // Any status other than AWAITING_PAYMENT is terminal for this modal:
         // the order is no longer awaiting payment, so stop polling. Every such
-        // status today (PAYMENT_APPROVED and beyond) means the order is paid, so
-        // confirm and redirect.
+        // A status of PAYMENT_APPROVED or beyond means the order is paid, so
+        // confirm and redirect. If it became CANCELLED, we also close it but
+        // shouldn't call confirmAndRedirect (the page behind will see it's cancelled).
         if (data.status && data.status !== 'AWAITING_PAYMENT') {
           clearInterval(interval);
-          confirmAndRedirect(orderId);
+          if (['PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED', 'REPLACED'].includes(data.status)) {
+            confirmAndRedirect(orderId);
+          } else {
+            onClose();
+          }
         }
       } catch {
         // transient — the next tick retries

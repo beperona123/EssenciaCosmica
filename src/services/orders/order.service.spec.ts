@@ -3,7 +3,19 @@ import { ValidationError } from '@/lib/errors';
 // This suite only exercises priceCart(), which never touches the DB — but
 // order.service.ts imports the real (ESM-only) @/prisma/db for its other
 // methods, which the CJS unit-test runner can't require(). Stub it out.
-jest.mock('@/prisma/db', () => ({ db: { orm: { public: {} } } }));
+const mockDb = {
+  transaction: jest.fn(),
+  raw: { sql: jest.fn() },
+  orm: {
+    public: {
+      Order: { where: jest.fn() },
+      OrderStatusHistory: { create: jest.fn() },
+      OrderItem: { where: jest.fn() },
+      Batch: { where: jest.fn() },
+    }
+  }
+};
+jest.mock('@/prisma/db', () => ({ db: mockDb }));
 jest.mock('./resolve-batch', () => ({
   resolveSellableBatch: jest.fn(),
 }));
@@ -97,5 +109,144 @@ describe('OrderService.priceCart', () => {
     expect(result.discount).toBe(10);
     expect(result.total).toBe(110); // 100 + 20 - 10
     expect(result.applied).toHaveLength(1);
+  });
+});
+
+import { db } from '@/prisma/db';
+import { ConflictError, NotFoundError } from '@/lib/errors';
+
+describe('OrderService.advanceStatus', () => {
+  const mockTx = {
+    orm: {
+      public: {
+        Order: { where: jest.fn() },
+        OrderStatusHistory: { create: jest.fn() },
+      }
+    },
+    query: jest.fn(),
+  };
+
+  beforeEach(() => {
+    (db.transaction as jest.Mock).mockImplementation(async (cb) => cb(mockTx));
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'PAYMENT_APPROVED' })
+    });
+    mockTx.orm.public.OrderStatusHistory.create.mockResolvedValue({});
+    (db.raw.sql as unknown as jest.Mock).mockReturnValue({
+      returnsRow: () => ({ build: () => 'plan' })
+    });
+    mockTx.query.mockImplementation(async function* () { yield { id: 'order-1' }; });
+  });
+
+  it('updates status and appends history row with actor: admin:<id>', async () => {
+    const result = await OrderService.advanceStatus('order-1', 'SEPARATING', { actorUserId: 'admin-1' });
+    expect(mockTx.orm.public.OrderStatusHistory.create).toHaveBeenCalledWith(expect.objectContaining({
+      orderId: 'order-1',
+      status: 'SEPARATING',
+      actor: 'admin:admin-1',
+    }));
+    expect(result.changed).toBe(true);
+  });
+
+  it('throws ConflictError on illegal edge', async () => {
+    await expect(
+      OrderService.advanceStatus('order-1', 'DELIVERED', { actorUserId: 'admin-1' })
+    ).rejects.toThrow(ConflictError);
+  });
+
+  it('throws ConflictError on concurrent guard (no rows updated)', async () => {
+    mockTx.query.mockImplementation(async function* () { /* yields nothing */ });
+    await expect(
+      OrderService.advanceStatus('order-1', 'SEPARATING', { actorUserId: 'admin-1' })
+    ).rejects.toThrow(ConflictError);
+  });
+});
+
+describe('OrderService.cancelOrder', () => {
+  const mockTx = {
+    orm: {
+      public: {
+        Order: { where: jest.fn() },
+        OrderStatusHistory: { create: jest.fn() },
+        OrderItem: { where: jest.fn() },
+        Batch: { where: jest.fn() },
+      }
+    },
+    query: jest.fn(),
+  };
+
+  beforeEach(() => {
+    (db.transaction as jest.Mock).mockImplementation(async (cb) => cb(mockTx));
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'PAYMENT_APPROVED', postedAt: null })
+    });
+    mockTx.orm.public.OrderStatusHistory.create.mockResolvedValue({});
+    mockTx.orm.public.OrderItem.where.mockReturnValue({
+      all: jest.fn().mockResolvedValue([{ batchId: 'batch-1', quantity: 2 }])
+    });
+    mockTx.orm.public.Batch.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ availableQuantity: 10 }),
+      update: jest.fn(),
+    });
+    (db.raw.sql as unknown as jest.Mock).mockReturnValue({
+      returnsRow: () => ({ build: () => 'plan' })
+    });
+    mockTx.query.mockImplementation(async function* () { yield { id: 'order-1' }; });
+  });
+
+  it('sets CANCELLED, appends history row, and returns stock from PAYMENT_APPROVED', async () => {
+    const result = await OrderService.cancelOrder('order-1', 'Requested', { actor: 'admin', actorUserId: 'admin-1' });
+    expect(mockTx.orm.public.OrderStatusHistory.create).toHaveBeenCalledWith(expect.objectContaining({
+      orderId: 'order-1',
+      status: 'CANCELLED',
+      reason: 'Requested',
+      actor: 'admin:admin-1',
+    }));
+    expect(mockTx.orm.public.Batch.where).toHaveBeenCalledWith({ id: 'batch-1' });
+    expect(result.returnedStock).toBe(true);
+  });
+
+  it('leaves batch quantities untouched when cancelled from SHIPPED', async () => {
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'SHIPPED', postedAt: null })
+    });
+    const result = await OrderService.cancelOrder('order-1', 'Lost', { actor: 'admin', actorUserId: 'admin-1' });
+    expect(result.returnedStock).toBe(false);
+  });
+
+  it('throws ConflictError if cancelled from AWAITING_PAYMENT as admin', async () => {
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'AWAITING_PAYMENT', postedAt: null })
+    });
+    await expect(
+      OrderService.cancelOrder('order-1', 'Timeout', { actor: 'admin', actorUserId: 'admin-1' })
+    ).rejects.toThrow(ConflictError);
+  });
+
+  it('is a no-op if already CANCELLED', async () => {
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'CANCELLED', postedAt: null })
+    });
+    const result = await OrderService.cancelOrder('order-1', 'Timeout', { actor: 'system' });
+    expect(result.changed).toBe(false);
+    expect(result.returnedStock).toBe(false);
+  });
+
+  it('allows system cancellation from AWAITING_PAYMENT', async () => {
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'AWAITING_PAYMENT', postedAt: null })
+    });
+    const result = await OrderService.cancelOrder('order-1', 'Timeout', { actor: 'system' });
+    expect(result.changed).toBe(true);
+    expect(result.returnedStock).toBe(true);
+  });
+
+  it('refuses to cancel if postedAt is set', async () => {
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'SEPARATING', postedAt: '2023-10-01' })
+    });
+    await expect(
+      OrderService.cancelOrder('order-1', 'Too late', { actor: 'admin', actorUserId: 'admin-1' })
+    ).rejects.toThrow(ConflictError);
   });
 });

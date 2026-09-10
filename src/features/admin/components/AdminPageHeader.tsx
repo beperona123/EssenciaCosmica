@@ -28,11 +28,13 @@ export function AdminPageHeader({
       <div className="flex items-center gap-3">
         {backHref && (
           <Link href={backHref}>
-            <Button variant="outline" size="sm" className="border-umber">
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-umber"
+              aria-label={backLabel ?? 'Voltar'}
+            >
               <ArrowLeft className="w-4 h-4" />
-              <Typography as="span" variant="label" color="light-bg" className="text-umber normal-case tracking-normal">
-                {backLabel}
-              </Typography>
             </Button>
           </Link>
         )}

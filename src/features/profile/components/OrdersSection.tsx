@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { OrderData, ORDER_STATUS_DISPLAY_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDate } from '../schemas/orders.schema';
+import { OrderData, ORDER_STATUS_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDate } from '../schemas/orders.schema';
 import { OrderDetailsSection } from './OrderDetailsSection';
 
 /** Support contact — configurable per environment, digits only (no `+`). */
@@ -62,7 +62,7 @@ export function OrdersSection({
             <div className="flex flex-col md:w-1/4">
               <Typography variant="h3">Pedido {order.id}</Typography>
               <Typography variant="body" className={`!text-md mt-1 ${ORDER_STATUS_TEXT_COLOR[order.status]}`}>
-                {ORDER_STATUS_DISPLAY_LABELS[order.status]}
+                {ORDER_STATUS_LABELS[order.status]}
               </Typography>
             </div>
 

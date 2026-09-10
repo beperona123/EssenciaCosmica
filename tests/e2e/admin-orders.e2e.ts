@@ -91,11 +91,13 @@ interface SeedPromotion {
   appliedAmount: string;
 }
 
+import { OrderStatus } from '../../src/lib/constants/order-status';
+
 /** Seeds an order with one item and a time-ordered status history up to `status`. */
 async function seedOrder(opts: {
-  status: string;
+  status: OrderStatus;
   createdAt: Date;
-  history: Array<{ status: string; at: Date }>;
+  history: Array<{ status: OrderStatus; at: Date }>;
   promotions?: SeedPromotion[];
 }): Promise<string> {
   const id = crypto.randomUUID();
@@ -168,12 +170,12 @@ test.beforeAll(async () => {
     ],
   });
   producingId = await seedOrder({
-    status: 'PRODUCING',
+    status: 'SEPARATING',
     createdAt: new Date('2026-02-20T10:00:00Z'),
     history: [
       { status: 'AWAITING_PAYMENT', at: new Date('2026-02-20T10:00:00Z') },
       { status: 'PAYMENT_APPROVED', at: new Date('2026-02-20T11:00:00Z') },
-      { status: 'PRODUCING', at: new Date('2026-02-20T15:00:00Z') },
+      { status: 'SEPARATING', at: new Date('2026-02-20T15:00:00Z') },
     ],
   });
   promoOrderId = await seedOrder({
@@ -237,15 +239,20 @@ test.describe('Admin Orders', () => {
     const rows = page.getByRole('row').filter({ hasText: customerName });
     await expect(rows).toHaveCount(4);
 
-    // Newest first: PRODUCING (2026-02-20) row precedes AWAITING_PAYMENT (2026-02-01).
+    // Newest first: SEPARATING (2026-02-20) row precedes AWAITING_PAYMENT (2026-02-01).
     const firstId = producingId.slice(0, 8);
     const lastId = awaitingId.slice(0, 8);
     const bodyText = await page.getByRole('table').textContent();
     expect(bodyText?.indexOf(firstId)).toBeLessThan(bodyText?.indexOf(lastId) ?? -1);
 
-    // Filter by PRODUCING narrows to the single matching seeded order.
+    // The order-code cell shows the full id, not an 8-char `…` truncation.
+    const producingRow = page.getByRole('row').filter({ hasText: producingId.slice(0, 8) });
+    await expect(producingRow).toContainText(producingId);
+    await expect(producingRow).not.toContainText('…');
+
+    // Filter by SEPARATING narrows to the single matching seeded order.
     await page.getByRole('combobox', { name: 'Filtrar por status' }).click();
-    await page.getByRole('option', { name: 'Confeccionando', exact: true }).click();
+    await page.getByRole('option', { name: 'Separando Pedido', exact: true }).click();
     await expect(page.getByRole('row').filter({ hasText: customerName })).toHaveCount(1);
     await expect(page.getByRole('row').filter({ hasText: producingId.slice(0, 8) })).toBeVisible();
   });
@@ -259,6 +266,12 @@ test.describe('Admin Orders', () => {
     await expect(page.getByRole('heading', { name: new RegExp(`Pedido #${producingId.slice(0, 8)}`, 'i') })).toBeVisible();
     await expect(page.getByText(customerName)).toBeVisible();
 
+    // The header back control is icon-only: it exposes an accessible name but
+    // renders no visible text label beside the arrow.
+    const backControl = page.getByRole('button', { name: 'Pedidos' });
+    await expect(backControl).toBeVisible();
+    await expect(backControl).toHaveText('');
+
     // The single seeded item is listed.
     await expect(page.getByText(new RegExp(`Produto ${productId.slice(0, 8)}`))).toBeVisible();
 
@@ -266,10 +279,10 @@ test.describe('Admin Orders', () => {
     const history = page.getByText('Histórico de Status').locator('..');
     await expect(history).toContainText('Aguardando Pagamento');
     await expect(history).toContainText('Pagamento Aprovado');
-    await expect(history).toContainText('Confeccionando');
+    await expect(history).toContainText('Separando Pedido');
     const histText = (await history.textContent()) ?? '';
     expect(histText.indexOf('Aguardando Pagamento')).toBeLessThan(histText.indexOf('Pagamento Aprovado'));
-    expect(histText.indexOf('Pagamento Aprovado')).toBeLessThan(histText.indexOf('Confeccionando'));
+    expect(histText.indexOf('Pagamento Aprovado')).toBeLessThan(histText.indexOf('Separando Pedido'));
   });
 
   test('shows an itemised promotion breakdown that sums to the order discount', async ({ page }) => {
@@ -316,11 +329,10 @@ test.describe('Admin Orders', () => {
     // Only the fulfilment stages are offered — never AWAITING_PAYMENT / PAYMENT_APPROVED.
     await expect(page.getByRole('option', { name: /aguardando pagamento/i })).toHaveCount(0);
     await expect(page.getByRole('option', { name: /pagamento aprovado/i })).toHaveCount(0);
-    await expect(page.getByRole('option', { name: 'Confeccionando' })).toBeVisible();
-    await expect(page.getByRole('option', { name: 'Enviado' })).toBeVisible();
-    await expect(page.getByRole('option', { name: 'Entregue' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Separando Pedido' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Enviado' })).toHaveCount(0); // Cannot skip directly to shipped
 
-    await page.getByRole('option', { name: 'Enviado' }).click();
+    await page.getByRole('option', { name: 'Separando Pedido' }).click();
     await page.getByRole('button', { name: /atualizar/i }).click();
 
     const dialog = page.getByRole('dialog');
@@ -333,7 +345,7 @@ test.describe('Admin Orders', () => {
     await expect(page.getByText(/status atualizado com sucesso/i)).toBeVisible();
 
     const history = page.getByText('Histórico de Status').locator('..');
-    await expect(history).toContainText('Enviado');
+    await expect(history).toContainText('Separando Pedido');
   });
 
   test('blocks advancing an order that is still awaiting payment', async ({ page }) => {
@@ -342,18 +354,45 @@ test.describe('Admin Orders', () => {
     await page.goto(`/admin/orders/${awaitingId}`);
     await stillAnimations(page);
 
+    // The status transition combobox should be hidden entirely for AWAITING_PAYMENT orders
+    await expect(page.getByRole('combobox')).toHaveCount(0);
+  });
+
+  test('cancels an order with a mandatory reason and records history', async ({ page }) => {
+    const email = await createAdmin();
+    await signIn(page, email);
+    await page.goto(`/admin/orders/${producingId}`);
+    await stillAnimations(page);
+
     await page.getByRole('combobox').click();
-    await page.getByRole('option', { name: 'Confeccionando' }).click();
-    await page.getByRole('button', { name: /atualizar/i }).click();
+    await page.getByRole('option', { name: 'Cancelado' }).click();
+    
+    // The reason input should appear
+    const reasonInput = page.getByPlaceholder('Motivo do cancelamento (obrigatório)');
+    await expect(reasonInput).toBeVisible();
+
+    // The update button should be disabled while reason is empty
+    const updateButton = page.getByRole('button', { name: /atualizar/i });
+    await expect(updateButton).toBeDisabled();
+
+    // Fill the reason
+    await reasonInput.fill('Falta de estoque de embalagem');
+    await expect(updateButton).toBeEnabled();
+
+    await updateButton.click();
 
     const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(/atualizar status do pedido/i);
+    await expect(dialog).toContainText('Cancelado');
+    
     await Promise.all([
-      page.waitForResponse((r) => r.url().includes(`/api/admin/orders/${awaitingId}`) && r.request().method() === 'PATCH' && r.status() === 400),
+      page.waitForResponse((r) => r.url().includes(`/api/admin/orders/${producingId}`) && r.request().method() === 'PATCH' && r.status() === 200),
       dialog.getByRole('button', { name: /confirmar/i }).click(),
     ]);
 
-    await expect(page.getByText(/apenas o gateway pode aprovar pagamento/i)).toBeVisible();
-    // Status badge is unchanged.
-    await expect(page.getByText('Aguardando Pagamento').first()).toBeVisible();
+    await expect(page.getByText(/status atualizado com sucesso/i)).toBeVisible();
+
+    const history = page.getByText('Histórico de Status').locator('..');
+    await expect(history).toContainText('Cancelado');
   });
 });

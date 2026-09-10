@@ -157,7 +157,7 @@ describe('Admin list endpoints order newest first (DB integration)', () => {
     const newer = crypto.randomUUID();
     orderIds.push(older, newer);
     const orderBase = {
-      userId: customerId, status: 'AWAITING_PAYMENT', subtotal: '100', shipping: '0', discount: '0', total: '100',
+      userId: customerId, status: 'AWAITING_PAYMENT' as const, subtotal: '100', shipping: '0', discount: '0', total: '100'
     };
     await db.orm.public.Order.create({ id: older, ...orderBase, createdAt: OLDER, updatedAt: OLDER });
     await db.orm.public.Order.create({ id: newer, ...orderBase, createdAt: NEWER, updatedAt: NEWER });

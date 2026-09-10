@@ -7,9 +7,18 @@ import { db } from '@/prisma/db';
 import { INITIAL_ORDER_STATUS, orderStatusSchema } from '@/lib/constants/order-status';
 import crypto from 'crypto';
 
+import { OrderService } from '@/services/orders/order.service';
+
 const updateStatusSchema = z.object({
   status: orderStatusSchema,
-});
+  reason: z.string().optional(),
+}).refine(
+  (data) => data.status !== 'CANCELLED' || (data.status === 'CANCELLED' && typeof data.reason === 'string' && data.reason.trim().length > 0),
+  { message: 'Motivo é obrigatório para cancelamento', path: ['reason'] }
+).refine(
+  (data) => data.status === 'CANCELLED' || typeof data.reason === 'undefined',
+  { message: 'Motivo só deve ser informado em caso de cancelamento', path: ['reason'] }
+);
 
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);
@@ -54,7 +63,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
 });
 
 export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
-  await requireAdmin(req);
+  const { userId } = await requireAdmin(req);
   const { id } = await context!.params;
 
   const existing = await db.orm.public.Order.where({ id }).first();
@@ -64,24 +73,14 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
   const parsed = updateStatusSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Status inválido');
 
-  const { status } = parsed.data;
+  const { status, reason } = parsed.data;
 
-  // Payment approval belongs to the gateway alone: an admin can never move an
-  // order out of AWAITING_PAYMENT — not even to PAYMENT_APPROVED (see spec,
-  // "Manual approval is blocked").
-  if (existing.status === INITIAL_ORDER_STATUS && status !== INITIAL_ORDER_STATUS) {
-    throw new ValidationError('Apenas o gateway pode aprovar pagamento.');
+  let result;
+  if (status === 'CANCELLED') {
+    result = await OrderService.cancelOrder(id, reason!, { actor: 'admin', actorUserId: userId });
+  } else {
+    result = await OrderService.advanceStatus(id, status, { actorUserId: userId });
   }
 
-  await db.orm.public.Order.where({ id }).update({ status, updatedAt: new Date() });
-
-  // Record status history
-  await db.orm.public.OrderStatusHistory.create({
-    id: crypto.randomUUID(),
-    orderId: id,
-    status,
-  });
-
-  const updated = await db.orm.public.Order.where({ id }).first();
-  return NextResponse.json({ data: updated }, { status: 200 });
+  return NextResponse.json({ data: result.order }, { status: 200 });
 });

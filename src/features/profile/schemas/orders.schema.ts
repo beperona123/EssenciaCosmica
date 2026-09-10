@@ -1,38 +1,22 @@
 import { z } from 'zod';
-import { ORDER_STATUSES, type OrderStatus } from '@/lib/constants/order-status';
+import { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_STATUS_SEVERITY, type OrderStatus } from '@/lib/constants/order-status';
 
-// Re-export the real, persisted order lifecycle — the profile no longer keeps
-// its own drifting status vocabulary. Display copy for the buyer-facing UI
-// lives in ORDER_STATUS_DISPLAY_LABELS below (worded for a customer, not the
-// admin operator wording `ORDER_STATUS_LABELS` uses).
-export { ORDER_STATUSES };
+export { ORDER_STATUSES, ORDER_STATUS_LABELS };
 export type { OrderStatus };
 
 export const orderStatusEnum = z.enum(ORDER_STATUSES);
 
 /**
- * Buyer-facing pt-BR labels. There is no "Cancelado" stage yet — order
- * cancellation isn't part of the lifecycle the system implements.
- */
-export const ORDER_STATUS_DISPLAY_LABELS: Record<OrderStatus, string> = {
-  AWAITING_PAYMENT: 'Aguardando Pagamento',
-  PAYMENT_APPROVED: 'Pagamento Confirmado',
-  PRODUCING: 'Confeccionando',
-  SHIPPED: 'Pedido Enviado',
-  DELIVERED: 'Pedido Entregue',
-};
-
-/**
- * Semantic colour per stage — "awaiting payment" needs the buyer's attention,
- * the middle stages are in-progress, "delivered" is the done/positive state.
- * Not everything is green.
+ * Semantic colour per stage.
  */
 export const ORDER_STATUS_TEXT_COLOR: Record<OrderStatus, string> = {
   AWAITING_PAYMENT: 'text-amber-600',
   PAYMENT_APPROVED: 'text-blue-600',
-  PRODUCING: 'text-blue-600',
+  SEPARATING: 'text-blue-600',
   SHIPPED: 'text-blue-600',
   DELIVERED: 'text-green-600',
+  CANCELLED: 'text-red-600',
+  REPLACED: 'text-red-600',
 };
 
 /** `OrderData.date` is `YYYY-MM-DD`; render it pt-BR (`DD/MM/YYYY`) everywhere. */
@@ -75,6 +59,8 @@ export const orderSchema = z.object({
   promotions: z.array(orderPromotionSchema),
   total: z.number(),
   timelineDates: z.record(z.string(), z.string()).optional(),
+  cancellationReason: z.string().nullish(),
+  cancelledAt: z.string().nullish(),
 });
 
 export type OrderData = z.infer<typeof orderSchema>;

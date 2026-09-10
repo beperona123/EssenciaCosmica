@@ -42,11 +42,14 @@ namespace public {
   model Order {
     id                  String                @id(map: "Order_pkey")
     userId              String
-    status              String
+    status              pg.enum(OrderStatus)
     subtotal            Numeric(10, 2)
     shipping            Numeric(10, 2)
     discount            Numeric(10, 2)
     total               Numeric(10, 2)
+    cancellationReason  String?
+    cancelledAt         TimestampString(3)?
+    postedAt            TimestampString(3)?
     createdAt           TimestampString(3)          @default(now())
     updatedAt           TimestampString(3)
     orderItems          OrderItem[]
@@ -206,7 +209,9 @@ namespace public {
   model OrderStatusHistory {
     id        String       @id @default(uuid())
     orderId   String
-    status    String
+    status    pg.enum(OrderStatus)
+    reason    String?
+    actor     String?
     createdAt TimestampString(3) @default(now())
     order     Order        @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
@@ -239,6 +244,16 @@ namespace public {
     PRE_SALE = "PRE_SALE"
     ACTIVE = "ACTIVE"
     SOLD_OUT = "SOLD_OUT"
+  }
+
+  native_enum OrderStatus {
+    AWAITING_PAYMENT = "AWAITING_PAYMENT"
+    SEPARATING = "SEPARATING"
+    PAYMENT_APPROVED = "PAYMENT_APPROVED"
+    SHIPPED = "SHIPPED"
+    DELIVERED = "DELIVERED"
+    CANCELLED = "CANCELLED"
+    REPLACED = "REPLACED"
   }
 }
 

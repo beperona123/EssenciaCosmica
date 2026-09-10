@@ -53,10 +53,17 @@ test.describe('Admin Layout & Dashboard', () => {
     await page.goto('/admin');
     await stillAnimations(page);
 
-    await expect(page.getByRole('navigation', { name: /admin sidebar/i })).toBeVisible();
+    const sidebar = page.getByRole('navigation', { name: /admin sidebar/i });
+    await expect(sidebar).toBeVisible();
     await expect(page.getByRole('link', { name: /dashboard/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /produtos/i })).toBeVisible();
     await expect(page.getByRole('banner', { name: /admin header/i })).toBeVisible();
+
+    // The sidebar lists a single "Produtos" destination and no duplicate
+    // "Product Media" entry (both used to link to /admin/products).
+    const produtosNav = sidebar.getByRole('link', { name: 'Produtos', exact: true });
+    await expect(produtosNav).toHaveCount(1);
+    await expect(produtosNav).toHaveAttribute('href', '/admin/products');
+    await expect(sidebar.getByRole('link', { name: /product media/i })).toHaveCount(0);
   });
 
   test('zone 1 surfaces the orders-to-ship action card and links to the filtered order list', async ({ page }) => {

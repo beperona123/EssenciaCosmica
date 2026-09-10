@@ -1,6 +1,6 @@
 import React from 'react';
 import Image from 'next/image';
-import { OrderData, ORDER_STATUS_DISPLAY_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDate } from '../schemas/orders.schema';
+import { OrderData, ORDER_STATUS_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDate } from '../schemas/orders.schema';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { OrderTimeline } from './OrderTimeline';
@@ -34,7 +34,7 @@ export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps)
             Pedido {order.id}
           </Typography>
           <Typography variant="body" className={ORDER_STATUS_TEXT_COLOR[order.status]}>
-            {ORDER_STATUS_DISPLAY_LABELS[order.status]}
+            {ORDER_STATUS_LABELS[order.status]}
           </Typography>
         </div>
       </div>
@@ -152,12 +152,21 @@ export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps)
               <Typography variant="body" className="font-bold">Total</Typography>
               <div className="flex flex-col items-end">
                 <Typography variant="body" className="font-bold">R$ {order.total.toFixed(2).replace('.', ',')}</Typography>
-                <Typography variant="label">
-                  Pago via PIX
-                </Typography>
+                {order.status !== 'CANCELLED' && order.status !== 'REPLACED' && (
+                  <Typography variant="label">
+                    Pago via PIX
+                  </Typography>
+                )}
               </div>
 
             </div>
+            
+            {order.status === 'CANCELLED' && order.cancellationReason && (
+              <div className="pt-4 mt-2 border-t border-outline/20 flex flex-col">
+                <Typography variant="body" className="font-bold text-red-600 mb-1">Razão do Cancelamento</Typography>
+                <Typography variant="body" className="text-sm opacity-80">{order.cancellationReason}</Typography>
+              </div>
+            )}
           </div>
         </div>
       </div>

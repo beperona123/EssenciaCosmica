@@ -6,7 +6,7 @@ import { OrderTimeline } from '../components/OrderTimeline';
 describe('OrderTimeline', () => {
   it('renders the current stage label', () => {
     render(<OrderTimeline status="SHIPPED" />);
-    expect(screen.getByText('Pedido Enviado')).toBeInTheDocument();
+    expect(screen.getByText('Enviado')).toBeInTheDocument();
   });
 
   it('shows the date for a completed stage', () => {
@@ -17,9 +17,19 @@ describe('OrderTimeline', () => {
   it('renders every lifecycle stage, oldest to newest', () => {
     render(<OrderTimeline status="DELIVERED" />);
     expect(screen.getByText('Aguardando Pagamento')).toBeInTheDocument();
-    expect(screen.getByText('Pagamento Confirmado')).toBeInTheDocument();
-    expect(screen.getByText('Confeccionando')).toBeInTheDocument();
-    expect(screen.getByText('Pedido Enviado')).toBeInTheDocument();
-    expect(screen.getByText('Pedido Entregue')).toBeInTheDocument();
+    expect(screen.getByText('Pagamento Aprovado')).toBeInTheDocument();
+    expect(screen.getByText('Separando Pedido')).toBeInTheDocument();
+    expect(screen.getByText('Enviado')).toBeInTheDocument();
+    expect(screen.getByText('Entregue')).toBeInTheDocument();
+  });
+
+  it('renders a dedicated panel for cancelled orders', () => {
+    render(<OrderTimeline status="CANCELLED" />);
+    expect(screen.getByText('Pedido cancelado')).toBeInTheDocument();
+  });
+
+  it('renders a dedicated panel for replaced orders', () => {
+    render(<OrderTimeline status="REPLACED" />);
+    expect(screen.getByText('Pedido substituído')).toBeInTheDocument();
   });
 });

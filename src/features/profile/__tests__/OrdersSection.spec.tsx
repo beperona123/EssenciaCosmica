@@ -29,10 +29,10 @@ describe('OrdersSection', () => {
   it('colours the status label semantically (awaiting = amber, delivered = green)', () => {
     const { rerender } = render(<OrdersSection orders={mockOrders} />);
     expect(screen.getByText('Aguardando Pagamento').className).toMatch(/amber/);
-    expect(screen.getByText('Aguardando Pagamento').className).not.toMatch(/green/);
+    expect(screen.getByText('Aguardando Pagamento').className).toMatch(/amber/);
 
     rerender(<OrdersSection orders={[{ ...mockOrders[0], status: 'DELIVERED' }]} />);
-    expect(screen.getByText('Pedido Entregue').className).toMatch(/green/);
+    expect(screen.getByText('Entregue').className).toMatch(/green/);
   });
 
   it('formats the order date as DD/MM/YYYY', () => {

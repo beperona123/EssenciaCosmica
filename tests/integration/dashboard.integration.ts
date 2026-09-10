@@ -78,9 +78,11 @@ async function seedCustomer(createdAt: Date) {
   return id;
 }
 
+import { OrderStatus } from '../../src/lib/constants/order-status';
+
 async function seedOrder(opts: {
   userId: string;
-  status: string;
+  status: OrderStatus;
   total: number;
   createdAt: Date;
   items?: Array<{ productId: string; quantity: number; price: number }>;
@@ -126,7 +128,7 @@ describe('GET /api/admin/dashboard (DB integration)', () => {
 
     await seedOrder({ userId: buyer, status: 'PAYMENT_APPROVED', total: 100, createdAt: new Date('2026-02-10') });
     await seedOrder({ userId: buyer, status: 'PAYMENT_APPROVED', total: 100, createdAt: new Date('2020-01-01') });
-    await seedOrder({ userId: buyer, status: 'PRODUCING', total: 50, createdAt: new Date('2026-02-11') });
+    await seedOrder({ userId: buyer, status: 'SEPARATING', total: 50, createdAt: new Date('2026-02-11') });
     await seedOrder({ userId: buyer, status: 'AWAITING_PAYMENT', total: 30, createdAt: new Date('2026-02-12') });
 
     await seedBatch(p, 'ACTIVE', 3); // low stock

@@ -1,29 +1,52 @@
 import React from 'react';
-import { OrderStatus, ORDER_STATUS_DISPLAY_LABELS, ORDER_STATUSES } from '../schemas/orders.schema';
+import { OrderStatus, ORDER_STATUS_LABELS } from '../schemas/orders.schema';
+import { ORDER_LIFECYCLE_STATUSES } from '@/lib/constants/order-status';
 import { Typography } from '@/reusable/ui/typography';
 import { cn } from '@/lib/utils';
-import { CreditCard, CheckCircle, Package, Truck, PackageCheck } from 'lucide-react';
+import { CreditCard, CheckCircle, Package, Truck, PackageCheck, XCircle, RefreshCcw } from 'lucide-react';
 
 interface OrderTimelineProps {
   status: OrderStatus;
   timelineDates?: Record<string, string>;
 }
 
-const ICONS_BY_STATUS: Record<OrderStatus, typeof CreditCard> = {
+const ICONS_BY_STATUS: Record<string, typeof CreditCard> = {
   AWAITING_PAYMENT: CreditCard,
   PAYMENT_APPROVED: CheckCircle,
-  PRODUCING: Package,
+  SEPARATING: Package,
   SHIPPED: Truck,
   DELIVERED: PackageCheck,
 };
 
-const steps = ORDER_STATUSES.map((status) => ({
+const steps = ORDER_LIFECYCLE_STATUSES.map((status) => ({
   status,
-  label: ORDER_STATUS_DISPLAY_LABELS[status],
+  label: ORDER_STATUS_LABELS[status],
   icon: ICONS_BY_STATUS[status],
 }));
 
 export function OrderTimeline({ status, timelineDates }: OrderTimelineProps) {
+  if (status === 'CANCELLED') {
+    return (
+      <div className="w-full py-6 flex items-center justify-center gap-4 text-red-600 bg-red-50/50 rounded-xl border border-red-100">
+        <XCircle className="w-12 h-12" />
+        <div className="flex flex-col">
+          <Typography variant="h3">Pedido cancelado</Typography>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'REPLACED') {
+    return (
+      <div className="w-full py-6 flex items-center justify-center gap-4 text-red-600 bg-red-50/50 rounded-xl border border-red-100">
+        <RefreshCcw className="w-12 h-12" />
+        <div className="flex flex-col">
+          <Typography variant="h3">Pedido substituído</Typography>
+        </div>
+      </div>
+    );
+  }
+
   const currentStepIndex = steps.findIndex((s) => s.status === status);
   const safeIndex = currentStepIndex === -1 ? 0 : currentStepIndex;
 

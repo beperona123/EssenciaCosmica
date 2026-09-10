@@ -65,9 +65,9 @@ export function ProductForm({
             name="name"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Nome *</FormLabel>
+                <FormLabel className="text-umber">Nome *</FormLabel>
                 <FormControl>
-                  <Input placeholder="Nome do produto" {...field} />
+                  <Input variant="onLightBG" placeholder="Nome do produto" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -78,9 +78,9 @@ export function ProductForm({
             name="tarotCard"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Tarot Card *</FormLabel>
+                <FormLabel className="text-umber">Tarot Card *</FormLabel>
                 <FormControl>
-                  <Input placeholder="Ex: A Estrela" {...field} />
+                  <Input variant="onLightBG" placeholder="Ex: A Estrela" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -95,10 +95,10 @@ export function ProductForm({
             name="category"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Categoria *</FormLabel>
+                <FormLabel className="text-umber">Categoria *</FormLabel>
                 <Select onValueChange={field.onChange} defaultValue={field.value}>
                   <FormControl>
-                    <SelectTrigger className="text-on-surface border-outline">
+                    <SelectTrigger>
                       <SelectValue placeholder="Selecione..." />
                     </SelectTrigger>
                   </FormControl>
@@ -119,9 +119,9 @@ export function ProductForm({
             name="subtitle"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Subtitle</FormLabel>
+                <FormLabel className="text-umber">Subtitle</FormLabel>
                 <FormControl>
-                  <Input placeholder="Subtítulo opcional" {...field} />
+                  <Input variant="onLightBG" placeholder="Subtítulo opcional" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -135,13 +135,13 @@ export function ProductForm({
           name="description"
           render={({ field }) => (
             <FormItem>
-              <FormLabel className="text-on-surface">Descrição *</FormLabel>
+              <FormLabel className="text-umber">Descrição *</FormLabel>
               <FormControl>
                 <textarea
                   {...field}
                   rows={4}
                   placeholder="Descrição do produto"
-                  className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-on-surface ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
+                  className="flex w-full rounded-md border border-umber bg-surface px-3 py-2 text-sm text-umber ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
                 />
               </FormControl>
               <FormMessage />
@@ -155,13 +155,13 @@ export function ProductForm({
           name="ingredients"
           render={({ field }) => (
             <FormItem>
-              <FormLabel className="text-on-surface">Ingredientes</FormLabel>
+              <FormLabel className="text-umber">Ingredientes</FormLabel>
               <FormControl>
                 <textarea
                   {...field}
                   rows={3}
                   placeholder="Lista de ingredientes (opcional)"
-                  className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-on-surface ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
+                  className="flex w-full rounded-md border border-umber bg-surface px-3 py-2 text-sm text-umber ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
                 />
               </FormControl>
               <FormMessage />
@@ -176,9 +176,9 @@ export function ProductForm({
             name="volume"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Volume</FormLabel>
+                <FormLabel className="text-umber">Volume</FormLabel>
                 <FormControl>
-                  <Input placeholder="Ex: 30ml" {...field} />
+                  <Input variant="onLightBG" placeholder="Ex: 30ml" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -189,9 +189,9 @@ export function ProductForm({
             name="fragrance"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-on-surface">Fragrance</FormLabel>
+                <FormLabel className="text-umber">Fragrance</FormLabel>
                 <FormControl>
-                  <Input placeholder="Ex: Floral" {...field} />
+                  <Input variant="onLightBG" placeholder="Ex: Floral" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -205,13 +205,13 @@ export function ProductForm({
           name="ritualGuidance"
           render={({ field }) => (
             <FormItem>
-              <FormLabel className="text-on-surface">Ritual Guidance</FormLabel>
+              <FormLabel className="text-umber">Ritual Guidance</FormLabel>
               <FormControl>
                 <textarea
                   {...field}
                   rows={3}
                   placeholder="Orientações de uso / ritual (opcional)"
-                  className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-on-surface ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
+                  className="flex w-full rounded-md border border-umber bg-surface px-3 py-2 text-sm text-umber ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
                 />
               </FormControl>
               <FormMessage />

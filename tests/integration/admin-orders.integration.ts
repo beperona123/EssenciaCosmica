@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { AuthService } from '@/services/auth.service';
 import { db } from '@/prisma/db';
 import { hashPassword } from '@/lib/auth/password';
+import { OrderStatus } from '@/lib/constants/order-status';
 import {
   GET as orderDetailGET,
   PATCH as orderPATCH,
@@ -39,7 +40,7 @@ async function seedCustomer(): Promise<string> {
   return id;
 }
 
-async function seedOrder(status: string): Promise<string> {
+async function seedOrder(status: OrderStatus): Promise<string> {
   const id = crypto.randomUUID();
   const userId = await seedCustomer();
   await db.orm.public.Order.create({
@@ -123,7 +124,7 @@ describe('PATCH /api/admin/orders/[id] (DB integration)', () => {
       new NextRequest(`http://localhost/api/admin/orders/${id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ status: 'PRODUCING' }),
+        body: JSON.stringify({ status: 'SEPARATING' }),
       }),
       params(id),
     );
@@ -134,15 +135,16 @@ describe('PATCH /api/admin/orders/[id] (DB integration)', () => {
     const token = await adminToken();
     const id = await seedOrder('PAYMENT_APPROVED');
 
-    const res = await patch(token, id, { status: 'PRODUCING' });
+    const res = await patch(token, id, { status: 'SEPARATING' });
+    if (res.status !== 200) console.log(await res.text());
     expect(res.status).toBe(200);
 
     const order = await db.orm.public.Order.where({ id }).first();
-    expect(order?.status).toBe('PRODUCING');
+    expect(order?.status).toBe('SEPARATING');
 
     const history = await historyFor(id);
     expect(history).toHaveLength(1);
-    expect(history[0].status).toBe('PRODUCING');
+    expect(history[0].status).toBe('SEPARATING');
 
     // A second accepted change appends without touching the prior row.
     const firstRowId = history[0].id;
@@ -150,7 +152,7 @@ describe('PATCH /api/admin/orders/[id] (DB integration)', () => {
     expect(res2.status).toBe(200);
 
     const history2 = await historyFor(id);
-    expect(history2.map((h) => h.status)).toEqual(['PRODUCING', 'SHIPPED']);
+    expect(history2.map((h) => h.status)).toEqual(['SEPARATING', 'SHIPPED']);
     expect(history2[0].id).toBe(firstRowId);
   });
 
@@ -164,8 +166,8 @@ describe('PATCH /api/admin/orders/[id] (DB integration)', () => {
     expect(await historyFor(toApproved)).toHaveLength(0);
 
     const toProducing = await seedOrder('AWAITING_PAYMENT');
-    const res2 = await patch(token, toProducing, { status: 'PRODUCING' });
-    expect(res2.status).toBe(400);
+    const res2 = await patch(token, toProducing, { status: 'SEPARATING' });
+    expect(res2.status).toBe(409);
     expect((await db.orm.public.Order.where({ id: toProducing }).first())?.status).toBe('AWAITING_PAYMENT');
     expect(await historyFor(toProducing)).toHaveLength(0);
   });
@@ -185,7 +187,7 @@ describe('PATCH /api/admin/orders/[id] (DB integration)', () => {
 
   it('returns 404 for an unknown order id', async () => {
     const token = await adminToken();
-    const res = await patch(token, crypto.randomUUID(), { status: 'PRODUCING' });
+    const res = await patch(token, crypto.randomUUID(), { status: 'SEPARATING' });
     expect(res.status).toBe(404);
   });
 });
@@ -195,14 +197,14 @@ describe('GET /api/admin/orders/[id] (DB integration)', () => {
     const token = await adminToken();
     const id = await seedOrder('PAYMENT_APPROVED');
 
-    await patch(token, id, { status: 'PRODUCING' });
+    await patch(token, id, { status: 'SEPARATING' });
     await patch(token, id, { status: 'SHIPPED' });
 
     const body = await detail(token, id).then((r) => r.json());
     expect(body.data.id).toBe(id);
     expect(body.data.user).toBeTruthy();
     expect(Array.isArray(body.data.orderItems)).toBe(true);
-    expect(body.data.statusHistory.map((h: { status: string }) => h.status)).toEqual(['PRODUCING', 'SHIPPED']);
+    expect(body.data.statusHistory.map((h: { status: any }) => h.status)).toEqual(['SEPARATING', 'SHIPPED']);
   });
 
   it('returns 404 for an unknown order id', async () => {

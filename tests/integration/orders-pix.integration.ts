@@ -47,7 +47,7 @@ async function customer(): Promise<{ userId: string; token: string }> {
   return { userId: user.id, token: accessToken };
 }
 
-async function seedOrder(userId: string, status = 'AWAITING_PAYMENT', total = '110.00'): Promise<string> {
+async function seedOrder(userId: string, status: any = 'AWAITING_PAYMENT', total = '110.00'): Promise<string> {
   const id = crypto.randomUUID();
   await db.orm.public.Order.create({
     id,
@@ -115,7 +115,7 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
 
   it('rejects charging an order that already moved past AWAITING_PAYMENT', async () => {
     const { userId, token } = await customer();
-    const orderId = await seedOrder(userId, 'PRODUCING');
+    const orderId = await seedOrder(userId, 'SEPARATING');
     mockAbacatePayResponse({});
 
     const res = await createPix(token, orderId);

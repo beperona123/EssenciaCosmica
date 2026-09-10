@@ -1,12 +1,13 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
-import { INITIAL_ORDER_STATUS } from '@/lib/constants/order-status';
+import { INITIAL_ORDER_STATUS, OrderStatus } from '@/lib/constants/order-status';
 import type { DiscountType, PromotionTargetType } from '@/lib/constants/promotion';
 import { PromotionService } from '@/services/promotions/promotion.service';
 import { toOrderPromotionInputs } from '@/services/promotions/mapping';
 import { resolveSellableBatch } from './resolve-batch';
 import { ReservationService } from '@/services/cart/reservation.service';
+import { assertCanTransition, Actor } from './order-status-machine';
 import type { CreatedOrder, PriceCartInput, PriceCartResult, PricedLine } from './types';
 
 /**
@@ -381,6 +382,7 @@ export class OrderService {
           id: crypto.randomUUID(),
           orderId,
           status: 'PAYMENT_APPROVED',
+          actor: 'gateway',
         });
       }
 
@@ -390,5 +392,110 @@ export class OrderService {
 
     if (!order) throw new NotFoundError('Pedido não encontrado.');
     return { order, changed };
+  }
+
+  /**
+   * Admin-initiated status advance (forward edges only).
+   */
+  static async advanceStatus(
+    orderId: string,
+    toStatus: OrderStatus,
+    opts: { actorUserId: string }
+  ) {
+    const { order, changed } = await db.transaction(async (tx) => {
+      const currentOrder = await tx.orm.public.Order.where({ id: orderId }).first();
+      if (!currentOrder) throw new NotFoundError('Pedido não encontrado.');
+
+      assertCanTransition(currentOrder.status, toStatus, 'admin');
+
+      const plan = db.raw.sql`UPDATE "Order" SET status = ${toStatus}, "updatedAt" = now() WHERE id = ${orderId} AND status = ${currentOrder.status} RETURNING id`
+        .returnsRow({ id: 'pg/text@1' })
+        .build();
+        
+      let changed = false;
+      for await (const _row of tx.query(plan)) changed = true;
+
+      if (!changed) {
+        throw new ConflictError('Pedido modificado concorrentemente.', 'CONCURRENT_MODIFICATION');
+      }
+
+      await tx.orm.public.OrderStatusHistory.create({
+        id: crypto.randomUUID(),
+        orderId,
+        status: toStatus,
+        actor: `admin:${opts.actorUserId}`,
+      });
+
+      const order = await tx.orm.public.Order.where({ id: orderId }).first();
+      return { order, changed };
+    });
+
+    return { order, changed };
+  }
+
+  /**
+   * Cancel an order.
+   */
+  static async cancelOrder(
+    orderId: string,
+    reason: string,
+    opts: { actor: Actor; actorUserId?: string }
+  ) {
+    const actorStr = opts.actor === 'admin' ? `admin:${opts.actorUserId}` : opts.actor;
+
+    const { order, changed, returnedStock } = await db.transaction(async (tx) => {
+      const currentOrder = await tx.orm.public.Order.where({ id: orderId }).first();
+      if (!currentOrder) throw new NotFoundError('Pedido não encontrado.');
+
+      if (currentOrder.status === 'CANCELLED') {
+         return { order: currentOrder, changed: false, returnedStock: false };
+      }
+
+      assertCanTransition(currentOrder.status, 'CANCELLED', opts.actor);
+
+      if (currentOrder.postedAt) {
+         throw new ConflictError('Pedido já postado, não pode ser cancelado.', 'ALREADY_POSTED');
+      }
+
+      const plan = db.raw.sql`UPDATE "Order" SET status = 'CANCELLED', "cancellationReason" = ${reason}, "cancelledAt" = now(), "updatedAt" = now() WHERE id = ${orderId} AND status = ${currentOrder.status} AND "postedAt" IS NULL RETURNING id`
+        .returnsRow({ id: 'pg/text@1' })
+        .build();
+
+      let changed = false;
+      for await (const _row of tx.query(plan)) changed = true;
+
+      if (!changed) {
+        throw new ConflictError('Pedido modificado concorrentemente.', 'CONCURRENT_MODIFICATION');
+      }
+
+      await tx.orm.public.OrderStatusHistory.create({
+        id: crypto.randomUUID(),
+        orderId,
+        status: 'CANCELLED',
+        reason,
+        actor: actorStr,
+      });
+
+      let returnedStock = false;
+      if (['AWAITING_PAYMENT', 'PAYMENT_APPROVED', 'SEPARATING'].includes(currentOrder.status)) {
+         const items = await tx.orm.public.OrderItem.where({ orderId }).all();
+         for (const item of items) {
+           if (item.batchId) {
+             const batch = await tx.orm.public.Batch.where({ id: item.batchId }).first();
+             if (batch) {
+               await tx.orm.public.Batch.where({ id: item.batchId }).update({
+                 availableQuantity: batch.availableQuantity + item.quantity
+               });
+             }
+           }
+         }
+         returnedStock = true;
+      }
+
+      const order = await tx.orm.public.Order.where({ id: orderId }).first();
+      return { order, changed: true, returnedStock };
+    });
+
+    return { order, changed, returnedStock };
   }
 }

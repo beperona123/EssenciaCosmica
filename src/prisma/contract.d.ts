@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'57a85d7b181f5202857afe10856ffc5d4205c470f4c2b1c4a85ec7c76ac97005'>;
+  StorageHashBase<'bcccc48275762ee58be40f3a38715a6193224b010cfc0f90cab3c9a94236c74e'>;
 export type ExecutionHash =
   ExecutionHashBase<'5bcf06fe9445e0e1559285cb584ba93dea872dcf582fffe87e150b0d60b467fb'>;
 export type ProfileHash =
@@ -271,11 +271,21 @@ export type FieldOutputTypes = {
     readonly Order: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly userId: CodecTypes['pg/text@1']['output'];
-      readonly status: CodecTypes['pg/text@1']['output'];
+      readonly status:
+        | 'AWAITING_PAYMENT'
+        | 'SEPARATING'
+        | 'PAYMENT_APPROVED'
+        | 'SHIPPED'
+        | 'DELIVERED'
+        | 'CANCELLED'
+        | 'REPLACED';
       readonly subtotal: Numeric<10, 2>;
       readonly shipping: Numeric<10, 2>;
       readonly discount: Numeric<10, 2>;
       readonly total: Numeric<10, 2>;
+      readonly cancellationReason: CodecTypes['pg/text@1']['output'] | null;
+      readonly cancelledAt: TimestampString<3> | null;
+      readonly postedAt: TimestampString<3> | null;
       readonly createdAt: TimestampString<3>;
       readonly updatedAt: TimestampString<3>;
     };
@@ -302,7 +312,16 @@ export type FieldOutputTypes = {
     readonly OrderStatusHistory: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly orderId: CodecTypes['pg/text@1']['output'];
-      readonly status: CodecTypes['pg/text@1']['output'];
+      readonly status:
+        | 'AWAITING_PAYMENT'
+        | 'SEPARATING'
+        | 'PAYMENT_APPROVED'
+        | 'SHIPPED'
+        | 'DELIVERED'
+        | 'CANCELLED'
+        | 'REPLACED';
+      readonly reason: CodecTypes['pg/text@1']['output'] | null;
+      readonly actor: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: TimestampString<3>;
     };
     readonly Product: {
@@ -411,11 +430,21 @@ export type FieldInputTypes = {
     readonly Order: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly userId: CodecTypes['pg/text@1']['input'];
-      readonly status: CodecTypes['pg/text@1']['input'];
+      readonly status:
+        | 'AWAITING_PAYMENT'
+        | 'SEPARATING'
+        | 'PAYMENT_APPROVED'
+        | 'SHIPPED'
+        | 'DELIVERED'
+        | 'CANCELLED'
+        | 'REPLACED';
       readonly subtotal: CodecTypes['pg/numeric@1']['input'];
       readonly shipping: CodecTypes['pg/numeric@1']['input'];
       readonly discount: CodecTypes['pg/numeric@1']['input'];
       readonly total: CodecTypes['pg/numeric@1']['input'];
+      readonly cancellationReason: CodecTypes['pg/text@1']['input'] | null;
+      readonly cancelledAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly postedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
@@ -442,7 +471,16 @@ export type FieldInputTypes = {
     readonly OrderStatusHistory: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly orderId: CodecTypes['pg/text@1']['input'];
-      readonly status: CodecTypes['pg/text@1']['input'];
+      readonly status:
+        | 'AWAITING_PAYMENT'
+        | 'SEPARATING'
+        | 'PAYMENT_APPROVED'
+        | 'SHIPPED'
+        | 'DELIVERED'
+        | 'CANCELLED'
+        | 'REPLACED';
+      readonly reason: CodecTypes['pg/text@1']['input'] | null;
+      readonly actor: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly Product: {
@@ -549,11 +587,21 @@ export type StorageColumnTypes = {
       readonly totalQuantity: CodecTypes['pg/int4@1']['output'];
     };
     readonly Order: {
+      readonly cancellationReason: CodecTypes['pg/text@1']['output'] | null;
+      readonly cancelledAt: TimestampString<3> | null;
       readonly createdAt: TimestampString<3>;
       readonly discount: Numeric<10, 2>;
       readonly id: CodecTypes['pg/text@1']['output'];
+      readonly postedAt: TimestampString<3> | null;
       readonly shipping: Numeric<10, 2>;
-      readonly status: CodecTypes['pg/text@1']['output'];
+      readonly status:
+        | 'AWAITING_PAYMENT'
+        | 'SEPARATING'
+        | 'PAYMENT_APPROVED'
+        | 'SHIPPED'
+        | 'DELIVERED'
+        | 'CANCELLED'
+        | 'REPLACED';
       readonly subtotal: Numeric<10, 2>;
       readonly total: Numeric<10, 2>;
       readonly updatedAt: TimestampString<3>;
@@ -580,10 +628,19 @@ export type StorageColumnTypes = {
       readonly value: Numeric<10, 2>;
     };
     readonly OrderStatusHistory: {
+      readonly actor: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: TimestampString<3>;
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly orderId: CodecTypes['pg/text@1']['output'];
-      readonly status: CodecTypes['pg/text@1']['output'];
+      readonly reason: CodecTypes['pg/text@1']['output'] | null;
+      readonly status:
+        | 'AWAITING_PAYMENT'
+        | 'SEPARATING'
+        | 'PAYMENT_APPROVED'
+        | 'SHIPPED'
+        | 'DELIVERED'
+        | 'CANCELLED'
+        | 'REPLACED';
     };
     readonly Product: {
       readonly category: CodecTypes['pg/text@1']['output'];
@@ -689,11 +746,21 @@ export type StorageColumnInputTypes = {
       readonly totalQuantity: CodecTypes['pg/int4@1']['input'];
     };
     readonly Order: {
+      readonly cancellationReason: CodecTypes['pg/text@1']['input'] | null;
+      readonly cancelledAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly discount: CodecTypes['pg/numeric@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
+      readonly postedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly shipping: CodecTypes['pg/numeric@1']['input'];
-      readonly status: CodecTypes['pg/text@1']['input'];
+      readonly status:
+        | 'AWAITING_PAYMENT'
+        | 'SEPARATING'
+        | 'PAYMENT_APPROVED'
+        | 'SHIPPED'
+        | 'DELIVERED'
+        | 'CANCELLED'
+        | 'REPLACED';
       readonly subtotal: CodecTypes['pg/numeric@1']['input'];
       readonly total: CodecTypes['pg/numeric@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
@@ -720,10 +787,19 @@ export type StorageColumnInputTypes = {
       readonly value: CodecTypes['pg/numeric@1']['input'];
     };
     readonly OrderStatusHistory: {
+      readonly actor: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly orderId: CodecTypes['pg/text@1']['input'];
-      readonly status: CodecTypes['pg/text@1']['input'];
+      readonly reason: CodecTypes['pg/text@1']['input'] | null;
+      readonly status:
+        | 'AWAITING_PAYMENT'
+        | 'SEPARATING'
+        | 'PAYMENT_APPROVED'
+        | 'SHIPPED'
+        | 'DELIVERED'
+        | 'CANCELLED'
+        | 'REPLACED';
     };
     readonly Product: {
       readonly category: CodecTypes['pg/text@1']['input'];
@@ -993,9 +1069,10 @@ type ContractBase = Omit<
                   readonly nullable: false;
                 };
                 readonly status: {
-                  readonly nativeType: 'text';
-                  readonly codecId: 'pg/text@1';
+                  readonly nativeType: 'OrderStatus';
+                  readonly codecId: 'pg/enum@1';
                   readonly nullable: false;
+                  readonly typeParams: { readonly typeName: 'OrderStatus' };
                 };
                 readonly subtotal: {
                   readonly nativeType: 'numeric';
@@ -1020,6 +1097,23 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/numeric@1';
                   readonly nullable: false;
                   readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                };
+                readonly cancellationReason: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly cancelledAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly postedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
                 };
                 readonly createdAt: {
                   readonly nativeType: 'timestamp';
@@ -1254,9 +1348,20 @@ type ContractBase = Omit<
                   readonly nullable: false;
                 };
                 readonly status: {
+                  readonly nativeType: 'OrderStatus';
+                  readonly codecId: 'pg/enum@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly typeName: 'OrderStatus' };
+                };
+                readonly reason: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
+                  readonly nullable: true;
+                };
+                readonly actor: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                 };
                 readonly createdAt: {
                   readonly nativeType: 'timestamp';
@@ -1836,6 +1941,18 @@ type ContractBase = Omit<
               readonly kind: 'valueSet';
               readonly values: readonly ['CATALOG_PHOTO', 'CATALOG_GIF', 'CAROUSEL_PHOTO'];
             };
+            readonly OrderStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly [
+                'AWAITING_PAYMENT',
+                'SEPARATING',
+                'PAYMENT_APPROVED',
+                'SHIPPED',
+                'DELIVERED',
+                'CANCELLED',
+                'REPLACED',
+              ];
+            };
             readonly PromotionTargetType: {
               readonly kind: 'valueSet';
               readonly values: readonly ['CART_TOTAL', 'SPECIFIC_PRODUCT'];
@@ -2069,7 +2186,11 @@ type ContractBase = Omit<
               };
               readonly status: {
                 readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'OrderStatus' };
+                };
               };
               readonly subtotal: {
                 readonly nullable: false;
@@ -2101,6 +2222,26 @@ type ContractBase = Omit<
                   readonly kind: 'scalar';
                   readonly codecId: 'pg/numeric@1';
                   readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                };
+              };
+              readonly cancellationReason: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly cancelledAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly postedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
                 };
               };
               readonly createdAt: {
@@ -2185,6 +2326,9 @@ type ContractBase = Omit<
                 readonly shipping: { readonly column: 'shipping' };
                 readonly discount: { readonly column: 'discount' };
                 readonly total: { readonly column: 'total' };
+                readonly cancellationReason: { readonly column: 'cancellationReason' };
+                readonly cancelledAt: { readonly column: 'cancelledAt' };
+                readonly postedAt: { readonly column: 'postedAt' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
@@ -2385,6 +2529,18 @@ type ContractBase = Omit<
               };
               readonly status: {
                 readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'OrderStatus' };
+                };
+              };
+              readonly reason: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly actor: {
+                readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly createdAt: {
@@ -2416,6 +2572,8 @@ type ContractBase = Omit<
                 readonly id: { readonly column: 'id' };
                 readonly orderId: { readonly column: 'orderId' };
                 readonly status: { readonly column: 'status' };
+                readonly reason: { readonly column: 'reason' };
+                readonly actor: { readonly column: 'actor' };
                 readonly createdAt: { readonly column: 'createdAt' };
               };
             };

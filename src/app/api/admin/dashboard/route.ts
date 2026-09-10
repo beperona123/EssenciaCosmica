@@ -21,6 +21,7 @@ import {
 } from '@/services/admin/dashboard-metrics.service';
 
 const UNPAID = 'AWAITING_PAYMENT';
+const SETTLED_STATUSES = ['PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED', 'REPLACED'] as const;
 const MAX_SPAN_DAYS = 366;
 const WEEK_BUCKET_THRESHOLD_DAYS = 60;
 const DEFAULT_SPAN_DAYS = 30;
@@ -93,7 +94,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
 
   const actionRequired = {
     ordersToShip: orderCount('PAYMENT_APPROVED'),
-    ordersInProduction: orderCount('PRODUCING'),
+    ordersInProduction: orderCount('SEPARATING'),
     ordersAwaitingPayment: orderCount(UNPAID),
     lowStockBatches: lowStockAgg.count,
     soldOutBatches: batchCount('SOLD_OUT'),
@@ -117,7 +118,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   // --- Date-filtered performance block ---
   const inRange = () =>
     db.orm.public.Order.where((o) => o.createdAt.gte(start)).where((o) => o.createdAt.lte(end));
-  const paidInRange = () => inRange().where((o) => o.status.neq(UNPAID));
+  const paidInRange = () => inRange().where((o) => o.status.in(SETTLED_STATUSES));
 
   const [ordersAgg, paidAgg, revenueAgg, newCustomersAgg] = await Promise.all([
     inRange().aggregate((a) => ({ count: a.count() })),

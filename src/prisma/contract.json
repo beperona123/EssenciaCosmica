@@ -339,6 +339,23 @@
           },
           "Order": {
             "fields": {
+              "cancellationReason": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "cancelledAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -367,6 +384,16 @@
                   "kind": "scalar"
                 }
               },
+              "postedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "shipping": {
                 "nullable": false,
                 "type": {
@@ -381,8 +408,11 @@
               "status": {
                 "nullable": false,
                 "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
+                  "codecId": "pg/enum@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "typeName": "OrderStatus"
+                  }
                 }
               },
               "subtotal": {
@@ -504,6 +534,12 @@
             },
             "storage": {
               "fields": {
+                "cancellationReason": {
+                  "column": "cancellationReason"
+                },
+                "cancelledAt": {
+                  "column": "cancelledAt"
+                },
                 "createdAt": {
                   "column": "createdAt"
                 },
@@ -512,6 +548,9 @@
                 },
                 "id": {
                   "column": "id"
+                },
+                "postedAt": {
+                  "column": "postedAt"
                 },
                 "shipping": {
                   "column": "shipping"
@@ -818,6 +857,13 @@
           },
           "OrderStatusHistory": {
             "fields": {
+              "actor": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -842,11 +888,21 @@
                   "kind": "scalar"
                 }
               },
-              "status": {
-                "nullable": false,
+              "reason": {
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/enum@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "typeName": "OrderStatus"
+                  }
                 }
               }
             },
@@ -869,6 +925,9 @@
             },
             "storage": {
               "fields": {
+                "actor": {
+                  "column": "actor"
+                },
                 "createdAt": {
                   "column": "createdAt"
                 },
@@ -877,6 +936,9 @@
                 },
                 "orderId": {
                   "column": "orderId"
+                },
+                "reason": {
+                  "column": "reason"
                 },
                 "status": {
                   "column": "status"
@@ -1890,6 +1952,19 @@
               ],
               "typeName": "MediaType"
             },
+            "OrderStatus": {
+              "kind": "postgres-enum",
+              "members": [
+                "AWAITING_PAYMENT",
+                "SEPARATING",
+                "PAYMENT_APPROVED",
+                "SHIPPED",
+                "DELIVERED",
+                "CANCELLED",
+                "REPLACED"
+              ],
+              "typeName": "OrderStatus"
+            },
             "PromotionTargetType": {
               "kind": "postgres-enum",
               "members": [
@@ -2113,6 +2188,19 @@
             },
             "Order": {
               "columns": {
+                "cancellationReason": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "cancelledAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "createdAt": {
                   "codecId": "pg/timestamp-string@1",
                   "default": {
@@ -2139,6 +2227,14 @@
                   "nativeType": "text",
                   "nullable": false
                 },
+                "postedAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "shipping": {
                   "codecId": "pg/numeric@1",
                   "nativeType": "numeric",
@@ -2149,9 +2245,18 @@
                   }
                 },
                 "status": {
-                  "codecId": "pg/text@1",
-                  "nativeType": "text",
-                  "nullable": false
+                  "codecId": "pg/enum@1",
+                  "nativeType": "OrderStatus",
+                  "nullable": false,
+                  "typeParams": {
+                    "typeName": "OrderStatus"
+                  },
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "OrderStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "subtotal": {
                   "codecId": "pg/numeric@1",
@@ -2479,6 +2584,11 @@
             },
             "OrderStatusHistory": {
               "columns": {
+                "actor": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
                 "createdAt": {
                   "codecId": "pg/timestamp-string@1",
                   "default": {
@@ -2501,10 +2611,24 @@
                   "nativeType": "text",
                   "nullable": false
                 },
-                "status": {
+                "reason": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
-                  "nullable": false
+                  "nullable": true
+                },
+                "status": {
+                  "codecId": "pg/enum@1",
+                  "nativeType": "OrderStatus",
+                  "nullable": false,
+                  "typeParams": {
+                    "typeName": "OrderStatus"
+                  },
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "OrderStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 }
               },
               "foreignKeys": [
@@ -3272,6 +3396,18 @@
                 "CAROUSEL_PHOTO"
               ]
             },
+            "OrderStatus": {
+              "kind": "valueSet",
+              "values": [
+                "AWAITING_PAYMENT",
+                "SEPARATING",
+                "PAYMENT_APPROVED",
+                "SHIPPED",
+                "DELIVERED",
+                "CANCELLED",
+                "REPLACED"
+              ]
+            },
             "PromotionTargetType": {
               "kind": "valueSet",
               "values": [
@@ -3292,7 +3428,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "57a85d7b181f5202857afe10856ffc5d4205c470f4c2b1c4a85ec7c76ac97005"
+    "storageHash": "bcccc48275762ee58be40f3a38715a6193224b010cfc0f90cab3c9a94236c74e"
   },
   "execution": {
     "executionHash": "5bcf06fe9445e0e1559285cb584ba93dea872dcf582fffe87e150b0d60b467fb",

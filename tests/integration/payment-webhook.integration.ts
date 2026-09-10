@@ -20,7 +20,7 @@ afterAll(() => {
   else process.env.ABACATEPAY_WEBHOOK_SECRET = originalSecret;
 });
 
-async function seedOrder(status: string): Promise<string> {
+async function seedOrder(status: any): Promise<string> {
   const id = crypto.randomUUID();
   const email = `buyer-webhook-${crypto.randomUUID()}@test.com`;
   const user = await db.orm.public.User.create({
@@ -143,12 +143,12 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
   });
 
   it('makes a confirmation for an order already past AWAITING_PAYMENT a no-op', async () => {
-    const orderId = await seedOrder('PRODUCING');
+    const orderId = await seedOrder('SEPARATING');
     const res = await call(abacatePayEvent(orderId), SECRET);
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.changed).toBe(false);
-    expect(json.data.status).toBe('PRODUCING');
+    expect(json.data.status).toBe('SEPARATING');
   });
 });
 
