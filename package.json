@@ -18,6 +18,7 @@
     "report": "playwright show-report --host 0.0.0.0 --port 9323",
     "contract:emit": "prisma contract emit && node scripts/loosen-contract-dts.mjs",
     "spec:check": "openspec validate --all --strict",
+    "check:admin-ui": "tsx scripts/check-admin-ui-text.ts",
     "seed": "tsx scripts/seed.ts",
     "seed:test": "dotenv -e .env.test -o -- tsx scripts/seed.ts"
   },

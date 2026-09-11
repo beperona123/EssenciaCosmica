@@ -1,26 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { apiHandler } from '@/lib/api-handler';
 import { requireAdmin } from '@/lib/admin-guard';
 import { ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { BRAZILIAN_STATES, shippingBulkUpdateSchema } from '@/features/admin/schemas/shipping.schema';
 import crypto from 'crypto';
-
-const BRAZILIAN_STATES = [
-  'AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS',
-  'MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC',
-  'SP','SE','TO',
-];
-
-const bulkUpdateSchema = z.object({
-  updates: z.array(
-    z.object({
-      state: z.string().length(2),
-      price: z.number().nonnegative(),
-      isActive: z.boolean().optional(),
-    })
-  ),
-});
 
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
@@ -52,7 +36,7 @@ export const PATCH = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
 
   const body = await req.json();
-  const parsed = bulkUpdateSchema.safeParse(body);
+  const parsed = shippingBulkUpdateSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
   const updated = await Promise.all(

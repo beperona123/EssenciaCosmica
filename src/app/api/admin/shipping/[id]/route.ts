@@ -1,14 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { apiHandler } from '@/lib/api-handler';
 import { requireAdmin } from '@/lib/admin-guard';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
-
-const updateShippingSchema = z.object({
-  price: z.number().nonnegative().optional(),
-  isActive: z.boolean().optional(),
-});
+import { shippingSingleUpdateSchema } from '@/features/admin/schemas/shipping.schema';
 
 export const PATCH = apiHandler(
   async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
@@ -19,7 +14,7 @@ export const PATCH = apiHandler(
     if (!existing) throw new NotFoundError('Regra de frete não encontrada.');
 
     const body = await req.json();
-    const parsed = updateShippingSchema.safeParse(body);
+    const parsed = shippingSingleUpdateSchema.safeParse(body);
     if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
     const updatePayload: { isActive?: boolean; price?: string } = {};
