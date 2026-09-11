@@ -89,6 +89,7 @@ namespace public {
     orderItems     OrderItem[]
     productMedia   ProductMedia[]
     batches        Batch[]
+    packagingOptionProducts PackagingOptionProduct[]
 
     @@map("Product")
   }
@@ -212,6 +213,36 @@ namespace public {
     isActive Boolean @default(true)
 
     @@map("ShippingRule")
+  }
+
+  model PackagingOption {
+    id                String                   @id @default(uuid())
+    name              String
+    innerHeightMm     Int
+    innerWidthMm      Int
+    innerLengthMm     Int
+    maxWeightGrams    Int
+    emptyWeightGrams  Int                      @default(0)
+    isActive          Boolean                  @default(true)
+    sortOrder         Int                      @default(0)
+    createdAt         TimestampString(3)       @default(now())
+    updatedAt         TimestampString(3)       @default(now())
+    productOverrides  PackagingOptionProduct[]
+
+    @@map("PackagingOption")
+  }
+
+  model PackagingOptionProduct {
+    id                String          @id @default(uuid())
+    packagingOptionId String
+    productId         String
+    fits              Boolean
+    maxQuantity       Int?
+    packagingOption   PackagingOption @relation(fields: [packagingOptionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    product           Product         @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@map("PackagingOptionProduct")
+    @@index([packagingOptionId, productId], unique: true)
   }
 
   model OrderStatusHistory {

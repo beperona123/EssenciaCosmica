@@ -14,6 +14,7 @@ import {
   Tag,
   Layers,
   Truck,
+  Box,
   Shield,
   LogOut,
 } from 'lucide-react';
@@ -50,6 +51,7 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'Promoções', href: '/admin/promotions', icon: <Tag className="w-4 h-4" /> },
       { label: 'Lotes', href: '/admin/batches', icon: <Layers className="w-4 h-4" /> },
       { label: 'Frete', href: '/admin/shipping', icon: <Truck className="w-4 h-4" /> },
+      { label: 'Embalagens', href: '/admin/packaging', icon: <Box className="w-4 h-4" /> },
     ],
   },
   {

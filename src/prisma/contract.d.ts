@@ -37,9 +37,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'a000835f1a1878eb696192c25b7f0f0410df882fc6b92795bbeda2a4b87d2a51'>;
+  StorageHashBase<'25c441339c1788ba921de3492b9f768df7fba08d39ea06206e5ab7e868e2e79b'>;
 export type ExecutionHash =
-  ExecutionHashBase<'5bcf06fe9445e0e1559285cb584ba93dea872dcf582fffe87e150b0d60b467fb'>;
+  ExecutionHashBase<'692d3fbe7dd9452f02dc760f866aa0a2762a82650ddac6aae331bbc840f119f6'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -324,6 +324,26 @@ export type FieldOutputTypes = {
       readonly actor: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: TimestampString<3>;
     };
+    readonly PackagingOption: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly name: CodecTypes['pg/text@1']['output'];
+      readonly innerHeightMm: CodecTypes['pg/int4@1']['output'];
+      readonly innerWidthMm: CodecTypes['pg/int4@1']['output'];
+      readonly innerLengthMm: CodecTypes['pg/int4@1']['output'];
+      readonly maxWeightGrams: CodecTypes['pg/int4@1']['output'];
+      readonly emptyWeightGrams: CodecTypes['pg/int4@1']['output'];
+      readonly isActive: CodecTypes['pg/bool@1']['output'];
+      readonly sortOrder: CodecTypes['pg/int4@1']['output'];
+      readonly createdAt: TimestampString<3>;
+      readonly updatedAt: TimestampString<3>;
+    };
+    readonly PackagingOptionProduct: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly packagingOptionId: CodecTypes['pg/text@1']['output'];
+      readonly productId: CodecTypes['pg/text@1']['output'];
+      readonly fits: CodecTypes['pg/bool@1']['output'];
+      readonly maxQuantity: CodecTypes['pg/int4@1']['output'] | null;
+    };
     readonly Product: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly category: CodecTypes['pg/text@1']['output'];
@@ -490,6 +510,26 @@ export type FieldInputTypes = {
       readonly reason: CodecTypes['pg/text@1']['input'] | null;
       readonly actor: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
+    readonly PackagingOption: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly name: CodecTypes['pg/text@1']['input'];
+      readonly innerHeightMm: CodecTypes['pg/int4@1']['input'];
+      readonly innerWidthMm: CodecTypes['pg/int4@1']['input'];
+      readonly innerLengthMm: CodecTypes['pg/int4@1']['input'];
+      readonly maxWeightGrams: CodecTypes['pg/int4@1']['input'];
+      readonly emptyWeightGrams: CodecTypes['pg/int4@1']['input'];
+      readonly isActive: CodecTypes['pg/bool@1']['input'];
+      readonly sortOrder: CodecTypes['pg/int4@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
+    readonly PackagingOptionProduct: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly packagingOptionId: CodecTypes['pg/text@1']['input'];
+      readonly productId: CodecTypes['pg/text@1']['input'];
+      readonly fits: CodecTypes['pg/bool@1']['input'];
+      readonly maxQuantity: CodecTypes['pg/int4@1']['input'] | null;
     };
     readonly Product: {
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -658,6 +698,26 @@ export type StorageColumnTypes = {
         | 'CANCELLED'
         | 'REPLACED';
     };
+    readonly PackagingOption: {
+      readonly createdAt: TimestampString<3>;
+      readonly emptyWeightGrams: CodecTypes['pg/int4@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly innerHeightMm: CodecTypes['pg/int4@1']['output'];
+      readonly innerLengthMm: CodecTypes['pg/int4@1']['output'];
+      readonly innerWidthMm: CodecTypes['pg/int4@1']['output'];
+      readonly isActive: CodecTypes['pg/bool@1']['output'];
+      readonly maxWeightGrams: CodecTypes['pg/int4@1']['output'];
+      readonly name: CodecTypes['pg/text@1']['output'];
+      readonly sortOrder: CodecTypes['pg/int4@1']['output'];
+      readonly updatedAt: TimestampString<3>;
+    };
+    readonly PackagingOptionProduct: {
+      readonly fits: CodecTypes['pg/bool@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly maxQuantity: CodecTypes['pg/int4@1']['output'] | null;
+      readonly packagingOptionId: CodecTypes['pg/text@1']['output'];
+      readonly productId: CodecTypes['pg/text@1']['output'];
+    };
     readonly Product: {
       readonly category: CodecTypes['pg/text@1']['output'];
       readonly cfop: CodecTypes['pg/text@1']['output'] | null;
@@ -824,6 +884,26 @@ export type StorageColumnInputTypes = {
         | 'DELIVERED'
         | 'CANCELLED'
         | 'REPLACED';
+    };
+    readonly PackagingOption: {
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly emptyWeightGrams: CodecTypes['pg/int4@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly innerHeightMm: CodecTypes['pg/int4@1']['input'];
+      readonly innerLengthMm: CodecTypes['pg/int4@1']['input'];
+      readonly innerWidthMm: CodecTypes['pg/int4@1']['input'];
+      readonly isActive: CodecTypes['pg/bool@1']['input'];
+      readonly maxWeightGrams: CodecTypes['pg/int4@1']['input'];
+      readonly name: CodecTypes['pg/text@1']['input'];
+      readonly sortOrder: CodecTypes['pg/int4@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
+    readonly PackagingOptionProduct: {
+      readonly fits: CodecTypes['pg/bool@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly maxQuantity: CodecTypes['pg/int4@1']['input'] | null;
+      readonly packagingOptionId: CodecTypes['pg/text@1']['input'];
+      readonly productId: CodecTypes['pg/text@1']['input'];
     };
     readonly Product: {
       readonly category: CodecTypes['pg/text@1']['input'];
@@ -1423,6 +1503,162 @@ type ContractBase = Omit<
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'Order';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
+            readonly PackagingOption: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly name: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly innerHeightMm: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly innerWidthMm: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly innerLengthMm: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly maxWeightGrams: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly emptyWeightGrams: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                };
+                readonly isActive: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                };
+                readonly sortOrder: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
+            readonly PackagingOptionProduct: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly packagingOptionId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly productId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly fits: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                };
+                readonly maxQuantity: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'PackagingOptionProduct_packagingOptionId_productId_idx_1aec3a4d';
+                  readonly prefix: 'PackagingOptionProduct_packagingOptionId_productId_idx';
+                  readonly columns: readonly ['packagingOptionId', 'productId'];
+                  readonly unique: true;
+                },
+                {
+                  readonly name: 'PackagingOptionProduct_packagingOptionId_idx_c2b48ad5';
+                  readonly prefix: 'PackagingOptionProduct_packagingOptionId_idx';
+                  readonly columns: readonly ['packagingOptionId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'PackagingOptionProduct_productId_idx_5858600a';
+                  readonly prefix: 'PackagingOptionProduct_productId_idx';
+                  readonly columns: readonly ['productId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'PackagingOptionProduct';
+                    readonly columns: readonly ['packagingOptionId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'PackagingOption';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'PackagingOptionProduct';
+                    readonly columns: readonly ['productId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Product';
                     readonly columns: readonly ['id'];
                   };
                 },
@@ -2068,6 +2304,14 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'ShippingRule';
     };
+    readonly PackagingOption: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'PackagingOption';
+    };
+    readonly PackagingOptionProduct: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'PackagingOptionProduct';
+    };
     readonly OrderStatusHistory: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'OrderStatusHistory';
@@ -2650,6 +2894,151 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly PackagingOption: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly name: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly innerHeightMm: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly innerWidthMm: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly innerLengthMm: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly maxWeightGrams: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly emptyWeightGrams: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly isActive: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly sortOrder: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: {
+              readonly productOverrides: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'PackagingOptionProduct';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['packagingOptionId'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'PackagingOption';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly name: { readonly column: 'name' };
+                readonly innerHeightMm: { readonly column: 'innerHeightMm' };
+                readonly innerWidthMm: { readonly column: 'innerWidthMm' };
+                readonly innerLengthMm: { readonly column: 'innerLengthMm' };
+                readonly maxWeightGrams: { readonly column: 'maxWeightGrams' };
+                readonly emptyWeightGrams: { readonly column: 'emptyWeightGrams' };
+                readonly isActive: { readonly column: 'isActive' };
+                readonly sortOrder: { readonly column: 'sortOrder' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly PackagingOptionProduct: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly packagingOptionId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly productId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly fits: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly maxQuantity: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+            };
+            readonly relations: {
+              readonly packagingOption: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'PackagingOption';
+                };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['packagingOptionId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly product: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Product';
+                };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['productId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'PackagingOptionProduct';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly packagingOptionId: { readonly column: 'packagingOptionId' };
+                readonly productId: { readonly column: 'productId' };
+                readonly fits: { readonly column: 'fits' };
+                readonly maxQuantity: { readonly column: 'maxQuantity' };
+              };
+            };
+          };
           readonly Product: {
             readonly fields: {
               readonly id: {
@@ -2773,6 +3162,17 @@ type ContractBase = Omit<
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
                   readonly model: 'OrderItem';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['productId'];
+                };
+              };
+              readonly packagingOptionProducts: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'PackagingOptionProduct';
                 };
                 readonly cardinality: '1:N';
                 readonly on: {
@@ -3346,6 +3746,22 @@ type ContractBase = Omit<
           readonly ref: {
             readonly namespace: 'public';
             readonly table: 'OrderStatusHistory';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'PackagingOption';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'PackagingOptionProduct';
             readonly column: 'id';
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
