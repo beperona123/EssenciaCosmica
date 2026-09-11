@@ -38,15 +38,27 @@ const CUSTOMER_NAMES = [
   'Thiago Moreira Azevedo',
 ];
 
+// Physical footprint (grams / mm) + fiscal classification (NCM, CFOP for a
+// same-state resale, SEFAZ ICMS origem, commercial unit). Representative values
+// so a seeded catalogue is complete and exercises the shipping/fiscal paths;
+// `product-physical-and-fiscal-attributes`.
 const PRODUCTS = [
-  { name: 'Óleo Essencial de Lavanda', category: 'Óleo', tarotCard: 'A Estrela', fragrance: 'Lavanda', volume: '10 ml' },
-  { name: 'Blend Proteção Áurica', category: 'Blend', tarotCard: 'O Sol', fragrance: 'Sândalo e Alecrim', volume: '30 ml' },
-  { name: 'Essência Lua Cheia', category: 'Essência', tarotCard: 'A Lua', fragrance: 'Jasmim', volume: '15 ml' },
-  { name: 'Hidratante Corporal Cristais', category: 'Hidratante', tarotCard: 'A Imperatriz', fragrance: 'Baunilha', volume: '200 ml' },
-  { name: 'Sérum Facial Renovação', category: 'Sérum', tarotCard: 'A Roda da Fortuna', fragrance: 'Rosa Mosqueta', volume: '30 ml' },
-  { name: 'Kit Ritual de Ano Novo', category: 'Kit', tarotCard: 'O Mundo', fragrance: 'Mix cítrico', volume: null },
-  { name: 'Óleo de Sândalo Sagrado', category: 'Óleo', tarotCard: 'O Sumo Sacerdote', fragrance: 'Sândalo', volume: '10 ml' },
-  { name: 'Blend Foco e Clareza', category: 'Blend', tarotCard: 'O Mago', fragrance: 'Hortelã e Limão', volume: '30 ml' },
+  { name: 'Óleo Essencial de Lavanda', category: 'Óleo', tarotCard: 'A Estrela', fragrance: 'Lavanda', volume: '10 ml',
+    weightGrams: 60, heightMm: 95, widthMm: 30, lengthMm: 30, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
+  { name: 'Blend Proteção Áurica', category: 'Blend', tarotCard: 'O Sol', fragrance: 'Sândalo e Alecrim', volume: '30 ml',
+    weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
+  { name: 'Essência Lua Cheia', category: 'Essência', tarotCard: 'A Lua', fragrance: 'Jasmim', volume: '15 ml',
+    weightGrams: 75, heightMm: 100, widthMm: 35, lengthMm: 35, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
+  { name: 'Hidratante Corporal Cristais', category: 'Hidratante', tarotCard: 'A Imperatriz', fragrance: 'Baunilha', volume: '200 ml',
+    weightGrams: 260, heightMm: 160, widthMm: 60, lengthMm: 60, ncm: '33049900', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
+  { name: 'Sérum Facial Renovação', category: 'Sérum', tarotCard: 'A Roda da Fortuna', fragrance: 'Rosa Mosqueta', volume: '30 ml',
+    weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33049900', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
+  { name: 'Kit Ritual de Ano Novo', category: 'Kit', tarotCard: 'O Mundo', fragrance: 'Mix cítrico', volume: null,
+    weightGrams: 450, heightMm: 200, widthMm: 150, lengthMm: 80, ncm: '33073000', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
+  { name: 'Óleo de Sândalo Sagrado', category: 'Óleo', tarotCard: 'O Sumo Sacerdote', fragrance: 'Sândalo', volume: '10 ml',
+    weightGrams: 60, heightMm: 95, widthMm: 30, lengthMm: 30, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
+  { name: 'Blend Foco e Clareza', category: 'Blend', tarotCard: 'O Mago', fragrance: 'Hortelã e Limão', volume: '30 ml',
+    weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
 ];
 
 async function main() {
@@ -138,6 +150,14 @@ async function main() {
       volume: p.volume,
       fragrance: p.fragrance,
       ritualGuidance: 'Aplique respirando fundo e definindo sua intenção.',
+      weightGrams: p.weightGrams,
+      heightMm: p.heightMm,
+      widthMm: p.widthMm,
+      lengthMm: p.lengthMm,
+      ncm: p.ncm,
+      cfop: p.cfop,
+      originCode: p.originCode,
+      unidadeComercial: p.unidadeComercial,
       price: '0',
       stock: 0,
       createdAt: subDays(new Date(), rand(30, 115)),
