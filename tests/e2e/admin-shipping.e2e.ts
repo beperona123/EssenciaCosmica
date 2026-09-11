@@ -58,6 +58,12 @@ test.afterAll(async () => {
 });
 
 test.describe('Admin Shipping', () => {
+  // Both tests here share the fixed SP/AC ShippingRule rows reset in the file-scoped
+  // beforeAll/afterAll above. With fullyParallel + multiple workers those hooks run once
+  // per worker, so without serial mode concurrent workers race the same rows. Force a
+  // single worker for this file so the shared-row reset/assertions never overlap.
+  test.describe.configure({ mode: 'serial' });
+
   test('edits a price, saves, and the value persists across reload', async ({ page }) => {
     await signIn(page, await createAdmin());
     await page.goto('/admin/shipping');
