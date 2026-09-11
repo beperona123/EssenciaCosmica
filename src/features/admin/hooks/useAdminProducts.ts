@@ -121,12 +121,30 @@ export async function createAdminProduct(data: AdminProductInput): Promise<Admin
   }
 }
 
+/** Physical/fiscal members `ProductForm` submits as text but `productUpdateSchema`
+ * requires as real numbers (it deliberately doesn't coerce, so an explicit
+ * `null` is still rejected instead of silently becoming `0`). */
+const NUMERIC_PHYSICAL_FISCAL_FIELDS = ['weightGrams', 'heightMm', 'widthMm', 'lengthMm', 'originCode'] as const;
+
+function withCoercedPhysicalFiscalNumbers(
+  data: Partial<AdminProductInput>
+): Partial<AdminProductInput> {
+  const coerced = { ...data };
+  for (const field of NUMERIC_PHYSICAL_FISCAL_FIELDS) {
+    const value = coerced[field];
+    if (typeof value === 'string') {
+      (coerced as Record<string, unknown>)[field] = Number(value);
+    }
+  }
+  return coerced;
+}
+
 export async function updateAdminProduct(
   id: string,
   data: Partial<AdminProductInput>
 ): Promise<AdminProduct> {
   try {
-    const res = await axios.patch(`/api/admin/products/${id}`, data);
+    const res = await axios.patch(`/api/admin/products/${id}`, withCoercedPhysicalFiscalNumbers(data));
     return res.data.data;
   } catch (err) {
     throw new Error(apiErrorMessage(err, 'Erro ao atualizar produto'));
