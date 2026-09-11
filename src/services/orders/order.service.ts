@@ -8,6 +8,7 @@ import { toOrderPromotionInputs } from '@/services/promotions/mapping';
 import { resolveSellableBatch } from './resolve-batch';
 import { ReservationService } from '@/services/cart/reservation.service';
 import { assertCanTransition, Actor } from './order-status-machine';
+import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 import type { CreatedOrder, PriceCartInput, PriceCartResult, PricedLine } from './types';
 
 /**
@@ -318,13 +319,18 @@ export class OrderService {
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
     const total = sorted.length;
-    const data = sorted
-      .slice((page - 1) * limit, page * limit)
-      .map((order) => ({
-        ...order,
-        orderItems: mapOrderItems(order.orderItems ?? []),
-        promotions: mapOrderPromotions(order.promotions ?? []),
-      }));
+    const pageOrders = sorted.slice((page - 1) * limit, page * limit);
+
+    // Best-effort: resolve any expired-unpaid order on this page before
+    // serialising. `reconcileMany` never throws.
+    const reconciled = await PaymentExpiryService.reconcileMany(pageOrders);
+
+    const data = pageOrders.map((order, i) => ({
+      ...order,
+      ...reconciled[i],
+      orderItems: mapOrderItems(order.orderItems ?? []),
+      promotions: mapOrderPromotions(order.promotions ?? []),
+    }));
 
     return { data, total, page, limit };
   }
@@ -346,6 +352,12 @@ export class OrderService {
 
     if (!order) throw new NotFoundError('Pedido não encontrado.');
 
+    // Best-effort: resolve the order here if its PIX deadline has passed.
+    // Runs before the status-history read below so a fresh history row
+    // (appended by cancelOrder/confirmPayment) is picked up in the same
+    // response. Never throws — a provider error leaves the order unchanged.
+    const reconciled = await PaymentExpiryService.reconcile(order);
+
     const statusHistory = await db.orm.public.OrderStatusHistory.where({ orderId: id }).all();
     const sortedHistory = [...statusHistory].sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
@@ -353,6 +365,7 @@ export class OrderService {
 
     return {
       ...order,
+      ...reconciled,
       orderItems: mapOrderItems(order.orderItems ?? []),
       promotions: mapOrderPromotions(order.promotions ?? []),
       statusHistory: sortedHistory,

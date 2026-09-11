@@ -7,6 +7,14 @@ import { POST as pixPOST } from '@/app/api/orders/[id]/pix/route';
 import { POST as pixSimulatePOST } from '@/app/api/orders/[id]/pix/simulate/route';
 
 const PASSWORD = 'Sup3r-S3cret!';
+// Deliberately future timestamps: `OrderService.getForUser` (called by this
+// route to check the order's current status) now runs `PaymentExpiryService`
+// reconciliation as a side effect, which would auto-cancel an AWAITING_PAYMENT
+// order whose stored `paymentExpiresAt` is already in the past — irrelevant to
+// what these charge-creation/-persistence tests exercise. See
+// `pix-expiry.integration.ts` for the reconciliation behavior itself.
+const FUTURE_1 = new Date(Date.now() + 3_600_000).toISOString();
+const FUTURE_2 = new Date(Date.now() + 7_200_000).toISOString();
 
 // This suite exercises AbacatePayService through its real HTTP boundary
 // (`global.fetch`) rather than mocking the module: the ESM integration-test
@@ -97,7 +105,7 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
       status: 'PENDING',
       brCode: 'code',
       brCodeBase64: 'data:...',
-      expiresAt: '2026-01-01T00:00:00Z',
+      expiresAt: FUTURE_1,
       devMode: true,
     });
 
@@ -111,6 +119,40 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
     const sentBody = JSON.parse(fetchCalls[0].init.body as string);
     expect(sentBody.data.amount).toBe(11000); // R$110.00 in cents
     expect(sentBody.data.externalId).toBe(orderId);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.pixChargeId).toBe('pix_1');
+    expect(new Date(order!.paymentExpiresAt!).toISOString()).toBe(FUTURE_1);
+  });
+
+  it('overwrites the stored charge id and deadline when a replacement charge is generated', async () => {
+    const { userId, token } = await customer();
+    const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '110.00');
+
+    mockAbacatePayResponse({
+      id: 'pix_1',
+      status: 'PENDING',
+      brCode: 'code',
+      brCodeBase64: 'data:...',
+      expiresAt: FUTURE_1,
+      devMode: true,
+    });
+    await createPix(token, orderId);
+
+    mockAbacatePayResponse({
+      id: 'pix_2',
+      status: 'PENDING',
+      brCode: 'code2',
+      brCodeBase64: 'data:...',
+      expiresAt: FUTURE_2,
+      devMode: true,
+    });
+    const res = await createPix(token, orderId);
+    expect(res.status).toBe(201);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.pixChargeId).toBe('pix_2');
+    expect(new Date(order!.paymentExpiresAt!).toISOString()).toBe(FUTURE_2);
   });
 
   it('rejects charging an order that already moved past AWAITING_PAYMENT', async () => {
@@ -146,7 +188,7 @@ describe('POST /api/orders/[id]/pix/simulate (DB integration)', () => {
   it('simulates payment and confirms the order without a webhook round-trip', async () => {
     const { userId, token } = await customer();
     const orderId = await seedOrder(userId);
-    mockAbacatePayResponse({ id: 'pix_1', status: 'PAID', expiresAt: '2026-01-01T00:00:00Z' });
+    mockAbacatePayResponse({ id: 'pix_1', status: 'PAID', expiresAt: FUTURE_1 });
 
     const res = await simulatePix(token, orderId, 'pix_1');
     expect(res.status).toBe(200);

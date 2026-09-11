@@ -8,6 +8,7 @@ import { INITIAL_ORDER_STATUS, orderStatusSchema } from '@/lib/constants/order-s
 import crypto from 'crypto';
 
 import { OrderService } from '@/services/orders/order.service';
+import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 
 const updateStatusSchema = z.object({
   status: orderStatusSchema,
@@ -33,6 +34,12 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
 
   if (!order) throw new NotFoundError('Pedido não encontrado.');
 
+  // Best-effort: resolve the order here if its PIX deadline has passed.
+  // Runs before the status-history read below so a fresh history row
+  // (appended by cancelOrder/confirmPayment) is picked up in the same
+  // response. Never throws — a provider error leaves the order unchanged.
+  const reconciled = await PaymentExpiryService.reconcile(order);
+
   const statusHistory = await db.orm.public.OrderStatusHistory
     .where({ orderId: id })
     .all();
@@ -57,7 +64,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
   return NextResponse.json(
-    { data: { ...order, promotions, statusHistory: sortedHistory } },
+    { data: { ...order, ...reconciled, promotions, statusHistory: sortedHistory } },
     { status: 200 }
   );
 });

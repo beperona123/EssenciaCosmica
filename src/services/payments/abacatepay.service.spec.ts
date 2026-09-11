@@ -93,4 +93,58 @@ describe('AbacatePayService', () => {
 
     await expect(AbacatePayService.checkCharge('pix_1')).rejects.toThrow(ExternalServiceError);
   });
+
+  it('sends expiresIn through to AbacatePay when given', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        error: null,
+        data: { id: 'pix_1', status: 'PENDING', brCode: 'code', brCodeBase64: 'data:...', expiresAt: '2026-01-01', devMode: true },
+      }),
+    });
+
+    await AbacatePayService.createPixCharge({ amount: 1000, externalId: 'order-1', expiresIn: 30 });
+
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+    const body = JSON.parse(init.body);
+    expect(body.data.expiresIn).toBe(30);
+  });
+
+  describe('MOCK_ABACATEPAY', () => {
+    const originalMock = process.env.MOCK_ABACATEPAY;
+
+    beforeEach(() => {
+      process.env.MOCK_ABACATEPAY = '1';
+    });
+
+    afterEach(() => {
+      if (originalMock === undefined) delete process.env.MOCK_ABACATEPAY;
+      else process.env.MOCK_ABACATEPAY = originalMock;
+    });
+
+    it('creates a canned charge with no network call, honoring expiresIn', async () => {
+      const before = Date.now();
+      const charge = await AbacatePayService.createPixCharge({ amount: 1000, externalId: 'order-1', expiresIn: 30 });
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(charge.status).toBe('PENDING');
+      expect(charge.devMode).toBe(true);
+      const expiresInMs = new Date(charge.expiresAt).getTime() - before;
+      expect(expiresInMs).toBeGreaterThan(29_000);
+      expect(expiresInMs).toBeLessThanOrEqual(31_000);
+    });
+
+    it('always reports a canned charge as PENDING with no network call', async () => {
+      const status = await AbacatePayService.checkCharge('mock_1');
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(status.status).toBe('PENDING');
+    });
+
+    it('reports a simulated payment as PAID with no network call', async () => {
+      const status = await AbacatePayService.simulatePayment('mock_1');
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(status.status).toBe('PAID');
+    });
+  });
 });

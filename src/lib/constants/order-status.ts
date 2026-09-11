@@ -58,6 +58,9 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   REPLACED: 'Substituído',
 };
 
+/** Standard reason recorded when an unpaid order is auto-cancelled by `PaymentExpiryService`. */
+export const PIX_EXPIRY_CANCELLATION_REASON = 'O pagamento do pedido não foi confirmado';
+
 export const ORDER_STATUS_SEVERITY: Record<OrderStatus, string> = {
   AWAITING_PAYMENT: 'warning',
   PAYMENT_APPROVED: 'success',

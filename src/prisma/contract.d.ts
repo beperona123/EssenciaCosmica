@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'25c441339c1788ba921de3492b9f768df7fba08d39ea06206e5ab7e868e2e79b'>;
+  StorageHashBase<'7ee52fb81fcd8a12812689c98cd2a8dd5b05b581b1d18401982afabfd1058dbc'>;
 export type ExecutionHash =
   ExecutionHashBase<'692d3fbe7dd9452f02dc760f866aa0a2762a82650ddac6aae331bbc840f119f6'>;
 export type ProfileHash =
@@ -286,6 +286,8 @@ export type FieldOutputTypes = {
       readonly cancellationReason: CodecTypes['pg/text@1']['output'] | null;
       readonly cancelledAt: TimestampString<3> | null;
       readonly postedAt: TimestampString<3> | null;
+      readonly pixChargeId: CodecTypes['pg/text@1']['output'] | null;
+      readonly paymentExpiresAt: TimestampString<3> | null;
       readonly createdAt: TimestampString<3>;
       readonly updatedAt: TimestampString<3>;
     };
@@ -416,6 +418,37 @@ export type FieldOutputTypes = {
       readonly price: Numeric<10, 2>;
       readonly isActive: CodecTypes['pg/bool@1']['output'];
     };
+    readonly StoreConfig: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly singleton: CodecTypes['pg/bool@1']['output'];
+      readonly cnpj: CodecTypes['pg/text@1']['output'];
+      readonly razaoSocial: CodecTypes['pg/text@1']['output'];
+      readonly nomeFantasia: CodecTypes['pg/text@1']['output'] | null;
+      readonly inscricaoEstadual: CodecTypes['pg/text@1']['output'];
+      readonly regimeTributario: CodecTypes['pg/int4@1']['output'];
+      readonly logradouro: CodecTypes['pg/text@1']['output'];
+      readonly numero: CodecTypes['pg/text@1']['output'];
+      readonly complemento: CodecTypes['pg/text@1']['output'] | null;
+      readonly bairro: CodecTypes['pg/text@1']['output'];
+      readonly municipio: CodecTypes['pg/text@1']['output'];
+      readonly municipioIbge: CodecTypes['pg/text@1']['output'] | null;
+      readonly cep: CodecTypes['pg/text@1']['output'];
+      readonly uf: CodecTypes['pg/text@1']['output'];
+      readonly focusNfeEnvironment: CodecTypes['pg/text@1']['output'];
+      readonly nfeSerie: CodecTypes['pg/int4@1']['output'];
+      readonly superFreteEnvironment: CodecTypes['pg/text@1']['output'];
+      readonly superFreteFromCep: CodecTypes['pg/text@1']['output'];
+      readonly superFretePlatformName: CodecTypes['pg/text@1']['output'];
+      readonly superFreteContactEmail: CodecTypes['pg/text@1']['output'];
+      readonly defaultServiceIds: CodecTypes['pg/text@1']['output'];
+      readonly insuranceDefaultEnabled: CodecTypes['pg/bool@1']['output'];
+      readonly packingFillFactor: Numeric<4, 2>;
+      readonly packingMaxBoxes: CodecTypes['pg/int4@1']['output'];
+      readonly walletLowBalanceThreshold: Numeric<10, 2> | null;
+      readonly concurrentLabelCap: CodecTypes['pg/int4@1']['output'];
+      readonly createdAt: TimestampString<3>;
+      readonly updatedAt: TimestampString<3>;
+    };
     readonly User: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly name: CodecTypes['pg/text@1']['output'];
@@ -473,6 +506,8 @@ export type FieldInputTypes = {
       readonly cancellationReason: CodecTypes['pg/text@1']['input'] | null;
       readonly cancelledAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly postedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly pixChargeId: CodecTypes['pg/text@1']['input'] | null;
+      readonly paymentExpiresAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
@@ -603,6 +638,37 @@ export type FieldInputTypes = {
       readonly price: CodecTypes['pg/numeric@1']['input'];
       readonly isActive: CodecTypes['pg/bool@1']['input'];
     };
+    readonly StoreConfig: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly singleton: CodecTypes['pg/bool@1']['input'];
+      readonly cnpj: CodecTypes['pg/text@1']['input'];
+      readonly razaoSocial: CodecTypes['pg/text@1']['input'];
+      readonly nomeFantasia: CodecTypes['pg/text@1']['input'] | null;
+      readonly inscricaoEstadual: CodecTypes['pg/text@1']['input'];
+      readonly regimeTributario: CodecTypes['pg/int4@1']['input'];
+      readonly logradouro: CodecTypes['pg/text@1']['input'];
+      readonly numero: CodecTypes['pg/text@1']['input'];
+      readonly complemento: CodecTypes['pg/text@1']['input'] | null;
+      readonly bairro: CodecTypes['pg/text@1']['input'];
+      readonly municipio: CodecTypes['pg/text@1']['input'];
+      readonly municipioIbge: CodecTypes['pg/text@1']['input'] | null;
+      readonly cep: CodecTypes['pg/text@1']['input'];
+      readonly uf: CodecTypes['pg/text@1']['input'];
+      readonly focusNfeEnvironment: CodecTypes['pg/text@1']['input'];
+      readonly nfeSerie: CodecTypes['pg/int4@1']['input'];
+      readonly superFreteEnvironment: CodecTypes['pg/text@1']['input'];
+      readonly superFreteFromCep: CodecTypes['pg/text@1']['input'];
+      readonly superFretePlatformName: CodecTypes['pg/text@1']['input'];
+      readonly superFreteContactEmail: CodecTypes['pg/text@1']['input'];
+      readonly defaultServiceIds: CodecTypes['pg/text@1']['input'];
+      readonly insuranceDefaultEnabled: CodecTypes['pg/bool@1']['input'];
+      readonly packingFillFactor: CodecTypes['pg/numeric@1']['input'];
+      readonly packingMaxBoxes: CodecTypes['pg/int4@1']['input'];
+      readonly walletLowBalanceThreshold: CodecTypes['pg/numeric@1']['input'] | null;
+      readonly concurrentLabelCap: CodecTypes['pg/int4@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
     readonly User: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly name: CodecTypes['pg/text@1']['input'];
@@ -648,6 +714,8 @@ export type StorageColumnTypes = {
       readonly createdAt: TimestampString<3>;
       readonly discount: Numeric<10, 2>;
       readonly id: CodecTypes['pg/text@1']['output'];
+      readonly paymentExpiresAt: TimestampString<3> | null;
+      readonly pixChargeId: CodecTypes['pg/text@1']['output'] | null;
       readonly postedAt: TimestampString<3> | null;
       readonly shipping: Numeric<10, 2>;
       readonly status:
@@ -790,6 +858,37 @@ export type StorageColumnTypes = {
       readonly price: Numeric<10, 2>;
       readonly state: CodecTypes['pg/text@1']['output'];
     };
+    readonly StoreConfig: {
+      readonly bairro: CodecTypes['pg/text@1']['output'];
+      readonly cep: CodecTypes['pg/text@1']['output'];
+      readonly cnpj: CodecTypes['pg/text@1']['output'];
+      readonly complemento: CodecTypes['pg/text@1']['output'] | null;
+      readonly concurrentLabelCap: CodecTypes['pg/int4@1']['output'];
+      readonly createdAt: TimestampString<3>;
+      readonly defaultServiceIds: CodecTypes['pg/text@1']['output'];
+      readonly focusNfeEnvironment: CodecTypes['pg/text@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly inscricaoEstadual: CodecTypes['pg/text@1']['output'];
+      readonly insuranceDefaultEnabled: CodecTypes['pg/bool@1']['output'];
+      readonly logradouro: CodecTypes['pg/text@1']['output'];
+      readonly municipio: CodecTypes['pg/text@1']['output'];
+      readonly municipioIbge: CodecTypes['pg/text@1']['output'] | null;
+      readonly nfeSerie: CodecTypes['pg/int4@1']['output'];
+      readonly nomeFantasia: CodecTypes['pg/text@1']['output'] | null;
+      readonly numero: CodecTypes['pg/text@1']['output'];
+      readonly packingFillFactor: Numeric<4, 2>;
+      readonly packingMaxBoxes: CodecTypes['pg/int4@1']['output'];
+      readonly razaoSocial: CodecTypes['pg/text@1']['output'];
+      readonly regimeTributario: CodecTypes['pg/int4@1']['output'];
+      readonly singleton: CodecTypes['pg/bool@1']['output'];
+      readonly superFreteContactEmail: CodecTypes['pg/text@1']['output'];
+      readonly superFreteEnvironment: CodecTypes['pg/text@1']['output'];
+      readonly superFreteFromCep: CodecTypes['pg/text@1']['output'];
+      readonly superFretePlatformName: CodecTypes['pg/text@1']['output'];
+      readonly uf: CodecTypes['pg/text@1']['output'];
+      readonly updatedAt: TimestampString<3>;
+      readonly walletLowBalanceThreshold: Numeric<10, 2> | null;
+    };
     readonly User: {
       readonly authProvider: CodecTypes['pg/text@1']['output'];
       readonly cpf: CodecTypes['pg/text@1']['output'] | null;
@@ -835,6 +934,8 @@ export type StorageColumnInputTypes = {
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly discount: CodecTypes['pg/numeric@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
+      readonly paymentExpiresAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly pixChargeId: CodecTypes['pg/text@1']['input'] | null;
       readonly postedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly shipping: CodecTypes['pg/numeric@1']['input'];
       readonly status:
@@ -976,6 +1077,37 @@ export type StorageColumnInputTypes = {
       readonly isActive: CodecTypes['pg/bool@1']['input'];
       readonly price: CodecTypes['pg/numeric@1']['input'];
       readonly state: CodecTypes['pg/text@1']['input'];
+    };
+    readonly StoreConfig: {
+      readonly bairro: CodecTypes['pg/text@1']['input'];
+      readonly cep: CodecTypes['pg/text@1']['input'];
+      readonly cnpj: CodecTypes['pg/text@1']['input'];
+      readonly complemento: CodecTypes['pg/text@1']['input'] | null;
+      readonly concurrentLabelCap: CodecTypes['pg/int4@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly defaultServiceIds: CodecTypes['pg/text@1']['input'];
+      readonly focusNfeEnvironment: CodecTypes['pg/text@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly inscricaoEstadual: CodecTypes['pg/text@1']['input'];
+      readonly insuranceDefaultEnabled: CodecTypes['pg/bool@1']['input'];
+      readonly logradouro: CodecTypes['pg/text@1']['input'];
+      readonly municipio: CodecTypes['pg/text@1']['input'];
+      readonly municipioIbge: CodecTypes['pg/text@1']['input'] | null;
+      readonly nfeSerie: CodecTypes['pg/int4@1']['input'];
+      readonly nomeFantasia: CodecTypes['pg/text@1']['input'] | null;
+      readonly numero: CodecTypes['pg/text@1']['input'];
+      readonly packingFillFactor: CodecTypes['pg/numeric@1']['input'];
+      readonly packingMaxBoxes: CodecTypes['pg/int4@1']['input'];
+      readonly razaoSocial: CodecTypes['pg/text@1']['input'];
+      readonly regimeTributario: CodecTypes['pg/int4@1']['input'];
+      readonly singleton: CodecTypes['pg/bool@1']['input'];
+      readonly superFreteContactEmail: CodecTypes['pg/text@1']['input'];
+      readonly superFreteEnvironment: CodecTypes['pg/text@1']['input'];
+      readonly superFreteFromCep: CodecTypes['pg/text@1']['input'];
+      readonly superFretePlatformName: CodecTypes['pg/text@1']['input'];
+      readonly uf: CodecTypes['pg/text@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly walletLowBalanceThreshold: CodecTypes['pg/numeric@1']['input'] | null;
     };
     readonly User: {
       readonly authProvider: CodecTypes['pg/text@1']['input'];
@@ -1222,6 +1354,17 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
                 readonly postedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly pixChargeId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly paymentExpiresAt: {
                   readonly nativeType: 'timestamp';
                   readonly codecId: 'pg/timestamp-string@1';
                   readonly nullable: true;
@@ -2154,6 +2297,253 @@ type ContractBase = Omit<
               indexes: readonly [];
               foreignKeys: readonly [];
             };
+            readonly StoreConfig: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'store'>;
+                  };
+                };
+                readonly singleton: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                };
+                readonly cnpj: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly razaoSocial: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly nomeFantasia: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly inscricaoEstadual: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly regimeTributario: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 1>;
+                  };
+                };
+                readonly logradouro: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly numero: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly complemento: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly bairro: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly municipio: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly municipioIbge: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly cep: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly uf: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly focusNfeEnvironment: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'homologacao'>;
+                  };
+                };
+                readonly nfeSerie: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 1>;
+                  };
+                };
+                readonly superFreteEnvironment: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'sandbox'>;
+                  };
+                };
+                readonly superFreteFromCep: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly superFretePlatformName: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly superFreteContactEmail: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly defaultServiceIds: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', ''>;
+                  };
+                };
+                readonly insuranceDefaultEnabled: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                };
+                readonly packingFillFactor: {
+                  readonly nativeType: 'numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 4; readonly scale: 2 };
+                };
+                readonly packingMaxBoxes: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 3>;
+                  };
+                };
+                readonly walletLowBalanceThreshold: {
+                  readonly nativeType: 'numeric';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                };
+                readonly concurrentLabelCap: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 5>;
+                  };
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['singleton'] }];
+              indexes: readonly [];
+              foreignKeys: readonly [];
+            };
             readonly User: {
               columns: {
                 readonly id: {
@@ -2311,6 +2701,10 @@ type ContractBase = Omit<
     readonly PackagingOptionProduct: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'PackagingOptionProduct';
+    };
+    readonly StoreConfig: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'StoreConfig';
     };
     readonly OrderStatusHistory: {
       readonly namespace: 'public' & NamespaceId;
@@ -2560,6 +2954,18 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly pixChargeId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly paymentExpiresAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -2645,6 +3051,8 @@ type ContractBase = Omit<
                 readonly cancellationReason: { readonly column: 'cancellationReason' };
                 readonly cancelledAt: { readonly column: 'cancelledAt' };
                 readonly postedAt: { readonly column: 'postedAt' };
+                readonly pixChargeId: { readonly column: 'pixChargeId' };
+                readonly paymentExpiresAt: { readonly column: 'paymentExpiresAt' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
@@ -3578,6 +3986,180 @@ type ContractBase = Omit<
                 readonly state: { readonly column: 'state' };
                 readonly price: { readonly column: 'price' };
                 readonly isActive: { readonly column: 'isActive' };
+              };
+            };
+          };
+          readonly StoreConfig: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly singleton: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly cnpj: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly razaoSocial: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly nomeFantasia: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly inscricaoEstadual: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly regimeTributario: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly logradouro: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly numero: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly complemento: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly bairro: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly municipio: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly municipioIbge: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly cep: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly uf: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly focusNfeEnvironment: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly nfeSerie: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly superFreteEnvironment: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly superFreteFromCep: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly superFretePlatformName: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly superFreteContactEmail: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly defaultServiceIds: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly insuranceDefaultEnabled: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly packingFillFactor: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly typeParams: { readonly precision: 4; readonly scale: 2 };
+                };
+              };
+              readonly packingMaxBoxes: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly walletLowBalanceThreshold: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/numeric@1';
+                  readonly typeParams: { readonly precision: 10; readonly scale: 2 };
+                };
+              };
+              readonly concurrentLabelCap: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'StoreConfig';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly singleton: { readonly column: 'singleton' };
+                readonly cnpj: { readonly column: 'cnpj' };
+                readonly razaoSocial: { readonly column: 'razaoSocial' };
+                readonly nomeFantasia: { readonly column: 'nomeFantasia' };
+                readonly inscricaoEstadual: { readonly column: 'inscricaoEstadual' };
+                readonly regimeTributario: { readonly column: 'regimeTributario' };
+                readonly logradouro: { readonly column: 'logradouro' };
+                readonly numero: { readonly column: 'numero' };
+                readonly complemento: { readonly column: 'complemento' };
+                readonly bairro: { readonly column: 'bairro' };
+                readonly municipio: { readonly column: 'municipio' };
+                readonly municipioIbge: { readonly column: 'municipioIbge' };
+                readonly cep: { readonly column: 'cep' };
+                readonly uf: { readonly column: 'uf' };
+                readonly focusNfeEnvironment: { readonly column: 'focusNfeEnvironment' };
+                readonly nfeSerie: { readonly column: 'nfeSerie' };
+                readonly superFreteEnvironment: { readonly column: 'superFreteEnvironment' };
+                readonly superFreteFromCep: { readonly column: 'superFreteFromCep' };
+                readonly superFretePlatformName: { readonly column: 'superFretePlatformName' };
+                readonly superFreteContactEmail: { readonly column: 'superFreteContactEmail' };
+                readonly defaultServiceIds: { readonly column: 'defaultServiceIds' };
+                readonly insuranceDefaultEnabled: { readonly column: 'insuranceDefaultEnabled' };
+                readonly packingFillFactor: { readonly column: 'packingFillFactor' };
+                readonly packingMaxBoxes: { readonly column: 'packingMaxBoxes' };
+                readonly walletLowBalanceThreshold: {
+                  readonly column: 'walletLowBalanceThreshold';
+                };
+                readonly concurrentLabelCap: { readonly column: 'concurrentLabelCap' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
               };
             };
           };

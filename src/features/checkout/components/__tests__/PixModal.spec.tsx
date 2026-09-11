@@ -18,6 +18,7 @@ const CHARGE = {
   brCode: '00020126BR-CODE',
   brCodeBase64: 'data:image/png;base64,AAAA',
   devMode: false,
+  expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
 };
 
 beforeEach(() => {
@@ -58,6 +59,80 @@ describe('PixModal', () => {
     const callsAfterConfirm = mockGet.mock.calls.length;
     await act(async () => { jest.advanceTimersByTime(20000); });
     expect(mockGet.mock.calls.length).toBe(callsAfterConfirm); // interval cleared
+  });
+
+  it('renders a mm:ss countdown from charge.expiresAt, ticking down', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+    mockPost.mockResolvedValue({
+      data: { data: { ...CHARGE, expiresAt: '2030-01-01T00:01:05.000Z' } }, // 65s out
+    });
+
+    render(<PixModal orderId="order-1" onClose={jest.fn()} onConfirmed={jest.fn()} />);
+    await act(async () => { await Promise.resolve(); });
+
+    await waitFor(() => expect(screen.getByText(/01:05/)).toBeInTheDocument());
+    await act(async () => { jest.advanceTimersByTime(60_000); });
+    expect(screen.getByText(/00:05/)).toBeInTheDocument();
+  });
+
+  it('renders a progress bar that shrinks toward zero as the deadline approaches', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+    mockPost.mockResolvedValue({
+      data: { data: { ...CHARGE, expiresAt: '2030-01-01T00:00:10.000Z' } }, // 10s out
+    });
+
+    render(<PixModal orderId="order-1" onClose={jest.fn()} onConfirmed={jest.fn()} />);
+    await act(async () => { await Promise.resolve(); });
+
+    const bar = screen.getByRole('progressbar');
+    expect(Number(bar.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(95);
+
+    await act(async () => { jest.advanceTimersByTime(5000); });
+    const halfway = Number(bar.getAttribute('aria-valuenow'));
+    expect(halfway).toBeGreaterThanOrEqual(45);
+    expect(halfway).toBeLessThanOrEqual(55);
+  });
+
+  it('at zero, with no observed payment, reads the order once and shows the expired state (no redirect)', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+    const onConfirmed = jest.fn();
+    mockPost.mockResolvedValue({
+      data: { data: { ...CHARGE, expiresAt: '2030-01-01T00:00:03.000Z' } }, // 3s out
+    });
+    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED' } } });
+
+    render(<PixModal orderId="order-1" onClose={jest.fn()} onConfirmed={onConfirmed} />);
+    await act(async () => { await Promise.resolve(); });
+
+    // 3s < the 4s poll interval, so this is the only GET in flight — the
+    // countdown-triggered authoritative read, not the regular poll.
+    await act(async () => { jest.advanceTimersByTime(3_000); });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(mockGet).toHaveBeenCalledWith('/api/orders/order-1');
+    await waitFor(() => expect(screen.getByText('O pagamento expirou')).toBeInTheDocument());
+    expect(onConfirmed).not.toHaveBeenCalled();
+  });
+
+  it('a poll tick observing CANCELLED stops the poll and shows the expired state', async () => {
+    jest.useFakeTimers();
+    const onConfirmed = jest.fn();
+    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED' } } });
+
+    render(<PixModal orderId="order-1" onClose={jest.fn()} onConfirmed={onConfirmed} />);
+    await act(async () => { await Promise.resolve(); });
+
+    await act(async () => { jest.advanceTimersByTime(4_000); }); // one poll tick
+    await waitFor(() => expect(screen.getByText('O pagamento expirou')).toBeInTheDocument());
+    expect(onConfirmed).not.toHaveBeenCalled();
+
+    const callsAfterExpired = mockGet.mock.calls.length;
+    await act(async () => { jest.advanceTimersByTime(20_000); });
+    expect(mockGet.mock.calls.length).toBe(callsAfterExpired); // poll cleared
   });
 
   it('surfaces a copy failure instead of throwing', async () => {

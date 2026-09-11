@@ -1,0 +1,86 @@
+[
+  {
+    "id": "column.public.Order.paymentExpiresAt",
+    "label": "Add column \"paymentExpiresAt\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "paymentExpiresAt",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"paymentExpiresAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "paymentExpiresAt"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"paymentExpiresAt\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"paymentExpiresAt\" timestamp(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"paymentExpiresAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "paymentExpiresAt"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.pixChargeId",
+    "label": "Add column \"pixChargeId\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "pixChargeId",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"pixChargeId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "pixChargeId"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"pixChargeId\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"pixChargeId\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"pixChargeId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "pixChargeId"
+        ]
+      }
+    ]
+  }
+]

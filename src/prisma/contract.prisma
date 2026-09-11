@@ -50,6 +50,8 @@ namespace public {
     cancellationReason  String?
     cancelledAt         TimestampString(3)?
     postedAt            TimestampString(3)?
+    pixChargeId         String?
+    paymentExpiresAt    TimestampString(3)?
     createdAt           TimestampString(3)          @default(now())
     updatedAt           TimestampString(3)
     orderItems          OrderItem[]
@@ -243,6 +245,47 @@ namespace public {
 
     @@map("PackagingOptionProduct")
     @@index([packagingOptionId, productId], unique: true)
+  }
+
+  model StoreConfig {
+    id                      String              @id @default("store")
+    singleton               Boolean             @unique @default(true)
+
+    // Fiscal (NF-e emitter)
+    cnpj                    String              @default("")
+    razaoSocial             String              @default("")
+    nomeFantasia            String?
+    inscricaoEstadual       String              @default("")
+    regimeTributario        Int                 @default(1)
+    logradouro              String              @default("")
+    numero                  String              @default("")
+    complemento             String?
+    bairro                  String              @default("")
+    municipio               String              @default("")
+    municipioIbge           String?
+    cep                     String              @default("")
+    uf                      String              @default("")
+    focusNfeEnvironment     String              @default("homologacao")
+    nfeSerie                Int                 @default(1)
+
+    // Carrier (SuperFrete)
+    superFreteEnvironment   String              @default("sandbox")
+    superFreteFromCep       String              @default("")
+    superFretePlatformName  String              @default("")
+    superFreteContactEmail  String              @default("")
+    defaultServiceIds       String              @default("")
+    insuranceDefaultEnabled Boolean             @default(false)
+
+    // Tunables
+    packingFillFactor       Numeric(4, 2)
+    packingMaxBoxes         Int                 @default(3)
+    walletLowBalanceThreshold Numeric(10, 2)?
+    concurrentLabelCap      Int                 @default(5)
+
+    createdAt               TimestampString(3) @default(now())
+    updatedAt               TimestampString(3) @default(now())
+
+    @@map("StoreConfig")
   }
 
   model OrderStatusHistory {
