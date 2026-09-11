@@ -22,6 +22,14 @@ jest.mock('./resolve-batch', () => ({
 jest.mock('@/services/promotions/promotion.service', () => ({
   PromotionService: { evaluate: jest.fn() },
 }));
+// order.service.ts also imports ReservationService (for releaseCartHolds()),
+// which imports the real @/lib/redis singleton — unmocked, that opens a real
+// connection just from this spec importing order.service.ts, whether or not
+// releaseCartHolds() is ever called. See
+// openspec/specs/test-suite-integrity/spec.md.
+jest.mock('@/services/cart/reservation.service', () => ({
+  ReservationService: { releaseCartHolds: jest.fn() },
+}));
 
 import { resolveSellableBatch } from './resolve-batch';
 import { PromotionService } from '@/services/promotions/promotion.service';

@@ -1,3 +1,11 @@
+// Unit test — no real Redis connection. `jwt.ts` calls `redis.get` for the
+// JTI blocklist check; `null` (no active mock) matches what a real, fresh
+// Redis key returns, so this preserves every test's existing behavior exactly.
+// See openspec/specs/test-suite-integrity/spec.md.
+jest.mock('@/lib/redis', () => ({
+  redis: { get: jest.fn().mockResolvedValue(null) },
+}));
+
 import { signAccessToken, verifyAccessToken, JwtPayload } from './jwt';
 
 const basePayload: JwtPayload = {

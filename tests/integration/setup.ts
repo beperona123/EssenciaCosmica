@@ -9,7 +9,7 @@ beforeEach(async () => {
   // Cleans all tables for total isolation between tests.
   // OrderPromotion / PromotionRedemption are FK-cascaded from Order, User, and
   // Promotion, so truncating those three with CASCADE clears them too.
-  const tables = ['Session', 'Address', 'OrderItem', 'Order', 'Promotion', 'User'];
+  const tables = ['Session', 'Address', 'OrderItem', 'Order', 'Promotion', 'User', 'StoreConfig'];
   for (const table of tables) {
     await prisma.$executeRawUnsafe(`TRUNCATE TABLE "${table}" CASCADE;`);
   }

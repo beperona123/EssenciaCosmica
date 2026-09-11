@@ -9,8 +9,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test:unit": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
-    "test:integration": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.integration.config.ts --runInBand",
+    "test:unit": "NODE_OPTIONS=--experimental-vm-modules node scripts/run-tests-with-hang-guard.mjs jest --runInBand",
+    "test:integration": "NODE_OPTIONS=--experimental-vm-modules node scripts/run-tests-with-hang-guard.mjs jest --config jest.integration.config.ts --runInBand",
     "test:e2e": "playwright test",
     "test": "npm run test:all",
     "test:all": "dotenv -e .env.test -o -- npm run test:unit && dotenv -e .env.test -o -- npm run test:integration && dotenv -e .env.test -o -- npm run test:e2e",
@@ -20,7 +20,9 @@
     "spec:check": "openspec validate --all --strict",
     "check:admin-ui": "tsx scripts/check-admin-ui-text.ts",
     "seed": "tsx scripts/seed.ts",
-    "seed:test": "dotenv -e .env.test -o -- tsx scripts/seed.ts"
+    "seed:test": "dotenv -e .env.test -o -- tsx scripts/seed.ts",
+    "seed:store-config": "tsx scripts/seed-store-config.ts",
+    "seed:store-config:test": "dotenv -e .env.test -o -- tsx scripts/seed-store-config.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",
