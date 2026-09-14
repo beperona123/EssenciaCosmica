@@ -1,0 +1,83 @@
+[
+  {
+    "id": "table.StoreConfig",
+    "label": "Create table \"StoreConfig\"",
+    "summary": "Creates table \"StoreConfig\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"StoreConfig\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"StoreConfig\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"StoreConfig\"",
+        "sql": "CREATE TABLE \"public\".\"StoreConfig\" (\n  \"bairro\" text DEFAULT '' NOT NULL,\n  \"cep\" text DEFAULT '' NOT NULL,\n  \"cnpj\" text DEFAULT '' NOT NULL,\n  \"complemento\" text,\n  \"concurrentLabelCap\" int4 DEFAULT 5 NOT NULL,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"defaultServiceIds\" text DEFAULT '' NOT NULL,\n  \"focusNfeEnvironment\" text DEFAULT 'homologacao' NOT NULL,\n  \"id\" text DEFAULT 'store' NOT NULL,\n  \"inscricaoEstadual\" text DEFAULT '' NOT NULL,\n  \"insuranceDefaultEnabled\" bool DEFAULT false NOT NULL,\n  \"logradouro\" text DEFAULT '' NOT NULL,\n  \"municipio\" text DEFAULT '' NOT NULL,\n  \"municipioIbge\" text,\n  \"nfeSerie\" int4 DEFAULT 1 NOT NULL,\n  \"nomeFantasia\" text,\n  \"numero\" text DEFAULT '' NOT NULL,\n  \"packingFillFactor\" numeric(4,2) NOT NULL,\n  \"packingMaxBoxes\" int4 DEFAULT 3 NOT NULL,\n  \"razaoSocial\" text DEFAULT '' NOT NULL,\n  \"regimeTributario\" int4 DEFAULT 1 NOT NULL,\n  \"singleton\" bool DEFAULT true NOT NULL,\n  \"superFreteContactEmail\" text DEFAULT '' NOT NULL,\n  \"superFreteEnvironment\" text DEFAULT 'sandbox' NOT NULL,\n  \"superFreteFromCep\" text DEFAULT '' NOT NULL,\n  \"superFretePlatformName\" text DEFAULT '' NOT NULL,\n  \"uf\" text DEFAULT '' NOT NULL,\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"walletLowBalanceThreshold\" numeric(10,2),\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"StoreConfig\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"StoreConfig\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.StoreConfig.StoreConfig_singleton_key",
+    "label": "Add unique constraint on \"StoreConfig\" (singleton)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "StoreConfig_singleton_key",
+        "table": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"StoreConfig_singleton_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "StoreConfig_singleton_key",
+          "public",
+          "\"public\".\"StoreConfig\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"StoreConfig_singleton_key\"",
+        "sql": "ALTER TABLE \"public\".\"StoreConfig\" ADD CONSTRAINT \"StoreConfig_singleton_key\" UNIQUE (\"singleton\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"StoreConfig_singleton_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "StoreConfig_singleton_key",
+          "public",
+          "\"public\".\"StoreConfig\""
+        ]
+      }
+    ]
+  }
+]

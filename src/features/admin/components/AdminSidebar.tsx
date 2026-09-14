@@ -16,6 +16,7 @@ import {
   Truck,
   Box,
   Shield,
+  Settings,
   LogOut,
 } from 'lucide-react';
 import { appToast } from '@/lib/toast';
@@ -58,6 +59,7 @@ const NAV_SECTIONS: NavSection[] = [
     header: 'Sistema',
     items: [
       { label: 'Segurança', href: '/admin/security', icon: <Shield className="w-4 h-4" /> },
+      { label: 'Configurações', href: '/admin/config', icon: <Settings className="w-4 h-4" /> },
     ],
   },
 ];

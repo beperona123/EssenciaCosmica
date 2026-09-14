@@ -1,0 +1,158 @@
+import crypto from 'crypto';
+import { NextRequest } from 'next/server';
+import { AuthService } from '@/services/auth.service';
+import { db } from '@/prisma/db';
+import { hashPassword } from '@/lib/auth/password';
+import { GET as configGET, PATCH as configPATCH } from '@/app/api/admin/config/route';
+import { __resetCacheForTests } from '@/services/config/store-config.service';
+
+const PASSWORD = 'Sup3r-S3cret!';
+const MFA_CODE = process.env.MOCK_OTP ?? '123456';
+
+// The service caches the singleton in-process; the shared `beforeEach` in
+// `setup.ts` truncates `StoreConfig` between tests, so the cache must be
+// dropped too or a later test can read a row an earlier test's truncate
+// already removed.
+beforeEach(() => {
+  __resetCacheForTests();
+});
+
+async function adminToken(): Promise<string> {
+  const email = `admin-config-${crypto.randomUUID()}@test.com`;
+  await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'Config Admin',
+    passwordHash: await hashPassword(PASSWORD),
+    role: 'ADMIN',
+    updatedAt: new Date(),
+  });
+  await AuthService.requestAdminMFA(email, PASSWORD, '127.0.0.1');
+  const { accessToken } = await AuthService.verifyAdminMFA(email, PASSWORD, MFA_CODE, '127.0.0.1');
+  return accessToken;
+}
+
+function get(token?: string) {
+  return Promise.resolve(
+    configGET(
+      new NextRequest('http://localhost/api/admin/config', {
+        headers: token ? { cookie: `accessToken=${token}` } : {},
+      }),
+    ),
+  );
+}
+
+function patch(token: string | undefined, body: unknown) {
+  return Promise.resolve(
+    configPATCH(
+      new NextRequest('http://localhost/api/admin/config', {
+        method: 'PATCH',
+        headers: {
+          ...(token ? { cookie: `accessToken=${token}` } : {}),
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      }),
+    ),
+  );
+}
+
+const VALID_PATCH = {
+  cnpj: '12.345.678/0001-90',
+  razaoSocial: 'Essência Cósmica LTDA',
+  inscricaoEstadual: 'ISENTO',
+  regimeTributario: 3,
+  logradouro: 'Rua das Estrelas',
+  numero: '123',
+  bairro: 'Centro',
+  municipio: 'São Paulo',
+  cep: '01001000',
+  uf: 'SP',
+  focusNfeEnvironment: 'homologacao',
+  superFreteEnvironment: 'sandbox',
+  superFreteFromCep: '01001000',
+  superFretePlatformName: 'Essência Cósmica',
+  superFreteContactEmail: 'contato@essenciacosmica.com',
+  defaultServiceIds: '1,2,17',
+};
+
+describe('GET /api/admin/config (DB integration)', () => {
+  it('seeds the singleton with defaults on first read and returns it', async () => {
+    const token = await adminToken();
+    const res = await get(token);
+    expect(res.status).toBe(200);
+
+    const { data } = await res.json();
+    expect(data.id).toBe('store');
+    expect(data.cnpj).toBe('');
+    expect(data.superFreteEnvironment).toBe('sandbox');
+    expect(data.focusNfeEnvironment).toBe('homologacao');
+  });
+
+  it('never returns a token or secret', async () => {
+    const token = await adminToken();
+    const { data } = await get(token).then((r) => r.json());
+    const serialized = JSON.stringify(data).toLowerCase();
+    expect(serialized).not.toContain('token');
+    expect(serialized).not.toContain('secret');
+  });
+
+  it('rejects a non-admin / unauthenticated request', async () => {
+    const res = await get(undefined);
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('PATCH /api/admin/config (DB integration)', () => {
+  it('applies a valid partial update and only changes those fields', async () => {
+    const token = await adminToken();
+    await get(token); // seed the singleton
+
+    const res = await patch(token, { superFreteFromCep: '04567000', uf: 'RJ' });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.superFreteFromCep).toBe('04567000');
+    expect(data.uf).toBe('RJ');
+    // Untouched fields keep their previous (default) values.
+    expect(data.cnpj).toBe('');
+    expect(data.superFreteEnvironment).toBe('sandbox');
+  });
+
+  it('persists every field from a full valid update', async () => {
+    const token = await adminToken();
+    const res = await patch(token, VALID_PATCH);
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    for (const [key, value] of Object.entries(VALID_PATCH)) {
+      expect(data[key]).toBe(value);
+    }
+  });
+
+  it('rejects an out-of-range regimeTributario with 400 and does not change the row', async () => {
+    const token = await adminToken();
+    await get(token);
+
+    const res = await patch(token, { regimeTributario: 9 });
+    expect(res.status).toBe(400);
+
+    const { data } = await get(token).then((r) => r.json());
+    expect(data.regimeTributario).toBe(1);
+  });
+
+  it('rejects a malformed cep with 400', async () => {
+    const token = await adminToken();
+    const res = await patch(token, { cep: '123' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a non-numeric defaultServiceIds with 400', async () => {
+    const token = await adminToken();
+    const res = await patch(token, { defaultServiceIds: '1,abc,17' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects an unauthenticated / non-admin request', async () => {
+    const res = await patch(undefined, { uf: 'SP' });
+    expect(res.status).toBe(403);
+  });
+});
