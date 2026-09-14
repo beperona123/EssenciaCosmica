@@ -22,6 +22,10 @@ jest.mock('./resolve-batch', () => ({
 jest.mock('@/services/promotions/promotion.service', () => ({
   PromotionService: { evaluate: jest.fn() },
 }));
+const mockQuoteForCart = jest.fn();
+jest.mock('@/services/shipping/shipping-quote.service', () => ({
+  ShippingQuoteService: { quoteForCart: (...args: unknown[]) => mockQuoteForCart(...args), lockForOrder: jest.fn() },
+}));
 // order.service.ts also imports ReservationService (for releaseCartHolds()),
 // which imports the real @/lib/redis singleton — unmocked, that opens a real
 // connection just from this spec importing order.service.ts, whether or not
@@ -38,16 +42,31 @@ import { OrderService } from './order.service';
 const mockResolve = resolveSellableBatch as jest.Mock;
 const mockEvaluate = PromotionService.evaluate as jest.Mock;
 
+/** A quote result offering one live option priced `price`. */
+function fakeQuote(price: number) {
+  return {
+    options: [{ serviceId: 1, name: 'PAC', carrier: 'Correios', price, deliveryDays: 5, deliveryRangeMin: 4, deliveryRangeMax: 6, estimated: false }],
+    estimated: false,
+    fromCep: '01310100',
+    toCep: '20040020',
+    insuranceValue: 0,
+    packages: [],
+    rawResponseJson: null,
+  };
+}
+
 describe('OrderService.priceCart', () => {
   beforeEach(() => {
     mockResolve.mockReset();
     mockEvaluate.mockReset();
+    mockQuoteForCart.mockReset();
     mockEvaluate.mockResolvedValue({ applied: [], totalDiscount: 0 });
+    mockQuoteForCart.mockResolvedValue(fakeQuote(0));
   });
 
   it('rejects an empty cart', async () => {
     await expect(
-      OrderService.priceCart({ lines: [], couponCodes: [], userId: null, shipping: 10 }),
+      OrderService.priceCart({ lines: [], couponCodes: [], userId: null, toCep: '20040020', toState: 'RJ' }),
     ).rejects.toThrow(ValidationError);
   });
 
@@ -58,7 +77,8 @@ describe('OrderService.priceCart', () => {
         lines: [{ productId: 'p1', quantity: 0 }],
         couponCodes: [],
         userId: null,
-        shipping: 0,
+        toCep: '20040020',
+        toState: 'RJ',
       }),
     ).rejects.toThrow(ValidationError);
   });
@@ -69,6 +89,7 @@ describe('OrderService.priceCart', () => {
         ? { id: 'batch-1', preSalePrice: 40, regularPrice: 50, availableQuantity: 10 }
         : { id: 'batch-2', preSalePrice: null, regularPrice: 20, availableQuantity: 10 },
     );
+    mockQuoteForCart.mockResolvedValue(fakeQuote(15));
 
     const result = await OrderService.priceCart({
       lines: [
@@ -77,7 +98,8 @@ describe('OrderService.priceCart', () => {
       ],
       couponCodes: [],
       userId: 'user-1',
-      shipping: 15,
+      toCep: '20040020',
+      toState: 'RJ',
     });
 
     expect(result.lines).toEqual([
@@ -86,6 +108,8 @@ describe('OrderService.priceCart', () => {
     ]);
     expect(result.subtotal).toBe(140);
     expect(result.shipping).toBe(15);
+    expect(result.shippingServiceId).toBe(1);
+    expect(result.shippingEstimated).toBe(false);
     expect(result.discount).toBe(0);
     expect(result.total).toBe(155);
 
@@ -105,18 +129,40 @@ describe('OrderService.priceCart', () => {
       applied: [{ promotionId: 'promo-1', code: null, name: 'Promo', discountType: 'PERCENTAGE', value: 10, targetType: 'CART_TOTAL', appliedAmount: 10 }],
       totalDiscount: 10,
     });
+    mockQuoteForCart.mockResolvedValue(fakeQuote(20));
 
     const result = await OrderService.priceCart({
       lines: [{ productId: 'p1', quantity: 1 }],
       couponCodes: [],
       userId: null,
-      shipping: 20,
+      toCep: '20040020',
+      toState: 'RJ',
     });
 
     expect(result.subtotal).toBe(100);
     expect(result.discount).toBe(10);
     expect(result.total).toBe(110); // 100 + 20 - 10
     expect(result.applied).toHaveLength(1);
+  });
+
+  it('passes the items subtotal net of discount as the quote request declared value', async () => {
+    mockResolve.mockResolvedValue({ id: 'batch-1', preSalePrice: null, regularPrice: 100, availableQuantity: 10 });
+    mockEvaluate.mockResolvedValue({
+      applied: [{ promotionId: 'promo-1', code: null, name: 'Promo', discountType: 'PERCENTAGE', value: 10, targetType: 'CART_TOTAL', appliedAmount: 10 }],
+      totalDiscount: 10,
+    });
+
+    await OrderService.priceCart({
+      lines: [{ productId: 'p1', quantity: 1 }],
+      couponCodes: [],
+      userId: null,
+      toCep: '20040020',
+      toState: 'RJ',
+    });
+
+    expect(mockQuoteForCart).toHaveBeenCalledWith(
+      expect.objectContaining({ toCep: '20040020', toState: 'RJ', declaredValue: 90 }),
+    );
   });
 });
 

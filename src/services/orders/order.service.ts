@@ -3,13 +3,15 @@ import { db } from '@/prisma/db';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { INITIAL_ORDER_STATUS, OrderStatus } from '@/lib/constants/order-status';
 import type { DiscountType, PromotionTargetType } from '@/lib/constants/promotion';
+import { isValidCpf } from '@/lib/cpf';
 import { PromotionService } from '@/services/promotions/promotion.service';
 import { toOrderPromotionInputs } from '@/services/promotions/mapping';
 import { resolveSellableBatch } from './resolve-batch';
 import { ReservationService } from '@/services/cart/reservation.service';
 import { assertCanTransition, Actor } from './order-status-machine';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
-import type { CreatedOrder, PriceCartInput, PriceCartResult, PricedLine } from './types';
+import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service';
+import type { CreateOrderInput, CreatedOrder, OwnedAddress, PriceCartInput, PriceCartResult, PricedLine } from './types';
 
 /**
  * Oldest-first, fully-typed view of an order's `OrderPromotion` snapshot.
@@ -56,13 +58,44 @@ function mapOrderItems(items: readonly Record<string, unknown>[]) {
   });
 }
 
+/** `.include('shippingAddress')`'s loosened row → a plain, typed snapshot (or `null` for an order predating this change). */
+function mapShippingAddress(row: Record<string, unknown> | null | undefined) {
+  if (!row) return null;
+  return {
+    recipientName: row.recipientName as string,
+    recipientCpf: (row.recipientCpf as string | null) ?? null,
+    recipientPhone: (row.recipientPhone as string | null) ?? null,
+    cep: row.cep as string,
+    street: row.street as string,
+    number: row.number as string,
+    complement: (row.complement as string | null) ?? null,
+    district: row.district as string,
+    city: row.city as string,
+    state: row.state as string,
+  };
+}
+
 const SERIALIZATION_FAILURE_SQLSTATE = '40001';
 
-/** Detects a Postgres serialization-failure error surfaced through the ORM. */
+/**
+ * Detects a Postgres serialization-failure error surfaced through the ORM.
+ * A conflict raised mid-transaction (e.g. from `tx.query`) carries `sqlState`
+ * on the error itself; one raised at COMMIT time (`RUNTIME.TRANSACTION_
+ * COMMIT_FAILED`, more likely the more a transaction reads/writes — see
+ * `checkout-shipping-quote`, which added several statements here) instead
+ * carries it a level or two down its `cause` chain, as either `sqlState` or
+ * the raw driver's `code`. Walk the chain rather than assume a fixed depth.
+ */
 function isSerializationFailure(err: unknown): boolean {
-  const asRecord = err as { sqlState?: unknown; cause?: { code?: unknown } } | null | undefined;
-  const sqlState = asRecord?.sqlState ?? asRecord?.cause?.code;
-  return sqlState === SERIALIZATION_FAILURE_SQLSTATE;
+  let current: unknown = err;
+  for (let depth = 0; depth < 5 && current != null; depth++) {
+    const rec = current as { sqlState?: unknown; code?: unknown; cause?: unknown };
+    if (rec.sqlState === SERIALIZATION_FAILURE_SQLSTATE || rec.code === SERIALIZATION_FAILURE_SQLSTATE) {
+      return true;
+    }
+    current = rec.cause;
+  }
+  return false;
 }
 
 export class OrderService {
@@ -110,23 +143,47 @@ export class OrderService {
       enteredCodes: input.couponCodes,
     });
 
-    const shipping = round2(input.shipping);
+    const declaredValue = round2(subtotal - evalResult.totalDiscount);
+    const shippingQuote = await ShippingQuoteService.quoteForCart({
+      toCep: input.toCep,
+      toState: input.toState,
+      lines: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
+      declaredValue,
+    });
+
+    const chosenOption =
+      shippingQuote.options.find((o) => o.serviceId === input.shippingServiceId) ?? shippingQuote.options[0];
+    const shipping = round2(chosenOption.price);
     const total = round2(subtotal + shipping - evalResult.totalDiscount);
 
     return {
       lines,
       subtotal,
       shipping,
+      shippingServiceId: chosenOption.serviceId,
+      shippingOptions: shippingQuote.options,
+      shippingEstimated: chosenOption.estimated,
       applied: evalResult.applied,
       discount: evalResult.totalDiscount,
       total,
+      shippingQuote,
     };
   }
 
-  /** Throws `NotFoundError` unless `addressId` belongs to `userId`. */
-  static async assertAddressOwnership(userId: string, addressId: string): Promise<void> {
+  /** Returns `addressId` if it belongs to `userId`, else throws `NotFoundError`. */
+  static async getOwnedAddress(userId: string, addressId: string): Promise<OwnedAddress> {
     const address = await db.orm.public.Address.where({ id: addressId, userId }).first();
     if (!address) throw new NotFoundError('Endereço não encontrado.');
+    return {
+      id: address.id,
+      cep: address.cep,
+      street: address.street,
+      number: address.number,
+      complement: address.complement ?? null,
+      district: address.district,
+      city: address.city,
+      state: address.state,
+    };
   }
 
   /**
@@ -149,10 +206,31 @@ export class OrderService {
    */
   static async createOrder(
     userId: string,
-    input: Omit<PriceCartInput, 'userId'>,
+    input: CreateOrderInput,
     cartToken?: string,
   ): Promise<CreatedOrder> {
-    const pricing = await this.priceCart({ ...input, userId });
+    const user = await db.orm.public.User.where({ id: userId }).first();
+    if (!user) throw new NotFoundError('Usuário não encontrado.');
+
+    // A recipient CPF is required for NF-e emission — resolved once here,
+    // before any pricing/persistence, so an unresolvable CPF fails fast with
+    // nothing written. See spec "A recipient CPF is required to place an order".
+    let resolvedCpf = user.cpf;
+    if (!resolvedCpf) {
+      if (!input.cpf || !isValidCpf(input.cpf)) {
+        throw new ValidationError('CPF é obrigatório para a emissão da nota fiscal.');
+      }
+      resolvedCpf = input.cpf.replace(/\D/g, '');
+    }
+
+    const pricing = await this.priceCart({
+      lines: input.lines,
+      couponCodes: input.couponCodes,
+      userId,
+      toCep: input.address.cep,
+      toState: input.address.state,
+      shippingServiceId: input.shippingServiceId,
+    });
 
     const attempt = (): Promise<CreatedOrder> => db.transaction(async (tx) => {
       await tx.execute(
@@ -269,6 +347,42 @@ export class OrderService {
         status: INITIAL_ORDER_STATUS,
       });
 
+      // The order's own row must exist before ShippingQuote.orderId (its FK)
+      // can be written, so the quote is locked after Order.create and
+      // Order.shippingQuoteId is set with a follow-up update.
+      const shippingQuoteRow = await ShippingQuoteService.lockForOrder(
+        orderId,
+        pricing.shippingServiceId,
+        pricing.shippingQuote,
+        tx,
+      );
+
+      await tx.orm.public.OrderShippingAddress.create({
+        id: crypto.randomUUID(),
+        orderId,
+        recipientName: user.name,
+        recipientCpf: resolvedCpf,
+        recipientPhone: user.phone ?? null,
+        cep: input.address.cep,
+        street: input.address.street,
+        number: input.address.number,
+        district: input.address.district,
+        city: input.address.city,
+        state: input.address.state,
+        complement: input.address.complement,
+        sourceAddressId: input.address.id,
+      });
+
+      await tx.orm.public.Order.where({ id: orderId }).update({
+        shippingQuoteId: shippingQuoteRow.id,
+        freightEstimated: pricing.shippingEstimated,
+        manualHandlingRequired: pricing.shippingQuote.reason === 'NO_FIT',
+      });
+
+      if (!user.cpf) {
+        await tx.orm.public.User.where({ id: userId }).update({ cpf: resolvedCpf });
+      }
+
       return { id: orderId, status: INITIAL_ORDER_STATUS };
     });
 
@@ -313,6 +427,7 @@ export class OrderService {
       .where({ userId })
       .include('orderItems', (items) => items.include('product'))
       .include('promotions')
+      .include('shippingAddress')
       .all();
 
     const sorted = [...all].sort(
@@ -330,6 +445,7 @@ export class OrderService {
       ...reconciled[i],
       orderItems: mapOrderItems(order.orderItems ?? []),
       promotions: mapOrderPromotions(order.promotions ?? []),
+      shippingAddress: mapShippingAddress(order.shippingAddress),
     }));
 
     return { data, total, page, limit };
@@ -348,6 +464,7 @@ export class OrderService {
       .where({ id, userId })
       .include('orderItems', (items) => items.include('product'))
       .include('promotions')
+      .include('shippingAddress')
       .first();
 
     if (!order) throw new NotFoundError('Pedido não encontrado.');
@@ -368,6 +485,7 @@ export class OrderService {
       ...reconciled,
       orderItems: mapOrderItems(order.orderItems ?? []),
       promotions: mapOrderPromotions(order.promotions ?? []),
+      shippingAddress: mapShippingAddress(order.shippingAddress),
       statusHistory: sortedHistory,
     };
   }

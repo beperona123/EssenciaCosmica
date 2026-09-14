@@ -11,11 +11,16 @@ const lineSchema = z.object({
   quantity: z.number().int().positive(),
 });
 
+// `shipping` is intentionally not part of this schema — a client-supplied
+// value is always ignored (Zod strips unknown keys); the figure is a locked,
+// server-computed carrier quote (see `checkout-shipping-quote`). `cpf` is
+// validated (format + check digits) only when the buyer has none on file.
 const createOrderSchema = z.object({
   addressId: z.string().min(1),
   couponCodes: z.array(z.string()).default([]),
   lines: z.array(lineSchema).min(1),
-  shipping: z.number().min(0),
+  shippingServiceId: z.number().int(),
+  cpf: z.string().optional(),
 });
 
 /**
@@ -51,14 +56,16 @@ export const POST = apiHandler(async (req: NextRequest) => {
   const parsed = createOrderSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
-  await OrderService.assertAddressOwnership(userId, parsed.data.addressId);
+  const address = await OrderService.getOwnedAddress(userId, parsed.data.addressId);
 
   const order = await OrderService.createOrder(
     userId,
     {
       lines: parsed.data.lines,
       couponCodes: parsed.data.couponCodes,
-      shipping: parsed.data.shipping,
+      address,
+      shippingServiceId: parsed.data.shippingServiceId,
+      cpf: parsed.data.cpf,
     },
     req.cookies.get(CART_TOKEN_COOKIE)?.value,
   );

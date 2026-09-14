@@ -1,0 +1,558 @@
+[
+  {
+    "id": "createNativeEnumType.ShippingQuoteSource",
+    "label": "Create enum type \"ShippingQuoteSource\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "ShippingQuoteSource"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"ShippingQuoteSource\"",
+        "sql": "CREATE TYPE \"public\".\"ShippingQuoteSource\" AS ENUM ('SUPERFRETE_LIVE', 'FLAT_RULE_FALLBACK')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.OrderShippingAddress",
+    "label": "Create table \"OrderShippingAddress\"",
+    "summary": "Creates table \"OrderShippingAddress\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "OrderShippingAddress"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"OrderShippingAddress\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderShippingAddress\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"OrderShippingAddress\"",
+        "sql": "CREATE TABLE \"public\".\"OrderShippingAddress\" (\n  \"cep\" text NOT NULL,\n  \"city\" text NOT NULL,\n  \"complement\" text,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"district\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"number\" text NOT NULL,\n  \"orderId\" text NOT NULL,\n  \"recipientCpf\" text,\n  \"recipientName\" text NOT NULL,\n  \"recipientPhone\" text,\n  \"sourceAddressId\" text,\n  \"state\" text NOT NULL,\n  \"street\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"OrderShippingAddress\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderShippingAddress\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.ShippingQuote",
+    "label": "Create table \"ShippingQuote\"",
+    "summary": "Creates table \"ShippingQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ShippingQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ShippingQuote\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShippingQuote\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ShippingQuote\"",
+        "sql": "CREATE TABLE \"public\".\"ShippingQuote\" (\n  \"carrier\" text,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"deliveryDays\" int4,\n  \"deliveryRangeMax\" int4,\n  \"deliveryRangeMin\" int4,\n  \"expiresAt\" timestamp(3),\n  \"fromCep\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"insuranceValue\" numeric(10,2) NOT NULL,\n  \"isEstimated\" bool DEFAULT false NOT NULL,\n  \"lockedAt\" timestamp(3),\n  \"orderId\" text NOT NULL,\n  \"packageCount\" int4 DEFAULT 1 NOT NULL,\n  \"packagesJson\" json,\n  \"packedHeightMm\" int4 NOT NULL,\n  \"packedLengthMm\" int4 NOT NULL,\n  \"packedWeightGrams\" int4 NOT NULL,\n  \"packedWidthMm\" int4 NOT NULL,\n  \"price\" numeric(10,2) NOT NULL,\n  \"provider\" text DEFAULT 'superfrete' NOT NULL,\n  \"rawResponseJson\" json,\n  \"serviceId\" int4 NOT NULL,\n  \"serviceName\" text NOT NULL,\n  \"source\" \"ShippingQuoteSource\" NOT NULL,\n  \"toCep\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ShippingQuote\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShippingQuote\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.freightEstimated",
+    "label": "Add column \"freightEstimated\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "freightEstimated",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"freightEstimated\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "freightEstimated"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"freightEstimated\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"freightEstimated\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"freightEstimated\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "freightEstimated"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.manualHandlingRequired",
+    "label": "Add column \"manualHandlingRequired\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "manualHandlingRequired",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"manualHandlingRequired\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "manualHandlingRequired"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"manualHandlingRequired\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"manualHandlingRequired\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"manualHandlingRequired\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "manualHandlingRequired"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.shippingQuoteId",
+    "label": "Add column \"shippingQuoteId\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "shippingQuoteId",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"shippingQuoteId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "shippingQuoteId"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"shippingQuoteId\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"shippingQuoteId\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"shippingQuoteId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "shippingQuoteId"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.OrderShippingAddress.OrderShippingAddress_orderId_key",
+    "label": "Add unique constraint on \"OrderShippingAddress\" (orderId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "OrderShippingAddress_orderId_key",
+        "table": "OrderShippingAddress"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"OrderShippingAddress_orderId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "OrderShippingAddress_orderId_key",
+          "public",
+          "\"public\".\"OrderShippingAddress\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"OrderShippingAddress_orderId_key\"",
+        "sql": "ALTER TABLE \"public\".\"OrderShippingAddress\" ADD CONSTRAINT \"OrderShippingAddress_orderId_key\" UNIQUE (\"orderId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"OrderShippingAddress_orderId_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "OrderShippingAddress_orderId_key",
+          "public",
+          "\"public\".\"OrderShippingAddress\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.ShippingQuote.ShippingQuote_orderId_key",
+    "label": "Add unique constraint on \"ShippingQuote\" (orderId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "ShippingQuote_orderId_key",
+        "table": "ShippingQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ShippingQuote_orderId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ShippingQuote_orderId_key",
+          "public",
+          "\"public\".\"ShippingQuote\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"ShippingQuote_orderId_key\"",
+        "sql": "ALTER TABLE \"public\".\"ShippingQuote\" ADD CONSTRAINT \"ShippingQuote_orderId_key\" UNIQUE (\"orderId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"ShippingQuote_orderId_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ShippingQuote_orderId_key",
+          "public",
+          "\"public\".\"ShippingQuote\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Order.Order_shippingQuoteId_idx_018a9cf1",
+    "label": "Create index \"Order_shippingQuoteId_idx_018a9cf1\" on \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Order_shippingQuoteId_idx_018a9cf1",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Order_shippingQuoteId_idx_018a9cf1\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Order_shippingQuoteId_idx_018a9cf1\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Order_shippingQuoteId_idx_018a9cf1\"",
+        "sql": "CREATE INDEX \"Order_shippingQuoteId_idx_018a9cf1\" ON \"public\".\"Order\" (\"shippingQuoteId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Order_shippingQuoteId_idx_018a9cf1\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Order_shippingQuoteId_idx_018a9cf1\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.OrderShippingAddress.OrderShippingAddress_sourceAddressId_idx_05621e40",
+    "label": "Create index \"OrderShippingAddress_sourceAddressId_idx_05621e40\" on \"OrderShippingAddress\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "OrderShippingAddress_sourceAddressId_idx_05621e40",
+        "table": "OrderShippingAddress"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"OrderShippingAddress_sourceAddressId_idx_05621e40\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderShippingAddress_sourceAddressId_idx_05621e40\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"OrderShippingAddress_sourceAddressId_idx_05621e40\"",
+        "sql": "CREATE INDEX \"OrderShippingAddress_sourceAddressId_idx_05621e40\" ON \"public\".\"OrderShippingAddress\" (\"sourceAddressId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"OrderShippingAddress_sourceAddressId_idx_05621e40\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"OrderShippingAddress_sourceAddressId_idx_05621e40\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.OrderShippingAddress.OrderShippingAddress_orderId_fkey",
+    "label": "Add foreign key \"OrderShippingAddress_orderId_fkey\" on \"OrderShippingAddress\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "OrderShippingAddress_orderId_fkey",
+        "table": "OrderShippingAddress"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"OrderShippingAddress_orderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "OrderShippingAddress_orderId_fkey",
+          "public",
+          "\"public\".\"OrderShippingAddress\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"OrderShippingAddress_orderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"OrderShippingAddress\"\nADD CONSTRAINT \"OrderShippingAddress_orderId_fkey\"\nFOREIGN KEY (\"orderId\")\nREFERENCES \"public\".\"Order\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"OrderShippingAddress_orderId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "OrderShippingAddress_orderId_fkey",
+          "public",
+          "\"public\".\"OrderShippingAddress\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.OrderShippingAddress.OrderShippingAddress_sourceAddressId_fkey",
+    "label": "Add foreign key \"OrderShippingAddress_sourceAddressId_fkey\" on \"OrderShippingAddress\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "OrderShippingAddress_sourceAddressId_fkey",
+        "table": "OrderShippingAddress"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"OrderShippingAddress_sourceAddressId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "OrderShippingAddress_sourceAddressId_fkey",
+          "public",
+          "\"public\".\"OrderShippingAddress\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"OrderShippingAddress_sourceAddressId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"OrderShippingAddress\"\nADD CONSTRAINT \"OrderShippingAddress_sourceAddressId_fkey\"\nFOREIGN KEY (\"sourceAddressId\")\nREFERENCES \"public\".\"Address\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"OrderShippingAddress_sourceAddressId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "OrderShippingAddress_sourceAddressId_fkey",
+          "public",
+          "\"public\".\"OrderShippingAddress\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ShippingQuote.ShippingQuote_orderId_fkey",
+    "label": "Add foreign key \"ShippingQuote_orderId_fkey\" on \"ShippingQuote\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ShippingQuote_orderId_fkey",
+        "table": "ShippingQuote"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ShippingQuote_orderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ShippingQuote_orderId_fkey",
+          "public",
+          "\"public\".\"ShippingQuote\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ShippingQuote_orderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ShippingQuote\"\nADD CONSTRAINT \"ShippingQuote_orderId_fkey\"\nFOREIGN KEY (\"orderId\")\nREFERENCES \"public\".\"Order\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ShippingQuote_orderId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ShippingQuote_orderId_fkey",
+          "public",
+          "\"public\".\"ShippingQuote\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Order.Order_shippingQuoteId_fkey",
+    "label": "Add foreign key \"Order_shippingQuoteId_fkey\" on \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Order_shippingQuoteId_fkey",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Order_shippingQuoteId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Order_shippingQuoteId_fkey",
+          "public",
+          "\"public\".\"Order\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Order_shippingQuoteId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Order\"\nADD CONSTRAINT \"Order_shippingQuoteId_fkey\"\nFOREIGN KEY (\"shippingQuoteId\")\nREFERENCES \"public\".\"ShippingQuote\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Order_shippingQuoteId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Order_shippingQuoteId_fkey",
+          "public",
+          "\"public\".\"Order\""
+        ]
+      }
+    ]
+  }
+]

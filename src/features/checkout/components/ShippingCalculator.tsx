@@ -1,24 +1,41 @@
 import React, { useState } from 'react';
+import axios from 'axios';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
-import { calculateShipping, ShippingResult } from '@/services/mocks/superFreteApi';
 import { useCartStore } from '@/store/useCartStore';
+import { appToast } from '@/lib/toast';
+
+interface ShippingOption {
+  serviceId: number;
+  name: string;
+  carrier: string | null;
+  price: number;
+  deliveryDays: number | null;
+  estimated: boolean;
+}
 
 export function ShippingCalculator() {
-  const { checkoutCep, setCheckoutCep, setCheckoutShippingCost } = useCartStore();
+  const { items, checkoutCep, setCheckoutCep, setCheckoutShippingCost } = useCartStore();
   const [cep, setCep] = useState(checkoutCep || '');
   const [isLoading, setIsLoading] = useState(false);
-  const [result, setResult] = useState<ShippingResult | null>(null);
+  const [result, setResult] = useState<ShippingOption | null>(null);
 
   const handleCalculate = async () => {
     if (cep.length !== 8) return;
     setIsLoading(true);
     try {
-      const data = await calculateShipping(cep);
-      setResult(data);
+      const res = await axios.post('/api/shipping/quote', {
+        cep,
+        lines: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+      });
+      const [option] = res.data.data.options as ShippingOption[];
+      if (!option) return;
+      setResult(option);
       setCheckoutCep(cep);
-      setCheckoutShippingCost(data.price);
+      setCheckoutShippingCost(option.price);
+    } catch {
+      appToast.error('Não foi possível calcular o frete para este CEP.');
     } finally {
       setIsLoading(false);
     }
@@ -60,15 +77,22 @@ export function ShippingCalculator() {
         <div className="mt-2 flex flex-col gap-1 justify-end rounded-sm">
           <div className="flex justify-between items-center">
             <Typography variant="body" color="light-bg" className="font-body">
-              {result.address}
+              {result.carrier ? `${result.carrier} — ${result.name}` : result.name}
             </Typography>
             <Typography variant="body" color="light-bg" className="font-bold">
               {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(result.price)}
             </Typography>
           </div>
-          <Typography variant="label" color="light-bg" className="font-body opacity-70">
-            Entrega em {result.deliveryDays} dias úteis
-          </Typography>
+          {result.deliveryDays !== null && (
+            <Typography variant="label" color="light-bg" className="font-body opacity-70">
+              Entrega em {result.deliveryDays} dias úteis
+            </Typography>
+          )}
+          {result.estimated && (
+            <Typography variant="label" color="light-bg" className="font-body opacity-70">
+              Frete estimado — o valor pode mudar
+            </Typography>
+          )}
         </div>
       )}
     </div>

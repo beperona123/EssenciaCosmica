@@ -20,6 +20,16 @@ interface ApiOrderStatusHistoryEntry {
   createdAt: string;
 }
 
+interface ApiShippingAddress {
+  street: string;
+  number: string;
+  complement: string | null;
+  district: string;
+  city: string;
+  state: string;
+  cep: string;
+}
+
 export interface ApiOrder {
   id: string;
   status: string;
@@ -30,14 +40,15 @@ export interface ApiOrder {
   orderItems: ApiOrderItem[];
   promotions: ApiOrderPromotion[];
   statusHistory?: ApiOrderStatusHistoryEntry[];
+  shippingAddress?: ApiShippingAddress | null;
 }
 
 /**
  * `GET /api/orders` / `GET /api/orders/[id]` → the profile UI's `OrderData`.
- * No per-order address is persisted (see customer-order-lifecycle design.md);
- * `address` stays `null` until the system tracks one. Product name/category
- * come from a real (if shallow) catalog join — image enrichment is
- * `storefront-live-data`'s job.
+ * `address` comes from the order's `OrderShippingAddress` snapshot
+ * (`checkout-shipping-quote`) — `null` only for an order placed before that
+ * change shipped. Product name/category come from a real (if shallow)
+ * catalog join — image enrichment is `storefront-live-data`'s job.
  */
 export function mapApiOrder(order: ApiOrder): OrderData {
   return {
@@ -51,7 +62,17 @@ export function mapApiOrder(order: ApiOrder): OrderData {
       quantity: item.quantity,
       unitPrice: Number(item.price),
     })),
-    address: null,
+    address: order.shippingAddress
+      ? {
+          street: order.shippingAddress.street,
+          number: order.shippingAddress.number,
+          complement: order.shippingAddress.complement,
+          neighborhood: order.shippingAddress.district,
+          city: order.shippingAddress.city,
+          state: order.shippingAddress.state,
+          zipCode: order.shippingAddress.cep,
+        }
+      : null,
     subtotal: Number(order.subtotal),
     shippingValue: Number(order.shipping),
     promotions: order.promotions.map((p) => ({

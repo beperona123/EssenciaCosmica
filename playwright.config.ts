@@ -38,13 +38,17 @@ export default defineConfig({
     // AbacatePay stays mocked (no real network call, see AbacatePayService)
     // with a short PIX TTL, so `pix-payment-expiry`'s auto-cancel e2e
     // (tests/e2e/pix-expiry.e2e.ts) doesn't need a real sandbox account and
-    // doesn't have to wait out a real provider-default deadline. Not in
-    // `.env.test` itself so the Jest integration suite — which mocks
-    // AbacatePay's HTTP boundary directly and asserts against it — is
+    // doesn't have to wait out a real provider-default deadline. SuperFrete
+    // stays mocked too (see SuperFreteService) so checkout e2e specs
+    // (tests/e2e/orders.e2e.ts) can choose between multiple real-looking
+    // carrier services without a real sandbox account. Neither is in
+    // `.env.test` itself so the Jest integration suite — which mocks each
+    // provider's HTTP boundary directly and asserts against it — is
     // unaffected.
     env: {
       MOCK_ABACATEPAY: '1',
       PIX_EXPIRES_IN_SECONDS: '5',
+      MOCK_SUPERFRETE: '1',
     },
   },
 });

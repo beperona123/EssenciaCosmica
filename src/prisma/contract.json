@@ -24,6 +24,10 @@
       "model": "OrderPromotion",
       "namespace": "public"
     },
+    "OrderShippingAddress": {
+      "model": "OrderShippingAddress",
+      "namespace": "public"
+    },
     "OrderStatusHistory": {
       "model": "OrderStatusHistory",
       "namespace": "public"
@@ -54,6 +58,10 @@
     },
     "Session": {
       "model": "Session",
+      "namespace": "public"
+    },
+    "ShippingQuote": {
+      "model": "ShippingQuote",
       "namespace": "public"
     },
     "ShippingRule": {
@@ -147,6 +155,21 @@
               }
             },
             "relations": {
+              "orderShippingAddresses": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "sourceAddressId"
+                  ]
+                },
+                "to": {
+                  "model": "OrderShippingAddress",
+                  "namespace": "public"
+                }
+              },
               "user": {
                 "cardinality": "N:1",
                 "on": {
@@ -389,10 +412,24 @@
                   }
                 }
               },
+              "freightEstimated": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "manualHandlingRequired": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
                   "kind": "scalar"
                 }
               },
@@ -432,6 +469,13 @@
                     "precision": 10,
                     "scale": 2
                   }
+                }
+              },
+              "shippingQuoteId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
                 }
               },
               "status": {
@@ -485,6 +529,21 @@
               }
             },
             "relations": {
+              "lockedShippingQuote": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "shippingQuoteId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "ShippingQuote",
+                  "namespace": "public"
+                }
+              },
               "orderItems": {
                 "cardinality": "1:N",
                 "on": {
@@ -545,6 +604,36 @@
                   "namespace": "public"
                 }
               },
+              "shippingAddress": {
+                "cardinality": "1:1",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "orderId"
+                  ]
+                },
+                "to": {
+                  "model": "OrderShippingAddress",
+                  "namespace": "public"
+                }
+              },
+              "shippingQuote": {
+                "cardinality": "1:1",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "orderId"
+                  ]
+                },
+                "to": {
+                  "model": "ShippingQuote",
+                  "namespace": "public"
+                }
+              },
               "user": {
                 "cardinality": "N:1",
                 "on": {
@@ -575,8 +664,14 @@
                 "discount": {
                   "column": "discount"
                 },
+                "freightEstimated": {
+                  "column": "freightEstimated"
+                },
                 "id": {
                   "column": "id"
+                },
+                "manualHandlingRequired": {
+                  "column": "manualHandlingRequired"
                 },
                 "paymentExpiresAt": {
                   "column": "paymentExpiresAt"
@@ -589,6 +684,9 @@
                 },
                 "shipping": {
                   "column": "shipping"
+                },
+                "shippingQuoteId": {
+                  "column": "shippingQuoteId"
                 },
                 "status": {
                   "column": "status"
@@ -888,6 +986,191 @@
               },
               "namespaceId": "public",
               "table": "OrderPromotion"
+            }
+          },
+          "OrderShippingAddress": {
+            "fields": {
+              "cep": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "city": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "complement": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "district": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "number": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "orderId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "recipientCpf": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "recipientName": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "recipientPhone": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "sourceAddressId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "state": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "street": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "order": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "orderId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Order",
+                  "namespace": "public"
+                }
+              },
+              "sourceAddress": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "sourceAddressId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Address",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "cep": {
+                  "column": "cep"
+                },
+                "city": {
+                  "column": "city"
+                },
+                "complement": {
+                  "column": "complement"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "district": {
+                  "column": "district"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "number": {
+                  "column": "number"
+                },
+                "orderId": {
+                  "column": "orderId"
+                },
+                "recipientCpf": {
+                  "column": "recipientCpf"
+                },
+                "recipientName": {
+                  "column": "recipientName"
+                },
+                "recipientPhone": {
+                  "column": "recipientPhone"
+                },
+                "sourceAddressId": {
+                  "column": "sourceAddressId"
+                },
+                "state": {
+                  "column": "state"
+                },
+                "street": {
+                  "column": "street"
+                }
+              },
+              "namespaceId": "public",
+              "table": "OrderShippingAddress"
             }
           },
           "OrderStatusHistory": {
@@ -2045,6 +2328,318 @@
               "table": "Session"
             }
           },
+          "ShippingQuote": {
+            "fields": {
+              "carrier": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "deliveryDays": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "deliveryRangeMax": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "deliveryRangeMin": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "expiresAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "fromCep": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "insuranceValue": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
+                }
+              },
+              "isEstimated": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "lockedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "orderId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "packageCount": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "packagesJson": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "packedHeightMm": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "packedLengthMm": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "packedWeightGrams": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "packedWidthMm": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "price": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/numeric@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
+                }
+              },
+              "provider": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "rawResponseJson": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "serviceId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "serviceName": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "source": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/enum@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "typeName": "ShippingQuoteSource"
+                  }
+                }
+              },
+              "toCep": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "lockingOrders": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "shippingQuoteId"
+                  ]
+                },
+                "to": {
+                  "model": "Order",
+                  "namespace": "public"
+                }
+              },
+              "order": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "orderId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Order",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "carrier": {
+                  "column": "carrier"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "deliveryDays": {
+                  "column": "deliveryDays"
+                },
+                "deliveryRangeMax": {
+                  "column": "deliveryRangeMax"
+                },
+                "deliveryRangeMin": {
+                  "column": "deliveryRangeMin"
+                },
+                "expiresAt": {
+                  "column": "expiresAt"
+                },
+                "fromCep": {
+                  "column": "fromCep"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "insuranceValue": {
+                  "column": "insuranceValue"
+                },
+                "isEstimated": {
+                  "column": "isEstimated"
+                },
+                "lockedAt": {
+                  "column": "lockedAt"
+                },
+                "orderId": {
+                  "column": "orderId"
+                },
+                "packageCount": {
+                  "column": "packageCount"
+                },
+                "packagesJson": {
+                  "column": "packagesJson"
+                },
+                "packedHeightMm": {
+                  "column": "packedHeightMm"
+                },
+                "packedLengthMm": {
+                  "column": "packedLengthMm"
+                },
+                "packedWeightGrams": {
+                  "column": "packedWeightGrams"
+                },
+                "packedWidthMm": {
+                  "column": "packedWidthMm"
+                },
+                "price": {
+                  "column": "price"
+                },
+                "provider": {
+                  "column": "provider"
+                },
+                "rawResponseJson": {
+                  "column": "rawResponseJson"
+                },
+                "serviceId": {
+                  "column": "serviceId"
+                },
+                "serviceName": {
+                  "column": "serviceName"
+                },
+                "source": {
+                  "column": "source"
+                },
+                "toCep": {
+                  "column": "toCep"
+                }
+              },
+              "namespaceId": "public",
+              "table": "ShippingQuote"
+            }
+          },
           "ShippingRule": {
             "fields": {
               "id": {
@@ -2660,6 +3255,14 @@
                 "ADMIN"
               ],
               "typeName": "Role"
+            },
+            "ShippingQuoteSource": {
+              "kind": "postgres-enum",
+              "members": [
+                "SUPERFRETE_LIVE",
+                "FLAT_RULE_FALLBACK"
+              ],
+              "typeName": "ShippingQuoteSource"
             }
           },
           "table": {
@@ -2902,9 +3505,27 @@
                     "scale": 2
                   }
                 },
+                "freightEstimated": {
+                  "codecId": "pg/bool@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nativeType": "bool",
+                  "nullable": false
+                },
                 "id": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
+                  "nullable": false
+                },
+                "manualHandlingRequired": {
+                  "codecId": "pg/bool@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nativeType": "bool",
                   "nullable": false
                 },
                 "paymentExpiresAt": {
@@ -2936,6 +3557,11 @@
                     "precision": 10,
                     "scale": 2
                   }
+                },
+                "shippingQuoteId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
                 },
                 "status": {
                   "codecId": "pg/enum@1",
@@ -3002,9 +3628,36 @@
                     "namespaceId": "public",
                     "tableName": "User"
                   }
+                },
+                {
+                  "onDelete": "setNull",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "shippingQuoteId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Order"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ShippingQuote"
+                  }
                 }
               ],
-              "indexes": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "shippingQuoteId"
+                  ],
+                  "name": "Order_shippingQuoteId_idx_018a9cf1",
+                  "prefix": "Order_shippingQuoteId_idx",
+                  "unique": false
+                }
+              ],
               "primaryKey": {
                 "columns": [
                   "id"
@@ -3274,6 +3927,147 @@
                 ]
               },
               "uniques": []
+            },
+            "OrderShippingAddress": {
+              "columns": {
+                "cep": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "city": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "complement": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "district": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "number": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "orderId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "recipientCpf": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "recipientName": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "recipientPhone": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "sourceAddressId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "state": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "street": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "onDelete": "cascade",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "orderId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "OrderShippingAddress"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Order"
+                  }
+                },
+                {
+                  "onDelete": "setNull",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "sourceAddressId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "OrderShippingAddress"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Address"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "sourceAddressId"
+                  ],
+                  "name": "OrderShippingAddress_sourceAddressId_idx_05621e40",
+                  "prefix": "OrderShippingAddress_sourceAddressId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "orderId"
+                  ]
+                }
+              ]
             },
             "OrderStatusHistory": {
               "columns": {
@@ -4145,6 +4939,210 @@
               },
               "uniques": []
             },
+            "ShippingQuote": {
+              "columns": {
+                "carrier": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "deliveryDays": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": true
+                },
+                "deliveryRangeMax": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": true
+                },
+                "deliveryRangeMin": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": true
+                },
+                "expiresAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "fromCep": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "insuranceValue": {
+                  "codecId": "pg/numeric@1",
+                  "nativeType": "numeric",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
+                },
+                "isEstimated": {
+                  "codecId": "pg/bool@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nativeType": "bool",
+                  "nullable": false
+                },
+                "lockedAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "orderId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "packageCount": {
+                  "codecId": "pg/int4@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": 1
+                  },
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "packagesJson": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": true
+                },
+                "packedHeightMm": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "packedLengthMm": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "packedWeightGrams": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "packedWidthMm": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "price": {
+                  "codecId": "pg/numeric@1",
+                  "nativeType": "numeric",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 10,
+                    "scale": 2
+                  }
+                },
+                "provider": {
+                  "codecId": "pg/text@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "superfrete"
+                  },
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "rawResponseJson": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": true
+                },
+                "serviceId": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "serviceName": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "source": {
+                  "codecId": "pg/enum@1",
+                  "nativeType": "ShippingQuoteSource",
+                  "nullable": false,
+                  "typeParams": {
+                    "typeName": "ShippingQuoteSource"
+                  },
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "ShippingQuoteSource",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "toCep": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "onDelete": "cascade",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "orderId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ShippingQuote"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Order"
+                  }
+                }
+              ],
+              "indexes": [],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "orderId"
+                  ]
+                }
+              ]
+            },
             "ShippingRule": {
               "columns": {
                 "id": {
@@ -4620,6 +5618,13 @@
                 "CUSTOMER",
                 "ADMIN"
               ]
+            },
+            "ShippingQuoteSource": {
+              "kind": "valueSet",
+              "values": [
+                "SUPERFRETE_LIVE",
+                "FLAT_RULE_FALLBACK"
+              ]
             }
           }
         },
@@ -4627,10 +5632,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "7ee52fb81fcd8a12812689c98cd2a8dd5b05b581b1d18401982afabfd1058dbc"
+    "storageHash": "16b68284a6ef78237085f23dc3b50e2a74aae6791b47350bc41a547593846bee"
   },
   "execution": {
-    "executionHash": "692d3fbe7dd9452f02dc760f866aa0a2762a82650ddac6aae331bbc840f119f6",
+    "executionHash": "f1fb26b35f85588ec39fd5f18bbb88706d1a88d8b5a100d21ac7d8762840e8ed",
     "mutations": {
       "defaults": [
         {
@@ -4653,6 +5658,17 @@
             "column": "id",
             "namespace": "public",
             "table": "OrderPromotion"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv4",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "id",
+            "namespace": "public",
+            "table": "OrderShippingAddress"
           }
         },
         {
@@ -4719,6 +5735,17 @@
             "column": "id",
             "namespace": "public",
             "table": "PromotionRedemption"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv4",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "id",
+            "namespace": "public",
+            "table": "ShippingQuote"
           }
         },
         {

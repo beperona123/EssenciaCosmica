@@ -54,17 +54,34 @@ async function seedPromotion(over: Record<string, unknown> = {}): Promise<void> 
   });
 }
 
+/**
+ * These products carry no physical dimensions, so `ShippingQuoteService`
+ * always falls back to the flat per-state `ShippingRule` price (see
+ * `checkout-shipping-quote`) rather than calling the carrier — deterministic
+ * and network-free for these pricing/promotion-focused tests.
+ */
+async function seedShippingRule(state: string, price: string): Promise<void> {
+  await db.orm.public.ShippingRule.create({
+    id: crypto.randomUUID(),
+    state,
+    price,
+    isActive: true,
+  });
+}
+
 describe('OrderService.priceCart (integration)', () => {
   it('prices a cart against real batches and a real automatic promotion', async () => {
     const productId = await seedProduct();
     await seedBatch(productId, { regularPrice: '100.00' });
     await seedPromotion({ name: 'Automática 10%', value: '10' });
+    await seedShippingRule('SP', '15.00');
 
     const result = await OrderService.priceCart({
       lines: [{ productId, quantity: 2 }], // subtotal 200
       couponCodes: [],
       userId: null,
-      shipping: 15,
+      toCep: '01000000',
+      toState: 'SP',
     });
 
     expect(result.subtotal).toBe(200);
@@ -83,7 +100,8 @@ describe('OrderService.priceCart (integration)', () => {
       lines: [{ productId, quantity: 1 }],
       couponCodes: [],
       userId: null,
-      shipping: 0,
+      toCep: '01000000',
+      toState: 'SP',
     });
     expect(withoutCode.discount).toBe(0);
 
@@ -91,7 +109,8 @@ describe('OrderService.priceCart (integration)', () => {
       lines: [{ productId, quantity: 1 }],
       couponCodes: ['promo10'],
       userId: null,
-      shipping: 0,
+      toCep: '01000000',
+      toState: 'SP',
     });
     expect(withCode.discount).toBe(5);
     expect(withCode.total).toBe(45);
@@ -105,7 +124,8 @@ describe('OrderService.priceCart (integration)', () => {
       lines: [{ productId, quantity: 1 }],
       couponCodes: [],
       userId: null,
-      shipping: 0,
+      toCep: '01000000',
+      toState: 'SP',
     });
 
     expect(result.subtotal).toBe(30);

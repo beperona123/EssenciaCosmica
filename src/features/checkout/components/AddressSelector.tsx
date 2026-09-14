@@ -78,7 +78,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
     mode: 'add',
   });
 
-  const { setCheckoutShippingCost, setSelectedAddressId } = useCartStore();
+  const { setSelectedAddressId } = useCartStore();
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -113,7 +113,6 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
 
   useEffect(() => {
     setSelectedAddressId(selectedAddress?.id ?? null);
-    setCheckoutShippingCost(selectedAddress ? 15.90 : null);
     onAddressSelected?.(selectedAddress);
     // Only the selected address's identity should re-trigger this; the
     // setters are stable store actions and onAddressSelected is optional.
@@ -141,10 +140,6 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
     setModalState({ isOpen: false, mode: 'add' });
     await load();
   };
-
-  // Simulação de cálculo de frete — real-shipping-calculation cobre isso.
-  const shippingCost = selectedAddress ? 'R$ 15,90' : '--';
-  const shippingDays = selectedAddress ? '3 dias' : '--';
 
   if (isLoading) {
     return <div className="h-24 rounded-[var(--radius)] bg-surface border border-outline animate-pulse" />;
@@ -205,23 +200,13 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
       </Select>
 
       {selectedAddress && (
-        <div className="flex flex-col lg:grid lg:grid-cols-[1fr_200px] lg:gap-4 items-stretch border border-outline lg:border-none rounded-[var(--radius)] overflow-hidden lg:overflow-visible bg-surface lg:bg-transparent">
-          <div className="lg:contents [&>div]:border-none lg:[&>div]:border-solid [&>div]:border-outline [&>div]:rounded-none lg:[&>div]:rounded-xl">
-            <AddressCard
-              address={selectedAddress}
-              onEdit={() => setModalState({ isOpen: true, mode: 'edit', address: selectedAddress })}
-            />
-          </div>
-          <div className="border-t border-outline lg:border lg:rounded-[var(--radius)] p-4 lg:p-6 flex flex-col justify-between bg-surface gap-1 lg:gap-0">
-            <Typography variant="label" className="opacity-70 text-left lg:text-right w-full block">Frete</Typography>
-            <Typography variant="body" className="text-left lg:text-right w-full block my-auto text-xl font-bold">
-              {shippingCost}
-            </Typography>
-            <Typography variant="label" className="opacity-70 text-left lg:text-right w-full block">
-              Entrega em {shippingDays}
-            </Typography>
-          </div>
-        </div>
+        // Shipping options/price/estimate now live in OrderSummary (it owns
+        // the real quote — see `checkout-shipping-quote` design D5); this
+        // card only picks the delivery address.
+        <AddressCard
+          address={selectedAddress}
+          onEdit={() => setModalState({ isOpen: true, mode: 'edit', address: selectedAddress })}
+        />
       )}
 
       <FeedbackModal

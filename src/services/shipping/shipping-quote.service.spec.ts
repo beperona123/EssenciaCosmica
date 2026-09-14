@@ -1,0 +1,275 @@
+import { ExternalServiceError, ValidationError } from '@/lib/errors';
+import type { StoreConfig } from '@/services/config/store-config.service';
+
+const mockGetStoreConfig = jest.fn();
+jest.mock('@/services/config/store-config.service', () => ({
+  get: () => mockGetStoreConfig(),
+}));
+
+const mockCalculate = jest.fn();
+jest.mock('./superfrete.service', () => ({
+  SuperFreteService: { calculate: (...args: unknown[]) => mockCalculate(...args) },
+}));
+
+const mockProductsAll = jest.fn();
+const mockBoxesAll = jest.fn();
+const mockOverridesAll = jest.fn();
+const mockRuleFirst = jest.fn();
+const mockShippingQuoteCreate = jest.fn();
+
+jest.mock('@/prisma/db', () => ({
+  db: {
+    orm: {
+      public: {
+        Product: { where: jest.fn(() => ({ all: mockProductsAll })) },
+        PackagingOption: { where: jest.fn(() => ({ all: mockBoxesAll })) },
+        PackagingOptionProduct: { all: mockOverridesAll },
+        ShippingRule: { where: jest.fn(() => ({ first: mockRuleFirst })) },
+        ShippingQuote: { create: mockShippingQuoteCreate },
+      },
+    },
+  },
+}));
+
+import { ShippingQuoteService, type QuoteForCartResult } from './shipping-quote.service';
+
+const SMALL_PRODUCT = { id: 'p1', weightGrams: 200, heightMm: 30, widthMm: 40, lengthMm: 50 };
+const BIG_BOX = {
+  id: 'box1',
+  innerHeightMm: 50,
+  innerWidthMm: 200,
+  innerLengthMm: 300,
+  maxWeightGrams: 5000,
+  emptyWeightGrams: 100,
+};
+
+function baseStoreConfig(overrides: Partial<StoreConfig> = {}): StoreConfig {
+  return {
+    id: 'store',
+    singleton: true,
+    cnpj: '11222333000181',
+    razaoSocial: 'Essência Cósmica',
+    nomeFantasia: null,
+    inscricaoEstadual: '',
+    regimeTributario: 1,
+    logradouro: '',
+    numero: '',
+    complemento: null,
+    bairro: '',
+    municipio: '',
+    municipioIbge: null,
+    cep: '',
+    uf: '',
+    focusNfeEnvironment: 'homologacao',
+    nfeSerie: 1,
+    superFreteEnvironment: 'sandbox',
+    superFreteFromCep: '01310100',
+    superFretePlatformName: 'Essência Cósmica',
+    superFreteContactEmail: 'contato@essenciacosmica.com',
+    defaultServiceIds: '1,2',
+    insuranceDefaultEnabled: false,
+    packingFillFactor: '1.30',
+    packingMaxBoxes: 3,
+    walletLowBalanceThreshold: null,
+    concurrentLabelCap: 5,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockGetStoreConfig.mockResolvedValue(baseStoreConfig());
+  mockProductsAll.mockResolvedValue([SMALL_PRODUCT]);
+  mockBoxesAll.mockResolvedValue([BIG_BOX]);
+  mockOverridesAll.mockResolvedValue([]);
+  mockRuleFirst.mockResolvedValue({ id: 'r1', state: 'SP', price: '25.00', isActive: true });
+  mockShippingQuoteCreate.mockResolvedValue({ id: 'sq1' });
+});
+
+describe('ShippingQuoteService.quoteForCart', () => {
+  it('packs a fitting cart and returns live options not marked estimated', async () => {
+    mockCalculate.mockResolvedValue([
+      { serviceId: 1, name: 'PAC', carrier: 'Correios', price: 23.61, deliveryDays: 5, deliveryRangeMin: 4, deliveryRangeMax: 6 },
+    ]);
+
+    const result = await ShippingQuoteService.quoteForCart({
+      toCep: '20040020',
+      toState: 'RJ',
+      lines: [{ productId: 'p1', quantity: 1 }],
+      declaredValue: 150,
+    });
+
+    expect(result.estimated).toBe(false);
+    expect(result.options).toEqual([
+      { serviceId: 1, name: 'PAC', carrier: 'Correios', price: 23.61, deliveryDays: 5, deliveryRangeMin: 4, deliveryRangeMax: 6, estimated: false },
+    ]);
+    expect(mockCalculate).toHaveBeenCalledTimes(1);
+    const [call] = mockCalculate.mock.calls[0];
+    expect(call.insuranceValue).toBe(150);
+    expect(call.serviceIds).toEqual([1, 2]);
+  });
+
+  it('falls back to the flat rate when a line product has no dimensions, without calling the carrier', async () => {
+    mockProductsAll.mockResolvedValue([{ id: 'p1', weightGrams: null, heightMm: null, widthMm: null, lengthMm: null }]);
+
+    const result = await ShippingQuoteService.quoteForCart({
+      toCep: '20040020',
+      toState: 'RJ',
+      lines: [{ productId: 'p1', quantity: 1 }],
+      declaredValue: 150,
+    });
+
+    expect(result.estimated).toBe(true);
+    expect(mockCalculate).not.toHaveBeenCalled();
+  });
+
+  it('falls back with reason NO_FIT when nothing in the catalog fits', async () => {
+    mockProductsAll.mockResolvedValue([{ id: 'p1', weightGrams: 200, heightMm: 9999, widthMm: 40, lengthMm: 50 }]);
+
+    const result = await ShippingQuoteService.quoteForCart({
+      toCep: '20040020',
+      toState: 'RJ',
+      lines: [{ productId: 'p1', quantity: 1 }],
+      declaredValue: 150,
+    });
+
+    expect(result.estimated).toBe(true);
+    expect(result.reason).toBe('NO_FIT');
+    expect(result.options[0]).toMatchObject({ serviceId: 0, name: 'Frete padrão', price: 25, estimated: true });
+    expect(mockCalculate).not.toHaveBeenCalled();
+  });
+
+  it('falls back with reason EXCEEDS_MAX_BOXES when the cart needs more boxes than allowed', async () => {
+    mockGetStoreConfig.mockResolvedValue(baseStoreConfig({ packingMaxBoxes: 1 }));
+    mockProductsAll.mockResolvedValue([{ id: 'p1', weightGrams: 3000, heightMm: 30, widthMm: 40, lengthMm: 50 }]);
+
+    const result = await ShippingQuoteService.quoteForCart({
+      toCep: '20040020',
+      toState: 'RJ',
+      lines: [{ productId: 'p1', quantity: 2 }],
+      declaredValue: 150,
+    });
+
+    expect(result.estimated).toBe(true);
+    expect(result.reason).toBe('EXCEEDS_MAX_BOXES');
+    expect(mockCalculate).not.toHaveBeenCalled();
+  });
+
+  it('falls back with reason CARRIER_ERROR when SuperFrete errors', async () => {
+    mockCalculate.mockRejectedValue(new ExternalServiceError('Falha ao contatar a SuperFrete.'));
+
+    const result = await ShippingQuoteService.quoteForCart({
+      toCep: '20040020',
+      toState: 'RJ',
+      lines: [{ productId: 'p1', quantity: 1 }],
+      declaredValue: 150,
+    });
+
+    expect(result.estimated).toBe(true);
+    expect(result.reason).toBe('CARRIER_ERROR');
+  });
+
+  it('falls back with reason NO_RULE and price zero when the destination state has no active rule', async () => {
+    mockRuleFirst.mockResolvedValue(null);
+    mockProductsAll.mockResolvedValue([{ id: 'p1', weightGrams: null, heightMm: null, widthMm: null, lengthMm: null }]);
+
+    const result = await ShippingQuoteService.quoteForCart({
+      toCep: '20040020',
+      toState: 'AC',
+      lines: [{ productId: 'p1', quantity: 1 }],
+      declaredValue: 150,
+    });
+
+    expect(result.reason).toBe('NO_RULE');
+    expect(result.options[0].price).toBe(0);
+  });
+
+  it('sums prices across packages and takes the max delivery time when the cart splits into multiple packages', async () => {
+    mockProductsAll.mockResolvedValue([{ id: 'p1', weightGrams: 3000, heightMm: 30, widthMm: 40, lengthMm: 50 }]);
+    mockCalculate
+      .mockResolvedValueOnce([{ serviceId: 1, name: 'PAC', carrier: 'Correios', price: 10, deliveryDays: 5, deliveryRangeMin: 4, deliveryRangeMax: 6 }])
+      .mockResolvedValueOnce([{ serviceId: 1, name: 'PAC', carrier: 'Correios', price: 15, deliveryDays: 7, deliveryRangeMin: 5, deliveryRangeMax: 9 }]);
+
+    const result = await ShippingQuoteService.quoteForCart({
+      toCep: '20040020',
+      toState: 'RJ',
+      lines: [{ productId: 'p1', quantity: 2 }],
+      declaredValue: 150,
+    });
+
+    expect(mockCalculate).toHaveBeenCalledTimes(2);
+    expect(result.estimated).toBe(false);
+    expect(result.options).toEqual([
+      { serviceId: 1, name: 'PAC', carrier: 'Correios', price: 25, deliveryDays: 7, deliveryRangeMin: 5, deliveryRangeMax: 9, estimated: false },
+    ]);
+  });
+});
+
+describe('ShippingQuoteService.lockForOrder', () => {
+  it('inserts a ShippingQuote row with source SUPERFRETE_LIVE and isEstimated false for a live quote', async () => {
+    const quote: QuoteForCartResult = {
+      options: [{ serviceId: 1, name: 'PAC', carrier: 'Correios', price: 23.61, deliveryDays: 5, deliveryRangeMin: 4, deliveryRangeMax: 6, estimated: false }],
+      estimated: false,
+      fromCep: '01310100',
+      toCep: '20040020',
+      insuranceValue: 150,
+      packages: [{ packagingOptionId: 'box1', weightGrams: 300, heightMm: 50, widthMm: 200, lengthMm: 300, contents: [] }],
+      rawResponseJson: null,
+    };
+
+    await ShippingQuoteService.lockForOrder('order-1', 1, quote);
+
+    expect(mockShippingQuoteCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderId: 'order-1',
+        source: 'SUPERFRETE_LIVE',
+        isEstimated: false,
+        serviceId: 1,
+        price: '23.61',
+        packageCount: 1,
+      }),
+    );
+  });
+
+  it('inserts a ShippingQuote row with source FLAT_RULE_FALLBACK and isEstimated true for a fallback quote', async () => {
+    const quote: QuoteForCartResult = {
+      options: [{ serviceId: 0, name: 'Frete padrão', carrier: null, price: 25, deliveryDays: null, deliveryRangeMin: null, deliveryRangeMax: null, estimated: true }],
+      estimated: true,
+      reason: 'NO_FIT',
+      fromCep: '01310100',
+      toCep: '20040020',
+      insuranceValue: 150,
+      packages: [],
+      rawResponseJson: null,
+    };
+
+    await ShippingQuoteService.lockForOrder('order-1', 0, quote);
+
+    expect(mockShippingQuoteCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderId: 'order-1',
+        source: 'FLAT_RULE_FALLBACK',
+        isEstimated: true,
+        serviceId: 0,
+        packageCount: 0,
+        packedWeightGrams: 0,
+      }),
+    );
+  });
+
+  it('throws ValidationError when the chosen serviceId is not among the quoted options', async () => {
+    const quote: QuoteForCartResult = {
+      options: [{ serviceId: 1, name: 'PAC', carrier: 'Correios', price: 23.61, deliveryDays: 5, deliveryRangeMin: 4, deliveryRangeMax: 6, estimated: false }],
+      estimated: false,
+      fromCep: '01310100',
+      toCep: '20040020',
+      insuranceValue: 150,
+      packages: [],
+      rawResponseJson: null,
+    };
+
+    await expect(ShippingQuoteService.lockForOrder('order-1', 99, quote)).rejects.toThrow(ValidationError);
+  });
+});

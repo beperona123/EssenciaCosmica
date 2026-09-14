@@ -35,8 +35,62 @@ namespace public {
     state      String
     isMain     Boolean @default(false)
     user       User    @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Address_userId_fkey", index: false)
+    orderShippingAddresses OrderShippingAddress[]
 
     @@map("Address")
+  }
+
+  model ShippingQuote {
+    id                 String                        @id @default(uuid())
+    orderId            String                        @unique
+    provider           String                        @default("superfrete")
+    source             pg.enum(ShippingQuoteSource)
+    fromCep            String
+    toCep              String
+    serviceId          Int
+    serviceName        String
+    carrier            String?
+    price              Numeric(10, 2)
+    insuranceValue     Numeric(10, 2)
+    deliveryDays       Int?
+    deliveryRangeMin   Int?
+    deliveryRangeMax   Int?
+    packedWeightGrams  Int
+    packedHeightMm     Int
+    packedWidthMm      Int
+    packedLengthMm     Int
+    packageCount       Int                           @default(1)
+    packagesJson       Json?
+    isEstimated        Boolean                       @default(false)
+    rawResponseJson    Json?
+    lockedAt           TimestampString(3)?
+    expiresAt          TimestampString(3)?
+    createdAt          TimestampString(3)            @default(now())
+    order              Order                         @relation("ShippingQuoteForOrder", fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    lockingOrders       Order[]                      @relation("OrderLockedShippingQuote")
+
+    @@map("ShippingQuote")
+  }
+
+  model OrderShippingAddress {
+    id               String   @id @default(uuid())
+    orderId          String   @unique
+    recipientName    String
+    recipientCpf     String?
+    recipientPhone   String?
+    cep              String
+    street           String
+    number           String
+    district         String
+    city             String
+    state            String
+    complement       String?
+    sourceAddressId  String?
+    createdAt        TimestampString(3) @default(now())
+    order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    sourceAddress    Address? @relation(fields: [sourceAddressId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+    @@map("OrderShippingAddress")
   }
 
   model Order {
@@ -52,6 +106,9 @@ namespace public {
     postedAt            TimestampString(3)?
     pixChargeId         String?
     paymentExpiresAt    TimestampString(3)?
+    shippingQuoteId     String?
+    freightEstimated    Boolean               @default(false)
+    manualHandlingRequired Boolean            @default(false)
     createdAt           TimestampString(3)          @default(now())
     updatedAt           TimestampString(3)
     orderItems          OrderItem[]
@@ -59,6 +116,9 @@ namespace public {
     orderStatusHistory  OrderStatusHistory[]
     promotions          OrderPromotion[]
     redemptions         PromotionRedemption[]
+    shippingQuote       ShippingQuote?        @relation("ShippingQuoteForOrder")
+    lockedShippingQuote ShippingQuote?        @relation("OrderLockedShippingQuote", fields: [shippingQuoteId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    shippingAddress     OrderShippingAddress?
 
     @@map("Order")
   }
@@ -326,6 +386,11 @@ namespace public {
     PRE_SALE = "PRE_SALE"
     ACTIVE = "ACTIVE"
     SOLD_OUT = "SOLD_OUT"
+  }
+
+  native_enum ShippingQuoteSource {
+    SUPERFRETE_LIVE = "SUPERFRETE_LIVE"
+    FLAT_RULE_FALLBACK = "FLAT_RULE_FALLBACK"
   }
 
   native_enum OrderStatus {

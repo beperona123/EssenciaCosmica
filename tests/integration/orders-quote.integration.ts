@@ -58,6 +58,15 @@ async function seedProduct(): Promise<string> {
   return id;
 }
 
+async function seedShippingRule(state: string, price: string): Promise<void> {
+  await db.orm.public.ShippingRule.create({
+    id: crypto.randomUUID(),
+    state,
+    price,
+    isActive: true,
+  });
+}
+
 function quote(token: string, body: unknown) {
   return Promise.resolve(
     quotePOST(
@@ -72,24 +81,45 @@ function quote(token: string, body: unknown) {
 
 describe('POST /api/orders/quote (DB integration)', () => {
   it('rejects an unauthenticated request', async () => {
-    const res = await quote('', { addressId: 'x', couponCodes: [], lines: [], shipping: 0 });
+    const res = await quote('', { addressId: 'x', couponCodes: [], lines: [] });
     expect(res.status).toBe(401);
   });
 
-  it('returns a valid quote for a real cart and address', async () => {
+  it('returns a valid quote for a real cart and address, computing shipping server-side', async () => {
     const { token, addressId } = await customer();
     const productId = await seedProduct();
+    await seedShippingRule('SP', '10.00');
 
     const res = await quote(token, {
       addressId,
       couponCodes: [],
       lines: [{ productId, quantity: 2 }],
-      shipping: 10,
     });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data.subtotal).toBe(200);
+    // No product dims are seeded, so the quote falls back to the active
+    // ShippingRule flat price for the address's state.
+    expect(body.data.shipping).toBe(10);
+    expect(body.data.shippingEstimated).toBe(true);
+    expect(body.data.shippingOptions).toHaveLength(1);
     expect(body.data.total).toBe(210);
+  });
+
+  it('ignores a client-supplied shipping amount in the body', async () => {
+    const { token, addressId } = await customer();
+    const productId = await seedProduct();
+    await seedShippingRule('SP', '10.00');
+
+    const res = await quote(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 1 }],
+      shipping: 999999,
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.shipping).toBe(10);
   });
 
   it('succeeds with an unknown coupon code, simply not applying it', async () => {
@@ -100,7 +130,6 @@ describe('POST /api/orders/quote (DB integration)', () => {
       addressId,
       couponCodes: ['NAOEXISTE'],
       lines: [{ productId, quantity: 1 }],
-      shipping: 0,
     });
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -110,7 +139,7 @@ describe('POST /api/orders/quote (DB integration)', () => {
 
   it('rejects an invalid body with a validation error', async () => {
     const { token } = await customer();
-    const res = await quote(token, { addressId: '', couponCodes: [], lines: [], shipping: -1 });
+    const res = await quote(token, { addressId: '', couponCodes: [], lines: [] });
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.code).toBe('VALIDATION_ERROR');
@@ -125,7 +154,6 @@ describe('POST /api/orders/quote (DB integration)', () => {
       addressId: other.addressId,
       couponCodes: [],
       lines: [{ productId, quantity: 1 }],
-      shipping: 0,
     });
     expect(res.status).toBe(404);
   });

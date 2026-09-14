@@ -4,6 +4,7 @@ import { apiErrorMessage } from '@/lib/http-error';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { Input } from '@/reusable/ui/input';
+import { RadioGroup, RadioGroupItem } from '@/reusable/ui/radio-group';
 import { useCartStore } from '@/store/useCartStore';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { appToast } from '@/lib/toast';
@@ -15,9 +16,23 @@ interface QuotedPromotion {
   appliedAmount: number;
 }
 
+interface ShippingOption {
+  serviceId: number;
+  name: string;
+  carrier: string | null;
+  price: number;
+  deliveryDays: number | null;
+  deliveryRangeMin: number | null;
+  deliveryRangeMax: number | null;
+  estimated: boolean;
+}
+
 interface Quote {
   subtotal: number;
   shipping: number;
+  shippingServiceId: number;
+  shippingOptions: ShippingOption[];
+  shippingEstimated: boolean;
   applied: QuotedPromotion[];
   discount: number;
   total: number;
@@ -32,14 +47,22 @@ interface OrderSummaryProps {
 const formatPrice = (price: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(price);
 
+function deliveryEstimateLabel(option: ShippingOption): string | null {
+  if (option.deliveryRangeMin != null && option.deliveryRangeMax != null) {
+    return `${option.deliveryRangeMin}-${option.deliveryRangeMax} dias úteis`;
+  }
+  if (option.deliveryDays != null) return `${option.deliveryDays} dias úteis`;
+  return null;
+}
+
 export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: OrderSummaryProps) {
   const { items, checkoutShippingCost, selectedAddressId } = useCartStore();
   const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
-  const shipping = checkoutShippingCost ?? 0;
 
   const [coupon, setCoupon] = useState('');
   const [couponCodes, setCouponCodes] = useState<string[]>([]);
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [isQuoting, setIsQuoting] = useState(false);
   const [isPlacing, setIsPlacing] = useState(false);
   const { pending: isApplyingCoupon, run: runApplyCoupon } = useAsyncGuard();
@@ -48,7 +71,7 @@ export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: Order
   const canQuote = isAuthenticated && !!selectedAddressId && items.length > 0;
 
   const fetchQuote = useCallback(
-    async (codes: string[]): Promise<Quote | null> => {
+    async (codes: string[], shippingServiceId?: number): Promise<Quote | null> => {
       if (!canQuote) return null;
       const seq = ++requestSeq.current;
       setIsQuoting(true);
@@ -57,7 +80,7 @@ export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: Order
           addressId: selectedAddressId,
           couponCodes: codes,
           lines: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
-          shipping,
+          shippingServiceId,
         });
         if (seq !== requestSeq.current) return null; // superseded by a newer request
         return res.data.data as Quote;
@@ -67,7 +90,7 @@ export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: Order
         if (seq === requestSeq.current) setIsQuoting(false);
       }
     },
-    [canQuote, selectedAddressId, items, shipping],
+    [canQuote, selectedAddressId, items],
   );
 
   useEffect(() => {
@@ -76,12 +99,18 @@ export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: Order
       // approved effect use (synchronizing with props, not with an event).
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setQuote(null);
+      setSelectedServiceId(null);
       return;
     }
-    fetchQuote(couponCodes).then((q) => q && setQuote(q));
-    // couponCodes is intentionally excluded — handleApplyCoupon manages its own quote.
+    fetchQuote(couponCodes, selectedServiceId ?? undefined).then((q) => {
+      if (!q) return;
+      setQuote(q);
+      setSelectedServiceId(q.shippingServiceId);
+    });
+    // couponCodes/selectedServiceId are intentionally excluded — coupon and
+    // shipping-selection handlers each manage their own quote round-trip.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canQuote, selectedAddressId, items, shipping]);
+  }, [canQuote, selectedAddressId, items]);
 
   // Single-fire: a second activation before the quote request resolves is a
   // no-op, so one click / Enter = one `/api/orders/quote`.
@@ -99,7 +128,7 @@ export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: Order
       }
 
       const trialCodes = [...couponCodes, code];
-      const trial = await fetchQuote(trialCodes);
+      const trial = await fetchQuote(trialCodes, selectedServiceId ?? undefined);
       const wasApplied = trial?.applied.some((p) => p.code?.toLowerCase() === code.toLowerCase());
 
       if (!trial || !wasApplied) {
@@ -109,9 +138,17 @@ export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: Order
 
       setCouponCodes(trialCodes);
       setQuote(trial);
+      setSelectedServiceId(trial.shippingServiceId);
       setCoupon('');
       appToast.success('Cupom aplicado com sucesso!');
     });
+
+  const handleSelectShipping = async (value: string) => {
+    const serviceId = Number(value);
+    setSelectedServiceId(serviceId);
+    const updated = await fetchQuote(couponCodes, serviceId);
+    if (updated) setQuote(updated);
+  };
 
   const handlePlaceOrder = async () => {
     if (!isAuthenticated) {
@@ -128,7 +165,7 @@ export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: Order
         addressId: selectedAddressId,
         couponCodes,
         lines: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
-        shipping,
+        shippingServiceId: selectedServiceId ?? quote?.shippingServiceId,
       });
       onOrderPlaced(res.data.data.id);
     } catch (err: unknown) {
@@ -139,8 +176,10 @@ export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: Order
   };
 
   const displaySubtotal = quote?.subtotal ?? subtotal;
+  const displayShipping = quote?.shipping ?? checkoutShippingCost ?? 0;
   const displayDiscount = quote?.discount ?? 0;
-  const displayTotal = quote?.total ?? (subtotal + shipping);
+  const displayShippingEstimated = quote?.shippingEstimated ?? false;
+  const displayTotal = quote?.total ?? (subtotal + displayShipping);
 
   return (
     <div className="flex flex-col gap-6 border border-outline rounded-[var(--radius)] p-4 lg:p-6 bg-surface h-full">
@@ -182,11 +221,62 @@ export function OrderSummary({ onFinish, onOrderPlaced, isAuthenticated }: Order
             ))}
           </div>
         </div>
-        {checkoutShippingCost !== null && (
-          <div className="flex justify-between">
+
+        {quote && quote.shippingOptions.length > 0 ? (
+          <div className="flex flex-col gap-2">
             <Typography variant="body" color="light-bg">Frete</Typography>
-            <Typography variant="body" color="light-bg">{formatPrice(checkoutShippingCost)}</Typography>
+            <RadioGroup
+              value={String(selectedServiceId ?? quote.shippingServiceId)}
+              onValueChange={handleSelectShipping}
+              className="flex flex-col gap-2"
+            >
+              {quote.shippingOptions.map((option) => {
+                const estimate = deliveryEstimateLabel(option);
+                return (
+                  <label
+                    key={option.serviceId}
+                    htmlFor={`shipping-option-${option.serviceId}`}
+                    className="flex items-start gap-2 cursor-pointer"
+                  >
+                    <RadioGroupItem
+                      id={`shipping-option-${option.serviceId}`}
+                      aria-label={option.carrier ? `${option.carrier} — ${option.name}` : option.name}
+                      value={String(option.serviceId)}
+                      disabled={isQuoting}
+                      className="mt-1"
+                    />
+                    <div className="flex flex-col flex-1">
+                      <div className="flex justify-between">
+                        <Typography variant="label" color="light-bg">
+                          {option.carrier ? `${option.carrier} — ${option.name}` : option.name}
+                        </Typography>
+                        <Typography variant="label" color="light-bg" className="font-medium">
+                          {formatPrice(option.price)}
+                        </Typography>
+                      </div>
+                      {estimate && (
+                        <Typography variant="label" color="light-bg" className="opacity-70 text-xs">
+                          Entrega em {estimate}
+                        </Typography>
+                      )}
+                    </div>
+                  </label>
+                );
+              })}
+            </RadioGroup>
+            {displayShippingEstimated && (
+              <Typography variant="label" color="light-bg" className="opacity-70 text-xs">
+                Frete estimado — o valor pode mudar
+              </Typography>
+            )}
           </div>
+        ) : (
+          displayShipping > 0 && (
+            <div className="flex justify-between">
+              <Typography variant="body" color="light-bg">Frete</Typography>
+              <Typography variant="body" color="light-bg">{formatPrice(displayShipping)}</Typography>
+            </div>
+          )
         )}
 
         {(quote?.applied ?? []).map(promo => (

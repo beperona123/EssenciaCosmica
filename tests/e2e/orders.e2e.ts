@@ -86,6 +86,22 @@ async function seedAddress(userId: string): Promise<string> {
   return address.id;
 }
 
+/**
+ * No `ShippingRule` exists for 'SP' by default, so `POST /api/orders/quote`
+ * would flat-fallback to a zero-priced estimate — too weak a check for "the
+ * order total includes the quoted freight". Seeding one here keeps this
+ * test deterministic and independent of the shared `StoreConfig` singleton
+ * other e2e specs (e.g. `admin-config.e2e.ts`) also edit concurrently.
+ */
+async function seedShippingRule(): Promise<void> {
+  const existing = await db.orm.public.ShippingRule.where({ state: 'SP' }).first();
+  if (existing) {
+    await db.orm.public.ShippingRule.where({ id: existing.id }).update({ price: '12.00', isActive: true });
+  } else {
+    await db.orm.public.ShippingRule.create({ id: crypto.randomUUID(), state: 'SP', price: '12.00', isActive: true });
+  }
+}
+
 test.afterAll(async () => {
   await db.orm.public.Product.where({ name: `Óleo E2E ${RUN}` }).all().then(async (rows) => {
     for (const p of rows) await db.orm.public.Product.where({ id: p.id }).delete().catch(() => {});
@@ -93,16 +109,26 @@ test.afterAll(async () => {
 });
 
 test.describe('Orders — place and view', () => {
-  test('placing an order makes it appear in the profile order list', async ({ page }) => {
+  test('placing an order with a chosen shipping service shows the quoted total and delivery address in the profile order detail', async ({ page }) => {
     const email = `orders-e2e-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
     const { userId } = await registerCustomer(page, email);
     const addressId = await seedAddress(userId);
     const productId = await seedProduct();
+    await seedShippingRule();
 
     // Place the order through the same route the checkout UI calls — a real,
-    // full order-creation transaction, not a direct DB insert.
+    // full order-creation transaction, not a direct DB insert. The seeded
+    // product carries no physical dims, so the quote flat-falls-back to the
+    // seeded `ShippingRule`'s single option (`serviceId: 0`) rather than
+    // reaching SuperFrete (mocked for the whole e2e run regardless — see
+    // `MOCK_SUPERFRETE` in `playwright.config.ts` / `SuperFreteService` —
+    // but not exercised by this particular flow); this keeps the assertion
+    // deterministic and independent of the shared `StoreConfig` singleton
+    // other e2e specs (e.g. `admin-config.e2e.ts`) also edit concurrently.
+    // `shippingServiceId: 0` is the same choice the checkout UI's
+    // single-option radio group would submit.
     const orderRes = await page.request.post('/api/orders', {
-      data: { addressId, couponCodes: [], lines: [{ productId, quantity: 2 }], shipping: 10 },
+      data: { addressId, couponCodes: [], lines: [{ productId, quantity: 2 }], shippingServiceId: 0 },
     });
     expect(orderRes.status()).toBe(201);
     const { data: order } = await orderRes.json();
@@ -112,6 +138,13 @@ test.describe('Orders — place and view', () => {
 
     await expect(page.getByText(`Pedido ${order.id}`)).toBeVisible();
     await expect(page.getByText('Aguardando Pagamento')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Detalhes' }).click();
+
+    await expect(page.getByText('R$ 172,00')).toBeVisible(); // 160 subtotal + 12 quoted freight
+    await expect(page.getByText('Rua Teste, 100')).toBeVisible();
+    await expect(page.getByText(/Centro - São Paulo, SP/)).toBeVisible();
+    await expect(page.getByText('CEP: 01000-000')).toBeVisible();
   });
 
   test('/pedido/[id] shows the order breakdown and a way to resume payment', async ({ page }) => {
@@ -119,9 +152,10 @@ test.describe('Orders — place and view', () => {
     const { userId } = await registerCustomer(page, email);
     const addressId = await seedAddress(userId);
     const productId = await seedProduct();
+    await seedShippingRule();
 
     const orderRes = await page.request.post('/api/orders', {
-      data: { addressId, couponCodes: [], lines: [{ productId, quantity: 1 }], shipping: 5 },
+      data: { addressId, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 },
     });
     const { data: order } = await orderRes.json();
 
@@ -130,7 +164,7 @@ test.describe('Orders — place and view', () => {
     await expect(page.getByRole('heading', { name: 'Aguardando pagamento' })).toBeVisible();
     await expect(page.getByText(new RegExp(`Pedido #${order.id.slice(0, 8)}`))).toBeVisible();
     await expect(page.getByRole('button', { name: 'Realizar Pagamento' })).toBeVisible();
-    await expect(page.getByText('R$ 85,00')).toBeVisible(); // 80 + 5 shipping
+    await expect(page.getByText('R$ 92,00')).toBeVisible(); // 80 + 12 quoted freight
   });
 
   test('a past order in the profile shows every applied promotion summing to the discount total', async ({ page }) => {

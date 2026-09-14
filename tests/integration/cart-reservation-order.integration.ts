@@ -19,6 +19,7 @@ async function customer(): Promise<{ token: string; addressId: string }> {
     name: 'Cliente Reserva',
     passwordHash: await hashPassword(PASSWORD),
     role: 'CUSTOMER',
+    cpf: '11144477735', // required for POST /api/orders since checkout-shipping-quote
     updatedAt: new Date(),
   });
   const { accessToken } = await AuthService.login(email, PASSWORD, '127.0.0.1');
@@ -102,7 +103,7 @@ describe('order creation × cart-stock-reservation', () => {
       addressId,
       couponCodes: [],
       lines: [{ productId, quantity: 3 }],
-      shipping: 0,
+      shippingServiceId: 0,
     });
     expect(res.status).toBe(201);
 
@@ -125,7 +126,7 @@ describe('order creation × cart-stock-reservation', () => {
       addressId,
       couponCodes: [],
       lines: [{ productId, quantity: 2 }],
-      shipping: 0,
+      shippingServiceId: 0,
     });
 
     expect(res.status).toBe(409);

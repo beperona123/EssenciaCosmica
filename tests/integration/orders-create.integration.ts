@@ -6,8 +6,26 @@ import { hashPassword } from '@/lib/auth/password';
 import { POST as orderPOST } from '@/app/api/orders/route';
 
 const PASSWORD = 'Sup3r-S3cret!';
+const VALID_CPF = '111.444.777-35';
 
-async function customer(): Promise<{ userId: string; token: string; addressId: string }> {
+/** A unique, check-digit-valid CPF per call — `User.cpf` is unique, and a test may create several customers. */
+let cpfSeed = 0;
+function generateCpf(): string {
+  cpfSeed += 1;
+  const base = String(100000000 + ((cpfSeed * 137) % 899999999)).padStart(9, '0').split('').map(Number);
+  const checkDigit = (digits: number[]): number => {
+    const length = digits.length;
+    let sum = 0;
+    for (let i = 0; i < length; i++) sum += digits[i] * (length + 1 - i);
+    const remainder = (sum * 10) % 11;
+    return remainder === 10 ? 0 : remainder;
+  };
+  const d1 = checkDigit(base);
+  const d2 = checkDigit([...base, d1]);
+  return [...base, d1, d2].join('');
+}
+
+async function customer(opts: { cpf?: string | null } = {}): Promise<{ userId: string; token: string; addressId: string }> {
   const email = `buyer-order-${crypto.randomUUID()}@test.com`;
   const user = await db.orm.public.User.create({
     id: crypto.randomUUID(),
@@ -15,6 +33,9 @@ async function customer(): Promise<{ userId: string; token: string; addressId: s
     name: 'Cliente Teste',
     passwordHash: await hashPassword(PASSWORD),
     role: 'CUSTOMER',
+    // Default to a valid (unique — User.cpf is unique) CPF already on file,
+    // so tests not focused on the CPF flow itself don't need to supply one.
+    cpf: opts.cpf === undefined ? generateCpf() : opts.cpf,
     updatedAt: new Date(),
   });
   const { accessToken } = await AuthService.login(email, PASSWORD, '127.0.0.1');
@@ -73,11 +94,11 @@ function place(token: string, body: unknown) {
 
 describe('POST /api/orders (DB integration)', () => {
   it('rejects an unauthenticated request and creates no order', async () => {
-    const res = await place('', { addressId: 'x', couponCodes: [], lines: [], shipping: 0 });
+    const res = await place('', { addressId: 'x', couponCodes: [], lines: [], shippingServiceId: 0 });
     expect(res.status).toBe(401);
   });
 
-  it('writes the full order graph: items, promotions, redemption, and history', async () => {
+  it('writes the full order graph: items, promotions, redemption, history, ShippingQuote, and OrderShippingAddress', async () => {
     const { token, addressId, userId } = await customer();
     const { productId } = await seedProduct();
     await db.orm.public.Promotion.create({
@@ -108,7 +129,7 @@ describe('POST /api/orders (DB integration)', () => {
       addressId,
       couponCodes: ['LIMITADO'],
       lines: [{ productId, quantity: 2 }],
-      shipping: 10,
+      shippingServiceId: 0,
     });
     expect(res.status).toBe(201);
     const { data } = await res.json();
@@ -130,6 +151,98 @@ describe('POST /api/orders (DB integration)', () => {
 
     const history = await db.orm.public.OrderStatusHistory.where({ orderId: data.id }).all();
     expect(history).toHaveLength(1);
+
+    // No physical dims seeded on the product, so the quote falls back to the
+    // flat rate (no active ShippingRule either → price 0) — the point here is
+    // that the row exists, is linked, and its price matches Order.shipping.
+    const shippingQuote = await db.orm.public.ShippingQuote.where({ orderId: data.id }).first();
+    expect(shippingQuote).not.toBeNull();
+    expect(shippingQuote?.source).toBe('FLAT_RULE_FALLBACK');
+    expect(shippingQuote?.isEstimated).toBe(true);
+    expect(Number(shippingQuote?.price)).toBe(Number(order?.shipping));
+    expect(order?.shippingQuoteId).toBe(shippingQuote?.id);
+    expect(order?.freightEstimated).toBe(true);
+
+    const shippingAddress = await db.orm.public.OrderShippingAddress.where({ orderId: data.id }).first();
+    expect(shippingAddress).not.toBeNull();
+    expect(shippingAddress?.cep).toBe('01000-000');
+    expect(shippingAddress?.sourceAddressId).toBe(addressId);
+    const buyer = await db.orm.public.User.where({ id: userId }).first();
+    expect(shippingAddress?.recipientCpf).toBe(buyer?.cpf);
+  });
+
+  it('ignores a client-supplied shipping amount in the body', async () => {
+    const { token, addressId } = await customer();
+    const { productId } = await seedProduct();
+
+    const res = await place(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 1 }],
+      shippingServiceId: 0,
+      shipping: 999999,
+    });
+    expect(res.status).toBe(201);
+    const { data } = await res.json();
+    const order = await db.orm.public.Order.where({ id: data.id }).first();
+    expect(Number(order?.shipping)).toBeLessThan(1000);
+  });
+
+  it('rejects a buyer with no CPF on file who supplies none in the body', async () => {
+    const { token, addressId } = await customer({ cpf: null });
+    const { productId } = await seedProduct();
+
+    const res = await place(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 1 }],
+      shippingServiceId: 0,
+    });
+    expect(res.status).toBe(400);
+
+    const orders = await db.orm.public.Order.all();
+    expect(orders).toHaveLength(0);
+  });
+
+  it('persists a supplied CPF to User.cpf and the OrderShippingAddress snapshot', async () => {
+    const { token, addressId, userId } = await customer({ cpf: null });
+    const { productId } = await seedProduct();
+
+    const res = await place(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 1 }],
+      shippingServiceId: 0,
+      cpf: VALID_CPF,
+    });
+    expect(res.status).toBe(201);
+    const { data } = await res.json();
+
+    const user = await db.orm.public.User.where({ id: userId }).first();
+    expect(user?.cpf).toBe(VALID_CPF.replace(/\D/g, ''));
+
+    const shippingAddress = await db.orm.public.OrderShippingAddress.where({ orderId: data.id }).first();
+    expect(shippingAddress?.recipientCpf).toBe(VALID_CPF.replace(/\D/g, ''));
+  });
+
+  it("leaves a placed order's address snapshot unchanged when the source address is edited afterwards", async () => {
+    const { token, addressId } = await customer();
+    const { productId } = await seedProduct();
+
+    const res = await place(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 1 }],
+      shippingServiceId: 0,
+    });
+    expect(res.status).toBe(201);
+    const { data } = await res.json();
+
+    await db.orm.public.Address.where({ id: addressId }).update({ street: 'Rua Nova', number: '999' });
+
+    const shippingAddress = await db.orm.public.OrderShippingAddress.where({ orderId: data.id }).first();
+    expect(shippingAddress?.street).toBe('Rua Teste');
+    expect(shippingAddress?.number).toBe('100');
   });
 
   it('refuses insufficient stock and creates no order graph at all', async () => {
@@ -140,7 +253,7 @@ describe('POST /api/orders (DB integration)', () => {
       addressId,
       couponCodes: [],
       lines: [{ productId, quantity: 5 }],
-      shipping: 0,
+      shippingServiceId: 0,
     });
     expect(res.status).toBe(409);
 
@@ -152,8 +265,8 @@ describe('POST /api/orders (DB integration)', () => {
     expect(batch?.availableQuantity).toBe(3);
   });
 
-  it('quote and placed order agree on subtotal, discount, and total', async () => {
-    const { token, addressId } = await customer();
+  it('quote and placed order agree on subtotal, discount, shipping, and total', async () => {
+    const { token, addressId, userId } = await customer();
     const { productId } = await seedProduct();
     await db.orm.public.Promotion.create({
       id: crypto.randomUUID(),
@@ -167,10 +280,18 @@ describe('POST /api/orders (DB integration)', () => {
       updatedAt: new Date(),
     });
 
-    const body = { addressId, couponCodes: [], lines: [{ productId, quantity: 2 }], shipping: 12 };
+    const body = { addressId, couponCodes: [], lines: [{ productId, quantity: 2 }], shippingServiceId: 0 };
 
     const { OrderService } = await import('@/services/orders/order.service');
-    const quote = await OrderService.priceCart({ ...body, userId: null });
+    const address = await OrderService.getOwnedAddress(userId, addressId);
+    const quote = await OrderService.priceCart({
+      lines: body.lines,
+      couponCodes: body.couponCodes,
+      userId: null,
+      toCep: address.cep,
+      toState: address.state,
+      shippingServiceId: body.shippingServiceId,
+    });
 
     const res = await place(token, body);
     expect(res.status).toBe(201);
@@ -179,6 +300,7 @@ describe('POST /api/orders (DB integration)', () => {
 
     expect(Number(order?.subtotal)).toBe(quote.subtotal);
     expect(Number(order?.discount)).toBe(quote.discount);
+    expect(Number(order?.shipping)).toBe(quote.shipping);
     expect(Number(order?.total)).toBe(quote.total);
   });
 
@@ -200,7 +322,7 @@ describe('POST /api/orders (DB integration)', () => {
       updatedAt: new Date(),
     });
 
-    const body = { couponCodes: [], lines: [{ productId, quantity: 1 }], shipping: 0 };
+    const body = { couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 };
     const [resA, resB] = await Promise.all([
       place(buyerA.token, { ...body, addressId: buyerA.addressId }),
       place(buyerB.token, { ...body, addressId: buyerB.addressId }),

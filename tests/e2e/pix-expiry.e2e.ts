@@ -100,7 +100,7 @@ test.describe('PIX payment expiry — auto-cancel', () => {
     const { productId, batchId } = await seedProduct();
 
     const orderRes = await page.request.post('/api/orders', {
-      data: { addressId, couponCodes: [], lines: [{ productId, quantity: 2 }], shipping: 10 },
+      data: { addressId, couponCodes: [], lines: [{ productId, quantity: 2 }], shippingServiceId: 0 },
     });
     expect(orderRes.status()).toBe(201);
     const { data: order } = await orderRes.json();
