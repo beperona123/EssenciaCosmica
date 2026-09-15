@@ -6,10 +6,7 @@ import { RateLimiter } from '@/lib/rate-limiter';
 import { cepToState } from '@/lib/cep-to-state';
 import { resolveSellableBatch } from '@/services/orders/resolve-batch';
 import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service';
-
-function getClientIp(req: NextRequest): string {
-  return req.headers.get('x-forwarded-for') || '127.0.0.1';
-}
+import { getClientIp } from '@/lib/get-client-ip';
 
 const lineSchema = z.object({
   productId: z.string().min(1),

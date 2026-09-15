@@ -6,6 +6,8 @@ import { redis } from '@/lib/redis';
 import { hashPassword } from '@/lib/auth/password';
 import { RateLimitError } from '@/lib/errors';
 import { GET as dashboardGET } from '@/app/api/admin/dashboard/route';
+import { POST as requestOtpPOST } from '@/app/api/admin/auth/request-otp/route';
+import { POST as verifyOtpPOST } from '@/app/api/admin/auth/verify-otp/route';
 
 const ADMIN_EMAIL = 'admin-mfa@test.com';
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
@@ -25,6 +27,24 @@ async function seedAdmin(email = ADMIN_EMAIL) {
 function dashboardRequest(accessToken?: string) {
   return new NextRequest('http://localhost/api/admin/dashboard', {
     headers: accessToken ? { cookie: `accessToken=${accessToken}` } : {},
+  });
+}
+
+const DISALLOWED_IP = '203.0.113.9';
+
+function requestOtpRequest(body: unknown, ip: string) {
+  return new NextRequest('http://localhost/api/admin/auth/request-otp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+    body: JSON.stringify(body),
+  });
+}
+
+function verifyOtpRequest(body: unknown, ip: string) {
+  return new NextRequest('http://localhost/api/admin/auth/verify-otp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+    body: JSON.stringify(body),
   });
 }
 
@@ -99,5 +119,50 @@ describe('Admin Auth MFA Integration (DB + Redis)', () => {
     await expect(
       AuthService.verifyAdminMFA(ADMIN_EMAIL, ADMIN_PASSWORD, '000000', '127.0.0.1'),
     ).rejects.toThrow(RateLimitError);
+  });
+
+  describe('admin IP allowlist on the OTP routes', () => {
+    it('POST request-otp rejects a disallowed IP before touching credentials/OTP state', async () => {
+      const email = 'admin-ip-request@test.com';
+      await seedAdmin(email);
+
+      const res = await requestOtpPOST(
+        requestOtpRequest({ email, password: ADMIN_PASSWORD }, DISALLOWED_IP),
+      );
+      expect(res.status).toBe(403);
+
+      const emailHash = AuthService.hashValue(email);
+      expect(await redis.get(`otp:admin_mfa:${emailHash}`)).toBeNull();
+    });
+
+    it('POST verify-otp rejects a disallowed IP even with correct admin credentials/code', async () => {
+      const email = 'admin-ip-verify@test.com';
+      await seedAdmin(email);
+      await AuthService.requestAdminMFA(email, ADMIN_PASSWORD, '127.0.0.1');
+
+      const res = await verifyOtpPOST(
+        verifyOtpRequest({ email, password: ADMIN_PASSWORD, code: MFA_CODE }, DISALLOWED_IP),
+      );
+      expect(res.status).toBe(403);
+
+      // The code was never consumed — the IP check ran before any credential/OTP check.
+      const emailHash = AuthService.hashValue(email);
+      expect(await redis.get(`otp:admin_mfa:${emailHash}`)).toBe(AuthService.hashValue(MFA_CODE));
+    });
+
+    it('both routes still work end-to-end from an allowed IP', async () => {
+      const email = 'admin-ip-allowed@test.com';
+      await seedAdmin(email);
+
+      const requestRes = await requestOtpPOST(
+        requestOtpRequest({ email, password: ADMIN_PASSWORD }, '127.0.0.1'),
+      );
+      expect(requestRes.status).toBe(200);
+
+      const verifyRes = await verifyOtpPOST(
+        verifyOtpRequest({ email, password: ADMIN_PASSWORD, code: MFA_CODE }, '127.0.0.1'),
+      );
+      expect(verifyRes.status).toBe(200);
+    });
   });
 });

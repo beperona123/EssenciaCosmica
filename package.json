@@ -23,6 +23,7 @@
     "seed:test": "dotenv -e .env.test -o -- tsx scripts/seed.ts",
     "seed:store-config": "tsx scripts/seed-store-config.ts",
     "seed:store-config:test": "dotenv -e .env.test -o -- tsx scripts/seed-store-config.ts",
+    "admin:create": "tsx scripts/create-admin.ts",
     "nfe:live-check": "tsx scripts/nfe-live-check.ts"
   },
   "dependencies": {

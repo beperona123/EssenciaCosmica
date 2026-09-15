@@ -4,10 +4,7 @@ import { AuthService } from '@/services/auth.service';
 import { apiHandler } from '@/lib/api-handler';
 import { ValidationError } from '@/lib/errors';
 import { loginSchema } from '@/schemas/auth.schema';
-
-function getClientIp(req: NextRequest): string {
-  return req.headers.get('x-forwarded-for') || '127.0.0.1';
-}
+import { getClientIp } from '@/lib/get-client-ip';
 
 export const POST = apiHandler(async (req: NextRequest) => {
   const body = await req.json();

@@ -3,10 +3,7 @@ import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
 import { apiHandler } from '@/lib/api-handler';
 import { AuthenticationError, AuthorizationError } from '@/lib/errors';
-
-function getClientIp(req: NextRequest): string {
-  return req.headers.get('x-forwarded-for') || '127.0.0.1';
-}
+import { getClientIp } from '@/lib/get-client-ip';
 
 export const POST = apiHandler(async (req: NextRequest) => {
   const cookieStore = await cookies();
