@@ -9,6 +9,18 @@ import crypto from 'crypto';
 
 import { OrderService } from '@/services/orders/order.service';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
+import { FiscalService } from '@/services/fiscal/fiscal.service';
+import { S3Service } from '@/services/storage/s3.service';
+
+/** Signed URL for a stored object, falling back to a provider-hosted URL (or `null`) when there's nothing to sign, or signing fails. */
+async function safeSignedUrl(key: string | null | undefined, fallback: string | null | undefined): Promise<string | null> {
+  if (!key) return fallback ?? null;
+  try {
+    return await S3Service.getSignedUrl(key);
+  } catch {
+    return fallback ?? null;
+  }
+}
 
 const updateStatusSchema = z.object({
   status: orderStatusSchema,
@@ -30,6 +42,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
     .include('orderItems')
     .include('user')
     .include('promotions')
+    .include('shippingQuote')
     .first();
 
   if (!order) throw new NotFoundError('Pedido não encontrado.');
@@ -39,6 +52,24 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
   // (appended by cancelOrder/confirmPayment) is picked up in the same
   // response. Never throws — a provider error leaves the order unchanged.
   const reconciled = await PaymentExpiryService.reconcile(order);
+
+  // Lazy-on-read NF-e resolution: with no callback from the provider, the
+  // cron sweep and this hook are the only two ways a document ever leaves
+  // PENDING/PROCESSING (design.md Risks — trigger on every view, no
+  // staleness threshold here, unlike the cron sweep). Never throws.
+  let fiscalDocument = await FiscalService.getActiveDocument(id);
+  if (fiscalDocument && (fiscalDocument.status === 'PENDING' || fiscalDocument.status === 'PROCESSING')) {
+    await FiscalService.reconcile(fiscalDocument.ref).catch(() => {});
+    fiscalDocument = await FiscalService.getActiveDocument(id);
+  }
+  const fiscalDocumentView = fiscalDocument
+    ? {
+        status: fiscalDocument.status,
+        chave: fiscalDocument.chave ?? null,
+        xmlUrl: await safeSignedUrl(fiscalDocument.xmlS3Key as string | null, fiscalDocument.xmlUrl as string | null),
+        danfeUrl: await safeSignedUrl(fiscalDocument.danfeS3Key as string | null, fiscalDocument.danfeUrl as string | null),
+      }
+    : null;
 
   const statusHistory = await db.orm.public.OrderStatusHistory
     .where({ orderId: id })
@@ -64,7 +95,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
   return NextResponse.json(
-    { data: { ...order, ...reconciled, promotions, statusHistory: sortedHistory } },
+    { data: { ...order, ...reconciled, promotions, statusHistory: sortedHistory, fiscalDocument: fiscalDocumentView } },
     { status: 200 }
   );
 });

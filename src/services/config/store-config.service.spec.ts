@@ -37,7 +37,7 @@ const defaultsRow = () => ({
   municipioIbge: null,
   cep: '',
   uf: '',
-  focusNfeEnvironment: 'homologacao',
+  nfeAmbiente: 'homologacao',
   nfeSerie: 1,
   superFreteEnvironment: 'sandbox',
   superFreteFromCep: '',

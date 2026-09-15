@@ -119,8 +119,61 @@ namespace public {
     shippingQuote       ShippingQuote?        @relation("ShippingQuoteForOrder")
     lockedShippingQuote ShippingQuote?        @relation("OrderLockedShippingQuote", fields: [shippingQuoteId], references: [id], onDelete: SetNull, onUpdate: Cascade)
     shippingAddress     OrderShippingAddress?
+    fiscalDocuments     FiscalDocument[]
 
     @@map("Order")
+  }
+
+  model FiscalDocument {
+    id                   String              @id @default(uuid())
+    orderId              String
+    model                Int                 @default(55)
+    ref                  String              @unique
+    status               pg.enum(NfeStatus)  @default("PENDING")
+    focusStatusRaw       String?
+    chave                String?
+    numero               String?
+    serie                String?
+    protocolo            String?
+    xmlS3Key             String?
+    danfeS3Key           String?
+    xmlUrl               String?
+    danfeUrl             String?
+    xmlCancelamentoUrl   String?
+    sefazStatusCode      String?
+    sefazMessage         String?
+    cancelJustificativa  String?
+    retryCount           Int                 @default(0)
+    supersededById       String?
+    requestPayloadJson   Json?
+    lastResponseJson     Json?
+    emissionRequestedAt  TimestampString(3)?
+    authorizedAt         TimestampString(3)?
+    cancelledAt          TimestampString(3)?
+    createdAt            TimestampString(3)  @default(now())
+    updatedAt            TimestampString(3)  @default(now())
+    order                Order               @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@map("FiscalDocument")
+    @@index([orderId])
+  }
+
+  model AdminTask {
+    id               String                @id @default(uuid())
+    type             pg.enum(AdminTaskType)
+    status           pg.enum(AdminTaskStatus) @default("OPEN")
+    orderId          String?
+    shipmentId       String?
+    fiscalDocumentId String?
+    title            String
+    detail           String?
+    resolvedByUserId String?
+    resolvedAt       TimestampString(3)?
+    createdAt        TimestampString(3)   @default(now())
+    updatedAt        TimestampString(3)   @default(now())
+
+    @@map("AdminTask")
+    @@index([status, type])
   }
 
 
@@ -326,6 +379,7 @@ namespace public {
     cep                     String              @default("")
     uf                      String              @default("")
     focusNfeEnvironment     String              @default("homologacao")
+    nfeAmbiente             String              @default("homologacao")
     nfeSerie                Int                 @default(1)
 
     // Carrier (SuperFrete)
@@ -401,6 +455,38 @@ namespace public {
     DELIVERED = "DELIVERED"
     CANCELLED = "CANCELLED"
     REPLACED = "REPLACED"
+  }
+
+  native_enum NfeStatus {
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    AUTHORIZED = "AUTHORIZED"
+    AUTHORIZATION_ERROR = "AUTHORIZATION_ERROR"
+    CANCELLED = "CANCELLED"
+    DENIED = "DENIED"
+    ERROR = "ERROR"
+  }
+
+  // Pulled forward from `superfrete-shipment-dispatch` design D1/D6 (not yet
+  // implemented) because `nfe-emission-focus`'s own spec requires raising an
+  // operator task on every fiscal failure. Only this enum + the `AdminTask`
+  // model + `AdminTaskService.raise` are pulled forward here — the admin
+  // routes/UI for browsing tasks land with that change.
+  native_enum AdminTaskType {
+    NFE_EMISSION_FAILED = "NFE_EMISSION_FAILED"
+    SHIPMENT_QUOTE_FAILED = "SHIPMENT_QUOTE_FAILED"
+    PACKING_NO_FIT = "PACKING_NO_FIT"
+    WALLET_LOW_BALANCE = "WALLET_LOW_BALANCE"
+    LABEL_CAP_REACHED = "LABEL_CAP_REACHED"
+    SHIPMENT_EXCEPTION = "SHIPMENT_EXCEPTION"
+    SHIPMENT_RETURNED = "SHIPMENT_RETURNED"
+    FREIGHT_REESTIMATE_NEEDED = "FREIGHT_REESTIMATE_NEEDED"
+  }
+
+  native_enum AdminTaskStatus {
+    OPEN = "OPEN"
+    RESOLVED = "RESOLVED"
+    DISMISSED = "DISMISSED"
   }
 }
 

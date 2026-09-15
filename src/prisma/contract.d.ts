@@ -37,9 +37,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'16b68284a6ef78237085f23dc3b50e2a74aae6791b47350bc41a547593846bee'>;
+  StorageHashBase<'b8d457950dde2edcdb223bd2412f76b632667a54a5f4346cdddb1ecbab55c4e9'>;
 export type ExecutionHash =
-  ExecutionHashBase<'f1fb26b35f85588ec39fd5f18bbb88706d1a88d8b5a100d21ac7d8762840e8ed'>;
+  ExecutionHashBase<'6ce94adc17c077fd7535be251af17ec57354105b85712ba3ea35e9c0feb69975'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -257,6 +257,28 @@ export type FieldOutputTypes = {
       readonly state: CodecTypes['pg/text@1']['output'];
       readonly isMain: CodecTypes['pg/bool@1']['output'];
     };
+    readonly AdminTask: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly type:
+        | 'NFE_EMISSION_FAILED'
+        | 'SHIPMENT_QUOTE_FAILED'
+        | 'PACKING_NO_FIT'
+        | 'WALLET_LOW_BALANCE'
+        | 'LABEL_CAP_REACHED'
+        | 'SHIPMENT_EXCEPTION'
+        | 'SHIPMENT_RETURNED'
+        | 'FREIGHT_REESTIMATE_NEEDED';
+      readonly status: 'OPEN' | 'RESOLVED' | 'DISMISSED';
+      readonly orderId: CodecTypes['pg/text@1']['output'] | null;
+      readonly shipmentId: CodecTypes['pg/text@1']['output'] | null;
+      readonly fiscalDocumentId: CodecTypes['pg/text@1']['output'] | null;
+      readonly title: CodecTypes['pg/text@1']['output'];
+      readonly detail: CodecTypes['pg/text@1']['output'] | null;
+      readonly resolvedByUserId: CodecTypes['pg/text@1']['output'] | null;
+      readonly resolvedAt: TimestampString<3> | null;
+      readonly createdAt: TimestampString<3>;
+      readonly updatedAt: TimestampString<3>;
+    };
     readonly Batch: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly productId: CodecTypes['pg/text@1']['output'];
@@ -267,6 +289,42 @@ export type FieldOutputTypes = {
       readonly launchDate: TimestampString<3> | null;
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
       readonly createdAt: TimestampString<3>;
+    };
+    readonly FiscalDocument: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly orderId: CodecTypes['pg/text@1']['output'];
+      readonly model: CodecTypes['pg/int4@1']['output'];
+      readonly ref: CodecTypes['pg/text@1']['output'];
+      readonly status:
+        | 'PENDING'
+        | 'PROCESSING'
+        | 'AUTHORIZED'
+        | 'AUTHORIZATION_ERROR'
+        | 'CANCELLED'
+        | 'DENIED'
+        | 'ERROR';
+      readonly focusStatusRaw: CodecTypes['pg/text@1']['output'] | null;
+      readonly chave: CodecTypes['pg/text@1']['output'] | null;
+      readonly numero: CodecTypes['pg/text@1']['output'] | null;
+      readonly serie: CodecTypes['pg/text@1']['output'] | null;
+      readonly protocolo: CodecTypes['pg/text@1']['output'] | null;
+      readonly xmlS3Key: CodecTypes['pg/text@1']['output'] | null;
+      readonly danfeS3Key: CodecTypes['pg/text@1']['output'] | null;
+      readonly xmlUrl: CodecTypes['pg/text@1']['output'] | null;
+      readonly danfeUrl: CodecTypes['pg/text@1']['output'] | null;
+      readonly xmlCancelamentoUrl: CodecTypes['pg/text@1']['output'] | null;
+      readonly sefazStatusCode: CodecTypes['pg/text@1']['output'] | null;
+      readonly sefazMessage: CodecTypes['pg/text@1']['output'] | null;
+      readonly cancelJustificativa: CodecTypes['pg/text@1']['output'] | null;
+      readonly retryCount: CodecTypes['pg/int4@1']['output'];
+      readonly supersededById: CodecTypes['pg/text@1']['output'] | null;
+      readonly requestPayloadJson: CodecTypes['pg/json@1']['output'] | null;
+      readonly lastResponseJson: CodecTypes['pg/json@1']['output'] | null;
+      readonly emissionRequestedAt: TimestampString<3> | null;
+      readonly authorizedAt: TimestampString<3> | null;
+      readonly cancelledAt: TimestampString<3> | null;
+      readonly createdAt: TimestampString<3>;
+      readonly updatedAt: TimestampString<3>;
     };
     readonly Order: {
       readonly id: CodecTypes['pg/text@1']['output'];
@@ -481,6 +539,7 @@ export type FieldOutputTypes = {
       readonly cep: CodecTypes['pg/text@1']['output'];
       readonly uf: CodecTypes['pg/text@1']['output'];
       readonly focusNfeEnvironment: CodecTypes['pg/text@1']['output'];
+      readonly nfeAmbiente: CodecTypes['pg/text@1']['output'];
       readonly nfeSerie: CodecTypes['pg/int4@1']['output'];
       readonly superFreteEnvironment: CodecTypes['pg/text@1']['output'];
       readonly superFreteFromCep: CodecTypes['pg/text@1']['output'];
@@ -523,6 +582,28 @@ export type FieldInputTypes = {
       readonly state: CodecTypes['pg/text@1']['input'];
       readonly isMain: CodecTypes['pg/bool@1']['input'];
     };
+    readonly AdminTask: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly type:
+        | 'NFE_EMISSION_FAILED'
+        | 'SHIPMENT_QUOTE_FAILED'
+        | 'PACKING_NO_FIT'
+        | 'WALLET_LOW_BALANCE'
+        | 'LABEL_CAP_REACHED'
+        | 'SHIPMENT_EXCEPTION'
+        | 'SHIPMENT_RETURNED'
+        | 'FREIGHT_REESTIMATE_NEEDED';
+      readonly status: 'OPEN' | 'RESOLVED' | 'DISMISSED';
+      readonly orderId: CodecTypes['pg/text@1']['input'] | null;
+      readonly shipmentId: CodecTypes['pg/text@1']['input'] | null;
+      readonly fiscalDocumentId: CodecTypes['pg/text@1']['input'] | null;
+      readonly title: CodecTypes['pg/text@1']['input'];
+      readonly detail: CodecTypes['pg/text@1']['input'] | null;
+      readonly resolvedByUserId: CodecTypes['pg/text@1']['input'] | null;
+      readonly resolvedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
     readonly Batch: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly productId: CodecTypes['pg/text@1']['input'];
@@ -533,6 +614,42 @@ export type FieldInputTypes = {
       readonly launchDate: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
+    readonly FiscalDocument: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly orderId: CodecTypes['pg/text@1']['input'];
+      readonly model: CodecTypes['pg/int4@1']['input'];
+      readonly ref: CodecTypes['pg/text@1']['input'];
+      readonly status:
+        | 'PENDING'
+        | 'PROCESSING'
+        | 'AUTHORIZED'
+        | 'AUTHORIZATION_ERROR'
+        | 'CANCELLED'
+        | 'DENIED'
+        | 'ERROR';
+      readonly focusStatusRaw: CodecTypes['pg/text@1']['input'] | null;
+      readonly chave: CodecTypes['pg/text@1']['input'] | null;
+      readonly numero: CodecTypes['pg/text@1']['input'] | null;
+      readonly serie: CodecTypes['pg/text@1']['input'] | null;
+      readonly protocolo: CodecTypes['pg/text@1']['input'] | null;
+      readonly xmlS3Key: CodecTypes['pg/text@1']['input'] | null;
+      readonly danfeS3Key: CodecTypes['pg/text@1']['input'] | null;
+      readonly xmlUrl: CodecTypes['pg/text@1']['input'] | null;
+      readonly danfeUrl: CodecTypes['pg/text@1']['input'] | null;
+      readonly xmlCancelamentoUrl: CodecTypes['pg/text@1']['input'] | null;
+      readonly sefazStatusCode: CodecTypes['pg/text@1']['input'] | null;
+      readonly sefazMessage: CodecTypes['pg/text@1']['input'] | null;
+      readonly cancelJustificativa: CodecTypes['pg/text@1']['input'] | null;
+      readonly retryCount: CodecTypes['pg/int4@1']['input'];
+      readonly supersededById: CodecTypes['pg/text@1']['input'] | null;
+      readonly requestPayloadJson: CodecTypes['pg/json@1']['input'] | null;
+      readonly lastResponseJson: CodecTypes['pg/json@1']['input'] | null;
+      readonly emissionRequestedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly authorizedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly cancelledAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly Order: {
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -747,6 +864,7 @@ export type FieldInputTypes = {
       readonly cep: CodecTypes['pg/text@1']['input'];
       readonly uf: CodecTypes['pg/text@1']['input'];
       readonly focusNfeEnvironment: CodecTypes['pg/text@1']['input'];
+      readonly nfeAmbiente: CodecTypes['pg/text@1']['input'];
       readonly nfeSerie: CodecTypes['pg/int4@1']['input'];
       readonly superFreteEnvironment: CodecTypes['pg/text@1']['input'];
       readonly superFreteFromCep: CodecTypes['pg/text@1']['input'];
@@ -789,6 +907,28 @@ export type StorageColumnTypes = {
       readonly street: CodecTypes['pg/text@1']['output'];
       readonly userId: CodecTypes['pg/text@1']['output'];
     };
+    readonly AdminTask: {
+      readonly createdAt: TimestampString<3>;
+      readonly detail: CodecTypes['pg/text@1']['output'] | null;
+      readonly fiscalDocumentId: CodecTypes['pg/text@1']['output'] | null;
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly orderId: CodecTypes['pg/text@1']['output'] | null;
+      readonly resolvedAt: TimestampString<3> | null;
+      readonly resolvedByUserId: CodecTypes['pg/text@1']['output'] | null;
+      readonly shipmentId: CodecTypes['pg/text@1']['output'] | null;
+      readonly status: 'OPEN' | 'RESOLVED' | 'DISMISSED';
+      readonly title: CodecTypes['pg/text@1']['output'];
+      readonly type:
+        | 'NFE_EMISSION_FAILED'
+        | 'SHIPMENT_QUOTE_FAILED'
+        | 'PACKING_NO_FIT'
+        | 'WALLET_LOW_BALANCE'
+        | 'LABEL_CAP_REACHED'
+        | 'SHIPMENT_EXCEPTION'
+        | 'SHIPMENT_RETURNED'
+        | 'FREIGHT_REESTIMATE_NEEDED';
+      readonly updatedAt: TimestampString<3>;
+    };
     readonly Batch: {
       readonly availableQuantity: CodecTypes['pg/int4@1']['output'];
       readonly createdAt: TimestampString<3>;
@@ -799,6 +939,42 @@ export type StorageColumnTypes = {
       readonly regularPrice: Numeric<10, 2>;
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
       readonly totalQuantity: CodecTypes['pg/int4@1']['output'];
+    };
+    readonly FiscalDocument: {
+      readonly authorizedAt: TimestampString<3> | null;
+      readonly cancelJustificativa: CodecTypes['pg/text@1']['output'] | null;
+      readonly cancelledAt: TimestampString<3> | null;
+      readonly chave: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: TimestampString<3>;
+      readonly danfeS3Key: CodecTypes['pg/text@1']['output'] | null;
+      readonly danfeUrl: CodecTypes['pg/text@1']['output'] | null;
+      readonly emissionRequestedAt: TimestampString<3> | null;
+      readonly focusStatusRaw: CodecTypes['pg/text@1']['output'] | null;
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly lastResponseJson: CodecTypes['pg/json@1']['output'] | null;
+      readonly model: CodecTypes['pg/int4@1']['output'];
+      readonly numero: CodecTypes['pg/text@1']['output'] | null;
+      readonly orderId: CodecTypes['pg/text@1']['output'];
+      readonly protocolo: CodecTypes['pg/text@1']['output'] | null;
+      readonly ref: CodecTypes['pg/text@1']['output'];
+      readonly requestPayloadJson: CodecTypes['pg/json@1']['output'] | null;
+      readonly retryCount: CodecTypes['pg/int4@1']['output'];
+      readonly sefazMessage: CodecTypes['pg/text@1']['output'] | null;
+      readonly sefazStatusCode: CodecTypes['pg/text@1']['output'] | null;
+      readonly serie: CodecTypes['pg/text@1']['output'] | null;
+      readonly status:
+        | 'PENDING'
+        | 'PROCESSING'
+        | 'AUTHORIZED'
+        | 'AUTHORIZATION_ERROR'
+        | 'CANCELLED'
+        | 'DENIED'
+        | 'ERROR';
+      readonly supersededById: CodecTypes['pg/text@1']['output'] | null;
+      readonly updatedAt: TimestampString<3>;
+      readonly xmlCancelamentoUrl: CodecTypes['pg/text@1']['output'] | null;
+      readonly xmlS3Key: CodecTypes['pg/text@1']['output'] | null;
+      readonly xmlUrl: CodecTypes['pg/text@1']['output'] | null;
     };
     readonly Order: {
       readonly cancellationReason: CodecTypes['pg/text@1']['output'] | null;
@@ -1011,6 +1187,7 @@ export type StorageColumnTypes = {
       readonly logradouro: CodecTypes['pg/text@1']['output'];
       readonly municipio: CodecTypes['pg/text@1']['output'];
       readonly municipioIbge: CodecTypes['pg/text@1']['output'] | null;
+      readonly nfeAmbiente: CodecTypes['pg/text@1']['output'];
       readonly nfeSerie: CodecTypes['pg/int4@1']['output'];
       readonly nomeFantasia: CodecTypes['pg/text@1']['output'] | null;
       readonly numero: CodecTypes['pg/text@1']['output'];
@@ -1055,6 +1232,28 @@ export type StorageColumnInputTypes = {
       readonly street: CodecTypes['pg/text@1']['input'];
       readonly userId: CodecTypes['pg/text@1']['input'];
     };
+    readonly AdminTask: {
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly detail: CodecTypes['pg/text@1']['input'] | null;
+      readonly fiscalDocumentId: CodecTypes['pg/text@1']['input'] | null;
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly orderId: CodecTypes['pg/text@1']['input'] | null;
+      readonly resolvedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly resolvedByUserId: CodecTypes['pg/text@1']['input'] | null;
+      readonly shipmentId: CodecTypes['pg/text@1']['input'] | null;
+      readonly status: 'OPEN' | 'RESOLVED' | 'DISMISSED';
+      readonly title: CodecTypes['pg/text@1']['input'];
+      readonly type:
+        | 'NFE_EMISSION_FAILED'
+        | 'SHIPMENT_QUOTE_FAILED'
+        | 'PACKING_NO_FIT'
+        | 'WALLET_LOW_BALANCE'
+        | 'LABEL_CAP_REACHED'
+        | 'SHIPMENT_EXCEPTION'
+        | 'SHIPMENT_RETURNED'
+        | 'FREIGHT_REESTIMATE_NEEDED';
+      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
     readonly Batch: {
       readonly availableQuantity: CodecTypes['pg/int4@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
@@ -1065,6 +1264,42 @@ export type StorageColumnInputTypes = {
       readonly regularPrice: CodecTypes['pg/numeric@1']['input'];
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
       readonly totalQuantity: CodecTypes['pg/int4@1']['input'];
+    };
+    readonly FiscalDocument: {
+      readonly authorizedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly cancelJustificativa: CodecTypes['pg/text@1']['input'] | null;
+      readonly cancelledAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly chave: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly danfeS3Key: CodecTypes['pg/text@1']['input'] | null;
+      readonly danfeUrl: CodecTypes['pg/text@1']['input'] | null;
+      readonly emissionRequestedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly focusStatusRaw: CodecTypes['pg/text@1']['input'] | null;
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly lastResponseJson: CodecTypes['pg/json@1']['input'] | null;
+      readonly model: CodecTypes['pg/int4@1']['input'];
+      readonly numero: CodecTypes['pg/text@1']['input'] | null;
+      readonly orderId: CodecTypes['pg/text@1']['input'];
+      readonly protocolo: CodecTypes['pg/text@1']['input'] | null;
+      readonly ref: CodecTypes['pg/text@1']['input'];
+      readonly requestPayloadJson: CodecTypes['pg/json@1']['input'] | null;
+      readonly retryCount: CodecTypes['pg/int4@1']['input'];
+      readonly sefazMessage: CodecTypes['pg/text@1']['input'] | null;
+      readonly sefazStatusCode: CodecTypes['pg/text@1']['input'] | null;
+      readonly serie: CodecTypes['pg/text@1']['input'] | null;
+      readonly status:
+        | 'PENDING'
+        | 'PROCESSING'
+        | 'AUTHORIZED'
+        | 'AUTHORIZATION_ERROR'
+        | 'CANCELLED'
+        | 'DENIED'
+        | 'ERROR';
+      readonly supersededById: CodecTypes['pg/text@1']['input'] | null;
+      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly xmlCancelamentoUrl: CodecTypes['pg/text@1']['input'] | null;
+      readonly xmlS3Key: CodecTypes['pg/text@1']['input'] | null;
+      readonly xmlUrl: CodecTypes['pg/text@1']['input'] | null;
     };
     readonly Order: {
       readonly cancellationReason: CodecTypes['pg/text@1']['input'] | null;
@@ -1277,6 +1512,7 @@ export type StorageColumnInputTypes = {
       readonly logradouro: CodecTypes['pg/text@1']['input'];
       readonly municipio: CodecTypes['pg/text@1']['input'];
       readonly municipioIbge: CodecTypes['pg/text@1']['input'] | null;
+      readonly nfeAmbiente: CodecTypes['pg/text@1']['input'];
       readonly nfeSerie: CodecTypes['pg/int4@1']['input'];
       readonly nomeFantasia: CodecTypes['pg/text@1']['input'] | null;
       readonly numero: CodecTypes['pg/text@1']['input'];
@@ -1401,6 +1637,92 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly AdminTask: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly type: {
+                  readonly nativeType: 'AdminTaskType';
+                  readonly codecId: 'pg/enum@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly typeName: 'AdminTaskType' };
+                };
+                readonly status: {
+                  readonly nativeType: 'AdminTaskStatus';
+                  readonly codecId: 'pg/enum@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/enum@1', 'OPEN'>;
+                  };
+                  readonly typeParams: { readonly typeName: 'AdminTaskStatus' };
+                };
+                readonly orderId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly shipmentId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly fiscalDocumentId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly title: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly detail: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly resolvedByUserId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly resolvedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'AdminTask_status_type_idx_8a375436';
+                  readonly prefix: 'AdminTask_status_type_idx';
+                  readonly columns: readonly ['status', 'type'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly Batch: {
               columns: {
                 readonly id: {
@@ -1479,6 +1801,189 @@ type ContractBase = Omit<
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'Product';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
+            readonly FiscalDocument: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly orderId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly model: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 55>;
+                  };
+                };
+                readonly ref: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly status: {
+                  readonly nativeType: 'NfeStatus';
+                  readonly codecId: 'pg/enum@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/enum@1', 'PENDING'>;
+                  };
+                  readonly typeParams: { readonly typeName: 'NfeStatus' };
+                };
+                readonly focusStatusRaw: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly chave: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly numero: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly serie: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly protocolo: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly xmlS3Key: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly danfeS3Key: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly xmlUrl: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly danfeUrl: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly xmlCancelamentoUrl: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly sefazStatusCode: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly sefazMessage: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly cancelJustificativa: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly retryCount: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                };
+                readonly supersededById: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly requestPayloadJson: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: true;
+                };
+                readonly lastResponseJson: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: true;
+                };
+                readonly emissionRequestedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly authorizedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly cancelledAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['ref'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'FiscalDocument_orderId_idx_d284871b';
+                  readonly prefix: 'FiscalDocument_orderId_idx';
+                  readonly columns: readonly ['orderId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'FiscalDocument';
+                    readonly columns: readonly ['orderId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Order';
                     readonly columns: readonly ['id'];
                   };
                 },
@@ -2934,6 +3439,15 @@ type ContractBase = Omit<
                     readonly value: DefaultLiteralValue<'pg/text@1', 'homologacao'>;
                   };
                 };
+                readonly nfeAmbiente: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/text@1', 'homologacao'>;
+                  };
+                };
                 readonly nfeSerie: {
                   readonly nativeType: 'int4';
                   readonly codecId: 'pg/int4@1';
@@ -3130,6 +3644,23 @@ type ContractBase = Omit<
             };
           };
           readonly valueSet: {
+            readonly AdminTaskStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['OPEN', 'RESOLVED', 'DISMISSED'];
+            };
+            readonly AdminTaskType: {
+              readonly kind: 'valueSet';
+              readonly values: readonly [
+                'NFE_EMISSION_FAILED',
+                'SHIPMENT_QUOTE_FAILED',
+                'PACKING_NO_FIT',
+                'WALLET_LOW_BALANCE',
+                'LABEL_CAP_REACHED',
+                'SHIPMENT_EXCEPTION',
+                'SHIPMENT_RETURNED',
+                'FREIGHT_REESTIMATE_NEEDED',
+              ];
+            };
             readonly BatchStatus: {
               readonly kind: 'valueSet';
               readonly values: readonly ['DRAFT', 'PRE_SALE', 'ACTIVE', 'SOLD_OUT'];
@@ -3141,6 +3672,18 @@ type ContractBase = Omit<
             readonly MediaType: {
               readonly kind: 'valueSet';
               readonly values: readonly ['CATALOG_PHOTO', 'CATALOG_GIF', 'CAROUSEL_PHOTO'];
+            };
+            readonly NfeStatus: {
+              readonly kind: 'valueSet';
+              readonly values: readonly [
+                'PENDING',
+                'PROCESSING',
+                'AUTHORIZED',
+                'AUTHORIZATION_ERROR',
+                'CANCELLED',
+                'DENIED',
+                'ERROR',
+              ];
             };
             readonly OrderStatus: {
               readonly kind: 'valueSet';
@@ -3188,6 +3731,11 @@ type ContractBase = Omit<
       readonly model: 'OrderShippingAddress';
     };
     readonly Order: { readonly namespace: 'public' & NamespaceId; readonly model: 'Order' };
+    readonly FiscalDocument: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'FiscalDocument';
+    };
+    readonly AdminTask: { readonly namespace: 'public' & NamespaceId; readonly model: 'AdminTask' };
     readonly Product: { readonly namespace: 'public' & NamespaceId; readonly model: 'Product' };
     readonly OrderItem: { readonly namespace: 'public' & NamespaceId; readonly model: 'OrderItem' };
     readonly Session: { readonly namespace: 'public' & NamespaceId; readonly model: 'Session' };
@@ -3311,6 +3859,97 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly AdminTask: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly type: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'AdminTaskType' };
+                };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'AdminTaskStatus' };
+                };
+              };
+              readonly orderId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly shipmentId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly fiscalDocumentId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly title: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly detail: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly resolvedByUserId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly resolvedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'AdminTask';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly type: { readonly column: 'type' };
+                readonly status: { readonly column: 'status' };
+                readonly orderId: { readonly column: 'orderId' };
+                readonly shipmentId: { readonly column: 'shipmentId' };
+                readonly fiscalDocumentId: { readonly column: 'fiscalDocumentId' };
+                readonly title: { readonly column: 'title' };
+                readonly detail: { readonly column: 'detail' };
+                readonly resolvedByUserId: { readonly column: 'resolvedByUserId' };
+                readonly resolvedAt: { readonly column: 'resolvedAt' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
           readonly Batch: {
             readonly fields: {
               readonly id: {
@@ -3407,6 +4046,188 @@ type ContractBase = Omit<
                 readonly launchDate: { readonly column: 'launchDate' };
                 readonly status: { readonly column: 'status' };
                 readonly createdAt: { readonly column: 'createdAt' };
+              };
+            };
+          };
+          readonly FiscalDocument: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly orderId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly model: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly ref: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly status: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'NfeStatus' };
+                };
+              };
+              readonly focusStatusRaw: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly chave: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly numero: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly serie: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly protocolo: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly xmlS3Key: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly danfeS3Key: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly xmlUrl: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly danfeUrl: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly xmlCancelamentoUrl: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly sefazStatusCode: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly sefazMessage: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly cancelJustificativa: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly retryCount: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly supersededById: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly requestPayloadJson: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly lastResponseJson: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly emissionRequestedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly authorizedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly cancelledAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: {
+              readonly order: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Order';
+                };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['orderId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'FiscalDocument';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly orderId: { readonly column: 'orderId' };
+                readonly model: { readonly column: 'model' };
+                readonly ref: { readonly column: 'ref' };
+                readonly status: { readonly column: 'status' };
+                readonly focusStatusRaw: { readonly column: 'focusStatusRaw' };
+                readonly chave: { readonly column: 'chave' };
+                readonly numero: { readonly column: 'numero' };
+                readonly serie: { readonly column: 'serie' };
+                readonly protocolo: { readonly column: 'protocolo' };
+                readonly xmlS3Key: { readonly column: 'xmlS3Key' };
+                readonly danfeS3Key: { readonly column: 'danfeS3Key' };
+                readonly xmlUrl: { readonly column: 'xmlUrl' };
+                readonly danfeUrl: { readonly column: 'danfeUrl' };
+                readonly xmlCancelamentoUrl: { readonly column: 'xmlCancelamentoUrl' };
+                readonly sefazStatusCode: { readonly column: 'sefazStatusCode' };
+                readonly sefazMessage: { readonly column: 'sefazMessage' };
+                readonly cancelJustificativa: { readonly column: 'cancelJustificativa' };
+                readonly retryCount: { readonly column: 'retryCount' };
+                readonly supersededById: { readonly column: 'supersededById' };
+                readonly requestPayloadJson: { readonly column: 'requestPayloadJson' };
+                readonly lastResponseJson: { readonly column: 'lastResponseJson' };
+                readonly emissionRequestedAt: { readonly column: 'emissionRequestedAt' };
+                readonly authorizedAt: { readonly column: 'authorizedAt' };
+                readonly cancelledAt: { readonly column: 'cancelledAt' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
               };
             };
           };
@@ -3522,6 +4343,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly fiscalDocuments: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'FiscalDocument';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['orderId'];
+                };
+              };
               readonly lockedShippingQuote: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -4920,6 +5752,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly nfeAmbiente: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly nfeSerie: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -5010,6 +5846,7 @@ type ContractBase = Omit<
                 readonly cep: { readonly column: 'cep' };
                 readonly uf: { readonly column: 'uf' };
                 readonly focusNfeEnvironment: { readonly column: 'focusNfeEnvironment' };
+                readonly nfeAmbiente: { readonly column: 'nfeAmbiente' };
                 readonly nfeSerie: { readonly column: 'nfeSerie' };
                 readonly superFreteEnvironment: { readonly column: 'superFreteEnvironment' };
                 readonly superFreteFromCep: { readonly column: 'superFreteFromCep' };
@@ -5176,7 +6013,23 @@ type ContractBase = Omit<
         {
           readonly ref: {
             readonly namespace: 'public';
+            readonly table: 'AdminTask';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
             readonly table: 'Batch';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'FiscalDocument';
             readonly column: 'id';
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };

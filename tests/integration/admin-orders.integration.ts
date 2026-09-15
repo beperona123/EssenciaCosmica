@@ -12,6 +12,14 @@ import {
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
 
+beforeAll(() => {
+  process.env.MOCK_DADOSJAH = '1';
+});
+
+afterAll(() => {
+  delete process.env.MOCK_DADOSJAH;
+});
+
 async function adminToken(): Promise<string> {
   const email = `admin-orders-${crypto.randomUUID()}@test.com`;
   await db.orm.public.User.create({
@@ -261,5 +269,60 @@ describe('GET /api/admin/orders/[id] (DB integration)', () => {
     const body = await detail(token, id).then((r) => r.json());
     expect(body.data.promotions).toEqual([]);
     expect(Number(body.data.discount)).toBe(0);
+  });
+
+  it('reports no fiscal document for an order that has none', async () => {
+    const token = await adminToken();
+    const id = await seedOrder('PAYMENT_APPROVED');
+
+    const body = await detail(token, id).then((r) => r.json());
+    expect(body.data.fiscalDocument).toBeNull();
+  });
+
+  it('reconciles a stale PROCESSING fiscal document lazily on read and reports it authorized', async () => {
+    const token = await adminToken();
+    const id = await seedOrder('PAYMENT_APPROVED');
+    await db.orm.public.FiscalDocument.create({
+      id: crypto.randomUUID(),
+      orderId: id,
+      ref: `pedido-${id}`,
+      status: 'PROCESSING',
+      emissionRequestedAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const body = await detail(token, id).then((r) => r.json());
+    expect(body.data.fiscalDocument.status).toBe('AUTHORIZED');
+    expect(body.data.fiscalDocument.chave).toBeTruthy();
+
+    const doc = await db.orm.public.FiscalDocument.where({ orderId: id }).first();
+    expect(doc?.status).toBe('AUTHORIZED');
+  });
+
+  it('includes the locked ShippingQuote', async () => {
+    const token = await adminToken();
+    const id = await seedOrder('PAYMENT_APPROVED');
+    await db.orm.public.ShippingQuote.create({
+      id: crypto.randomUUID(),
+      orderId: id,
+      source: 'SUPERFRETE_LIVE',
+      fromCep: '01310100',
+      toCep: '20040020',
+      serviceId: 1,
+      serviceName: 'PAC',
+      price: '15.00',
+      insuranceValue: '100.00',
+      packedWeightGrams: 500,
+      packedHeightMm: 100,
+      packedWidthMm: 100,
+      packedLengthMm: 100,
+      createdAt: new Date(),
+    });
+
+    const body = await detail(token, id).then((r) => r.json());
+    expect(body.data.shippingQuote).toBeTruthy();
+    expect(body.data.shippingQuote.serviceName).toBe('PAC');
+    expect(Number(body.data.shippingQuote.price)).toBe(15);
   });
 });

@@ -60,7 +60,7 @@ function baseStoreConfig(overrides: Partial<StoreConfig> = {}): StoreConfig {
     municipioIbge: null,
     cep: '',
     uf: '',
-    focusNfeEnvironment: 'homologacao',
+    nfeAmbiente: 'homologacao',
     nfeSerie: 1,
     superFreteEnvironment: 'sandbox',
     superFreteFromCep: '01310100',

@@ -8,8 +8,16 @@
       "model": "Address",
       "namespace": "public"
     },
+    "AdminTask": {
+      "model": "AdminTask",
+      "namespace": "public"
+    },
     "Batch": {
       "model": "Batch",
+      "namespace": "public"
+    },
+    "FiscalDocument": {
+      "model": "FiscalDocument",
       "namespace": "public"
     },
     "Order": {
@@ -223,6 +231,152 @@
               "table": "Address"
             }
           },
+          "AdminTask": {
+            "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "detail": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "fiscalDocumentId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "orderId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "resolvedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "resolvedByUserId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "shipmentId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/enum@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "typeName": "AdminTaskStatus"
+                  }
+                }
+              },
+              "title": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "type": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/enum@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "typeName": "AdminTaskType"
+                  }
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "detail": {
+                  "column": "detail"
+                },
+                "fiscalDocumentId": {
+                  "column": "fiscalDocumentId"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "orderId": {
+                  "column": "orderId"
+                },
+                "resolvedAt": {
+                  "column": "resolvedAt"
+                },
+                "resolvedByUserId": {
+                  "column": "resolvedByUserId"
+                },
+                "shipmentId": {
+                  "column": "shipmentId"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "title": {
+                  "column": "title"
+                },
+                "type": {
+                  "column": "type"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                }
+              },
+              "namespaceId": "public",
+              "table": "AdminTask"
+            }
+          },
           "Batch": {
             "fields": {
               "availableQuantity": {
@@ -370,6 +524,321 @@
               },
               "namespaceId": "public",
               "table": "Batch"
+            }
+          },
+          "FiscalDocument": {
+            "fields": {
+              "authorizedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "cancelJustificativa": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "cancelledAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "chave": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "danfeS3Key": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "danfeUrl": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "emissionRequestedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "focusStatusRaw": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "lastResponseJson": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "model": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "numero": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "orderId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "protocolo": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "ref": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "requestPayloadJson": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "retryCount": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "sefazMessage": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "sefazStatusCode": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "serie": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "status": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/enum@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "typeName": "NfeStatus"
+                  }
+                }
+              },
+              "supersededById": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "xmlCancelamentoUrl": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "xmlS3Key": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "xmlUrl": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "order": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "orderId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Order",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "authorizedAt": {
+                  "column": "authorizedAt"
+                },
+                "cancelJustificativa": {
+                  "column": "cancelJustificativa"
+                },
+                "cancelledAt": {
+                  "column": "cancelledAt"
+                },
+                "chave": {
+                  "column": "chave"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "danfeS3Key": {
+                  "column": "danfeS3Key"
+                },
+                "danfeUrl": {
+                  "column": "danfeUrl"
+                },
+                "emissionRequestedAt": {
+                  "column": "emissionRequestedAt"
+                },
+                "focusStatusRaw": {
+                  "column": "focusStatusRaw"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "lastResponseJson": {
+                  "column": "lastResponseJson"
+                },
+                "model": {
+                  "column": "model"
+                },
+                "numero": {
+                  "column": "numero"
+                },
+                "orderId": {
+                  "column": "orderId"
+                },
+                "protocolo": {
+                  "column": "protocolo"
+                },
+                "ref": {
+                  "column": "ref"
+                },
+                "requestPayloadJson": {
+                  "column": "requestPayloadJson"
+                },
+                "retryCount": {
+                  "column": "retryCount"
+                },
+                "sefazMessage": {
+                  "column": "sefazMessage"
+                },
+                "sefazStatusCode": {
+                  "column": "sefazStatusCode"
+                },
+                "serie": {
+                  "column": "serie"
+                },
+                "status": {
+                  "column": "status"
+                },
+                "supersededById": {
+                  "column": "supersededById"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                },
+                "xmlCancelamentoUrl": {
+                  "column": "xmlCancelamentoUrl"
+                },
+                "xmlS3Key": {
+                  "column": "xmlS3Key"
+                },
+                "xmlUrl": {
+                  "column": "xmlUrl"
+                }
+              },
+              "namespaceId": "public",
+              "table": "FiscalDocument"
             }
           },
           "Order": {
@@ -529,6 +998,21 @@
               }
             },
             "relations": {
+              "fiscalDocuments": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "orderId"
+                  ]
+                },
+                "to": {
+                  "model": "FiscalDocument",
+                  "namespace": "public"
+                }
+              },
               "lockedShippingQuote": {
                 "cardinality": "N:1",
                 "on": {
@@ -2798,6 +3282,13 @@
                   "kind": "scalar"
                 }
               },
+              "nfeAmbiente": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "nfeSerie": {
                 "nullable": false,
                 "type": {
@@ -2959,6 +3450,9 @@
                 },
                 "municipioIbge": {
                   "column": "municipioIbge"
+                },
+                "nfeAmbiente": {
+                  "column": "nfeAmbiente"
                 },
                 "nfeSerie": {
                   "column": "nfeSerie"
@@ -3200,6 +3694,29 @@
       "public": {
         "entries": {
           "native_enum": {
+            "AdminTaskStatus": {
+              "kind": "postgres-enum",
+              "members": [
+                "OPEN",
+                "RESOLVED",
+                "DISMISSED"
+              ],
+              "typeName": "AdminTaskStatus"
+            },
+            "AdminTaskType": {
+              "kind": "postgres-enum",
+              "members": [
+                "NFE_EMISSION_FAILED",
+                "SHIPMENT_QUOTE_FAILED",
+                "PACKING_NO_FIT",
+                "WALLET_LOW_BALANCE",
+                "LABEL_CAP_REACHED",
+                "SHIPMENT_EXCEPTION",
+                "SHIPMENT_RETURNED",
+                "FREIGHT_REESTIMATE_NEEDED"
+              ],
+              "typeName": "AdminTaskType"
+            },
             "BatchStatus": {
               "kind": "postgres-enum",
               "members": [
@@ -3226,6 +3743,19 @@
                 "CAROUSEL_PHOTO"
               ],
               "typeName": "MediaType"
+            },
+            "NfeStatus": {
+              "kind": "postgres-enum",
+              "members": [
+                "PENDING",
+                "PROCESSING",
+                "AUTHORIZED",
+                "AUTHORIZATION_ERROR",
+                "CANCELLED",
+                "DENIED",
+                "ERROR"
+              ],
+              "typeName": "NfeStatus"
             },
             "OrderStatus": {
               "kind": "postgres-enum",
@@ -3353,6 +3883,127 @@
               },
               "uniques": []
             },
+            "AdminTask": {
+              "columns": {
+                "createdAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "detail": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "fiscalDocumentId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "orderId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "resolvedAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "resolvedByUserId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "shipmentId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "status": {
+                  "codecId": "pg/enum@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "OPEN"
+                  },
+                  "nativeType": "AdminTaskStatus",
+                  "nullable": false,
+                  "typeParams": {
+                    "typeName": "AdminTaskStatus"
+                  },
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "AdminTaskStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "title": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "type": {
+                  "codecId": "pg/enum@1",
+                  "nativeType": "AdminTaskType",
+                  "nullable": false,
+                  "typeParams": {
+                    "typeName": "AdminTaskType"
+                  },
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "AdminTaskType",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "status",
+                    "type"
+                  ],
+                  "name": "AdminTask_status_type_idx_8a375436",
+                  "prefix": "AdminTask_status_type_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
             "Batch": {
               "columns": {
                 "availableQuantity": {
@@ -3468,6 +4119,231 @@
                 ]
               },
               "uniques": []
+            },
+            "FiscalDocument": {
+              "columns": {
+                "authorizedAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "cancelJustificativa": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "cancelledAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "chave": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "danfeS3Key": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "danfeUrl": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "emissionRequestedAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "focusStatusRaw": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "lastResponseJson": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": true
+                },
+                "model": {
+                  "codecId": "pg/int4@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": 55
+                  },
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "numero": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "orderId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "protocolo": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "ref": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "requestPayloadJson": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": true
+                },
+                "retryCount": {
+                  "codecId": "pg/int4@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "sefazMessage": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "sefazStatusCode": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "serie": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "status": {
+                  "codecId": "pg/enum@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "PENDING"
+                  },
+                  "nativeType": "NfeStatus",
+                  "nullable": false,
+                  "typeParams": {
+                    "typeName": "NfeStatus"
+                  },
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "NfeStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "supersededById": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "xmlCancelamentoUrl": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "xmlS3Key": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "xmlUrl": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [
+                {
+                  "onDelete": "cascade",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "orderId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "FiscalDocument"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Order"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "orderId"
+                  ],
+                  "name": "FiscalDocument_orderId_idx_d284871b",
+                  "prefix": "FiscalDocument_orderId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "ref"
+                  ]
+                }
+              ]
             },
             "Order": {
               "columns": {
@@ -5312,6 +6188,15 @@
                   "nativeType": "text",
                   "nullable": true
                 },
+                "nfeAmbiente": {
+                  "codecId": "pg/text@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "homologacao"
+                  },
+                  "nativeType": "text",
+                  "nullable": false
+                },
                 "nfeSerie": {
                   "codecId": "pg/int4@1",
                   "default": {
@@ -5569,6 +6454,27 @@
             }
           },
           "valueSet": {
+            "AdminTaskStatus": {
+              "kind": "valueSet",
+              "values": [
+                "OPEN",
+                "RESOLVED",
+                "DISMISSED"
+              ]
+            },
+            "AdminTaskType": {
+              "kind": "valueSet",
+              "values": [
+                "NFE_EMISSION_FAILED",
+                "SHIPMENT_QUOTE_FAILED",
+                "PACKING_NO_FIT",
+                "WALLET_LOW_BALANCE",
+                "LABEL_CAP_REACHED",
+                "SHIPMENT_EXCEPTION",
+                "SHIPMENT_RETURNED",
+                "FREIGHT_REESTIMATE_NEEDED"
+              ]
+            },
             "BatchStatus": {
               "kind": "valueSet",
               "values": [
@@ -5591,6 +6497,18 @@
                 "CATALOG_PHOTO",
                 "CATALOG_GIF",
                 "CAROUSEL_PHOTO"
+              ]
+            },
+            "NfeStatus": {
+              "kind": "valueSet",
+              "values": [
+                "PENDING",
+                "PROCESSING",
+                "AUTHORIZED",
+                "AUTHORIZATION_ERROR",
+                "CANCELLED",
+                "DENIED",
+                "ERROR"
               ]
             },
             "OrderStatus": {
@@ -5632,10 +6550,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "16b68284a6ef78237085f23dc3b50e2a74aae6791b47350bc41a547593846bee"
+    "storageHash": "b8d457950dde2edcdb223bd2412f76b632667a54a5f4346cdddb1ecbab55c4e9"
   },
   "execution": {
-    "executionHash": "f1fb26b35f85588ec39fd5f18bbb88706d1a88d8b5a100d21ac7d8762840e8ed",
+    "executionHash": "6ce94adc17c077fd7535be251af17ec57354105b85712ba3ea35e9c0feb69975",
     "mutations": {
       "defaults": [
         {
@@ -5646,7 +6564,29 @@
           "ref": {
             "column": "id",
             "namespace": "public",
+            "table": "AdminTask"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv4",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "id",
+            "namespace": "public",
             "table": "Batch"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv4",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "id",
+            "namespace": "public",
+            "table": "FiscalDocument"
           }
         },
         {

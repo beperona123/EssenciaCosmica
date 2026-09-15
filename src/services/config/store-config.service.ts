@@ -4,7 +4,7 @@ import { InfrastructureError } from '@/lib/errors';
 /**
  * The single `StoreConfig` row's non-secret fiscal + carrier configuration
  * and shipping/fiscal tunables — see `openspec/specs/store-config/spec.md`.
- * Secrets (`SUPERFRETE_TOKEN`, `FOCUS_NFE_TOKEN`, …) are never part of this
+ * Secrets (`SUPERFRETE_TOKEN`, `DADOSJAH_EMAIL`/`DADOSJAH_PASSWORD`, …) are never part of this
  * shape; they stay in environment variables.
  */
 export interface StoreConfig {
@@ -23,7 +23,7 @@ export interface StoreConfig {
   municipioIbge: string | null;
   cep: string;
   uf: string;
-  focusNfeEnvironment: string;
+  nfeAmbiente: string;
   nfeSerie: number;
   superFreteEnvironment: string;
   superFreteFromCep: string;
@@ -63,7 +63,7 @@ const DEFAULTS: Omit<StoreConfig, 'id' | 'singleton' | 'createdAt' | 'updatedAt'
   municipioIbge: null,
   cep: '',
   uf: '',
-  focusNfeEnvironment: 'homologacao',
+  nfeAmbiente: 'homologacao',
   nfeSerie: 1,
   superFreteEnvironment: 'sandbox',
   superFreteFromCep: '',

@@ -22,9 +22,12 @@
     "seed": "tsx scripts/seed.ts",
     "seed:test": "dotenv -e .env.test -o -- tsx scripts/seed.ts",
     "seed:store-config": "tsx scripts/seed-store-config.ts",
-    "seed:store-config:test": "dotenv -e .env.test -o -- tsx scripts/seed-store-config.ts"
+    "seed:store-config:test": "dotenv -e .env.test -o -- tsx scripts/seed-store-config.ts",
+    "nfe:live-check": "tsx scripts/nfe-live-check.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1132.0",
+    "@aws-sdk/s3-request-presigner": "^3.1132.0",
     "@dimforge/rapier3d-compat": "^0.19.3",
     "@hookform/resolvers": "^5.9.1",
     "@prisma/adapter-pg": "^7.8.0",

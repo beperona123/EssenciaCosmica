@@ -1,0 +1,428 @@
+import crypto from 'crypto';
+import { db } from '@/prisma/db';
+import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
+import { get as getStoreConfig } from '@/services/config/store-config.service';
+import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
+import { S3Service } from '@/services/storage/s3.service';
+
+const CANCEL_WINDOW_MS = 24 * 60 * 60 * 1000;
+const JUSTIFICATIVA_MIN_LENGTH = 15;
+const JUSTIFICATIVA_MAX_LENGTH = 255;
+
+/** IBGE UF codes — used as `cUF` on the cancellation event payload. */
+const UF_CODES: Record<string, number> = {
+  AC: 12, AL: 27, AP: 16, AM: 13, BA: 29, CE: 23, DF: 53, ES: 32, GO: 52,
+  MA: 21, MT: 51, MS: 50, MG: 31, PA: 15, PB: 25, PR: 41, PE: 26, PI: 22,
+  RJ: 33, RN: 24, RS: 43, RO: 11, RR: 14, SC: 42, SP: 35, SE: 28, TO: 17,
+};
+
+export interface FiscalDocumentRecord {
+  id: string;
+  orderId: string;
+  ref: string;
+  status: string;
+  chave: string | null;
+  numero: string | null;
+  serie: string | null;
+  protocolo: string | null;
+  supersededById: string | null;
+  authorizedAt: string | Date | null;
+  createdAt: string | Date;
+  [key: string]: unknown;
+}
+
+/** Deep-clones a value into a plain-object shape for a `Json` column. */
+function toJson(value: unknown) {
+  return value == null ? null : JSON.parse(JSON.stringify(value));
+}
+
+/** Round a monetary value to two decimal places. */
+function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+function money(n: number): string {
+  return round2(n).toFixed(2);
+}
+
+/** `chDfe`/`nProt` present and `cStat` is the SEFAZ "authorized" code. */
+function isAuthorized(nfe: { cStat?: string; chDfe?: string }): boolean {
+  return nfe.cStat === SEFAZ_AUTHORIZED_CSTAT && !!nfe.chDfe;
+}
+
+/** The newest non-superseded, non-`CANCELLED` document for an order — see design D2. */
+function pickActive(docs: readonly FiscalDocumentRecord[]): FiscalDocumentRecord | null {
+  const candidates = docs.filter((d) => !d.supersededById && d.status !== 'CANCELLED');
+  if (candidates.length === 0) return null;
+  return candidates.reduce((latest, d) =>
+    new Date(d.createdAt).getTime() > new Date(latest.createdAt).getTime() ? d : latest,
+  );
+}
+
+/**
+ * ICMS block for an item — Simples Nacional (regime 1/2) uses CSOSN, Regime
+ * Normal (3) uses CST. **Open question (design.md):** the exact CSOSN field
+ * shape wasn't confirmed against a real Dados Jah sandbox response at
+ * implementation time — this uses the standard SEFAZ layout convention
+ * (CSOSN 102, no ICMS credit) pending that confirmation.
+ */
+function buildIcms(regimeTributario: number, originCode: number): Record<string, unknown> {
+  if (regimeTributario === 1 || regimeTributario === 2) {
+    return { orig: originCode, CSOSN: '102' };
+  }
+  return { orig: originCode, CST: '00', modBC: 0, vBC: '0.00', pICMS: '0.00', vICMS: '0.00' };
+}
+
+/** `AdminTask` write shared by every fiscal failure path that needs operator attention. */
+async function raiseAdminTask(input: {
+  orderId?: string;
+  fiscalDocumentId?: string;
+  title: string;
+  detail?: string;
+}): Promise<void> {
+  await db.orm.public.AdminTask.create({
+    id: crypto.randomUUID(),
+    type: 'NFE_EMISSION_FAILED',
+    status: 'OPEN',
+    orderId: input.orderId ?? null,
+    fiscalDocumentId: input.fiscalDocumentId ?? null,
+    title: input.title,
+    detail: input.detail ?? null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+}
+
+/**
+ * Domain layer for NF-e emission via Dados Jah — see design D3. Resolution
+ * (`reconcile`) is polling-only: this provider has no callback, so the cron
+ * sweep and a lazy-on-read hook are the only two callers.
+ */
+export class FiscalService {
+  /**
+   * Assembles the Dados Jah `infNF` body from the order, its items' fiscal
+   * classification, its shipping-address snapshot, and the store's emitter
+   * config. A product missing `ncm`/`cfop`/`originCode` raises a typed
+   * "produto sem classificação fiscal" error.
+   */
+  static async buildNfePayload(orderId: string): Promise<Record<string, unknown>> {
+    const order = await db.orm.public.Order.where({ id: orderId })
+      .include('orderItems', (items) => items.include('product'))
+      .include('shippingAddress')
+      .include('shippingQuote')
+      .first();
+    if (!order) throw new NotFoundError('Pedido não encontrado.');
+
+    const address = order.shippingAddress as Record<string, unknown> | null | undefined;
+    if (!address) throw new ValidationError('Pedido sem endereço de entrega.');
+
+    const config = await getStoreConfig();
+    const sameUf = String(config.uf ?? '').toUpperCase() === String(address.state ?? '').toUpperCase();
+
+    const items = (order.orderItems ?? []) as Array<Record<string, unknown>>;
+    const det = items.map((item, index) => {
+      const product = item.product as Record<string, unknown> | null | undefined;
+      const ncm = product?.ncm as string | null | undefined;
+      const cfop = product?.cfop as string | null | undefined;
+      const originCode = product?.originCode as number | null | undefined;
+      if (!ncm || !cfop || originCode === null || originCode === undefined) {
+        throw new ValidationError('produto sem classificação fiscal');
+      }
+      const unidadeComercial = (product?.unidadeComercial as string | null | undefined) ?? 'UN';
+      const quantity = Number(item.quantity);
+      const unitPrice = Number(item.price);
+      const grossValue = round2(quantity * unitPrice);
+      const finalCfop = sameUf ? cfop : `6${cfop.slice(1)}`;
+
+      return {
+        nItem: index + 1,
+        prod: {
+          cProd: product?.id,
+          xProd: product?.name,
+          NCM: ncm,
+          CFOP: finalCfop,
+          uCom: unidadeComercial,
+          qCom: quantity,
+          vUnCom: unitPrice.toFixed(2),
+          vProd: grossValue.toFixed(2),
+        },
+        imposto: {
+          vTotTrib: '0.00',
+          ICMS: buildIcms(Number(config.regimeTributario), originCode),
+        },
+      };
+    });
+
+    const shippingQuote = order.shippingQuote as Record<string, unknown> | null | undefined;
+    const vFrete = shippingQuote ? Number(shippingQuote.price) : 0;
+    const vProdTotal = det.reduce((sum, d) => sum + Number(d.prod.vProd), 0);
+    const vSeg = round2(Number(order.subtotal) - Number(order.discount));
+
+    return {
+      versao: '4.00',
+      ide: {
+        tpAmb: config.nfeAmbiente === 'producao' ? '1' : '2',
+        serie: config.nfeSerie,
+        natOp: 'Venda',
+        indFinal: 1,
+      },
+      emit: {
+        CNPJ: config.cnpj,
+        xNome: config.razaoSocial,
+        xFant: config.nomeFantasia,
+        IE: config.inscricaoEstadual,
+        CRT: config.regimeTributario,
+        enderEmit: {
+          xLgr: config.logradouro,
+          nro: config.numero,
+          xCpl: config.complemento,
+          xBairro: config.bairro,
+          xMun: config.municipio,
+          cMun: config.municipioIbge,
+          CEP: config.cep,
+          UF: config.uf,
+        },
+      },
+      dest: {
+        xNome: address.recipientName,
+        CPF: address.recipientCpf,
+        enderDest: {
+          xLgr: address.street,
+          nro: address.number,
+          xCpl: address.complement,
+          xBairro: address.district,
+          xMun: address.city,
+          CEP: address.cep,
+          UF: address.state,
+        },
+      },
+      det,
+      total: {
+        ICMSTot: {
+          vBC: '0.00',
+          vICMS: '0.00',
+          vProd: money(vProdTotal),
+          vFrete: money(vFrete),
+          vSeg: money(vSeg),
+          vDesc: money(Number(order.discount)),
+          vNF: money(Number(order.total)),
+        },
+      },
+      transp: { modFrete: shippingQuote ? 0 : 9 },
+      pag: { detPag: [{ tPag: '99', xPag: 'Outros', vPag: money(Number(order.total)) }] },
+    };
+  }
+
+  /**
+   * Idempotent emission: no-op while an active document is still
+   * `PENDING`/`PROCESSING`; refuses (`ConflictError`) when one is already
+   * `AUTHORIZED`; otherwise emits fresh, superseding any prior error
+   * document. The same guard serves both the payment-webhook auto-emit and
+   * the admin "Reemitir" action.
+   */
+  static async emitForOrder(orderId: string): Promise<FiscalDocumentRecord | null> {
+    const docs = (await db.orm.public.FiscalDocument.where({ orderId }).all()) as FiscalDocumentRecord[];
+    const active = pickActive(docs);
+
+    if (active?.status === 'AUTHORIZED') {
+      throw new ConflictError('NF-e já autorizada para este pedido.');
+    }
+    if (active && (active.status === 'PENDING' || active.status === 'PROCESSING')) {
+      return null;
+    }
+
+    const ref = docs.length === 0 ? `pedido-${orderId}` : `pedido-${orderId}-r${docs.length}`;
+
+    const payload = await this.buildNfePayload(orderId);
+
+    const fiscalDocument = (await db.orm.public.FiscalDocument.create({
+      id: crypto.randomUUID(),
+      orderId,
+      ref,
+      status: 'PROCESSING',
+      requestPayloadJson: toJson(payload),
+      emissionRequestedAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })) as FiscalDocumentRecord;
+
+    if (active) {
+      await db.orm.public.FiscalDocument.where({ id: active.id }).update({
+        supersededById: fiscalDocument.id,
+        updatedAt: new Date(),
+      });
+    }
+
+    try {
+      const result = await DadosJahService.emit({ async: true, NFe: [{ idExternal: ref, infNF: payload }] });
+      await db.orm.public.FiscalDocument.where({ id: fiscalDocument.id }).update({
+        lastResponseJson: toJson(result),
+        updatedAt: new Date(),
+      });
+    } catch (err) {
+      await db.orm.public.FiscalDocument.where({ id: fiscalDocument.id }).update({
+        status: 'ERROR',
+        sefazMessage: err instanceof Error ? err.message : 'Falha ao emitir NF-e.',
+        updatedAt: new Date(),
+      });
+      throw err;
+    }
+
+    return fiscalDocument;
+  }
+
+  /**
+   * Polls the provider and resolves a `PENDING`/`PROCESSING` document — the
+   * only two callers are the cron sweep and the admin-read lazy hook, since
+   * this provider offers no callback. A no-op once the document is terminal.
+   */
+  static async reconcile(ref: string): Promise<void> {
+    const doc = (await db.orm.public.FiscalDocument.first({ ref })) as FiscalDocumentRecord | null;
+    if (!doc) return;
+    if (doc.status !== 'PENDING' && doc.status !== 'PROCESSING') return;
+
+    const result = await DadosJahService.consult({ idExternal: ref });
+    const nfe = result.NFe?.[0];
+    if (!nfe) return;
+
+    if (isAuthorized(nfe)) {
+      await db.orm.public.FiscalDocument.where({ id: doc.id }).update({
+        status: 'AUTHORIZED',
+        chave: nfe.chDfe,
+        numero: nfe.nNF ?? null,
+        serie: nfe.serie ?? null,
+        protocolo: nfe.nProt ?? null,
+        sefazStatusCode: nfe.cStat ?? null,
+        sefazMessage: nfe.xMotivo ?? null,
+        authorizedAt: new Date(),
+        lastResponseJson: toJson(nfe),
+        updatedAt: new Date(),
+      });
+      await this.storeFiles(ref);
+      return;
+    }
+
+    await db.orm.public.FiscalDocument.where({ id: doc.id }).update({
+      status: 'AUTHORIZATION_ERROR',
+      sefazStatusCode: nfe.cStat ?? null,
+      sefazMessage: nfe.xMotivo ?? null,
+      lastResponseJson: toJson(nfe),
+      updatedAt: new Date(),
+    });
+    await raiseAdminTask({
+      orderId: doc.orderId,
+      fiscalDocumentId: doc.id,
+      title: 'NF-e rejeitada pela SEFAZ',
+      detail: nfe.xMotivo ?? undefined,
+    });
+  }
+
+  /**
+   * Best-effort: fetches the authorized XML/DANFE and uploads both to S3,
+   * persisting the object keys. A failure raises an `AdminTask` but never
+   * un-authorizes the document — the Dados Jah URLs still work as a
+   * fallback (see the admin route's signed-URL-or-provider-URL mapping).
+   */
+  static async storeFiles(ref: string): Promise<void> {
+    const doc = (await db.orm.public.FiscalDocument.first({ ref })) as FiscalDocumentRecord | null;
+    if (!doc || !doc.chave) return;
+
+    try {
+      const result = await DadosJahService.consult({ idExternal: ref });
+      const nfe = result.NFe?.[0];
+      if (!nfe) return;
+
+      const xmlKey = `nfe/${doc.chave}.xml`;
+      const danfeKey = `nfe/${doc.chave}.pdf`;
+      const patch: Record<string, unknown> = { updatedAt: new Date() };
+
+      if (nfe.xml) {
+        await S3Service.putObject(xmlKey, Buffer.from(nfe.xml, 'base64'), 'application/xml');
+        patch.xmlS3Key = xmlKey;
+      }
+      if (nfe.pdf) {
+        await S3Service.putObject(danfeKey, Buffer.from(nfe.pdf, 'base64'), 'application/pdf');
+        patch.danfeS3Key = danfeKey;
+      }
+      if (nfe.xmlLink) patch.xmlUrl = nfe.xmlLink;
+
+      await db.orm.public.FiscalDocument.where({ id: doc.id }).update(patch);
+    } catch (err) {
+      await raiseAdminTask({
+        orderId: doc.orderId,
+        fiscalDocumentId: doc.id,
+        title: 'Falha ao armazenar XML/DANFE da NF-e',
+        detail: err instanceof Error ? err.message : 'Falha ao enviar arquivos para o S3.',
+      });
+    }
+  }
+
+  /**
+   * Cancels the active `AUTHORIZED` document — guarded by the order not
+   * being posted yet and the ~24h SEFAZ cancellation window from
+   * `authorizedAt`.
+   */
+  static async cancelForOrder(orderId: string, justificativa: string): Promise<FiscalDocumentRecord> {
+    if (justificativa.length < JUSTIFICATIVA_MIN_LENGTH || justificativa.length > JUSTIFICATIVA_MAX_LENGTH) {
+      throw new ValidationError(
+        `Justificativa deve ter entre ${JUSTIFICATIVA_MIN_LENGTH} e ${JUSTIFICATIVA_MAX_LENGTH} caracteres.`,
+      );
+    }
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    if (!order) throw new NotFoundError('Pedido não encontrado.');
+    if (order.postedAt) throw new ConflictError('Pedido já postado; a NF-e não pode mais ser cancelada.');
+
+    const docs = (await db.orm.public.FiscalDocument.where({ orderId }).all()) as FiscalDocumentRecord[];
+    const active = pickActive(docs);
+    if (!active || active.status !== 'AUTHORIZED' || !active.chave) {
+      throw new ConflictError('Não há NF-e autorizada para cancelar.');
+    }
+    if (!active.authorizedAt || Date.now() - new Date(active.authorizedAt).getTime() > CANCEL_WINDOW_MS) {
+      throw new ConflictError('Prazo para cancelamento da NF-e expirado.');
+    }
+
+    const config = await getStoreConfig();
+    const tpAmb = config.nfeAmbiente === 'producao' ? '1' : '2';
+    const result = await DadosJahService.cancel({
+      async: false,
+      tpAmb,
+      events: [
+        {
+          cUF: UF_CODES[String(config.uf ?? '').toUpperCase()] ?? null,
+          chDfe: active.chave,
+          dhEvento: new Date().toISOString(),
+          nProt: active.protocolo,
+          xJust: justificativa,
+        },
+      ],
+    });
+
+    return (await db.orm.public.FiscalDocument.where({ id: active.id }).update({
+      status: 'CANCELLED',
+      cancelJustificativa: justificativa,
+      cancelledAt: new Date(),
+      xmlCancelamentoUrl: (result as { xmlLink?: string })?.xmlLink ?? null,
+      lastResponseJson: toJson(result),
+      updatedAt: new Date(),
+    })) as FiscalDocumentRecord;
+  }
+
+  /** The order's active (newest non-superseded, non-`CANCELLED`) `FiscalDocument`, or `null`. */
+  static async getActiveDocument(orderId: string): Promise<FiscalDocumentRecord | null> {
+    const docs = (await db.orm.public.FiscalDocument.where({ orderId }).all()) as FiscalDocumentRecord[];
+    return pickActive(docs);
+  }
+
+  /** The active `AUTHORIZED` document's chave — required for dispatch. */
+  static async chaveForOrder(orderId: string): Promise<string> {
+    const docs = (await db.orm.public.FiscalDocument.where({ orderId }).all()) as FiscalDocumentRecord[];
+    const active = pickActive(docs);
+    if (!active || active.status !== 'AUTHORIZED' || !active.chave) {
+      throw new NotFoundError('NF-e autorizada não encontrada para este pedido.');
+    }
+    return active.chave;
+  }
+}
+
+export { raiseAdminTask };

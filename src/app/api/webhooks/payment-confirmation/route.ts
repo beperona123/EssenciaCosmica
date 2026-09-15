@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { apiHandler } from '@/lib/api-handler';
 import { AuthenticationError, InfrastructureError, ValidationError } from '@/lib/errors';
 import { OrderService } from '@/services/orders/order.service';
+import { FiscalService, raiseAdminTask } from '@/services/fiscal/fiscal.service';
 
 /**
  * AbacatePay webhook event we act on: a completed PIX ("transparent
@@ -67,5 +68,22 @@ export const POST = apiHandler(async (req: NextRequest) => {
   }
 
   const { order, changed } = await OrderService.confirmPayment(parsed.data.data.externalId);
+
+  // NF-e emission is best-effort here and never blocks the webhook's 200 —
+  // `FiscalService.emitForOrder` already marks the `FiscalDocument` ERROR
+  // before rethrowing on a provider failure; this just logs and raises the
+  // operator task the spec requires. `superfrete-shipment-dispatch` will
+  // move this call into the fulfilment orchestrator (design.md).
+  if (changed) {
+    await FiscalService.emitForOrder(order.id).catch((err: unknown) => {
+      console.error(`[FiscalService] emitForOrder failed for order ${order.id}:`, err);
+      return raiseAdminTask({
+        orderId: order.id,
+        title: 'Falha ao emitir NF-e após aprovação de pagamento',
+        detail: err instanceof Error ? err.message : 'Falha ao emitir NF-e.',
+      });
+    });
+  }
+
   return NextResponse.json({ data: order, changed }, { status: 200 });
 });

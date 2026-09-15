@@ -13,12 +13,47 @@ const originalSecret = process.env.ABACATEPAY_WEBHOOK_SECRET;
 
 beforeEach(() => {
   process.env.ABACATEPAY_WEBHOOK_SECRET = SECRET;
+  process.env.MOCK_DADOSJAH = '1';
 });
 
 afterAll(() => {
   if (originalSecret === undefined) delete process.env.ABACATEPAY_WEBHOOK_SECRET;
   else process.env.ABACATEPAY_WEBHOOK_SECRET = originalSecret;
+  delete process.env.MOCK_DADOSJAH;
 });
+
+/** Fiscal prerequisites `FiscalService.buildNfePayload` needs: a classified product, an item, a shipping address, a locked quote. */
+async function addFiscalPrereqs(orderId: string): Promise<void> {
+  const productId = crypto.randomUUID();
+  await db.orm.public.Product.create({
+    id: productId,
+    category: 'oleos',
+    tarotCard: 'A Estrela',
+    name: 'Óleo Essencial',
+    description: 'Um blend ritualístico.',
+    ncm: '33019090',
+    cfop: '5102',
+    originCode: 0,
+    unidadeComercial: 'UN',
+    price: '100.00',
+    stock: 10,
+    updatedAt: new Date(),
+  });
+  await db.orm.public.OrderItem.create({ id: crypto.randomUUID(), orderId, productId, quantity: 1, price: '100.00' });
+  await db.orm.public.OrderShippingAddress.create({
+    id: crypto.randomUUID(),
+    orderId,
+    recipientName: 'Maria Silva',
+    recipientCpf: '12345678909',
+    cep: '20040020',
+    street: 'Rua B',
+    number: '10',
+    district: 'Centro',
+    city: 'Rio de Janeiro',
+    state: 'RJ',
+    createdAt: new Date(),
+  });
+}
 
 async function seedOrder(status: any): Promise<string> {
   const id = crypto.randomUUID();
@@ -114,6 +149,7 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
 
   it('approves payment on a verified transparent.completed event and records history', async () => {
     const orderId = await seedOrder('AWAITING_PAYMENT');
+    await addFiscalPrereqs(orderId);
 
     const res = await call(abacatePayEvent(orderId), SECRET);
     expect(res.status).toBe(200);
@@ -123,6 +159,26 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
 
     const history = await historyFor(orderId);
     expect(history.map((h) => h.status)).toEqual(['AWAITING_PAYMENT', 'PAYMENT_APPROVED']);
+
+    const fiscalDocs = await db.orm.public.FiscalDocument.where({ orderId }).all();
+    expect(fiscalDocs).toHaveLength(1);
+    expect(fiscalDocs[0].ref).toBe(`pedido-${orderId}`);
+    expect(fiscalDocs[0].status).toBe('PROCESSING');
+  });
+
+  it('still returns 200 and does not fail the webhook when NF-e emission fails (order missing fiscal data)', async () => {
+    // No addFiscalPrereqs() call — the order has no items/shipping address,
+    // so FiscalService.buildNfePayload throws inside emitForOrder.
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+
+    const res = await call(abacatePayEvent(orderId), SECRET);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.changed).toBe(true);
+
+    const tasks = await db.orm.public.AdminTask.where({ orderId }).all();
+    expect(tasks.length).toBeGreaterThanOrEqual(1);
+    expect(tasks[0].type).toBe('NFE_EMISSION_FAILED');
   });
 
   it('makes a duplicate confirmation event for the same order a no-op', async () => {

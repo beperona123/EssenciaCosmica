@@ -32,7 +32,7 @@ const configPatchSchema = z
     municipioIbge: z.string().nullable(),
     cep: z.string().regex(CEP_REGEX, 'CEP inválido (8 dígitos)'),
     uf: z.string().regex(UF_REGEX, 'UF inválida (2 letras)'),
-    focusNfeEnvironment: z.enum(['homologacao', 'producao']),
+    nfeAmbiente: z.enum(['homologacao', 'producao']),
     nfeSerie: z.number().int().positive(),
     superFreteEnvironment: z.enum(['sandbox', 'production']),
     superFreteFromCep: z.string().regex(CEP_REGEX, 'CEP inválido (8 dígitos)'),

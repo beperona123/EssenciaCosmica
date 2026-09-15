@@ -1,0 +1,59 @@
+[
+  {
+    "id": "column.public.StoreConfig.nfeAmbiente",
+    "label": "Add column \"nfeAmbiente\" to \"StoreConfig\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "nfeAmbiente",
+        "table": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"nfeAmbiente\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "nfeAmbiente"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"nfeAmbiente\"",
+        "sql": "ALTER TABLE \"public\".\"StoreConfig\" ADD COLUMN \"nfeAmbiente\" text DEFAULT 'homologacao' NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"nfeAmbiente\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "nfeAmbiente"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "backfill-StoreConfig-nfeAmbiente",
+    "label": "Backfill StoreConfig.nfeAmbiente from focusNfeEnvironment",
+    "operationClass": "additive",
+    "target": {
+      "family": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "sql": "UPDATE \"public\".\"StoreConfig\" SET \"nfeAmbiente\" = \"focusNfeEnvironment\""
+      }
+    ],
+    "postcheck": []
+  }
+]

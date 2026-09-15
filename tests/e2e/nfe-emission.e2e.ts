@@ -1,0 +1,174 @@
+import crypto from 'crypto';
+import { test, expect } from './fixtures';
+import type { Page } from '@playwright/test';
+import { prisma } from '../../src/lib/prisma';
+import { db } from '../../src/prisma/db';
+import { hashPassword } from '../../src/lib/auth/password';
+
+const ADMIN_PASSWORD = 'Sup3r-S3cret!';
+const MFA_CODE = process.env.MOCK_OTP ?? '123456';
+const WEBHOOK_SECRET = process.env.ABACATEPAY_WEBHOOK_SECRET ?? 'test-abacatepay-webhook-secret';
+
+// One tagged run of seed data per spec file, so parallel e2e suites don't collide.
+const RUN = crypto.randomUUID().slice(0, 8);
+
+async function createAdmin(): Promise<string> {
+  const email = `admin-nfe-e2e-${RUN}-${Math.floor(Math.random() * 1e4)}@test.com`;
+  await prisma.user.create({
+    data: {
+      id: crypto.randomUUID(),
+      email,
+      name: 'E2E NFe Admin',
+      passwordHash: await hashPassword(ADMIN_PASSWORD),
+      phone: '11999999999',
+      cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
+      role: 'ADMIN',
+      updatedAt: new Date(),
+    },
+  });
+  return email;
+}
+
+async function signIn(page: Page, email: string): Promise<void> {
+  await page.goto('/admin/login');
+  await page.locator('#admin-email').fill(email);
+  await page.locator('#admin-password').fill(ADMIN_PASSWORD);
+  await page.locator('#admin-login-submit').click();
+  await expect(page.locator('#admin-mfa-code')).toBeVisible();
+  await page.locator('#admin-mfa-code').fill(MFA_CODE);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/admin/auth/verify-otp') && r.status() === 200),
+    page.locator('#admin-mfa-submit').click(),
+  ]);
+}
+
+/** An `AWAITING_PAYMENT` order with every fixture `FiscalService.buildNfePayload` needs. */
+async function seedFiscalOrder(): Promise<string> {
+  const orderId = crypto.randomUUID();
+  const userId = crypto.randomUUID();
+  await db.orm.public.User.create({
+    id: userId,
+    email: `buyer-nfe-e2e-${RUN}@test.com`,
+    name: 'Cliente NFe E2E',
+    role: 'CUSTOMER',
+    updatedAt: new Date(),
+  });
+
+  const productId = crypto.randomUUID();
+  await db.orm.public.Product.create({
+    id: productId,
+    category: 'oleos',
+    tarotCard: 'A Estrela',
+    name: `Óleo NFe E2E ${RUN}`,
+    description: 'Um blend ritualístico.',
+    ncm: '33019090',
+    cfop: '5102',
+    originCode: 0,
+    unidadeComercial: 'UN',
+    price: '100.00',
+    stock: 10,
+    updatedAt: new Date(),
+  });
+
+  await db.orm.public.Order.create({
+    id: orderId,
+    userId,
+    status: 'AWAITING_PAYMENT',
+    subtotal: '100.00',
+    shipping: '15.00',
+    discount: '0.00',
+    total: '115.00',
+    updatedAt: new Date(),
+  });
+
+  await db.orm.public.OrderItem.create({
+    id: crypto.randomUUID(),
+    orderId,
+    productId,
+    quantity: 1,
+    price: '100.00',
+  });
+
+  await db.orm.public.OrderShippingAddress.create({
+    id: crypto.randomUUID(),
+    orderId,
+    recipientName: 'Maria Silva',
+    recipientCpf: '12345678909',
+    cep: '20040020',
+    street: 'Rua B',
+    number: '10',
+    district: 'Centro',
+    city: 'Rio de Janeiro',
+    state: 'RJ',
+    createdAt: new Date(),
+  });
+
+  await db.orm.public.ShippingQuote.create({
+    id: crypto.randomUUID(),
+    orderId,
+    source: 'SUPERFRETE_LIVE',
+    fromCep: '01310100',
+    toCep: '20040020',
+    serviceId: 1,
+    serviceName: 'PAC',
+    price: '15.00',
+    insuranceValue: '100.00',
+    packedWeightGrams: 500,
+    packedHeightMm: 100,
+    packedWidthMm: 100,
+    packedLengthMm: 100,
+    createdAt: new Date(),
+  });
+
+  return orderId;
+}
+
+test.afterAll(async () => {
+  await db.orm.public.Product.where({ name: `Óleo NFe E2E ${RUN}` }).all().then(async (rows) => {
+    for (const p of rows) await db.orm.public.Product.where({ id: p.id }).delete().catch(() => {});
+  });
+});
+
+test.describe('NF-e emission', () => {
+  test('approving payment emits an NF-e, and the admin order detail shows it authorized with a DANFE link', async ({ page }) => {
+    const orderId = await seedFiscalOrder();
+
+    // "Approve payment" the same way the real AbacatePay webhook would —
+    // MOCK_DADOSJAH (webServer env) makes the resulting emission
+    // deterministic and immediately authorizable via `consult`.
+    const webhookRes = await page.request.post(
+      `/api/webhooks/payment-confirmation?webhookSecret=${encodeURIComponent(WEBHOOK_SECRET)}`,
+      {
+        data: {
+          id: `log_${crypto.randomUUID()}`,
+          event: 'transparent.completed',
+          data: { id: `pix_char_${crypto.randomUUID()}`, status: 'PAID', externalId: orderId },
+        },
+      },
+    );
+    expect(webhookRes.status()).toBe(200);
+    const webhookJson = await webhookRes.json();
+    expect(webhookJson.changed).toBe(true);
+
+    const fiscalDocBeforeAdminView = await db.orm.public.FiscalDocument.where({ orderId }).first();
+    expect(fiscalDocBeforeAdminView?.status).toBe('PROCESSING');
+
+    const adminEmail = await createAdmin();
+    await signIn(page, adminEmail);
+
+    // The admin order detail's GET reconciles a stale PROCESSING document
+    // lazily on every read (no cron running in this e2e process) — the
+    // first page load is what actually authorizes it.
+    await page.goto(`/admin/orders/${orderId}`);
+    await expect(page.getByText('Autorizada')).toBeVisible();
+
+    const danfeLink = page.getByRole('link', { name: 'Ver DANFE' });
+    await expect(danfeLink).toBeVisible();
+    await expect(danfeLink).toHaveAttribute('href', /.+/);
+
+    const fiscalDoc = await db.orm.public.FiscalDocument.where({ orderId }).first();
+    expect(fiscalDoc?.status).toBe('AUTHORIZED');
+    expect(fiscalDoc?.chave).toBeTruthy();
+    expect(fiscalDoc?.danfeS3Key).toBeTruthy();
+  });
+});

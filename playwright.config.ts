@@ -45,15 +45,20 @@ export default defineConfig({
     // token/userinfo exchange stays mocked too (see the google/callback
     // route) so e2e can drive its real profile-completeness redirect
     // end-to-end without a real OAuth app — Playwright can't intercept that
-    // leg since it's a server-side fetch, not a browser request. None of the
-    // three are in `.env.test` itself so the Jest integration suite — which
-    // mocks each provider's HTTP boundary directly and asserts against it —
-    // is unaffected.
+    // leg since it's a server-side fetch, not a browser request. Dados Jah
+    // (NF-e emission) and S3 (XML/DANFE storage) stay mocked too — see
+    // DadosJahService/S3Service — so `tests/e2e/nfe-emission.e2e.ts` can
+    // drive a full authorize → store → sign round trip without a real
+    // sandbox account or bucket. None of these are in `.env.test` itself so
+    // the Jest integration suite — which mocks each provider's HTTP boundary
+    // directly and asserts against it — is unaffected.
     env: {
       MOCK_ABACATEPAY: '1',
       PIX_EXPIRES_IN_SECONDS: '5',
       MOCK_SUPERFRETE: '1',
       MOCK_GOOGLE_AUTH: '1',
+      MOCK_DADOSJAH: '1',
+      MOCK_S3: '1',
     },
   },
 });

@@ -31,7 +31,7 @@ function mockStoreConfig(overrides: Partial<StoreConfig> = {}) {
     municipioIbge: null,
     cep: '',
     uf: '',
-    focusNfeEnvironment: 'homologacao',
+    nfeAmbiente: 'homologacao',
     nfeSerie: 1,
     superFreteEnvironment: 'sandbox',
     superFreteFromCep: '01310100',

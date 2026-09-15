@@ -42,7 +42,7 @@ export const storeConfigSchema = z.object({
   municipioIbge: z.string().optional(),
   cep: z.string().regex(CEP_REGEX, 'CEP inválido (8 dígitos)'),
   uf: z.string().regex(UF_REGEX, 'UF inválida (2 letras)'),
-  focusNfeEnvironment: z.enum(['homologacao', 'producao']),
+  nfeAmbiente: z.enum(['homologacao', 'producao']),
   nfeSerie: z.coerce.number().int().positive('Série deve ser maior que 0'),
   // Transportadora
   superFreteEnvironment: z.enum(['sandbox', 'production']),
@@ -96,7 +96,7 @@ export function StoreConfigForm({
       municipioIbge: initialData?.municipioIbge ?? '',
       cep: initialData?.cep ?? '',
       uf: initialData?.uf ?? '',
-      focusNfeEnvironment: initialData?.focusNfeEnvironment ?? 'homologacao',
+      nfeAmbiente: initialData?.nfeAmbiente ?? 'homologacao',
       nfeSerie: initialData?.nfeSerie ?? 1,
       superFreteEnvironment: initialData?.superFreteEnvironment ?? 'sandbox',
       superFreteFromCep: initialData?.superFreteFromCep ?? '',
@@ -330,13 +330,13 @@ export function StoreConfigForm({
             />
             <FormField
               control={form.control}
-              name="focusNfeEnvironment"
+              name="nfeAmbiente"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-umber">Ambiente Focus NFe *</FormLabel>
+                  <FormLabel className="text-umber">Ambiente NF-e *</FormLabel>
                   <Select onValueChange={field.onChange} defaultValue={field.value}>
                     <FormControl>
-                      <SelectTrigger className="text-umber border-umber" aria-label="Ambiente Focus NFe">
+                      <SelectTrigger className="text-umber border-umber" aria-label="Ambiente NF-e">
                         <SelectValue />
                       </SelectTrigger>
                     </FormControl>

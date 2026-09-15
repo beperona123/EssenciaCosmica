@@ -1,0 +1,308 @@
+[
+  {
+    "id": "createNativeEnumType.AdminTaskStatus",
+    "label": "Create enum type \"AdminTaskStatus\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AdminTaskStatus"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"AdminTaskStatus\"",
+        "sql": "CREATE TYPE \"public\".\"AdminTaskStatus\" AS ENUM ('OPEN', 'RESOLVED', 'DISMISSED')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.AdminTaskType",
+    "label": "Create enum type \"AdminTaskType\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AdminTaskType"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"AdminTaskType\"",
+        "sql": "CREATE TYPE \"public\".\"AdminTaskType\" AS ENUM ('NFE_EMISSION_FAILED', 'SHIPMENT_QUOTE_FAILED', 'PACKING_NO_FIT', 'WALLET_LOW_BALANCE', 'LABEL_CAP_REACHED', 'SHIPMENT_EXCEPTION', 'SHIPMENT_RETURNED', 'FREIGHT_REESTIMATE_NEEDED')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.NfeStatus",
+    "label": "Create enum type \"NfeStatus\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "NfeStatus"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"NfeStatus\"",
+        "sql": "CREATE TYPE \"public\".\"NfeStatus\" AS ENUM ('PENDING', 'PROCESSING', 'AUTHORIZED', 'AUTHORIZATION_ERROR', 'CANCELLED', 'DENIED', 'ERROR')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.AdminTask",
+    "label": "Create table \"AdminTask\"",
+    "summary": "Creates table \"AdminTask\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "AdminTask"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"AdminTask\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AdminTask\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"AdminTask\"",
+        "sql": "CREATE TABLE \"public\".\"AdminTask\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"detail\" text,\n  \"fiscalDocumentId\" text,\n  \"id\" text NOT NULL,\n  \"orderId\" text,\n  \"resolvedAt\" timestamp(3),\n  \"resolvedByUserId\" text,\n  \"shipmentId\" text,\n  \"status\" \"AdminTaskStatus\" DEFAULT 'OPEN'::\"AdminTaskStatus\" NOT NULL,\n  \"title\" text NOT NULL,\n  \"type\" \"AdminTaskType\" NOT NULL,\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"AdminTask\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AdminTask\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.FiscalDocument",
+    "label": "Create table \"FiscalDocument\"",
+    "summary": "Creates table \"FiscalDocument\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "FiscalDocument"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"FiscalDocument\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"FiscalDocument\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"FiscalDocument\"",
+        "sql": "CREATE TABLE \"public\".\"FiscalDocument\" (\n  \"authorizedAt\" timestamp(3),\n  \"cancelJustificativa\" text,\n  \"cancelledAt\" timestamp(3),\n  \"chave\" text,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"danfeS3Key\" text,\n  \"danfeUrl\" text,\n  \"emissionRequestedAt\" timestamp(3),\n  \"focusStatusRaw\" text,\n  \"id\" text NOT NULL,\n  \"lastResponseJson\" json,\n  \"model\" int4 DEFAULT 55 NOT NULL,\n  \"numero\" text,\n  \"orderId\" text NOT NULL,\n  \"protocolo\" text,\n  \"ref\" text NOT NULL,\n  \"requestPayloadJson\" json,\n  \"retryCount\" int4 DEFAULT 0 NOT NULL,\n  \"sefazMessage\" text,\n  \"sefazStatusCode\" text,\n  \"serie\" text,\n  \"status\" \"NfeStatus\" DEFAULT 'PENDING'::\"NfeStatus\" NOT NULL,\n  \"supersededById\" text,\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"xmlCancelamentoUrl\" text,\n  \"xmlS3Key\" text,\n  \"xmlUrl\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"FiscalDocument\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"FiscalDocument\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.FiscalDocument.FiscalDocument_ref_key",
+    "label": "Add unique constraint on \"FiscalDocument\" (ref)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "FiscalDocument_ref_key",
+        "table": "FiscalDocument"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"FiscalDocument_ref_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "FiscalDocument_ref_key",
+          "public",
+          "\"public\".\"FiscalDocument\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"FiscalDocument_ref_key\"",
+        "sql": "ALTER TABLE \"public\".\"FiscalDocument\" ADD CONSTRAINT \"FiscalDocument_ref_key\" UNIQUE (\"ref\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"FiscalDocument_ref_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "FiscalDocument_ref_key",
+          "public",
+          "\"public\".\"FiscalDocument\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.AdminTask.AdminTask_status_type_idx_8a375436",
+    "label": "Create index \"AdminTask_status_type_idx_8a375436\" on \"AdminTask\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "AdminTask_status_type_idx_8a375436",
+        "table": "AdminTask"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"AdminTask_status_type_idx_8a375436\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AdminTask_status_type_idx_8a375436\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"AdminTask_status_type_idx_8a375436\"",
+        "sql": "CREATE INDEX \"AdminTask_status_type_idx_8a375436\" ON \"public\".\"AdminTask\" (\"status\", \"type\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"AdminTask_status_type_idx_8a375436\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"AdminTask_status_type_idx_8a375436\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.FiscalDocument.FiscalDocument_orderId_idx_d284871b",
+    "label": "Create index \"FiscalDocument_orderId_idx_d284871b\" on \"FiscalDocument\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "FiscalDocument_orderId_idx_d284871b",
+        "table": "FiscalDocument"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"FiscalDocument_orderId_idx_d284871b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"FiscalDocument_orderId_idx_d284871b\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"FiscalDocument_orderId_idx_d284871b\"",
+        "sql": "CREATE INDEX \"FiscalDocument_orderId_idx_d284871b\" ON \"public\".\"FiscalDocument\" (\"orderId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"FiscalDocument_orderId_idx_d284871b\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"FiscalDocument_orderId_idx_d284871b\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.FiscalDocument.FiscalDocument_orderId_fkey",
+    "label": "Add foreign key \"FiscalDocument_orderId_fkey\" on \"FiscalDocument\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "FiscalDocument_orderId_fkey",
+        "table": "FiscalDocument"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"FiscalDocument_orderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "FiscalDocument_orderId_fkey",
+          "public",
+          "\"public\".\"FiscalDocument\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"FiscalDocument_orderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"FiscalDocument\"\nADD CONSTRAINT \"FiscalDocument_orderId_fkey\"\nFOREIGN KEY (\"orderId\")\nREFERENCES \"public\".\"Order\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"FiscalDocument_orderId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "FiscalDocument_orderId_fkey",
+          "public",
+          "\"public\".\"FiscalDocument\""
+        ]
+      }
+    ]
+  }
+]
