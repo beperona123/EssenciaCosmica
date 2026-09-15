@@ -1,6 +1,7 @@
 import { AuthService } from './auth.service';
 import { redis } from '@/lib/redis';
 import { AuthenticationError, AuthorizationError, ConflictError, RateLimitError } from '@/lib/errors';
+import { decodeJwt } from 'jose';
 
 // ─── Infrastructure mocks ─────────────────────────────────────────────────────
 
@@ -47,7 +48,7 @@ jest.mock('@/prisma/db', () => ({
     orm: {
       public: {
         User: { where: jest.fn(), create: jest.fn() },
-        Address: { create: jest.fn() },
+        Address: { where: jest.fn(), create: jest.fn() },
         Session: { where: jest.fn(), create: jest.fn() },
       },
     },
@@ -79,6 +80,8 @@ describe('AuthService', () => {
     // Wire db.orm mocks fresh on each test so individual tests can override
     mockedDb.orm.public.User.where.mockReturnValue({ first: jest.fn().mockResolvedValue(null), update: jest.fn().mockResolvedValue({}) });
     mockedDb.orm.public.User.create.mockResolvedValue({ id: '1', role: 'CUSTOMER', name: 'Test User', authProvider: 'LOCAL', cpf: null, phone: '11999' });
+    // Default: no Address row on file (profile incomplete unless a test overrides this).
+    mockedDb.orm.public.Address.where.mockReturnValue({ first: jest.fn().mockResolvedValue(null) });
     mockedDb.orm.public.Session.where.mockReturnValue(makeSessionWhere());
     mockedDb.orm.public.Session.create.mockResolvedValue({});
 
@@ -228,6 +231,28 @@ describe('AuthService', () => {
     });
   });
 
+  // ── isProfileComplete (shared completeness check) ───────────────────────────────
+
+  describe('isProfileComplete', () => {
+    it('returns false when cpf/phone are set but the user has zero Address rows', async () => {
+      mockedDb.orm.public.Address.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(null) });
+      const result = await AuthService.isProfileComplete({ id: 'u1', cpf: '11144477735', phone: '11999999999' });
+      expect(result).toBe(false);
+    });
+
+    it('returns true once the user has at least one Address row', async () => {
+      mockedDb.orm.public.Address.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ id: 'addr1' }) });
+      const result = await AuthService.isProfileComplete({ id: 'u1', cpf: '11144477735', phone: '11999999999' });
+      expect(result).toBe(true);
+    });
+
+    it('returns false when cpf or phone is missing, without even checking for an address', async () => {
+      const result = await AuthService.isProfileComplete({ id: 'u1', cpf: null, phone: '11999999999' });
+      expect(result).toBe(false);
+      expect(mockedDb.orm.public.Address.where).not.toHaveBeenCalled();
+    });
+  });
+
   // ── login ─────────────────────────────────────────────────────────────────────
 
   describe('login', () => {
@@ -265,6 +290,26 @@ describe('AuthService', () => {
       const result = await AuthService.login('a@b.com', 'pass', '127.0.0.1');
       expect(result.accessToken).toBeDefined();
       expect(result.refreshToken).toBeDefined();
+    });
+
+    it('bakes isProfileComplete: false into the token when cpf/phone are set but no Address exists', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '1', authProvider: 'LOCAL', passwordHash: 'hash', role: 'CUSTOMER', name: 'User', cpf: '11144477735', phone: '11999999999' }),
+      });
+      mockedDb.orm.public.Address.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(null) });
+      const result = await AuthService.login('a@b.com', 'pass', '127.0.0.1');
+      const payload = decodeJwt(result.accessToken);
+      expect(payload.isProfileComplete).toBe(false);
+    });
+
+    it('bakes isProfileComplete: true into the token once cpf, phone, and an Address all exist', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '1', authProvider: 'LOCAL', passwordHash: 'hash', role: 'CUSTOMER', name: 'User', cpf: '11144477735', phone: '11999999999' }),
+      });
+      mockedDb.orm.public.Address.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ id: 'addr1' }) });
+      const result = await AuthService.login('a@b.com', 'pass', '127.0.0.1');
+      const payload = decodeJwt(result.accessToken);
+      expect(payload.isProfileComplete).toBe(true);
     });
   });
 
@@ -314,6 +359,28 @@ describe('AuthService', () => {
       const result = await AuthService.refreshSession('valid-token');
       expect(result.accessToken).toBeDefined();
       expect(result.refreshToken).toBeDefined();
+    });
+
+    it('re-computes isProfileComplete from cpf/phone/Address rather than trusting the stale session.user flag', async () => {
+      const validSession = {
+        id: 's1',
+        userId: 'u1',
+        refreshTokenHash: 'hash',
+        ipAddress: '127.0.0.1',
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        // Stale/irrelevant flag on the joined user row — the real source is a fresh Address lookup.
+        user: { id: 'u1', role: 'CUSTOMER', name: 'User', authProvider: 'LOCAL', cpf: '11144477735', phone: '11999999999', isProfileComplete: false },
+      };
+      mockedDb.orm.public.Session.where
+        .mockReturnValueOnce(
+          makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(validSession) }) }),
+        )
+        .mockReturnValueOnce({ update: jest.fn().mockResolvedValue({}) });
+      mockedDb.orm.public.Address.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ id: 'addr1' }) });
+
+      const result = await AuthService.refreshSession('valid-token');
+      const payload = decodeJwt(result.accessToken);
+      expect(payload.isProfileComplete).toBe(true);
     });
   });
 
@@ -500,6 +567,35 @@ describe('AuthService', () => {
       const result = await AuthService.googleLoginOrRegister('existing@google.com', 'Name');
       expect(result.accessToken).toBeDefined();
       expect(result.refreshToken).toBeDefined();
+    });
+
+    it('returns isProfileComplete: false for a brand-new google user (no cpf/phone/address can exist yet)', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(null) });
+      mockedDb.orm.public.User.create.mockResolvedValue({ id: '2', role: 'CUSTOMER', name: 'Name', authProvider: 'GOOGLE', cpf: null, phone: null });
+      const result = await AuthService.googleLoginOrRegister('new@google.com', 'Name');
+      expect(result.isProfileComplete).toBe(false);
+      const payload = decodeJwt(result.accessToken);
+      expect(payload.isProfileComplete).toBe(false);
+    });
+
+    it('returns isProfileComplete: true for a returning google user with cpf, phone, and an address', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '3', authProvider: 'GOOGLE', role: 'CUSTOMER', name: 'Name', cpf: '11144477735', phone: '11999999999' }),
+      });
+      mockedDb.orm.public.Address.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ id: 'addr1' }) });
+      const result = await AuthService.googleLoginOrRegister('existing@google.com', 'Name');
+      expect(result.isProfileComplete).toBe(true);
+      const payload = decodeJwt(result.accessToken);
+      expect(payload.isProfileComplete).toBe(true);
+    });
+
+    it('returns isProfileComplete: false for a returning google user missing only an address', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '3', authProvider: 'GOOGLE', role: 'CUSTOMER', name: 'Name', cpf: '11144477735', phone: '11999999999' }),
+      });
+      mockedDb.orm.public.Address.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(null) });
+      const result = await AuthService.googleLoginOrRegister('existing@google.com', 'Name');
+      expect(result.isProfileComplete).toBe(false);
     });
   });
 });

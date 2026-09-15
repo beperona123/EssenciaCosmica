@@ -16,6 +16,13 @@ interface AuthContextType {
   isLoading: boolean;
   login: (email: string, pass: string) => Promise<void>;
   logout: () => void;
+  // Re-reads the current accessToken cookie's claims (userId/isProfileComplete/…)
+  // into context. `user` is otherwise only ever set once on mount — a
+  // server action that reissues the cookie (e.g. `completeProfileAction`)
+  // does not by itself update this in-memory state, since a client-side
+  // `router.push` doesn't remount the provider. Call this before navigating
+  // away from a page that just changed the session's claims.
+  refreshUser: () => Promise<void>;
   // TODO: register, resetPassword, etc.
 }
 
@@ -24,6 +31,16 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  const refreshUser = async () => {
+    const { getUserAction } = await import('@/actions/authActions');
+    const payload = await getUserAction() as any;
+    if (payload && typeof payload.userId === 'string') {
+      setUser({ id: payload.userId, firstName: payload.firstName || 'User', email: '', authProvider: payload.authProvider, isProfileComplete: payload.isProfileComplete });
+    } else {
+      setUser(null);
+    }
+  };
 
   useEffect(() => {
     import('@/actions/authActions').then(({ getUserAction }) => {
@@ -64,7 +81,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated, isLoading, login, logout }}>
+    <AuthContext.Provider value={{ user, isAuthenticated, isLoading, login, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

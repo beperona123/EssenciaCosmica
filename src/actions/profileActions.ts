@@ -1,9 +1,11 @@
 'use server';
 
 import { ProfileService } from '@/services/profile.service';
+import { AuthService } from '@/services/auth.service';
 import { getUserAction } from './authActions';
 import { ValidationError } from '@/lib/errors';
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
 import { updatePersonalDataSchema, changePasswordSchema } from '@/schemas/profile.schema';
 import { db } from '@/prisma/db';
 
@@ -116,6 +118,20 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
       district: data.address.neighborhood,
       city: data.address.city,
       state: data.address.state
+    });
+
+    // Reissue the access token now that cpf/phone/address are all on file, so
+    // the `/carrinho` edge gate (which reads the JWT only) sees the profile as
+    // complete on the very next request instead of waiting out the old
+    // token's 15-minute window (design D4). No refresh-token rotation, no new
+    // Session row — this is a claim update on an already-valid session.
+    const accessToken = await AuthService.reissueAccessToken(user.userId);
+    const cookieStore = await cookies();
+    cookieStore.set('accessToken', accessToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 15 * 60 // 15 mins
     });
 
     return { success: true };

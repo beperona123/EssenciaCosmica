@@ -2,6 +2,20 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
 
+/**
+ * When set, the token/userinfo exchange below returns canned data (read off
+ * `mock_email`/`mock_name` query params a test controls) instead of calling
+ * the real Google APIs — no network, no real OAuth app. Mirrors
+ * `AbacatePayService`'s `MOCK_ABACATEPAY` (presence-gated, never set outside
+ * `.env.test` / e2e). Exists so Playwright e2e can drive this route's real
+ * profile-completeness branching end-to-end (see `enforce-profile-completeness`)
+ * while the *external* Google leg — which Playwright cannot intercept, since
+ * it's a server-side fetch, not a browser request — stays deterministic.
+ */
+function isGoogleAuthMocked(): boolean {
+  return !!process.env.MOCK_GOOGLE_AUTH;
+}
+
 export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
   const code = searchParams.get('code');
@@ -15,36 +29,49 @@ export async function GET(req: NextRequest) {
   const redirectUri = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/auth/google/callback`;
 
   try {
-    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        code,
-        client_id: clientId!,
-        client_secret: clientSecret!,
-        redirect_uri: redirectUri,
-        grant_type: 'authorization_code',
-      }),
-    });
+    let userData: { email?: string; name?: string };
 
-    const tokenData = await tokenResponse.json();
+    if (isGoogleAuthMocked()) {
+      userData = {
+        email: searchParams.get('mock_email') ?? undefined,
+        name: searchParams.get('mock_name') ?? undefined,
+      };
+    } else {
+      const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id: clientId!,
+          client_secret: clientSecret!,
+          redirect_uri: redirectUri,
+          grant_type: 'authorization_code',
+        }),
+      });
 
-    if (!tokenResponse.ok) {
-      console.error('Google Token Error:', tokenData);
-      return NextResponse.redirect(new URL('/login?error=GOOGLE_AUTH_FAILED', req.url));
+      const tokenData = await tokenResponse.json();
+
+      if (!tokenResponse.ok) {
+        console.error('Google Token Error:', tokenData);
+        return NextResponse.redirect(new URL('/login?error=GOOGLE_AUTH_FAILED', req.url));
+      }
+
+      const userResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      });
+
+      userData = await userResponse.json();
+
+      if (!userResponse.ok || !userData.email) {
+        return NextResponse.redirect(new URL('/login?error=GOOGLE_USER_FETCH_FAILED', req.url));
+      }
     }
 
-    const userResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
-      headers: { Authorization: `Bearer ${tokenData.access_token}` },
-    });
-
-    const userData = await userResponse.json();
-
-    if (!userResponse.ok || !userData.email) {
+    if (!userData.email) {
       return NextResponse.redirect(new URL('/login?error=GOOGLE_USER_FETCH_FAILED', req.url));
     }
 
-    const { accessToken, refreshToken, isNewUser } = await AuthService.googleLoginOrRegister(
+    const { accessToken, refreshToken, isNewUser, isProfileComplete } = await AuthService.googleLoginOrRegister(
       userData.email,
       userData.name || 'User'
     );
@@ -63,6 +90,10 @@ export async function GET(req: NextRequest) {
       sameSite: 'strict',
       maxAge: 7 * 24 * 60 * 60 // 7 days
     });
+
+    if (!isProfileComplete) {
+      return NextResponse.redirect(new URL('/completar-perfil', req.url));
+    }
 
     if (isNewUser) {
       return NextResponse.redirect(new URL('/?google_registered=true', req.url));

@@ -1,0 +1,117 @@
+/**
+ * `enforce-profile-completeness` — `completeProfileAction` must reissue a
+ * fresh `accessToken` cookie (carrying `isProfileComplete: true`) once it
+ * persists cpf/phone/address, without rotating the refresh token or creating
+ * a new `Session` row (design D4). `jest.setup.ts` auto-mocks this whole
+ * module for component tests elsewhere, so it's undone here to exercise the
+ * real implementation.
+ */
+
+jest.unmock('@/actions/profileActions');
+
+import { decodeJwt } from 'jose';
+
+const mockCookieStore = { set: jest.fn(), get: jest.fn(), delete: jest.fn() };
+jest.mock('next/headers', () => ({
+  cookies: jest.fn(() => Promise.resolve(mockCookieStore)),
+}));
+
+jest.mock('next/cache', () => ({
+  revalidatePath: jest.fn(),
+}));
+
+const mockGetUserAction = jest.fn();
+jest.mock('./authActions', () => ({
+  getUserAction: (...args: unknown[]) => mockGetUserAction(...args),
+}));
+
+const mockUpdatePersonalData = jest.fn();
+const mockCreateOrUpdateMainAddress = jest.fn();
+jest.mock('@/services/profile.service', () => ({
+  ProfileService: {
+    updatePersonalData: (...args: unknown[]) => mockUpdatePersonalData(...args),
+    createOrUpdateMainAddress: (...args: unknown[]) => mockCreateOrUpdateMainAddress(...args),
+  },
+}));
+
+// AuthService is left unmocked so `reissueAccessToken` really signs a token —
+// only its DB reads are stubbed.
+const mockUserWhere = jest.fn();
+const mockAddressWhere = jest.fn();
+jest.mock('@/prisma/db', () => ({
+  db: {
+    orm: {
+      public: {
+        User: { where: (...args: unknown[]) => mockUserWhere(...args) },
+        Address: { where: (...args: unknown[]) => mockAddressWhere(...args) },
+        Session: { where: jest.fn(), create: jest.fn() },
+      },
+    },
+  },
+}));
+
+import { completeProfileAction } from './profileActions';
+
+const VALID_DATA = {
+  cpf: '11144477735',
+  phone: '11999999999',
+  address: {
+    cep: '01000-000',
+    street: 'Rua Teste',
+    number: '100',
+    neighborhood: 'Centro',
+    city: 'São Paulo',
+    state: 'SP',
+  },
+};
+
+describe('completeProfileAction', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetUserAction.mockResolvedValue({ userId: 'u1' });
+    mockUpdatePersonalData.mockResolvedValue({});
+    mockCreateOrUpdateMainAddress.mockResolvedValue({});
+    // `db.orm.public.User.where(...).update(...)` (direct cpf write) and
+    // `.first()` (AuthService.reissueAccessToken's own read) share this mock.
+    mockUserWhere.mockReturnValue({
+      update: jest.fn().mockResolvedValue({}),
+      first: jest.fn().mockResolvedValue({
+        id: 'u1',
+        role: 'CUSTOMER',
+        name: 'Buyer Test',
+        authProvider: 'LOCAL',
+        cpf: VALID_DATA.cpf,
+        phone: VALID_DATA.phone,
+      }),
+    });
+    // The freshly-completed profile now has an address on file.
+    mockAddressWhere.mockReturnValue({ first: jest.fn().mockResolvedValue({ id: 'addr1' }) });
+  });
+
+  it('sets a fresh accessToken cookie whose decoded payload has isProfileComplete: true', async () => {
+    const result = await completeProfileAction(VALID_DATA);
+
+    expect(result).toEqual({ success: true });
+    expect(mockCookieStore.set).toHaveBeenCalledTimes(1);
+    const [cookieName, token] = mockCookieStore.set.mock.calls[0];
+    expect(cookieName).toBe('accessToken');
+
+    const payload = decodeJwt(token as string);
+    expect(payload.isProfileComplete).toBe(true);
+    expect(payload.userId).toBe('u1');
+  });
+
+  it('does not rotate the refresh token or touch the Session row', async () => {
+    await completeProfileAction(VALID_DATA);
+
+    const refreshTokenCall = mockCookieStore.set.mock.calls.find(([name]) => name === 'refreshToken');
+    expect(refreshTokenCall).toBeUndefined();
+  });
+
+  it('persists cpf, phone, and address before reissuing the token', async () => {
+    await completeProfileAction(VALID_DATA);
+
+    expect(mockUpdatePersonalData).toHaveBeenCalledWith('u1', { phone: VALID_DATA.phone });
+    expect(mockCreateOrUpdateMainAddress).toHaveBeenCalledWith('u1', expect.objectContaining({ cep: VALID_DATA.address.cep }));
+  });
+});

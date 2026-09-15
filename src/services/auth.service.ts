@@ -4,13 +4,24 @@ import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEm
 import { hashPassword, comparePassword } from '@/lib/auth/password';
 import { signAccessToken, JwtPayload } from '@/lib/auth/jwt';
 import { decodeJwt } from 'jose';
-import { AuthenticationError, AuthorizationError, ConflictError } from '@/lib/errors';
+import { AuthenticationError, AuthorizationError, ConflictError, NotFoundError } from '@/lib/errors';
 
 import { db } from '@/prisma/db';
 
 import { RateLimiter } from '@/lib/rate-limiter';
 
 export class AuthService {
+  /**
+   * Shared "profile complete" definition: cpf, phone, AND at least one Address
+   * row. Used everywhere an access token is issued so the rule can't drift
+   * between call sites (see openspec/changes/enforce-profile-completeness).
+   */
+  static async isProfileComplete(user: { id: string; cpf?: string | null; phone?: string | null }): Promise<boolean> {
+    if (!user.cpf || !user.phone) return false;
+    const address = await db.orm.public.Address.where({ userId: user.id }).first();
+    return !!address;
+  }
+
   static generateOTP(): string {
     return crypto.randomInt(100000, 999999).toString();
   }
@@ -287,12 +298,15 @@ export class AuthService {
 
     await RateLimiter.reset('login', email, ip);
 
+    const isProfileComplete = await this.isProfileComplete(user);
+
     const { accessToken, rawRefreshToken } = await db.transaction(async (tx) => {
       const jwtPayload: JwtPayload = {
         userId: user.id,
         role: user.role,
         firstName: user.name ? user.name.split(' ')[0] : 'User',
         authProvider: user.authProvider,
+        isProfileComplete,
       };
       const token = await signAccessToken(jwtPayload);
       const raw = crypto.randomBytes(32).toString('hex');
@@ -395,12 +409,13 @@ export class AuthService {
     }
 
     const user = session.user as any;
+    const isProfileComplete = await this.isProfileComplete(user);
     const jwtPayload: JwtPayload = {
       userId: session.userId,
       role: user.role,
       firstName: user.name ? user.name.split(' ')[0] : 'User',
       authProvider: user.authProvider,
-      isProfileComplete: !!(user.cpf && user.phone),
+      isProfileComplete,
     };
     const newAccessToken = await signAccessToken(jwtPayload);
     const rawRefreshToken = crypto.randomBytes(32).toString('hex');
@@ -414,6 +429,28 @@ export class AuthService {
       });
 
     return { accessToken: newAccessToken, refreshToken: rawRefreshToken };
+  }
+
+  /**
+   * Mints a fresh access token carrying the current isProfileComplete value —
+   * used after `completeProfileAction` persists cpf/phone/address, so the
+   * `/carrinho` edge gate (which reads the JWT only) doesn't bounce the buyer
+   * back on their next request within the old token's 15-minute window. Does
+   * not touch the refresh token or the Session row (D4): this is a claim
+   * update on an already-valid session, not a re-authentication.
+   */
+  static async reissueAccessToken(userId: string): Promise<string> {
+    const user = await db.orm.public.User.where({ id: userId }).first();
+    if (!user) throw new NotFoundError('Usuário não encontrado');
+
+    const jwtPayload: JwtPayload = {
+      userId: user.id,
+      role: user.role,
+      firstName: user.name ? user.name.split(' ')[0] : 'User',
+      authProvider: user.authProvider,
+      isProfileComplete: await this.isProfileComplete(user),
+    };
+    return signAccessToken(jwtPayload);
   }
 
   static async logout(accessToken: string): Promise<void> {
@@ -430,11 +467,11 @@ export class AuthService {
     }
   }
 
-  static async googleLoginOrRegister(email: string, name: string): Promise<{ accessToken: string, refreshToken: string, isNewUser: boolean }> {
+  static async googleLoginOrRegister(email: string, name: string): Promise<{ accessToken: string, refreshToken: string, isNewUser: boolean, isProfileComplete: boolean }> {
     email = email.trim().toLowerCase();
     let isNewUser = false;
 
-    const { accessToken, rawRefreshToken } = await db.transaction(async (tx) => {
+    const { accessToken, rawRefreshToken, isProfileComplete } = await db.transaction(async (tx) => {
       let user = await tx.orm.public.User.where({ email }).first();
 
       if (user) {
@@ -452,11 +489,14 @@ export class AuthService {
         isNewUser = true;
       }
 
+      const profileComplete = await this.isProfileComplete(user);
+
       const jwtPayload: JwtPayload = {
         userId: user.id,
         role: user.role,
         firstName: user.name ? user.name.split(' ')[0] : 'User',
         authProvider: user.authProvider,
+        isProfileComplete: profileComplete,
       };
       const token = await signAccessToken(jwtPayload);
       const raw = crypto.randomBytes(32).toString('hex');
@@ -469,11 +509,11 @@ export class AuthService {
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
       });
 
-      return { accessToken: token, rawRefreshToken: raw };
+      return { accessToken: token, rawRefreshToken: raw, isProfileComplete: profileComplete };
     });
 
     // Note: expired session cleanup is handled by a scheduled background job.
 
-    return { accessToken, refreshToken: rawRefreshToken, isNewUser };
+    return { accessToken, refreshToken: rawRefreshToken, isNewUser, isProfileComplete };
   }
 }

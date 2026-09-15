@@ -25,7 +25,7 @@ function generateCpf(): string {
   return [...base, d1, d2].join('');
 }
 
-async function customer(opts: { cpf?: string | null } = {}): Promise<{ userId: string; token: string; addressId: string }> {
+async function customer(opts: { cpf?: string | null; phone?: string | null } = {}): Promise<{ userId: string; token: string; addressId: string }> {
   const email = `buyer-order-${crypto.randomUUID()}@test.com`;
   const user = await db.orm.public.User.create({
     id: crypto.randomUUID(),
@@ -33,9 +33,10 @@ async function customer(opts: { cpf?: string | null } = {}): Promise<{ userId: s
     name: 'Cliente Teste',
     passwordHash: await hashPassword(PASSWORD),
     role: 'CUSTOMER',
-    // Default to a valid (unique — User.cpf is unique) CPF already on file,
-    // so tests not focused on the CPF flow itself don't need to supply one.
+    // Default to a valid (unique — User.cpf is unique) CPF and a phone already
+    // on file, so tests not focused on either flow don't need to supply one.
     cpf: opts.cpf === undefined ? generateCpf() : opts.cpf,
+    phone: opts.phone === undefined ? '11999999999' : opts.phone,
     updatedAt: new Date(),
   });
   const { accessToken } = await AuthService.login(email, PASSWORD, '127.0.0.1');
@@ -202,6 +203,35 @@ describe('POST /api/orders (DB integration)', () => {
 
     const orders = await db.orm.public.Order.all();
     expect(orders).toHaveLength(0);
+  });
+
+  it('rejects a buyer with no phone on file and creates no order', async () => {
+    const { token, addressId } = await customer({ phone: null });
+    const { productId } = await seedProduct();
+
+    const res = await place(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 1 }],
+      shippingServiceId: 0,
+    });
+    expect(res.status).toBe(400);
+
+    const orders = await db.orm.public.Order.all();
+    expect(orders).toHaveLength(0);
+  });
+
+  it('places an order normally when a phone is on file', async () => {
+    const { token, addressId } = await customer({ phone: '11988887777' });
+    const { productId } = await seedProduct();
+
+    const res = await place(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 1 }],
+      shippingServiceId: 0,
+    });
+    expect(res.status).toBe(201);
   });
 
   it('persists a supplied CPF to User.cpf and the OrderShippingAddress snapshot', async () => {

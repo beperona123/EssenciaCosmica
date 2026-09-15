@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { verifyAccessToken } from '@/lib/auth/jwt';
+import { getClientIp } from '@/lib/get-client-ip';
+import { isAllowedAdminIp } from '@/lib/admin-ip-allowlist';
 
 const PROTECTED_ROUTES = ['/perfil', '/carrinho', '/completar-perfil']; // Adjust as needed
 const ADMIN_ROUTES = ['/admin'];
@@ -17,15 +19,23 @@ export async function proxy(request: NextRequest) {
   const requiresAdmin = isAdminRoute || isDevToolRoute;
   const isAdminLogin = pathname === '/admin/login';
 
-  // Bypass auth only for `next dev` and Jest — manual local click-through of the
-  // admin UI without a login. The Playwright e2e server runs a production build
-  // and keeps the guard ON: e2e specs sign in for real, and the auth/profile
-  // redirect specs depend on the proxy actually enforcing.
-  if (process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development') {
-    return NextResponse.next();
+  // Admin/dev-tool routes require the request's IP to be in ADMIN_IP_ALLOWLIST,
+  // checked before any cookie/token logic and in every environment — no
+  // dev/test bypass. Fails closed: an unset/empty allowlist denies all admin
+  // access. A disallowed IP gets the same 404 an unauthorized admin request
+  // already gets, so no response reveals whether the admin area exists.
+  if (requiresAdmin && !isAllowedAdminIp(getClientIp(request))) {
+    return new NextResponse('Not Found', { status: 404 });
   }
 
   if (!isProtectedRoute && !isAdminRoute && !isDevToolRoute) {
+    return NextResponse.next();
+  }
+
+  // Non-admin protected routes keep their existing dev/test bypass — out of
+  // scope for admin-access-hardening (see proposal.md). Only the admin/
+  // dev-tool branch above had its bypass removed.
+  if (isProtectedRoute && (process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development')) {
     return NextResponse.next();
   }
 
@@ -96,6 +106,13 @@ export async function proxy(request: NextRequest) {
 
   if (requiresAdmin && payload.role !== 'ADMIN') {
     return new NextResponse('Not Found', { status: 404 });
+  }
+
+  // `/carrinho` is gated server-side on the token's profile-complete flag (see
+  // "Route protection" — an address-only gap still blocks the cart, same as
+  // missing cpf/phone). `/perfil` keeps its own client-side check instead.
+  if (pathname.startsWith('/carrinho') && payload.isProfileComplete === false) {
+    return NextResponse.redirect(new URL('/completar-perfil', request.url));
   }
 
   return NextResponse.next();

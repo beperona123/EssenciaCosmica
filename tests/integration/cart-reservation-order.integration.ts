@@ -20,6 +20,7 @@ async function customer(): Promise<{ token: string; addressId: string }> {
     passwordHash: await hashPassword(PASSWORD),
     role: 'CUSTOMER',
     cpf: '11144477735', // required for POST /api/orders since checkout-shipping-quote
+    phone: '11999999999', // required for POST /api/orders since enforce-profile-completeness
     updatedAt: new Date(),
   });
   const { accessToken } = await AuthService.login(email, PASSWORD, '127.0.0.1');

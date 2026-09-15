@@ -223,6 +223,14 @@ export class OrderService {
       resolvedCpf = input.cpf.replace(/\D/g, '');
     }
 
+    // A phone on file is required to place an order — same fail-fast placement
+    // as the CPF check above, no fallback to a request-supplied value (unlike
+    // CPF, which can be resolved from the request). See spec "Missing phone is
+    // rejected".
+    if (!user.phone) {
+      throw new ValidationError('Telefone é obrigatório para finalizar o pedido.');
+    }
+
     const pricing = await this.priceCart({
       lines: input.lines,
       couponCodes: input.couponCodes,
