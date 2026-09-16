@@ -1,5 +1,5 @@
 'use client';
-import { useForm } from 'react-hook-form';
+import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/reusable/ui/button';
 import {
@@ -52,6 +52,12 @@ export function ProductForm({
       volume: initialData?.volume ?? '',
       fragrance: initialData?.fragrance ?? '',
       ritualGuidance: initialData?.ritualGuidance ?? '',
+      aromaNotesJson: initialData?.aromaNotesJson?.length ? initialData.aromaNotesJson : [{ name: '', description: '' }],
+      ritualPrePhrase: initialData?.ritualPrePhrase ?? '',
+      ritualPhrase: initialData?.ritualPhrase ?? '',
+      ritualComplementaryText: initialData?.ritualComplementaryText ?? '',
+      precautions: initialData?.precautions ?? '',
+      compositionInci: initialData?.compositionInci ?? '',
       weightGrams: initialData?.weightGrams ?? '',
       heightMm: initialData?.heightMm ?? '',
       widthMm: initialData?.widthMm ?? '',
@@ -63,8 +69,17 @@ export function ProductForm({
     },
   });
 
+  const aromaNotes = useFieldArray({ control: form.control, name: 'aromaNotesJson' });
+
+  const handleSubmit = (data: ProductFormValues) => {
+    const cleanedAromaNotes = (data.aromaNotesJson ?? []).filter(
+      (note) => note.name.trim() !== '' || note.description.trim() !== '',
+    );
+    onSubmit({ ...data, aromaNotesJson: cleanedAromaNotes });
+  };
+
   const physicalFiscalFields: Array<{
-    name: keyof ProductFormValues;
+    name: 'weightGrams' | 'heightMm' | 'widthMm' | 'lengthMm' | 'ncm' | 'cfop' | 'originCode' | 'unidadeComercial';
     label: string;
     placeholder: string;
   }> = [
@@ -80,7 +95,7 @@ export function ProductForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5 max-w-2xl">
+      <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-5 max-w-2xl">
 
         {/* Row: Nome + Tarot Card */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -173,18 +188,18 @@ export function ProductForm({
           )}
         />
 
-        {/* Ingredientes */}
+        {/* Composição (PT) — was "Ingredientes"; this is the storefront's Portuguese composition text */}
         <FormField
           control={form.control}
           name="ingredients"
           render={({ field }) => (
             <FormItem>
-              <FormLabel className="text-umber">Ingredientes</FormLabel>
+              <FormLabel className="text-umber">Composição (PT) *</FormLabel>
               <FormControl>
                 <textarea
                   {...field}
                   rows={3}
-                  placeholder="Lista de ingredientes (opcional)"
+                  placeholder="Composição em português"
                   className="flex w-full rounded-md border border-umber bg-surface px-3 py-2 text-sm text-umber ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
                 />
               </FormControl>
@@ -193,6 +208,165 @@ export function ProductForm({
           )}
         />
 
+        {/* Composição (INCI) */}
+        <FormField
+          control={form.control}
+          name="compositionInci"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel className="text-umber">Composição (INCI) *</FormLabel>
+              <FormControl>
+                <textarea
+                  {...field}
+                  rows={3}
+                  placeholder="Lista INCI dos ingredientes"
+                  className="flex w-full rounded-md border border-umber bg-surface px-3 py-2 text-sm text-umber ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        {/* Precauções */}
+        <FormField
+          control={form.control}
+          name="precautions"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel className="text-umber">Precauções *</FormLabel>
+              <FormControl>
+                <textarea
+                  {...field}
+                  rows={3}
+                  placeholder="Precauções de uso"
+                  className="flex w-full rounded-md border border-umber bg-surface px-3 py-2 text-sm text-umber ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        {/* Notas de aroma — repeatable name+description rows */}
+        <fieldset className="space-y-3 border-t border-umber/30 pt-5">
+          <legend>
+            <Typography
+              as="span"
+              variant="label"
+              color="light-bg"
+              className="text-sm font-medium text-umber normal-case tracking-normal"
+            >
+              Notas de aroma *
+            </Typography>
+          </legend>
+          {aromaNotes.fields.map((row, index) => (
+            <div key={row.id} className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+              <FormField
+                control={form.control}
+                name={`aromaNotesJson.${index}.name`}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-umber">{`Nome da nota ${index + 1}`}</FormLabel>
+                    <FormControl>
+                      <Input variant="onLightBG" placeholder="Ex: Lavanda" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <div className="flex gap-2 items-start">
+                <FormField
+                  control={form.control}
+                  name={`aromaNotesJson.${index}.description`}
+                  render={({ field }) => (
+                    <FormItem className="flex-1">
+                      <FormLabel className="text-umber">{`Descrição da nota ${index + 1}`}</FormLabel>
+                      <FormControl>
+                        <Input variant="onLightBG" placeholder="Ex: Calmante e relaxante" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                {aromaNotes.fields.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-6 text-umber border-umber"
+                    onClick={() => aromaNotes.remove(index)}
+                  >
+                    Remover
+                  </Button>
+                )}
+              </div>
+            </div>
+          ))}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="text-umber border-umber"
+            onClick={() => aromaNotes.append({ name: '', description: '' })}
+          >
+            + Adicionar nota
+          </Button>
+        </fieldset>
+
+        {/* Ritual — três partes da afirmação */}
+        <fieldset className="space-y-4 border-t border-umber/30 pt-5">
+          <legend>
+            <Typography
+              as="span"
+              variant="label"
+              color="light-bg"
+              className="text-sm font-medium text-umber normal-case tracking-normal"
+            >
+              Ritual (afirmação)
+            </Typography>
+          </legend>
+          <FormField
+            control={form.control}
+            name="ritualPrePhrase"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="text-umber">Ritual — antes da frase *</FormLabel>
+                <FormControl>
+                  <Input variant="onLightBG" placeholder="Ex: Antes de aplicar," {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="ritualPhrase"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="text-umber">Ritual — frase *</FormLabel>
+                <FormControl>
+                  <Input variant="onLightBG" placeholder="Ex: respire fundo e sinta." {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="ritualComplementaryText"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="text-umber">Ritual — complemento *</FormLabel>
+                <FormControl>
+                  <Input variant="onLightBG" placeholder="Ex: Que a intenção se manifeste." {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </fieldset>
+
         {/* Row: Volume + Fragrance */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField
@@ -200,7 +374,7 @@ export function ProductForm({
             name="volume"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-umber">Volume</FormLabel>
+                <FormLabel className="text-umber">Volume *</FormLabel>
                 <FormControl>
                   <Input variant="onLightBG" placeholder="Ex: 30ml" {...field} />
                 </FormControl>
@@ -223,18 +397,18 @@ export function ProductForm({
           />
         </div>
 
-        {/* Ritual Guidance */}
+        {/* Modo de uso — was "Ritual Guidance"; this is the storefront's usage/how-to-apply copy */}
         <FormField
           control={form.control}
           name="ritualGuidance"
           render={({ field }) => (
             <FormItem>
-              <FormLabel className="text-umber">Ritual Guidance</FormLabel>
+              <FormLabel className="text-umber">Modo de uso *</FormLabel>
               <FormControl>
                 <textarea
                   {...field}
                   rows={3}
-                  placeholder="Orientações de uso / ritual (opcional)"
+                  placeholder="Como aplicar o produto"
                   className="flex w-full rounded-md border border-umber bg-surface px-3 py-2 text-sm text-umber ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none"
                 />
               </FormControl>

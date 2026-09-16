@@ -14,6 +14,12 @@ export interface AdminProduct {
   volume: string | null;
   fragrance: string | null;
   ritualGuidance: string | null;
+  aromaNotesJson: Array<{ name: string; description: string }> | null;
+  ritualPrePhrase: string | null;
+  ritualPhrase: string | null;
+  ritualComplementaryText: string | null;
+  precautions: string | null;
+  compositionInci: string | null;
   weightGrams: number | null;
   heightMm: number | null;
   widthMm: number | null;
@@ -87,6 +93,12 @@ type AdminProductInput = Omit<
   | 'volume'
   | 'fragrance'
   | 'ritualGuidance'
+  | 'aromaNotesJson'
+  | 'ritualPrePhrase'
+  | 'ritualPhrase'
+  | 'ritualComplementaryText'
+  | 'precautions'
+  | 'compositionInci'
   | 'weightGrams'
   | 'heightMm'
   | 'widthMm'
@@ -101,6 +113,12 @@ type AdminProductInput = Omit<
   volume?: string | null;
   fragrance?: string | null;
   ritualGuidance?: string | null;
+  aromaNotesJson?: Array<{ name: string; description: string }> | null;
+  ritualPrePhrase?: string | null;
+  ritualPhrase?: string | null;
+  ritualComplementaryText?: string | null;
+  precautions?: string | null;
+  compositionInci?: string | null;
   // The form submits these as text; the API coerces the numeric members.
   weightGrams: string | number;
   heightMm: string | number;

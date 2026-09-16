@@ -8,7 +8,7 @@ import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { RoughCard } from '@/reusable/ui/RoughCard';
 import Image from 'next/image';
-import { mockProducts } from '../data/mockProducts';
+import { fetchStorefrontProduct, type StorefrontProductDetail } from '../hooks/useProducts';
 import { ShoppingCart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useCartStore } from '@/store/useCartStore';
@@ -17,8 +17,6 @@ import { capToGrant } from '@/features/checkout/lib/reservationCap';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { appToast as toast } from '@/lib/toast';
-
-type CatalogProduct = (typeof mockProducts)[number];
 
 /** Not-found state for `/produtos/[id]` with an unknown id. */
 function ProductNotFound() {
@@ -39,19 +37,33 @@ function ProductNotFound() {
 
 export function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const product = mockProducts.find((p) => p.id === id) ?? null;
-  if (!product) return <ProductNotFound />;
+  const [product, setProduct] = useState<StorefrontProductDetail | null | undefined>(undefined);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchStorefrontProduct(id)
+      .then((data) => { if (!cancelled) setProduct(data); })
+      .catch(() => { if (!cancelled) setProduct(null); });
+    return () => { cancelled = true; };
+  }, [id]);
+
+  if (product === undefined) return null;
+  if (product === null) return <ProductNotFound />;
   return <ProductDetailView product={product} />;
 }
 
-function ProductDetailView({ product }: { product: CatalogProduct }) {
+function ProductDetailView({ product }: { product: StorefrontProductDetail }) {
   const router = useRouter();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [lastInteractionTime, setLastInteractionTime] = useState<number>(0);
 
+  const galleryImages = product.media.galleryImages.length > 0
+    ? product.media.galleryImages
+    : [product.media.cardImage].filter((src): src is string => Boolean(src));
+
   const handleNextImage = useCallback(() => {
-    setCurrentImageIndex((prev) => (prev >= product.media.galleryImages.length - 1 ? 0 : prev + 1));
-  }, [product.media.galleryImages.length]);
+    setCurrentImageIndex((prev) => (prev >= galleryImages.length - 1 ? 0 : prev + 1));
+  }, [galleryImages.length]);
 
   const handlePrevImage = useCallback(() => {
     setCurrentImageIndex((prev) => (prev <= 0 ? prev : prev - 1));
@@ -72,7 +84,8 @@ function ProductDetailView({ product }: { product: CatalogProduct }) {
     return () => clearInterval(interval);
   }, [lastInteractionTime, handleNextImage]);
 
-  const isOutOfStock = product.stock === 0;
+  const isOutOfStock = product.saleState === 'OUT_OF_STOCK';
+  const isPreSale = product.saleState === 'PRE_SALE';
 
   const formatPrice = (price: number) => {
     return price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -93,8 +106,8 @@ function ProductDetailView({ product }: { product: CatalogProduct }) {
     const line = {
       productId: product.id,
       name: product.name,
-      price: product.pricing.finalPrice,
-      image: product.media.galleryImages[0],
+      price: product.pricing?.finalPrice ?? 0,
+      image: galleryImages[0],
       category: product.category,
     };
     try {
@@ -148,7 +161,7 @@ function ProductDetailView({ product }: { product: CatalogProduct }) {
           {/* Desktop Left Gallery (60%) - Hidden on Mobile */}
           <div className="hidden lg:block w-full lg:w-[60%]">
             <div className="grid grid-cols-2 grid-rows-3 gap-4 h-full">
-              {product.media.galleryImages.slice(0, 6).map((img, idx) => (
+              {galleryImages.slice(0, 6).map((img, idx) => (
                 <div key={idx} className="relative w-full h-full bg-surface-container overflow-hidden rounded-xl shadow-md min-h-0">
                   <Image src={img} alt={`${product.name} - imagem ${idx + 1}`} fill className="object-cover" unoptimized />
                 </div>
@@ -188,53 +201,55 @@ function ProductDetailView({ product }: { product: CatalogProduct }) {
                     {product.name}
                   </Typography>
                   <Typography variant="body" className="text-sm font-medium opacity-80 mt-0 !text-black">
-                    {product.attributes.aromas.join(' • ')}
+                    {product.aromaNotesJson.map((a) => a.name).join(' • ')}
                   </Typography>
                   <div className='w-fit flex flex-col bg-secondary-container/30 p-2 rounded-sm mt-2'>
                     <Typography variant="label" className="!text-xs">
-                      {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.stock} unidades`}
+                      {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.availableQuantity ?? 0} unidades`}
                     </Typography>
                   </div>
 
-                  <div className="relative w-full aspect-[4/5] mt-6 mb-2">
-                    <div className="absolute inset-0 overflow-hidden rounded-xl">
-                      <div className="absolute top-0 bottom-0 left-[-8px] right-[-8px] flex flex-nowrap">
-                        {product.media.galleryImages.map((img, idx) => (
-                          <div
-                            key={idx}
-                            className="w-full h-full flex-none px-2 transition-transform duration-500 ease-in-out"
-                            style={{ transform: `translateX(-${currentImageIndex * 100}%)` }}
-                          >
-                            <div className="w-full h-full rounded-xl overflow-hidden shadow-md bg-surface-container relative">
-                              <Image src={img} alt={`${product.name} - imagem ${idx + 1}`} fill className="object-cover pointer-events-none" unoptimized />
+                  {galleryImages.length > 0 && (
+                    <div className="relative w-full aspect-[4/5] mt-6 mb-2">
+                      <div className="absolute inset-0 overflow-hidden rounded-xl">
+                        <div className="absolute top-0 bottom-0 left-[-8px] right-[-8px] flex flex-nowrap">
+                          {galleryImages.map((img, idx) => (
+                            <div
+                              key={idx}
+                              className="w-full h-full flex-none px-2 transition-transform duration-500 ease-in-out"
+                              style={{ transform: `translateX(-${currentImageIndex * 100}%)` }}
+                            >
+                              <div className="w-full h-full rounded-xl overflow-hidden shadow-md bg-surface-container relative">
+                                <Image src={img} alt={`${product.name} - imagem ${idx + 1}`} fill className="object-cover pointer-events-none" unoptimized />
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                       </div>
+
+                      {/* Left Arrow */}
+                      {currentImageIndex > 0 && (
+                        <button
+                          onClick={() => { handleInteraction(); handlePrevImage(); }}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-full bg-white/70 backdrop-blur-md shadow-sm text-black hover:bg-white transition-colors z-20"
+                          aria-label="Imagem anterior"
+                        >
+                          <ChevronLeft className="w-6 h-6 ml-[-2px]" />
+                        </button>
+                      )}
+
+                      {/* Right Arrow */}
+                      {currentImageIndex < galleryImages.length - 1 && (
+                        <button
+                          onClick={() => { handleInteraction(); handleNextImage(); }}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-full bg-white/70 backdrop-blur-md shadow-sm text-black hover:bg-white transition-colors z-20"
+                          aria-label="Próxima imagem"
+                        >
+                          <ChevronRight className="w-6 h-6 mr-[-2px]" />
+                        </button>
+                      )}
                     </div>
-
-                    {/* Left Arrow */}
-                    {currentImageIndex > 0 && (
-                      <button
-                        onClick={() => { handleInteraction(); handlePrevImage(); }}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-full bg-white/70 backdrop-blur-md shadow-sm text-black hover:bg-white transition-colors z-20"
-                        aria-label="Imagem anterior"
-                      >
-                        <ChevronLeft className="w-6 h-6 ml-[-2px]" />
-                      </button>
-                    )}
-
-                    {/* Right Arrow */}
-                    {currentImageIndex < product.media.galleryImages.length - 1 && (
-                      <button
-                        onClick={() => { handleInteraction(); handleNextImage(); }}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-full bg-white/70 backdrop-blur-md shadow-sm text-black hover:bg-white transition-colors z-20"
-                        aria-label="Próxima imagem"
-                      >
-                        <ChevronRight className="w-6 h-6 mr-[-2px]" />
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
 
                 {/* --- DESKTOP ONLY: Header --- */}
@@ -246,11 +261,11 @@ function ProductDetailView({ product }: { product: CatalogProduct }) {
                     {product.name}
                   </Typography>
                   <Typography variant="body" className="text-sm font-medium opacity-80 !text-black">
-                    {product.attributes.aromas.join(' • ')}
+                    {product.aromaNotesJson.map((a) => a.name).join(' • ')}
                   </Typography>
                   <div className='w-fit flex flex-col bg-secondary-container/30 p-2 rounded-sm mt-4'>
                     <Typography variant="label">
-                      {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.stock} unidades`}
+                      {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.availableQuantity ?? 0} unidades`}
                     </Typography>
                   </div>
                 </div>
@@ -258,31 +273,39 @@ function ProductDetailView({ product }: { product: CatalogProduct }) {
 
                 {/* General Info & Price */}
                 <Typography variant="body" className="leading-relaxed opacity-90 mt-2 lg:mt-6 !text-black text-left">
-                  {product.information.description}
+                  {product.description}
                 </Typography>
 
-                <div className="flex flex-row justify-start items-end gap-2 2xl:gap-5 mt-4 mb-4 lg:mb-0 w-full">
-                  <div className='flex flex-row items-end justify-start gap-1'>
-                    <Typography variant="body" className="font-medium !text-3xl lg:!text-2xl 2xl:!text-4xl !text-black">
-                      R$ {formatPrice(product.pricing.finalPrice)}
-                    </Typography>
-                    <Typography variant="body" className="font-medium text-xs !text-black text-right">
-                      no Pix
-                    </Typography>
-                  </div>
-
-                  {product.pricing.isDiscounted && (
-                    <div className='flex flex-col justify-end items-start'>
-                      <Typography variant="label" className="text-green-700  text-xs 2xl:text-base font-bold">
-                        {product.pricing.discountPercentage}% OFF
+                {product.pricing && (
+                  <div className="flex flex-row justify-start items-end gap-2 2xl:gap-5 mt-4 mb-4 lg:mb-0 w-full">
+                    <div className='flex flex-row items-end justify-start gap-1'>
+                      <Typography variant="body" className="font-medium !text-3xl lg:!text-2xl 2xl:!text-4xl !text-black">
+                        R$ {formatPrice(product.pricing.finalPrice)}
                       </Typography>
-
-                      <Typography variant="body" className="line-through text-sm 2xl:text-lg opacity-50">
-                        R$ {formatPrice(product.pricing.basePrice)}
+                      <Typography variant="body" className="font-medium text-xs !text-black text-right">
+                        no Pix
                       </Typography>
                     </div>
-                  )}
-                </div>
+
+                    {product.pricing.isDiscounted && (
+                      <div className='flex flex-col justify-end items-start'>
+                        <Typography variant="label" className="text-green-700  text-xs 2xl:text-base font-bold">
+                          {product.pricing.discountPercentage}% OFF
+                        </Typography>
+
+                        <Typography variant="body" className="line-through text-sm 2xl:text-lg opacity-50">
+                          R$ {formatPrice(product.pricing.basePrice)}
+                        </Typography>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {isPreSale && (
+                  <Typography variant="label" className="text-secondary-container font-bold mt-2">
+                    Pré-venda
+                  </Typography>
+                )}
 
                 {/* Action Buttons */}
                 <div className="flex flex-col gap-1 lg:mt-4">
@@ -315,81 +338,74 @@ function ProductDetailView({ product }: { product: CatalogProduct }) {
                 </div>
 
                 <hr className="w-full border-black/10 my-8" />
-
-                {/* Experiência Sensorial */}
                 <div className="flex flex-col w-full text-left">
                   <Typography variant="h4" className="mb-6 !text-black text-left">
-                    Experiência Sensorial
+                    Notas de aroma
                   </Typography>
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-12 gap-y-6 text-left w-full mt-2">
-                    {Object.entries(product.information.sensoryExperience).map(([key, value]) => (
-                      <div key={key} className="flex flex-col">
-                        <Typography variant="body" color="highlight-light-bg" className="font-bold text-lg">{key}</Typography>
-                        <Typography variant="body" className="!text-black opacity-90">{value}</Typography>
+                    {product.aromaNotesJson.map((note) => (
+                      <div key={note.name} className="flex flex-col">
+                        <Typography variant="body" color="highlight-light-bg" className="font-bold text-lg">{note.name}</Typography>
+                        <Typography variant="body" className="!text-black opacity-90">{note.description}</Typography>
                       </div>
                     ))}
                   </div>
                 </div>
 
                 <hr className="w-full border-black/10 my-8" />
-
-                {/* Ritual */}
                 <div className="flex flex-col w-full text-left">
                   <Typography variant="h4" className="mb-6 !text-black text-left">
                     Ritual
                   </Typography>
                   <Typography variant="body" className="text-base mb-6 !text-black opacity-90 text-left">
-                    {product.information.ritual.prePhrase}
+                    {product.ritualPrePhrase}
                   </Typography>
                   <Typography variant="h4" color="highlight-light-bg" className="font-body leading-tight mb-6 text-left">
-                    {product.information.ritual.phrase}
+                    {product.ritualPhrase}
                   </Typography>
                   <Typography variant="body" className="text-base leading-relaxed !text-black opacity-90 text-left">
-                    {product.information.ritual.complementaryText}
+                    {product.ritualComplementaryText}
                   </Typography>
                 </div>
 
                 {/* MOBILE ONLY: Content, Usage, Precautions */}
                 <div className="lg:hidden flex flex-col w-full">
                   <hr className="w-full border-black/10 my-8" />
-
-                  {/* Conteúdo */}
                   <div className="flex flex-col w-full text-left">
                     <Typography variant="h4" className="mb-4 !text-black text-left">
                       Conteúdo
                     </Typography>
                     <div className="flex flex-col gap-1 mb-4">
                       <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Volume</Typography>
-                      <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.information.volume}</Typography>
+                      <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.volume}</Typography>
+                    </div>
+                    <div className="flex flex-col gap-1 mb-4">
+                      <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Composição (PT)</Typography>
+                      <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.ingredients}</Typography>
                     </div>
                     <div className="flex flex-col gap-1">
-                      <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Composição</Typography>
-                      <Typography variant="body" className="text-base italic !text-black opacity-90 text-left">{product.information.compositionINCI}</Typography>
-                      <Typography variant="body" className="text-base mt-1 !text-black opacity-90 text-left">{product.information.compositionPT}</Typography>
+                      <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Composição (INCI)</Typography>
+                      <Typography variant="body" className="text-base italic !text-black opacity-90 text-left">{product.compositionInci}</Typography>
                     </div>
                   </div>
 
                   <hr className="w-full border-black/10 my-8" />
-
-                  {/* Modo de Uso */}
                   <div className="flex flex-col w-full text-left">
                     <Typography variant="h4" className="mb-4 !text-black text-left">
                       Modo de Uso
                     </Typography>
                     <Typography variant="body" className="text-base !text-black opacity-90 leading-relaxed text-left">
-                      {product.information.usage}
+                      {product.ritualGuidance}
                     </Typography>
                   </div>
 
                   <hr className="w-full border-black/10 my-8" />
-
-                  {/* Precauções */}
                   <div className="flex flex-col w-full text-left">
                     <Typography variant="h4" className="mb-4 !text-black text-left">
                       Precauções
                     </Typography>
                     <Typography variant="body" className="text-base !text-black opacity-90 leading-relaxed text-left">
-                      {product.information.precautions}
+                      {product.precautions}
                     </Typography>
                   </div>
                 </div>
@@ -419,7 +435,7 @@ function ProductDetailView({ product }: { product: CatalogProduct }) {
                 <div className="absolute inset-0 z-0 pointer-events-none bg-gradient-to-b from-transparent via-transparent to-transparent mix-color-multiply h-[40%]" />
               </>
             }>
-            <div className="z-20 grid grid-cols-3 gap-12 w-full h-full">
+            <div className="z-20 grid grid-cols-1 lg:grid-cols-3 gap-12 w-full h-full">
               {/* Conteúdo */}
               <div className="flex flex-col w-full text-left">
                 <Typography variant="h4" className="mb-4 !text-black text-left">
@@ -427,12 +443,15 @@ function ProductDetailView({ product }: { product: CatalogProduct }) {
                 </Typography>
                 <div className="flex flex-col gap-1 mb-4">
                   <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Volume</Typography>
-                  <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.information.volume}</Typography>
+                  <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.volume}</Typography>
+                </div>
+                <div className="flex flex-col gap-1 mb-4">
+                  <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Composição (PT)</Typography>
+                  <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.ingredients}</Typography>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Composição</Typography>
-                  <Typography variant="body" className="text-base italic !text-black opacity-90 text-left">{product.information.compositionINCI}</Typography>
-                  <Typography variant="body" className="text-base mt-1 !text-black opacity-90 text-left">{product.information.compositionPT}</Typography>
+                  <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Composição (INCI)</Typography>
+                  <Typography variant="body" className="text-base italic !text-black opacity-90 text-left">{product.compositionInci}</Typography>
                 </div>
               </div>
 
@@ -442,7 +461,7 @@ function ProductDetailView({ product }: { product: CatalogProduct }) {
                   Modo de Uso
                 </Typography>
                 <Typography variant="body" className="text-base !text-black opacity-90 leading-relaxed text-left">
-                  {product.information.usage}
+                  {product.ritualGuidance}
                 </Typography>
               </div>
 
@@ -452,7 +471,7 @@ function ProductDetailView({ product }: { product: CatalogProduct }) {
                   Precauções
                 </Typography>
                 <Typography variant="body" className="text-base !text-black opacity-90 leading-relaxed text-left">
-                  {product.information.precautions}
+                  {product.precautions}
                 </Typography>
               </div>
             </div>

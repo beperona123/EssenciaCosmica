@@ -1,0 +1,713 @@
+[
+  {
+    "id": "data_migration.handle-nulls-Product-aromaNotesJson",
+    "label": "Data transform: handle-nulls-Product-aromaNotesJson",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check handle-nulls-Product-aromaNotesJson has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"aromaNotesJson\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run handle-nulls-Product-aromaNotesJson",
+        "sql": "UPDATE \"public\".\"Product\" SET \"aromaNotesJson\" = $1::json WHERE \"aromaNotesJson\" IS NULL",
+        "params": [
+          "[]"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify handle-nulls-Product-aromaNotesJson resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"aromaNotesJson\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.Product.aromaNotesJson",
+    "label": "Set NOT NULL on \"Product\".\"aromaNotesJson\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "aromaNotesJson",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"aromaNotesJson\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "aromaNotesJson"
+        ]
+      },
+      {
+        "description": "ensure no NULL values in \"aromaNotesJson\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"Product\" WHERE \"aromaNotesJson\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"aromaNotesJson\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ALTER COLUMN \"aromaNotesJson\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"aromaNotesJson\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "aromaNotesJson",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.handle-nulls-Product-compositionInci",
+    "label": "Data transform: handle-nulls-Product-compositionInci",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check handle-nulls-Product-compositionInci has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"compositionInci\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run handle-nulls-Product-compositionInci",
+        "sql": "UPDATE \"public\".\"Product\" SET \"compositionInci\" = $1 WHERE \"compositionInci\" IS NULL",
+        "params": [
+          "Composição a definir."
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify handle-nulls-Product-compositionInci resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"compositionInci\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.Product.compositionInci",
+    "label": "Set NOT NULL on \"Product\".\"compositionInci\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "compositionInci",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"compositionInci\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "compositionInci"
+        ]
+      },
+      {
+        "description": "ensure no NULL values in \"compositionInci\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"Product\" WHERE \"compositionInci\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"compositionInci\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ALTER COLUMN \"compositionInci\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"compositionInci\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "compositionInci",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.handle-nulls-Product-ingredients",
+    "label": "Data transform: handle-nulls-Product-ingredients",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check handle-nulls-Product-ingredients has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"ingredients\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run handle-nulls-Product-ingredients",
+        "sql": "UPDATE \"public\".\"Product\" SET \"ingredients\" = $1 WHERE \"ingredients\" IS NULL",
+        "params": [
+          "Composição a definir."
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify handle-nulls-Product-ingredients resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"ingredients\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.Product.ingredients",
+    "label": "Set NOT NULL on \"Product\".\"ingredients\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ingredients",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ingredients\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ingredients"
+        ]
+      },
+      {
+        "description": "ensure no NULL values in \"ingredients\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"Product\" WHERE \"ingredients\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"ingredients\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ALTER COLUMN \"ingredients\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ingredients\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ingredients",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.handle-nulls-Product-precautions",
+    "label": "Data transform: handle-nulls-Product-precautions",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check handle-nulls-Product-precautions has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"precautions\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run handle-nulls-Product-precautions",
+        "sql": "UPDATE \"public\".\"Product\" SET \"precautions\" = $1 WHERE \"precautions\" IS NULL",
+        "params": [
+          "Precauções a definir."
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify handle-nulls-Product-precautions resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"precautions\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.Product.precautions",
+    "label": "Set NOT NULL on \"Product\".\"precautions\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "precautions",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"precautions\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "precautions"
+        ]
+      },
+      {
+        "description": "ensure no NULL values in \"precautions\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"Product\" WHERE \"precautions\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"precautions\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ALTER COLUMN \"precautions\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"precautions\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "precautions",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.handle-nulls-Product-ritualComplementaryText",
+    "label": "Data transform: handle-nulls-Product-ritualComplementaryText",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check handle-nulls-Product-ritualComplementaryText has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"ritualComplementaryText\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run handle-nulls-Product-ritualComplementaryText",
+        "sql": "UPDATE \"public\".\"Product\" SET \"ritualComplementaryText\" = $1 WHERE \"ritualComplementaryText\" IS NULL",
+        "params": [
+          "Texto complementar a definir."
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify handle-nulls-Product-ritualComplementaryText resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"ritualComplementaryText\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.Product.ritualComplementaryText",
+    "label": "Set NOT NULL on \"Product\".\"ritualComplementaryText\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ritualComplementaryText",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ritualComplementaryText\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualComplementaryText"
+        ]
+      },
+      {
+        "description": "ensure no NULL values in \"ritualComplementaryText\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"Product\" WHERE \"ritualComplementaryText\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"ritualComplementaryText\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ALTER COLUMN \"ritualComplementaryText\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ritualComplementaryText\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualComplementaryText",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.handle-nulls-Product-ritualGuidance",
+    "label": "Data transform: handle-nulls-Product-ritualGuidance",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check handle-nulls-Product-ritualGuidance has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"ritualGuidance\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run handle-nulls-Product-ritualGuidance",
+        "sql": "UPDATE \"public\".\"Product\" SET \"ritualGuidance\" = $1 WHERE \"ritualGuidance\" IS NULL",
+        "params": [
+          "Modo de uso a definir."
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify handle-nulls-Product-ritualGuidance resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"ritualGuidance\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.Product.ritualGuidance",
+    "label": "Set NOT NULL on \"Product\".\"ritualGuidance\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ritualGuidance",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ritualGuidance\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualGuidance"
+        ]
+      },
+      {
+        "description": "ensure no NULL values in \"ritualGuidance\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"Product\" WHERE \"ritualGuidance\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"ritualGuidance\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ALTER COLUMN \"ritualGuidance\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ritualGuidance\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualGuidance",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.handle-nulls-Product-ritualPhrase",
+    "label": "Data transform: handle-nulls-Product-ritualPhrase",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check handle-nulls-Product-ritualPhrase has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"ritualPhrase\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run handle-nulls-Product-ritualPhrase",
+        "sql": "UPDATE \"public\".\"Product\" SET \"ritualPhrase\" = $1 WHERE \"ritualPhrase\" IS NULL",
+        "params": [
+          "Frase a definir."
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify handle-nulls-Product-ritualPhrase resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"ritualPhrase\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.Product.ritualPhrase",
+    "label": "Set NOT NULL on \"Product\".\"ritualPhrase\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ritualPhrase",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ritualPhrase\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualPhrase"
+        ]
+      },
+      {
+        "description": "ensure no NULL values in \"ritualPhrase\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"Product\" WHERE \"ritualPhrase\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"ritualPhrase\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ALTER COLUMN \"ritualPhrase\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ritualPhrase\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualPhrase",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.handle-nulls-Product-ritualPrePhrase",
+    "label": "Data transform: handle-nulls-Product-ritualPrePhrase",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check handle-nulls-Product-ritualPrePhrase has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"ritualPrePhrase\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run handle-nulls-Product-ritualPrePhrase",
+        "sql": "UPDATE \"public\".\"Product\" SET \"ritualPrePhrase\" = $1 WHERE \"ritualPrePhrase\" IS NULL",
+        "params": [
+          "Introdução a definir."
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify handle-nulls-Product-ritualPrePhrase resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"ritualPrePhrase\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.Product.ritualPrePhrase",
+    "label": "Set NOT NULL on \"Product\".\"ritualPrePhrase\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ritualPrePhrase",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ritualPrePhrase\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualPrePhrase"
+        ]
+      },
+      {
+        "description": "ensure no NULL values in \"ritualPrePhrase\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"Product\" WHERE \"ritualPrePhrase\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"ritualPrePhrase\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ALTER COLUMN \"ritualPrePhrase\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ritualPrePhrase\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualPrePhrase",
+          "NO"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.handle-nulls-Product-volume",
+    "label": "Data transform: handle-nulls-Product-volume",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check handle-nulls-Product-volume has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"volume\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run handle-nulls-Product-volume",
+        "sql": "UPDATE \"public\".\"Product\" SET \"volume\" = $1 WHERE \"volume\" IS NULL",
+        "params": [
+          "A definir"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify handle-nulls-Product-volume resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"volume\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.Product.volume",
+    "label": "Set NOT NULL on \"Product\".\"volume\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "volume",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"volume\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "volume"
+        ]
+      },
+      {
+        "description": "ensure no NULL values in \"volume\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"Product\" WHERE \"volume\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"volume\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ALTER COLUMN \"volume\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"volume\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "volume",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

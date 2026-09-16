@@ -84,8 +84,10 @@ function CartItemRow({ item }: CartItemRowProps) {
     <TableRow className="border-b border-outline hover:bg-transparent">
       <TableCell className="p-1 lg:p-4 align-bottom">
         <div className="flex gap-2 lg:gap-4 items-end flex-1">
-          <div className="relative w-16 h-16 lg:w-64 lg:h-64 rounded-md overflow-hidden flex-shrink-0">
-            <Image src={item.image} alt={item.name} fill className="object-cover" unoptimized />
+          <div className="relative w-16 h-16 lg:w-64 lg:h-64 rounded-md overflow-hidden flex-shrink-0 bg-surface-container">
+            {item.image && (
+              <Image src={item.image} alt={item.name} fill className="object-cover" unoptimized />
+            )}
           </div>
           <div className="flex flex-col gap-0.5 lg:gap-1 overflow-hidden min-w-0">
             <Typography variant="label" color="light-bg" className="opacity-80 text-[8px] lg:text-xs break-words whitespace-normal">

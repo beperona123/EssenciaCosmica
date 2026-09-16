@@ -1,0 +1,332 @@
+[
+  {
+    "id": "dropIndex.Batch.Batch_productId_idx_5858600a",
+    "label": "Drop index \"Batch_productId_idx_5858600a\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Batch_productId_idx_5858600a",
+        "table": "Batch"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Batch_productId_idx_5858600a\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Batch_productId_idx_5858600a\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"Batch_productId_idx_5858600a\"",
+        "sql": "DROP INDEX \"public\".\"Batch_productId_idx_5858600a\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Batch_productId_idx_5858600a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Batch_productId_idx_5858600a\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.aromaNotesJson",
+    "label": "Add column \"aromaNotesJson\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "aromaNotesJson",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"aromaNotesJson\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "aromaNotesJson"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"aromaNotesJson\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"aromaNotesJson\" json"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"aromaNotesJson\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "aromaNotesJson"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.compositionInci",
+    "label": "Add column \"compositionInci\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "compositionInci",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"compositionInci\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "compositionInci"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"compositionInci\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"compositionInci\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"compositionInci\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "compositionInci"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.precautions",
+    "label": "Add column \"precautions\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "precautions",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"precautions\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "precautions"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"precautions\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"precautions\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"precautions\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "precautions"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.ritualComplementaryText",
+    "label": "Add column \"ritualComplementaryText\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ritualComplementaryText",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ritualComplementaryText\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualComplementaryText"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"ritualComplementaryText\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"ritualComplementaryText\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ritualComplementaryText\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualComplementaryText"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.ritualPhrase",
+    "label": "Add column \"ritualPhrase\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ritualPhrase",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ritualPhrase\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualPhrase"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"ritualPhrase\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"ritualPhrase\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ritualPhrase\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualPhrase"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Product.ritualPrePhrase",
+    "label": "Add column \"ritualPrePhrase\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ritualPrePhrase",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ritualPrePhrase\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualPrePhrase"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"ritualPrePhrase\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"ritualPrePhrase\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ritualPrePhrase\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "ritualPrePhrase"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Batch.Batch_productId_active_presale_key_2d933cb6",
+    "label": "Create index \"Batch_productId_active_presale_key_2d933cb6\" on \"Batch\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Batch_productId_active_presale_key_2d933cb6",
+        "table": "Batch"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Batch_productId_active_presale_key_2d933cb6\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Batch_productId_active_presale_key_2d933cb6\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Batch_productId_active_presale_key_2d933cb6\"",
+        "sql": "CREATE UNIQUE INDEX \"Batch_productId_active_presale_key_2d933cb6\" ON \"public\".\"Batch\" (\"productId\") WHERE ((status IN ('ACTIVE','PRE_SALE')))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Batch_productId_active_presale_key_2d933cb6\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Batch_productId_active_presale_key_2d933cb6\""
+        ]
+      }
+    ]
+  }
+]

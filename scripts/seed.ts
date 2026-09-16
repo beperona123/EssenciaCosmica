@@ -29,7 +29,30 @@ const BR_STATES = [
 
 const BATCH_STATUSES = ['DRAFT', 'PRE_SALE', 'ACTIVE', 'SOLD_OUT'] as const;
 const ORDER_FLOW = ['AWAITING_PAYMENT', 'PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED'] as const;
-const MEDIA_TYPES = ['CATALOG_PHOTO', 'CATALOG_GIF', 'CAROUSEL_PHOTO'] as const;
+
+/**
+ * Real animated-gif sources (Giphy), matching `mockProducts.ts`'s
+ * `cardHoverGif` pattern — design D6 requires the catalog card's hover-swap
+ * gif to be genuinely animated, not a static photo reused with a different label.
+ */
+const CATALOG_GIFS = [
+  'https://media.giphy.com/media/xT0xezQGU5xCDJuCPe/giphy.gif',
+  'https://media.giphy.com/media/3o7TKsQ8gE0bO2p7iM/giphy.gif',
+  'https://media.giphy.com/media/l0HlQXlQ3nHyLMvte/giphy.gif',
+  'https://media.giphy.com/media/3o6ZtpxSZbQRRnwCKQ/giphy.gif',
+  'https://media.giphy.com/media/xUOxf6DFDvVjfIWvqA/giphy.gif',
+  'https://media.giphy.com/media/l0HlNQ03J5JxX6lva/giphy.gif',
+  'https://media.giphy.com/media/3ohhwLYVQNbeVowGuI/giphy.gif',
+  'https://media.giphy.com/media/l0HlNaQ6gWfllcjDO/giphy.gif',
+];
+
+/**
+ * Safety/storage copy shared across the catalogue (design D5) — real
+ * brand-standard safety language is realistically near-identical across a
+ * single product line.
+ */
+const SHARED_PRECAUTIONS =
+  'Uso externo. Manter fora do alcance de crianças e animais domésticos. Evitar contato com os olhos e mucosas. Em caso de sensibilidade, suspenda o uso e procure orientação médica. Conservar em local fresco, seco e ao abrigo da luz solar direta.';
 
 const CUSTOMER_NAMES = [
   'Ana Beatriz Souza', 'Carlos Henrique Lima', 'Mariana Oliveira Costa',
@@ -43,22 +66,125 @@ const CUSTOMER_NAMES = [
 // so a seeded catalogue is complete and exercises the shipping/fiscal paths;
 // `product-physical-and-fiscal-attributes`.
 const PRODUCTS = [
-  { name: 'Óleo Essencial de Lavanda', category: 'Óleo', tarotCard: 'A Estrela', fragrance: 'Lavanda', volume: '10 ml',
-    weightGrams: 60, heightMm: 95, widthMm: 30, lengthMm: 30, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
-  { name: 'Blend Proteção Áurica', category: 'Blend', tarotCard: 'O Sol', fragrance: 'Sândalo e Alecrim', volume: '30 ml',
-    weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
-  { name: 'Essência Lua Cheia', category: 'Essência', tarotCard: 'A Lua', fragrance: 'Jasmim', volume: '15 ml',
-    weightGrams: 75, heightMm: 100, widthMm: 35, lengthMm: 35, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
-  { name: 'Hidratante Corporal Cristais', category: 'Hidratante', tarotCard: 'A Imperatriz', fragrance: 'Baunilha', volume: '200 ml',
-    weightGrams: 260, heightMm: 160, widthMm: 60, lengthMm: 60, ncm: '33049900', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
-  { name: 'Sérum Facial Renovação', category: 'Sérum', tarotCard: 'A Roda da Fortuna', fragrance: 'Rosa Mosqueta', volume: '30 ml',
-    weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33049900', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
-  { name: 'Kit Ritual de Ano Novo', category: 'Kit', tarotCard: 'O Mundo', fragrance: 'Mix cítrico', volume: null,
-    weightGrams: 450, heightMm: 200, widthMm: 150, lengthMm: 80, ncm: '33073000', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
-  { name: 'Óleo de Sândalo Sagrado', category: 'Óleo', tarotCard: 'O Sumo Sacerdote', fragrance: 'Sândalo', volume: '10 ml',
-    weightGrams: 60, heightMm: 95, widthMm: 30, lengthMm: 30, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
-  { name: 'Blend Foco e Clareza', category: 'Blend', tarotCard: 'O Mago', fragrance: 'Hortelã e Limão', volume: '30 ml',
-    weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN' },
+  {
+    name: 'Óleo Essencial de Lavanda', category: 'Óleo', tarotCard: 'A Estrela', fragrance: 'Lavanda', volume: '10ml',
+    weightGrams: 60, heightMm: 95, widthMm: 30, lengthMm: 30, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
+    ingredients: 'Óleo de Amêndoa Doce, Óleo Essencial de Lavanda, Óleo de Camomila.',
+    compositionInci: 'Prunus Amygdalus Dulcis Oil, Lavandula Angustifolia Oil, Chamomilla Recutita Flower Oil',
+    ritualGuidance: 'Uso externo. Aplique algumas gotas nos pulsos e na nuca antes de dormir, respirando fundo.',
+    aromaNotesJson: [
+      { name: 'Lavanda', description: 'fragrância suave e equilibrada, convite ao relaxamento.' },
+      { name: 'Camomila', description: 'aroma doce e aconchegante, acalma a mente.' },
+      { name: 'Amêndoa Doce', description: 'fundo suave que ancora as demais notas.' },
+    ],
+    ritualPrePhrase: 'Antes de dormir, aplique o óleo e respire profundamente três vezes, repetindo em silêncio:',
+    ritualPhrase: '"Eu solto o dia e acolho o descanso."',
+    ritualComplementaryText: 'A calma é uma escolha renovada a cada respiração. Reserve este momento só para você, sem pressa, sem cobrança — apenas presença.',
+  },
+  {
+    name: 'Blend Proteção Áurica', category: 'Blend', tarotCard: 'O Sol', fragrance: 'Sândalo e Alecrim', volume: '30ml',
+    weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
+    ingredients: 'Óleo de Jojoba, Óleo Essencial de Sândalo, Óleo Essencial de Alecrim, Óleo de Cedro.',
+    compositionInci: 'Simmondsia Chinensis Seed Oil, Santalum Album Oil, Rosmarinus Officinalis Leaf Oil, Cedrus Atlantica Bark Oil',
+    ritualGuidance: 'Uso externo. Aplique ao redor do corpo e nos punhos antes de sair de casa, visualizando uma barreira de luz.',
+    aromaNotesJson: [
+      { name: 'Sândalo', description: 'fundo amadeirado, quente e protetor.' },
+      { name: 'Alecrim', description: 'nota herbácea vibrante, desperta a clareza.' },
+      { name: 'Cedro', description: 'firmeza terrosa que estabiliza o campo energético.' },
+    ],
+    ritualPrePhrase: 'Ao aplicar o blend, imagine uma luz dourada envolvendo todo o seu corpo e declare:',
+    ritualPhrase: '"Estou protegida em corpo, mente e espírito."',
+    ritualComplementaryText: 'A proteção começa na intenção. Use este ritual sempre que precisar reforçar seus limites e caminhar com segurança pelo seu dia.',
+  },
+  {
+    name: 'Essência Lua Cheia', category: 'Essência', tarotCard: 'A Lua', fragrance: 'Jasmim', volume: '15ml',
+    weightGrams: 75, heightMm: 100, widthMm: 35, lengthMm: 35, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
+    ingredients: 'Óleo de Semente de Uva, Óleo Essencial de Jasmim, Óleo de Flor de Laranjeira.',
+    compositionInci: 'Vitis Vinifera Seed Oil, Jasminum Officinale Oil, Citrus Aurantium Amara Flower Oil',
+    ritualGuidance: 'Uso externo. Aplique nos pulsos e no peito em noites de lua cheia ou sempre que desejar se reconectar com a intuição.',
+    aromaNotesJson: [
+      { name: 'Jasmim', description: 'floral intenso e envolvente, amplia a intuição.' },
+      { name: 'Flor de Laranjeira', description: 'doçura luminosa que acalma a mente.' },
+      { name: 'Semente de Uva', description: 'base leve que não sobrecarrega o aroma.' },
+    ],
+    ritualPrePhrase: 'Sob a luz da lua, aplique a essência e feche os olhos, sussurrando:',
+    ritualPhrase: '"Eu confio nos ciclos da vida e na minha intuição."',
+    ritualComplementaryText: 'A Lua nos lembra que tudo se transforma. Use este ritual para honrar seus próprios ciclos de descanso e renovação.',
+  },
+  {
+    name: 'Hidratante Corporal Cristais', category: 'Hidratante', tarotCard: 'A Imperatriz', fragrance: 'Baunilha', volume: '200ml',
+    weightGrams: 260, heightMm: 160, widthMm: 60, lengthMm: 60, ncm: '33049900', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
+    ingredients: 'Água, Manteiga de Karité, Óleo de Baunilha, Extrato de Quartzo Rosa.',
+    compositionInci: 'Aqua, Butyrospermum Parkii Butter, Vanilla Planifolia Fruit Oil, Rosa Damascena Flower Extract',
+    ritualGuidance: 'Aplique generosamente sobre a pele limpa, massageando em movimentos circulares até completa absorção.',
+    aromaNotesJson: [
+      { name: 'Baunilha', description: 'aroma doce e aconchegante, nutre a pele e os sentidos.' },
+      { name: 'Karité', description: 'nota amanteigada que reforça a sensação de cuidado.' },
+      { name: 'Quartzo Rosa', description: 'sutileza floral associada ao amor-próprio.' },
+    ],
+    ritualPrePhrase: 'Enquanto massageia o hidratante pela pele, dedique este momento a você e repita:',
+    ritualPhrase: '"Eu mereço cuidado, beleza e abundância."',
+    ritualComplementaryText: 'A Imperatriz nos ensina o valor do autocuidado como forma de nutrição. Deixe este ritual ser um lembrete diário do seu próprio valor.',
+  },
+  {
+    name: 'Sérum Facial Renovação', category: 'Sérum', tarotCard: 'A Roda da Fortuna', fragrance: 'Rosa Mosqueta', volume: '30ml',
+    weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33049900', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
+    ingredients: 'Óleo de Rosa Mosqueta, Óleo de Jojoba, Vitamina E.',
+    compositionInci: 'Rosa Canina Fruit Oil, Simmondsia Chinensis Seed Oil, Tocopherol',
+    ritualGuidance: 'Aplique 2 a 3 gotas no rosto limpo, à noite, massageando suavemente de dentro para fora.',
+    aromaNotesJson: [
+      { name: 'Rosa Mosqueta', description: 'aroma sutilmente frutado, associado à renovação da pele.' },
+      { name: 'Jojoba', description: 'nota leve e equilibrada, quase imperceptível.' },
+    ],
+    ritualPrePhrase: 'Ao aplicar o sérum, observe seu reflexo e agradeça por cada ciclo já vivido, dizendo:',
+    ritualPhrase: '"Eu me renovo a cada volta da roda da vida."',
+    ritualComplementaryText: 'A Roda da Fortuna nos lembra que tudo é movimento. Que este ritual seja um convite diário à sua própria renovação.',
+  },
+  {
+    name: 'Kit Ritual de Ano Novo', category: 'Kit', tarotCard: 'O Mundo', fragrance: 'Mix cítrico', volume: 'Kit com 3 itens de 30ml cada',
+    weightGrams: 450, heightMm: 200, widthMm: 150, lengthMm: 80, ncm: '33073000', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
+    ingredients: 'Óleo de Laranja Doce, Óleo de Limão Siciliano, Óleo de Gengibre, Óleo de Amêndoa Doce.',
+    compositionInci: 'Citrus Sinensis Peel Oil, Citrus Limon Peel Oil, Zingiber Officinale Root Oil, Prunus Amygdalus Dulcis Oil',
+    ritualGuidance: 'Uso externo. Use os três óleos do kit em sequência — corpo, ambiente e velas — na noite de virada do ano.',
+    aromaNotesJson: [
+      { name: 'Laranja Doce', description: 'nota cítrica vibrante, símbolo de renovação.' },
+      { name: 'Limão Siciliano', description: 'frescor que limpa e revigora o ambiente.' },
+      { name: 'Gengibre', description: 'toque quente e picante, energia para recomeçar.' },
+    ],
+    ritualPrePhrase: 'Na virada do ano, acenda as velas do kit, aplique os óleos e declare em voz alta:',
+    ritualPhrase: '"Eu encerro este ciclo com gratidão e abro espaço para o novo."',
+    ritualComplementaryText: 'O Mundo representa a totalidade de um ciclo completo. Use este kit para celebrar o que passou e preparar o terreno para o que está por vir.',
+  },
+  {
+    name: 'Óleo de Sândalo Sagrado', category: 'Óleo', tarotCard: 'O Sumo Sacerdote', fragrance: 'Sândalo', volume: '10ml',
+    weightGrams: 60, heightMm: 95, widthMm: 30, lengthMm: 30, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
+    ingredients: 'Óleo de Amêndoa Doce, Óleo Essencial de Sândalo, Óleo de Mirra.',
+    compositionInci: 'Prunus Amygdalus Dulcis Oil, Santalum Album Oil, Commiphora Myrrha Oil',
+    ritualGuidance: 'Uso externo. Aplique no terceiro-olho e nos pulsos antes de meditar ou estudar, respirando fundo três vezes.',
+    aromaNotesJson: [
+      { name: 'Sândalo', description: 'fundo amadeirado, quente e envolvente, favorece o foco.' },
+      { name: 'Mirra', description: 'nota resinosa e sagrada, aprofunda a introspecção.' },
+      { name: 'Amêndoa Doce', description: 'base suave que sustenta o aroma sem competir.' },
+    ],
+    ritualPrePhrase: 'Ao aplicar o óleo, sente-se em silêncio, feche os olhos e repita mentalmente:',
+    ritualPhrase: '"Eu acesso minha sabedoria interior com clareza e calma."',
+    ritualComplementaryText: 'O Sumo Sacerdote representa a tradição e o conhecimento interior. Use este ritual como uma ponte entre o estudo racional e a intuição.',
+  },
+  {
+    name: 'Blend Foco e Clareza', category: 'Blend', tarotCard: 'O Mago', fragrance: 'Hortelã e Limão', volume: '30ml',
+    weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
+    ingredients: 'Óleo de Jojoba, Óleo Essencial de Hortelã-pimenta, Óleo Essencial de Limão, Óleo de Alecrim.',
+    compositionInci: 'Simmondsia Chinensis Seed Oil, Mentha Piperita Oil, Citrus Limon Peel Oil, Rosmarinus Officinalis Leaf Oil',
+    ritualGuidance: 'Uso externo. Aplique nas têmporas e nos punhos antes de iniciar uma tarefa que exija concentração.',
+    aromaNotesJson: [
+      { name: 'Hortelã-pimenta', description: 'frescor estimulante, desperta a mente.' },
+      { name: 'Limão', description: 'nota cítrica vibrante, energiza e clareia.' },
+      { name: 'Alecrim', description: 'toque herbáceo que sustenta o foco por mais tempo.' },
+    ],
+    ritualPrePhrase: 'Antes de começar seu trabalho, aplique o blend e respire fundo, afirmando:',
+    ritualPhrase: '"Minha mente está clara e minha vontade é meu instrumento."',
+    ritualComplementaryText: 'O Mago nos lembra que temos todas as ferramentas necessárias dentro de nós. Use este ritual para transformar intenção em ação.',
+  },
 ];
 
 async function main() {
@@ -137,7 +263,7 @@ async function main() {
 
   // --- Products + media --------------------------------------------------
   const products = [];
-  for (const p of PRODUCTS) {
+  for (const [productIndex, p] of PRODUCTS.entries()) {
     const prod = await db.orm.public.Product.create({
       id: uid(),
       name: p.name,
@@ -145,11 +271,17 @@ async function main() {
       tarotCard: p.tarotCard,
       description: `${p.name}: um ritual de cuidado guiado pela carta ${p.tarotCard}.`,
       subtitle: chance(0.6) ? 'Linha Essência Cósmica' : null,
-      ingredients: 'Óleos vegetais e essenciais 100% naturais.',
+      ingredients: p.ingredients,
       size: null,
       volume: p.volume,
       fragrance: p.fragrance,
-      ritualGuidance: 'Aplique respirando fundo e definindo sua intenção.',
+      ritualGuidance: p.ritualGuidance,
+      aromaNotesJson: p.aromaNotesJson,
+      ritualPrePhrase: p.ritualPrePhrase,
+      ritualPhrase: p.ritualPhrase,
+      ritualComplementaryText: p.ritualComplementaryText,
+      precautions: SHARED_PRECAUTIONS,
+      compositionInci: p.compositionInci,
       weightGrams: p.weightGrams,
       heightMm: p.heightMm,
       widthMm: p.widthMm,
@@ -165,22 +297,46 @@ async function main() {
     });
     products.push(prod);
 
-    for (let m = 1; m <= rand(1, 3); m++) {
+    // Deterministic 8-row media set (design D6): 1 main photo + 1 main gif
+    // (real animated content, not a static photo) + 6 gallery photos in order.
+    const idPrefix = prod.id.slice(0, 8);
+    await db.orm.public.ProductMedia.create({
+      id: uid(),
+      productId: prod.id,
+      url: `https://picsum.photos/seed/${idPrefix}-catalog/900/900`,
+      mediaType: 'CATALOG_PHOTO',
+      displayOrder: 0,
+    });
+    await db.orm.public.ProductMedia.create({
+      id: uid(),
+      productId: prod.id,
+      url: CATALOG_GIFS[productIndex % CATALOG_GIFS.length]!,
+      mediaType: 'CATALOG_GIF',
+      displayOrder: 0,
+    });
+    for (let m = 1; m <= 6; m++) {
       await db.orm.public.ProductMedia.create({
         id: uid(),
         productId: prod.id,
-        url: `https://picsum.photos/seed/${prod.id.slice(0, 8)}-${m}/900/900`,
-        mediaType: m === 1 ? 'CATALOG_PHOTO' : pick(MEDIA_TYPES),
+        url: `https://picsum.photos/seed/${idPrefix}-${m}/900/900`,
+        mediaType: 'CAROUSEL_PHOTO',
         displayOrder: m,
       });
     }
   }
 
   // --- Batches (price + stock live here) -------------------------------
+  // At most one ACTIVE-or-PRE_SALE batch per product (DB-enforced, see
+  // presale-batch-pricing-and-display design D2) — once a product has one,
+  // every further batch for it is forced to DRAFT/SOLD_OUT.
   const batches = [];
   for (const prod of products) {
+    let hasSellable = false;
     for (let b = 0; b < rand(1, 3); b++) {
-      const status = pick(BATCH_STATUSES);
+      const status = hasSellable
+        ? pick(['DRAFT', 'SOLD_OUT'] as const)
+        : pick(BATCH_STATUSES);
+      if (status === 'ACTIVE' || status === 'PRE_SALE') hasSellable = true;
       const total = rand(20, 200);
       const available =
         status === 'SOLD_OUT'

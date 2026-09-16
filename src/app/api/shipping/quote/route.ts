@@ -4,7 +4,7 @@ import { apiHandler } from '@/lib/api-handler';
 import { ValidationError } from '@/lib/errors';
 import { RateLimiter } from '@/lib/rate-limiter';
 import { cepToState } from '@/lib/cep-to-state';
-import { resolveSellableBatch } from '@/services/orders/resolve-batch';
+import { resolveSellableBatch, selectSellablePrice } from '@/services/orders/resolve-batch';
 import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service';
 import { getClientIp } from '@/lib/get-client-ip';
 
@@ -44,7 +44,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
   let declaredValue = 0;
   for (const line of parsed.data.lines) {
     const batch = await resolveSellableBatch(line.productId);
-    declaredValue += (batch.preSalePrice ?? batch.regularPrice) * line.quantity;
+    declaredValue += selectSellablePrice(batch) * line.quantity;
   }
 
   const result = await ShippingQuoteService.quoteForCart({

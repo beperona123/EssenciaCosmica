@@ -10,6 +10,15 @@ async function seedProduct(): Promise<string> {
     category: 'Óleo',
     tarotCard: 'A Estrela',
     description: 'Item de teste',
+    ingredients: 'Óleos vegetais e essenciais.',
+    volume: '10ml',
+    ritualGuidance: 'Aplique respirando fundo.',
+    aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+    ritualPrePhrase: 'Antes de aplicar,',
+    ritualPhrase: 'respire fundo.',
+    ritualComplementaryText: 'Que seja.',
+    precautions: 'Evite contato com os olhos.',
+    compositionInci: 'Lavandula angustifolia oil',
     price: '100',
     stock: 100,
     updatedAt: new Date(),
@@ -130,5 +139,21 @@ describe('OrderService.priceCart (integration)', () => {
 
     expect(result.subtotal).toBe(30);
     expect(result.lines[0].unitPrice).toBe(30);
+  });
+
+  it('prices an ACTIVE batch at regularPrice even when a leftover preSalePrice is still set', async () => {
+    const productId = await seedProduct();
+    await seedBatch(productId, { status: 'ACTIVE', preSalePrice: '30.00', regularPrice: '50.00' });
+
+    const result = await OrderService.priceCart({
+      lines: [{ productId, quantity: 1 }],
+      couponCodes: [],
+      userId: null,
+      toCep: '01000000',
+      toState: 'SP',
+    });
+
+    expect(result.subtotal).toBe(50);
+    expect(result.lines[0].unitPrice).toBe(50);
   });
 });

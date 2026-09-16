@@ -116,6 +116,13 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
 
   const sorted = [...media].sort((a, b) => a.displayOrder - b.displayOrder);
 
+  // Non-blocking completeness signal (design: soft-enforced media rules) —
+  // derived purely from the already-loaded media state, no extra API calls.
+  const hasCatalogPhoto = media.some((m) => m.mediaType === 'CATALOG_PHOTO');
+  const hasCatalogGif = media.some((m) => m.mediaType === 'CATALOG_GIF');
+  const carouselCount = media.filter((m) => m.mediaType === 'CAROUSEL_PHOTO').length;
+  const isMediaComplete = hasCatalogPhoto && hasCatalogGif && carouselCount >= 6;
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -129,6 +136,28 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
         >
           + Adicionar Mídia
         </Button>
+      </div>
+
+      {/* Media completeness indicator — soft-enforced, purely informational */}
+      <div
+        className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-2 text-xs ${
+          isMediaComplete
+            ? 'border-success bg-success-container text-success'
+            : 'border-warning bg-warning-container text-warning'
+        }`}
+      >
+        <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal font-medium">
+          {isMediaComplete ? 'Mídia completa' : 'Mídia incompleta'}
+        </Typography>
+        <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
+          {`Foto principal: ${hasCatalogPhoto ? '✓' : '✗'}`}
+        </Typography>
+        <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
+          {`GIF principal: ${hasCatalogGif ? '✓' : '✗'}`}
+        </Typography>
+        <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
+          {`Galeria: ${carouselCount}/6`}
+        </Typography>
       </div>
 
       {/* Add form */}

@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/api-handler';
 import { requireAdmin } from '@/lib/admin-guard';
-import { NotFoundError, ValidationError } from '@/lib/errors';
+import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { hasConflictingSellableBatch } from '@/services/batches/batch-status.service';
 import crypto from 'crypto';
 
 const createBatchSchema = z.object({
@@ -55,6 +56,16 @@ export const POST = apiHandler(async (req: NextRequest) => {
 
   const product = await db.orm.public.Product.where({ id: parsed.data.productId }).first();
   if (!product) throw new NotFoundError('Produto não encontrado.');
+
+  const effectiveStatus = parsed.data.status ?? 'DRAFT';
+  if (effectiveStatus === 'ACTIVE' || effectiveStatus === 'PRE_SALE') {
+    if (await hasConflictingSellableBatch(parsed.data.productId)) {
+      throw new ConflictError(
+        'Este produto já possui um lote ativo ou em pré-venda. Finalize ou altere o lote existente antes de criar outro.',
+        'BATCH_ALREADY_SELLABLE',
+      );
+    }
+  }
 
   const batch = await db.orm.public.Batch.create({
     id: crypto.randomUUID(),

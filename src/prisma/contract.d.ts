@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'b8d457950dde2edcdb223bd2412f76b632667a54a5f4346cdddb1ecbab55c4e9'>;
+  StorageHashBase<'e5a36e1f5afdd90a9b89105c95b70ddf5d8aa8b99340685ee6b993fdc1e7b448'>;
 export type ExecutionHash =
   ExecutionHashBase<'6ce94adc17c077fd7535be251af17ec57354105b85712ba3ea35e9c0feb69975'>;
 export type ProfileHash =
@@ -430,11 +430,17 @@ export type FieldOutputTypes = {
       readonly name: CodecTypes['pg/text@1']['output'];
       readonly subtitle: CodecTypes['pg/text@1']['output'] | null;
       readonly description: CodecTypes['pg/text@1']['output'];
-      readonly ingredients: CodecTypes['pg/text@1']['output'] | null;
+      readonly ingredients: CodecTypes['pg/text@1']['output'];
       readonly size: CodecTypes['pg/text@1']['output'] | null;
-      readonly volume: CodecTypes['pg/text@1']['output'] | null;
+      readonly volume: CodecTypes['pg/text@1']['output'];
       readonly fragrance: CodecTypes['pg/text@1']['output'] | null;
-      readonly ritualGuidance: CodecTypes['pg/text@1']['output'] | null;
+      readonly ritualGuidance: CodecTypes['pg/text@1']['output'];
+      readonly aromaNotesJson: CodecTypes['pg/json@1']['output'];
+      readonly ritualPrePhrase: CodecTypes['pg/text@1']['output'];
+      readonly ritualPhrase: CodecTypes['pg/text@1']['output'];
+      readonly ritualComplementaryText: CodecTypes['pg/text@1']['output'];
+      readonly precautions: CodecTypes['pg/text@1']['output'];
+      readonly compositionInci: CodecTypes['pg/text@1']['output'];
       readonly weightGrams: CodecTypes['pg/int4@1']['output'] | null;
       readonly heightMm: CodecTypes['pg/int4@1']['output'] | null;
       readonly widthMm: CodecTypes['pg/int4@1']['output'] | null;
@@ -755,11 +761,17 @@ export type FieldInputTypes = {
       readonly name: CodecTypes['pg/text@1']['input'];
       readonly subtitle: CodecTypes['pg/text@1']['input'] | null;
       readonly description: CodecTypes['pg/text@1']['input'];
-      readonly ingredients: CodecTypes['pg/text@1']['input'] | null;
+      readonly ingredients: CodecTypes['pg/text@1']['input'];
       readonly size: CodecTypes['pg/text@1']['input'] | null;
-      readonly volume: CodecTypes['pg/text@1']['input'] | null;
+      readonly volume: CodecTypes['pg/text@1']['input'];
       readonly fragrance: CodecTypes['pg/text@1']['input'] | null;
-      readonly ritualGuidance: CodecTypes['pg/text@1']['input'] | null;
+      readonly ritualGuidance: CodecTypes['pg/text@1']['input'];
+      readonly aromaNotesJson: CodecTypes['pg/json@1']['input'];
+      readonly ritualPrePhrase: CodecTypes['pg/text@1']['input'];
+      readonly ritualPhrase: CodecTypes['pg/text@1']['input'];
+      readonly ritualComplementaryText: CodecTypes['pg/text@1']['input'];
+      readonly precautions: CodecTypes['pg/text@1']['input'];
+      readonly compositionInci: CodecTypes['pg/text@1']['input'];
       readonly weightGrams: CodecTypes['pg/int4@1']['input'] | null;
       readonly heightMm: CodecTypes['pg/int4@1']['input'] | null;
       readonly widthMm: CodecTypes['pg/int4@1']['input'] | null;
@@ -1074,27 +1086,33 @@ export type StorageColumnTypes = {
       readonly productId: CodecTypes['pg/text@1']['output'];
     };
     readonly Product: {
+      readonly aromaNotesJson: CodecTypes['pg/json@1']['output'];
       readonly category: CodecTypes['pg/text@1']['output'];
       readonly cfop: CodecTypes['pg/text@1']['output'] | null;
+      readonly compositionInci: CodecTypes['pg/text@1']['output'];
       readonly createdAt: TimestampString<3>;
       readonly description: CodecTypes['pg/text@1']['output'];
       readonly fragrance: CodecTypes['pg/text@1']['output'] | null;
       readonly heightMm: CodecTypes['pg/int4@1']['output'] | null;
       readonly id: CodecTypes['pg/text@1']['output'];
-      readonly ingredients: CodecTypes['pg/text@1']['output'] | null;
+      readonly ingredients: CodecTypes['pg/text@1']['output'];
       readonly lengthMm: CodecTypes['pg/int4@1']['output'] | null;
       readonly name: CodecTypes['pg/text@1']['output'];
       readonly ncm: CodecTypes['pg/text@1']['output'] | null;
       readonly originCode: CodecTypes['pg/int4@1']['output'] | null;
+      readonly precautions: CodecTypes['pg/text@1']['output'];
       readonly price: Numeric<10, 2>;
-      readonly ritualGuidance: CodecTypes['pg/text@1']['output'] | null;
+      readonly ritualComplementaryText: CodecTypes['pg/text@1']['output'];
+      readonly ritualGuidance: CodecTypes['pg/text@1']['output'];
+      readonly ritualPhrase: CodecTypes['pg/text@1']['output'];
+      readonly ritualPrePhrase: CodecTypes['pg/text@1']['output'];
       readonly size: CodecTypes['pg/text@1']['output'] | null;
       readonly stock: CodecTypes['pg/int4@1']['output'];
       readonly subtitle: CodecTypes['pg/text@1']['output'] | null;
       readonly tarotCard: CodecTypes['pg/text@1']['output'];
       readonly unidadeComercial: CodecTypes['pg/text@1']['output'] | null;
       readonly updatedAt: TimestampString<3>;
-      readonly volume: CodecTypes['pg/text@1']['output'] | null;
+      readonly volume: CodecTypes['pg/text@1']['output'];
       readonly weightGrams: CodecTypes['pg/int4@1']['output'] | null;
       readonly widthMm: CodecTypes['pg/int4@1']['output'] | null;
     };
@@ -1399,27 +1417,33 @@ export type StorageColumnInputTypes = {
       readonly productId: CodecTypes['pg/text@1']['input'];
     };
     readonly Product: {
+      readonly aromaNotesJson: CodecTypes['pg/json@1']['input'];
       readonly category: CodecTypes['pg/text@1']['input'];
       readonly cfop: CodecTypes['pg/text@1']['input'] | null;
+      readonly compositionInci: CodecTypes['pg/text@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly description: CodecTypes['pg/text@1']['input'];
       readonly fragrance: CodecTypes['pg/text@1']['input'] | null;
       readonly heightMm: CodecTypes['pg/int4@1']['input'] | null;
       readonly id: CodecTypes['pg/text@1']['input'];
-      readonly ingredients: CodecTypes['pg/text@1']['input'] | null;
+      readonly ingredients: CodecTypes['pg/text@1']['input'];
       readonly lengthMm: CodecTypes['pg/int4@1']['input'] | null;
       readonly name: CodecTypes['pg/text@1']['input'];
       readonly ncm: CodecTypes['pg/text@1']['input'] | null;
       readonly originCode: CodecTypes['pg/int4@1']['input'] | null;
+      readonly precautions: CodecTypes['pg/text@1']['input'];
       readonly price: CodecTypes['pg/numeric@1']['input'];
-      readonly ritualGuidance: CodecTypes['pg/text@1']['input'] | null;
+      readonly ritualComplementaryText: CodecTypes['pg/text@1']['input'];
+      readonly ritualGuidance: CodecTypes['pg/text@1']['input'];
+      readonly ritualPhrase: CodecTypes['pg/text@1']['input'];
+      readonly ritualPrePhrase: CodecTypes['pg/text@1']['input'];
       readonly size: CodecTypes['pg/text@1']['input'] | null;
       readonly stock: CodecTypes['pg/int4@1']['input'];
       readonly subtitle: CodecTypes['pg/text@1']['input'] | null;
       readonly tarotCard: CodecTypes['pg/text@1']['input'];
       readonly unidadeComercial: CodecTypes['pg/text@1']['input'] | null;
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
-      readonly volume: CodecTypes['pg/text@1']['input'] | null;
+      readonly volume: CodecTypes['pg/text@1']['input'];
       readonly weightGrams: CodecTypes['pg/int4@1']['input'] | null;
       readonly widthMm: CodecTypes['pg/int4@1']['input'] | null;
     };
@@ -1785,10 +1809,11 @@ type ContractBase = Omit<
               uniques: readonly [];
               indexes: readonly [
                 {
-                  readonly name: 'Batch_productId_idx_5858600a';
-                  readonly prefix: 'Batch_productId_idx';
+                  readonly name: 'Batch_productId_active_presale_key_2d933cb6';
+                  readonly prefix: 'Batch_productId_active_presale_key';
                   readonly columns: readonly ['productId'];
-                  readonly unique: false;
+                  readonly where: "(status IN ('ACTIVE','PRE_SALE'))";
+                  readonly unique: true;
                 },
               ];
               foreignKeys: readonly [
@@ -2685,7 +2710,7 @@ type ContractBase = Omit<
                 readonly ingredients: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
+                  readonly nullable: false;
                 };
                 readonly size: {
                   readonly nativeType: 'text';
@@ -2695,7 +2720,7 @@ type ContractBase = Omit<
                 readonly volume: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
+                  readonly nullable: false;
                 };
                 readonly fragrance: {
                   readonly nativeType: 'text';
@@ -2705,7 +2730,37 @@ type ContractBase = Omit<
                 readonly ritualGuidance: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
-                  readonly nullable: true;
+                  readonly nullable: false;
+                };
+                readonly aromaNotesJson: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly ritualPrePhrase: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly ritualPhrase: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly ritualComplementaryText: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly precautions: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly compositionInci: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
                 };
                 readonly weightGrams: {
                   readonly nativeType: 'int4';
@@ -4988,7 +5043,7 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly ingredients: {
-                readonly nullable: true;
+                readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly size: {
@@ -4996,7 +5051,7 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly volume: {
-                readonly nullable: true;
+                readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly fragrance: {
@@ -5004,7 +5059,31 @@ type ContractBase = Omit<
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly ritualGuidance: {
-                readonly nullable: true;
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly aromaNotesJson: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly ritualPrePhrase: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly ritualPhrase: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly ritualComplementaryText: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly precautions: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly compositionInci: {
+                readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly weightGrams: {
@@ -5129,6 +5208,12 @@ type ContractBase = Omit<
                 readonly volume: { readonly column: 'volume' };
                 readonly fragrance: { readonly column: 'fragrance' };
                 readonly ritualGuidance: { readonly column: 'ritualGuidance' };
+                readonly aromaNotesJson: { readonly column: 'aromaNotesJson' };
+                readonly ritualPrePhrase: { readonly column: 'ritualPrePhrase' };
+                readonly ritualPhrase: { readonly column: 'ritualPhrase' };
+                readonly ritualComplementaryText: { readonly column: 'ritualComplementaryText' };
+                readonly precautions: { readonly column: 'precautions' };
+                readonly compositionInci: { readonly column: 'compositionInci' };
                 readonly weightGrams: { readonly column: 'weightGrams' };
                 readonly heightMm: { readonly column: 'heightMm' };
                 readonly widthMm: { readonly column: 'widthMm' };

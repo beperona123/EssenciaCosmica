@@ -17,12 +17,32 @@ const validPhysicalFiscal = {
   unidadeComercial: 'UN',
 };
 
+/**
+ * The nine descriptive fields mandatory from `product-content-completeness`
+ * onward (design D1) — real, non-empty content for every one.
+ */
+const validDescriptive = {
+  ingredients: 'Óleo essencial de lavanda, óleo de coco fracionado, essência de sândalo.',
+  volume: '30ml',
+  ritualGuidance: 'Aplique algumas gotas nos pulsos antes de dormir.',
+  aromaNotesJson: [
+    { name: 'Lavanda', description: 'Calmante e relaxante.' },
+    { name: 'Sândalo', description: 'Amadeirado e envolvente.' },
+  ],
+  ritualPrePhrase: 'Antes de aplicar,',
+  ritualPhrase: 'respire fundo e sinta.',
+  ritualComplementaryText: 'Que a intenção se manifeste.',
+  precautions: 'Evite contato com os olhos. Mantenha fora do alcance de crianças.',
+  compositionInci: 'Lavandula angustifolia oil, Cocos nucifera oil, Santalum album oil',
+};
+
 const validCreate = {
   name: 'Óleo da Estrela',
   category: 'Óleo',
   tarotCard: 'A Estrela',
   description: 'Um óleo essencial para rituais noturnos.',
   ...validPhysicalFiscal,
+  ...validDescriptive,
 };
 
 describe('productCreateSchema', () => {
@@ -97,7 +117,7 @@ describe('productUpdateSchema', () => {
   });
 
   it('allows nulling an optional descriptive field', () => {
-    const res = productUpdateSchema.safeParse({ subtitle: null, ingredients: null });
+    const res = productUpdateSchema.safeParse({ subtitle: null });
     expect(res.success).toBe(true);
   });
 });
@@ -163,6 +183,18 @@ describe('productCreateSchema — physical & fiscal group', () => {
   });
 });
 
+const validFormDescriptive = {
+  ingredients: 'Óleo essencial de lavanda, óleo de coco fracionado.',
+  volume: '30ml',
+  ritualGuidance: 'Aplique algumas gotas nos pulsos antes de dormir.',
+  aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante e relaxante.' }],
+  ritualPrePhrase: 'Antes de aplicar,',
+  ritualPhrase: 'respire fundo e sinta.',
+  ritualComplementaryText: 'Que a intenção se manifeste.',
+  precautions: 'Evite contato com os olhos.',
+  compositionInci: 'Lavandula angustifolia oil',
+};
+
 describe('productFormSchema — physical & fiscal group', () => {
   const validForm = {
     name: 'Óleo da Estrela',
@@ -177,6 +209,7 @@ describe('productFormSchema — physical & fiscal group', () => {
     cfop: '5102',
     originCode: '0',
     unidadeComercial: 'UN',
+    ...validFormDescriptive,
   };
 
   it('accepts a valid form payload', () => {
@@ -204,6 +237,150 @@ describe('productFormSchema — physical & fiscal group', () => {
   it('validates originCode as a single digit 0–8', () => {
     expect(productFormSchema.safeParse({ ...validForm, originCode: '9' }).success).toBe(false);
     expect(productFormSchema.safeParse({ ...validForm, originCode: '8' }).success).toBe(true);
+  });
+});
+
+describe('productFormSchema — mandatory descriptive fields (product-content-completeness)', () => {
+  const validForm = {
+    name: 'Óleo da Estrela',
+    category: 'Óleo',
+    tarotCard: 'A Estrela',
+    description: 'Um óleo essencial.',
+    weightGrams: '150',
+    heightMm: '110',
+    widthMm: '60',
+    lengthMm: '60',
+    ncm: '33030010',
+    cfop: '5102',
+    originCode: '0',
+    unidadeComercial: 'UN',
+    ...validFormDescriptive,
+  };
+
+  const FORM_DESCRIPTIVE_TEXT_FIELDS = [
+    'ingredients',
+    'volume',
+    'ritualGuidance',
+    'ritualPrePhrase',
+    'ritualPhrase',
+    'ritualComplementaryText',
+    'precautions',
+    'compositionInci',
+  ] as const;
+
+  it.each(FORM_DESCRIPTIVE_TEXT_FIELDS)('rejects a blank %s', (field) => {
+    expect(productFormSchema.safeParse({ ...validForm, [field]: '' }).success).toBe(false);
+  });
+
+  it('rejects an all-blank aroma-note row leaving zero real entries', () => {
+    expect(
+      productFormSchema.safeParse({
+        ...validForm,
+        aromaNotesJson: [{ name: '', description: '' }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects an empty aromaNotesJson array', () => {
+    expect(productFormSchema.safeParse({ ...validForm, aromaNotesJson: [] }).success).toBe(false);
+  });
+
+  it('rejects an aroma note with a blank name or description', () => {
+    expect(
+      productFormSchema.safeParse({
+        ...validForm,
+        aromaNotesJson: [{ name: '', description: 'Calmante.' }],
+      }).success,
+    ).toBe(false);
+    expect(
+      productFormSchema.safeParse({
+        ...validForm,
+        aromaNotesJson: [{ name: 'Lavanda', description: '' }],
+      }).success,
+    ).toBe(false);
+  });
+});
+
+/** The eight required scalar/text descriptive fields (design D1) — `aromaNotesJson` is tested separately since it's an array. */
+const DESCRIPTIVE_REQUIRED_TEXT_FIELDS = [
+  'ingredients',
+  'volume',
+  'ritualGuidance',
+  'ritualPrePhrase',
+  'ritualPhrase',
+  'ritualComplementaryText',
+  'precautions',
+  'compositionInci',
+] as const;
+
+describe('productCreateSchema — mandatory descriptive fields (product-content-completeness)', () => {
+  it('accepts a create with all nine descriptive fields filled', () => {
+    const parsed = productCreateSchema.parse(validCreate);
+    expect(parsed.aromaNotesJson).toHaveLength(2);
+    expect(parsed.ritualPrePhrase).toBe('Antes de aplicar,');
+    expect(parsed.precautions).toContain('Evite contato');
+    expect(parsed.compositionInci).toContain('Lavandula');
+  });
+
+  it.each(DESCRIPTIVE_REQUIRED_TEXT_FIELDS)('rejects a create omitting %s', (field) => {
+    const body: Record<string, unknown> = { ...validCreate };
+    delete body[field];
+    expect(productCreateSchema.safeParse(body).success).toBe(false);
+  });
+
+  it.each(DESCRIPTIVE_REQUIRED_TEXT_FIELDS)('rejects a blank / whitespace-only %s', (field) => {
+    expect(productCreateSchema.safeParse({ ...validCreate, [field]: '   ' }).success).toBe(false);
+  });
+
+  it('rejects a create omitting aromaNotesJson', () => {
+    const body: Record<string, unknown> = { ...validCreate };
+    delete body.aromaNotesJson;
+    expect(productCreateSchema.safeParse(body).success).toBe(false);
+  });
+
+  it('rejects an empty aromaNotesJson array', () => {
+    expect(productCreateSchema.safeParse({ ...validCreate, aromaNotesJson: [] }).success).toBe(false);
+  });
+
+  it('rejects an aroma note missing name or description', () => {
+    expect(
+      productCreateSchema.safeParse({ ...validCreate, aromaNotesJson: [{ name: 'Lavanda' }] }).success,
+    ).toBe(false);
+    expect(
+      productCreateSchema.safeParse({
+        ...validCreate,
+        aromaNotesJson: [{ description: 'Calmante.' }],
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('productUpdateSchema — mandatory descriptive fields (product-content-completeness)', () => {
+  it.each(DESCRIPTIVE_REQUIRED_TEXT_FIELDS)('refuses to clear %s to null', (field) => {
+    expect(productUpdateSchema.safeParse({ [field]: null }).success).toBe(false);
+  });
+
+  it.each(DESCRIPTIVE_REQUIRED_TEXT_FIELDS)('refuses to clear %s to an empty string', (field) => {
+    expect(productUpdateSchema.safeParse({ [field]: '' }).success).toBe(false);
+  });
+
+  it('refuses to clear aromaNotesJson to null', () => {
+    expect(productUpdateSchema.safeParse({ aromaNotesJson: null }).success).toBe(false);
+  });
+
+  it('refuses to clear aromaNotesJson to an empty array', () => {
+    expect(productUpdateSchema.safeParse({ aromaNotesJson: [] }).success).toBe(false);
+  });
+
+  it.each(DESCRIPTIVE_REQUIRED_TEXT_FIELDS)('accepts setting %s on its own', (field) => {
+    expect(productUpdateSchema.safeParse({ [field]: 'texto' }).success).toBe(true);
+  });
+
+  it('accepts setting aromaNotesJson on its own', () => {
+    const res = productUpdateSchema.safeParse({
+      aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+    });
+    expect(res.success).toBe(true);
   });
 });
 

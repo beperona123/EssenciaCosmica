@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/api-handler';
 import { requireAdmin } from '@/lib/admin-guard';
-import { NotFoundError, ValidationError } from '@/lib/errors';
+import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { hasConflictingSellableBatch, resolveAutoSoldOut, type BatchStatus } from '@/services/batches/batch-status.service';
 
 const updateBatchSchema = z.object({
   totalQuantity: z.number().int().min(1).optional(),
@@ -46,6 +47,15 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
         `Transição de status inválida: ${existing.status} → ${parsed.data.status}. O status só pode avançar um passo por vez (${STATUS_ORDER.join(' → ')}).`,
       );
     }
+
+    if (parsed.data.status === 'ACTIVE' || parsed.data.status === 'PRE_SALE') {
+      if (await hasConflictingSellableBatch(existing.productId, id)) {
+        throw new ConflictError(
+          'Este produto já possui um lote ativo ou em pré-venda. Finalize ou altere o lote existente antes de avançar este.',
+          'BATCH_ALREADY_SELLABLE',
+        );
+      }
+    }
   }
 
   // A batch that runs out of stock while ACTIVE is no longer sellable —
@@ -53,9 +63,10 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
   // with 0 available units. Only applies when the batch is (or is becoming)
   // ACTIVE; DRAFT/PRE_SALE batches with 0 stock aren't "sold out", they just
   // haven't shipped yet.
-  const effectiveStatus = parsed.data.status ?? existing.status;
+  const effectiveStatus = (parsed.data.status ?? existing.status) as BatchStatus;
   const effectiveAvailable = parsed.data.availableQuantity ?? existing.availableQuantity;
-  const finalStatus = effectiveStatus === 'ACTIVE' && effectiveAvailable === 0 ? 'SOLD_OUT' : parsed.data.status;
+  const resolvedStatus = resolveAutoSoldOut(effectiveStatus, effectiveAvailable);
+  const finalStatus = resolvedStatus !== effectiveStatus ? resolvedStatus : parsed.data.status;
 
   const updated = await db.orm.public.Batch.where({ id }).update({
     ...parsed.data,

@@ -18,6 +18,8 @@ const mockDb = {
 jest.mock('@/prisma/db', () => ({ db: mockDb }));
 jest.mock('./resolve-batch', () => ({
   resolveSellableBatch: jest.fn(),
+  selectSellablePrice: (batch: { status: string; preSalePrice: number | null; regularPrice: number }) =>
+    batch.status === 'PRE_SALE' ? batch.preSalePrice ?? batch.regularPrice : batch.regularPrice,
 }));
 jest.mock('@/services/promotions/promotion.service', () => ({
   PromotionService: { evaluate: jest.fn() },
@@ -71,7 +73,7 @@ describe('OrderService.priceCart', () => {
   });
 
   it('rejects a non-positive or fractional quantity', async () => {
-    mockResolve.mockResolvedValue({ id: 'b1', preSalePrice: null, regularPrice: 10, availableQuantity: 5 });
+    mockResolve.mockResolvedValue({ id: 'b1', status: 'ACTIVE', preSalePrice: null, regularPrice: 10, availableQuantity: 5 });
     await expect(
       OrderService.priceCart({
         lines: [{ productId: 'p1', quantity: 0 }],
@@ -83,11 +85,11 @@ describe('OrderService.priceCart', () => {
     ).rejects.toThrow(ValidationError);
   });
 
-  it('resolves each line to a batch, prices preSalePrice over regularPrice, and sums the subtotal', async () => {
+  it('resolves each line to a batch, prices a PRE_SALE batch at preSalePrice, and sums the subtotal', async () => {
     mockResolve.mockImplementation(async (productId: string) =>
       productId === 'p1'
-        ? { id: 'batch-1', preSalePrice: 40, regularPrice: 50, availableQuantity: 10 }
-        : { id: 'batch-2', preSalePrice: null, regularPrice: 20, availableQuantity: 10 },
+        ? { id: 'batch-1', status: 'PRE_SALE', preSalePrice: 40, regularPrice: 50, availableQuantity: 10 }
+        : { id: 'batch-2', status: 'ACTIVE', preSalePrice: null, regularPrice: 20, availableQuantity: 10 },
     );
     mockQuoteForCart.mockResolvedValue(fakeQuote(15));
 
@@ -123,8 +125,26 @@ describe('OrderService.priceCart', () => {
     });
   });
 
+  it('prices an ACTIVE batch at regularPrice even when a leftover preSalePrice is still set', async () => {
+    mockResolve.mockResolvedValue({ id: 'batch-1', status: 'ACTIVE', preSalePrice: 40, regularPrice: 50, availableQuantity: 10 });
+    mockQuoteForCart.mockResolvedValue(fakeQuote(0));
+
+    const result = await OrderService.priceCart({
+      lines: [{ productId: 'p1', quantity: 1 }],
+      couponCodes: [],
+      userId: null,
+      toCep: '20040020',
+      toState: 'RJ',
+    });
+
+    expect(result.lines).toEqual([
+      { productId: 'p1', batchId: 'batch-1', quantity: 1, unitPrice: 50 },
+    ]);
+    expect(result.subtotal).toBe(50);
+  });
+
   it('subtracts the promotion engine total from subtotal + shipping', async () => {
-    mockResolve.mockResolvedValue({ id: 'batch-1', preSalePrice: null, regularPrice: 100, availableQuantity: 10 });
+    mockResolve.mockResolvedValue({ id: 'batch-1', status: 'ACTIVE', preSalePrice: null, regularPrice: 100, availableQuantity: 10 });
     mockEvaluate.mockResolvedValue({
       applied: [{ promotionId: 'promo-1', code: null, name: 'Promo', discountType: 'PERCENTAGE', value: 10, targetType: 'CART_TOTAL', appliedAmount: 10 }],
       totalDiscount: 10,
@@ -146,7 +166,7 @@ describe('OrderService.priceCart', () => {
   });
 
   it('passes the items subtotal net of discount as the quote request declared value', async () => {
-    mockResolve.mockResolvedValue({ id: 'batch-1', preSalePrice: null, regularPrice: 100, availableQuantity: 10 });
+    mockResolve.mockResolvedValue({ id: 'batch-1', status: 'ACTIVE', preSalePrice: null, regularPrice: 100, availableQuantity: 10 });
     mockEvaluate.mockResolvedValue({
       applied: [{ promotionId: 'promo-1', code: null, name: 'Promo', discountType: 'PERCENTAGE', value: 10, targetType: 'CART_TOTAL', appliedAmount: 10 }],
       totalDiscount: 10,

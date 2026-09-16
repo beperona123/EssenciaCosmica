@@ -19,6 +19,37 @@ const validPhysicalFiscal = {
 };
 
 /**
+ * The nine descriptive fields mandatory on every product from
+ * `product-content-completeness` onward (design D1) — real, non-empty
+ * content for every one.
+ */
+const validDescriptive = {
+  ingredients: 'Óleo essencial de lavanda, óleo de coco fracionado, essência de sândalo.',
+  volume: '30ml',
+  ritualGuidance: 'Aplique algumas gotas nos pulsos antes de dormir.',
+  aromaNotesJson: [
+    { name: 'Lavanda', description: 'Calmante e relaxante.' },
+    { name: 'Sândalo', description: 'Amadeirado e envolvente.' },
+  ],
+  ritualPrePhrase: 'Antes de aplicar,',
+  ritualPhrase: 'respire fundo e sinta.',
+  ritualComplementaryText: 'Que a intenção se manifeste.',
+  precautions: 'Evite contato com os olhos. Mantenha fora do alcance de crianças.',
+  compositionInci: 'Lavandula angustifolia oil, Cocos nucifera oil, Santalum album oil',
+};
+
+const DESCRIPTIVE_REQUIRED_TEXT_FIELDS = [
+  'ingredients',
+  'volume',
+  'ritualGuidance',
+  'ritualPrePhrase',
+  'ritualPhrase',
+  'ritualComplementaryText',
+  'precautions',
+  'compositionInci',
+] as const;
+
+/**
  * `admin-products`: the list endpoint filters (`q` on name/category) and pages
  * (`LIMIT`/`OFFSET`, capped at 100) in the database, newest first.
  *
@@ -67,6 +98,7 @@ async function seedProduct(over: {
     tarotCard: 'A Estrela',
     description: 'seed',
     ...validPhysicalFiscal,
+    ...validDescriptive,
     price: 0,
     stock: 0,
     createdAt: over.createdAt ?? new Date(),
@@ -214,6 +246,7 @@ describe('POST /api/admin/products — category enum', () => {
       price: 999,
       stock: 50,
       ...validPhysicalFiscal,
+      ...validDescriptive,
     });
     expect(res.status).toBe(201);
     const { data } = await res.json();
@@ -229,6 +262,7 @@ describe('POST /api/admin/products — physical & fiscal group', () => {
     category: 'Óleo',
     tarotCard: 'A Estrela',
     description: 'ok',
+    ...validDescriptive,
   };
 
   it('rejects a create that omits the physical/fiscal fields with 400', async () => {
@@ -300,5 +334,101 @@ describe('POST /api/admin/products — physical & fiscal group', () => {
     const id = await seedProduct({ name: `PF patch null ${TAG}` });
     const res = await patchProduct(token, id, { weightGrams: null });
     expect(res.status).toBe(400);
+  });
+});
+
+describe('POST/PATCH /api/admin/products — mandatory descriptive fields (product-content-completeness)', () => {
+  const baseBody = {
+    name: `Desc ${TAG}`,
+    category: 'Óleo',
+    tarotCard: 'A Estrela',
+    description: 'ok',
+    ...validPhysicalFiscal,
+    ...validDescriptive,
+  };
+
+  it('persists all nine fields verbatim on create — no silent null substitution', async () => {
+    const token = await adminToken();
+    const res = await postProduct(token, { ...baseBody, name: `Desc full ${TAG}` });
+    expect(res.status).toBe(201);
+    const { data } = await res.json();
+    createdProductIds.push(data.id);
+    expect(data.aromaNotesJson).toEqual(validDescriptive.aromaNotesJson);
+    expect(data.ingredients).toBe(validDescriptive.ingredients);
+    expect(data.volume).toBe(validDescriptive.volume);
+    expect(data.ritualGuidance).toBe(validDescriptive.ritualGuidance);
+    expect(data.ritualPrePhrase).toBe(validDescriptive.ritualPrePhrase);
+    expect(data.ritualPhrase).toBe(validDescriptive.ritualPhrase);
+    expect(data.ritualComplementaryText).toBe(validDescriptive.ritualComplementaryText);
+    expect(data.precautions).toBe(validDescriptive.precautions);
+    expect(data.compositionInci).toBe(validDescriptive.compositionInci);
+  });
+
+  it.each(DESCRIPTIVE_REQUIRED_TEXT_FIELDS)(
+    'rejects a create omitting %s with 400 and creates no row',
+    async (field) => {
+      const token = await adminToken();
+      const name = `Desc missing ${field} ${TAG}`;
+      const body: Record<string, unknown> = { ...baseBody, name };
+      delete body[field];
+      const res = await postProduct(token, body);
+      expect(res.status).toBe(400);
+
+      const found = await db.orm.public.Product.where((p) => p.name.eq(name)).first();
+      expect(found).toBeNull();
+    },
+  );
+
+  it('rejects a create omitting aromaNotesJson with 400 and creates no row', async () => {
+    const token = await adminToken();
+    const name = `Desc missing aromaNotesJson ${TAG}`;
+    const body: Record<string, unknown> = { ...baseBody, name };
+    delete body.aromaNotesJson;
+    const res = await postProduct(token, body);
+    expect(res.status).toBe(400);
+
+    const found = await db.orm.public.Product.where((p) => p.name.eq(name)).first();
+    expect(found).toBeNull();
+  });
+
+  it.each(DESCRIPTIVE_REQUIRED_TEXT_FIELDS)(
+    'PATCH rejects clearing %s to null with 400 and leaves the row unchanged',
+    async (field) => {
+      const token = await adminToken();
+      const id = await seedProduct({ name: `Desc patch null ${field} ${TAG}` });
+
+      const res = await patchProduct(token, id, { [field]: null });
+      expect(res.status).toBe(400);
+
+      const row = await db.orm.public.Product.where({ id }).first();
+      expect(row?.[field as keyof typeof row]).toBe(validDescriptive[field as keyof typeof validDescriptive]);
+    },
+  );
+
+  it('PATCH rejects clearing aromaNotesJson to null with 400 and leaves the row unchanged', async () => {
+    const token = await adminToken();
+    const id = await seedProduct({ name: `Desc patch null aromaNotesJson ${TAG}` });
+
+    const res = await patchProduct(token, id, { aromaNotesJson: null });
+    expect(res.status).toBe(400);
+
+    const row = await db.orm.public.Product.where({ id }).first();
+    expect(row?.aromaNotesJson).toEqual(validDescriptive.aromaNotesJson);
+  });
+
+  it('PATCH persists a valid update to the nine fields', async () => {
+    const token = await adminToken();
+    const id = await seedProduct({ name: `Desc patch ${TAG}` });
+
+    const set = await patchProduct(token, id, {
+      aromaNotesJson: [{ name: 'Cedro', description: 'Terroso.' }],
+      precautions: 'Manter fora do alcance de crianças.',
+      compositionInci: 'Cedrus atlantica oil',
+    });
+    expect(set.status).toBe(200);
+    const setData = (await set.json()).data;
+    expect(setData.aromaNotesJson).toEqual([{ name: 'Cedro', description: 'Terroso.' }]);
+    expect(setData.precautions).toBe('Manter fora do alcance de crianças.');
+    expect(setData.compositionInci).toBe('Cedrus atlantica oil');
   });
 });

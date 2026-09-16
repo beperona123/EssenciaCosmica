@@ -3,17 +3,18 @@
 import React, { useState } from 'react';
 import { TransitionLink } from '@/reusable/ui/TransitionLink';
 import { motion } from 'framer-motion';
-import { Product } from '../data/mockProducts';
+import type { StorefrontProduct } from '../hooks/useProducts';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 
 interface ProductCardProps {
-  product: Product;
+  product: StorefrontProduct;
 }
 
 export function ProductCard({ product }: ProductCardProps) {
   const [isHovered, setIsHovered] = useState(false);
-  const isOutOfStock = product.stock === 0;
+  const isOutOfStock = product.saleState === 'OUT_OF_STOCK';
+  const isPreSale = product.saleState === 'PRE_SALE';
 
   const formatPrice = (price: number) => {
     return price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -28,7 +29,7 @@ export function ProductCard({ product }: ProductCardProps) {
       <TransitionLink href={`/produtos/${product.id}`} className="block relative w-full lg:w-[55%] shrink-0 aspect-[16/9] overflow-hidden rounded-lg bg-surface-container">
         {/* Imagem Estática ou GIF animado */}
         <motion.img
-          src={isHovered ? product.media.cardHoverGif : product.media.cardImage}
+          src={(isHovered ? product.media.cardHoverGif : product.media.cardImage) ?? undefined}
           alt={product.name}
           className={isOutOfStock ? "object-cover w-full h-full cursor-default" : "object-cover w-full h-full cursor-pointer"}
           initial={{ opacity: 0.8 }}
@@ -40,7 +41,7 @@ export function ProductCard({ product }: ProductCardProps) {
           <div className="absolute top-0 left-0 w-full h-full bg-gray-600/50 mix-blend-darken pointer-events-none z-10" />
         )}
 
-        {(product.status === 'PRE_ORDER') && (
+        {isPreSale && (
           <div className="absolute top-0 left-0 w-full h-64 bg-gradient-to-b from-secondary-container/70 via-secondary-container/40 to-transparent pointer-events-none z-10" />
         )}
 
@@ -51,7 +52,7 @@ export function ProductCard({ product }: ProductCardProps) {
               Esgotado
             </Typography>
           )}
-          {!isOutOfStock && product.status === 'PRE_ORDER' && (
+          {isPreSale && (
             <Typography variant="body" color="dark-bg" className='!font-light !text-xl 2xl:!text-4xl' >
               Pré-venda
             </Typography>
@@ -68,38 +69,40 @@ export function ProductCard({ product }: ProductCardProps) {
             {product.name}
           </Typography>
           <Typography variant="body" className="text-body 2xl:text-2xl opacity-80 min-[550px]:max-lg:mb-0">
-            {product.attributes.aromas.join(' • ')}
+            {product.aromaNotesJson.map((a) => a.name).join(' • ')}
           </Typography>
           <div className='w-fit flex flex-col bg-secondary-container/30 p-2 rounded-sm mt-2'>
             <Typography variant="label" className="!text-xs lg:!text-md">
-              {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.stock} unidades`}
+              {isOutOfStock ? 'Mais unidades em breve' : `Restam ${product.availableQuantity ?? 0} unidades`}
             </Typography>
           </div>
         </div>
 
         <div className="flex flex-col gap-2 w-full mt-3">
-          <div className="flex justyfy-start items-end gap-3">
-            <div className='flex flex-row items-end justify-start gap-1'>
-              <Typography variant="body" className="font-medium !text-2xl 2xl:!text-4xl !text-black">
-                R$ {formatPrice(product.pricing.finalPrice)}
-              </Typography>
-              <Typography variant="body" className="font-medium !text-lg !text-black text-right">
-                no Pix
-              </Typography>
-            </div>
-
-            {product.pricing.isDiscounted && (
-              <div className='flex flex-col justify-end items-start w-fit'>
-                <Typography variant="label" className="text-green-700  !text-xs 2xl:!text-base font-bold">
-                  {product.pricing.discountPercentage}% OFF
+          {product.pricing && (
+            <div className="flex justyfy-start items-end gap-3">
+              <div className='flex flex-row items-end justify-start gap-1'>
+                <Typography variant="body" className="font-medium !text-2xl 2xl:!text-4xl !text-black">
+                  R$ {formatPrice(product.pricing.finalPrice)}
                 </Typography>
-
-                <Typography variant="body" className="line-through !text-sm 2xl:!text-lg opacity-50">
-                  R$ {formatPrice(product.pricing.basePrice)}
+                <Typography variant="body" className="font-medium !text-lg !text-black text-right">
+                  no Pix
                 </Typography>
               </div>
-            )}
-          </div>
+
+              {product.pricing.isDiscounted && (
+                <div className='flex flex-col justify-end items-start w-fit'>
+                  <Typography variant="label" className="text-green-700  !text-xs 2xl:!text-base font-bold">
+                    {product.pricing.discountPercentage}% OFF
+                  </Typography>
+
+                  <Typography variant="body" className="line-through !text-sm 2xl:!text-lg opacity-50">
+                    R$ {formatPrice(product.pricing.basePrice)}
+                  </Typography>
+                </div>
+              )}
+            </div>
+          )}
           <TransitionLink href={`/produtos/${product.id}`} className="w-full mt-2">
             <Button
               variant={isOutOfStock ? "disabled" : "main"}

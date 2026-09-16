@@ -1,0 +1,164 @@
+import { db } from '@/prisma/db';
+import { ConflictError } from '@/lib/errors';
+import { resolveSellableBatch, selectSellablePrice } from '@/services/orders/resolve-batch';
+
+export type SaleState = 'PRE_SALE' | 'AVAILABLE' | 'OUT_OF_STOCK';
+
+export interface StorefrontPricing {
+  basePrice: number;
+  finalPrice: number;
+  isDiscounted: boolean;
+  discountPercentage?: number;
+}
+
+export interface AromaNote {
+  name: string;
+  description: string;
+}
+
+export interface StorefrontMedia {
+  cardImage: string | null;
+  cardHoverGif: string | null;
+  galleryImages: string[];
+}
+
+export interface StorefrontProductListItem {
+  id: string;
+  name: string;
+  category: string;
+  aromaNotesJson: AromaNote[];
+  media: StorefrontMedia;
+  saleState: SaleState;
+  availableQuantity: number | null;
+  pricing: StorefrontPricing | null;
+}
+
+export interface StorefrontProductDetail extends StorefrontProductListItem {
+  description: string;
+  volume: string;
+  ritualGuidance: string;
+  ingredients: string;
+  compositionInci: string;
+  precautions: string;
+  ritualPrePhrase: string;
+  ritualPhrase: string;
+  ritualComplementaryText: string;
+}
+
+function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+function toPricing(finalPrice: number, regularPrice: number): StorefrontPricing {
+  const isDiscounted = finalPrice < regularPrice;
+  return {
+    basePrice: regularPrice,
+    finalPrice,
+    isDiscounted,
+    ...(isDiscounted
+      ? { discountPercentage: Math.round(((regularPrice - finalPrice) / regularPrice) * 100) }
+      : {}),
+  };
+}
+
+function mediaFor(rows: readonly { url: string; mediaType: string; displayOrder: number }[]): StorefrontMedia {
+  const catalogPhoto = rows.find((r) => r.mediaType === 'CATALOG_PHOTO');
+  const catalogGif = rows.find((r) => r.mediaType === 'CATALOG_GIF');
+  const galleryImages = rows
+    .filter((r) => r.mediaType === 'CAROUSEL_PHOTO')
+    .sort((a, b) => a.displayOrder - b.displayOrder)
+    .map((r) => r.url);
+  return {
+    cardImage: catalogPhoto?.url ?? null,
+    cardHoverGif: catalogGif?.url ?? null,
+    galleryImages,
+  };
+}
+
+/** Resolves a product's live sale state, price, and available stock — `OUT_OF_STOCK` (never an error) covers both "no sellable batch" and a resolved batch that is itself `SOLD_OUT`. */
+async function resolveSaleInfo(
+  productId: string,
+): Promise<{ saleState: SaleState; availableQuantity: number | null; pricing: StorefrontPricing | null }> {
+  try {
+    const batch = await resolveSellableBatch(productId);
+    if (batch.status === 'SOLD_OUT') {
+      return { saleState: 'OUT_OF_STOCK', availableQuantity: null, pricing: null };
+    }
+    const finalPrice = round2(selectSellablePrice(batch));
+    return {
+      saleState: batch.status === 'PRE_SALE' ? 'PRE_SALE' : 'AVAILABLE',
+      availableQuantity: batch.availableQuantity,
+      pricing: toPricing(finalPrice, batch.regularPrice),
+    };
+  } catch (err) {
+    if (err instanceof ConflictError && err.code === 'OUT_OF_STOCK') {
+      return { saleState: 'OUT_OF_STOCK', availableQuantity: null, pricing: null };
+    }
+    throw err;
+  }
+}
+
+/**
+ * The product list read (`GET /api/products`): identity, aroma notes, media,
+ * and live sale state/price for every product. A product with no sellable
+ * batch is `OUT_OF_STOCK`, never an error (design D4).
+ *
+ * Contract: `specs/storefront-live-data/spec.md` "Product listing reads live data".
+ */
+export async function listStorefrontProducts(): Promise<StorefrontProductListItem[]> {
+  const products = await db.orm.public.Product.orderBy((p) => p.createdAt.desc()).all();
+  const allMedia = await db.orm.public.ProductMedia.all();
+  const mediaByProduct = new Map<string, typeof allMedia>();
+  for (const m of allMedia) {
+    const arr = mediaByProduct.get(m.productId) ?? [];
+    arr.push(m);
+    mediaByProduct.set(m.productId, arr);
+  }
+
+  return Promise.all(
+    products.map(async (p) => {
+      const saleInfo = await resolveSaleInfo(p.id);
+      return {
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        aromaNotesJson: (p.aromaNotesJson as AromaNote[] | null) ?? [],
+        media: mediaFor(mediaByProduct.get(p.id) ?? []),
+        ...saleInfo,
+      };
+    }),
+  );
+}
+
+/**
+ * The single-product read (`GET /api/products/[id]`): same identity/price/
+ * state as the list, plus every descriptive field the detail page renders.
+ * Returns `null` for an unknown id (route maps that to a 404).
+ *
+ * Contract: `specs/storefront-live-data/spec.md` "Product detail reads live data".
+ */
+export async function getStorefrontProduct(id: string): Promise<StorefrontProductDetail | null> {
+  const p = await db.orm.public.Product.where({ id }).first();
+  if (!p) return null;
+
+  const media = await db.orm.public.ProductMedia.where({ productId: id }).all();
+  const saleInfo = await resolveSaleInfo(p.id);
+
+  return {
+    id: p.id,
+    name: p.name,
+    category: p.category,
+    aromaNotesJson: (p.aromaNotesJson as AromaNote[] | null) ?? [],
+    media: mediaFor(media),
+    ...saleInfo,
+    description: p.description,
+    volume: p.volume,
+    ritualGuidance: p.ritualGuidance,
+    ingredients: p.ingredients,
+    compositionInci: p.compositionInci,
+    precautions: p.precautions,
+    ritualPrePhrase: p.ritualPrePhrase,
+    ritualPhrase: p.ritualPhrase,
+    ritualComplementaryText: p.ritualComplementaryText,
+  };
+}

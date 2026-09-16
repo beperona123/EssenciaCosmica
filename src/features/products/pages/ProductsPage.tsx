@@ -1,26 +1,35 @@
 "use client";
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Footer } from '@/reusable/layout/Footer';
 import { Typography } from '@/reusable/ui/typography';
-import { mockProducts } from '../data/mockProducts';
+import { fetchStorefrontProducts, type StorefrontProduct } from '../hooks/useProducts';
 import { SearchBar } from '../components/SearchBar';
 import { ProductsSidebar } from '../components/ProductsSidebar';
 import { ProductCard } from '../components/ProductCard';
 import { motion } from 'framer-motion';
 
 export function ProductsPage() {
+  const [products, setProducts] = useState<StorefrontProduct[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
 
-  const categories = useMemo(() => {
-    const cats = new Set(mockProducts.map(p => p.category));
-    return Array.from(cats);
+  useEffect(() => {
+    let cancelled = false;
+    fetchStorefrontProducts()
+      .then((data) => { if (!cancelled) setProducts(data); })
+      .catch(() => { if (!cancelled) setProducts([]); });
+    return () => { cancelled = true; };
   }, []);
 
+  const categories = useMemo(() => {
+    const cats = new Set(products.map(p => p.category));
+    return Array.from(cats);
+  }, [products]);
+
   const filteredProducts = useMemo(() => {
-    let filtered = mockProducts;
+    let filtered = products;
 
     if (selectedCategories.length > 0) {
       if (selectedCategories.includes('NONE')) {
@@ -35,15 +44,16 @@ export function ProductsPage() {
       filtered = filtered.filter(p => {
         const matchName = p.name.toLowerCase().includes(q);
         const matchCategory = p.category.toLowerCase().includes(q);
-        const matchAromas = p.attributes.aromas.some(aroma => aroma.toLowerCase().includes(q));
-        const matchSensory = Object.values(p.information.sensoryExperience).some(desc => desc.toLowerCase().includes(q));
+        const matchAromas = p.aromaNotesJson.some(
+          (note) => note.name.toLowerCase().includes(q) || note.description.toLowerCase().includes(q),
+        );
 
-        return matchName || matchCategory || matchAromas || matchSensory;
+        return matchName || matchCategory || matchAromas;
       });
     }
 
     return filtered;
-  }, [searchQuery, selectedCategories]);
+  }, [products, searchQuery, selectedCategories]);
 
   return (
     <main className="min-h-screen flex flex-col">

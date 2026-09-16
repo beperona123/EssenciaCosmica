@@ -1,0 +1,212 @@
+import crypto from 'crypto';
+import { NextRequest } from 'next/server';
+import { db } from '@/prisma/db';
+import { GET as productsGET } from '@/app/api/products/route';
+import { GET as productGET } from '@/app/api/products/[id]/route';
+
+/** The nine descriptive fields mandatory on every product (design D1). */
+async function seedProduct(over: {
+  name?: string;
+  category?: string;
+  volume?: string;
+  aromaNotesJson?: Array<{ name: string; description: string }>;
+  ritualGuidance?: string;
+  ingredients?: string;
+  compositionInci?: string;
+  precautions?: string;
+  ritualPrePhrase?: string;
+  ritualPhrase?: string;
+  ritualComplementaryText?: string;
+} = {}): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.Product.create({
+    id,
+    name: over.name ?? `Produto ${id.slice(0, 8)}`,
+    category: over.category ?? 'Óleo',
+    tarotCard: 'A Estrela',
+    description: 'Descrição de teste',
+    volume: over.volume ?? '10ml',
+    aromaNotesJson: over.aromaNotesJson ?? [{ name: 'Lavanda', description: 'Calmante.' }],
+    ritualGuidance: over.ritualGuidance ?? 'Aplique respirando fundo.',
+    ingredients: over.ingredients ?? 'Óleos vegetais e essenciais.',
+    compositionInci: over.compositionInci ?? 'Lavandula angustifolia oil',
+    precautions: over.precautions ?? 'Evite contato com os olhos.',
+    ritualPrePhrase: over.ritualPrePhrase ?? 'Antes de aplicar,',
+    ritualPhrase: over.ritualPhrase ?? 'respire fundo.',
+    ritualComplementaryText: over.ritualComplementaryText ?? 'Que seja.',
+    price: 0,
+    stock: 0,
+    updatedAt: new Date(),
+  });
+  return id;
+}
+
+async function seedBatch(
+  productId: string,
+  over: {
+    status?: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
+    preSalePrice?: string | null;
+    regularPrice?: string;
+    availableQuantity?: number;
+  } = {},
+): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.Batch.create({
+    id,
+    productId,
+    totalQuantity: 100,
+    availableQuantity: over.availableQuantity ?? 100,
+    preSalePrice: over.preSalePrice ?? null,
+    regularPrice: over.regularPrice ?? '100.00',
+    status: over.status ?? 'ACTIVE',
+  });
+  return id;
+}
+
+async function seedMedia(
+  productId: string,
+  mediaType: 'CATALOG_PHOTO' | 'CATALOG_GIF' | 'CAROUSEL_PHOTO',
+  url: string,
+  displayOrder = 0,
+): Promise<void> {
+  await db.orm.public.ProductMedia.create({
+    id: crypto.randomUUID(),
+    productId,
+    url,
+    mediaType,
+    displayOrder,
+  });
+}
+
+function list() {
+  return Promise.resolve(productsGET(new NextRequest('http://localhost/api/products')));
+}
+
+function detail(id: string) {
+  return Promise.resolve(
+    productGET(new NextRequest(`http://localhost/api/products/${id}`), { params: Promise.resolve({ id }) }),
+  );
+}
+
+describe('GET /api/products (DB integration)', () => {
+  it('requires no authentication', async () => {
+    const res = await list();
+    expect(res.status).toBe(200);
+  });
+
+  it('returns identity fields, aromaNotesJson, resolved price, and AVAILABLE state for an ACTIVE batch', async () => {
+    const productId = await seedProduct({
+      name: 'Óleo Ativo',
+      aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+    });
+    await seedBatch(productId, { status: 'ACTIVE', regularPrice: '80.00' });
+
+    const res = await list();
+    const { data } = await res.json();
+    const item = data.find((p: { id: string }) => p.id === productId);
+    expect(item).toBeDefined();
+    expect(item.name).toBe('Óleo Ativo');
+    expect(item.aromaNotesJson).toEqual([{ name: 'Lavanda', description: 'Calmante.' }]);
+    expect(item.saleState).toBe('AVAILABLE');
+    expect(item.pricing.finalPrice).toBe(80);
+    expect(item.pricing.isDiscounted).toBe(false);
+  });
+
+  it('returns the pre-sale price and PRE_SALE state for a PRE_SALE batch', async () => {
+    const productId = await seedProduct({ name: 'Óleo Pré-venda' });
+    await seedBatch(productId, { status: 'PRE_SALE', preSalePrice: '60.00', regularPrice: '100.00' });
+
+    const res = await list();
+    const { data } = await res.json();
+    const item = data.find((p: { id: string }) => p.id === productId);
+    expect(item.saleState).toBe('PRE_SALE');
+    expect(item.pricing.finalPrice).toBe(60);
+    expect(item.pricing.basePrice).toBe(100);
+    expect(item.pricing.isDiscounted).toBe(true);
+  });
+
+  it('returns OUT_OF_STOCK and no pricing for a product with no sellable batch, without failing the request', async () => {
+    const productId = await seedProduct({ name: 'Óleo Sem Lote' });
+
+    const res = await list();
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    const item = data.find((p: { id: string }) => p.id === productId);
+    expect(item.saleState).toBe('OUT_OF_STOCK');
+    expect(item.pricing).toBeNull();
+  });
+
+  it('returns OUT_OF_STOCK for a product whose only batch is SOLD_OUT', async () => {
+    const productId = await seedProduct({ name: 'Óleo Esgotado' });
+    await seedBatch(productId, { status: 'SOLD_OUT', availableQuantity: 0 });
+
+    const res = await list();
+    const { data } = await res.json();
+    const item = data.find((p: { id: string }) => p.id === productId);
+    expect(item.saleState).toBe('OUT_OF_STOCK');
+  });
+
+  it('maps ProductMedia rows to cardImage/cardHoverGif/galleryImages', async () => {
+    const productId = await seedProduct({ name: 'Óleo com Mídia' });
+    await seedBatch(productId, { status: 'ACTIVE' });
+    await seedMedia(productId, 'CATALOG_PHOTO', 'https://example.com/card.jpg');
+    await seedMedia(productId, 'CATALOG_GIF', 'https://example.com/hover.gif');
+    await seedMedia(productId, 'CAROUSEL_PHOTO', 'https://example.com/g2.jpg', 1);
+    await seedMedia(productId, 'CAROUSEL_PHOTO', 'https://example.com/g1.jpg', 0);
+
+    const res = await list();
+    const { data } = await res.json();
+    const item = data.find((p: { id: string }) => p.id === productId);
+    expect(item.media.cardImage).toBe('https://example.com/card.jpg');
+    expect(item.media.cardHoverGif).toBe('https://example.com/hover.gif');
+    expect(item.media.galleryImages).toEqual(['https://example.com/g1.jpg', 'https://example.com/g2.jpg']);
+  });
+});
+
+describe('GET /api/products/[id] (DB integration)', () => {
+  it('requires no authentication', async () => {
+    const productId = await seedProduct();
+    const res = await detail(productId);
+    expect(res.status).toBe(200);
+  });
+
+  it('returns 404 for an unknown id', async () => {
+    const res = await detail(crypto.randomUUID());
+    expect(res.status).toBe(404);
+  });
+
+  it('applies the same price/state rules as the list', async () => {
+    const productId = await seedProduct();
+    await seedBatch(productId, { status: 'PRE_SALE', preSalePrice: '45.00', regularPrice: '90.00' });
+
+    const res = await detail(productId);
+    const { data } = await res.json();
+    expect(data.saleState).toBe('PRE_SALE');
+    expect(data.pricing.finalPrice).toBe(45);
+  });
+
+  it('includes every descriptive field verbatim from Product', async () => {
+    const productId = await seedProduct({
+      ritualGuidance: 'Aplique respirando fundo.',
+      ingredients: 'Óleos vegetais e essenciais.',
+      compositionInci: 'Lavandula angustifolia oil',
+      precautions: 'Evite contato com os olhos.',
+      aromaNotesJson: [{ name: 'Sândalo', description: 'Amadeirado.' }],
+      ritualPrePhrase: 'Antes de aplicar,',
+      ritualPhrase: 'respire fundo.',
+      ritualComplementaryText: 'Que seja.',
+    });
+    await seedBatch(productId, { status: 'ACTIVE' });
+
+    const res = await detail(productId);
+    const { data } = await res.json();
+    expect(data.ritualGuidance).toBe('Aplique respirando fundo.');
+    expect(data.ingredients).toBe('Óleos vegetais e essenciais.');
+    expect(data.compositionInci).toBe('Lavandula angustifolia oil');
+    expect(data.precautions).toBe('Evite contato com os olhos.');
+    expect(data.aromaNotesJson).toEqual([{ name: 'Sândalo', description: 'Amadeirado.' }]);
+    expect(data.ritualPrePhrase).toBe('Antes de aplicar,');
+    expect(data.ritualPhrase).toBe('respire fundo.');
+    expect(data.ritualComplementaryText).toBe('Que seja.');
+  });
+});

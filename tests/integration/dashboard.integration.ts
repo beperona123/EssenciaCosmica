@@ -43,6 +43,15 @@ async function seedProduct(name?: string) {
     category: 'Óleo',
     tarotCard: 'The Star',
     description: 'x',
+    ingredients: 'Óleos vegetais e essenciais.',
+    volume: '10ml',
+    ritualGuidance: 'Aplique respirando fundo.',
+    aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+    ritualPrePhrase: 'Antes de aplicar,',
+    ritualPhrase: 'respire fundo.',
+    ritualComplementaryText: 'Que seja.',
+    precautions: 'Evite contato com os olhos.',
+    compositionInci: 'Lavandula angustifolia oil',
     price: '0',
     stock: 0,
     updatedAt: new Date(),
@@ -125,6 +134,10 @@ describe('GET /api/admin/dashboard (DB integration)', () => {
     const token = await adminToken();
     const buyer = await seedCustomer(new Date('2020-01-01'));
     const p = await seedProduct();
+    // A second product for the "healthy" ACTIVE batch — at most one
+    // ACTIVE-or-PRE_SALE batch per product (design D2), so the low-stock and
+    // healthy ACTIVE batches can't share `p`.
+    const pHealthy = await seedProduct();
 
     await seedOrder({ userId: buyer, status: 'PAYMENT_APPROVED', total: 100, createdAt: new Date('2026-02-10') });
     await seedOrder({ userId: buyer, status: 'PAYMENT_APPROVED', total: 100, createdAt: new Date('2020-01-01') });
@@ -132,7 +145,7 @@ describe('GET /api/admin/dashboard (DB integration)', () => {
     await seedOrder({ userId: buyer, status: 'AWAITING_PAYMENT', total: 30, createdAt: new Date('2026-02-12') });
 
     await seedBatch(p, 'ACTIVE', 3); // low stock
-    await seedBatch(p, 'ACTIVE', 50); // healthy
+    await seedBatch(pHealthy, 'ACTIVE', 50); // healthy
     await seedBatch(p, 'SOLD_OUT');
     await seedBatch(p, 'DRAFT');
 

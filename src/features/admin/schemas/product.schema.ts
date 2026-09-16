@@ -26,6 +26,46 @@ export const productCategorySchema = z.enum(PRODUCT_CATEGORIES, {
 const optionalText = z.string().trim().optional();
 
 /**
+ * One aroma-note entry — `Product.aromaNotesJson` is a list of these,
+ * replacing the storefront mock's separate `aromas`/`sensoryExperience`
+ * fields with a single structure (design D6).
+ */
+const aromaNoteSchema = z.object({
+  name: z.string().trim().min(1, 'Nome da nota é obrigatório'),
+  description: z.string().trim().min(1, 'Descrição da nota é obrigatória'),
+});
+
+/**
+ * The nine descriptive fields mandatory on every product (design D1,
+ * `product-content-completeness`) — required and non-empty on create;
+ * on update, present-but-optional (may be omitted) but never `.nullable()`,
+ * since a required field cannot be cleared — matching the physical/fiscal
+ * group's convention.
+ */
+const requiredText = (msg: string) => z.string().trim().min(1, msg);
+
+const descriptiveExtrasCreateFields = {
+  aromaNotesJson: z.array(aromaNoteSchema).min(1, 'Ao menos uma nota de aroma é obrigatória'),
+  ritualPrePhrase: requiredText('Introdução do ritual é obrigatória'),
+  ritualPhrase: requiredText('Frase do ritual é obrigatória'),
+  ritualComplementaryText: requiredText('Texto complementar do ritual é obrigatório'),
+  precautions: requiredText('Precauções são obrigatórias'),
+  compositionInci: requiredText('Composição (INCI) é obrigatória'),
+};
+
+const descriptiveExtrasUpdateFields = {
+  aromaNotesJson: z
+    .array(aromaNoteSchema)
+    .min(1, 'Ao menos uma nota de aroma é obrigatória')
+    .optional(),
+  ritualPrePhrase: requiredText('Introdução do ritual é obrigatória').optional(),
+  ritualPhrase: requiredText('Frase do ritual é obrigatória').optional(),
+  ritualComplementaryText: requiredText('Texto complementar do ritual é obrigatório').optional(),
+  precautions: requiredText('Precauções são obrigatórias').optional(),
+  compositionInci: requiredText('Composição (INCI) é obrigatória').optional(),
+};
+
+/**
  * Physical shipping footprint + fiscal classification. Required on every product
  * from `product-physical-and-fiscal-attributes` onward — the single per-product
  * source the shipping quote (packing + carrier) and NF-e emission consume.
@@ -96,10 +136,11 @@ export const productCreateSchema = z.object({
   tarotCard: z.string().trim().min(1, 'Tarot Card é obrigatório'),
   description: z.string().trim().min(1, 'Descrição é obrigatória'),
   subtitle: optionalText,
-  ingredients: optionalText,
-  volume: optionalText,
+  ingredients: requiredText('Composição é obrigatória'),
+  volume: requiredText('Volume é obrigatório'),
   fragrance: optionalText,
-  ritualGuidance: optionalText,
+  ritualGuidance: requiredText('Modo de uso é obrigatório'),
+  ...descriptiveExtrasCreateFields,
   ...physicalFiscalCreateFields,
 });
 
@@ -116,10 +157,11 @@ export const productUpdateSchema = z.object({
   tarotCard: z.string().trim().min(1, 'Tarot Card é obrigatório').optional(),
   description: z.string().trim().min(1, 'Descrição é obrigatória').optional(),
   subtitle: z.string().trim().nullable().optional(),
-  ingredients: z.string().trim().nullable().optional(),
-  volume: z.string().trim().nullable().optional(),
+  ingredients: requiredText('Composição é obrigatória').optional(),
+  volume: requiredText('Volume é obrigatório').optional(),
   fragrance: z.string().trim().nullable().optional(),
-  ritualGuidance: z.string().trim().nullable().optional(),
+  ritualGuidance: requiredText('Modo de uso é obrigatório').optional(),
+  ...descriptiveExtrasUpdateFields,
   ...physicalFiscalUpdateFields,
 });
 
@@ -138,10 +180,10 @@ export const productFormSchema = z.object({
   tarotCard: z.string().min(1, 'Tarot Card é obrigatório'),
   description: z.string().min(1, 'Descrição é obrigatória'),
   subtitle: z.string().optional(),
-  ingredients: z.string().optional(),
-  volume: z.string().optional(),
+  ingredients: z.string().min(1, 'Composição é obrigatória'),
+  volume: z.string().min(1, 'Volume é obrigatório'),
   fragrance: z.string().optional(),
-  ritualGuidance: z.string().optional(),
+  ritualGuidance: z.string().min(1, 'Modo de uso é obrigatório'),
   weightGrams: z.string().regex(/^[1-9]\d*$/, 'Deve ser um número inteiro positivo'),
   heightMm: z.string().regex(/^[1-9]\d*$/, 'Deve ser um número inteiro positivo'),
   widthMm: z.string().regex(/^[1-9]\d*$/, 'Deve ser um número inteiro positivo'),
@@ -150,6 +192,16 @@ export const productFormSchema = z.object({
   cfop: cfopSchema,
   originCode: z.string().regex(/^[0-8]$/, 'Origem deve ser um código de 0 a 8'),
   unidadeComercial: unidadeComercialSchema,
+  // At least one real (non-blank) aroma-note row is mandatory (design D1) —
+  // ProductForm's "can't remove the last row" guard already keeps at least
+  // one row present; this closes the gap where that one row could still be
+  // left blank and pass submission.
+  aromaNotesJson: z.array(aromaNoteSchema).min(1, 'Ao menos uma nota de aroma é obrigatória'),
+  ritualPrePhrase: z.string().min(1, 'Introdução do ritual é obrigatória'),
+  ritualPhrase: z.string().min(1, 'Frase do ritual é obrigatória'),
+  ritualComplementaryText: z.string().min(1, 'Texto complementar do ritual é obrigatório'),
+  precautions: z.string().min(1, 'Precauções são obrigatórias'),
+  compositionInci: z.string().min(1, 'Composição (INCI) é obrigatória'),
 });
 
 export type ProductFormValues = z.infer<typeof productFormSchema>;

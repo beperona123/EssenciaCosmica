@@ -184,11 +184,17 @@ namespace public {
     name           String
     subtitle       String?
     description    String
-    ingredients    String?
+    ingredients    String
     size           String?
-    volume         String?
+    volume         String
     fragrance      String?
-    ritualGuidance String?
+    ritualGuidance String
+    aromaNotesJson Json
+    ritualPrePhrase String
+    ritualPhrase String
+    ritualComplementaryText String
+    precautions String
+    compositionInci String
     weightGrams    Int?
     heightMm       Int?
     widthMm        Int?
@@ -319,6 +325,7 @@ namespace public {
     orderItems        OrderItem[]
 
     @@map("Batch")
+    @@index([productId], unique: true, where: "(status IN ('ACTIVE','PRE_SALE'))", name: "Batch_productId_active_presale_key")
   }
 
   model ShippingRule {

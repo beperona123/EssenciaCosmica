@@ -6,7 +6,7 @@ import type { DiscountType, PromotionTargetType } from '@/lib/constants/promotio
 import { isValidCpf } from '@/lib/cpf';
 import { PromotionService } from '@/services/promotions/promotion.service';
 import { toOrderPromotionInputs } from '@/services/promotions/mapping';
-import { resolveSellableBatch } from './resolve-batch';
+import { resolveSellableBatch, selectSellablePrice } from './resolve-batch';
 import { ReservationService } from '@/services/cart/reservation.service';
 import { assertCanTransition, Actor } from './order-status-machine';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
@@ -100,9 +100,9 @@ function isSerializationFailure(err: unknown): boolean {
 
 export class OrderService {
   /**
-   * Price a cart server-side: resolve each line's sellable batch, take
-   * `preSalePrice ?? regularPrice`, sum the subtotal, and delegate the
-   * discount to `PromotionService.evaluate`. Pure with respect to its
+   * Price a cart server-side: resolve each line's sellable batch, select its
+   * unit price by the batch's status (see `selectSellablePrice`), sum the
+   * subtotal, and delegate the discount to `PromotionService.evaluate`. Pure with respect to its
    * inputs and the database state at call time — no writes.
    *
    * `POST /api/orders/quote` returns this directly; `POST /api/orders` calls
@@ -122,7 +122,7 @@ export class OrderService {
         throw new ValidationError('Quantidade inválida.');
       }
       const batch = await resolveSellableBatch(line.productId);
-      const unitPrice = batch.preSalePrice ?? batch.regularPrice;
+      const unitPrice = selectSellablePrice(batch);
       lines.push({
         productId: line.productId,
         batchId: batch.id,

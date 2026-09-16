@@ -35,6 +35,15 @@ async function seedProduct(): Promise<string> {
     category: 'Óleo',
     tarotCard: 'A Estrela',
     description: 'x',
+    ingredients: 'Óleos vegetais e essenciais.',
+    volume: '10ml',
+    ritualGuidance: 'Aplique respirando fundo.',
+    aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+    ritualPrePhrase: 'Antes de aplicar,',
+    ritualPhrase: 'respire fundo.',
+    ritualComplementaryText: 'Que seja.',
+    precautions: 'Evite contato com os olhos.',
+    compositionInci: 'Lavandula angustifolia oil',
     price: 0,
     stock: 0,
     updatedAt: new Date(),
@@ -99,6 +108,77 @@ const baseBatch = {
   regularPrice: 50,
 };
 
+describe('POST /api/admin/batches — at most one ACTIVE-or-PRE_SALE batch per product (DB integration)', () => {
+  it('rejects creating a second PRE_SALE batch for a product that already has a PRE_SALE batch', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const first = await create(token, { ...baseBatch, productId, status: 'PRE_SALE' }).then((r) => r.json());
+    expect(first.data.status).toBe('PRE_SALE');
+
+    const res = await create(token, { ...baseBatch, productId, status: 'PRE_SALE' });
+    expect(res.status).toBe(409);
+
+    const list_ = await db.orm.public.Batch.where({ productId }).all();
+    expect(list_.filter((b) => b.status === 'PRE_SALE')).toHaveLength(1);
+  });
+
+  it('rejects creating an ACTIVE batch for a product that already has a PRE_SALE batch', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    await create(token, { ...baseBatch, productId, status: 'PRE_SALE' });
+
+    const res = await create(token, { ...baseBatch, productId, status: 'ACTIVE' });
+    expect(res.status).toBe(409);
+  });
+
+  it('allows creating a DRAFT batch for a product that already has a PRE_SALE batch', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    await create(token, { ...baseBatch, productId, status: 'PRE_SALE' });
+
+    const res = await create(token, { ...baseBatch, productId, status: 'DRAFT' });
+    expect(res.status).toBe(201);
+  });
+
+  it('allows creating a PRE_SALE batch for a product whose other batches are all SOLD_OUT/DRAFT', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const soldOut = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+    await patch(token, soldOut.data.id, { status: 'PRE_SALE' });
+    await patch(token, soldOut.data.id, { status: 'ACTIVE' });
+    await patch(token, soldOut.data.id, { availableQuantity: 0 });
+    await create(token, { ...baseBatch, productId, status: 'DRAFT' });
+
+    const res = await create(token, { ...baseBatch, productId, status: 'PRE_SALE' });
+    expect(res.status).toBe(201);
+  });
+});
+
+describe('Batch_productId_active_presale_key — DB-level partial unique index (DB integration)', () => {
+  it('rejects a second concurrently-inserted ACTIVE/PRE_SALE row for the same product, bypassing the service-level check', async () => {
+    const productId = await seedProduct();
+    await db.orm.public.Batch.create({
+      id: crypto.randomUUID(),
+      productId,
+      ...baseBatch,
+      status: 'ACTIVE',
+    });
+
+    await expect(
+      db.orm.public.Batch.create({
+        id: crypto.randomUUID(),
+        productId,
+        ...baseBatch,
+        status: 'PRE_SALE',
+      }),
+    ).rejects.toThrow();
+
+    const sellable = (await db.orm.public.Batch.where({ productId }).all())
+      .filter((b) => b.status === 'ACTIVE' || b.status === 'PRE_SALE');
+    expect(sellable).toHaveLength(1);
+  });
+});
+
 describe('PATCH /api/admin/batches/[id] — status lifecycle enforcement (DB integration)', () => {
   it('advances DRAFT to PRE_SALE (one step forward)', async () => {
     const token = await adminToken();
@@ -147,6 +227,53 @@ describe('PATCH /api/admin/batches/[id] — status lifecycle enforcement (DB int
     const { data } = await res.json();
     expect(data.status).toBe('DRAFT');
     expect(data.totalQuantity).toBe(20);
+  });
+});
+
+describe('PATCH /api/admin/batches/[id] — at most one ACTIVE-or-PRE_SALE batch per product (DB integration)', () => {
+  it('rejects publishing a DRAFT to PRE_SALE while another batch is already PRE_SALE', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    await create(token, { ...baseBatch, productId, status: 'PRE_SALE' });
+    const draft = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+
+    const res = await patch(token, draft.data.id, { status: 'PRE_SALE' });
+    expect(res.status).toBe(409);
+
+    const stored = await read(token, draft.data.id).then((r) => r.json());
+    expect(stored.data.status).toBe('DRAFT');
+  });
+
+  it('rejects advancing a DRAFT batch to PRE_SALE while another batch is already ACTIVE', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const active = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+    await patch(token, active.data.id, { status: 'PRE_SALE' });
+    await patch(token, active.data.id, { status: 'ACTIVE' });
+
+    const other = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+    const res = await patch(token, other.data.id, { status: 'PRE_SALE' });
+    expect(res.status).toBe(409);
+
+    const stored = await read(token, other.data.id).then((r) => r.json());
+    expect(stored.data.status).toBe('DRAFT');
+  });
+
+  it('still enforces the forward-only ladder and auto-SOLD_OUT rule alongside the uniqueness check', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const created = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+
+    const skip = await patch(token, created.data.id, { status: 'ACTIVE' });
+    expect(skip.status).toBe(400);
+
+    await patch(token, created.data.id, { status: 'PRE_SALE' });
+    const advanced = await patch(token, created.data.id, { status: 'ACTIVE' });
+    expect(advanced.status).toBe(200);
+
+    const zeroStock = await patch(token, created.data.id, { availableQuantity: 0 });
+    expect(zeroStock.status).toBe(200);
+    expect((await zeroStock.json()).data.status).toBe('SOLD_OUT');
   });
 });
 

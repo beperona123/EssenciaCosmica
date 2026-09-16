@@ -54,6 +54,20 @@ async function fillEnvioEFiscal(
   await page.getByLabel('Unidade comercial *').fill(over.unidade ?? 'UN');
 }
 
+/** Fill the nine mandatory descriptive fields (design D1, `product-content-completeness`). */
+async function fillMandatoryDescriptive(page: Page): Promise<void> {
+  await page.getByLabel(/Composição \(PT\)/).fill('Óleo essencial de lavanda, óleo de coco fracionado.');
+  await page.getByLabel(/^Volume/).fill('30ml');
+  await page.getByLabel(/Modo de uso/).fill('Aplique algumas gotas nos pulsos antes de dormir.');
+  await page.getByLabel(/Nome da nota/).first().fill('Lavanda');
+  await page.getByLabel(/Descrição da nota/).first().fill('Calmante e relaxante.');
+  await page.getByLabel(/Ritual — antes/i).fill('Antes de aplicar,');
+  await page.getByLabel(/Ritual — frase/i).fill('respire fundo.');
+  await page.getByLabel(/Ritual — complemento/i).fill('Que seja.');
+  await page.getByLabel(/Precauções/).fill('Evite contato com os olhos.');
+  await page.getByLabel(/Composição \(INCI\)/).fill('Lavandula angustifolia oil');
+}
+
 async function stillAnimations(page: Page): Promise<void> {
   await page.addStyleTag({
     content:
@@ -70,6 +84,15 @@ async function seedProduct(name: string, category = 'Óleo'): Promise<string> {
     category,
     tarotCard: 'A Estrela',
     description: 'Descrição de teste',
+    ingredients: 'Óleos vegetais e essenciais.',
+    volume: '10ml',
+    ritualGuidance: 'Aplique respirando fundo.',
+    aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+    ritualPrePhrase: 'Antes de aplicar,',
+    ritualPhrase: 'respire fundo.',
+    ritualComplementaryText: 'Que seja.',
+    precautions: 'Evite contato com os olhos.',
+    compositionInci: 'Lavandula angustifolia oil',
     price: '0',
     stock: 0,
     updatedAt: new Date(),
@@ -88,6 +111,15 @@ async function seedProducts(n: number, prefix: string): Promise<void> {
       category: 'Óleo',
       tarotCard: 'A Estrela',
       description: 'Descrição de teste',
+      ingredients: 'Óleos vegetais e essenciais.',
+      volume: '10ml',
+      ritualGuidance: 'Aplique respirando fundo.',
+      aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+      ritualPrePhrase: 'Antes de aplicar,',
+      ritualPhrase: 'respire fundo.',
+      ritualComplementaryText: 'Que seja.',
+      precautions: 'Evite contato com os olhos.',
+      compositionInci: 'Lavandula angustifolia oil',
       price: '0',
       stock: 0,
       createdAt: new Date(base - (n - i) * 1000),
@@ -127,7 +159,7 @@ test.describe('Admin Products CRUD', () => {
 
     await page.getByLabel(/nome \*/i).fill(name);
     await page.getByLabel(/tarot card/i).fill('A Estrela');
-    await page.getByLabel(/descrição/i).fill('Descrição do produto de teste');
+    await page.getByLabel('Descrição *').fill('Descrição do produto de teste');
 
     // Categoria is a Select, not a text field.
     await page.getByRole('combobox').click();
@@ -135,6 +167,8 @@ test.describe('Admin Products CRUD', () => {
 
     // Envio e Fiscal — required for every new product.
     await fillEnvioEFiscal(page);
+    // The nine descriptive fields — also required for every new product.
+    await fillMandatoryDescriptive(page);
 
     await page.getByRole('button', { name: /salvar produto/i }).click();
 

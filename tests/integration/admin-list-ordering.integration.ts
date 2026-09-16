@@ -21,6 +21,19 @@ const OLDER = new Date(Date.now() - 60_000);
 const NEWER = new Date();
 const RUN = crypto.randomUUID().slice(0, 8);
 
+/** The nine descriptive fields mandatory on every product (design D1). */
+const DESCRIPTIVE_FIELDS = {
+  ingredients: 'Óleos vegetais e essenciais.',
+  volume: '10ml',
+  ritualGuidance: 'Aplique respirando fundo.',
+  aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+  ritualPrePhrase: 'Antes de aplicar,',
+  ritualPhrase: 'respire fundo.',
+  ritualComplementaryText: 'Que seja.',
+  precautions: 'Evite contato com os olhos.',
+  compositionInci: 'Lavandula angustifolia oil',
+};
+
 const productIds: string[] = [];
 const batchIds: string[] = [];
 const promotionIds: string[] = [];
@@ -63,11 +76,11 @@ describe('Admin list endpoints order newest first (DB integration)', () => {
     const newer = crypto.randomUUID();
     productIds.push(older, newer);
     await db.orm.public.Product.create({
-      id: older, name: `Older ${RUN}`, category: 'Óleo', tarotCard: 'A Estrela',
+      id: older, name: `Older ${RUN}`, category: 'Óleo', tarotCard: 'A Estrela', ...DESCRIPTIVE_FIELDS,
       description: 'x', price: 0, stock: 0, createdAt: OLDER, updatedAt: OLDER,
     });
     await db.orm.public.Product.create({
-      id: newer, name: `Newer ${RUN}`, category: 'Óleo', tarotCard: 'A Estrela',
+      id: newer, name: `Newer ${RUN}`, category: 'Óleo', tarotCard: 'A Estrela', ...DESCRIPTIVE_FIELDS,
       description: 'x', price: 0, stock: 0, createdAt: NEWER, updatedAt: NEWER,
     });
 
@@ -82,7 +95,7 @@ describe('Admin list endpoints order newest first (DB integration)', () => {
     const productId = crypto.randomUUID();
     productIds.push(productId);
     await db.orm.public.Product.create({
-      id: productId, name: `Batch Product ${RUN}`, category: 'Óleo', tarotCard: 'A Estrela',
+      id: productId, name: `Batch Product ${RUN}`, category: 'Óleo', tarotCard: 'A Estrela', ...DESCRIPTIVE_FIELDS,
       description: 'x', price: 0, stock: 0, updatedAt: new Date(),
     });
     const older = crypto.randomUUID();

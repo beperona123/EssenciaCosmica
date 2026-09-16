@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import type { StorefrontProductDetail } from '../hooks/useProducts';
 
 const push = jest.fn();
-let paramId = 'prod_001_desejo';
+let paramId = 'prod-1';
 jest.mock('next/navigation', () => ({
   useParams: () => ({ id: paramId }),
   useRouter: () => ({ push }),
@@ -23,6 +24,10 @@ jest.mock('framer-motion', () => {
   const Div = (props: React.ComponentPropsWithoutRef<'div'>) => <div {...props} />;
   return { motion: new Proxy({}, { get: () => Div }) };
 });
+jest.mock('next/image', () => ({
+  __esModule: true,
+  default: (props: React.ComponentPropsWithoutRef<'img'>) => <img {...props} alt={props.alt ?? ''} />,
+}));
 
 const addItem = jest.fn();
 const updateQuantity = jest.fn();
@@ -40,31 +45,62 @@ const toastSuccess = jest.fn();
 const toastError = jest.fn();
 jest.mock('@/lib/toast', () => ({ appToast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m) } }));
 
+const fetchStorefrontProduct = jest.fn();
+jest.mock('../hooks/useProducts', () => ({
+  fetchStorefrontProduct: (...args: unknown[]) => fetchStorefrontProduct(...args),
+}));
+
 import { ProductDetailPage } from './ProductDetailPage';
+
+const baseProduct = (over: Partial<StorefrontProductDetail> = {}): StorefrontProductDetail => ({
+  id: over.id ?? 'prod-1',
+  name: over.name ?? 'Desejo',
+  category: over.category ?? 'Blend de Óleos Essenciais',
+  aromaNotesJson: over.aromaNotesJson ?? [{ name: 'Lavanda', description: 'Calmante.' }],
+  media: over.media ?? { cardImage: 'a.jpg', cardHoverGif: 'a.gif', galleryImages: ['a.jpg', 'b.jpg'] },
+  saleState: over.saleState ?? 'AVAILABLE',
+  availableQuantity: over.availableQuantity ?? 10,
+  pricing: over.pricing ?? { basePrice: 100, finalPrice: 100, isDiscounted: false },
+  description: over.description ?? 'Uma descrição de teste.',
+  volume: over.volume ?? '10ml',
+  ritualGuidance: over.ritualGuidance ?? 'Aplique respirando fundo.',
+  ingredients: over.ingredients ?? 'Óleos vegetais e essenciais.',
+  compositionInci: over.compositionInci ?? 'Lavandula angustifolia oil',
+  precautions: over.precautions ?? 'Evite contato com os olhos.',
+  ritualPrePhrase: over.ritualPrePhrase ?? 'Antes de aplicar,',
+  ritualPhrase: over.ritualPhrase ?? 'respire fundo.',
+  ritualComplementaryText: over.ritualComplementaryText ?? 'Que seja.',
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
   cartItems = [];
-  paramId = 'prod_001_desejo';
+  paramId = 'prod-1';
 });
+
+async function renderLoaded(product: StorefrontProductDetail) {
+  fetchStorefrontProduct.mockResolvedValue(product);
+  render(<ProductDetailPage />);
+  await waitFor(() => expect(screen.getAllByRole('button', { name: /adicionar ao carrinho/i })[0]).toBeInTheDocument());
+}
 
 describe('ProductDetailPage add-to-cart reservation', () => {
   it('reserves one unit and adds it on a full grant', async () => {
     reserve.mockResolvedValue({ batchId: 'b1', granted: 1, requested: 1, expiresAt: 'x', shortfall: 0 });
-    render(<ProductDetailPage />);
+    await renderLoaded(baseProduct());
 
     fireEvent.click(screen.getAllByRole('button', { name: /adicionar ao carrinho/i })[0]);
 
     await waitFor(() =>
-      expect(reserve).toHaveBeenCalledWith({ productId: 'prod_001_desejo', quantity: 1 }),
+      expect(reserve).toHaveBeenCalledWith({ productId: 'prod-1', quantity: 1 }),
     );
-    expect(addItem).toHaveBeenCalledWith(expect.objectContaining({ productId: 'prod_001_desejo', quantity: 1 }));
+    expect(addItem).toHaveBeenCalledWith(expect.objectContaining({ productId: 'prod-1', quantity: 1 }));
     expect(toastSuccess).toHaveBeenCalledWith('Produto adicionado ao carrinho!');
   });
 
   it('shows "Apenas N unidades disponíveis" and does not add when the grant is 0', async () => {
     reserve.mockResolvedValue({ batchId: 'b1', granted: 0, requested: 1, expiresAt: null, shortfall: 1 });
-    render(<ProductDetailPage />);
+    await renderLoaded(baseProduct());
 
     fireEvent.click(screen.getAllByRole('button', { name: /adicionar ao carrinho/i })[0]);
 
@@ -74,14 +110,14 @@ describe('ProductDetailPage add-to-cart reservation', () => {
   });
 
   it('caps an existing line at the granted amount instead of adding more', async () => {
-    cartItems = [{ productId: 'prod_001_desejo', quantity: 2 }];
+    cartItems = [{ productId: 'prod-1', quantity: 2 }];
     reserve.mockResolvedValue({ batchId: 'b1', granted: 2, requested: 3, expiresAt: 'x', shortfall: 1 });
-    render(<ProductDetailPage />);
+    await renderLoaded(baseProduct());
 
     fireEvent.click(screen.getAllByRole('button', { name: /adicionar ao carrinho/i })[0]);
 
     await waitFor(() =>
-      expect(reserve).toHaveBeenCalledWith({ productId: 'prod_001_desejo', quantity: 3 }),
+      expect(reserve).toHaveBeenCalledWith({ productId: 'prod-1', quantity: 3 }),
     );
     expect(toastError).toHaveBeenCalledWith('Apenas 2 unidades disponíveis');
     expect(addItem).not.toHaveBeenCalled();
@@ -90,7 +126,7 @@ describe('ProductDetailPage add-to-cart reservation', () => {
 
   it('routes to the cart after "Comprar agora" when something is reserved', async () => {
     reserve.mockResolvedValue({ batchId: 'b1', granted: 1, requested: 1, expiresAt: 'x', shortfall: 0 });
-    render(<ProductDetailPage />);
+    await renderLoaded(baseProduct());
 
     fireEvent.click(screen.getAllByRole('button', { name: /comprar agora/i })[0]);
 
@@ -102,7 +138,7 @@ describe('ProductDetailPage add-to-cart reservation', () => {
     reserve.mockImplementation(
       () => new Promise((r) => { resolveReserve = r; }),
     );
-    render(<ProductDetailPage />);
+    await renderLoaded(baseProduct());
 
     const btn = screen.getAllByRole('button', { name: /adicionar ao carrinho/i })[0];
     fireEvent.click(btn);
@@ -118,12 +154,42 @@ describe('ProductDetailPage add-to-cart reservation', () => {
 });
 
 describe('ProductDetailPage unknown id', () => {
-  it('renders a not-found state, not another product', () => {
+  it('renders a not-found state, not another product', async () => {
     paramId = 'nope-does-not-exist';
+    fetchStorefrontProduct.mockResolvedValue(null);
     render(<ProductDetailPage />);
 
-    expect(screen.getByText('Produto não encontrado')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Produto não encontrado')).toBeInTheDocument());
     expect(screen.getByRole('link', { name: /ver todos os produtos/i })).toHaveAttribute('href', '/produtos');
     expect(screen.queryByRole('button', { name: /adicionar ao carrinho/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('ProductDetailPage — descriptive content always renders (product-content-completeness)', () => {
+  it('renders every descriptive block for a fully-populated product', async () => {
+    await renderLoaded(baseProduct());
+
+    expect(screen.getAllByText('Aplique respirando fundo.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Óleos vegetais e essenciais.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Lavandula angustifolia oil').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Evite contato com os olhos.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Lavanda').length).toBeGreaterThan(0);
+    expect(screen.getByText('Calmante.')).toBeInTheDocument();
+    expect(screen.getByText('Antes de aplicar,')).toBeInTheDocument();
+    expect(screen.getByText('respire fundo.')).toBeInTheDocument();
+    expect(screen.getByText('Que seja.')).toBeInTheDocument();
+    expect(screen.getAllByText('Notas de aroma').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Ritual').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Conteúdo').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Modo de Uso').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Precauções').length).toBeGreaterThan(0);
+  });
+
+  it('always renders the desktop bottom info card (Conteúdo/Modo de Uso/Precauções section)', async () => {
+    await renderLoaded(baseProduct());
+    // Two renders of "Conteúdo" are expected: the mobile-only block and the
+    // desktop bottom info card — both always present now that the fields
+    // that used to gate them can no longer be null through the real API.
+    expect(screen.getAllByText('Conteúdo').length).toBe(2);
   });
 });

@@ -1987,6 +1987,13 @@
           },
           "Product": {
             "fields": {
+              "aromaNotesJson": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
               "category": {
                 "nullable": false,
                 "type": {
@@ -1996,6 +2003,13 @@
               },
               "cfop": {
                 "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "compositionInci": {
+                "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -2040,7 +2054,7 @@
                 }
               },
               "ingredients": {
-                "nullable": true,
+                "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -2074,6 +2088,13 @@
                   "kind": "scalar"
                 }
               },
+              "precautions": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "price": {
                 "nullable": false,
                 "type": {
@@ -2085,8 +2106,29 @@
                   }
                 }
               },
+              "ritualComplementaryText": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "ritualGuidance": {
-                "nullable": true,
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "ritualPhrase": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "ritualPrePhrase": {
+                "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -2138,7 +2180,7 @@
                 }
               },
               "volume": {
-                "nullable": true,
+                "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -2223,11 +2265,17 @@
             },
             "storage": {
               "fields": {
+                "aromaNotesJson": {
+                  "column": "aromaNotesJson"
+                },
                 "category": {
                   "column": "category"
                 },
                 "cfop": {
                   "column": "cfop"
+                },
+                "compositionInci": {
+                  "column": "compositionInci"
                 },
                 "createdAt": {
                   "column": "createdAt"
@@ -2259,11 +2307,23 @@
                 "originCode": {
                   "column": "originCode"
                 },
+                "precautions": {
+                  "column": "precautions"
+                },
                 "price": {
                   "column": "price"
                 },
+                "ritualComplementaryText": {
+                  "column": "ritualComplementaryText"
+                },
                 "ritualGuidance": {
                   "column": "ritualGuidance"
+                },
+                "ritualPhrase": {
+                  "column": "ritualPhrase"
+                },
+                "ritualPrePhrase": {
+                  "column": "ritualPrePhrase"
                 },
                 "size": {
                   "column": "size"
@@ -4108,9 +4168,10 @@
                   "columns": [
                     "productId"
                   ],
-                  "name": "Batch_productId_idx_5858600a",
-                  "prefix": "Batch_productId_idx",
-                  "unique": false
+                  "name": "Batch_productId_active_presale_key_2d933cb6",
+                  "prefix": "Batch_productId_active_presale_key",
+                  "unique": true,
+                  "where": "(status IN ('ACTIVE','PRE_SALE'))"
                 }
               ],
               "primaryKey": {
@@ -5226,6 +5287,11 @@
             },
             "Product": {
               "columns": {
+                "aromaNotesJson": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": false
+                },
                 "category": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -5235,6 +5301,11 @@
                   "codecId": "pg/text@1",
                   "nativeType": "text",
                   "nullable": true
+                },
+                "compositionInci": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
                 },
                 "createdAt": {
                   "codecId": "pg/timestamp-string@1",
@@ -5271,7 +5342,7 @@
                 "ingredients": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
-                  "nullable": true
+                  "nullable": false
                 },
                 "lengthMm": {
                   "codecId": "pg/int4@1",
@@ -5293,6 +5364,11 @@
                   "nativeType": "int4",
                   "nullable": true
                 },
+                "precautions": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
                 "price": {
                   "codecId": "pg/numeric@1",
                   "nativeType": "numeric",
@@ -5302,10 +5378,25 @@
                     "scale": 2
                   }
                 },
+                "ritualComplementaryText": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
                 "ritualGuidance": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
-                  "nullable": true
+                  "nullable": false
+                },
+                "ritualPhrase": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "ritualPrePhrase": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
                 },
                 "size": {
                   "codecId": "pg/text@1",
@@ -5343,7 +5434,7 @@
                 "volume": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
-                  "nullable": true
+                  "nullable": false
                 },
                 "weightGrams": {
                   "codecId": "pg/int4@1",
@@ -6550,7 +6641,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "b8d457950dde2edcdb223bd2412f76b632667a54a5f4346cdddb1ecbab55c4e9"
+    "storageHash": "e5a36e1f5afdd90a9b89105c95b70ddf5d8aa8b99340685ee6b993fdc1e7b448"
   },
   "execution": {
     "executionHash": "6ce94adc17c077fd7535be251af17ec57354105b85712ba3ea35e9c0feb69975",
