@@ -109,6 +109,9 @@ namespace public {
     shippingQuoteId     String?
     freightEstimated    Boolean               @default(false)
     manualHandlingRequired Boolean            @default(false)
+    recreatedFromOrderId String?
+    replacedByOrderId   String?
+    paidViaRecreation   Boolean               @default(false)
     createdAt           TimestampString(3)          @default(now())
     updatedAt           TimestampString(3)
     orderItems          OrderItem[]
@@ -121,8 +124,13 @@ namespace public {
     shippingAddress     OrderShippingAddress?
     fiscalDocuments     FiscalDocument[]
     shipments           Shipment[]
+    recreatedFromOrder  Order?                @relation("OrderRecreatedFrom", fields: [recreatedFromOrderId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    recreatedOrders     Order[]               @relation("OrderRecreatedFrom")
+    replacedByOrder     Order?                @relation("OrderReplacedBy", fields: [replacedByOrderId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+    replacedParentOrders Order[]              @relation("OrderReplacedBy")
 
     @@map("Order")
+    @@index([recreatedFromOrderId])
   }
 
   model FiscalDocument {

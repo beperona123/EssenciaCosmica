@@ -60,6 +60,7 @@ export async function salesByBucket(
     FROM "Order" o
     WHERE o."createdAt" >= ${pgStamp(start)}::timestamp
       AND o."createdAt" <= ${pgStamp(end)}::timestamp
+      AND o."paidViaRecreation" = false
     GROUP BY 1
     ORDER BY 1
   `.returnsRow({ bucket: 'pg/text@1', revenue: 'pg/numeric@1', orders: 'pg/int4@1' }).build();
@@ -81,6 +82,7 @@ export async function topProductsInRange({ start, end }: DashboardDateRange): Pr
     WHERE o."createdAt" >= ${pgStamp(start)}::timestamp
       AND o."createdAt" <= ${pgStamp(end)}::timestamp
       AND o.status IN ('PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED', 'REPLACED')
+      AND o."paidViaRecreation" = false
     GROUP BY oi."productId", p.name
     ORDER BY units DESC
     LIMIT 5

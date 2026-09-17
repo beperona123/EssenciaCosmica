@@ -1,0 +1,290 @@
+[
+  {
+    "id": "column.public.Order.paidViaRecreation",
+    "label": "Add column \"paidViaRecreation\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "paidViaRecreation",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"paidViaRecreation\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "paidViaRecreation"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"paidViaRecreation\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"paidViaRecreation\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"paidViaRecreation\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "paidViaRecreation"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.recreatedFromOrderId",
+    "label": "Add column \"recreatedFromOrderId\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "recreatedFromOrderId",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"recreatedFromOrderId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "recreatedFromOrderId"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"recreatedFromOrderId\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"recreatedFromOrderId\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"recreatedFromOrderId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "recreatedFromOrderId"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.replacedByOrderId",
+    "label": "Add column \"replacedByOrderId\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "replacedByOrderId",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"replacedByOrderId\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "replacedByOrderId"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"replacedByOrderId\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"replacedByOrderId\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"replacedByOrderId\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "replacedByOrderId"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Order.Order_recreatedFromOrderId_idx_b6b355a1",
+    "label": "Create index \"Order_recreatedFromOrderId_idx_b6b355a1\" on \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Order_recreatedFromOrderId_idx_b6b355a1",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Order_recreatedFromOrderId_idx_b6b355a1\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Order_recreatedFromOrderId_idx_b6b355a1\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Order_recreatedFromOrderId_idx_b6b355a1\"",
+        "sql": "CREATE INDEX \"Order_recreatedFromOrderId_idx_b6b355a1\" ON \"public\".\"Order\" (\"recreatedFromOrderId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Order_recreatedFromOrderId_idx_b6b355a1\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Order_recreatedFromOrderId_idx_b6b355a1\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Order.Order_replacedByOrderId_idx_639f6af5",
+    "label": "Create index \"Order_replacedByOrderId_idx_639f6af5\" on \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Order_replacedByOrderId_idx_639f6af5",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Order_replacedByOrderId_idx_639f6af5\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Order_replacedByOrderId_idx_639f6af5\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Order_replacedByOrderId_idx_639f6af5\"",
+        "sql": "CREATE INDEX \"Order_replacedByOrderId_idx_639f6af5\" ON \"public\".\"Order\" (\"replacedByOrderId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Order_replacedByOrderId_idx_639f6af5\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Order_replacedByOrderId_idx_639f6af5\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Order.Order_recreatedFromOrderId_fkey",
+    "label": "Add foreign key \"Order_recreatedFromOrderId_fkey\" on \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Order_recreatedFromOrderId_fkey",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Order_recreatedFromOrderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Order_recreatedFromOrderId_fkey",
+          "public",
+          "\"public\".\"Order\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Order_recreatedFromOrderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Order\"\nADD CONSTRAINT \"Order_recreatedFromOrderId_fkey\"\nFOREIGN KEY (\"recreatedFromOrderId\")\nREFERENCES \"public\".\"Order\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Order_recreatedFromOrderId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Order_recreatedFromOrderId_fkey",
+          "public",
+          "\"public\".\"Order\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Order.Order_replacedByOrderId_fkey",
+    "label": "Add foreign key \"Order_replacedByOrderId_fkey\" on \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Order_replacedByOrderId_fkey",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Order_replacedByOrderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Order_replacedByOrderId_fkey",
+          "public",
+          "\"public\".\"Order\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Order_replacedByOrderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Order\"\nADD CONSTRAINT \"Order_replacedByOrderId_fkey\"\nFOREIGN KEY (\"replacedByOrderId\")\nREFERENCES \"public\".\"Order\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Order_replacedByOrderId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Order_replacedByOrderId_fkey",
+          "public",
+          "\"public\".\"Order\""
+        ]
+      }
+    ]
+  }
+]

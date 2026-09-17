@@ -8,6 +8,10 @@ import { CreditCard, CheckCircle, Package, Truck, PackageCheck, XCircle, Refresh
 interface OrderTimelineProps {
   status: OrderStatus;
   timelineDates?: Record<string, string>;
+  /** The order that replaced this one — only meaningful when `status === 'REPLACED'`. */
+  replacedByOrderId?: string | null;
+  /** Shows/handles the "ver pedido #<n>" link when both this and `replacedByOrderId` are set. */
+  onViewReplacement?: () => void;
 }
 
 const ICONS_BY_STATUS: Record<string, typeof CreditCard> = {
@@ -24,7 +28,7 @@ const steps = ORDER_LIFECYCLE_STATUSES.map((status) => ({
   icon: ICONS_BY_STATUS[status],
 }));
 
-export function OrderTimeline({ status, timelineDates }: OrderTimelineProps) {
+export function OrderTimeline({ status, timelineDates, replacedByOrderId, onViewReplacement }: OrderTimelineProps) {
   if (status === 'CANCELLED') {
     return (
       <div className="w-full py-6 flex items-center justify-center gap-4 text-red-600 bg-red-50/50 rounded-xl border border-red-100">
@@ -41,7 +45,21 @@ export function OrderTimeline({ status, timelineDates }: OrderTimelineProps) {
       <div className="w-full py-6 flex items-center justify-center gap-4 text-red-600 bg-red-50/50 rounded-xl border border-red-100">
         <RefreshCcw className="w-12 h-12" />
         <div className="flex flex-col">
-          <Typography variant="h3">Pedido substituído</Typography>
+          <Typography variant="h3">
+            Pedido substituído
+            {replacedByOrderId && (
+              <>
+                {' — '}
+                <button
+                  type="button"
+                  onClick={onViewReplacement}
+                  className="underline hover:opacity-80"
+                >
+                  {`ver pedido #${replacedByOrderId}`}
+                </button>
+              </>
+            )}
+          </Typography>
         </div>
       </div>
     );

@@ -95,6 +95,7 @@ async function seedOrder(opts: {
   total: number;
   createdAt: Date;
   items?: Array<{ productId: string; quantity: number; price: number }>;
+  paidViaRecreation?: boolean;
 }) {
   const id = crypto.randomUUID();
   await db.orm.public.Order.create({
@@ -107,6 +108,7 @@ async function seedOrder(opts: {
     total: String(opts.total),
     createdAt: opts.createdAt,
     updatedAt: opts.createdAt,
+    paidViaRecreation: opts.paidViaRecreation ?? false,
   });
   for (const it of opts.items ?? []) {
     await db.orm.public.OrderItem.create({
@@ -230,6 +232,32 @@ describe('GET /api/admin/dashboard (DB integration)', () => {
     expect(body.kpis.averageOrderValue).toBe(150);
     expect(body.kpis.unitsSold).toBe(7);
     expect(body.kpis.newCustomers).toBe(1);
+  });
+
+  it('excludes a re-created order from revenue, paid-order count, and top products (the parent already counted)', async () => {
+    const token = await adminToken();
+    const buyer = await seedCustomer(new Date('2026-02-05'));
+    const p1 = await seedProduct('P1');
+
+    await seedOrder({
+      userId: buyer, status: 'REPLACED', total: 200, createdAt: new Date('2026-02-10'),
+      items: [{ productId: p1, quantity: 2, price: 100 }],
+    });
+    await seedOrder({
+      userId: buyer, status: 'PAYMENT_APPROVED', total: 200, createdAt: new Date('2026-02-10'),
+      items: [{ productId: p1, quantity: 2, price: 100 }],
+      paidViaRecreation: true,
+    });
+
+    const body = await call(token, '?from=2026-02-01&to=2026-02-28').then((r) => r.json());
+    // Total order count still counts both rows — only the paid-revenue
+    // figures (kpis.revenue/averageOrderValue and the sales-bucket revenue)
+    // exclude the re-created one.
+    expect(body.kpis.orders).toBe(2);
+    expect(body.kpis.revenue).toBe(200);
+    expect(body.kpis.averageOrderValue).toBe(200);
+    expect(body.charts.sales.reduce((s: number, b: { revenue: number }) => s + b.revenue, 0)).toBe(200);
+    expect(body.charts.topProducts[0]).toMatchObject({ units: 2, revenue: 200 });
   });
 
   it('returns a continuous zero-filled daily sales series', async () => {

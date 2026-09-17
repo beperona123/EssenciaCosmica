@@ -914,6 +914,13 @@
                   "kind": "scalar"
                 }
               },
+              "paidViaRecreation": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "paymentExpiresAt": {
                 "nullable": true,
                 "type": {
@@ -939,6 +946,20 @@
                   "typeParams": {
                     "precision": 3
                   }
+                }
+              },
+              "recreatedFromOrderId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "replacedByOrderId": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
                 }
               },
               "shipping": {
@@ -1085,6 +1106,36 @@
                   "namespace": "public"
                 }
               },
+              "recreatedFromOrder": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "recreatedFromOrderId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Order",
+                  "namespace": "public"
+                }
+              },
+              "recreatedOrders": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "recreatedFromOrderId"
+                  ]
+                },
+                "to": {
+                  "model": "Order",
+                  "namespace": "public"
+                }
+              },
               "redemptions": {
                 "cardinality": "1:N",
                 "on": {
@@ -1097,6 +1148,36 @@
                 },
                 "to": {
                   "model": "PromotionRedemption",
+                  "namespace": "public"
+                }
+              },
+              "replacedByOrder": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "replacedByOrderId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Order",
+                  "namespace": "public"
+                }
+              },
+              "replacedParentOrders": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "replacedByOrderId"
+                  ]
+                },
+                "to": {
+                  "model": "Order",
                   "namespace": "public"
                 }
               },
@@ -1184,6 +1265,9 @@
                 "manualHandlingRequired": {
                   "column": "manualHandlingRequired"
                 },
+                "paidViaRecreation": {
+                  "column": "paidViaRecreation"
+                },
                 "paymentExpiresAt": {
                   "column": "paymentExpiresAt"
                 },
@@ -1192,6 +1276,12 @@
                 },
                 "postedAt": {
                   "column": "postedAt"
+                },
+                "recreatedFromOrderId": {
+                  "column": "recreatedFromOrderId"
+                },
+                "replacedByOrderId": {
+                  "column": "replacedByOrderId"
                 },
                 "shipping": {
                   "column": "shipping"
@@ -5376,6 +5466,15 @@
                   "nativeType": "bool",
                   "nullable": false
                 },
+                "paidViaRecreation": {
+                  "codecId": "pg/bool@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nativeType": "bool",
+                  "nullable": false
+                },
                 "paymentExpiresAt": {
                   "codecId": "pg/timestamp-string@1",
                   "nativeType": "timestamp",
@@ -5396,6 +5495,16 @@
                   "typeParams": {
                     "precision": 3
                   }
+                },
+                "recreatedFromOrderId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "replacedByOrderId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
                 },
                 "shipping": {
                   "codecId": "pg/numeric@1",
@@ -5494,9 +5603,61 @@
                     "namespaceId": "public",
                     "tableName": "ShippingQuote"
                   }
+                },
+                {
+                  "onDelete": "setNull",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "recreatedFromOrderId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Order"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Order"
+                  }
+                },
+                {
+                  "onDelete": "setNull",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "replacedByOrderId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Order"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Order"
+                  }
                 }
               ],
               "indexes": [
+                {
+                  "columns": [
+                    "recreatedFromOrderId"
+                  ],
+                  "name": "Order_recreatedFromOrderId_idx_b6b355a1",
+                  "prefix": "Order_recreatedFromOrderId_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "replacedByOrderId"
+                  ],
+                  "name": "Order_replacedByOrderId_idx_639f6af5",
+                  "prefix": "Order_replacedByOrderId_idx",
+                  "unique": false
+                },
                 {
                   "columns": [
                     "shippingQuoteId"
@@ -8184,7 +8345,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "5f2a8fee7a40e5a32b29dc801657a773f71a421ec71f2ebdacc5f8a3ccf742a7"
+    "storageHash": "1a4eddd93de2655a3286babb29cc814135257c73e3f02adc88b2f6b693760d04"
   },
   "execution": {
     "executionHash": "c604892bc7412fade1ed6b517d8a35e20fc8b43829e56e606c0a232524274fa2",

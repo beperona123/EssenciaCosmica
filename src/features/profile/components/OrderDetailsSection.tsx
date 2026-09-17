@@ -18,9 +18,11 @@ import {
 interface OrderDetailsSectionProps {
   order: OrderData;
   onBack: () => void;
+  /** Shows the order that replaced this one, when `order.status === 'REPLACED'`. */
+  onViewReplacement?: () => void;
 }
 
-export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps) {
+export function OrderDetailsSection({ order, onBack, onViewReplacement }: OrderDetailsSectionProps) {
   return (
     <div className="w-full flex flex-col gap-8 animate-in fade-in zoom-in-95 duration-300">
       <div className="flex items-center gap-4">
@@ -56,7 +58,12 @@ export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps)
         </div>
       )}
 
-      <OrderTimeline status={order.status} timelineDates={order.timelineDates} />
+      <OrderTimeline
+        status={order.status}
+        timelineDates={order.timelineDates}
+        replacedByOrderId={order.replacedByOrderId}
+        onViewReplacement={onViewReplacement}
+      />
 
       <div className="border border-outline rounded-[var(--radius)] p-6 overflow-auto flex flex-col gap-4 bg-surface">
         <Typography variant="h3">Itens</Typography>

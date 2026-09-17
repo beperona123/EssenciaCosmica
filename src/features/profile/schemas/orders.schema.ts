@@ -62,6 +62,8 @@ export const orderSchema = z.object({
   timelineDates: z.record(z.string(), z.string()).optional(),
   cancellationReason: z.string().nullish(),
   cancelledAt: z.string().nullish(),
+  replacedByOrderId: z.string().nullish(),
+  recreatedFromOrderId: z.string().nullish(),
 });
 
 export type OrderData = z.infer<typeof orderSchema>;

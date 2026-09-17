@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import axios from 'axios';
 import { OrderData, ORDER_STATUS_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDate } from '../schemas/orders.schema';
 import { OrderDetailsSection } from './OrderDetailsSection';
+import { mapApiOrder, ApiOrder } from '../data/mapApiOrder';
 
 /** Support contact — configurable per environment, digits only (no `+`). */
 const SUPPORT_WHATSAPP = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '5511999999999';
@@ -29,11 +31,34 @@ export function OrdersSection({
   onLimitChange,
 }: OrdersSectionProps) {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  /** A "ver pedido #<n>" target fetched on demand when it isn't on the current page of `orders`. */
+  const [linkedOrder, setLinkedOrder] = useState<OrderData | null>(null);
 
-  const selectedOrder = orders.find((o) => o.id === selectedOrderId);
+  const selectedOrder = orders.find((o) => o.id === selectedOrderId) ?? linkedOrder;
+
+  /** Views an order by id — from the current page if already loaded, else fetched directly (a "substituído" link's target order may be on a different page or not paid yet). */
+  const viewOrder = (orderId: string) => {
+    const onPage = orders.find((o) => o.id === orderId);
+    if (onPage) {
+      setSelectedOrderId(orderId);
+      setLinkedOrder(null);
+      return;
+    }
+    setSelectedOrderId(null);
+    axios
+      .get(`/api/orders/${orderId}`)
+      .then((res) => setLinkedOrder(mapApiOrder(res.data.data as ApiOrder)))
+      .catch(() => {});
+  };
 
   if (selectedOrder) {
-    return <OrderDetailsSection order={selectedOrder} onBack={() => setSelectedOrderId(null)} />;
+    return (
+      <OrderDetailsSection
+        order={selectedOrder}
+        onBack={() => { setSelectedOrderId(null); setLinkedOrder(null); }}
+        onViewReplacement={selectedOrder.replacedByOrderId ? () => viewOrder(selectedOrder.replacedByOrderId!) : undefined}
+      />
+    );
   }
 
   const handleHelpClick = (orderId: string) => {

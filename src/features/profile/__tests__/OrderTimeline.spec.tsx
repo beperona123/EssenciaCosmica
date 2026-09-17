@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { OrderTimeline } from '../components/OrderTimeline';
 
 describe('OrderTimeline', () => {
@@ -31,5 +31,20 @@ describe('OrderTimeline', () => {
   it('renders a dedicated panel for replaced orders', () => {
     render(<OrderTimeline status="REPLACED" />);
     expect(screen.getByText('Pedido substituído')).toBeInTheDocument();
+  });
+
+  it('links to the replacement order when replacedByOrderId is set', () => {
+    const onViewReplacement = jest.fn();
+    render(
+      <OrderTimeline status="REPLACED" replacedByOrderId="order-42" onViewReplacement={onViewReplacement} />,
+    );
+    const link = screen.getByRole('button', { name: 'ver pedido #order-42' });
+    fireEvent.click(link);
+    expect(onViewReplacement).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no replacement link when replacedByOrderId is absent', () => {
+    render(<OrderTimeline status="REPLACED" />);
+    expect(screen.queryByRole('button', { name: /ver pedido/i })).not.toBeInTheDocument();
   });
 });

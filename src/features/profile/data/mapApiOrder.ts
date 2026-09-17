@@ -43,6 +43,8 @@ export interface ApiOrder {
   shippingAddress?: ApiShippingAddress | null;
   trackingCode?: string | null;
   trackingUrl?: string | null;
+  replacedByOrderId?: string | null;
+  recreatedFromOrderId?: string | null;
 }
 
 /**
@@ -89,5 +91,7 @@ export function mapApiOrder(order: ApiOrder): OrderData {
     timelineDates: order.statusHistory
       ? Object.fromEntries(order.statusHistory.map((h) => [h.status, h.createdAt.slice(0, 10)]))
       : undefined,
+    replacedByOrderId: order.replacedByOrderId ?? null,
+    recreatedFromOrderId: order.recreatedFromOrderId ?? null,
   };
 }

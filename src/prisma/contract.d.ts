@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'5f2a8fee7a40e5a32b29dc801657a773f71a421ec71f2ebdacc5f8a3ccf742a7'>;
+  StorageHashBase<'1a4eddd93de2655a3286babb29cc814135257c73e3f02adc88b2f6b693760d04'>;
 export type ExecutionHash =
   ExecutionHashBase<'c604892bc7412fade1ed6b517d8a35e20fc8b43829e56e606c0a232524274fa2'>;
 export type ProfileHash =
@@ -351,6 +351,9 @@ export type FieldOutputTypes = {
       readonly shippingQuoteId: CodecTypes['pg/text@1']['output'] | null;
       readonly freightEstimated: CodecTypes['pg/bool@1']['output'];
       readonly manualHandlingRequired: CodecTypes['pg/bool@1']['output'];
+      readonly recreatedFromOrderId: CodecTypes['pg/text@1']['output'] | null;
+      readonly replacedByOrderId: CodecTypes['pg/text@1']['output'] | null;
+      readonly paidViaRecreation: CodecTypes['pg/bool@1']['output'];
       readonly createdAt: TimestampString<3>;
       readonly updatedAt: TimestampString<3>;
     };
@@ -782,6 +785,9 @@ export type FieldInputTypes = {
       readonly shippingQuoteId: CodecTypes['pg/text@1']['input'] | null;
       readonly freightEstimated: CodecTypes['pg/bool@1']['input'];
       readonly manualHandlingRequired: CodecTypes['pg/bool@1']['input'];
+      readonly recreatedFromOrderId: CodecTypes['pg/text@1']['input'] | null;
+      readonly replacedByOrderId: CodecTypes['pg/text@1']['input'] | null;
+      readonly paidViaRecreation: CodecTypes['pg/bool@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
@@ -1198,9 +1204,12 @@ export type StorageColumnTypes = {
       readonly freightEstimated: CodecTypes['pg/bool@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly manualHandlingRequired: CodecTypes['pg/bool@1']['output'];
+      readonly paidViaRecreation: CodecTypes['pg/bool@1']['output'];
       readonly paymentExpiresAt: TimestampString<3> | null;
       readonly pixChargeId: CodecTypes['pg/text@1']['output'] | null;
       readonly postedAt: TimestampString<3> | null;
+      readonly recreatedFromOrderId: CodecTypes['pg/text@1']['output'] | null;
+      readonly replacedByOrderId: CodecTypes['pg/text@1']['output'] | null;
       readonly shipping: Numeric<10, 2>;
       readonly shippingQuoteId: CodecTypes['pg/text@1']['output'] | null;
       readonly status:
@@ -1629,9 +1638,12 @@ export type StorageColumnInputTypes = {
       readonly freightEstimated: CodecTypes['pg/bool@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly manualHandlingRequired: CodecTypes['pg/bool@1']['input'];
+      readonly paidViaRecreation: CodecTypes['pg/bool@1']['input'];
       readonly paymentExpiresAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly pixChargeId: CodecTypes['pg/text@1']['input'] | null;
       readonly postedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly recreatedFromOrderId: CodecTypes['pg/text@1']['input'] | null;
+      readonly replacedByOrderId: CodecTypes['pg/text@1']['input'] | null;
       readonly shipping: CodecTypes['pg/numeric@1']['input'];
       readonly shippingQuoteId: CodecTypes['pg/text@1']['input'] | null;
       readonly status:
@@ -2507,6 +2519,25 @@ type ContractBase = Omit<
                     readonly value: DefaultLiteralValue<'pg/bool@1', false>;
                   };
                 };
+                readonly recreatedFromOrderId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly replacedByOrderId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly paidViaRecreation: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                };
                 readonly createdAt: {
                   readonly nativeType: 'timestamp';
                   readonly codecId: 'pg/timestamp-string@1';
@@ -2525,9 +2556,21 @@ type ContractBase = Omit<
               uniques: readonly [];
               indexes: readonly [
                 {
+                  readonly name: 'Order_recreatedFromOrderId_idx_b6b355a1';
+                  readonly prefix: 'Order_recreatedFromOrderId_idx';
+                  readonly columns: readonly ['recreatedFromOrderId'];
+                  readonly unique: false;
+                },
+                {
                   readonly name: 'Order_shippingQuoteId_idx_018a9cf1';
                   readonly prefix: 'Order_shippingQuoteId_idx';
                   readonly columns: readonly ['shippingQuoteId'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'Order_replacedByOrderId_idx_639f6af5';
+                  readonly prefix: 'Order_replacedByOrderId_idx';
+                  readonly columns: readonly ['replacedByOrderId'];
                   readonly unique: false;
                 },
               ];
@@ -2554,6 +2597,30 @@ type ContractBase = Omit<
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'ShippingQuote';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Order';
+                    readonly columns: readonly ['recreatedFromOrderId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Order';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Order';
+                    readonly columns: readonly ['replacedByOrderId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Order';
                     readonly columns: readonly ['id'];
                   };
                 },
@@ -5279,6 +5346,18 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
+              readonly recreatedFromOrderId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly replacedByOrderId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly paidViaRecreation: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -5352,6 +5431,28 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['orderId'];
                 };
               };
+              readonly recreatedFromOrder: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Order';
+                };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['recreatedFromOrderId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly recreatedOrders: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Order';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['recreatedFromOrderId'];
+                };
+              };
               readonly redemptions: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -5361,6 +5462,28 @@ type ContractBase = Omit<
                 readonly on: {
                   readonly localFields: readonly ['id'];
                   readonly targetFields: readonly ['orderId'];
+                };
+              };
+              readonly replacedByOrder: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Order';
+                };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['replacedByOrderId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+              readonly replacedParentOrders: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Order';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['replacedByOrderId'];
                 };
               };
               readonly shipments: {
@@ -5424,6 +5547,9 @@ type ContractBase = Omit<
                 readonly shippingQuoteId: { readonly column: 'shippingQuoteId' };
                 readonly freightEstimated: { readonly column: 'freightEstimated' };
                 readonly manualHandlingRequired: { readonly column: 'manualHandlingRequired' };
+                readonly recreatedFromOrderId: { readonly column: 'recreatedFromOrderId' };
+                readonly replacedByOrderId: { readonly column: 'replacedByOrderId' };
+                readonly paidViaRecreation: { readonly column: 'paidViaRecreation' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };

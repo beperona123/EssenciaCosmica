@@ -118,7 +118,12 @@ export const GET = apiHandler(async (req: NextRequest) => {
   // --- Date-filtered performance block ---
   const inRange = () =>
     db.orm.public.Order.where((o) => o.createdAt.gte(start)).where((o) => o.createdAt.lte(end));
-  const paidInRange = () => inRange().where((o) => o.status.in(SETTLED_STATUSES));
+  // A re-created order's total is already counted through its parent (see
+  // `order-recreation` spec "A re-created order is excluded from revenue
+  // metrics") — excluded from both the paid-order count and revenue sum so
+  // `averageOrderValue` isn't diluted either.
+  const paidInRange = () =>
+    inRange().where((o) => o.status.in(SETTLED_STATUSES)).where((o) => o.paidViaRecreation.eq(false));
 
   const [ordersAgg, paidAgg, revenueAgg, newCustomersAgg] = await Promise.all([
     inRange().aggregate((a) => ({ count: a.count() })),

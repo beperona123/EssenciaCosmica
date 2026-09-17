@@ -158,6 +158,8 @@ let awaitingId: string;
 let approvedId: string;
 let producingId: string;
 let promoOrderId: string;
+/** Order ids created inside individual tests (e.g. a recreated order) — cleaned up alongside the fixture orders in `afterAll`. */
+const extraOrderIds: string[] = [];
 
 test.beforeAll(async () => {
   productId = await seedProduct();
@@ -216,7 +218,9 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  const ids = `'${awaitingId}','${approvedId}','${producingId}','${promoOrderId}'`;
+  const ids = [awaitingId, approvedId, producingId, promoOrderId, ...extraOrderIds]
+    .map((orderId) => `'${orderId}'`)
+    .join(',');
   await prisma.$executeRawUnsafe(
     `DELETE FROM "OrderStatusHistory" WHERE "orderId" IN (${ids});`,
   );
@@ -403,5 +407,65 @@ test.describe('Admin Orders', () => {
 
     const history = page.getByText('Histórico de Status').locator('..');
     await expect(history).toContainText('Cancelado');
+  });
+
+  test('hides the recreate buttons for an order that is not eligible (AWAITING_PAYMENT)', async ({ page }) => {
+    const email = await createAdmin();
+    await signIn(page, email);
+    await page.goto(`/admin/orders/${awaitingId}`);
+    await stillAnimations(page);
+
+    await expect(page.getByRole('button', { name: 'Recriar pedido' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Recriar com endereço corrigido' })).toHaveCount(0);
+  });
+
+  test('recreates a cancelled order and navigates to the new order, already paid', async ({ page }) => {
+    const cancelledId = await seedOrder({
+      status: 'CANCELLED',
+      createdAt: new Date('2026-02-20T10:00:00Z'),
+      history: [
+        { status: 'AWAITING_PAYMENT', at: new Date('2026-02-20T10:00:00Z') },
+        { status: 'CANCELLED', at: new Date('2026-02-20T11:00:00Z') },
+      ],
+    });
+    extraOrderIds.push(cancelledId);
+    await db.orm.public.OrderShippingAddress.create({
+      id: crypto.randomUUID(),
+      orderId: cancelledId,
+      recipientName: customerName,
+      cep: '01310100',
+      street: 'Av. Paulista',
+      number: '100',
+      district: 'Bela Vista',
+      city: 'São Paulo',
+      state: 'SP',
+    });
+
+    const email = await createAdmin();
+    await signIn(page, email);
+    await page.goto(`/admin/orders/${cancelledId}`);
+    await stillAnimations(page);
+
+    await page.getByRole('button', { name: 'Recriar pedido' }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(/recriar este pedido/i);
+
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes(`/api/admin/orders/${cancelledId}/recreate`) && r.request().method() === 'POST' && r.status() === 200,
+      ),
+      dialog.getByRole('button', { name: /confirmar/i }).click(),
+    ]);
+    const newOrderId = (await response.json()).data.id as string;
+    extraOrderIds.push(newOrderId);
+
+    await expect(page.getByText(/pedido recriado com sucesso/i)).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/admin/orders/${newOrderId}$`));
+    await expect(page.getByRole('heading', { name: new RegExp(`Pedido #${newOrderId.slice(0, 8)}`, 'i') })).toBeVisible();
+
+    const parent = await db.orm.public.Order.where({ id: cancelledId }).first();
+    expect(parent?.status).toBe('REPLACED');
+    expect(parent?.replacedByOrderId).toBe(newOrderId);
   });
 });

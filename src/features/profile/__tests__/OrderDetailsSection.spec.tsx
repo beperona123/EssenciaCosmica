@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { OrderDetailsSection } from '../components/OrderDetailsSection';
 import { OrderData } from '../schemas/orders.schema';
 
@@ -67,5 +67,18 @@ describe('OrderDetailsSection', () => {
   it('shows no tracking code before dispatch (shipment still DRAFT, no tracking code yet)', () => {
     render(<OrderDetailsSection order={{ ...baseOrder, status: 'AWAITING_PAYMENT' }} onBack={jest.fn()} />);
     expect(screen.queryByText(/Rastreamento/)).not.toBeInTheDocument();
+  });
+
+  it('shows a working "ver pedido" link for a replaced order', () => {
+    const onViewReplacement = jest.fn();
+    render(
+      <OrderDetailsSection
+        order={{ ...baseOrder, status: 'REPLACED', replacedByOrderId: 'order-new-1' }}
+        onBack={jest.fn()}
+        onViewReplacement={onViewReplacement}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'ver pedido #order-new-1' }));
+    expect(onViewReplacement).toHaveBeenCalledTimes(1);
   });
 });
