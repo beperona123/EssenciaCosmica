@@ -41,6 +41,8 @@ export interface ApiOrder {
   promotions: ApiOrderPromotion[];
   statusHistory?: ApiOrderStatusHistoryEntry[];
   shippingAddress?: ApiShippingAddress | null;
+  trackingCode?: string | null;
+  trackingUrl?: string | null;
 }
 
 /**
@@ -75,6 +77,8 @@ export function mapApiOrder(order: ApiOrder): OrderData {
       : null,
     subtotal: Number(order.subtotal),
     shippingValue: Number(order.shipping),
+    shippingCode: order.trackingCode ?? undefined,
+    trackingUrl: order.trackingUrl ?? undefined,
     promotions: order.promotions.map((p) => ({
       id: p.id,
       code: p.code,

@@ -163,6 +163,68 @@ describe('GET /api/orders/[id] (DB integration)', () => {
     const res = await detail(token, crypto.randomUUID());
     expect(res.status).toBe(404);
   });
+
+  describe('lazy shipment-tracking reconcile (shipment-tracking)', () => {
+    beforeAll(() => {
+      process.env.MOCK_SUPERFRETE = '1';
+    });
+    afterAll(() => {
+      delete process.env.MOCK_SUPERFRETE;
+    });
+
+    it('catches a missed "posted" webhook on read and advances the order to SHIPPED', async () => {
+      const { userId, token } = await customer();
+      const orderId = crypto.randomUUID();
+      await db.orm.public.Order.create({
+        id: orderId,
+        userId,
+        status: 'PAYMENT_APPROVED',
+        subtotal: '100',
+        shipping: '10',
+        discount: '0',
+        total: '110',
+        updatedAt: new Date(),
+      });
+      await db.orm.public.OrderStatusHistory.create({
+        id: crypto.randomUUID(),
+        orderId,
+        status: 'PAYMENT_APPROVED',
+        actor: 'gateway',
+      });
+      await db.orm.public.Shipment.create({
+        id: crypto.randomUUID(),
+        orderId,
+        sequence: 1,
+        type: 'ORIGINAL',
+        status: 'LABEL_PURCHASED',
+        superfreteOrderId: `sf-${crypto.randomUUID()}`,
+        trackingCode: 'SFMOCK000000BR',
+        trackingUrl: 'https://superfrete.com/rastreio/SFMOCK000000BR',
+        toName: 'Cliente Teste',
+        toCep: '20040020',
+        toStreet: 'Av. Rio Branco',
+        toNumber: '100',
+        toDistrict: 'Centro',
+        toCity: 'Rio de Janeiro',
+        toState: 'RJ',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const res = await detail(token, orderId);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+
+      expect(body.data.status).toBe('SHIPPED');
+      expect(body.data.postedAt).toBeTruthy();
+      expect(body.data.trackingCode).toBe('SFMOCK000000BR');
+      expect(body.data.trackingUrl).toBe('https://superfrete.com/rastreio/SFMOCK000000BR');
+
+      const history = await db.orm.public.OrderStatusHistory.where({ orderId }).all();
+      expect(history.some((h) => h.status === 'SEPARATING' && h.actor === 'system')).toBe(true);
+      expect(history.some((h) => h.status === 'SHIPPED' && h.actor === 'system')).toBe(true);
+    });
+  });
 });
 
 describe('GET /api/orders (DB integration)', () => {

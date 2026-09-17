@@ -10,6 +10,7 @@ import type { SuperFreteCartAddress } from './superfrete.service';
 import { ShippingQuoteService } from './shipping-quote.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
+import { OrderService } from '@/services/orders/order.service';
 
 /** Deep-clones a value into the plain shape a `Json` column expects. */
 function toJson(value: unknown) {
@@ -39,6 +40,98 @@ export interface PrintResult {
 }
 
 const OPEN_STATUSES = new Set(['DRAFT', 'QUOTE_LOCKED']);
+
+export type ShipmentEventSource = 'WEBHOOK' | 'POLL' | 'MANUAL' | 'SYSTEM';
+
+/** A carrier event to map/apply — a webhook's `{ name, data }` envelope, or a synthetic poll-derived one (`data.status` only, no `name`). */
+export interface CarrierEvent {
+  name?: string | null;
+  data: {
+    status?: string | null;
+    tracking?: string | null;
+    tracking_url?: string | null;
+    posted_at?: string | null;
+    delivered_at?: string | null;
+    canceled_at?: string | null;
+    expired_at?: string | null;
+    [key: string]: unknown;
+  };
+}
+
+export interface AppendShipmentEventInput {
+  shipmentId: string;
+  source: ShipmentEventSource;
+  superfreteEvent?: string | null;
+  rawCode?: string | null;
+  payloadJson?: unknown;
+  occurredAt?: string | Date | null;
+  dedupeKey: string;
+}
+
+export interface ReconcileResult {
+  checked: number;
+  changed: number;
+}
+
+/** `order.<name>` (webhook) → `ShipmentStatus`; also matches a bare poll-derived `status` (e.g. `posted`). */
+const EVENT_STATUS_MAP: Record<string, string> = {
+  released: 'LABEL_PURCHASED',
+  generated: 'PRINTED',
+  posted: 'POSTED',
+  delivered: 'DELIVERED',
+  cancelled: 'CANCELLED',
+  canceled: 'CANCELLED',
+  expired: 'EXPIRED',
+  undelivered: 'UNDELIVERED',
+  returned: 'RETURNED',
+};
+
+/** Ordered happy-path ranks — anything not listed here (a side state, or an unmapped value) is compared as "no rank". */
+const HAPPY_PATH_RANK: Record<string, number> = {
+  DRAFT: 0,
+  QUOTE_LOCKED: 1,
+  LABEL_PURCHASED: 2,
+  PRINTED: 3,
+  POSTED: 4,
+  IN_TRANSIT: 5,
+  OUT_FOR_DELIVERY: 6,
+  DELIVERED: 7,
+};
+
+/** Always writable regardless of the shipment's current happy-path rank — never move the order, always flag an exception. */
+const SIDE_STATUSES = new Set(['CANCELLED', 'EXPIRED', 'UNDELIVERED', 'RETURNED']);
+
+/** No longer worth polling — `reconcileOpenShipments` skips these. */
+const TERMINAL_SHIPMENT_STATUSES = new Set(['DELIVERED', 'CANCELLED', 'EXPIRED', 'RETURNED']);
+
+const RECONCILE_CONCURRENCY = 5;
+
+function resolveMappedStatus(event: CarrierEvent): string | null {
+  const raw = event.name ? event.name.replace(/^order\./, '') : (event.data.status ?? '');
+  return EVENT_STATUS_MAP[raw.toLowerCase()] ?? null;
+}
+
+/** Monotonic: a side status is always writable; a happy-path status only if it ranks strictly past the current one. */
+function shouldWriteStatus(current: string, next: string): boolean {
+  if (SIDE_STATUSES.has(next)) return true;
+  const currentRank = HAPPY_PATH_RANK[current];
+  const nextRank = HAPPY_PATH_RANK[next];
+  if (currentRank === undefined || nextRank === undefined) return false;
+  return nextRank > currentRank;
+}
+
+/** `sha256(superfreteOrderId:event:timestamp:rawCode)` — see design D1. */
+export function buildShipmentEventDedupeKey(input: {
+  superfreteOrderId: string;
+  event: string;
+  timestamp?: string | null;
+  rawCode?: string | null;
+}): string {
+  return crypto
+    .createHash('sha256')
+    .update(`${input.superfreteOrderId}:${input.event}:${input.timestamp ?? ''}:${input.rawCode ?? ''}`)
+    .digest('hex');
+}
 
 /**
  * Turns a paid order into a posted parcel — see `shipment-fulfilment`
@@ -467,5 +560,180 @@ export class ShipmentService {
     });
     if (!updated) throw new InfrastructureError('Falha ao cancelar envio.');
     return updated;
+  }
+
+  /**
+   * Append-only, deduped ingestion — `INSERT ... ON CONFLICT (dedupeKey) DO
+   * NOTHING` semantics via check-then-create (mirrors `StoreConfig`'s
+   * singleton-seed race handling): a concurrent duplicate delivery's `create`
+   * loses the unique-constraint race and is treated the same as the
+   * check-first duplicate. See spec "The SuperFrete webhook is verified and
+   * idempotent".
+   */
+  static async appendEvent(input: AppendShipmentEventInput): Promise<{ id: string; duplicate: boolean }> {
+    const existing = await db.orm.public.ShipmentEvent.where({ dedupeKey: input.dedupeKey }).first();
+    if (existing) return { id: existing.id, duplicate: true };
+
+    try {
+      const created = await db.orm.public.ShipmentEvent.create({
+        id: crypto.randomUUID(),
+        shipmentId: input.shipmentId,
+        source: input.source,
+        superfreteEvent: input.superfreteEvent ?? null,
+        rawCode: input.rawCode ?? null,
+        payloadJson: toJson(input.payloadJson),
+        occurredAt: input.occurredAt ? new Date(input.occurredAt) : null,
+        receivedAt: new Date(),
+        dedupeKey: input.dedupeKey,
+        createdAt: new Date(),
+      });
+      return { id: created.id, duplicate: false };
+    } catch {
+      const row = await db.orm.public.ShipmentEvent.where({ dedupeKey: input.dedupeKey }).first();
+      if (row) return { id: row.id, duplicate: true };
+      throw new InfrastructureError('Falha ao registrar evento de rastreio.');
+    }
+  }
+
+  /**
+   * Maps a carrier event to `ShipmentStatus` and applies it monotonically
+   * (never backwards — see spec "Carrier events map monotonically to
+   * shipment status"). `POSTED` sets `postedAt` and advances the order to
+   * `SHIPPED`; `DELIVERED` advances it to `DELIVERED` — both as actor
+   * `system` via `OrderService.advanceOrderSystem`. A side status
+   * (`CANCELLED`/`EXPIRED`/`UNDELIVERED`/`RETURNED`) flags the shipment and
+   * raises an operator task instead. Records the resolved `normalizedStatus`
+   * and (when the order was actually advanced) `orderStatusApplied` back onto
+   * the already-inserted `ShipmentEvent` row (`eventId`).
+   */
+  static async applyCarrierEvent(shipmentId: string, eventId: string, event: CarrierEvent): Promise<void> {
+    const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+    if (!shipment) throw new NotFoundError('Envio não encontrado.');
+
+    const mapped = resolveMappedStatus(event);
+    if (!mapped) return;
+
+    let orderStatusApplied: string | null = null;
+
+    if (shouldWriteStatus(shipment.status, mapped)) {
+      const updates: Record<string, unknown> = { status: mapped, updatedAt: new Date() };
+
+      if (mapped === 'POSTED') {
+        updates.postedAt = event.data.posted_at ? new Date(event.data.posted_at) : new Date();
+      } else if (mapped === 'DELIVERED') {
+        updates.deliveredAt = event.data.delivered_at ? new Date(event.data.delivered_at) : new Date();
+      } else if (mapped === 'CANCELLED') {
+        updates.canceledAt = event.data.canceled_at ? new Date(event.data.canceled_at) : new Date();
+      } else if (mapped === 'EXPIRED') {
+        updates.expiredAt = event.data.expired_at ? new Date(event.data.expired_at) : new Date();
+      }
+
+      const isSideStatus = SIDE_STATUSES.has(mapped);
+      if (isSideStatus) updates.exceptionFlaggedAt = new Date();
+
+      await db.orm.public.Shipment.where({ id: shipmentId }).update(updates);
+
+      if (isSideStatus) {
+        await AdminTaskService.raise(mapped === 'RETURNED' ? 'SHIPMENT_RETURNED' : 'SHIPMENT_EXCEPTION', {
+          orderId: shipment.orderId,
+          shipmentId,
+          title: mapped === 'RETURNED'
+            ? 'Envio devolvido pela transportadora'
+            : 'Exceção reportada pela transportadora no rastreio',
+          detail: event.name ?? event.data.status ?? undefined,
+        });
+      } else if (mapped === 'POSTED') {
+        await db.orm.public.Order.where({ id: shipment.orderId }).update({
+          postedAt: updates.postedAt as Date,
+          updatedAt: new Date(),
+        });
+        const { changed } = await OrderService.advanceOrderSystem(shipment.orderId, 'SHIPPED');
+        if (changed) orderStatusApplied = 'SHIPPED';
+      } else if (mapped === 'DELIVERED') {
+        const { changed } = await OrderService.advanceOrderSystem(shipment.orderId, 'DELIVERED');
+        if (changed) orderStatusApplied = 'DELIVERED';
+      }
+    }
+
+    await db.orm.public.ShipmentEvent.where({ id: eventId }).update({
+      normalizedStatus: mapped,
+      orderStatusApplied,
+    } as Record<string, unknown>);
+  }
+
+  /**
+   * Best-effort polling safety net for missed webhooks (design D4). Scoped to
+   * `orderIds`' `ORIGINAL` shipments when given (the lazy-on-read path — see
+   * `OrderService.getForUser`/`listForUser` and the admin order reads);
+   * sweeps every non-terminal shipment otherwise (the cron path, already
+   * pre-filtered by the caller into the `orderIds` it passes). Never throws —
+   * a per-shipment SuperFrete failure is logged and skipped, like
+   * `PaymentExpiryService.reconcileMany`.
+   */
+  static async reconcileOpenShipments(orderIds?: readonly string[]): Promise<ReconcileResult> {
+    let shipments: Array<Record<string, unknown>>;
+    if (orderIds !== undefined) {
+      if (orderIds.length === 0) return { checked: 0, changed: 0 };
+      const rows = await Promise.all(
+        [...new Set(orderIds)].map((orderId) =>
+          db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).all(),
+        ),
+      );
+      shipments = rows.flat();
+    } else {
+      shipments = await db.orm.public.Shipment.all();
+    }
+
+    const openShipments = shipments.filter(
+      (s) => !TERMINAL_SHIPMENT_STATUSES.has(s.status as string) && s.superfreteOrderId,
+    );
+    if (openShipments.length === 0) return { checked: 0, changed: 0 };
+
+    let changed = 0;
+    let next = 0;
+    async function worker() {
+      while (true) {
+        const i = next++;
+        if (i >= openShipments.length) return;
+        const shipment = openShipments[i]!;
+        try {
+          if (await ShipmentService.reconcileOne(shipment)) changed++;
+        } catch (err) {
+          console.error(`[ShipmentService] reconcile failed for shipment ${shipment.id}:`, err);
+        }
+      }
+    }
+    await Promise.all(
+      Array.from({ length: Math.min(RECONCILE_CONCURRENCY, openShipments.length) }, () => worker()),
+    );
+
+    return { checked: openShipments.length, changed };
+  }
+
+  /** Polls one shipment's current SuperFrete status and feeds it through `applyCarrierEvent` (`source POLL`). Returns whether the shipment's status actually moved. */
+  private static async reconcileOne(shipment: Record<string, unknown>): Promise<boolean> {
+    const superfreteOrderId = shipment.superfreteOrderId as string;
+    const info = await SuperFreteService.getOrderInfo(superfreteOrderId);
+    const rawUpdatedAt = (info.raw as Record<string, unknown> | undefined)?.updated_at as string | undefined;
+
+    const dedupeKey = buildShipmentEventDedupeKey({
+      superfreteOrderId,
+      event: info.status,
+      timestamp: rawUpdatedAt ?? null,
+    });
+
+    const { id: eventId, duplicate } = await this.appendEvent({
+      shipmentId: shipment.id as string,
+      source: 'POLL',
+      rawCode: info.status,
+      payloadJson: info.raw,
+      dedupeKey,
+    });
+    if (duplicate) return false;
+
+    const before = shipment.status as string;
+    await this.applyCarrierEvent(shipment.id as string, eventId, { data: { status: info.status } });
+    const after = await db.orm.public.Shipment.where({ id: shipment.id as string }).first();
+    return (after?.status as string | undefined) !== before;
   }
 }

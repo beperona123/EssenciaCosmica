@@ -54,6 +54,7 @@ export const orderSchema = z.object({
   // absent when the order predates a shipping-address record.
   address: z.any().nullable().optional(),
   shippingCode: z.string().optional(),
+  trackingUrl: z.string().nullish(),
   subtotal: z.number(),
   shippingValue: z.number(),
   promotions: z.array(orderPromotionSchema),

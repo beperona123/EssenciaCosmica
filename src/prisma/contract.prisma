@@ -222,9 +222,29 @@ namespace public {
     updatedAt                  TimestampString(3)      @default(now())
     order                      Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
     packages                   ShipmentPackage[]
+    events                     ShipmentEvent[]
 
     @@map("Shipment")
     @@index([orderId])
+  }
+
+  model ShipmentEvent {
+    id                 String                        @id @default(uuid())
+    shipmentId         String
+    source             pg.enum(ShipmentEventSource)
+    superfreteEvent    String?
+    rawCode            String?
+    normalizedStatus   pg.enum(ShipmentStatus)?
+    payloadJson        Json?
+    occurredAt         TimestampString(3)?
+    receivedAt         TimestampString(3)           @default(now())
+    orderStatusApplied String?
+    dedupeKey          String                        @unique
+    createdAt          TimestampString(3)            @default(now())
+    shipment           Shipment                      @relation(fields: [shipmentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@map("ShipmentEvent")
+    @@index([shipmentId])
   }
 
   model ShipmentPackage {
@@ -588,6 +608,13 @@ namespace public {
     SPLIT = "SPLIT"
     REPLACEMENT = "REPLACEMENT"
     REDELIVERY = "REDELIVERY"
+  }
+
+  native_enum ShipmentEventSource {
+    WEBHOOK = "WEBHOOK"
+    POLL = "POLL"
+    MANUAL = "MANUAL"
+    SYSTEM = "SYSTEM"
   }
 }
 

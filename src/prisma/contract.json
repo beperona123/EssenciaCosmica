@@ -72,6 +72,10 @@
       "model": "Shipment",
       "namespace": "public"
     },
+    "ShipmentEvent": {
+      "model": "ShipmentEvent",
+      "namespace": "public"
+    },
     "ShipmentPackage": {
       "model": "ShipmentPackage",
       "namespace": "public"
@@ -3234,6 +3238,21 @@
               }
             },
             "relations": {
+              "events": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "shipmentId"
+                  ]
+                },
+                "to": {
+                  "model": "ShipmentEvent",
+                  "namespace": "public"
+                }
+              },
               "order": {
                 "cardinality": "N:1",
                 "on": {
@@ -3396,6 +3415,168 @@
               },
               "namespaceId": "public",
               "table": "Shipment"
+            }
+          },
+          "ShipmentEvent": {
+            "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "dedupeKey": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "normalizedStatus": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/enum@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "typeName": "ShipmentStatus"
+                  }
+                }
+              },
+              "occurredAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "orderStatusApplied": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "payloadJson": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "rawCode": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "receivedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "shipmentId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "source": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/enum@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "typeName": "ShipmentEventSource"
+                  }
+                }
+              },
+              "superfreteEvent": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "shipment": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "shipmentId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "Shipment",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "dedupeKey": {
+                  "column": "dedupeKey"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "normalizedStatus": {
+                  "column": "normalizedStatus"
+                },
+                "occurredAt": {
+                  "column": "occurredAt"
+                },
+                "orderStatusApplied": {
+                  "column": "orderStatusApplied"
+                },
+                "payloadJson": {
+                  "column": "payloadJson"
+                },
+                "rawCode": {
+                  "column": "rawCode"
+                },
+                "receivedAt": {
+                  "column": "receivedAt"
+                },
+                "shipmentId": {
+                  "column": "shipmentId"
+                },
+                "source": {
+                  "column": "source"
+                },
+                "superfreteEvent": {
+                  "column": "superfreteEvent"
+                }
+              },
+              "namespaceId": "public",
+              "table": "ShipmentEvent"
             }
           },
           "ShipmentPackage": {
@@ -4527,6 +4708,16 @@
                 "ADMIN"
               ],
               "typeName": "Role"
+            },
+            "ShipmentEventSource": {
+              "kind": "postgres-enum",
+              "members": [
+                "WEBHOOK",
+                "POLL",
+                "MANUAL",
+                "SYSTEM"
+              ],
+              "typeName": "ShipmentEventSource"
             },
             "ShipmentStatus": {
               "kind": "postgres-enum",
@@ -6954,6 +7145,147 @@
                 }
               ]
             },
+            "ShipmentEvent": {
+              "columns": {
+                "createdAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "dedupeKey": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "normalizedStatus": {
+                  "codecId": "pg/enum@1",
+                  "nativeType": "ShipmentStatus",
+                  "nullable": true,
+                  "typeParams": {
+                    "typeName": "ShipmentStatus"
+                  },
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "ShipmentStatus",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "occurredAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "orderStatusApplied": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "payloadJson": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": true
+                },
+                "rawCode": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "receivedAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "shipmentId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "source": {
+                  "codecId": "pg/enum@1",
+                  "nativeType": "ShipmentEventSource",
+                  "nullable": false,
+                  "typeParams": {
+                    "typeName": "ShipmentEventSource"
+                  },
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "ShipmentEventSource",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
+                },
+                "superfreteEvent": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                }
+              },
+              "foreignKeys": [
+                {
+                  "onDelete": "cascade",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "shipmentId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ShipmentEvent"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Shipment"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "shipmentId"
+                  ],
+                  "name": "ShipmentEvent_shipmentId_idx_e3606ec1",
+                  "prefix": "ShipmentEvent_shipmentId_idx",
+                  "unique": false
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": [
+                {
+                  "columns": [
+                    "dedupeKey"
+                  ]
+                }
+              ]
+            },
             "ShipmentPackage": {
               "columns": {
                 "contentsJson": {
@@ -7789,6 +8121,15 @@
                 "ADMIN"
               ]
             },
+            "ShipmentEventSource": {
+              "kind": "valueSet",
+              "values": [
+                "WEBHOOK",
+                "POLL",
+                "MANUAL",
+                "SYSTEM"
+              ]
+            },
             "ShipmentStatus": {
               "kind": "valueSet",
               "values": [
@@ -7828,10 +8169,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "a1e4370a687018e6538ace6172413c47e18015e5bbc02c9c9e5f076b9b4ffaab"
+    "storageHash": "4e8344970314f3dbb1e89a90c05aa5fb6b17c0508dfd1cb8cbe6a60bea089d55"
   },
   "execution": {
-    "executionHash": "d7b6102cec8b95c1a0f489a1ac796945f2751bf7d8f3d00ad15d9b1d9da7e028",
+    "executionHash": "c604892bc7412fade1ed6b517d8a35e20fc8b43829e56e606c0a232524274fa2",
     "mutations": {
       "defaults": [
         {
@@ -7964,6 +8305,17 @@
             "column": "id",
             "namespace": "public",
             "table": "Shipment"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv4",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "id",
+            "namespace": "public",
+            "table": "ShipmentEvent"
           }
         },
         {

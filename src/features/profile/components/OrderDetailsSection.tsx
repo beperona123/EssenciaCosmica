@@ -4,6 +4,7 @@ import { OrderData, ORDER_STATUS_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDat
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { OrderTimeline } from './OrderTimeline';
+import { NewTabLink } from '@/reusable/ui/NewTabLink';
 import { ChevronLeft } from 'lucide-react';
 import {
   Table,
@@ -39,10 +40,18 @@ export function OrderDetailsSection({ order, onBack }: OrderDetailsSectionProps)
         </div>
       </div>
 
-      {order.status === 'SHIPPED' && order.shippingCode && (
+      {order.shippingCode && (
         <div className="w-full text-center">
           <Typography variant="body" className="text-sm">
-            Código de rastreio: <span className="font-bold">{order.shippingCode}</span>
+            Rastreamento: <span className="font-bold">{order.shippingCode}</span>
+            {order.trackingUrl && (
+              <>
+                {' — '}
+                <NewTabLink href={order.trackingUrl} className="underline">
+                  Rastrear pedido
+                </NewTabLink>
+              </>
+            )}
           </Typography>
         </div>
       )}

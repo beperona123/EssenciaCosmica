@@ -253,6 +253,106 @@ describe('OrderService.advanceStatus', () => {
   });
 });
 
+describe('OrderService.advanceOrderSystem', () => {
+  const mockTx = {
+    orm: {
+      public: {
+        Order: { where: jest.fn() },
+        OrderStatusHistory: { create: jest.fn() },
+      }
+    },
+    query: jest.fn(),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (db.transaction as jest.Mock).mockImplementation(async (cb) => cb(mockTx));
+    mockTx.orm.public.OrderStatusHistory.create.mockResolvedValue({});
+    (db.raw.sql as unknown as jest.Mock).mockReturnValue({
+      returnsRow: () => ({ build: () => 'plan' })
+    });
+  });
+
+  it('PAYMENT_APPROVED → SHIPPED writes two system history rows, through SEPARATING', async () => {
+    const orderStates = ['PAYMENT_APPROVED', 'SEPARATING'];
+    let stepIndex = 0;
+    mockTx.orm.public.Order.where.mockImplementation(() => ({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: orderStates[stepIndex] }),
+    }));
+    mockTx.query.mockImplementation(async function* () {
+      yield { id: 'order-1' };
+      stepIndex++; // advance the fixture's status only after a step actually writes
+    });
+
+    const result = await OrderService.advanceOrderSystem('order-1', 'SHIPPED');
+
+    expect(mockTx.orm.public.OrderStatusHistory.create).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      orderId: 'order-1', status: 'SEPARATING', actor: 'system',
+    }));
+    expect(mockTx.orm.public.OrderStatusHistory.create).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      orderId: 'order-1', status: 'SHIPPED', actor: 'system',
+    }));
+    expect(result.changed).toBe(true);
+  });
+
+  it('SEPARATING → SHIPPED skips the SEPARATING step (order already past PAYMENT_APPROVED)', async () => {
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'SEPARATING' }),
+    });
+    mockTx.query.mockImplementation(async function* () { yield { id: 'order-1' }; });
+
+    const result = await OrderService.advanceOrderSystem('order-1', 'SHIPPED');
+
+    expect(mockTx.orm.public.OrderStatusHistory.create).toHaveBeenCalledTimes(1);
+    expect(mockTx.orm.public.OrderStatusHistory.create).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'SHIPPED', actor: 'system',
+    }));
+    expect(result.changed).toBe(true);
+  });
+
+  it('is a no-op when a concurrent admin change already moved the order past the expected state', async () => {
+    // Order reads back PAYMENT_APPROVED (stale from our point of view), but
+    // the guarded UPDATE affects 0 rows because an admin already moved it —
+    // the atomic guard, not a stale read, is what decides.
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'SEPARATING' }),
+    });
+    mockTx.query.mockImplementation(async function* () { /* 0 rows affected */ });
+
+    const result = await OrderService.advanceOrderSystem('order-1', 'SHIPPED');
+
+    expect(mockTx.orm.public.OrderStatusHistory.create).not.toHaveBeenCalled();
+    expect(result.changed).toBe(false);
+  });
+
+  it('is a no-op for a status advanceOrderSystem never touches (e.g. CANCELLED)', async () => {
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'CANCELLED' }),
+    });
+
+    const result = await OrderService.advanceOrderSystem('order-1', 'SHIPPED');
+
+    expect(mockTx.orm.public.OrderStatusHistory.create).not.toHaveBeenCalled();
+    expect(mockTx.query).not.toHaveBeenCalled();
+    expect(result.changed).toBe(false);
+  });
+
+  it('DELIVERED advances directly from SHIPPED (no SEPARATING pre-step)', async () => {
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'SHIPPED' }),
+    });
+    mockTx.query.mockImplementation(async function* () { yield { id: 'order-1' }; });
+
+    const result = await OrderService.advanceOrderSystem('order-1', 'DELIVERED');
+
+    expect(mockTx.orm.public.OrderStatusHistory.create).toHaveBeenCalledTimes(1);
+    expect(mockTx.orm.public.OrderStatusHistory.create).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'DELIVERED', actor: 'system',
+    }));
+    expect(result.changed).toBe(true);
+  });
+});
+
 describe('OrderService.cancelOrder', () => {
   const mockTx = {
     orm: {

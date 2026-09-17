@@ -37,9 +37,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'a1e4370a687018e6538ace6172413c47e18015e5bbc02c9c9e5f076b9b4ffaab'>;
+  StorageHashBase<'4e8344970314f3dbb1e89a90c05aa5fb6b17c0508dfd1cb8cbe6a60bea089d55'>;
 export type ExecutionHash =
-  ExecutionHashBase<'d7b6102cec8b95c1a0f489a1ac796945f2751bf7d8f3d00ad15d9b1d9da7e028'>;
+  ExecutionHashBase<'c604892bc7412fade1ed6b517d8a35e20fc8b43829e56e606c0a232524274fa2'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -553,6 +553,33 @@ export type FieldOutputTypes = {
       readonly createdAt: TimestampString<3>;
       readonly updatedAt: TimestampString<3>;
     };
+    readonly ShipmentEvent: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly shipmentId: CodecTypes['pg/text@1']['output'];
+      readonly source: 'WEBHOOK' | 'POLL' | 'MANUAL' | 'SYSTEM';
+      readonly superfreteEvent: CodecTypes['pg/text@1']['output'] | null;
+      readonly rawCode: CodecTypes['pg/text@1']['output'] | null;
+      readonly normalizedStatus:
+        | 'DRAFT'
+        | 'QUOTE_LOCKED'
+        | 'LABEL_PURCHASED'
+        | 'PRINTED'
+        | 'POSTED'
+        | 'IN_TRANSIT'
+        | 'OUT_FOR_DELIVERY'
+        | 'DELIVERED'
+        | 'UNDELIVERED'
+        | 'RETURNED'
+        | 'CANCELLED'
+        | 'EXPIRED'
+        | null;
+      readonly payloadJson: CodecTypes['pg/json@1']['output'] | null;
+      readonly occurredAt: TimestampString<3> | null;
+      readonly receivedAt: TimestampString<3>;
+      readonly orderStatusApplied: CodecTypes['pg/text@1']['output'] | null;
+      readonly dedupeKey: CodecTypes['pg/text@1']['output'];
+      readonly createdAt: TimestampString<3>;
+    };
     readonly ShipmentPackage: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly shipmentId: CodecTypes['pg/text@1']['output'];
@@ -955,6 +982,33 @@ export type FieldInputTypes = {
       readonly dispatchIdempotencyKey: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
+    readonly ShipmentEvent: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly shipmentId: CodecTypes['pg/text@1']['input'];
+      readonly source: 'WEBHOOK' | 'POLL' | 'MANUAL' | 'SYSTEM';
+      readonly superfreteEvent: CodecTypes['pg/text@1']['input'] | null;
+      readonly rawCode: CodecTypes['pg/text@1']['input'] | null;
+      readonly normalizedStatus:
+        | 'DRAFT'
+        | 'QUOTE_LOCKED'
+        | 'LABEL_PURCHASED'
+        | 'PRINTED'
+        | 'POSTED'
+        | 'IN_TRANSIT'
+        | 'OUT_FOR_DELIVERY'
+        | 'DELIVERED'
+        | 'UNDELIVERED'
+        | 'RETURNED'
+        | 'CANCELLED'
+        | 'EXPIRED'
+        | null;
+      readonly payloadJson: CodecTypes['pg/json@1']['input'] | null;
+      readonly occurredAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly receivedAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly orderStatusApplied: CodecTypes['pg/text@1']['input'] | null;
+      readonly dedupeKey: CodecTypes['pg/text@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly ShipmentPackage: {
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -1359,6 +1413,33 @@ export type StorageColumnTypes = {
       readonly type: 'ORIGINAL' | 'SPLIT' | 'REPLACEMENT' | 'REDELIVERY';
       readonly updatedAt: TimestampString<3>;
     };
+    readonly ShipmentEvent: {
+      readonly createdAt: TimestampString<3>;
+      readonly dedupeKey: CodecTypes['pg/text@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly normalizedStatus:
+        | 'DRAFT'
+        | 'QUOTE_LOCKED'
+        | 'LABEL_PURCHASED'
+        | 'PRINTED'
+        | 'POSTED'
+        | 'IN_TRANSIT'
+        | 'OUT_FOR_DELIVERY'
+        | 'DELIVERED'
+        | 'UNDELIVERED'
+        | 'RETURNED'
+        | 'CANCELLED'
+        | 'EXPIRED'
+        | null;
+      readonly occurredAt: TimestampString<3> | null;
+      readonly orderStatusApplied: CodecTypes['pg/text@1']['output'] | null;
+      readonly payloadJson: CodecTypes['pg/json@1']['output'] | null;
+      readonly rawCode: CodecTypes['pg/text@1']['output'] | null;
+      readonly receivedAt: TimestampString<3>;
+      readonly shipmentId: CodecTypes['pg/text@1']['output'];
+      readonly source: 'WEBHOOK' | 'POLL' | 'MANUAL' | 'SYSTEM';
+      readonly superfreteEvent: CodecTypes['pg/text@1']['output'] | null;
+    };
     readonly ShipmentPackage: {
       readonly contentsJson: CodecTypes['pg/json@1']['output'] | null;
       readonly createdAt: TimestampString<3>;
@@ -1761,6 +1842,33 @@ export type StorageColumnInputTypes = {
       readonly trackingUrl: CodecTypes['pg/text@1']['input'] | null;
       readonly type: 'ORIGINAL' | 'SPLIT' | 'REPLACEMENT' | 'REDELIVERY';
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
+    readonly ShipmentEvent: {
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly dedupeKey: CodecTypes['pg/text@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly normalizedStatus:
+        | 'DRAFT'
+        | 'QUOTE_LOCKED'
+        | 'LABEL_PURCHASED'
+        | 'PRINTED'
+        | 'POSTED'
+        | 'IN_TRANSIT'
+        | 'OUT_FOR_DELIVERY'
+        | 'DELIVERED'
+        | 'UNDELIVERED'
+        | 'RETURNED'
+        | 'CANCELLED'
+        | 'EXPIRED'
+        | null;
+      readonly occurredAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly orderStatusApplied: CodecTypes['pg/text@1']['input'] | null;
+      readonly payloadJson: CodecTypes['pg/json@1']['input'] | null;
+      readonly rawCode: CodecTypes['pg/text@1']['input'] | null;
+      readonly receivedAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly shipmentId: CodecTypes['pg/text@1']['input'];
+      readonly source: 'WEBHOOK' | 'POLL' | 'MANUAL' | 'SYSTEM';
+      readonly superfreteEvent: CodecTypes['pg/text@1']['input'] | null;
     };
     readonly ShipmentPackage: {
       readonly contentsJson: CodecTypes['pg/json@1']['input'] | null;
@@ -3722,6 +3830,101 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly ShipmentEvent: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly shipmentId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly source: {
+                  readonly nativeType: 'ShipmentEventSource';
+                  readonly codecId: 'pg/enum@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly typeName: 'ShipmentEventSource' };
+                };
+                readonly superfreteEvent: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly rawCode: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly normalizedStatus: {
+                  readonly nativeType: 'ShipmentStatus';
+                  readonly codecId: 'pg/enum@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly typeName: 'ShipmentStatus' };
+                };
+                readonly payloadJson: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: true;
+                };
+                readonly occurredAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly receivedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly orderStatusApplied: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly dedupeKey: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [{ readonly columns: readonly ['dedupeKey'] }];
+              indexes: readonly [
+                {
+                  readonly name: 'ShipmentEvent_shipmentId_idx_e3606ec1';
+                  readonly prefix: 'ShipmentEvent_shipmentId_idx';
+                  readonly columns: readonly ['shipmentId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'ShipmentEvent';
+                    readonly columns: readonly ['shipmentId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Shipment';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
             readonly ShipmentPackage: {
               columns: {
                 readonly id: {
@@ -4413,6 +4616,10 @@ type ContractBase = Omit<
               readonly kind: 'valueSet';
               readonly values: readonly ['CUSTOMER', 'ADMIN'];
             };
+            readonly ShipmentEventSource: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['WEBHOOK', 'POLL', 'MANUAL', 'SYSTEM'];
+            };
             readonly ShipmentStatus: {
               readonly kind: 'valueSet';
               readonly values: readonly [
@@ -4466,6 +4673,10 @@ type ContractBase = Omit<
     };
     readonly AdminTask: { readonly namespace: 'public' & NamespaceId; readonly model: 'AdminTask' };
     readonly Shipment: { readonly namespace: 'public' & NamespaceId; readonly model: 'Shipment' };
+    readonly ShipmentEvent: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ShipmentEvent';
+    };
     readonly ShipmentPackage: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'ShipmentPackage';
@@ -6467,6 +6678,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly events: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'ShipmentEvent';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['shipmentId'];
+                };
+              };
               readonly order: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -6538,6 +6760,109 @@ type ContractBase = Omit<
                 readonly dispatchIdempotencyKey: { readonly column: 'dispatchIdempotencyKey' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly ShipmentEvent: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly shipmentId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly source: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'ShipmentEventSource' };
+                };
+              };
+              readonly superfreteEvent: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly rawCode: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly normalizedStatus: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'ShipmentStatus' };
+                };
+              };
+              readonly payloadJson: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly occurredAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly receivedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly orderStatusApplied: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly dedupeKey: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: {
+              readonly shipment: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'Shipment';
+                };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['shipmentId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'ShipmentEvent';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly shipmentId: { readonly column: 'shipmentId' };
+                readonly source: { readonly column: 'source' };
+                readonly superfreteEvent: { readonly column: 'superfreteEvent' };
+                readonly rawCode: { readonly column: 'rawCode' };
+                readonly normalizedStatus: { readonly column: 'normalizedStatus' };
+                readonly payloadJson: { readonly column: 'payloadJson' };
+                readonly occurredAt: { readonly column: 'occurredAt' };
+                readonly receivedAt: { readonly column: 'receivedAt' };
+                readonly orderStatusApplied: { readonly column: 'orderStatusApplied' };
+                readonly dedupeKey: { readonly column: 'dedupeKey' };
+                readonly createdAt: { readonly column: 'createdAt' };
               };
             };
           };
@@ -7266,6 +7591,14 @@ type ContractBase = Omit<
           readonly ref: {
             readonly namespace: 'public';
             readonly table: 'Shipment';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'ShipmentEvent';
             readonly column: 'id';
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };

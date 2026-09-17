@@ -50,4 +50,22 @@ describe('OrderDetailsSection', () => {
     render(<OrderDetailsSection order={baseOrder} onBack={jest.fn()} />);
     expect(screen.queryByText('Endereço de Entrega')).not.toBeInTheDocument();
   });
+
+  it('shows the tracking code and a link to the carrier page once the shipment has a tracking code', () => {
+    render(
+      <OrderDetailsSection
+        order={{ ...baseOrder, status: 'SHIPPED', shippingCode: 'SF123456789BR', trackingUrl: 'https://superfrete.com/rastreio/SF123456789BR' }}
+        onBack={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText('SF123456789BR')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Rastrear pedido' });
+    expect(link).toHaveAttribute('href', 'https://superfrete.com/rastreio/SF123456789BR');
+  });
+
+  it('shows no tracking code before dispatch (shipment still DRAFT, no tracking code yet)', () => {
+    render(<OrderDetailsSection order={{ ...baseOrder, status: 'AWAITING_PAYMENT' }} onBack={jest.fn()} />);
+    expect(screen.queryByText(/Rastreamento/)).not.toBeInTheDocument();
+  });
 });

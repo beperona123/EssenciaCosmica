@@ -50,4 +50,20 @@ describe('mapApiOrder', () => {
       zipCode: '01000-000',
     });
   });
+
+  it('maps trackingCode/trackingUrl to shippingCode/trackingUrl when the shipment has a tracking code', () => {
+    const result = mapApiOrder(
+      baseOrder({ trackingCode: 'SF123456789BR', trackingUrl: 'https://superfrete.com/rastreio/SF123456789BR' }),
+    );
+
+    expect(result.shippingCode).toBe('SF123456789BR');
+    expect(result.trackingUrl).toBe('https://superfrete.com/rastreio/SF123456789BR');
+  });
+
+  it('leaves shippingCode/trackingUrl undefined before dispatch (no tracking code yet)', () => {
+    const result = mapApiOrder(baseOrder({ trackingCode: null, trackingUrl: null }));
+
+    expect(result.shippingCode).toBeUndefined();
+    expect(result.trackingUrl).toBeUndefined();
+  });
 });

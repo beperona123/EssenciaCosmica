@@ -3,6 +3,7 @@ import { apiHandler } from '@/lib/api-handler';
 import { requireAdmin } from '@/lib/admin-guard';
 import { db } from '@/prisma/db';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
+import { ShipmentService } from '@/services/shipping/shipment.service';
 
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
@@ -64,12 +65,20 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const total = filtered.length;
   const pageOrders = filtered.slice((page - 1) * limit, page * limit);
 
-  // Best-effort: resolve any expired-unpaid order on this page before
-  // serialising. `reconcileMany` never throws.
+  // Best-effort: resolve any expired-unpaid order on this page, and catch up
+  // any shipment whose carrier webhook was missed, before serialising.
+  // Neither ever throws.
   const reconciled = await PaymentExpiryService.reconcileMany(pageOrders);
+  await ShipmentService.reconcileOpenShipments(pageOrders.map((o) => o.id)).catch((err) => {
+    console.error('[admin/orders] reconcileOpenShipments failed:', err);
+  });
+  const freshOrders = await Promise.all(
+    pageOrders.map((o) => db.orm.public.Order.where({ id: o.id }).first()),
+  );
   const data = pageOrders.map((o, i) => ({
     ...o,
     ...reconciled[i],
+    ...(freshOrders[i] ?? {}),
     ...(shipmentIdByOrderId.has(o.id) ? { shipmentId: shipmentIdByOrderId.get(o.id) } : {}),
     ...(packagingConfirmedByOrderId.has(o.id) ? { packagingConfirmed: packagingConfirmedByOrderId.get(o.id) } : {}),
   }));

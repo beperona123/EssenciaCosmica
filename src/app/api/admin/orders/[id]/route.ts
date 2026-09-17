@@ -11,6 +11,7 @@ import { OrderService } from '@/services/orders/order.service';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { S3Service } from '@/services/storage/s3.service';
+import { ShipmentService } from '@/services/shipping/shipment.service';
 
 /** Signed URL for a stored object, falling back to a provider-hosted URL (or `null`) when there's nothing to sign, or signing fails. */
 async function safeSignedUrl(key: string | null | undefined, fallback: string | null | undefined): Promise<string | null> {
@@ -48,15 +49,25 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
 
   if (!order) throw new NotFoundError('Pedido não encontrado.');
 
-  const shipment = (order.shipments ?? []).find((s) => s.type === 'ORIGINAL') ?? null;
   const openTasks = await db.orm.public.AdminTask.where({ orderId: id, status: 'OPEN' }).all();
   const { shipments: _shipments, ...orderWithoutShipments } = order;
 
-  // Best-effort: resolve the order here if its PIX deadline has passed.
-  // Runs before the status-history read below so a fresh history row
-  // (appended by cancelOrder/confirmPayment) is picked up in the same
-  // response. Never throws — a provider error leaves the order unchanged.
+  // Best-effort: resolve the order here if its PIX deadline has passed, or if
+  // a carrier tracking event was missed (lazy-on-read reconcile safety net —
+  // see `shipment-tracking`). Runs before the status-history read below so a
+  // fresh history row is picked up in the same response. Neither ever throws.
   const reconciled = await PaymentExpiryService.reconcile(order);
+  await ShipmentService.reconcileOpenShipments([id]).catch((err) => {
+    console.error(`[admin/orders/${id}] reconcileOpenShipments failed:`, err);
+  });
+
+  // Re-read: the shipment reconcile above may have advanced the order's
+  // status/postedAt (and the shipment's own status/trackingCode)
+  // independently of `reconciled` (PIX-reconcile-only).
+  const freshOrder = await db.orm.public.Order.where({ id }).first();
+  const shipment = (order.shipments ?? []).find((s) => s.type === 'ORIGINAL')
+    ? await db.orm.public.Shipment.where({ orderId: id, type: 'ORIGINAL' }).include('packages').first()
+    : null;
 
   // Lazy-on-read NF-e resolution: with no callback from the provider, the
   // cron sweep and this hook are the only two ways a document ever leaves
@@ -104,6 +115,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
       data: {
         ...orderWithoutShipments,
         ...reconciled,
+        ...(freshOrder ?? {}),
         promotions,
         statusHistory: sortedHistory,
         fiscalDocument: fiscalDocumentView,

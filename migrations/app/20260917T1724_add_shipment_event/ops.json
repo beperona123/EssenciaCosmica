@@ -1,0 +1,186 @@
+[
+  {
+    "id": "createNativeEnumType.ShipmentEventSource",
+    "label": "Create enum type \"ShipmentEventSource\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "ShipmentEventSource"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"ShipmentEventSource\"",
+        "sql": "CREATE TYPE \"public\".\"ShipmentEventSource\" AS ENUM ('WEBHOOK', 'POLL', 'MANUAL', 'SYSTEM')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.ShipmentEvent",
+    "label": "Create table \"ShipmentEvent\"",
+    "summary": "Creates table \"ShipmentEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ShipmentEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ShipmentEvent\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShipmentEvent\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ShipmentEvent\"",
+        "sql": "CREATE TABLE \"public\".\"ShipmentEvent\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"dedupeKey\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"normalizedStatus\" \"ShipmentStatus\",\n  \"occurredAt\" timestamp(3),\n  \"orderStatusApplied\" text,\n  \"payloadJson\" json,\n  \"rawCode\" text,\n  \"receivedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"shipmentId\" text NOT NULL,\n  \"source\" \"ShipmentEventSource\" NOT NULL,\n  \"superfreteEvent\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ShipmentEvent\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShipmentEvent\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.ShipmentEvent.ShipmentEvent_dedupeKey_key",
+    "label": "Add unique constraint on \"ShipmentEvent\" (dedupeKey)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "ShipmentEvent_dedupeKey_key",
+        "table": "ShipmentEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"ShipmentEvent_dedupeKey_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ShipmentEvent_dedupeKey_key",
+          "public",
+          "\"public\".\"ShipmentEvent\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"ShipmentEvent_dedupeKey_key\"",
+        "sql": "ALTER TABLE \"public\".\"ShipmentEvent\" ADD CONSTRAINT \"ShipmentEvent_dedupeKey_key\" UNIQUE (\"dedupeKey\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"ShipmentEvent_dedupeKey_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ShipmentEvent_dedupeKey_key",
+          "public",
+          "\"public\".\"ShipmentEvent\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ShipmentEvent.ShipmentEvent_shipmentId_idx_e3606ec1",
+    "label": "Create index \"ShipmentEvent_shipmentId_idx_e3606ec1\" on \"ShipmentEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ShipmentEvent_shipmentId_idx_e3606ec1",
+        "table": "ShipmentEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ShipmentEvent_shipmentId_idx_e3606ec1\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShipmentEvent_shipmentId_idx_e3606ec1\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ShipmentEvent_shipmentId_idx_e3606ec1\"",
+        "sql": "CREATE INDEX \"ShipmentEvent_shipmentId_idx_e3606ec1\" ON \"public\".\"ShipmentEvent\" (\"shipmentId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ShipmentEvent_shipmentId_idx_e3606ec1\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShipmentEvent_shipmentId_idx_e3606ec1\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ShipmentEvent.ShipmentEvent_shipmentId_fkey",
+    "label": "Add foreign key \"ShipmentEvent_shipmentId_fkey\" on \"ShipmentEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ShipmentEvent_shipmentId_fkey",
+        "table": "ShipmentEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ShipmentEvent_shipmentId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ShipmentEvent_shipmentId_fkey",
+          "public",
+          "\"public\".\"ShipmentEvent\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ShipmentEvent_shipmentId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ShipmentEvent\"\nADD CONSTRAINT \"ShipmentEvent_shipmentId_fkey\"\nFOREIGN KEY (\"shipmentId\")\nREFERENCES \"public\".\"Shipment\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ShipmentEvent_shipmentId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ShipmentEvent_shipmentId_fkey",
+          "public",
+          "\"public\".\"ShipmentEvent\""
+        ]
+      }
+    ]
+  }
+]

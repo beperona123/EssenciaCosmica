@@ -447,19 +447,50 @@ export class OrderService {
     const total = sorted.length;
     const pageOrders = sorted.slice((page - 1) * limit, page * limit);
 
-    // Best-effort: resolve any expired-unpaid order on this page before
-    // serialising. `reconcileMany` never throws.
+    // Best-effort: resolve any expired-unpaid order on this page, and catch
+    // up any shipment whose carrier webhook was missed, before serialising.
+    // Neither ever throws.
     const reconciled = await PaymentExpiryService.reconcileMany(pageOrders);
+    await ShipmentService.reconcileOpenShipments(pageOrders.map((o) => o.id)).catch((err) => {
+      console.error('[order.service] reconcileOpenShipments failed for a page of orders:', err);
+    });
+
+    // Re-read: the shipment reconcile above may have advanced an order's
+    // status/postedAt independently of `reconciled` (PIX-reconcile-only).
+    const freshOrders = await Promise.all(
+      pageOrders.map((o) => db.orm.public.Order.where({ id: o.id }).first()),
+    );
+    const trackingByOrderId = await this.trackingByOrderId(pageOrders.map((o) => o.id));
 
     const data = pageOrders.map((order, i) => ({
       ...order,
       ...reconciled[i],
+      ...(freshOrders[i] ?? {}),
       orderItems: mapOrderItems(order.orderItems ?? []),
       promotions: mapOrderPromotions(order.promotions ?? []),
       shippingAddress: mapShippingAddress(order.shippingAddress),
+      ...trackingByOrderId.get(order.id),
     }));
 
     return { data, total, page, limit };
+  }
+
+  /** `{ trackingCode, trackingUrl }` per `orderId`'s `ORIGINAL` shipment (absent entries carry `null`s). */
+  private static async trackingByOrderId(
+    orderIds: readonly string[],
+  ): Promise<Map<string, { trackingCode: string | null; trackingUrl: string | null }>> {
+    const shipments = await Promise.all(
+      orderIds.map((orderId) => db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first()),
+    );
+    const map = new Map<string, { trackingCode: string | null; trackingUrl: string | null }>();
+    orderIds.forEach((orderId, i) => {
+      const shipment = shipments[i];
+      map.set(orderId, {
+        trackingCode: shipment?.trackingCode ?? null,
+        trackingUrl: shipment?.trackingUrl ?? null,
+      });
+    });
+    return map;
   }
 
   /**
@@ -480,12 +511,22 @@ export class OrderService {
 
     if (!order) throw new NotFoundError('Pedido não encontrado.');
 
-    // Best-effort: resolve the order here if its PIX deadline has passed.
-    // Runs before the status-history read below so a fresh history row
-    // (appended by cancelOrder/confirmPayment) is picked up in the same
-    // response. Never throws — a provider error leaves the order unchanged.
+    // Best-effort: resolve the order here if its PIX deadline has passed, or
+    // if a carrier tracking event was missed (the lazy-on-read reconcile
+    // safety net — see `shipment-tracking`). Runs before the status-history
+    // read below so a fresh history row (appended by cancelOrder/
+    // confirmPayment/a caught-up carrier event) is picked up in the same
+    // response. Neither reconcile ever throws — a provider error leaves the
+    // order unchanged.
     const reconciled = await PaymentExpiryService.reconcile(order);
+    await ShipmentService.reconcileOpenShipments([id]).catch((err) => {
+      console.error(`[order.service] reconcileOpenShipments failed for order ${id}:`, err);
+    });
 
+    // Re-read: the shipment reconcile above may have advanced the order's
+    // status/postedAt independently of `reconciled` (PIX-reconcile-only).
+    const fresh = (await db.orm.public.Order.where({ id }).first()) ?? reconciled;
+    const shipment = await db.orm.public.Shipment.where({ orderId: id, type: 'ORIGINAL' }).first();
     const statusHistory = await db.orm.public.OrderStatusHistory.where({ orderId: id }).all();
     const sortedHistory = [...statusHistory].sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
@@ -494,10 +535,13 @@ export class OrderService {
     return {
       ...order,
       ...reconciled,
+      ...fresh,
       orderItems: mapOrderItems(order.orderItems ?? []),
       promotions: mapOrderPromotions(order.promotions ?? []),
       shippingAddress: mapShippingAddress(order.shippingAddress),
       statusHistory: sortedHistory,
+      trackingCode: shipment?.trackingCode ?? null,
+      trackingUrl: shipment?.trackingUrl ?? null,
     };
   }
 
@@ -573,6 +617,61 @@ export class OrderService {
     });
 
     return { order, changed };
+  }
+
+  /**
+   * One atomic, `system`-actor step: reads the current status inside its own
+   * transaction, and — only if it's in `allowedFrom` — applies a guarded
+   * `UPDATE ... WHERE status = <current>` plus a `system` history row. A
+   * status outside `allowedFrom` (already advanced by an admin, or by a
+   * previous carrier event) is a silent no-op — see `advanceOrderSystem`.
+   */
+  private static async systemAdvanceStep(orderId: string, allowedFrom: OrderStatus[], toStatus: OrderStatus) {
+    return db.transaction(async (tx) => {
+      const currentOrder = await tx.orm.public.Order.where({ id: orderId }).first();
+      if (!currentOrder) throw new NotFoundError('Pedido não encontrado.');
+
+      if (!allowedFrom.includes(currentOrder.status)) {
+        return { order: currentOrder, changed: false };
+      }
+
+      const plan = db.raw.sql`UPDATE "Order" SET status = ${toStatus}, "updatedAt" = now() WHERE id = ${orderId} AND status = ${currentOrder.status} RETURNING id`
+        .returnsRow({ id: 'pg/text@1' })
+        .build();
+
+      let changed = false;
+      for await (const _row of tx.query(plan)) changed = true;
+
+      if (changed) {
+        await tx.orm.public.OrderStatusHistory.create({
+          id: crypto.randomUUID(),
+          orderId,
+          status: toStatus,
+          actor: 'system',
+        });
+      }
+
+      const order = await tx.orm.public.Order.where({ id: orderId }).first();
+      return { order, changed };
+    });
+  }
+
+  /**
+   * Carrier-driven order advance — see `order-status-model` spec "The system
+   * edges into SHIPPED/DELIVERED are driven by a verified carrier tracking
+   * event". `PAYMENT_APPROVED → SHIPPED` is written as two recorded steps
+   * (through `SEPARATING`) so history stays complete and the "must pass
+   * through SEPARATING" invariant holds even for a `system` advance. Each
+   * step is its own atomically guarded update — a concurrent admin change
+   * makes the affected step a no-op instead of racing it. `changed` reflects
+   * only the final step (did the order reach `toStatus` just now).
+   */
+  static async advanceOrderSystem(orderId: string, toStatus: 'SHIPPED' | 'DELIVERED') {
+    if (toStatus === 'SHIPPED') {
+      await this.systemAdvanceStep(orderId, ['PAYMENT_APPROVED'], 'SEPARATING');
+      return this.systemAdvanceStep(orderId, ['SEPARATING'], 'SHIPPED');
+    }
+    return this.systemAdvanceStep(orderId, ['SEPARATING', 'SHIPPED'], 'DELIVERED');
   }
 
   /**
