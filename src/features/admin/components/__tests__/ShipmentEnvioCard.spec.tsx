@@ -1,0 +1,193 @@
+import '@testing-library/jest-dom';
+import React from 'react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import axios from 'axios';
+import { ShipmentEnvioCard, type ShipmentView } from '../ShipmentEnvioCard';
+
+jest.mock('axios');
+const mockedAxios = axios as jest.Mocked<typeof axios>;
+
+// Radix Select needs these in jsdom.
+beforeAll(() => {
+  window.HTMLElement.prototype.scrollIntoView = jest.fn();
+  window.HTMLElement.prototype.hasPointerCapture = jest.fn();
+  window.HTMLElement.prototype.releasePointerCapture = jest.fn();
+});
+
+const PACKAGING_OPTIONS = [
+  { id: 'box-1', name: 'Caixa P', innerHeightMm: 100, innerWidthMm: 100, innerLengthMm: 100, maxWeightGrams: 2000, isActive: true },
+  { id: 'box-2', name: 'Caixa M', innerHeightMm: 150, innerWidthMm: 150, innerLengthMm: 250, maxWeightGrams: 5000, isActive: true },
+];
+
+function shipment(overrides: Partial<ShipmentView> = {}): ShipmentView {
+  return {
+    id: 'shipment-1',
+    status: 'DRAFT',
+    trackingCode: null,
+    trackingUrl: null,
+    labelUrl: null,
+    packagingConfirmedAt: null,
+    packages: [
+      {
+        id: 'pkg-1',
+        packagingOptionId: 'box-1',
+        weightGrams: 500,
+        heightMm: 100,
+        widthMm: 100,
+        lengthMm: 100,
+        contentsJson: [{ productId: 'prod-12345678', quantity: 2 }],
+      },
+    ],
+    ...overrides,
+  };
+}
+
+describe('ShipmentEnvioCard', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedAxios.get.mockResolvedValue({ data: { data: PACKAGING_OPTIONS } });
+  });
+
+  it("shows a package's assigned packaging option name, or 'Personalizado' when overridden", async () => {
+    render(
+      <ShipmentEnvioCard
+        orderId="order-1"
+        shipment={shipment({
+          packages: [
+            shipment().packages[0],
+            { id: 'pkg-2', packagingOptionId: null, weightGrams: 400, heightMm: 90, widthMm: 90, lengthMm: 90, contentsJson: null },
+          ],
+        })}
+        blockedReason={null}
+        onShipmentChange={jest.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText('Caixa P')).toBeInTheDocument());
+    expect(screen.getByText('Personalizado')).toBeInTheDocument();
+  });
+
+  it('reassigns a package to a different catalog box via PATCH, clearing packagingConfirmedAt locally', async () => {
+    mockedAxios.patch.mockResolvedValue({
+      data: { data: { id: 'pkg-1', packagingOptionId: 'box-2', weightGrams: 580, heightMm: 150, widthMm: 150, lengthMm: 250, contentsJson: [{ productId: 'prod-12345678', quantity: 2 }] } },
+    });
+    const onShipmentChange = jest.fn();
+
+    render(
+      <ShipmentEnvioCard
+        orderId="order-1"
+        shipment={shipment({ packagingConfirmedAt: '2026-01-01T00:00:00.000Z' })}
+        blockedReason={null}
+        onShipmentChange={onShipmentChange}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText('Caixa P')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Caixa do catálogo' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Caixa M/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() =>
+      expect(mockedAxios.patch).toHaveBeenCalledWith(
+        '/api/admin/shipments/shipment-1/packages/pkg-1',
+        { packagingOptionId: 'box-2' },
+      ),
+    );
+
+    await waitFor(() => {
+      const updated = onShipmentChange.mock.calls.at(-1)?.[0] as ShipmentView;
+      expect(updated.packagingConfirmedAt).toBeNull();
+      expect(updated.packages[0].packagingOptionId).toBe('box-2');
+    });
+  });
+
+  it('accepts a manual weight/dims override via PATCH', async () => {
+    mockedAxios.patch.mockResolvedValue({
+      data: { data: { id: 'pkg-1', packagingOptionId: null, weightGrams: 900, heightMm: 120, widthMm: 120, lengthMm: 200, contentsJson: null } },
+    });
+
+    render(
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} />,
+    );
+
+    await waitFor(() => expect(screen.getByText('Caixa P')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Personalizar dimensões' }));
+    fireEvent.change(screen.getByLabelText('Peso (g)'), { target: { value: '900' } });
+    fireEvent.change(screen.getByLabelText('Altura (mm)'), { target: { value: '120' } });
+    fireEvent.change(screen.getByLabelText('Largura (mm)'), { target: { value: '120' } });
+    fireEvent.change(screen.getByLabelText('Comprimento (mm)'), { target: { value: '200' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() =>
+      expect(mockedAxios.patch).toHaveBeenCalledWith(
+        '/api/admin/shipments/shipment-1/packages/pkg-1',
+        { weightGrams: 900, heightMm: 120, widthMm: 120, lengthMm: 200 },
+      ),
+    );
+  });
+
+  it('hides "Confirmar embalagem" once already confirmed, and the Despachar button carries no blocked reason', async () => {
+    render(
+      <ShipmentEnvioCard
+        orderId="order-1"
+        shipment={shipment({ packagingConfirmedAt: '2026-01-01T00:00:00.000Z' })}
+        blockedReason={null}
+        onShipmentChange={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Confirmar embalagem' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Confirme a embalagem antes de despachar.')).not.toBeInTheDocument();
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+  });
+
+  it('shows "Confirmar embalagem" and blocks Despachar with a visible reason when unconfirmed', async () => {
+    render(
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment({ packagingConfirmedAt: null })} blockedReason={null} onShipmentChange={jest.fn()} />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Confirmar embalagem' })).toBeInTheDocument();
+    expect(screen.getByText('Confirme a embalagem antes de despachar.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Despachar' })).toBeDisabled();
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+  });
+
+  it('refetches the packaging option list each time the picker is opened, not only once on mount', async () => {
+    render(
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} />,
+    );
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalledTimes(3));
+
+    expect(mockedAxios.get).toHaveBeenCalledWith('/api/admin/packaging');
+  });
+
+  it('confirms packaging via POST, updating local state so Despachar unblocks', async () => {
+    mockedAxios.post.mockResolvedValue({
+      data: { data: { packagingConfirmedAt: '2026-02-02T00:00:00.000Z', packagingConfirmedByUserId: 'admin-1' } },
+    });
+    const onShipmentChange = jest.fn();
+
+    render(
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment({ packagingConfirmedAt: null })} blockedReason={null} onShipmentChange={onShipmentChange} />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar embalagem' }));
+
+    await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledWith('/api/admin/shipments/shipment-1/confirm-packaging'));
+    await waitFor(() => {
+      const updated = onShipmentChange.mock.calls.at(-1)?.[0] as ShipmentView;
+      expect(updated.packagingConfirmedAt).toBeTruthy();
+    });
+  });
+});

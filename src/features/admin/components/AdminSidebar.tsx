@@ -18,6 +18,7 @@ import {
   Shield,
   Settings,
   LogOut,
+  ListChecks,
 } from 'lucide-react';
 import { appToast } from '@/lib/toast';
 
@@ -43,6 +44,7 @@ const NAV_SECTIONS: NavSection[] = [
     header: 'Vendas',
     items: [
       { label: 'Pedidos', href: '/admin/orders', icon: <ShoppingCart className="w-4 h-4" /> },
+      { label: 'Tarefas', href: '/admin/tarefas', icon: <ListChecks className="w-4 h-4" /> },
       { label: 'Clientes', href: '/admin/users', icon: <Users className="w-4 h-4" /> },
     ],
   },

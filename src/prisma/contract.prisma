@@ -120,6 +120,7 @@ namespace public {
     lockedShippingQuote ShippingQuote?        @relation("OrderLockedShippingQuote", fields: [shippingQuoteId], references: [id], onDelete: SetNull, onUpdate: Cascade)
     shippingAddress     OrderShippingAddress?
     fiscalDocuments     FiscalDocument[]
+    shipments           Shipment[]
 
     @@map("Order")
   }
@@ -174,6 +175,75 @@ namespace public {
 
     @@map("AdminTask")
     @@index([status, type])
+  }
+
+  model Shipment {
+    id                         String                  @id @default(uuid())
+    orderId                    String
+    sequence                   Int                     @default(1)
+    type                       pg.enum(ShipmentType)   @default("ORIGINAL")
+    status                     pg.enum(ShipmentStatus) @default("DRAFT")
+    carrierStatusRaw           String?
+    provider                   String                  @default("superfrete")
+    superfreteOrderId          String?                 @unique
+    superfreteCartId           String?
+    serviceId                  Int?
+    serviceName                String?
+    carrier                    String?
+    price                      Numeric(10, 2)?
+    insuranceValue             Numeric(10, 2)?
+    trackingCode               String?
+    trackingUrl                String?
+    labelUrl                   String?
+    labelFormat                String?
+    shippingQuoteId            String?
+    fiscalDocumentId           String?
+    toName                     String
+    toCpf                      String?
+    toPhone                    String?
+    toCep                      String
+    toStreet                   String
+    toNumber                   String
+    toDistrict                 String
+    toCity                     String
+    toState                    String
+    toComplement               String?
+    packagingConfirmedAt       TimestampString(3)?
+    packagingConfirmedByUserId String?
+    generatedAt                TimestampString(3)?
+    postedAt                   TimestampString(3)?
+    deliveredAt                TimestampString(3)?
+    canceledAt                 TimestampString(3)?
+    expiredAt                  TimestampString(3)?
+    cancelReason                String?
+    exceptionFlaggedAt         TimestampString(3)?
+    dispatchIdempotencyKey     String?                 @unique
+    createdAt                  TimestampString(3)      @default(now())
+    updatedAt                  TimestampString(3)      @default(now())
+    order                      Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    packages                   ShipmentPackage[]
+
+    @@map("Shipment")
+    @@index([orderId])
+  }
+
+  model ShipmentPackage {
+    id                String              @id @default(uuid())
+    shipmentId        String
+    sequence          Int
+    packagingOptionId String?
+    weightGrams       Int
+    heightMm          Int
+    widthMm           Int
+    lengthMm          Int
+    insuranceValue    Numeric(10, 2)?
+    trackingCode      String?
+    contentsJson      Json?
+    createdAt         TimestampString(3) @default(now())
+    shipment          Shipment            @relation(fields: [shipmentId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@map("ShipmentPackage")
+    @@index([shipmentId])
   }
 
 
@@ -488,12 +558,36 @@ namespace public {
     SHIPMENT_EXCEPTION = "SHIPMENT_EXCEPTION"
     SHIPMENT_RETURNED = "SHIPMENT_RETURNED"
     FREIGHT_REESTIMATE_NEEDED = "FREIGHT_REESTIMATE_NEEDED"
+    PRE_SALE_ITEM_PENDING = "PRE_SALE_ITEM_PENDING"
+    PACKAGING_NOT_CONFIRMED = "PACKAGING_NOT_CONFIRMED"
   }
 
   native_enum AdminTaskStatus {
     OPEN = "OPEN"
     RESOLVED = "RESOLVED"
     DISMISSED = "DISMISSED"
+  }
+
+  native_enum ShipmentStatus {
+    DRAFT = "DRAFT"
+    QUOTE_LOCKED = "QUOTE_LOCKED"
+    LABEL_PURCHASED = "LABEL_PURCHASED"
+    PRINTED = "PRINTED"
+    POSTED = "POSTED"
+    IN_TRANSIT = "IN_TRANSIT"
+    OUT_FOR_DELIVERY = "OUT_FOR_DELIVERY"
+    DELIVERED = "DELIVERED"
+    UNDELIVERED = "UNDELIVERED"
+    RETURNED = "RETURNED"
+    CANCELLED = "CANCELLED"
+    EXPIRED = "EXPIRED"
+  }
+
+  native_enum ShipmentType {
+    ORIGINAL = "ORIGINAL"
+    SPLIT = "SPLIT"
+    REPLACEMENT = "REPLACEMENT"
+    REDELIVERY = "REDELIVERY"
   }
 }
 

@@ -1,0 +1,212 @@
+import crypto from 'crypto';
+import { test, expect } from './fixtures';
+import type { Page } from '@playwright/test';
+import { prisma } from '../../src/lib/prisma';
+import { db } from '../../src/prisma/db';
+import { hashPassword } from '../../src/lib/auth/password';
+
+const ADMIN_PASSWORD = 'Sup3r-S3cret!';
+const MFA_CODE = process.env.MOCK_OTP ?? '123456';
+const WEBHOOK_SECRET = process.env.ABACATEPAY_WEBHOOK_SECRET ?? 'test-abacatepay-webhook-secret';
+
+// One tagged run of seed data per spec file, so parallel e2e suites don't collide.
+const RUN = crypto.randomUUID().slice(0, 8);
+
+async function createAdmin(): Promise<string> {
+  const email = `admin-shipdispatch-e2e-${RUN}-${Math.floor(Math.random() * 1e4)}@test.com`;
+  await prisma.user.create({
+    data: {
+      id: crypto.randomUUID(),
+      email,
+      name: 'E2E Shipment Admin',
+      passwordHash: await hashPassword(ADMIN_PASSWORD),
+      phone: '11999999999',
+      cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
+      role: 'ADMIN',
+      updatedAt: new Date(),
+    },
+  });
+  return email;
+}
+
+async function signIn(page: Page, email: string): Promise<void> {
+  await page.goto('/admin/login');
+  await page.locator('#admin-email').fill(email);
+  await page.locator('#admin-password').fill(ADMIN_PASSWORD);
+  await page.locator('#admin-login-submit').click();
+  await expect(page.locator('#admin-mfa-code')).toBeVisible();
+  await page.locator('#admin-mfa-code').fill(MFA_CODE);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/api/admin/auth/verify-otp') && r.status() === 200),
+    page.locator('#admin-mfa-submit').click(),
+  ]);
+}
+
+/** An `AWAITING_PAYMENT` order with every fixture both NF-e emission and shipment drafting need: a fiscally-classified, launched (ACTIVE-batch) product, an item, an address, a locked quote. */
+async function seedDispatchableOrder(): Promise<string> {
+  const orderId = crypto.randomUUID();
+  const userId = crypto.randomUUID();
+  await db.orm.public.User.create({
+    id: userId,
+    email: `buyer-shipdispatch-e2e-${RUN}@test.com`,
+    name: 'Cliente Envio E2E',
+    role: 'CUSTOMER',
+    updatedAt: new Date(),
+  });
+
+  const productId = crypto.randomUUID();
+  await db.orm.public.Product.create({
+    id: productId,
+    category: 'oleos',
+    tarotCard: 'A Estrela',
+    name: `Óleo Envio E2E ${RUN}`,
+    description: 'Um blend ritualístico.',
+    ingredients: 'Óleos vegetais e essenciais.',
+    volume: '10ml',
+    ritualGuidance: 'Aplique respirando fundo.',
+    aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+    ritualPrePhrase: 'Antes de aplicar,',
+    ritualPhrase: 'respire fundo.',
+    ritualComplementaryText: 'Que seja.',
+    precautions: 'Evite contato com os olhos.',
+    compositionInci: 'Lavandula angustifolia oil',
+    ncm: '33019090',
+    cfop: '5102',
+    originCode: 0,
+    unidadeComercial: 'UN',
+    price: '100.00',
+    stock: 10,
+    updatedAt: new Date(),
+  });
+
+  const batchId = crypto.randomUUID();
+  await db.orm.public.Batch.create({
+    id: batchId,
+    productId,
+    totalQuantity: 10,
+    availableQuantity: 10,
+    regularPrice: '100.00',
+    status: 'ACTIVE',
+    createdAt: new Date(),
+  });
+
+  await db.orm.public.Order.create({
+    id: orderId,
+    userId,
+    status: 'AWAITING_PAYMENT',
+    subtotal: '100.00',
+    shipping: '15.00',
+    discount: '0.00',
+    total: '115.00',
+    updatedAt: new Date(),
+  });
+
+  await db.orm.public.OrderItem.create({
+    id: crypto.randomUUID(),
+    orderId,
+    productId,
+    batchId,
+    quantity: 1,
+    price: '100.00',
+  });
+
+  await db.orm.public.OrderShippingAddress.create({
+    id: crypto.randomUUID(),
+    orderId,
+    recipientName: 'Maria Silva',
+    recipientCpf: '12345678909',
+    cep: '20040020',
+    street: 'Rua B',
+    number: '10',
+    district: 'Centro',
+    city: 'Rio de Janeiro',
+    state: 'RJ',
+    createdAt: new Date(),
+  });
+
+  const quoteId = crypto.randomUUID();
+  await db.orm.public.ShippingQuote.create({
+    id: quoteId,
+    orderId,
+    source: 'SUPERFRETE_LIVE',
+    fromCep: '01310100',
+    toCep: '20040020',
+    serviceId: 1,
+    serviceName: 'PAC',
+    price: '15.00',
+    insuranceValue: '100.00',
+    packedWeightGrams: 500,
+    packedHeightMm: 100,
+    packedWidthMm: 100,
+    packedLengthMm: 100,
+    isEstimated: false,
+    lockedAt: new Date(),
+    createdAt: new Date(),
+  });
+  await db.orm.public.Order.where({ id: orderId }).update({ shippingQuoteId: quoteId });
+
+  return orderId;
+}
+
+test.afterAll(async () => {
+  await db.orm.public.Product.where({ name: `Óleo Envio E2E ${RUN}` }).all().then(async (rows) => {
+    for (const p of rows) await db.orm.public.Product.where({ id: p.id }).delete().catch(() => {});
+  });
+});
+
+test.describe('Shipment dispatch', () => {
+  test('approving payment drafts a shipment, and the admin can despachar it to a purchased label', async ({ page }) => {
+    const orderId = await seedDispatchableOrder();
+
+    // "Approve payment" the same way the real AbacatePay webhook would —
+    // this triggers FulfilmentOrchestrator.onPaymentApproved: quote relock,
+    // shipment draft, and NF-e emission (MOCK_SUPERFRETE / MOCK_DADOSJAH,
+    // both set on the webServer, make this deterministic).
+    const webhookRes = await page.request.post(
+      `/api/webhooks/payment-confirmation?webhookSecret=${encodeURIComponent(WEBHOOK_SECRET)}`,
+      {
+        data: {
+          id: `log_${crypto.randomUUID()}`,
+          event: 'transparent.completed',
+          data: { id: `pix_char_${crypto.randomUUID()}`, status: 'PAID', externalId: orderId },
+        },
+      },
+    );
+    expect(webhookRes.status()).toBe(200);
+    const webhookJson = await webhookRes.json();
+    expect(webhookJson.changed).toBe(true);
+
+    const shipmentAfterWebhook = await db.orm.public.Shipment.where({ orderId }).first();
+    expect(shipmentAfterWebhook?.status).toBe('DRAFT');
+
+    const adminEmail = await createAdmin();
+    await signIn(page, adminEmail);
+
+    // The admin order detail's GET reconciles a stale PROCESSING NF-e
+    // lazily on every read (no cron running in this e2e process) — the
+    // first page load is what actually authorizes it, unblocking dispatch.
+    await page.goto(`/admin/orders/${orderId}`);
+    await expect(page.getByText('Autorizada')).toBeVisible();
+    await expect(page.getByText('Rascunho')).toBeVisible();
+
+    // Packaging review (design D8) is a separate admin checkpoint —
+    // covered end-to-end by shipment-packaging-review.e2e.ts. Confirm it
+    // here directly so this spec stays focused on the dispatch flow itself.
+    const confirmPackagingRes = await page.request.post(`/api/admin/shipments/${shipmentAfterWebhook!.id}/confirm-packaging`);
+    expect(confirmPackagingRes.status()).toBe(200);
+    await page.reload();
+
+    const dispatchButton = page.getByRole('button', { name: 'Despachar' });
+    await expect(dispatchButton).toBeVisible();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/admin/shipments/dispatch') && r.status() === 200),
+      dispatchButton.click(),
+    ]);
+
+    await expect(page.getByText('Etiqueta comprada')).toBeVisible();
+
+    const shipment = await db.orm.public.Shipment.where({ orderId }).first();
+    expect(shipment?.status).toBe('LABEL_PURCHASED');
+    expect(shipment?.trackingCode).toBeTruthy();
+  });
+});

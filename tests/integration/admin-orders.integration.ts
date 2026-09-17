@@ -8,16 +8,19 @@ import {
   GET as orderDetailGET,
   PATCH as orderPATCH,
 } from '@/app/api/admin/orders/[id]/route';
+import { POST as orderReprocessPOST } from '@/app/api/admin/orders/[id]/reprocess/route';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
 
 beforeAll(() => {
   process.env.MOCK_DADOSJAH = '1';
+  process.env.MOCK_SUPERFRETE = '1';
 });
 
 afterAll(() => {
   delete process.env.MOCK_DADOSJAH;
+  delete process.env.MOCK_SUPERFRETE;
 });
 
 async function adminToken(): Promise<string> {
@@ -118,6 +121,47 @@ function detail(token: string, id: string) {
   );
 }
 
+async function seedFiscalDocument(orderId: string, overrides: Record<string, unknown> = {}): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.FiscalDocument.create({
+    id,
+    orderId,
+    ref: `pedido-${orderId}`,
+    status: 'AUTHORIZED',
+    chave: `chave-${orderId}`,
+    protocolo: `prot-${orderId}`,
+    authorizedAt: new Date(),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides,
+  });
+  return id;
+}
+
+async function seedShipment(orderId: string, overrides: Record<string, unknown> = {}): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.Shipment.create({
+    id,
+    orderId,
+    sequence: 1,
+    type: 'ORIGINAL',
+    status: 'LABEL_PURCHASED',
+    provider: 'superfrete',
+    superfreteOrderId: `sf-order-${id}`,
+    toName: 'Cliente Teste',
+    toCep: '20040020',
+    toStreet: 'Rua Teste',
+    toNumber: '10',
+    toDistrict: 'Centro',
+    toCity: 'Rio de Janeiro',
+    toState: 'RJ',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides,
+  });
+  return id;
+}
+
 async function historyFor(orderId: string) {
   const rows = await db.orm.public.OrderStatusHistory.where({ orderId }).all();
   return [...rows].sort(
@@ -197,6 +241,118 @@ describe('PATCH /api/admin/orders/[id] (DB integration)', () => {
     const token = await adminToken();
     const res = await patch(token, crypto.randomUUID(), { status: 'SEPARATING' });
     expect(res.status).toBe(404);
+  });
+});
+
+describe('Admin order cancellation cascades to shipment and NF-e (DB integration)', () => {
+  it('cancels a non-posted shipment and an authorized NF-e when the order is cancelled', async () => {
+    const token = await adminToken();
+    const orderId = await seedOrder('SEPARATING');
+    const shipmentId = await seedShipment(orderId, { status: 'LABEL_PURCHASED', postedAt: null });
+    const fiscalDocumentId = await seedFiscalDocument(orderId, { status: 'AUTHORIZED' });
+
+    const res = await patch(token, orderId, { status: 'CANCELLED', reason: 'Cliente desistiu da compra' });
+    if (res.status !== 200) console.log(await res.text());
+    expect(res.status).toBe(200);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('CANCELLED');
+
+    const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+    expect(shipment?.status).toBe('CANCELLED');
+
+    const fiscalDocument = await db.orm.public.FiscalDocument.where({ id: fiscalDocumentId }).first();
+    expect(fiscalDocument?.status).toBe('CANCELLED');
+  });
+
+  it('leaves an already-posted shipment untouched', async () => {
+    const token = await adminToken();
+    const orderId = await seedOrder('SEPARATING');
+    const shipmentId = await seedShipment(orderId, { status: 'POSTED', postedAt: new Date() });
+
+    const res = await patch(token, orderId, { status: 'CANCELLED', reason: 'Cliente desistiu da compra' });
+    expect(res.status).toBe(200);
+
+    const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+    expect(shipment?.status).toBe('POSTED');
+  });
+
+  it('still cancels the order and raises an operator task when the NF-e cascade fails (window expired)', async () => {
+    const token = await adminToken();
+    const orderId = await seedOrder('SEPARATING');
+    const fiscalDocumentId = await seedFiscalDocument(orderId, {
+      status: 'AUTHORIZED',
+      authorizedAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+    });
+
+    const res = await patch(token, orderId, { status: 'CANCELLED', reason: 'Cliente desistiu da compra' });
+    expect(res.status).toBe(200);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('CANCELLED');
+
+    const fiscalDocument = await db.orm.public.FiscalDocument.where({ id: fiscalDocumentId }).first();
+    expect(fiscalDocument?.status).toBe('AUTHORIZED');
+
+    const tasks = await db.orm.public.AdminTask.where({ orderId, type: 'NFE_EMISSION_FAILED' }).all();
+    expect(tasks.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('cancels cleanly with no cascade side effects when there is no shipment or NF-e', async () => {
+    const token = await adminToken();
+    const orderId = await seedOrder('SEPARATING');
+
+    const res = await patch(token, orderId, { status: 'CANCELLED', reason: 'Cliente desistiu da compra' });
+    expect(res.status).toBe(200);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('CANCELLED');
+  });
+});
+
+function reprocess(token: string, id: string) {
+  return Promise.resolve(
+    orderReprocessPOST(
+      new NextRequest(`http://localhost/api/admin/orders/${id}/reprocess`, {
+        method: 'POST',
+        headers: { cookie: `accessToken=${token}` },
+      }),
+      params(id),
+    ),
+  );
+}
+
+describe('POST /api/admin/orders/[id]/reprocess (DB integration)', () => {
+  it('rejects a request with no admin token', async () => {
+    const id = await seedOrder('PAYMENT_APPROVED');
+    const res = await orderReprocessPOST(
+      new NextRequest(`http://localhost/api/admin/orders/${id}/reprocess`, { method: 'POST' }),
+      params(id),
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it('returns 404 for an unknown order id', async () => {
+    const token = await adminToken();
+    const res = await reprocess(token, crypto.randomUUID());
+    expect(res.status).toBe(404);
+  });
+
+  it('re-runs the fulfilment pipeline and never fails the request, even when a step errors', async () => {
+    const token = await adminToken();
+    // No items/shipping address seeded — ShipmentService.createDraft and
+    // FiscalService.emitForOrder both throw; the orchestrator isolates each.
+    const id = await seedOrder('PAYMENT_APPROVED');
+
+    const res = await reprocess(token, id);
+    if (res.status !== 200) console.log(await res.text());
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.data.id).toBe(id);
+
+    const tasks = await db.orm.public.AdminTask.where({ orderId: id }).all();
+    expect(tasks.length).toBeGreaterThanOrEqual(1);
   });
 });
 

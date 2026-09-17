@@ -318,11 +318,50 @@ export class ShippingQuoteService {
   }
 
   /**
-   * Re-validates a locked quote before dispatch — exercised by
-   * `superfrete-shipment-dispatch` (change 6). Stubbed here; not called by
-   * this change.
+   * Re-validates a locked quote before dispatch: a no-op while the quote is
+   * still fresh (`expiresAt` in the future) and not already `estimated`;
+   * otherwise re-quotes the order's cart and re-locks the same
+   * `ShippingQuote` row in place (fresh `price`/`isEstimated`/`expiresAt`),
+   * flipping `Order.freightEstimated` to match. See design D3/`ShipmentService.dispatch`.
    */
-  static async relock(_orderId: string): Promise<void> {
-    // Intentionally unimplemented until superfrete-shipment-dispatch.
+  static async relock(orderId: string): Promise<void> {
+    const order = await db.orm.public.Order
+      .where({ id: orderId })
+      .include('orderItems')
+      .include('shippingAddress')
+      .include('shippingQuote')
+      .first();
+    if (!order) return;
+
+    const quote = order.shippingQuote as Record<string, unknown> | null | undefined;
+    if (!quote) return;
+
+    const isFresh = quote.expiresAt ? new Date(quote.expiresAt as string).getTime() > Date.now() : false;
+    if (isFresh && !quote.isEstimated) return;
+
+    const address = order.shippingAddress as Record<string, unknown> | null | undefined;
+    const orderItems = (order.orderItems ?? []) as Array<Record<string, unknown>>;
+    if (!address || orderItems.length === 0) return;
+
+    const requoted = await this.quoteForCart({
+      toCep: address.cep as string,
+      toState: address.state as string,
+      lines: orderItems.map((item) => ({ productId: item.productId as string, quantity: item.quantity as number })),
+      declaredValue: Number(quote.insuranceValue),
+    });
+
+    const chosen = requoted.options.find((o) => o.serviceId === quote.serviceId) ?? requoted.options[0];
+
+    await db.orm.public.ShippingQuote.where({ id: quote.id as string }).update({
+      price: chosen.price.toFixed(2),
+      isEstimated: requoted.estimated,
+      lockedAt: new Date(),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+
+    await db.orm.public.Order.where({ id: orderId }).update({
+      freightEstimated: requoted.estimated,
+      updatedAt: new Date(),
+    });
   }
 }

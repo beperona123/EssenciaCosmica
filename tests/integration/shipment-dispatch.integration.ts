@@ -1,0 +1,362 @@
+import crypto from 'crypto';
+import { NextRequest } from 'next/server';
+import { db } from '@/prisma/db';
+import { AuthService } from '@/services/auth.service';
+import { hashPassword } from '@/lib/auth/password';
+import { POST as dispatchPOST } from '@/app/api/admin/shipments/dispatch/route';
+import { POST as printPOST } from '@/app/api/admin/shipments/[id]/print/route';
+import { GET as ordersGET } from '@/app/api/admin/orders/route';
+
+const PASSWORD = 'Sup3r-S3cret!';
+const MFA_CODE = process.env.MOCK_OTP ?? '123456';
+
+beforeAll(() => {
+  process.env.MOCK_DADOSJAH = '1';
+  process.env.MOCK_SUPERFRETE = '1';
+});
+
+afterAll(() => {
+  delete process.env.MOCK_DADOSJAH;
+  delete process.env.MOCK_SUPERFRETE;
+});
+
+async function adminToken(): Promise<string> {
+  const email = `admin-shipdispatch-${crypto.randomUUID()}@test.com`;
+  await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'Shipments Admin',
+    passwordHash: await hashPassword(PASSWORD),
+    role: 'ADMIN',
+    updatedAt: new Date(),
+  });
+  await AuthService.requestAdminMFA(email, PASSWORD, '127.0.0.1');
+  const { accessToken } = await AuthService.verifyAdminMFA(email, PASSWORD, MFA_CODE, '127.0.0.1');
+  return accessToken;
+}
+
+async function seedProductWithBatch(batchStatus: 'ACTIVE' | 'PRE_SALE' = 'ACTIVE'): Promise<{ productId: string; batchId: string }> {
+  const productId = crypto.randomUUID();
+  await db.orm.public.Product.create({
+    id: productId,
+    category: 'oleos',
+    tarotCard: 'A Estrela',
+    name: 'Óleo Essencial',
+    description: 'Um blend ritualístico.',
+    ingredients: 'Óleos vegetais e essenciais.',
+    volume: '10ml',
+    ritualGuidance: 'Aplique respirando fundo.',
+    aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+    ritualPrePhrase: 'Antes de aplicar,',
+    ritualPhrase: 'respire fundo.',
+    ritualComplementaryText: 'Que seja.',
+    precautions: 'Evite contato com os olhos.',
+    compositionInci: 'Lavandula angustifolia oil',
+    ncm: '33019090',
+    cfop: '5102',
+    originCode: 0,
+    unidadeComercial: 'UN',
+    price: '50.00',
+    stock: 10,
+    updatedAt: new Date(),
+  });
+
+  const batchId = crypto.randomUUID();
+  await db.orm.public.Batch.create({
+    id: batchId,
+    productId,
+    totalQuantity: 10,
+    availableQuantity: 10,
+    regularPrice: '50.00',
+    status: batchStatus,
+    createdAt: new Date(),
+  });
+
+  return { productId, batchId };
+}
+
+/** A shipment ready to dispatch: PAYMENT_APPROVED order, an ACTIVE-batch item (or `batchStatus`), an authorized NF-e, and a DRAFT shipment with one package. */
+async function seedDispatchableOrder(batchStatus: 'ACTIVE' | 'PRE_SALE' = 'ACTIVE'): Promise<{ orderId: string; shipmentId: string }> {
+  const userId = crypto.randomUUID();
+  await db.orm.public.User.create({
+    id: userId,
+    email: `buyer-shipdispatch-${crypto.randomUUID()}@test.com`,
+    name: 'Cliente Teste',
+    role: 'CUSTOMER',
+    updatedAt: new Date(),
+  });
+
+  const { productId, batchId } = await seedProductWithBatch(batchStatus);
+
+  const orderId = crypto.randomUUID();
+  await db.orm.public.Order.create({
+    id: orderId,
+    userId,
+    status: 'PAYMENT_APPROVED',
+    subtotal: '100.00',
+    shipping: '15.00',
+    discount: '0.00',
+    total: '115.00',
+    postedAt: null,
+    updatedAt: new Date(),
+  });
+
+  await db.orm.public.OrderItem.create({
+    id: crypto.randomUUID(),
+    orderId,
+    productId,
+    batchId,
+    quantity: 2,
+    price: '50.00',
+  });
+
+  await db.orm.public.OrderShippingAddress.create({
+    id: crypto.randomUUID(),
+    orderId,
+    recipientName: 'Maria Silva',
+    recipientCpf: '12345678909',
+    cep: '20040020',
+    street: 'Rua B',
+    number: '10',
+    district: 'Centro',
+    city: 'Rio de Janeiro',
+    state: 'RJ',
+    createdAt: new Date(),
+  });
+
+  const quoteId = crypto.randomUUID();
+  await db.orm.public.ShippingQuote.create({
+    id: quoteId,
+    orderId,
+    source: 'SUPERFRETE_LIVE',
+    fromCep: '01310100',
+    toCep: '20040020',
+    serviceId: 1,
+    serviceName: 'PAC',
+    price: '15.00',
+    insuranceValue: '100.00',
+    packedWeightGrams: 500,
+    packedHeightMm: 100,
+    packedWidthMm: 100,
+    packedLengthMm: 100,
+    isEstimated: false,
+    lockedAt: new Date(),
+    createdAt: new Date(),
+  });
+
+  await db.orm.public.Order.where({ id: orderId }).update({ shippingQuoteId: quoteId });
+
+  await db.orm.public.FiscalDocument.create({
+    id: crypto.randomUUID(),
+    orderId,
+    ref: `pedido-${orderId}`,
+    status: 'AUTHORIZED',
+    chave: `chave-${orderId}`,
+    protocolo: `prot-${orderId}`,
+    authorizedAt: new Date(),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+
+  const shipmentId = crypto.randomUUID();
+  await db.orm.public.Shipment.create({
+    id: shipmentId,
+    orderId,
+    sequence: 1,
+    type: 'ORIGINAL',
+    status: 'DRAFT',
+    shippingQuoteId: quoteId,
+    toName: 'Maria Silva',
+    toCpf: '12345678909',
+    toCep: '20040020',
+    toStreet: 'Rua B',
+    toNumber: '10',
+    toDistrict: 'Centro',
+    toCity: 'Rio de Janeiro',
+    toState: 'RJ',
+    packagingConfirmedAt: new Date(),
+    packagingConfirmedByUserId: 'seed',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+
+  await db.orm.public.ShipmentPackage.create({
+    id: crypto.randomUUID(),
+    shipmentId,
+    sequence: 1,
+    weightGrams: 500,
+    heightMm: 100,
+    widthMm: 100,
+    lengthMm: 100,
+    contentsJson: [{ productId, quantity: 2 }],
+    createdAt: new Date(),
+  });
+
+  return { orderId, shipmentId };
+}
+
+function dispatch(token: string | null, shipmentIds: string[]) {
+  return Promise.resolve(
+    dispatchPOST(
+      new NextRequest('http://localhost/api/admin/shipments/dispatch', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(token ? { cookie: `accessToken=${token}` } : {}),
+        },
+        body: JSON.stringify({ shipmentIds }),
+      }),
+    ),
+  );
+}
+
+function print(token: string | null, shipmentId: string) {
+  return Promise.resolve(
+    printPOST(
+      new NextRequest(`http://localhost/api/admin/shipments/${shipmentId}/print`, {
+        method: 'POST',
+        headers: token ? { cookie: `accessToken=${token}` } : {},
+      }),
+      { params: Promise.resolve({ id: shipmentId }) },
+    ),
+  );
+}
+
+describe('POST /api/admin/shipments/dispatch (DB integration)', () => {
+  it('rejects a request with no admin token', async () => {
+    const res = await dispatch(null, [crypto.randomUUID()]);
+    expect(res.status).toBe(403);
+  });
+
+  it('dispatches a batch of eligible shipments and returns per-shipment results', async () => {
+    const token = await adminToken();
+    const first = await seedDispatchableOrder();
+    const second = await seedDispatchableOrder();
+
+    const res = await dispatch(token, [first.shipmentId, second.shipmentId]);
+    if (res.status !== 200) console.log(await res.text());
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.data).toHaveLength(2);
+    expect(body.data.every((r: { ok: boolean }) => r.ok)).toBe(true);
+
+    const shipment1 = await db.orm.public.Shipment.where({ id: first.shipmentId }).first();
+    expect(shipment1?.status).toBe('LABEL_PURCHASED');
+    expect(shipment1?.trackingCode).toBeTruthy();
+    expect(shipment1?.superfreteOrderId).toBeTruthy();
+  });
+
+  it('is idempotent on replay — a second dispatch call for an already-purchased shipment is a no-op', async () => {
+    const token = await adminToken();
+    const { shipmentId } = await seedDispatchableOrder();
+
+    await dispatch(token, [shipmentId]);
+    const afterFirst = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+
+    const res2 = await dispatch(token, [shipmentId]);
+    expect(res2.status).toBe(200);
+    const body2 = await res2.json();
+    expect(body2.data).toEqual([{ shipmentId, ok: true }]);
+
+    const afterSecond = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+    expect(afterSecond?.superfreteOrderId).toBe(afterFirst?.superfreteOrderId);
+    expect(afterSecond?.trackingCode).toBe(afterFirst?.trackingCode);
+  });
+
+  it('returns a blocked PRE_SALE_ITEM_PENDING result — not a thrown error — for an order with a still-pre-sale item', async () => {
+    const token = await adminToken();
+    const { shipmentId, orderId } = await seedDispatchableOrder('PRE_SALE');
+
+    const res = await dispatch(token, [shipmentId]);
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.data).toEqual([
+      expect.objectContaining({ shipmentId, ok: false, error: 'PRE_SALE_ITEM_PENDING', taskId: expect.any(String) }),
+    ]);
+
+    const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+    expect(shipment?.status).toBe('DRAFT');
+
+    const tasks = await db.orm.public.AdminTask.where({ orderId, type: 'PRE_SALE_ITEM_PENDING' }).all();
+    expect(tasks.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('POST /api/admin/shipments/[id]/print (DB integration)', () => {
+  it('rejects a request with no admin token', async () => {
+    const res = await print(null, crypto.randomUUID());
+    expect(res.status).toBe(403);
+  });
+
+  it('prints a LABEL_PURCHASED shipment, storing the label URL and moving it to PRINTED', async () => {
+    const token = await adminToken();
+    const { shipmentId } = await seedDispatchableOrder();
+    await dispatch(token, [shipmentId]);
+
+    const res = await print(token, shipmentId);
+    if (res.status !== 200) console.log(await res.text());
+    expect(res.status).toBe(200);
+
+    const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+    expect(shipment?.status).toBe('PRINTED');
+    expect(shipment?.labelUrl).toBeTruthy();
+  });
+});
+
+function listOrders(token: string, params: Record<string, string>) {
+  const query = new URLSearchParams(params).toString();
+  return Promise.resolve(
+    ordersGET(
+      new NextRequest(`http://localhost/api/admin/orders?${query}`, {
+        headers: { cookie: `accessToken=${token}` },
+      }),
+    ),
+  );
+}
+
+describe('GET /api/admin/orders?readyToDispatch=1 (DB integration)', () => {
+  it('excludes an order with a still-pre-sale item, and includes it once the batch becomes ACTIVE', async () => {
+    const token = await adminToken();
+    const { orderId, batchId } = await (async () => {
+      const seeded = await seedDispatchableOrder('PRE_SALE');
+      const item = await db.orm.public.OrderItem.where({ orderId: seeded.orderId }).first();
+      return { orderId: seeded.orderId, batchId: item!.batchId as string };
+    })();
+
+    const before = await listOrders(token, { readyToDispatch: '1', limit: '100' });
+    const beforeBody = await before.json();
+    expect(beforeBody.data.some((o: { id: string }) => o.id === orderId)).toBe(false);
+
+    await db.orm.public.Batch.where({ id: batchId }).update({ status: 'ACTIVE' });
+
+    const after = await listOrders(token, { readyToDispatch: '1', limit: '100' });
+    const afterBody = await after.json();
+    expect(afterBody.data.some((o: { id: string }) => o.id === orderId)).toBe(true);
+  });
+
+  it('lists a fully-ready order with its shipmentId, for the bulk dispatch action', async () => {
+    const token = await adminToken();
+    const { orderId, shipmentId } = await seedDispatchableOrder();
+
+    const res = await listOrders(token, { readyToDispatch: '1', limit: '100' });
+    const body = await res.json();
+    const found = body.data.find((o: { id: string }) => o.id === orderId);
+    expect(found).toBeTruthy();
+    expect(found.shipmentId).toBe(shipmentId);
+    expect(found.packagingConfirmed).toBe(true);
+  });
+
+  it('flags an order whose shipment packaging is not yet confirmed, while still listing it', async () => {
+    const token = await adminToken();
+    const { orderId, shipmentId } = await seedDispatchableOrder();
+    await db.orm.public.Shipment.where({ id: shipmentId }).update({ packagingConfirmedAt: null, packagingConfirmedByUserId: null });
+
+    const res = await listOrders(token, { readyToDispatch: '1', limit: '100' });
+    const body = await res.json();
+    const found = body.data.find((o: { id: string }) => o.id === orderId);
+    expect(found).toBeTruthy();
+    expect(found.packagingConfirmed).toBe(false);
+  });
+});

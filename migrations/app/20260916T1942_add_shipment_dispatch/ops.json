@@ -1,0 +1,472 @@
+[
+  {
+    "id": "addNativeEnumValue.AdminTaskType.PRE_SALE_ITEM_PENDING",
+    "label": "Add value \"PRE_SALE_ITEM_PENDING\" to enum type \"AdminTaskType\"",
+    "summary": "Adds value \"PRE_SALE_ITEM_PENDING\" to enum type \"AdminTaskType\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AdminTaskType"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"AdminTaskType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AdminTaskType",
+          "e"
+        ]
+      },
+      {
+        "description": "ensure value \"PRE_SALE_ITEM_PENDING\" is absent from enum type \"AdminTaskType\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AdminTaskType",
+          "PRE_SALE_ITEM_PENDING"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"PRE_SALE_ITEM_PENDING\" to enum type \"AdminTaskType\"",
+        "sql": "ALTER TYPE \"public\".\"AdminTaskType\" ADD VALUE 'PRE_SALE_ITEM_PENDING'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"PRE_SALE_ITEM_PENDING\" exists on enum type \"AdminTaskType\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AdminTaskType",
+          "PRE_SALE_ITEM_PENDING"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "addNativeEnumValue.AdminTaskType.PACKAGING_NOT_CONFIRMED",
+    "label": "Add value \"PACKAGING_NOT_CONFIRMED\" to enum type \"AdminTaskType\"",
+    "summary": "Adds value \"PACKAGING_NOT_CONFIRMED\" to enum type \"AdminTaskType\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AdminTaskType"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"AdminTaskType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AdminTaskType",
+          "e"
+        ]
+      },
+      {
+        "description": "ensure value \"PACKAGING_NOT_CONFIRMED\" is absent from enum type \"AdminTaskType\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AdminTaskType",
+          "PACKAGING_NOT_CONFIRMED"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"PACKAGING_NOT_CONFIRMED\" to enum type \"AdminTaskType\"",
+        "sql": "ALTER TYPE \"public\".\"AdminTaskType\" ADD VALUE 'PACKAGING_NOT_CONFIRMED'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"PACKAGING_NOT_CONFIRMED\" exists on enum type \"AdminTaskType\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AdminTaskType",
+          "PACKAGING_NOT_CONFIRMED"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "createNativeEnumType.ShipmentStatus",
+    "label": "Create enum type \"ShipmentStatus\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "ShipmentStatus"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"ShipmentStatus\"",
+        "sql": "CREATE TYPE \"public\".\"ShipmentStatus\" AS ENUM ('DRAFT', 'QUOTE_LOCKED', 'LABEL_PURCHASED', 'PRINTED', 'POSTED', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'UNDELIVERED', 'RETURNED', 'CANCELLED', 'EXPIRED')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.ShipmentType",
+    "label": "Create enum type \"ShipmentType\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "ShipmentType"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"ShipmentType\"",
+        "sql": "CREATE TYPE \"public\".\"ShipmentType\" AS ENUM ('ORIGINAL', 'SPLIT', 'REPLACEMENT', 'REDELIVERY')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.Shipment",
+    "label": "Create table \"Shipment\"",
+    "summary": "Creates table \"Shipment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "Shipment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"Shipment\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Shipment\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"Shipment\"",
+        "sql": "CREATE TABLE \"public\".\"Shipment\" (\n  \"cancelReason\" text,\n  \"canceledAt\" timestamp(3),\n  \"carrier\" text,\n  \"carrierStatusRaw\" text,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"deliveredAt\" timestamp(3),\n  \"dispatchIdempotencyKey\" text,\n  \"exceptionFlaggedAt\" timestamp(3),\n  \"expiredAt\" timestamp(3),\n  \"fiscalDocumentId\" text,\n  \"generatedAt\" timestamp(3),\n  \"id\" text NOT NULL,\n  \"insuranceValue\" numeric(10,2),\n  \"labelFormat\" text,\n  \"labelUrl\" text,\n  \"orderId\" text NOT NULL,\n  \"packagingConfirmedAt\" timestamp(3),\n  \"packagingConfirmedByUserId\" text,\n  \"postedAt\" timestamp(3),\n  \"price\" numeric(10,2),\n  \"provider\" text DEFAULT 'superfrete' NOT NULL,\n  \"sequence\" int4 DEFAULT 1 NOT NULL,\n  \"serviceId\" int4,\n  \"serviceName\" text,\n  \"shippingQuoteId\" text,\n  \"status\" \"ShipmentStatus\" DEFAULT 'DRAFT'::\"ShipmentStatus\" NOT NULL,\n  \"superfreteCartId\" text,\n  \"superfreteOrderId\" text,\n  \"toCep\" text NOT NULL,\n  \"toCity\" text NOT NULL,\n  \"toComplement\" text,\n  \"toCpf\" text,\n  \"toDistrict\" text NOT NULL,\n  \"toName\" text NOT NULL,\n  \"toNumber\" text NOT NULL,\n  \"toPhone\" text,\n  \"toState\" text NOT NULL,\n  \"toStreet\" text NOT NULL,\n  \"trackingCode\" text,\n  \"trackingUrl\" text,\n  \"type\" \"ShipmentType\" DEFAULT 'ORIGINAL'::\"ShipmentType\" NOT NULL,\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"Shipment\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Shipment\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.ShipmentPackage",
+    "label": "Create table \"ShipmentPackage\"",
+    "summary": "Creates table \"ShipmentPackage\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ShipmentPackage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ShipmentPackage\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShipmentPackage\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ShipmentPackage\"",
+        "sql": "CREATE TABLE \"public\".\"ShipmentPackage\" (\n  \"contentsJson\" json,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"heightMm\" int4 NOT NULL,\n  \"id\" text NOT NULL,\n  \"insuranceValue\" numeric(10,2),\n  \"lengthMm\" int4 NOT NULL,\n  \"packagingOptionId\" text,\n  \"sequence\" int4 NOT NULL,\n  \"shipmentId\" text NOT NULL,\n  \"trackingCode\" text,\n  \"weightGrams\" int4 NOT NULL,\n  \"widthMm\" int4 NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ShipmentPackage\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShipmentPackage\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.Shipment.Shipment_superfreteOrderId_key",
+    "label": "Add unique constraint on \"Shipment\" (superfreteOrderId)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Shipment_superfreteOrderId_key",
+        "table": "Shipment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Shipment_superfreteOrderId_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Shipment_superfreteOrderId_key",
+          "public",
+          "\"public\".\"Shipment\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Shipment_superfreteOrderId_key\"",
+        "sql": "ALTER TABLE \"public\".\"Shipment\" ADD CONSTRAINT \"Shipment_superfreteOrderId_key\" UNIQUE (\"superfreteOrderId\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Shipment_superfreteOrderId_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Shipment_superfreteOrderId_key",
+          "public",
+          "\"public\".\"Shipment\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.Shipment.Shipment_dispatchIdempotencyKey_key",
+    "label": "Add unique constraint on \"Shipment\" (dispatchIdempotencyKey)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "Shipment_dispatchIdempotencyKey_key",
+        "table": "Shipment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"Shipment_dispatchIdempotencyKey_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Shipment_dispatchIdempotencyKey_key",
+          "public",
+          "\"public\".\"Shipment\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"Shipment_dispatchIdempotencyKey_key\"",
+        "sql": "ALTER TABLE \"public\".\"Shipment\" ADD CONSTRAINT \"Shipment_dispatchIdempotencyKey_key\" UNIQUE (\"dispatchIdempotencyKey\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify constraint \"Shipment_dispatchIdempotencyKey_key\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Shipment_dispatchIdempotencyKey_key",
+          "public",
+          "\"public\".\"Shipment\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.Shipment.Shipment_orderId_idx_d284871b",
+    "label": "Create index \"Shipment_orderId_idx_d284871b\" on \"Shipment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Shipment_orderId_idx_d284871b",
+        "table": "Shipment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Shipment_orderId_idx_d284871b\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Shipment_orderId_idx_d284871b\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Shipment_orderId_idx_d284871b\"",
+        "sql": "CREATE INDEX \"Shipment_orderId_idx_d284871b\" ON \"public\".\"Shipment\" (\"orderId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Shipment_orderId_idx_d284871b\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Shipment_orderId_idx_d284871b\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ShipmentPackage.ShipmentPackage_shipmentId_idx_e3606ec1",
+    "label": "Create index \"ShipmentPackage_shipmentId_idx_e3606ec1\" on \"ShipmentPackage\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ShipmentPackage_shipmentId_idx_e3606ec1",
+        "table": "ShipmentPackage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ShipmentPackage_shipmentId_idx_e3606ec1\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShipmentPackage_shipmentId_idx_e3606ec1\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ShipmentPackage_shipmentId_idx_e3606ec1\"",
+        "sql": "CREATE INDEX \"ShipmentPackage_shipmentId_idx_e3606ec1\" ON \"public\".\"ShipmentPackage\" (\"shipmentId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ShipmentPackage_shipmentId_idx_e3606ec1\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ShipmentPackage_shipmentId_idx_e3606ec1\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.Shipment.Shipment_orderId_fkey",
+    "label": "Add foreign key \"Shipment_orderId_fkey\" on \"Shipment\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "Shipment_orderId_fkey",
+        "table": "Shipment"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"Shipment_orderId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Shipment_orderId_fkey",
+          "public",
+          "\"public\".\"Shipment\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"Shipment_orderId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"Shipment\"\nADD CONSTRAINT \"Shipment_orderId_fkey\"\nFOREIGN KEY (\"orderId\")\nREFERENCES \"public\".\"Order\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"Shipment_orderId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "Shipment_orderId_fkey",
+          "public",
+          "\"public\".\"Shipment\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ShipmentPackage.ShipmentPackage_shipmentId_fkey",
+    "label": "Add foreign key \"ShipmentPackage_shipmentId_fkey\" on \"ShipmentPackage\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ShipmentPackage_shipmentId_fkey",
+        "table": "ShipmentPackage"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ShipmentPackage_shipmentId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ShipmentPackage_shipmentId_fkey",
+          "public",
+          "\"public\".\"ShipmentPackage\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ShipmentPackage_shipmentId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ShipmentPackage\"\nADD CONSTRAINT \"ShipmentPackage_shipmentId_fkey\"\nFOREIGN KEY (\"shipmentId\")\nREFERENCES \"public\".\"Shipment\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ShipmentPackage_shipmentId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ShipmentPackage_shipmentId_fkey",
+          "public",
+          "\"public\".\"ShipmentPackage\""
+        ]
+      }
+    ]
+  }
+]

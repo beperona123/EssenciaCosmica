@@ -7,9 +7,13 @@ import { db } from '@/prisma/db';
 
 beforeEach(async () => {
   // Cleans all tables for total isolation between tests.
-  // OrderPromotion / PromotionRedemption are FK-cascaded from Order, User, and
-  // Promotion, so truncating those three with CASCADE clears them too.
-  const tables = ['Session', 'Address', 'OrderItem', 'Order', 'Promotion', 'User', 'StoreConfig', 'ShippingRule'];
+  // OrderPromotion / PromotionRedemption / Shipment / ShipmentPackage /
+  // FiscalDocument are FK-cascaded from Order (or from Shipment, in turn
+  // cascaded from Order), so truncating Order with CASCADE clears them too.
+  // AdminTask is the one exception — its orderId/shipmentId/fiscalDocumentId
+  // are plain nullable columns, not FKs (by design, so a task can outlive
+  // its linked entity), so it never cascades and must be truncated directly.
+  const tables = ['Session', 'Address', 'OrderItem', 'AdminTask', 'Order', 'Promotion', 'User', 'StoreConfig', 'ShippingRule'];
   for (const table of tables) {
     await prisma.$executeRawUnsafe(`TRUNCATE TABLE "${table}" CASCADE;`);
   }

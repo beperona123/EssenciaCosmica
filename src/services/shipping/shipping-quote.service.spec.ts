@@ -16,6 +16,8 @@ const mockBoxesAll = jest.fn();
 const mockOverridesAll = jest.fn();
 const mockRuleFirst = jest.fn();
 const mockShippingQuoteCreate = jest.fn();
+const mockOrderWhere = jest.fn();
+const mockShippingQuoteWhere = jest.fn();
 
 jest.mock('@/prisma/db', () => ({
   db: {
@@ -25,7 +27,8 @@ jest.mock('@/prisma/db', () => ({
         PackagingOption: { where: jest.fn(() => ({ all: mockBoxesAll })) },
         PackagingOptionProduct: { all: mockOverridesAll },
         ShippingRule: { where: jest.fn(() => ({ first: mockRuleFirst })) },
-        ShippingQuote: { create: mockShippingQuoteCreate },
+        ShippingQuote: { create: mockShippingQuoteCreate, where: mockShippingQuoteWhere },
+        Order: { where: mockOrderWhere },
       },
     },
   },
@@ -271,5 +274,73 @@ describe('ShippingQuoteService.lockForOrder', () => {
     };
 
     await expect(ShippingQuoteService.lockForOrder('order-1', 99, quote)).rejects.toThrow(ValidationError);
+  });
+});
+
+describe('ShippingQuoteService.relock', () => {
+  function orderChain(order: unknown) {
+    const chain = {
+      include: jest.fn(),
+      first: jest.fn().mockResolvedValue(order),
+      update: jest.fn().mockResolvedValue(order),
+    };
+    chain.include.mockReturnValue(chain);
+    return chain;
+  }
+
+  const FRESH_QUOTE = {
+    id: 'sq1',
+    serviceId: 1,
+    insuranceValue: '150.00',
+    isEstimated: false,
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  };
+  const STALE_QUOTE = { ...FRESH_QUOTE, expiresAt: new Date(Date.now() - 60 * 1000) };
+  const ADDRESS = { cep: '20040020', state: 'RJ' };
+  const ORDER_ITEMS = [{ productId: 'p1', quantity: 1 }];
+
+  it('does nothing when the locked quote is still fresh and not estimated', async () => {
+    mockOrderWhere.mockReturnValue(orderChain({ id: 'order-1', shippingQuote: FRESH_QUOTE, shippingAddress: ADDRESS, orderItems: ORDER_ITEMS }));
+
+    await ShippingQuoteService.relock('order-1');
+
+    expect(mockCalculate).not.toHaveBeenCalled();
+    expect(mockShippingQuoteWhere).not.toHaveBeenCalled();
+  });
+
+  it('re-quotes a stale locked quote and updates it plus the order when the fresh quote is now estimated', async () => {
+    const chain = orderChain({ id: 'order-1', shippingQuote: STALE_QUOTE, shippingAddress: ADDRESS, orderItems: ORDER_ITEMS });
+    mockOrderWhere.mockReturnValue(chain);
+    const quoteChain = { update: jest.fn().mockResolvedValue({ id: 'sq1' }) };
+    mockShippingQuoteWhere.mockReturnValue(quoteChain);
+    mockProductsAll.mockResolvedValue([{ id: 'p1', weightGrams: null, heightMm: null, widthMm: null, lengthMm: null }]);
+
+    await ShippingQuoteService.relock('order-1');
+
+    expect(mockShippingQuoteWhere).toHaveBeenCalledWith({ id: 'sq1' });
+    expect(quoteChain.update).toHaveBeenCalledWith(expect.objectContaining({ isEstimated: true }));
+    expect(chain.update).toHaveBeenCalledWith(expect.objectContaining({ freightEstimated: true }));
+  });
+
+  it('re-quotes a stale locked quote and keeps freightEstimated false when a live quote is available', async () => {
+    const chain = orderChain({ id: 'order-1', shippingQuote: STALE_QUOTE, shippingAddress: ADDRESS, orderItems: ORDER_ITEMS });
+    mockOrderWhere.mockReturnValue(chain);
+    const quoteChain = { update: jest.fn().mockResolvedValue({ id: 'sq1' }) };
+    mockShippingQuoteWhere.mockReturnValue(quoteChain);
+    mockCalculate.mockResolvedValue([{ serviceId: 1, name: 'PAC', carrier: 'Correios', price: 23.61, deliveryDays: 5, deliveryRangeMin: 4, deliveryRangeMax: 6 }]);
+
+    await ShippingQuoteService.relock('order-1');
+
+    expect(quoteChain.update).toHaveBeenCalledWith(expect.objectContaining({ isEstimated: false, price: '23.61' }));
+    expect(chain.update).toHaveBeenCalledWith(expect.objectContaining({ freightEstimated: false }));
+  });
+
+  it('does nothing when the order has no shipping quote yet', async () => {
+    mockOrderWhere.mockReturnValue(orderChain({ id: 'order-1', shippingQuote: null, shippingAddress: ADDRESS, orderItems: ORDER_ITEMS }));
+
+    await ShippingQuoteService.relock('order-1');
+
+    expect(mockCalculate).not.toHaveBeenCalled();
+    expect(mockShippingQuoteWhere).not.toHaveBeenCalled();
   });
 });

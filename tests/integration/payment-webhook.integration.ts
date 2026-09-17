@@ -177,7 +177,8 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
 
   it('still returns 200 and does not fail the webhook when NF-e emission fails (order missing fiscal data)', async () => {
     // No addFiscalPrereqs() call — the order has no items/shipping address,
-    // so FiscalService.buildNfePayload throws inside emitForOrder.
+    // so both ShipmentService.createDraft and FiscalService.buildNfePayload
+    // throw inside the orchestrator; each raises its own task, isolated.
     const orderId = await seedOrder('AWAITING_PAYMENT');
 
     const res = await call(abacatePayEvent(orderId), SECRET);
@@ -187,7 +188,7 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
 
     const tasks = await db.orm.public.AdminTask.where({ orderId }).all();
     expect(tasks.length).toBeGreaterThanOrEqual(1);
-    expect(tasks[0].type).toBe('NFE_EMISSION_FAILED');
+    expect(tasks.some((t) => t.type === 'NFE_EMISSION_FAILED')).toBe(true);
   });
 
   it('makes a duplicate confirmation event for the same order a no-op', async () => {

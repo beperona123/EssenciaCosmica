@@ -43,9 +43,14 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
     .include('user')
     .include('promotions')
     .include('shippingQuote')
+    .include('shipments', (s) => s.include('packages'))
     .first();
 
   if (!order) throw new NotFoundError('Pedido não encontrado.');
+
+  const shipment = (order.shipments ?? []).find((s) => s.type === 'ORIGINAL') ?? null;
+  const openTasks = await db.orm.public.AdminTask.where({ orderId: id, status: 'OPEN' }).all();
+  const { shipments: _shipments, ...orderWithoutShipments } = order;
 
   // Best-effort: resolve the order here if its PIX deadline has passed.
   // Runs before the status-history read below so a fresh history row
@@ -95,7 +100,17 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
   return NextResponse.json(
-    { data: { ...order, ...reconciled, promotions, statusHistory: sortedHistory, fiscalDocument: fiscalDocumentView } },
+    {
+      data: {
+        ...orderWithoutShipments,
+        ...reconciled,
+        promotions,
+        statusHistory: sortedHistory,
+        fiscalDocument: fiscalDocumentView,
+        shipment,
+        openTasks,
+      },
+    },
     { status: 200 }
   );
 });

@@ -12,6 +12,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') ?? '20', 10)));
   const status = searchParams.get('status');
   const q = searchParams.get('q')?.trim() ?? '';
+  const readyToDispatch = searchParams.get('readyToDispatch') === '1';
 
   const all = await db.orm.public.Order.orderBy((o) => o.createdAt.desc()).all();
 
@@ -23,13 +24,55 @@ export const GET = apiHandler(async (req: NextRequest) => {
     );
   }
 
+  // "Pronto para despachar" — see shipment-fulfilment spec's "A ready-to-dispatch
+  // queue" requirement: paid/separating, a DRAFT shipment, a locked non-estimated
+  // quote, no manual handling, an authorized NF-e, and every item's batch ACTIVE.
+  // Batch launch status is read live here — no caching — so a launch makes the
+  // order appear on the very next fetch.
+  const shipmentIdByOrderId = new Map<string, string>();
+  const packagingConfirmedByOrderId = new Map<string, boolean>();
+  if (readyToDispatch) {
+    const candidates = filtered.filter(
+      (o) => ['PAYMENT_APPROVED', 'SEPARATING'].includes(o.status) && !o.manualHandlingRequired,
+    );
+    const checked = await Promise.all(
+      candidates.map(async (o) => {
+        const shipment = await db.orm.public.Shipment.where({ orderId: o.id, type: 'ORIGINAL' }).first();
+        if (!shipment || shipment.status !== 'DRAFT') return null;
+
+        const quote = o.shippingQuoteId
+          ? await db.orm.public.ShippingQuote.where({ id: o.shippingQuoteId }).first()
+          : null;
+        if (!quote || !quote.lockedAt || quote.isEstimated) return null;
+
+        const fiscalDocuments = await db.orm.public.FiscalDocument.where({ orderId: o.id }).all();
+        if (!fiscalDocuments.some((d) => d.status === 'AUTHORIZED')) return null;
+
+        const items = await db.orm.public.OrderItem.where({ orderId: o.id }).include('batch').all();
+        const everyItemActive =
+          items.length > 0 && items.every((item) => (item.batch as { status?: string } | null)?.status === 'ACTIVE');
+        if (!everyItemActive) return null;
+
+        shipmentIdByOrderId.set(o.id, shipment.id);
+        packagingConfirmedByOrderId.set(o.id, Boolean(shipment.packagingConfirmedAt));
+        return o;
+      }),
+    );
+    filtered = checked.filter((o): o is NonNullable<typeof o> => o !== null);
+  }
+
   const total = filtered.length;
   const pageOrders = filtered.slice((page - 1) * limit, page * limit);
 
   // Best-effort: resolve any expired-unpaid order on this page before
   // serialising. `reconcileMany` never throws.
   const reconciled = await PaymentExpiryService.reconcileMany(pageOrders);
-  const data = pageOrders.map((o, i) => ({ ...o, ...reconciled[i] }));
+  const data = pageOrders.map((o, i) => ({
+    ...o,
+    ...reconciled[i],
+    ...(shipmentIdByOrderId.has(o.id) ? { shipmentId: shipmentIdByOrderId.get(o.id) } : {}),
+    ...(packagingConfirmedByOrderId.has(o.id) ? { packagingConfirmed: packagingConfirmedByOrderId.get(o.id) } : {}),
+  }));
 
   // Attach user names
   const userIds = [...new Set(data.map((o) => o.userId))];

@@ -246,5 +246,265 @@ describe('SuperFreteService', () => {
       expect(options.map((o) => o.serviceId)).toEqual([1, 2]);
       expect(options[0].price).toBeGreaterThan(0);
     });
+
+    it('mocks every fulfilment method with no network call and no token required', async () => {
+      delete process.env.SUPERFRETE_TOKEN;
+
+      const cart = await SuperFreteService.createCart(VALID_CART_INPUT);
+      expect(cart.orderId).toBeTruthy();
+
+      const checkout = await SuperFreteService.checkout([cart.orderId]);
+      expect(checkout[0].trackingCode).toBeTruthy();
+
+      const printed = await SuperFreteService.printTag([cart.orderId]);
+      expect(printed.url).toBeTruthy();
+
+      const info = await SuperFreteService.getOrderInfo(cart.orderId);
+      expect(info.id).toBe(cart.orderId);
+
+      const list = await SuperFreteService.listOrders({});
+      expect(Array.isArray(list)).toBe(true);
+
+      const cancelled = await SuperFreteService.cancelOrder(cart.orderId, 'Motivo de teste para cancelamento.');
+      expect(cancelled.ok).toBe(true);
+
+      const user = await SuperFreteService.getUser();
+      expect(user.balance).toBeGreaterThan(0);
+      expect(user.limits.shipmentsAvailable).toBeGreaterThan(0);
+
+      const webhook = await SuperFreteService.registerWebhook('https://example.com/webhooks/superfrete', ['order.posted']);
+      expect(webhook.ok).toBe(true);
+
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  const VALID_ADDRESS = {
+    name: 'Loja Essência Cósmica',
+    phone: '11999999999',
+    document: '12345678901',
+    postalCode: '01310100',
+    address: 'Av. Paulista',
+    number: '1000',
+    complement: null,
+    district: 'Bela Vista',
+    city: 'São Paulo',
+    stateAbbr: 'SP',
+  };
+
+  const VALID_VOLUME = { heightCm: 10, widthCm: 20, lengthCm: 30, weightKg: 1 };
+
+  const VALID_CART_INPUT = {
+    serviceId: 1,
+    from: VALID_ADDRESS,
+    to: { ...VALID_ADDRESS, name: 'Cliente Teste', document: null },
+    volumes: [VALID_VOLUME],
+    insuranceValue: 150,
+    nonCommercial: false,
+    invoiceKey: '3'.repeat(44),
+    invoiceNumber: '123',
+    tag: 'order-123',
+    tagUrl: 'https://admin.example.com/admin/orders/order-123',
+  };
+
+  describe('createCart', () => {
+    it('sends from/to/service/volumes/options and maps the created cart order', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({ id: 'cart-order-1', price: '19.90' }),
+      });
+
+      const result = await SuperFreteService.createCart(VALID_CART_INPUT);
+
+      const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
+      expect(url).toBe('https://sandbox.superfrete.com/api/v0/cart');
+      expect(init.method).toBe('POST');
+      expect(init.headers.Authorization).toBe('Bearer test-token');
+
+      const body = JSON.parse(init.body);
+      expect(body.service).toBe(1);
+      expect(body.from.postal_code).toBe('01310100');
+      expect(body.to.postal_code).toBe('01310100');
+      expect(body.volumes).toEqual([{ height: 10, width: 20, length: 30, weight: 1, insurance_value: 0 }]);
+      expect(body.options.insurance_value).toBe(150);
+      expect(body.options.non_commercial).toBe(false);
+      expect(body.options.invoice).toEqual({ key: '3'.repeat(44), number: '123' });
+      expect(body.options.tags).toEqual([{ tag: 'order-123', url: 'https://admin.example.com/admin/orders/order-123' }]);
+      expect(body.platform).toBe('Essência Cósmica');
+
+      expect(result).toEqual({ orderId: 'cart-order-1', price: 19.9, raw: { id: 'cart-order-1', price: '19.90' } });
+    });
+
+    it('throws ValidationError for an invalid CEP, without calling fetch', async () => {
+      await expect(
+        SuperFreteService.createCart({ ...VALID_CART_INPUT, to: { ...VALID_ADDRESS, postalCode: '123' } }),
+      ).rejects.toThrow(ValidationError);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('throws ValidationError for an out-of-bounds volume, without calling fetch', async () => {
+      await expect(
+        SuperFreteService.createCart({ ...VALID_CART_INPUT, volumes: [{ ...VALID_VOLUME, weightKg: 200 }] }),
+      ).rejects.toThrow(ValidationError);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('throws ExternalServiceError on a non-ok response', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: false, json: async () => ({}) });
+      await expect(SuperFreteService.createCart(VALID_CART_INPUT)).rejects.toThrow(ExternalServiceError);
+    });
+  });
+
+  describe('checkout', () => {
+    it('sends the order ids and maps the purchased tracking/label info', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          purchase: {
+            orders: [{ id: 'cart-order-1', tracking: 'SF123456789BR', price: '19.90', status: 'posted' }],
+          },
+        }),
+      });
+
+      const [url, init] = await captureFetchCall(() => SuperFreteService.checkout(['cart-order-1']));
+      expect(url).toBe('https://sandbox.superfrete.com/api/v0/checkout');
+      expect(JSON.parse(init.body)).toEqual({ orders: ['cart-order-1'] });
+
+      const results = await SuperFreteService.checkout(['cart-order-1']);
+      expect(results).toEqual([
+        {
+          orderId: 'cart-order-1',
+          trackingCode: 'SF123456789BR',
+          trackingUrl: expect.stringContaining('SF123456789BR'),
+          labelUrl: null,
+          price: 19.9,
+          raw: { id: 'cart-order-1', tracking: 'SF123456789BR', price: '19.90', status: 'posted' },
+        },
+      ]);
+    });
+
+    it('throws ValidationError for an empty order id list, without calling fetch', async () => {
+      await expect(SuperFreteService.checkout([])).rejects.toThrow(ValidationError);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('printTag', () => {
+    it('sends the order ids and maps the label URL', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ url: 'https://superfrete.com/label.pdf' }) });
+
+      const [url, init] = await captureFetchCall(() => SuperFreteService.printTag(['cart-order-1']));
+      expect(url).toBe('https://sandbox.superfrete.com/api/v0/tag/print');
+      expect(JSON.parse(init.body)).toEqual({ orders: ['cart-order-1'] });
+
+      const result = await SuperFreteService.printTag(['cart-order-1']);
+      expect(result.url).toBe('https://superfrete.com/label.pdf');
+    });
+
+    it('throws ValidationError for an empty order id list, without calling fetch', async () => {
+      await expect(SuperFreteService.printTag([])).rejects.toThrow(ValidationError);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getOrderInfo', () => {
+    it('fetches by id and maps the order status', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({ id: 'cart-order-1', status: 'posted', tracking: 'SF123456789BR' }),
+      });
+
+      const [url] = await captureFetchCall(() => SuperFreteService.getOrderInfo('cart-order-1'));
+      expect(url).toBe('https://sandbox.superfrete.com/api/v0/order/info/cart-order-1');
+
+      const result = await SuperFreteService.getOrderInfo('cart-order-1');
+      expect(result).toEqual({
+        id: 'cart-order-1',
+        status: 'posted',
+        trackingCode: 'SF123456789BR',
+        raw: { id: 'cart-order-1', status: 'posted', tracking: 'SF123456789BR' },
+      });
+    });
+
+    it('throws ValidationError for an empty id, without calling fetch', async () => {
+      await expect(SuperFreteService.getOrderInfo('')).rejects.toThrow(ValidationError);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('listOrders', () => {
+    it('sends status/page as query params and maps each order', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({ data: [{ id: 'cart-order-1', status: 'posted', tracking: null }] }),
+      });
+
+      const [url] = await captureFetchCall(() => SuperFreteService.listOrders({ status: 'posted', page: 2 }));
+      expect(url).toBe('https://sandbox.superfrete.com/api/v0/orders?status=posted&page=2');
+
+      const results = await SuperFreteService.listOrders({ status: 'posted', page: 2 });
+      expect(results).toEqual([{ id: 'cart-order-1', status: 'posted', trackingCode: null, raw: { id: 'cart-order-1', status: 'posted', tracking: null } }]);
+    });
+  });
+
+  describe('cancelOrder', () => {
+    it('sends the order id and description', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({}) });
+
+      const [url, init] = await captureFetchCall(() =>
+        SuperFreteService.cancelOrder('cart-order-1', 'Cliente desistiu da compra.'),
+      );
+      expect(url).toBe('https://sandbox.superfrete.com/api/v0/order/cancel');
+      expect(JSON.parse(init.body)).toEqual({ order: { id: 'cart-order-1' }, description: 'Cliente desistiu da compra.' });
+
+      const result = await SuperFreteService.cancelOrder('cart-order-1', 'Cliente desistiu da compra.');
+      expect(result.ok).toBe(true);
+    });
+
+    it('throws ValidationError for a blank description, without calling fetch', async () => {
+      await expect(SuperFreteService.cancelOrder('cart-order-1', '')).rejects.toThrow(ValidationError);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getUser', () => {
+    it('maps balance and shipments_available from the wallet endpoint', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({ balance: '123.45', limits: { shipments_available: 4 } }),
+      });
+
+      const [url] = await captureFetchCall(() => SuperFreteService.getUser());
+      expect(url).toBe('https://sandbox.superfrete.com/api/v0/user');
+
+      const result = await SuperFreteService.getUser();
+      expect(result).toEqual({ balance: 123.45, limits: { shipmentsAvailable: 4 } });
+    });
+  });
+
+  describe('registerWebhook', () => {
+    it('sends the url and events', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({}) });
+
+      const [url, init] = await captureFetchCall(() =>
+        SuperFreteService.registerWebhook('https://example.com/webhooks/superfrete', ['order.posted']),
+      );
+      expect(url).toBe('https://sandbox.superfrete.com/api/v0/webhook');
+      expect(JSON.parse(init.body)).toEqual({ url: 'https://example.com/webhooks/superfrete', events: ['order.posted'] });
+
+      const result = await SuperFreteService.registerWebhook('https://example.com/webhooks/superfrete', ['order.posted']);
+      expect(result.ok).toBe(true);
+    });
+
+    it('throws ValidationError for a non-https URL, without calling fetch', async () => {
+      await expect(SuperFreteService.registerWebhook('http://example.com', ['order.posted'])).rejects.toThrow(ValidationError);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
   });
 });
+
+/** Runs `action`, returning the first `[url, init]` call recorded on the mocked `fetch`. */
+async function captureFetchCall(action: () => Promise<unknown>): Promise<[string, { body: string; method: string; headers: Record<string, string> }]> {
+  await action();
+  return (global.fetch as jest.Mock).mock.calls[0] as [string, { body: string; method: string; headers: Record<string, string> }];
+}

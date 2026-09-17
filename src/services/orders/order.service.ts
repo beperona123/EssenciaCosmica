@@ -11,6 +11,9 @@ import { ReservationService } from '@/services/cart/reservation.service';
 import { assertCanTransition, Actor } from './order-status-machine';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service';
+import { ShipmentService } from '@/services/shipping/shipment.service';
+import { FiscalService } from '@/services/fiscal/fiscal.service';
+import { AdminTaskService } from '@/services/admin/admin-task.service';
 import type { CreateOrderInput, CreatedOrder, OwnedAddress, PriceCartInput, PriceCartResult, PricedLine } from './types';
 
 /**
@@ -635,6 +638,47 @@ export class OrderService {
       return { order, changed: true, returnedStock };
     });
 
+    if (changed) {
+      await this.cascadeCancel(orderId, reason);
+    }
+
     return { order, changed, returnedStock };
+  }
+
+  /**
+   * Post-commit cascade after an order is `CANCELLED` — see design D5:
+   * cancel any non-posted `Shipment` and, when the order's NF-e is
+   * `AUTHORIZED`, request its cancellation. Each step is isolated: a
+   * failure raises an `AdminTask` and never rolls back the order cancel.
+   */
+  private static async cascadeCancel(orderId: string, reason: string): Promise<void> {
+    const shipments = await db.orm.public.Shipment.where({ orderId }).all();
+    for (const shipment of shipments) {
+      if (shipment.postedAt || shipment.status === 'CANCELLED') continue;
+      try {
+        await ShipmentService.cancelShipment(shipment.id, reason);
+      } catch (err) {
+        await AdminTaskService.raise('SHIPMENT_EXCEPTION', {
+          orderId,
+          shipmentId: shipment.id,
+          title: 'Falha ao cancelar envio durante o cancelamento do pedido',
+          detail: err instanceof Error ? err.message : undefined,
+        }).catch(() => {});
+      }
+    }
+
+    const fiscalDocument = await FiscalService.getActiveDocument(orderId);
+    if (fiscalDocument?.status === 'AUTHORIZED') {
+      try {
+        await FiscalService.cancelForOrder(orderId, reason);
+      } catch (err) {
+        await AdminTaskService.raise('NFE_EMISSION_FAILED', {
+          orderId,
+          fiscalDocumentId: fiscalDocument.id,
+          title: 'Falha ao cancelar NF-e durante o cancelamento do pedido',
+          detail: err instanceof Error ? err.message : undefined,
+        }).catch(() => {});
+      }
+    }
   }
 }

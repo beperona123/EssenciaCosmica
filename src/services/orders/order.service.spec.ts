@@ -12,10 +12,27 @@ const mockDb = {
       OrderStatusHistory: { create: jest.fn() },
       OrderItem: { where: jest.fn() },
       Batch: { where: jest.fn() },
+      Shipment: { where: jest.fn() },
     }
   }
 };
 jest.mock('@/prisma/db', () => ({ db: mockDb }));
+const mockCancelShipment = jest.fn();
+jest.mock('@/services/shipping/shipment.service', () => ({
+  ShipmentService: { cancelShipment: (...args: unknown[]) => mockCancelShipment(...args) },
+}));
+const mockGetActiveDocument = jest.fn();
+const mockCancelForOrder = jest.fn();
+jest.mock('@/services/fiscal/fiscal.service', () => ({
+  FiscalService: {
+    getActiveDocument: (...args: unknown[]) => mockGetActiveDocument(...args),
+    cancelForOrder: (...args: unknown[]) => mockCancelForOrder(...args),
+  },
+}));
+const mockRaiseAdminTask = jest.fn();
+jest.mock('@/services/admin/admin-task.service', () => ({
+  AdminTaskService: { raise: (...args: unknown[]) => mockRaiseAdminTask(...args) },
+}));
 jest.mock('./resolve-batch', () => ({
   resolveSellableBatch: jest.fn(),
   selectSellablePrice: (batch: { status: string; preSalePrice: number | null; regularPrice: number }) =>
@@ -250,6 +267,7 @@ describe('OrderService.cancelOrder', () => {
   };
 
   beforeEach(() => {
+    jest.clearAllMocks();
     (db.transaction as jest.Mock).mockImplementation(async (cb) => cb(mockTx));
     mockTx.orm.public.Order.where.mockReturnValue({
       first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'PAYMENT_APPROVED', postedAt: null })
@@ -266,6 +284,12 @@ describe('OrderService.cancelOrder', () => {
       returnsRow: () => ({ build: () => 'plan' })
     });
     mockTx.query.mockImplementation(async function* () { yield { id: 'order-1' }; });
+
+    mockDb.orm.public.Shipment.where.mockReturnValue({ all: jest.fn().mockResolvedValue([]) });
+    mockGetActiveDocument.mockResolvedValue(null);
+    mockCancelShipment.mockResolvedValue({});
+    mockCancelForOrder.mockResolvedValue({});
+    mockRaiseAdminTask.mockResolvedValue({});
   });
 
   it('sets CANCELLED, appends history row, and returns stock from PAYMENT_APPROVED', async () => {
@@ -322,5 +346,93 @@ describe('OrderService.cancelOrder', () => {
     await expect(
       OrderService.cancelOrder('order-1', 'Too late', { actor: 'admin', actorUserId: 'admin-1' })
     ).rejects.toThrow(ConflictError);
+  });
+
+  describe('post-commit cascade to shipment and NF-e', () => {
+    it('cancels every non-posted shipment for the order', async () => {
+      mockDb.orm.public.Shipment.where.mockReturnValue({
+        all: jest.fn().mockResolvedValue([
+          { id: 'shipment-1', postedAt: null, status: 'LABEL_PURCHASED' },
+        ]),
+      });
+
+      await OrderService.cancelOrder('order-1', 'Cliente desistiu da compra', { actor: 'admin', actorUserId: 'admin-1' });
+
+      expect(mockDb.orm.public.Shipment.where).toHaveBeenCalledWith({ orderId: 'order-1' });
+      expect(mockCancelShipment).toHaveBeenCalledWith('shipment-1', 'Cliente desistiu da compra');
+    });
+
+    it('does not touch an already-posted or already-cancelled shipment', async () => {
+      mockDb.orm.public.Shipment.where.mockReturnValue({
+        all: jest.fn().mockResolvedValue([
+          { id: 'shipment-posted', postedAt: '2023-10-01', status: 'POSTED' },
+          { id: 'shipment-cancelled', postedAt: null, status: 'CANCELLED' },
+        ]),
+      });
+
+      await OrderService.cancelOrder('order-1', 'Cliente desistiu da compra', { actor: 'admin', actorUserId: 'admin-1' });
+
+      expect(mockCancelShipment).not.toHaveBeenCalled();
+    });
+
+    it('raises a SHIPMENT_EXCEPTION task, without failing the cancel, when the shipment cascade fails', async () => {
+      mockDb.orm.public.Shipment.where.mockReturnValue({
+        all: jest.fn().mockResolvedValue([{ id: 'shipment-1', postedAt: null, status: 'LABEL_PURCHASED' }]),
+      });
+      mockCancelShipment.mockRejectedValue(new Error('SuperFrete indisponível'));
+
+      const result = await OrderService.cancelOrder('order-1', 'Cliente desistiu da compra', { actor: 'admin', actorUserId: 'admin-1' });
+
+      expect(result.changed).toBe(true);
+      expect(mockRaiseAdminTask).toHaveBeenCalledWith(
+        'SHIPMENT_EXCEPTION',
+        expect.objectContaining({ orderId: 'order-1', shipmentId: 'shipment-1' }),
+      );
+    });
+
+    it('cancels the NF-e when an AUTHORIZED document exists', async () => {
+      mockGetActiveDocument.mockResolvedValue({ id: 'fiscal-1', status: 'AUTHORIZED' });
+
+      await OrderService.cancelOrder('order-1', 'Cliente desistiu da compra', { actor: 'admin', actorUserId: 'admin-1' });
+
+      expect(mockCancelForOrder).toHaveBeenCalledWith('order-1', 'Cliente desistiu da compra');
+    });
+
+    it('does not attempt NF-e cancellation when there is no AUTHORIZED document', async () => {
+      mockGetActiveDocument.mockResolvedValue({ id: 'fiscal-1', status: 'PROCESSING' });
+
+      await OrderService.cancelOrder('order-1', 'Cliente desistiu da compra', { actor: 'admin', actorUserId: 'admin-1' });
+
+      expect(mockCancelForOrder).not.toHaveBeenCalled();
+    });
+
+    it('raises an NFE_EMISSION_FAILED task, without failing the cancel, when the NF-e cascade fails', async () => {
+      mockGetActiveDocument.mockResolvedValue({ id: 'fiscal-1', status: 'AUTHORIZED' });
+      mockCancelForOrder.mockRejectedValue(new Error('Prazo para cancelamento da NF-e expirado.'));
+
+      const result = await OrderService.cancelOrder('order-1', 'Cliente desistiu da compra', { actor: 'admin', actorUserId: 'admin-1' });
+
+      expect(result.changed).toBe(true);
+      expect(mockRaiseAdminTask).toHaveBeenCalledWith(
+        'NFE_EMISSION_FAILED',
+        expect.objectContaining({ orderId: 'order-1', fiscalDocumentId: 'fiscal-1' }),
+      );
+    });
+
+    it('skips the cascade entirely when the order was already CANCELLED (no-op)', async () => {
+      mockTx.orm.public.Order.where.mockReturnValue({
+        first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'CANCELLED', postedAt: null })
+      });
+      mockGetActiveDocument.mockResolvedValue({ id: 'fiscal-1', status: 'AUTHORIZED' });
+      mockDb.orm.public.Shipment.where.mockReturnValue({
+        all: jest.fn().mockResolvedValue([{ id: 'shipment-1', postedAt: null, status: 'LABEL_PURCHASED' }]),
+      });
+
+      const result = await OrderService.cancelOrder('order-1', 'Timeout', { actor: 'system' });
+
+      expect(result.changed).toBe(false);
+      expect(mockCancelShipment).not.toHaveBeenCalled();
+      expect(mockCancelForOrder).not.toHaveBeenCalled();
+    });
   });
 });
