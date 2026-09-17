@@ -4,6 +4,8 @@ import { db } from '@/prisma/db';
 import { AuthService } from '@/services/auth.service';
 import { hashPassword } from '@/lib/auth/password';
 import { POST as nfePOST, DELETE as nfeDELETE } from '@/app/api/admin/orders/[id]/nfe/route';
+import { GET as nfeSearchGET } from '@/app/api/admin/nfe/route';
+import { FiscalSearchService } from '@/services/fiscal/fiscal-search.service';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -122,6 +124,36 @@ async function seedFiscalOrder(): Promise<string> {
   return orderId;
 }
 
+/** Bare-minimum order fixture for `FiscalSearchService` tests — no items/address/quote needed, only `Order` + `User`. */
+async function seedUserAndOrder(overrides: { name?: string; email?: string; cpf?: string | null } = {}): Promise<{
+  userId: string;
+  orderId: string;
+  email: string;
+}> {
+  const userId = crypto.randomUUID();
+  const orderId = crypto.randomUUID();
+  const email = overrides.email ?? `nfe-search-${crypto.randomUUID()}@test.com`;
+  await db.orm.public.User.create({
+    id: userId,
+    email,
+    name: overrides.name ?? 'Cliente Busca NFe',
+    cpf: overrides.cpf ?? null,
+    role: 'CUSTOMER',
+    updatedAt: new Date(),
+  });
+  await db.orm.public.Order.create({
+    id: orderId,
+    userId,
+    status: 'PAYMENT_APPROVED',
+    subtotal: '100.00',
+    shipping: '15.00',
+    discount: '0.00',
+    total: '115.00',
+    updatedAt: new Date(),
+  });
+  return { userId, orderId, email };
+}
+
 async function seedFiscalDocument(orderId: string, overrides: Record<string, unknown> = {}): Promise<string> {
   const id = crypto.randomUUID();
   await db.orm.public.FiscalDocument.create({
@@ -149,6 +181,10 @@ function post(token: string, orderId: string) {
       { params: Promise.resolve({ id: orderId }) },
     ),
   );
+}
+
+function authedGET(url: string, token: string) {
+  return new NextRequest(url, { headers: { cookie: `accessToken=${token}` } });
 }
 
 function del(token: string, orderId: string, body: unknown) {
@@ -219,5 +255,182 @@ describe('DELETE /api/admin/orders/[id]/nfe (DB integration)', () => {
 
     const res = await del(token, orderId, { justificativa: '12345678901234567890' });
     expect(res.status).toBe(409);
+  });
+});
+
+describe('GET /api/admin/nfe (DB integration)', () => {
+  it('rejects a non-admin request and returns no fiscal document data', async () => {
+    const res = await nfeSearchGET(authedGET('http://localhost/api/admin/nfe', 'not-a-token'));
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.data).toBeUndefined();
+  });
+
+  it('returns a paginated first page for a valid admin request with no query params', async () => {
+    const token = await adminToken();
+    const { orderId } = await seedUserAndOrder();
+    await seedFiscalDocument(orderId);
+
+    const res = await nfeSearchGET(authedGET('http://localhost/api/admin/nfe', token));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.page).toBe(1);
+    expect(Array.isArray(body.data)).toBe(true);
+    expect(body.total).toBeGreaterThanOrEqual(1);
+  });
+
+  it('rejects an invalid status with a validation error, not a 500', async () => {
+    const token = await adminToken();
+    const res = await nfeSearchGET(authedGET('http://localhost/api/admin/nfe?status=NOT_A_STATUS', token));
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects an invalid date with a validation error, not a 500', async () => {
+    const token = await adminToken();
+    const res = await nfeSearchGET(authedGET('http://localhost/api/admin/nfe?dateFrom=not-a-date', token));
+    expect(res.status).toBe(400);
+  });
+
+  it('includes a fresh presigned DANFE/XML URL when files exist, and omits them for a document with none', async () => {
+    process.env.MOCK_S3 = '1';
+    try {
+      const token = await adminToken();
+      const { orderId } = await seedUserAndOrder();
+      const withFiles = await seedFiscalDocument(orderId, {
+        xmlS3Key: `nfe/${orderId}.xml`,
+        danfeS3Key: `nfe/${orderId}.pdf`,
+      });
+      const noFiles = await seedFiscalDocument(orderId, {
+        ref: `pedido-${orderId}-r1`,
+        status: 'PENDING',
+        chave: null,
+        authorizedAt: null,
+      });
+
+      const res = await nfeSearchGET(authedGET('http://localhost/api/admin/nfe', token));
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      const rowWithFiles = body.data.find((d: { id: string }) => d.id === withFiles);
+      const rowNoFiles = body.data.find((d: { id: string }) => d.id === noFiles);
+
+      expect(rowWithFiles.xmlUrl).toMatch(/^https:\/\/mock-s3\.local\//);
+      expect(rowWithFiles.danfeUrl).toMatch(/^https:\/\/mock-s3\.local\//);
+      expect(rowNoFiles.xmlUrl).toBeNull();
+      expect(rowNoFiles.danfeUrl).toBeNull();
+    } finally {
+      delete process.env.MOCK_S3;
+    }
+  });
+});
+
+describe('FiscalSearchService.search (DB integration)', () => {
+  it('filters by orderId, customer (name/email/CPF), numero, chave, status, date range, and combinations', async () => {
+    const a = await seedUserAndOrder({ name: 'Fulano de Tal', cpf: '12345678900' });
+    const b = await seedUserAndOrder({ name: 'Ciclana Souza', cpf: '98765432100' });
+
+    const docA1 = await seedFiscalDocument(a.orderId, {
+      numero: '2001',
+      chave: 'CHAVE-A1',
+      status: 'AUTHORIZED',
+      authorizedAt: new Date('2020-01-10T00:00:00.000Z'),
+      createdAt: new Date('2020-01-01T00:00:00.000Z'),
+    });
+    const docA2 = await seedFiscalDocument(a.orderId, {
+      ref: `pedido-${a.orderId}-r1`,
+      numero: '2002',
+      chave: 'CHAVE-A2',
+      status: 'CANCELLED',
+      authorizedAt: new Date('2020-02-10T00:00:00.000Z'),
+      createdAt: new Date('2020-02-01T00:00:00.000Z'),
+    });
+    const docB1 = await seedFiscalDocument(b.orderId, {
+      numero: '2003',
+      chave: null,
+      status: 'PENDING',
+      authorizedAt: null,
+      createdAt: new Date('2020-03-01T00:00:00.000Z'),
+    });
+
+    expect((await FiscalSearchService.search({ orderId: a.orderId })).data.map((d) => d.id).sort()).toEqual(
+      [docA1, docA2].sort(),
+    );
+
+    expect((await FiscalSearchService.search({ customer: 'Fulano' })).data.map((d) => d.id).sort()).toEqual(
+      [docA1, docA2].sort(),
+    );
+
+    expect((await FiscalSearchService.search({ customer: b.email })).data.map((d) => d.id)).toEqual([docB1]);
+
+    expect((await FiscalSearchService.search({ customer: '12345678900' })).data.map((d) => d.id).sort()).toEqual(
+      [docA1, docA2].sort(),
+    );
+
+    expect((await FiscalSearchService.search({ numero: '2002' })).data.map((d) => d.id)).toEqual([docA2]);
+
+    expect((await FiscalSearchService.search({ chave: 'CHAVE-A1' })).data.map((d) => d.id)).toEqual([docA1]);
+
+    expect((await FiscalSearchService.search({ status: 'PENDING' })).data.map((d) => d.id)).toEqual([docB1]);
+
+    // Date range on authorizedAt.
+    expect(
+      (
+        await FiscalSearchService.search({
+          dateFrom: new Date('2020-02-01T00:00:00.000Z'),
+          dateTo: new Date('2020-02-20T00:00:00.000Z'),
+        })
+      ).data.map((d) => d.id),
+    ).toEqual([docA2]);
+
+    // Date range falls back to createdAt for a document with no authorizedAt yet.
+    expect(
+      (
+        await FiscalSearchService.search({
+          dateFrom: new Date('2020-02-25T00:00:00.000Z'),
+          dateTo: new Date('2020-03-05T00:00:00.000Z'),
+        })
+      ).data.map((d) => d.id),
+    ).toEqual([docB1]);
+
+    // Status + date range together.
+    expect(
+      (
+        await FiscalSearchService.search({
+          status: 'CANCELLED',
+          dateFrom: new Date('2020-02-01T00:00:00.000Z'),
+          dateTo: new Date('2020-02-20T00:00:00.000Z'),
+        })
+      ).data.map((d) => d.id),
+    ).toEqual([docA2]);
+
+    // No filters: every document, paginated (see the dedicated pagination test below for ordering guarantees).
+    const all = await FiscalSearchService.search({});
+    expect(all.total).toBe(3);
+    expect(all.data.map((d) => d.id).sort()).toEqual([docA1, docA2, docB1].sort());
+  });
+});
+
+describe('FiscalSearchService.search — deterministic ordering and pagination (DB integration)', () => {
+  it('pages through results with no overlap and no gaps, ordered by createdAt desc', async () => {
+    const { orderId } = await seedUserAndOrder();
+    const ids = await Promise.all(
+      [0, 1, 2, 3].map((i) =>
+        seedFiscalDocument(orderId, {
+          ref: `pedido-${orderId}-r${i}`,
+          createdAt: new Date(Date.UTC(2020, 0, i + 1)),
+        }),
+      ),
+    );
+    // createdAt desc → newest (index 3) first.
+    const expectedOrder = [...ids].reverse();
+
+    const page1 = await FiscalSearchService.search({ page: 1, limit: 2 });
+    const page2 = await FiscalSearchService.search({ page: 2, limit: 2 });
+
+    expect(page1.total).toBe(4);
+    expect(page1.data.map((d) => d.id)).toEqual(expectedOrder.slice(0, 2));
+    expect(page2.data.map((d) => d.id)).toEqual(expectedOrder.slice(2, 4));
+
+    const seenOnBothPages = page1.data.filter((d) => page2.data.some((p) => p.id === d.id));
+    expect(seenOnBothPages).toEqual([]);
   });
 });
