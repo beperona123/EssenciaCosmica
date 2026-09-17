@@ -33,6 +33,11 @@ jest.mock('@/services/storage/s3.service', () => ({
   S3Service: { putObject: (...args: unknown[]) => mockPutObject(...args) },
 }));
 
+const mockSendNfeReadyEmail = jest.fn();
+jest.mock('@/services/notifications/order-notification.service', () => ({
+  sendNfeReadyEmail: (...args: unknown[]) => mockSendNfeReadyEmail(...args),
+}));
+
 import { FiscalService } from './fiscal.service';
 
 interface DetLine {
@@ -312,6 +317,7 @@ describe('FiscalService', () => {
         ],
       });
       mockPutObject.mockResolvedValue(undefined);
+      mockSendNfeReadyEmail.mockResolvedValue(undefined);
 
       await FiscalService.reconcile('pedido-order-1');
 
@@ -321,6 +327,7 @@ describe('FiscalService', () => {
       expect(doc.serie).toBe('1');
       expect(doc.protocolo).toBe('prot-1');
       expect(mockPutObject).toHaveBeenCalledTimes(2);
+      expect(mockSendNfeReadyEmail).toHaveBeenCalledWith('order-1');
     });
 
     it('marks AUTHORIZATION_ERROR and raises an AdminTask on a rejection', async () => {

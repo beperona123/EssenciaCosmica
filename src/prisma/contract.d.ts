@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'4e8344970314f3dbb1e89a90c05aa5fb6b17c0508dfd1cb8cbe6a60bea089d55'>;
+  StorageHashBase<'5f2a8fee7a40e5a32b29dc801657a773f71a421ec71f2ebdacc5f8a3ccf742a7'>;
 export type ExecutionHash =
   ExecutionHashBase<'c604892bc7412fade1ed6b517d8a35e20fc8b43829e56e606c0a232524274fa2'>;
 export type ProfileHash =
@@ -652,6 +652,7 @@ export type FieldOutputTypes = {
       readonly superFreteContactEmail: CodecTypes['pg/text@1']['output'];
       readonly defaultServiceIds: CodecTypes['pg/text@1']['output'];
       readonly insuranceDefaultEnabled: CodecTypes['pg/bool@1']['output'];
+      readonly adminNotificationEmail: CodecTypes['pg/text@1']['output'] | null;
       readonly packingFillFactor: Numeric<4, 2>;
       readonly packingMaxBoxes: CodecTypes['pg/int4@1']['output'];
       readonly walletLowBalanceThreshold: Numeric<10, 2> | null;
@@ -1082,6 +1083,7 @@ export type FieldInputTypes = {
       readonly superFreteContactEmail: CodecTypes['pg/text@1']['input'];
       readonly defaultServiceIds: CodecTypes['pg/text@1']['input'];
       readonly insuranceDefaultEnabled: CodecTypes['pg/bool@1']['input'];
+      readonly adminNotificationEmail: CodecTypes['pg/text@1']['input'] | null;
       readonly packingFillFactor: CodecTypes['pg/numeric@1']['input'];
       readonly packingMaxBoxes: CodecTypes['pg/int4@1']['input'];
       readonly walletLowBalanceThreshold: CodecTypes['pg/numeric@1']['input'] | null;
@@ -1488,6 +1490,7 @@ export type StorageColumnTypes = {
       readonly state: CodecTypes['pg/text@1']['output'];
     };
     readonly StoreConfig: {
+      readonly adminNotificationEmail: CodecTypes['pg/text@1']['output'] | null;
       readonly bairro: CodecTypes['pg/text@1']['output'];
       readonly cep: CodecTypes['pg/text@1']['output'];
       readonly cnpj: CodecTypes['pg/text@1']['output'];
@@ -1918,6 +1921,7 @@ export type StorageColumnInputTypes = {
       readonly state: CodecTypes['pg/text@1']['input'];
     };
     readonly StoreConfig: {
+      readonly adminNotificationEmail: CodecTypes['pg/text@1']['input'] | null;
       readonly bairro: CodecTypes['pg/text@1']['input'];
       readonly cep: CodecTypes['pg/text@1']['input'];
       readonly cnpj: CodecTypes['pg/text@1']['input'];
@@ -4419,6 +4423,11 @@ type ContractBase = Omit<
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/bool@1', false>;
                   };
+                };
+                readonly adminNotificationEmail: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                 };
                 readonly packingFillFactor: {
                   readonly nativeType: 'numeric';
@@ -7273,6 +7282,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
+              readonly adminNotificationEmail: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly packingFillFactor: {
                 readonly nullable: false;
                 readonly type: {
@@ -7343,6 +7356,7 @@ type ContractBase = Omit<
                 readonly superFreteContactEmail: { readonly column: 'superFreteContactEmail' };
                 readonly defaultServiceIds: { readonly column: 'defaultServiceIds' };
                 readonly insuranceDefaultEnabled: { readonly column: 'insuranceDefaultEnabled' };
+                readonly adminNotificationEmail: { readonly column: 'adminNotificationEmail' };
                 readonly packingFillFactor: { readonly column: 'packingFillFactor' };
                 readonly packingMaxBoxes: { readonly column: 'packingMaxBoxes' };
                 readonly walletLowBalanceThreshold: {

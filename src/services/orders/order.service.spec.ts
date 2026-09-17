@@ -53,6 +53,14 @@ jest.mock('@/services/shipping/shipping-quote.service', () => ({
 jest.mock('@/services/cart/reservation.service', () => ({
   ReservationService: { releaseCartHolds: jest.fn() },
 }));
+const mockSendOrderConfirmedEmail = jest.fn();
+const mockSendCancelledEmail = jest.fn();
+const mockSendAdminOrderConfirmedEmail = jest.fn();
+jest.mock('@/services/notifications/order-notification.service', () => ({
+  sendOrderConfirmedEmail: (...args: unknown[]) => mockSendOrderConfirmedEmail(...args),
+  sendCancelledEmail: (...args: unknown[]) => mockSendCancelledEmail(...args),
+  sendAdminOrderConfirmedEmail: (...args: unknown[]) => mockSendAdminOrderConfirmedEmail(...args),
+}));
 
 import { resolveSellableBatch } from './resolve-batch';
 import { PromotionService } from '@/services/promotions/promotion.service';
@@ -390,6 +398,7 @@ describe('OrderService.cancelOrder', () => {
     mockCancelShipment.mockResolvedValue({});
     mockCancelForOrder.mockResolvedValue({});
     mockRaiseAdminTask.mockResolvedValue({});
+    mockSendCancelledEmail.mockResolvedValue(undefined);
   });
 
   it('sets CANCELLED, appends history row, and returns stock from PAYMENT_APPROVED', async () => {

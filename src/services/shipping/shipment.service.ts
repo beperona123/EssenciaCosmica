@@ -11,6 +11,12 @@ import { ShippingQuoteService } from './shipping-quote.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import { OrderService } from '@/services/orders/order.service';
+import {
+  sendShippedEmail,
+  sendDeliveredEmail,
+  sendAdminOrderShippedEmail,
+  sendAdminOrderDeliveredEmail,
+} from '@/services/notifications/order-notification.service';
 
 /** Deep-clones a value into the plain shape a `Json` column expects. */
 function toJson(value: unknown) {
@@ -648,10 +654,26 @@ export class ShipmentService {
           updatedAt: new Date(),
         });
         const { changed } = await OrderService.advanceOrderSystem(shipment.orderId, 'SHIPPED');
-        if (changed) orderStatusApplied = 'SHIPPED';
+        if (changed) {
+          orderStatusApplied = 'SHIPPED';
+          sendShippedEmail(shipment.orderId).catch((err) => {
+            console.error(`[shipment.service] sendShippedEmail failed for order ${shipment.orderId}:`, err);
+          });
+          sendAdminOrderShippedEmail(shipment.orderId).catch((err) => {
+            console.error(`[shipment.service] sendAdminOrderShippedEmail failed for order ${shipment.orderId}:`, err);
+          });
+        }
       } else if (mapped === 'DELIVERED') {
         const { changed } = await OrderService.advanceOrderSystem(shipment.orderId, 'DELIVERED');
-        if (changed) orderStatusApplied = 'DELIVERED';
+        if (changed) {
+          orderStatusApplied = 'DELIVERED';
+          sendDeliveredEmail(shipment.orderId).catch((err) => {
+            console.error(`[shipment.service] sendDeliveredEmail failed for order ${shipment.orderId}:`, err);
+          });
+          sendAdminOrderDeliveredEmail(shipment.orderId).catch((err) => {
+            console.error(`[shipment.service] sendAdminOrderDeliveredEmail failed for order ${shipment.orderId}:`, err);
+          });
+        }
       }
     }
 

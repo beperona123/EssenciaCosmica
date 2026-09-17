@@ -76,6 +76,17 @@ jest.mock('@/services/orders/order.service', () => ({
   OrderService: { advanceOrderSystem: (...args: unknown[]) => mockAdvanceOrderSystem(...args) },
 }));
 
+const mockSendShippedEmail = jest.fn();
+const mockSendDeliveredEmail = jest.fn();
+const mockSendAdminOrderShippedEmail = jest.fn();
+const mockSendAdminOrderDeliveredEmail = jest.fn();
+jest.mock('@/services/notifications/order-notification.service', () => ({
+  sendShippedEmail: (...args: unknown[]) => mockSendShippedEmail(...args),
+  sendDeliveredEmail: (...args: unknown[]) => mockSendDeliveredEmail(...args),
+  sendAdminOrderShippedEmail: (...args: unknown[]) => mockSendAdminOrderShippedEmail(...args),
+  sendAdminOrderDeliveredEmail: (...args: unknown[]) => mockSendAdminOrderDeliveredEmail(...args),
+}));
+
 import { ShipmentService } from './shipment.service';
 
 function mockStoreConfig() {
@@ -180,6 +191,10 @@ describe('ShipmentService', () => {
     mockCreateCart.mockResolvedValue({ orderId: 'sf-cart-1', price: 19.9, raw: {} });
     mockCheckout.mockResolvedValue([{ orderId: 'sf-cart-1', trackingCode: 'SF123', trackingUrl: 'https://t/SF123', labelUrl: null, price: 19.9 }]);
     mockAdvanceOrderSystem.mockResolvedValue({ order: {}, changed: false });
+    mockSendShippedEmail.mockResolvedValue(undefined);
+    mockSendDeliveredEmail.mockResolvedValue(undefined);
+    mockSendAdminOrderShippedEmail.mockResolvedValue(undefined);
+    mockSendAdminOrderDeliveredEmail.mockResolvedValue(undefined);
   });
 
   describe('createDraft', () => {
@@ -484,6 +499,8 @@ describe('ShipmentService', () => {
       expect(mockDb.orm.public.Order.where).toHaveBeenCalledWith({ id: 'order-1' });
       expect(mockAdvanceOrderSystem).toHaveBeenCalledWith('order-1', 'SHIPPED');
       expect(eventChain.update).toHaveBeenCalledWith({ normalizedStatus: 'POSTED', orderStatusApplied: 'SHIPPED' });
+      expect(mockSendShippedEmail).toHaveBeenCalledWith('order-1');
+      expect(mockSendAdminOrderShippedEmail).toHaveBeenCalledWith('order-1');
     });
 
     it('order.delivered advances the order to DELIVERED as system', async () => {
@@ -494,6 +511,8 @@ describe('ShipmentService', () => {
 
       expect(mockAdvanceOrderSystem).toHaveBeenCalledWith('order-1', 'DELIVERED');
       expect(eventChain.update).toHaveBeenCalledWith({ normalizedStatus: 'DELIVERED', orderStatusApplied: 'DELIVERED' });
+      expect(mockSendDeliveredEmail).toHaveBeenCalledWith('order-1');
+      expect(mockSendAdminOrderDeliveredEmail).toHaveBeenCalledWith('order-1');
     });
 
     it('order.cancelled sets the side status + exceptionFlaggedAt, raises SHIPMENT_EXCEPTION, and never touches the order', async () => {
@@ -535,13 +554,15 @@ describe('ShipmentService', () => {
       expect(eventChain.update).not.toHaveBeenCalled();
     });
 
-    it('does not record orderStatusApplied when advanceOrderSystem is a no-op (concurrent guard)', async () => {
+    it('does not record orderStatusApplied when advanceOrderSystem is a no-op (concurrent guard) — and sends no shipped emails', async () => {
       const { eventChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'PRINTED' });
       mockAdvanceOrderSystem.mockResolvedValue({ order: { id: 'order-1' }, changed: false });
 
       await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.posted', data: {} });
 
       expect(eventChain.update).toHaveBeenCalledWith({ normalizedStatus: 'POSTED', orderStatusApplied: null });
+      expect(mockSendShippedEmail).not.toHaveBeenCalled();
+      expect(mockSendAdminOrderShippedEmail).not.toHaveBeenCalled();
     });
   });
 

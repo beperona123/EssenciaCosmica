@@ -71,6 +71,7 @@ function baseStoreConfig(overrides: Partial<StoreConfig> = {}): StoreConfig {
     superFreteContactEmail: 'contato@essenciacosmica.com',
     defaultServiceIds: '1,2',
     insuranceDefaultEnabled: false,
+    adminNotificationEmail: null,
     packingFillFactor: '1.30',
     packingMaxBoxes: 3,
     walletLowBalanceThreshold: null,

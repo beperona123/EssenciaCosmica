@@ -308,6 +308,35 @@ describe('Admin order cancellation cascades to shipment and NF-e (DB integration
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     expect(order?.status).toBe('CANCELLED');
   });
+
+  it('sends the buyer a cancellation email (dev-mode logged) without affecting the cancellation itself', async () => {
+    const token = await adminToken();
+    const orderId = await seedOrder('SEPARATING');
+
+    const originalWarn = console.warn;
+    const originalError = console.error;
+    const warn: string[] = [];
+    console.warn = (...args: unknown[]) => { warn.push(String(args[0])); };
+    console.error = () => {};
+
+    let status = 0;
+    try {
+      const res = await patch(token, orderId, { status: 'CANCELLED', reason: 'Cliente desistiu da compra' });
+      status = res.status;
+      // The email send is a fire-and-forget `.catch()`-guarded call (never
+      // awaited by cancelOrder) that still does a real DB round-trip to load
+      // the order — give it real time to settle, not just one microtask tick.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } finally {
+      console.warn = originalWarn;
+      console.error = originalError;
+    }
+
+    expect(status).toBe(200);
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('CANCELLED');
+    expect(warn.some((msg) => msg.includes('Pedido cancelado'))).toBe(true);
+  });
 });
 
 function reprocess(token: string, id: string) {

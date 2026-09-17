@@ -1,0 +1,316 @@
+import { NotFoundError } from '@/lib/errors';
+
+/** A `.where(...)` result supporting `.include().first()`, keyed by nothing — one instance per fixture. */
+function ormChain(result: unknown) {
+  const chain: Record<string, jest.Mock> = {};
+  chain.include = jest.fn().mockReturnValue(chain);
+  chain.first = jest.fn().mockResolvedValue(result);
+  return chain;
+}
+
+const mockDb = {
+  orm: {
+    public: {
+      Order: { where: jest.fn() },
+      Shipment: { where: jest.fn() },
+      FiscalDocument: { where: jest.fn() },
+    },
+  },
+};
+jest.mock('@/prisma/db', () => ({ db: mockDb }));
+
+const mockGetStoreConfig = jest.fn();
+jest.mock('@/services/config/store-config.service', () => ({
+  get: () => mockGetStoreConfig(),
+}));
+
+const mockGetSignedUrl = jest.fn();
+jest.mock('@/services/storage/s3.service', () => ({
+  S3Service: { getSignedUrl: (...args: unknown[]) => mockGetSignedUrl(...args) },
+}));
+
+import {
+  sendOrderConfirmedEmail,
+  sendCancelledEmail,
+  sendAdminOrderConfirmedEmail,
+  sendNfeReadyEmail,
+  sendShippedEmail,
+  sendDeliveredEmail,
+  sendAdminOrderShippedEmail,
+  sendAdminOrderDeliveredEmail,
+} from './order-notification.service';
+
+const originalFetch = global.fetch;
+const originalBrevoKey = process.env.BREVO_API_KEY;
+const originalMockOtp = process.env.MOCK_OTP;
+
+function orderFixture(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'order-1',
+    total: '199.90',
+    user: { id: 'user-1', name: 'Cliente Teste', email: 'cliente@example.com' },
+    orderItems: [
+      {
+        id: 'item-1',
+        productId: 'product-1',
+        product: { id: 'product-1', name: 'Óleo Essencial' },
+        batch: { id: 'batch-1', status: 'ACTIVE' },
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function storeConfigFixture(overrides: Record<string, unknown> = {}) {
+  return { adminNotificationEmail: null, ...overrides };
+}
+
+describe('OrderNotificationService', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.BREVO_API_KEY = 'test-key';
+    delete process.env.MOCK_OTP;
+    global.fetch = jest.fn().mockResolvedValue({ ok: true });
+    mockGetStoreConfig.mockResolvedValue(storeConfigFixture());
+  });
+
+  afterAll(() => {
+    global.fetch = originalFetch;
+    process.env.BREVO_API_KEY = originalBrevoKey;
+    process.env.MOCK_OTP = originalMockOtp;
+  });
+
+  describe('sendOrderConfirmedEmail', () => {
+    it('throws for a missing order', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(null));
+      await expect(sendOrderConfirmedEmail('missing')).rejects.toThrow(NotFoundError);
+    });
+
+    it('sends the normal variant when every item batch is ACTIVE, to the buyer email, with the order id and /pedido link', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+
+      await sendOrderConfirmedEmail('order-1');
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        'https://api.brevo.com/v3/smtp/email',
+        expect.objectContaining({
+          method: 'POST',
+          body: expect.stringContaining('"to":[{"email":"cliente@example.com"}]'),
+        }),
+      );
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.htmlContent).toContain('order-1');
+      expect(body.htmlContent).toContain('/pedido/order-1');
+      expect(body.htmlContent).not.toContain('pré-venda');
+    });
+
+    it('sends the pre-sale variant naming the item when at least one item batch is not ACTIVE', async () => {
+      const order = orderFixture({
+        orderItems: [
+          {
+            id: 'item-1',
+            productId: 'product-1',
+            product: { id: 'product-1', name: 'Óleo Essencial Edição Especial' },
+            batch: { id: 'batch-2', status: 'PRE_SALE' },
+          },
+        ],
+      });
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(order));
+
+      await sendOrderConfirmedEmail('order-1');
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.htmlContent).toContain('Óleo Essencial Edição Especial');
+    });
+
+    it('dev-mode (no BREVO_API_KEY) logs instead of sending', async () => {
+      delete process.env.BREVO_API_KEY;
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      await sendOrderConfirmedEmail('order-1');
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalled();
+      warnSpy.mockRestore();
+    });
+  });
+
+  describe('sendCancelledEmail', () => {
+    it('throws for a missing order', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(null));
+      await expect(sendCancelledEmail('missing', 'Motivo qualquer.')).rejects.toThrow(NotFoundError);
+    });
+
+    it('sends to the buyer, including the reason, order id, and /pedido link', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+
+      await sendCancelledEmail('order-1', 'Cliente desistiu da compra.');
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.to).toEqual([{ email: 'cliente@example.com' }]);
+      expect(body.htmlContent).toContain('Cliente desistiu da compra.');
+      expect(body.htmlContent).toContain('/pedido/order-1');
+    });
+  });
+
+  describe('sendAdminOrderConfirmedEmail', () => {
+    it('is a no-op — does not call Brevo or warn — when adminNotificationEmail is unset', async () => {
+      mockGetStoreConfig.mockResolvedValue(storeConfigFixture({ adminNotificationEmail: null }));
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      await sendAdminOrderConfirmedEmail('order-1');
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(mockDb.orm.public.Order.where).not.toHaveBeenCalled();
+      expect(errorSpy).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+
+    it('sends to the configured admin address naming the order, buyer, and total, linking to /admin/orders', async () => {
+      mockGetStoreConfig.mockResolvedValue(storeConfigFixture({ adminNotificationEmail: 'admin@essenciacosmica.com' }));
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+
+      await sendAdminOrderConfirmedEmail('order-1');
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.to).toEqual([{ email: 'admin@essenciacosmica.com' }]);
+      expect(body.htmlContent).toContain('order-1');
+      expect(body.htmlContent).toContain('Cliente Teste');
+      expect(body.htmlContent).toContain('cliente@example.com');
+      expect(body.htmlContent).toContain('199.9');
+      expect(body.htmlContent).toContain('/admin/orders/order-1');
+    });
+  });
+
+  describe('sendNfeReadyEmail', () => {
+    it('includes a DANFE link resolved the same way the admin NF-e panel resolves it (signed S3 URL, falling back to the stored URL)', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue({
+        all: jest.fn().mockResolvedValue([
+          { id: 'fiscal-1', status: 'AUTHORIZED', danfeS3Key: 'nfe/abc.pdf', danfeUrl: null, supersededById: null, createdAt: '2026-01-01T00:00:00.000Z' },
+        ]),
+      });
+      mockGetSignedUrl.mockResolvedValue('https://signed.example.com/nfe/abc.pdf');
+
+      await sendNfeReadyEmail('order-1');
+
+      expect(mockGetSignedUrl).toHaveBeenCalledWith('nfe/abc.pdf');
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.to).toEqual([{ email: 'cliente@example.com' }]);
+      expect(body.htmlContent).toContain('https://signed.example.com/nfe/abc.pdf');
+    });
+
+    it('falls back to the stored danfeUrl when there is no S3 key', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue({
+        all: jest.fn().mockResolvedValue([
+          { id: 'fiscal-1', status: 'AUTHORIZED', danfeS3Key: null, danfeUrl: 'https://provider.example.com/danfe.pdf', supersededById: null, createdAt: '2026-01-01T00:00:00.000Z' },
+        ]),
+      });
+
+      await sendNfeReadyEmail('order-1');
+
+      expect(mockGetSignedUrl).not.toHaveBeenCalled();
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.htmlContent).toContain('https://provider.example.com/danfe.pdf');
+    });
+
+    it('picks the newest non-superseded document when more than one exists', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue({
+        all: jest.fn().mockResolvedValue([
+          { id: 'fiscal-old', status: 'AUTHORIZED', danfeS3Key: null, danfeUrl: 'https://old.example.com/danfe.pdf', supersededById: 'fiscal-new', createdAt: '2026-01-01T00:00:00.000Z' },
+          { id: 'fiscal-new', status: 'AUTHORIZED', danfeS3Key: null, danfeUrl: 'https://new.example.com/danfe.pdf', supersededById: null, createdAt: '2026-01-02T00:00:00.000Z' },
+        ]),
+      });
+
+      await sendNfeReadyEmail('order-1');
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.htmlContent).toContain('https://new.example.com/danfe.pdf');
+      expect(body.htmlContent).not.toContain('https://old.example.com/danfe.pdf');
+    });
+
+    it('throws when there is no authorized fiscal document', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue({ all: jest.fn().mockResolvedValue([]) });
+
+      await expect(sendNfeReadyEmail('order-1')).rejects.toThrow(NotFoundError);
+    });
+  });
+
+  describe('sendShippedEmail', () => {
+    it('includes the tracking code and a /pedido link — not the raw carrier URL', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      mockDb.orm.public.Shipment.where.mockReturnValue(
+        ormChain({ trackingCode: 'SF123456', trackingUrl: 'https://carrier.example.com/track/SF123456' }),
+      );
+
+      await sendShippedEmail('order-1');
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.htmlContent).toContain('SF123456');
+      expect(body.htmlContent).toContain('/pedido/order-1');
+      expect(body.htmlContent).not.toContain('carrier.example.com');
+    });
+  });
+
+  describe('sendDeliveredEmail', () => {
+    it('sends a plain delivery confirmation to the buyer', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+
+      await sendDeliveredEmail('order-1');
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.to).toEqual([{ email: 'cliente@example.com' }]);
+      expect(body.htmlContent).toContain('/pedido/order-1');
+    });
+  });
+
+  describe('sendAdminOrderShippedEmail', () => {
+    it('is a no-op when adminNotificationEmail is unset', async () => {
+      mockGetStoreConfig.mockResolvedValue(storeConfigFixture({ adminNotificationEmail: null }));
+
+      await sendAdminOrderShippedEmail('order-1');
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(mockDb.orm.public.Order.where).not.toHaveBeenCalled();
+    });
+
+    it('sends to the configured admin address with the tracking code, linking to /admin/orders', async () => {
+      mockGetStoreConfig.mockResolvedValue(storeConfigFixture({ adminNotificationEmail: 'admin@essenciacosmica.com' }));
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      mockDb.orm.public.Shipment.where.mockReturnValue(ormChain({ trackingCode: 'SF999', trackingUrl: null }));
+
+      await sendAdminOrderShippedEmail('order-1');
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.to).toEqual([{ email: 'admin@essenciacosmica.com' }]);
+      expect(body.htmlContent).toContain('SF999');
+      expect(body.htmlContent).toContain('/admin/orders/order-1');
+    });
+  });
+
+  describe('sendAdminOrderDeliveredEmail', () => {
+    it('is a no-op when adminNotificationEmail is unset', async () => {
+      mockGetStoreConfig.mockResolvedValue(storeConfigFixture({ adminNotificationEmail: null }));
+
+      await sendAdminOrderDeliveredEmail('order-1');
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(mockDb.orm.public.Order.where).not.toHaveBeenCalled();
+    });
+
+    it('sends to the configured admin address, linking to /admin/orders', async () => {
+      mockGetStoreConfig.mockResolvedValue(storeConfigFixture({ adminNotificationEmail: 'admin@essenciacosmica.com' }));
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+
+      await sendAdminOrderDeliveredEmail('order-1');
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.to).toEqual([{ email: 'admin@essenciacosmica.com' }]);
+      expect(body.htmlContent).toContain('/admin/orders/order-1');
+    });
+  });
+});

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "column.public.StoreConfig.adminNotificationEmail",
+    "label": "Add column \"adminNotificationEmail\" to \"StoreConfig\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "adminNotificationEmail",
+        "table": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"adminNotificationEmail\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "adminNotificationEmail"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"adminNotificationEmail\"",
+        "sql": "ALTER TABLE \"public\".\"StoreConfig\" ADD COLUMN \"adminNotificationEmail\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"adminNotificationEmail\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "adminNotificationEmail"
+        ]
+      }
+    ]
+  }
+]

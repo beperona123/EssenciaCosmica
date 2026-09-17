@@ -14,6 +14,11 @@ import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service
 import { ShipmentService } from '@/services/shipping/shipment.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
+import {
+  sendOrderConfirmedEmail,
+  sendCancelledEmail,
+  sendAdminOrderConfirmedEmail,
+} from '@/services/notifications/order-notification.service';
 import type { CreateOrderInput, CreatedOrder, OwnedAddress, PriceCartInput, PriceCartResult, PricedLine } from './types';
 
 /**
@@ -577,6 +582,16 @@ export class OrderService {
     });
 
     if (!order) throw new NotFoundError('Pedido não encontrado.');
+
+    if (changed) {
+      sendOrderConfirmedEmail(orderId).catch((err) => {
+        console.error(`[order.service] sendOrderConfirmedEmail failed for order ${orderId}:`, err);
+      });
+      sendAdminOrderConfirmedEmail(orderId).catch((err) => {
+        console.error(`[order.service] sendAdminOrderConfirmedEmail failed for order ${orderId}:`, err);
+      });
+    }
+
     return { order, changed };
   }
 
@@ -739,6 +754,9 @@ export class OrderService {
 
     if (changed) {
       await this.cascadeCancel(orderId, reason);
+      sendCancelledEmail(orderId, reason).catch((err) => {
+        console.error(`[order.service] sendCancelledEmail failed for order ${orderId}:`, err);
+      });
     }
 
     return { order, changed, returnedStock };

@@ -31,6 +31,7 @@ export interface StoreConfig {
   superFreteContactEmail: string;
   defaultServiceIds: string;
   insuranceDefaultEnabled: boolean;
+  adminNotificationEmail: string | null;
   packingFillFactor: string | number;
   packingMaxBoxes: number;
   walletLowBalanceThreshold: string | number | null;
@@ -71,6 +72,7 @@ const DEFAULTS: Omit<StoreConfig, 'id' | 'singleton' | 'createdAt' | 'updatedAt'
   superFreteContactEmail: '',
   defaultServiceIds: '',
   insuranceDefaultEnabled: false,
+  adminNotificationEmail: null,
   packingFillFactor: '1.30',
   packingMaxBoxes: 3,
   walletLowBalanceThreshold: null,

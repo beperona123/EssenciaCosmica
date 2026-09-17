@@ -51,6 +51,8 @@ export const storeConfigSchema = z.object({
   superFreteContactEmail: z.string().email('E-mail inválido'),
   defaultServiceIds: z.string().regex(SERVICE_IDS_REGEX, 'Lista de serviços inválida (ex: 1,2,17)'),
   insuranceDefaultEnabled: z.boolean(),
+  // Notificações
+  adminNotificationEmail: z.string().email('E-mail inválido').optional().or(z.literal('')),
   // Ajustes
   packingFillFactor: z.coerce.number().min(1, 'Fator de ocupação deve ser maior ou igual a 1'),
   packingMaxBoxes: z.coerce.number().int().min(1, 'Máximo de caixas deve ser maior ou igual a 1'),
@@ -104,6 +106,7 @@ export function StoreConfigForm({
       superFreteContactEmail: initialData?.superFreteContactEmail ?? '',
       defaultServiceIds: initialData?.defaultServiceIds ?? '',
       insuranceDefaultEnabled: initialData?.insuranceDefaultEnabled ?? false,
+      adminNotificationEmail: initialData?.adminNotificationEmail ?? '',
       packingFillFactor: initialData?.packingFillFactor ?? 1.3,
       packingMaxBoxes: initialData?.packingMaxBoxes ?? 3,
       walletLowBalanceThreshold: initialData?.walletLowBalanceThreshold ?? '',
@@ -451,6 +454,27 @@ export function StoreConfigForm({
                       <label htmlFor="config-insurance-default">Seguro habilitado por padrão</label>
                     </Typography>
                   </div>
+                </FormItem>
+              )}
+            />
+          </div>
+        </section>
+
+        {/* Notificações */}
+        <section className="space-y-5">
+          <Typography as="h3" variant="h3" color="light-bg" className="text-umber">Notificações</Typography>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <FormField
+              control={form.control}
+              name="adminNotificationEmail"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-umber">E-mail de notificações do admin</FormLabel>
+                  <FormControl>
+                    <Input type="email" placeholder="Opcional" {...field} className="text-umber border-umber" />
+                  </FormControl>
+                  <FormMessage />
                 </FormItem>
               )}
             />

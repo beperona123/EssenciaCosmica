@@ -4,6 +4,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
 import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
 import { S3Service } from '@/services/storage/s3.service';
+import { sendNfeReadyEmail } from '@/services/notifications/order-notification.service';
 
 const CANCEL_WINDOW_MS = 24 * 60 * 60 * 1000;
 const JUSTIFICATIVA_MIN_LENGTH = 15;
@@ -299,6 +300,9 @@ export class FiscalService {
         updatedAt: new Date(),
       });
       await this.storeFiles(ref);
+      sendNfeReadyEmail(doc.orderId).catch((err) => {
+        console.error(`[fiscal.service] sendNfeReadyEmail failed for order ${doc.orderId}:`, err);
+      });
       return;
     }
 

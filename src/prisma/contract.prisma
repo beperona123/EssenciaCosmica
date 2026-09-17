@@ -487,6 +487,9 @@ namespace public {
     defaultServiceIds       String              @default("")
     insuranceDefaultEnabled Boolean             @default(false)
 
+    // Notifications
+    adminNotificationEmail  String?
+
     // Tunables
     packingFillFactor       Numeric(4, 2)
     packingMaxBoxes         Int                 @default(3)

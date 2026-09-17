@@ -87,6 +87,7 @@ describe('GET /api/admin/config (DB integration)', () => {
     expect(data.cnpj).toBe('');
     expect(data.superFreteEnvironment).toBe('sandbox');
     expect(data.focusNfeEnvironment).toBe('homologacao');
+    expect(data.adminNotificationEmail).toBeNull();
   });
 
   it('never returns a token or secret', async () => {
@@ -154,5 +155,28 @@ describe('PATCH /api/admin/config (DB integration)', () => {
   it('rejects an unauthenticated / non-admin request', async () => {
     const res = await patch(undefined, { uf: 'SP' });
     expect(res.status).toBe(403);
+  });
+
+  it('accepts a valid adminNotificationEmail and persists it', async () => {
+    const token = await adminToken();
+    const res = await patch(token, { adminNotificationEmail: 'admin@essenciacosmica.com' });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.adminNotificationEmail).toBe('admin@essenciacosmica.com');
+  });
+
+  it('accepts explicitly clearing adminNotificationEmail back to null', async () => {
+    const token = await adminToken();
+    await patch(token, { adminNotificationEmail: 'admin@essenciacosmica.com' });
+    const res = await patch(token, { adminNotificationEmail: null });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.adminNotificationEmail).toBeNull();
+  });
+
+  it('rejects an invalid adminNotificationEmail with 400', async () => {
+    const token = await adminToken();
+    const res = await patch(token, { adminNotificationEmail: 'not-an-email' });
+    expect(res.status).toBe(400);
   });
 });

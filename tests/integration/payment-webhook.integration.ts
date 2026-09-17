@@ -5,6 +5,33 @@ import { AuthService } from '@/services/auth.service';
 import { hashPassword } from '@/lib/auth/password';
 import { POST as webhookPOST } from '@/app/api/webhooks/payment-confirmation/route';
 import { PATCH as adminOrderPATCH } from '@/app/api/admin/orders/[id]/route';
+import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
+
+/** Waits for the fire-and-forget notification calls `OrderService.confirmPayment` starts (not awaited by the webhook response) to settle — each does a real DB round-trip — so `console.warn` assertions below aren't racing them. */
+async function flushBestEffortSends(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 100));
+}
+
+/**
+ * `jest` isn't an ambient global under this ESM integration config (see
+ * `shipping-quote.integration.ts`'s note) — monkey-patch `console.warn`/
+ * `console.error` directly and restore them in `finally`.
+ */
+async function captureConsole(fn: () => Promise<void>): Promise<{ warn: string[]; error: string[] }> {
+  const originalWarn = console.warn;
+  const originalError = console.error;
+  const warn: string[] = [];
+  const error: string[] = [];
+  console.warn = (...args: unknown[]) => { warn.push(String(args[0])); };
+  console.error = (...args: unknown[]) => { error.push(String(args[0])); };
+  try {
+    await fn();
+    return { warn, error };
+  } finally {
+    console.warn = originalWarn;
+    console.error = originalError;
+  }
+}
 
 const SECRET = 'test-abacatepay-webhook-secret';
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
@@ -14,6 +41,7 @@ const originalSecret = process.env.ABACATEPAY_WEBHOOK_SECRET;
 beforeEach(() => {
   process.env.ABACATEPAY_WEBHOOK_SECRET = SECRET;
   process.env.MOCK_DADOSJAH = '1';
+  __resetCacheForTests();
 });
 
 afterAll(() => {
@@ -173,6 +201,47 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
     expect(fiscalDocs).toHaveLength(1);
     expect(fiscalDocs[0].ref).toBe(`pedido-${orderId}`);
     expect(fiscalDocs[0].status).toBe('PROCESSING');
+  });
+
+  it('sends the buyer a confirmation email (dev-mode logged) without affecting the transition; admin email is skipped when unset', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    await addFiscalPrereqs(orderId);
+
+    let status = 0;
+    let data: { status: string } | undefined;
+    const { warn, error } = await captureConsole(async () => {
+      const res = await call(abacatePayEvent(orderId), SECRET);
+      status = res.status;
+      data = (await res.json()).data;
+      await flushBestEffortSends();
+    });
+
+    expect(status).toBe(200);
+    expect(data?.status).toBe('PAYMENT_APPROVED');
+    expect(warn.some((msg) => msg.includes('Pedido confirmado'))).toBe(true);
+    expect(warn.some((msg) => msg.includes('Pagamento confirmado'))).toBe(false);
+    expect(error.some((msg) => msg.includes('sendOrderConfirmedEmail') || msg.includes('sendAdminOrderConfirmedEmail'))).toBe(false);
+  });
+
+  it('also notifies the configured admin address without affecting the transition or the buyer email', async () => {
+    await updateStoreConfig({ adminNotificationEmail: 'admin@essenciacosmica.com' });
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    await addFiscalPrereqs(orderId);
+
+    let status = 0;
+    let data: { status: string } | undefined;
+    const { warn, error } = await captureConsole(async () => {
+      const res = await call(abacatePayEvent(orderId), SECRET);
+      status = res.status;
+      data = (await res.json()).data;
+      await flushBestEffortSends();
+    });
+
+    expect(status).toBe(200);
+    expect(data?.status).toBe('PAYMENT_APPROVED');
+    expect(warn.some((msg) => msg.includes('Pedido confirmado'))).toBe(true);
+    expect(warn.some((msg) => msg.includes('Pagamento confirmado'))).toBe(true);
+    expect(error.some((msg) => msg.includes('sendOrderConfirmedEmail') || msg.includes('sendAdminOrderConfirmedEmail'))).toBe(false);
   });
 
   it('still returns 200 and does not fail the webhook when NF-e emission fails (order missing fiscal data)', async () => {

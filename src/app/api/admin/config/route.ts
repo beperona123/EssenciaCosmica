@@ -40,6 +40,7 @@ const configPatchSchema = z
     superFreteContactEmail: z.string().email('E-mail inválido'),
     defaultServiceIds: z.string().regex(SERVICE_IDS_REGEX, 'Lista de serviços inválida (ex: "1,2,17")'),
     insuranceDefaultEnabled: z.boolean(),
+    adminNotificationEmail: z.string().email('E-mail inválido').nullable(),
     packingFillFactor: z.number().min(1, 'Fator de ocupação deve ser maior ou igual a 1'),
     packingMaxBoxes: z.number().int().min(1, 'Máximo de caixas deve ser maior ou igual a 1'),
     walletLowBalanceThreshold: z.number().nonnegative().nullable(),
