@@ -165,15 +165,24 @@ export async function update(patch: StoreConfigUpdateInput): Promise<StoreConfig
 
 /**
  * Throws `InfrastructureError` when a field a shipping/fiscal operation
- * cannot proceed without (`cnpj`, `superFreteFromCep`) is still blank, or
- * when a SuperFrete identity field is still its seeded placeholder — fails
- * closed rather than letting an operation run against an unconfigured store.
+ * cannot proceed without (`cnpj`, `superFreteFromCep`, the fiscal identity/
+ * address fields) is still blank, or when a SuperFrete identity field is
+ * still its seeded placeholder — fails closed rather than letting an
+ * operation run against an unconfigured store.
  */
 export async function assertConfigured(): Promise<void> {
   const config = await get();
   if (
     !config.cnpj ||
     !config.superFreteFromCep ||
+    !config.razaoSocial ||
+    !config.inscricaoEstadual ||
+    !config.logradouro ||
+    !config.numero ||
+    !config.bairro ||
+    !config.municipio ||
+    !config.cep ||
+    !config.uf ||
     config.superFretePlatformName === PLACEHOLDER_SUPERFRETE_PLATFORM_NAME ||
     config.superFreteContactEmail === PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL
   ) {

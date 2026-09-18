@@ -192,11 +192,53 @@ describe('StoreConfigService', () => {
       await expect(assertConfigured()).rejects.toThrow(InfrastructureError);
     });
 
+    const completeFiscalFields = {
+      cnpj: '12.345.678/0001-90',
+      superFreteFromCep: '01001-000',
+      superFretePlatformName: 'Essência Cósmica',
+      superFreteContactEmail: 'contato@essenciacosmica.com.br',
+      razaoSocial: 'Essência Cósmica Comércio de Cosméticos LTDA',
+      inscricaoEstadual: '110042490114',
+      logradouro: 'Rua das Flores',
+      numero: '123',
+      bairro: 'Centro',
+      municipio: 'São Paulo',
+      cep: '01001-000',
+      uf: 'SP',
+    };
+
     it('passes when both cnpj and superFreteFromCep are set', async () => {
       mockFirst.mockResolvedValueOnce({
         ...defaultsRow(),
-        cnpj: '12.345.678/0001-90',
-        superFreteFromCep: '01001-000',
+        ...completeFiscalFields,
+      });
+
+      await expect(assertConfigured()).resolves.toBeUndefined();
+    });
+
+    it.each([
+      'razaoSocial',
+      'inscricaoEstadual',
+      'logradouro',
+      'numero',
+      'bairro',
+      'municipio',
+      'cep',
+      'uf',
+    ] as const)('throws InfrastructureError when %s is blank', async (field) => {
+      mockFirst.mockResolvedValueOnce({
+        ...defaultsRow(),
+        ...completeFiscalFields,
+        [field]: '',
+      });
+
+      await expect(assertConfigured()).rejects.toThrow(InfrastructureError);
+    });
+
+    it('resolves when every fiscal/address field plus the existing checks are real, non-blank values', async () => {
+      mockFirst.mockResolvedValueOnce({
+        ...defaultsRow(),
+        ...completeFiscalFields,
       });
 
       await expect(assertConfigured()).resolves.toBeUndefined();
@@ -229,10 +271,7 @@ describe('StoreConfigService', () => {
     it('passes when the SuperFrete identity fields are real, non-placeholder values', async () => {
       mockFirst.mockResolvedValueOnce({
         ...defaultsRow(),
-        cnpj: '12.345.678/0001-90',
-        superFreteFromCep: '01001-000',
-        superFretePlatformName: 'Essência Cósmica',
-        superFreteContactEmail: 'contato@essenciacosmica.com.br',
+        ...completeFiscalFields,
       });
 
       await expect(assertConfigured()).resolves.toBeUndefined();

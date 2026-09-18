@@ -42,6 +42,33 @@ async function signIn(page: Page, email: string): Promise<void> {
   ]);
 }
 
+/**
+ * `emitForOrder` now fails closed via `assertConfigured()` (see
+ * launch-readiness-seeding) — give the store a complete, non-placeholder
+ * configuration through the real admin API (so the webServer's own
+ * `store-config.service` cache picks it up) before triggering anything that
+ * relies on it.
+ */
+async function configureStore(page: Page): Promise<void> {
+  const res = await page.request.patch('/api/admin/config', {
+    data: {
+      cnpj: '11222333000181',
+      razaoSocial: 'Essência Cósmica Comércio de Cosméticos LTDA',
+      inscricaoEstadual: '110042490114',
+      logradouro: 'Rua das Flores',
+      numero: '123',
+      bairro: 'Centro',
+      municipio: 'São Paulo',
+      cep: '01001000',
+      uf: 'SP',
+      superFreteFromCep: '01001000',
+      superFretePlatformName: 'Essência Cósmica',
+      superFreteContactEmail: 'contato@essenciacosmica.com',
+    },
+  });
+  expect(res.status()).toBe(200);
+}
+
 /** An `AWAITING_PAYMENT` order with every fixture `FiscalService.buildNfePayload` needs. */
 async function seedFiscalOrder(): Promise<string> {
   const orderId = crypto.randomUUID();
@@ -143,6 +170,10 @@ test.describe('NF-e emission', () => {
   test('approving payment emits an NF-e, and the admin order detail shows it authorized with a DANFE link', async ({ page }) => {
     const orderId = await seedFiscalOrder();
 
+    const adminEmail = await createAdmin();
+    await signIn(page, adminEmail);
+    await configureStore(page);
+
     // "Approve payment" the same way the real AbacatePay webhook would —
     // MOCK_DADOSJAH (webServer env) makes the resulting emission
     // deterministic and immediately authorizable via `consult`.
@@ -162,9 +193,6 @@ test.describe('NF-e emission', () => {
 
     const fiscalDocBeforeAdminView = await db.orm.public.FiscalDocument.where({ orderId }).first();
     expect(fiscalDocBeforeAdminView?.status).toBe('PROCESSING');
-
-    const adminEmail = await createAdmin();
-    await signIn(page, adminEmail);
 
     // The admin order detail's GET reconciles a stale PROCESSING document
     // lazily on every read (no cron running in this e2e process) — the

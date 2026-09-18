@@ -43,6 +43,33 @@ async function signIn(page: Page, email: string): Promise<void> {
 }
 
 /**
+ * `relock`/`emitForOrder`/`dispatch` now fail closed via `assertConfigured()`
+ * (see launch-readiness-seeding) — give the store a complete, non-placeholder
+ * configuration through the real admin API (so the webServer's own
+ * `store-config.service` cache picks it up) before triggering anything that
+ * relies on it.
+ */
+async function configureStore(page: Page): Promise<void> {
+  const res = await page.request.patch('/api/admin/config', {
+    data: {
+      cnpj: '11222333000181',
+      razaoSocial: 'Essência Cósmica Comércio de Cosméticos LTDA',
+      inscricaoEstadual: '110042490114',
+      logradouro: 'Rua das Flores',
+      numero: '123',
+      bairro: 'Centro',
+      municipio: 'São Paulo',
+      cep: '01001000',
+      uf: 'SP',
+      superFreteFromCep: '01001000',
+      superFretePlatformName: 'Essência Cósmica',
+      superFreteContactEmail: 'contato@essenciacosmica.com',
+    },
+  });
+  expect(res.status()).toBe(200);
+}
+
+/**
  * An `AWAITING_PAYMENT` order for a product with NO physical dims set —
  * `ShipmentService.createDraft`'s solver then falls back to one package
  * sized from the quote (`packagingOptionId: null`, shown as "Personalizado"),
@@ -188,6 +215,10 @@ test.describe('Shipment packaging review', () => {
     const orderId = await seedOrderWithoutProductDims();
     const packagingOptionId = await seedPackagingOption();
 
+    const adminEmail = await createAdmin();
+    await signIn(page, adminEmail);
+    await configureStore(page);
+
     const webhookRes = await page.request.post(
       `/api/webhooks/payment-confirmation?webhookSecret=${encodeURIComponent(WEBHOOK_SECRET)}`,
       {
@@ -203,9 +234,6 @@ test.describe('Shipment packaging review', () => {
     const shipment = await db.orm.public.Shipment.where({ orderId }).first();
     expect(shipment?.status).toBe('DRAFT');
     expect(shipment?.packagingConfirmedAt).toBeNull();
-
-    const adminEmail = await createAdmin();
-    await signIn(page, adminEmail);
 
     await page.goto(`/admin/orders/${orderId}`);
     await expect(page.getByText('Personalizado')).toBeVisible();
@@ -254,6 +282,10 @@ test.describe('Shipment packaging review', () => {
     const orderId = await seedOrderWithoutProductDims();
     const newBoxName = `Caixa Criada No Meio Da Revisão ${RUN}`;
 
+    const adminEmail = await createAdmin();
+    await signIn(page, adminEmail);
+    await configureStore(page);
+
     const webhookRes = await page.request.post(
       `/api/webhooks/payment-confirmation?webhookSecret=${encodeURIComponent(WEBHOOK_SECRET)}`,
       {
@@ -265,9 +297,6 @@ test.describe('Shipment packaging review', () => {
       },
     );
     expect(webhookRes.status()).toBe(200);
-
-    const adminEmail = await createAdmin();
-    await signIn(page, adminEmail);
 
     await page.goto(`/admin/orders/${orderId}`);
     await expect(page.getByText('Personalizado')).toBeVisible();

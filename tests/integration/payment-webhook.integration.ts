@@ -50,6 +50,14 @@ beforeEach(async () => {
     superFreteFromCep: '01001000',
     superFretePlatformName: 'Essência Cósmica',
     superFreteContactEmail: 'contato@essenciacosmica.com',
+    razaoSocial: 'Essência Cósmica Comércio de Cosméticos LTDA',
+    inscricaoEstadual: '110042490114',
+    logradouro: 'Rua das Flores',
+    numero: '123',
+    bairro: 'Centro',
+    municipio: 'São Paulo',
+    cep: '01001000',
+    uf: 'SP',
   });
 });
 

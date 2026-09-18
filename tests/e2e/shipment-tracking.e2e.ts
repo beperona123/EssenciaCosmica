@@ -57,6 +57,33 @@ async function signInAdmin(page: Page, email: string): Promise<void> {
   ]);
 }
 
+/**
+ * `relock`/`emitForOrder`/`dispatch` now fail closed via `assertConfigured()`
+ * (see launch-readiness-seeding) — give the store a complete, non-placeholder
+ * configuration through the real admin API (so the webServer's own
+ * `store-config.service` cache picks it up) before triggering anything that
+ * relies on it.
+ */
+async function configureStore(page: Page): Promise<void> {
+  const res = await page.request.patch('/api/admin/config', {
+    data: {
+      cnpj: '11222333000181',
+      razaoSocial: 'Essência Cósmica Comércio de Cosméticos LTDA',
+      inscricaoEstadual: '110042490114',
+      logradouro: 'Rua das Flores',
+      numero: '123',
+      bairro: 'Centro',
+      municipio: 'São Paulo',
+      cep: '01001000',
+      uf: 'SP',
+      superFreteFromCep: '01001000',
+      superFretePlatformName: 'Essência Cósmica',
+      superFreteContactEmail: 'contato@essenciacosmica.com',
+    },
+  });
+  expect(res.status()).toBe(200);
+}
+
 async function signInBuyer(page: Page, email: string): Promise<void> {
   const res = await page.request.post('/api/auth/login', { data: { email, password: BUYER_PASSWORD } });
   expect(res.status()).toBe(200);
@@ -199,6 +226,10 @@ test.describe('Shipment tracking webhooks', () => {
   test('a simulated order.posted webhook ships the order and shows tracking in the profile; order.delivered then delivers it', async ({ page }) => {
     const { orderId, buyerEmail } = await seedDispatchableOrder();
 
+    const adminEmail = await createAdmin();
+    await signInAdmin(page, adminEmail);
+    await configureStore(page);
+
     // "Approve payment" the same way the real AbacatePay webhook would —
     // drafts a shipment via FulfilmentOrchestrator.
     const paymentWebhookRes = await page.request.post(
@@ -219,8 +250,6 @@ test.describe('Shipment tracking webhooks', () => {
     // Dispatch it (stubbed SuperFrete — MOCK_SUPERFRETE on the webServer) so
     // the shipment carries a real superfreteOrderId + trackingCode, exactly
     // as a real dispatch would.
-    const adminEmail = await createAdmin();
-    await signInAdmin(page, adminEmail);
     await page.goto(`/admin/orders/${orderId}`);
     await expect(page.getByText('Autorizada')).toBeVisible();
 
