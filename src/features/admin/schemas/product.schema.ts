@@ -36,8 +36,9 @@ const aromaNoteSchema = z.object({
 });
 
 /**
- * The nine descriptive fields mandatory on every product (design D1,
- * `product-content-completeness`) — required and non-empty on create;
+ * The ten descriptive fields mandatory on every product (design D1,
+ * `product-content-completeness`; joined by `netWeight` per
+ * `product-storefront-net-weight`) — required and non-empty on create;
  * on update, present-but-optional (may be omitted) but never `.nullable()`,
  * since a required field cannot be cleared — matching the physical/fiscal
  * group's convention.
@@ -45,6 +46,7 @@ const aromaNoteSchema = z.object({
 const requiredText = (msg: string) => z.string().trim().min(1, msg);
 
 const descriptiveExtrasCreateFields = {
+  netWeight: requiredText('Peso líquido é obrigatório'),
   aromaNotesJson: z.array(aromaNoteSchema).min(1, 'Ao menos uma nota de aroma é obrigatória'),
   ritualPrePhrase: requiredText('Introdução do ritual é obrigatória'),
   ritualPhrase: requiredText('Frase do ritual é obrigatória'),
@@ -54,6 +56,7 @@ const descriptiveExtrasCreateFields = {
 };
 
 const descriptiveExtrasUpdateFields = {
+  netWeight: requiredText('Peso líquido é obrigatório').optional(),
   aromaNotesJson: z
     .array(aromaNoteSchema)
     .min(1, 'Ao menos uma nota de aroma é obrigatória')
@@ -182,6 +185,7 @@ export const productFormSchema = z.object({
   subtitle: z.string().optional(),
   ingredients: z.string().min(1, 'Composição é obrigatória'),
   volume: z.string().min(1, 'Volume é obrigatório'),
+  netWeight: z.string().min(1, 'Peso líquido é obrigatório'),
   fragrance: z.string().optional(),
   ritualGuidance: z.string().min(1, 'Modo de uso é obrigatório'),
   weightGrams: z.string().regex(/^[1-9]\d*$/, 'Deve ser um número inteiro positivo'),

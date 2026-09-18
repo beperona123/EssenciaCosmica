@@ -15,12 +15,13 @@ const fillDescriptive = () => {
   fireEvent.change(screen.getByLabelText('Descrição *'), { target: { value: 'Um óleo essencial.' } });
 };
 
-/** Fills the nine descriptive fields mandatory from `product-content-completeness` onward. */
+/** Fills the ten descriptive fields mandatory from `product-content-completeness` onward. */
 const fillMandatoryDescriptive = () => {
   fireEvent.change(screen.getByLabelText(/Composição \(PT\)/), {
     target: { value: 'Óleo essencial de lavanda, óleo de coco fracionado.' },
   });
   fireEvent.change(screen.getByLabelText(/^Volume/), { target: { value: '30ml' } });
+  fireEvent.change(screen.getByLabelText(/Peso líquido/), { target: { value: '50g' } });
   fireEvent.change(screen.getByLabelText(/Modo de uso/), {
     target: { value: 'Aplique algumas gotas nos pulsos antes de dormir.' },
   });
@@ -155,6 +156,7 @@ describe('ProductForm — new descriptive fields (D6)', () => {
     expect(submitted.compositionInci).toBe('Lavandula oil');
     expect(submitted.ingredients).toContain('lavanda');
     expect(submitted.volume).toBe('30ml');
+    expect(submitted.netWeight).toBe('50g');
     expect(submitted.ritualGuidance).toContain('pulsos');
   });
 });
@@ -163,6 +165,7 @@ describe('ProductForm — mandatory descriptive fields are required (product-con
   const REQUIRED_TEXT_FIELD_LABELS = [
     ['Composição (PT)', /Composição \(PT\)/],
     ['Volume', /^Volume/],
+    ['Peso líquido', /Peso líquido/],
     ['Modo de uso', /Modo de uso/],
     ['Ritual — antes da frase', /Ritual — antes/i],
     ['Ritual — frase', /Ritual — frase/i],

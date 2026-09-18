@@ -67,7 +67,7 @@ const CUSTOMER_NAMES = [
 // `product-physical-and-fiscal-attributes`.
 const PRODUCTS = [
   {
-    name: 'Óleo Essencial de Lavanda', category: 'Óleo', tarotCard: 'A Estrela', fragrance: 'Lavanda', volume: '10ml',
+    name: 'Óleo Essencial de Lavanda', category: 'Óleo', tarotCard: 'A Estrela', fragrance: 'Lavanda', volume: '10ml', netWeight: '10g',
     weightGrams: 60, heightMm: 95, widthMm: 30, lengthMm: 30, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
     ingredients: 'Óleo de Amêndoa Doce, Óleo Essencial de Lavanda, Óleo de Camomila.',
     compositionInci: 'Prunus Amygdalus Dulcis Oil, Lavandula Angustifolia Oil, Chamomilla Recutita Flower Oil',
@@ -82,7 +82,7 @@ const PRODUCTS = [
     ritualComplementaryText: 'A calma é uma escolha renovada a cada respiração. Reserve este momento só para você, sem pressa, sem cobrança — apenas presença.',
   },
   {
-    name: 'Blend Proteção Áurica', category: 'Blend', tarotCard: 'O Sol', fragrance: 'Sândalo e Alecrim', volume: '30ml',
+    name: 'Blend Proteção Áurica', category: 'Blend', tarotCard: 'O Sol', fragrance: 'Sândalo e Alecrim', volume: '30ml', netWeight: '28g',
     weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
     ingredients: 'Óleo de Jojoba, Óleo Essencial de Sândalo, Óleo Essencial de Alecrim, Óleo de Cedro.',
     compositionInci: 'Simmondsia Chinensis Seed Oil, Santalum Album Oil, Rosmarinus Officinalis Leaf Oil, Cedrus Atlantica Bark Oil',
@@ -97,7 +97,7 @@ const PRODUCTS = [
     ritualComplementaryText: 'A proteção começa na intenção. Use este ritual sempre que precisar reforçar seus limites e caminhar com segurança pelo seu dia.',
   },
   {
-    name: 'Essência Lua Cheia', category: 'Essência', tarotCard: 'A Lua', fragrance: 'Jasmim', volume: '15ml',
+    name: 'Essência Lua Cheia', category: 'Essência', tarotCard: 'A Lua', fragrance: 'Jasmim', volume: '15ml', netWeight: '14g',
     weightGrams: 75, heightMm: 100, widthMm: 35, lengthMm: 35, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
     ingredients: 'Óleo de Semente de Uva, Óleo Essencial de Jasmim, Óleo de Flor de Laranjeira.',
     compositionInci: 'Vitis Vinifera Seed Oil, Jasminum Officinale Oil, Citrus Aurantium Amara Flower Oil',
@@ -112,7 +112,7 @@ const PRODUCTS = [
     ritualComplementaryText: 'A Lua nos lembra que tudo se transforma. Use este ritual para honrar seus próprios ciclos de descanso e renovação.',
   },
   {
-    name: 'Hidratante Corporal Cristais', category: 'Hidratante', tarotCard: 'A Imperatriz', fragrance: 'Baunilha', volume: '200ml',
+    name: 'Hidratante Corporal Cristais', category: 'Hidratante', tarotCard: 'A Imperatriz', fragrance: 'Baunilha', volume: '200ml', netWeight: '220g',
     weightGrams: 260, heightMm: 160, widthMm: 60, lengthMm: 60, ncm: '33049900', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
     ingredients: 'Água, Manteiga de Karité, Óleo de Baunilha, Extrato de Quartzo Rosa.',
     compositionInci: 'Aqua, Butyrospermum Parkii Butter, Vanilla Planifolia Fruit Oil, Rosa Damascena Flower Extract',
@@ -127,7 +127,7 @@ const PRODUCTS = [
     ritualComplementaryText: 'A Imperatriz nos ensina o valor do autocuidado como forma de nutrição. Deixe este ritual ser um lembrete diário do seu próprio valor.',
   },
   {
-    name: 'Sérum Facial Renovação', category: 'Sérum', tarotCard: 'A Roda da Fortuna', fragrance: 'Rosa Mosqueta', volume: '30ml',
+    name: 'Sérum Facial Renovação', category: 'Sérum', tarotCard: 'A Roda da Fortuna', fragrance: 'Rosa Mosqueta', volume: '30ml', netWeight: '30g',
     weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33049900', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
     ingredients: 'Óleo de Rosa Mosqueta, Óleo de Jojoba, Vitamina E.',
     compositionInci: 'Rosa Canina Fruit Oil, Simmondsia Chinensis Seed Oil, Tocopherol',
@@ -141,7 +141,7 @@ const PRODUCTS = [
     ritualComplementaryText: 'A Roda da Fortuna nos lembra que tudo é movimento. Que este ritual seja um convite diário à sua própria renovação.',
   },
   {
-    name: 'Kit Ritual de Ano Novo', category: 'Kit', tarotCard: 'O Mundo', fragrance: 'Mix cítrico', volume: 'Kit com 3 itens de 30ml cada',
+    name: 'Kit Ritual de Ano Novo', category: 'Kit', tarotCard: 'O Mundo', fragrance: 'Mix cítrico', volume: 'Kit com 3 itens de 30ml cada', netWeight: 'Kit com 3 itens de 28g cada (84g no total)',
     weightGrams: 450, heightMm: 200, widthMm: 150, lengthMm: 80, ncm: '33073000', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
     ingredients: 'Óleo de Laranja Doce, Óleo de Limão Siciliano, Óleo de Gengibre, Óleo de Amêndoa Doce.',
     compositionInci: 'Citrus Sinensis Peel Oil, Citrus Limon Peel Oil, Zingiber Officinale Root Oil, Prunus Amygdalus Dulcis Oil',
@@ -156,7 +156,7 @@ const PRODUCTS = [
     ritualComplementaryText: 'O Mundo representa a totalidade de um ciclo completo. Use este kit para celebrar o que passou e preparar o terreno para o que está por vir.',
   },
   {
-    name: 'Óleo de Sândalo Sagrado', category: 'Óleo', tarotCard: 'O Sumo Sacerdote', fragrance: 'Sândalo', volume: '10ml',
+    name: 'Óleo de Sândalo Sagrado', category: 'Óleo', tarotCard: 'O Sumo Sacerdote', fragrance: 'Sândalo', volume: '10ml', netWeight: '10g',
     weightGrams: 60, heightMm: 95, widthMm: 30, lengthMm: 30, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
     ingredients: 'Óleo de Amêndoa Doce, Óleo Essencial de Sândalo, Óleo de Mirra.',
     compositionInci: 'Prunus Amygdalus Dulcis Oil, Santalum Album Oil, Commiphora Myrrha Oil',
@@ -171,7 +171,7 @@ const PRODUCTS = [
     ritualComplementaryText: 'O Sumo Sacerdote representa a tradição e o conhecimento interior. Use este ritual como uma ponte entre o estudo racional e a intuição.',
   },
   {
-    name: 'Blend Foco e Clareza', category: 'Blend', tarotCard: 'O Mago', fragrance: 'Hortelã e Limão', volume: '30ml',
+    name: 'Blend Foco e Clareza', category: 'Blend', tarotCard: 'O Mago', fragrance: 'Hortelã e Limão', volume: '30ml', netWeight: '28g',
     weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
     ingredients: 'Óleo de Jojoba, Óleo Essencial de Hortelã-pimenta, Óleo Essencial de Limão, Óleo de Alecrim.',
     compositionInci: 'Simmondsia Chinensis Seed Oil, Mentha Piperita Oil, Citrus Limon Peel Oil, Rosmarinus Officinalis Leaf Oil',
@@ -274,6 +274,7 @@ async function main() {
       ingredients: p.ingredients,
       size: null,
       volume: p.volume,
+      netWeight: p.netWeight,
       fragrance: p.fragrance,
       ritualGuidance: p.ritualGuidance,
       aromaNotesJson: p.aromaNotesJson,

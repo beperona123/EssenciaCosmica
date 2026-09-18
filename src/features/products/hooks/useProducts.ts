@@ -35,6 +35,7 @@ export interface StorefrontProduct {
 export interface StorefrontProductDetail extends StorefrontProduct {
   description: string;
   volume: string;
+  netWeight: string;
   ritualGuidance: string;
   ingredients: string;
   compositionInci: string;

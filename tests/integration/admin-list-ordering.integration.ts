@@ -25,6 +25,7 @@ const RUN = crypto.randomUUID().slice(0, 8);
 const DESCRIPTIVE_FIELDS = {
   ingredients: 'Óleos vegetais e essenciais.',
   volume: '10ml',
+  netWeight: '9g',
   ritualGuidance: 'Aplique respirando fundo.',
   aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
   ritualPrePhrase: 'Antes de aplicar,',

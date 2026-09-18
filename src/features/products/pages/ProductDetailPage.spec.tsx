@@ -63,6 +63,7 @@ const baseProduct = (over: Partial<StorefrontProductDetail> = {}): StorefrontPro
   pricing: over.pricing ?? { basePrice: 100, finalPrice: 100, isDiscounted: false },
   description: over.description ?? 'Uma descrição de teste.',
   volume: over.volume ?? '10ml',
+  netWeight: over.netWeight ?? '9g',
   ritualGuidance: over.ritualGuidance ?? 'Aplique respirando fundo.',
   ingredients: over.ingredients ?? 'Óleos vegetais e essenciais.',
   compositionInci: over.compositionInci ?? 'Lavandula angustifolia oil',
@@ -191,5 +192,17 @@ describe('ProductDetailPage — descriptive content always renders (product-cont
     // desktop bottom info card — both always present now that the fields
     // that used to gate them can no longer be null through the real API.
     expect(screen.getAllByText('Conteúdo').length).toBe(2);
+  });
+
+  it('renders both volume and net weight in the Conteúdo block, and never the shipping weight', async () => {
+    await renderLoaded(baseProduct({ volume: '30ml', netWeight: '50g' }));
+    // Both fields render (mobile + desktop copies of the block).
+    expect(screen.getAllByText('30ml').length).toBe(2);
+    expect(screen.getAllByText('50g').length).toBe(2);
+    expect(screen.getAllByText('Peso líquido').length).toBe(2);
+    // `weightGrams` (packaged shipping weight) is not part of the storefront
+    // type and must never surface — assert none of its admin-only wording leaks in.
+    expect(screen.queryByText(/peso \(g\)/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/peso bruto/i)).not.toBeInTheDocument();
   });
 });

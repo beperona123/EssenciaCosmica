@@ -12,6 +12,7 @@ export interface AdminProduct {
   description: string;
   ingredients: string | null;
   volume: string | null;
+  netWeight: string | null;
   fragrance: string | null;
   ritualGuidance: string | null;
   aromaNotesJson: Array<{ name: string; description: string }> | null;
@@ -91,6 +92,7 @@ type AdminProductInput = Omit<
   | 'subtitle'
   | 'ingredients'
   | 'volume'
+  | 'netWeight'
   | 'fragrance'
   | 'ritualGuidance'
   | 'aromaNotesJson'
@@ -111,6 +113,7 @@ type AdminProductInput = Omit<
   subtitle?: string | null;
   ingredients?: string | null;
   volume?: string | null;
+  netWeight?: string | null;
   fragrance?: string | null;
   ritualGuidance?: string | null;
   aromaNotesJson?: Array<{ name: string; description: string }> | null;

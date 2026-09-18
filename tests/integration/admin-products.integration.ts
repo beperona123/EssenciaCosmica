@@ -26,6 +26,7 @@ const validPhysicalFiscal = {
 const validDescriptive = {
   ingredients: 'Óleo essencial de lavanda, óleo de coco fracionado, essência de sândalo.',
   volume: '30ml',
+  netWeight: '50g',
   ritualGuidance: 'Aplique algumas gotas nos pulsos antes de dormir.',
   aromaNotesJson: [
     { name: 'Lavanda', description: 'Calmante e relaxante.' },
@@ -41,6 +42,7 @@ const validDescriptive = {
 const DESCRIPTIVE_REQUIRED_TEXT_FIELDS = [
   'ingredients',
   'volume',
+  'netWeight',
   'ritualGuidance',
   'ritualPrePhrase',
   'ritualPhrase',
@@ -356,6 +358,7 @@ describe('POST/PATCH /api/admin/products — mandatory descriptive fields (produ
     expect(data.aromaNotesJson).toEqual(validDescriptive.aromaNotesJson);
     expect(data.ingredients).toBe(validDescriptive.ingredients);
     expect(data.volume).toBe(validDescriptive.volume);
+    expect(data.netWeight).toBe(validDescriptive.netWeight);
     expect(data.ritualGuidance).toBe(validDescriptive.ritualGuidance);
     expect(data.ritualPrePhrase).toBe(validDescriptive.ritualPrePhrase);
     expect(data.ritualPhrase).toBe(validDescriptive.ritualPhrase);

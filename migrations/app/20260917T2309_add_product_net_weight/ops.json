@@ -1,0 +1,123 @@
+[
+  {
+    "id": "column.public.Product.netWeight",
+    "label": "Add column \"netWeight\" to \"Product\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "netWeight",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"netWeight\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "netWeight"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"netWeight\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ADD COLUMN \"netWeight\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"netWeight\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "netWeight"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "data_migration.backfill-Product-netWeight",
+    "label": "Data transform: backfill-Product-netWeight",
+    "operationClass": "data",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [
+      {
+        "description": "Check backfill-Product-netWeight has work to do",
+        "sql": "SELECT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"netWeight\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "Run backfill-Product-netWeight",
+        "sql": "UPDATE \"public\".\"Product\" SET \"netWeight\" = $1 WHERE \"netWeight\" IS NULL",
+        "params": [
+          "A definir"
+        ]
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "Verify backfill-Product-netWeight resolved all violations",
+        "sql": "SELECT NOT EXISTS (SELECT \"id\" AS \"id\" FROM \"public\".\"Product\" WHERE \"netWeight\" IS NULL LIMIT 1) AS ok",
+        "params": []
+      }
+    ]
+  },
+  {
+    "id": "alterNullability.setNotNull.Product.netWeight",
+    "label": "Set NOT NULL on \"Product\".\"netWeight\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "netWeight",
+        "table": "Product"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"netWeight\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "netWeight"
+        ]
+      },
+      {
+        "description": "ensure no NULL values in \"netWeight\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"public\".\"Product\" WHERE \"netWeight\" IS NULL) AS \"result\"",
+        "params": []
+      }
+    ],
+    "execute": [
+      {
+        "description": "set NOT NULL on \"netWeight\"",
+        "sql": "ALTER TABLE \"public\".\"Product\" ALTER COLUMN \"netWeight\" SET NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"netWeight\" is NOT NULL",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3 AND \"is_nullable\" = $4)) AS \"result\"",
+        "params": [
+          "public",
+          "Product",
+          "netWeight",
+          "NO"
+        ]
+      }
+    ]
+  }
+]

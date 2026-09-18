@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'1a4eddd93de2655a3286babb29cc814135257c73e3f02adc88b2f6b693760d04'>;
+  StorageHashBase<'0e1861cd0ca486a65c3de3446cef15a2ac32c5145d18dbaa9d2fc80bbeb4ebd2'>;
 export type ExecutionHash =
   ExecutionHashBase<'c604892bc7412fade1ed6b517d8a35e20fc8b43829e56e606c0a232524274fa2'>;
 export type ProfileHash =
@@ -438,6 +438,7 @@ export type FieldOutputTypes = {
       readonly ingredients: CodecTypes['pg/text@1']['output'];
       readonly size: CodecTypes['pg/text@1']['output'] | null;
       readonly volume: CodecTypes['pg/text@1']['output'];
+      readonly netWeight: CodecTypes['pg/text@1']['output'];
       readonly fragrance: CodecTypes['pg/text@1']['output'] | null;
       readonly ritualGuidance: CodecTypes['pg/text@1']['output'];
       readonly aromaNotesJson: CodecTypes['pg/json@1']['output'];
@@ -872,6 +873,7 @@ export type FieldInputTypes = {
       readonly ingredients: CodecTypes['pg/text@1']['input'];
       readonly size: CodecTypes['pg/text@1']['input'] | null;
       readonly volume: CodecTypes['pg/text@1']['input'];
+      readonly netWeight: CodecTypes['pg/text@1']['input'];
       readonly fragrance: CodecTypes['pg/text@1']['input'] | null;
       readonly ritualGuidance: CodecTypes['pg/text@1']['input'];
       readonly aromaNotesJson: CodecTypes['pg/json@1']['input'];
@@ -1310,6 +1312,7 @@ export type StorageColumnTypes = {
       readonly lengthMm: CodecTypes['pg/int4@1']['output'] | null;
       readonly name: CodecTypes['pg/text@1']['output'];
       readonly ncm: CodecTypes['pg/text@1']['output'] | null;
+      readonly netWeight: CodecTypes['pg/text@1']['output'];
       readonly originCode: CodecTypes['pg/int4@1']['output'] | null;
       readonly precautions: CodecTypes['pg/text@1']['output'];
       readonly price: Numeric<10, 2>;
@@ -1744,6 +1747,7 @@ export type StorageColumnInputTypes = {
       readonly lengthMm: CodecTypes['pg/int4@1']['input'] | null;
       readonly name: CodecTypes['pg/text@1']['input'];
       readonly ncm: CodecTypes['pg/text@1']['input'] | null;
+      readonly netWeight: CodecTypes['pg/text@1']['input'];
       readonly originCode: CodecTypes['pg/int4@1']['input'] | null;
       readonly precautions: CodecTypes['pg/text@1']['input'];
       readonly price: CodecTypes['pg/numeric@1']['input'];
@@ -3185,6 +3189,11 @@ type ContractBase = Omit<
                   readonly nullable: true;
                 };
                 readonly volume: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly netWeight: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
@@ -6090,6 +6099,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly netWeight: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly fragrance: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -6242,6 +6255,7 @@ type ContractBase = Omit<
                 readonly ingredients: { readonly column: 'ingredients' };
                 readonly size: { readonly column: 'size' };
                 readonly volume: { readonly column: 'volume' };
+                readonly netWeight: { readonly column: 'netWeight' };
                 readonly fragrance: { readonly column: 'fragrance' };
                 readonly ritualGuidance: { readonly column: 'ritualGuidance' };
                 readonly aromaNotesJson: { readonly column: 'aromaNotesJson' };

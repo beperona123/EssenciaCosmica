@@ -18,12 +18,13 @@ const validPhysicalFiscal = {
 };
 
 /**
- * The nine descriptive fields mandatory from `product-content-completeness`
+ * The ten descriptive fields mandatory from `product-content-completeness`
  * onward (design D1) — real, non-empty content for every one.
  */
 const validDescriptive = {
   ingredients: 'Óleo essencial de lavanda, óleo de coco fracionado, essência de sândalo.',
   volume: '30ml',
+  netWeight: '50g',
   ritualGuidance: 'Aplique algumas gotas nos pulsos antes de dormir.',
   aromaNotesJson: [
     { name: 'Lavanda', description: 'Calmante e relaxante.' },
@@ -186,6 +187,7 @@ describe('productCreateSchema — physical & fiscal group', () => {
 const validFormDescriptive = {
   ingredients: 'Óleo essencial de lavanda, óleo de coco fracionado.',
   volume: '30ml',
+  netWeight: '50g',
   ritualGuidance: 'Aplique algumas gotas nos pulsos antes de dormir.',
   aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante e relaxante.' }],
   ritualPrePhrase: 'Antes de aplicar,',
@@ -260,6 +262,7 @@ describe('productFormSchema — mandatory descriptive fields (product-content-co
   const FORM_DESCRIPTIVE_TEXT_FIELDS = [
     'ingredients',
     'volume',
+    'netWeight',
     'ritualGuidance',
     'ritualPrePhrase',
     'ritualPhrase',
@@ -301,10 +304,11 @@ describe('productFormSchema — mandatory descriptive fields (product-content-co
   });
 });
 
-/** The eight required scalar/text descriptive fields (design D1) — `aromaNotesJson` is tested separately since it's an array. */
+/** The nine required scalar/text descriptive fields (design D1) — `aromaNotesJson` is tested separately since it's an array. */
 const DESCRIPTIVE_REQUIRED_TEXT_FIELDS = [
   'ingredients',
   'volume',
+  'netWeight',
   'ritualGuidance',
   'ritualPrePhrase',
   'ritualPhrase',

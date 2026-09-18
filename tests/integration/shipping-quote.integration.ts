@@ -20,6 +20,7 @@ async function seedProduct(
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',
+    netWeight: '9g',
     ritualGuidance: 'Aplique respirando fundo.',
     aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
     ritualPrePhrase: 'Antes de aplicar,',

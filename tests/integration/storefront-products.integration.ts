@@ -9,6 +9,7 @@ async function seedProduct(over: {
   name?: string;
   category?: string;
   volume?: string;
+  netWeight?: string;
   aromaNotesJson?: Array<{ name: string; description: string }>;
   ritualGuidance?: string;
   ingredients?: string;
@@ -26,6 +27,7 @@ async function seedProduct(over: {
     tarotCard: 'A Estrela',
     description: 'Descrição de teste',
     volume: over.volume ?? '10ml',
+    netWeight: over.netWeight ?? '9g',
     aromaNotesJson: over.aromaNotesJson ?? [{ name: 'Lavanda', description: 'Calmante.' }],
     ritualGuidance: over.ritualGuidance ?? 'Aplique respirando fundo.',
     ingredients: over.ingredients ?? 'Óleos vegetais e essenciais.',

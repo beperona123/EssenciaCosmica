@@ -54,10 +54,11 @@ async function fillEnvioEFiscal(
   await page.getByLabel('Unidade comercial *').fill(over.unidade ?? 'UN');
 }
 
-/** Fill the nine mandatory descriptive fields (design D1, `product-content-completeness`). */
+/** Fill the ten mandatory descriptive fields (design D1, `product-content-completeness`). */
 async function fillMandatoryDescriptive(page: Page): Promise<void> {
   await page.getByLabel(/Composição \(PT\)/).fill('Óleo essencial de lavanda, óleo de coco fracionado.');
   await page.getByLabel(/^Volume/).fill('30ml');
+  await page.getByLabel(/Peso líquido/).fill('28g');
   await page.getByLabel(/Modo de uso/).fill('Aplique algumas gotas nos pulsos antes de dormir.');
   await page.getByLabel(/Nome da nota/).first().fill('Lavanda');
   await page.getByLabel(/Descrição da nota/).first().fill('Calmante e relaxante.');
@@ -86,6 +87,7 @@ async function seedProduct(name: string, category = 'Óleo'): Promise<string> {
     description: 'Descrição de teste',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',
+    netWeight: '9g',
     ritualGuidance: 'Aplique respirando fundo.',
     aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
     ritualPrePhrase: 'Antes de aplicar,',
@@ -113,6 +115,7 @@ async function seedProducts(n: number, prefix: string): Promise<void> {
       description: 'Descrição de teste',
       ingredients: 'Óleos vegetais e essenciais.',
       volume: '10ml',
+      netWeight: '9g',
       ritualGuidance: 'Aplique respirando fundo.',
       aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
       ritualPrePhrase: 'Antes de aplicar,',

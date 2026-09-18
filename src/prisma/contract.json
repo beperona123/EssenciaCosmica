@@ -2198,6 +2198,13 @@
                   "kind": "scalar"
                 }
               },
+              "netWeight": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "originCode": {
                 "nullable": true,
                 "type": {
@@ -2420,6 +2427,9 @@
                 },
                 "ncm": {
                   "column": "ncm"
+                },
+                "netWeight": {
+                  "column": "netWeight"
                 },
                 "originCode": {
                   "column": "originCode"
@@ -6431,6 +6441,11 @@
                   "nativeType": "text",
                   "nullable": true
                 },
+                "netWeight": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
                 "originCode": {
                   "codecId": "pg/int4@1",
                   "nativeType": "int4",
@@ -8345,7 +8360,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "1a4eddd93de2655a3286babb29cc814135257c73e3f02adc88b2f6b693760d04"
+    "storageHash": "0e1861cd0ca486a65c3de3446cef15a2ac32c5145d18dbaa9d2fc80bbeb4ebd2"
   },
   "execution": {
     "executionHash": "c604892bc7412fade1ed6b517d8a35e20fc8b43829e56e606c0a232524274fa2",

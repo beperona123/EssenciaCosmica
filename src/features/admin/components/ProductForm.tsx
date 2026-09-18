@@ -50,6 +50,7 @@ export function ProductForm({
       description: initialData?.description ?? '',
       ingredients: initialData?.ingredients ?? '',
       volume: initialData?.volume ?? '',
+      netWeight: initialData?.netWeight ?? '',
       fragrance: initialData?.fragrance ?? '',
       ritualGuidance: initialData?.ritualGuidance ?? '',
       aromaNotesJson: initialData?.aromaNotesJson?.length ? initialData.aromaNotesJson : [{ name: '', description: '' }],
@@ -367,8 +368,8 @@ export function ProductForm({
           />
         </fieldset>
 
-        {/* Row: Volume + Fragrance */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Row: Volume + Net weight + Fragrance */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <FormField
             control={form.control}
             name="volume"
@@ -377,6 +378,19 @@ export function ProductForm({
                 <FormLabel className="text-umber">Volume *</FormLabel>
                 <FormControl>
                   <Input variant="onLightBG" placeholder="Ex: 30ml" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="netWeight"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="text-umber">Peso líquido *</FormLabel>
+                <FormControl>
+                  <Input variant="onLightBG" placeholder="Ex: 50g" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>

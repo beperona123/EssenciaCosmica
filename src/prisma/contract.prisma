@@ -285,6 +285,7 @@ namespace public {
     ingredients    String
     size           String?
     volume         String
+    netWeight      String
     fragrance      String?
     ritualGuidance String
     aromaNotesJson Json

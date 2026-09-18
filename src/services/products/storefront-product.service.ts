@@ -36,6 +36,7 @@ export interface StorefrontProductListItem {
 export interface StorefrontProductDetail extends StorefrontProductListItem {
   description: string;
   volume: string;
+  netWeight: string;
   ritualGuidance: string;
   ingredients: string;
   compositionInci: string;
@@ -153,6 +154,7 @@ export async function getStorefrontProduct(id: string): Promise<StorefrontProduc
     ...saleInfo,
     description: p.description,
     volume: p.volume,
+    netWeight: p.netWeight,
     ritualGuidance: p.ritualGuidance,
     ingredients: p.ingredients,
     compositionInci: p.compositionInci,

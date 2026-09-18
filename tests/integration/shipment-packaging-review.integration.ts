@@ -34,6 +34,7 @@ async function seedProduct(weightGrams = 300): Promise<string> {
     description: 'Um blend ritualístico.',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',
+    netWeight: '9g',
     ritualGuidance: 'Aplique respirando fundo.',
     aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
     ritualPrePhrase: 'Antes de aplicar,',

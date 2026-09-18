@@ -380,6 +380,10 @@ function ProductDetailView({ product }: { product: StorefrontProductDetail }) {
                       <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.volume}</Typography>
                     </div>
                     <div className="flex flex-col gap-1 mb-4">
+                      <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Peso líquido</Typography>
+                      <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.netWeight}</Typography>
+                    </div>
+                    <div className="flex flex-col gap-1 mb-4">
                       <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Composição (PT)</Typography>
                       <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.ingredients}</Typography>
                     </div>
@@ -444,6 +448,10 @@ function ProductDetailView({ product }: { product: StorefrontProductDetail }) {
                 <div className="flex flex-col gap-1 mb-4">
                   <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Volume</Typography>
                   <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.volume}</Typography>
+                </div>
+                <div className="flex flex-col gap-1 mb-4">
+                  <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Peso líquido</Typography>
+                  <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.netWeight}</Typography>
                 </div>
                 <div className="flex flex-col gap-1 mb-4">
                   <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Composição (PT)</Typography>
