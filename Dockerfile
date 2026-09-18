@@ -20,6 +20,13 @@ RUN mkdir -p /home/node/app && chown -R node:node /home/node
 
 WORKDIR /home/node/app
 
+# Fixes ownership of bind mounts and named volumes (which Docker creates
+# root-owned by default) back to the `node` user on every container start —
+# volumes mounted after this build step never inherit the chown above.
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+ENTRYPOINT ["/entrypoint.sh"]
+
 # Expose web server port
 EXPOSE 3000
 

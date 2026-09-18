@@ -21,8 +21,19 @@ fix_permissions() {
 }
 
 echo "Fixing permissions for node user..."
-chown -R node:node /home/node/app
-chown -R node:node /home/node/.antigravity
+# Check/fix each mounted volume individually, not just the /home/node/app
+# bind mount as a whole — a nested named volume (e.g. node_modules, .next,
+# .next-e2e) can be root-owned even while the bind mount itself is already
+# correct, and fix_permissions only inspects the top-level dir it's given.
+for target in \
+  /home/node/app \
+  /home/node/app/node_modules \
+  /home/node/app/.next \
+  /home/node/app/.next-e2e \
+  /home/node/.antigravity
+do
+  fix_permissions "$target"
+done
 
 echo "Starting SSH..."
 
