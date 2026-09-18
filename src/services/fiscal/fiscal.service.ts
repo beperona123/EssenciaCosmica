@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
-import { get as getStoreConfig } from '@/services/config/store-config.service';
+import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
 import { S3Service } from '@/services/storage/s3.service';
 import { sendNfeReadyEmail } from '@/services/notifications/order-notification.service';
@@ -222,6 +222,8 @@ export class FiscalService {
    * the admin "Reemitir" action.
    */
   static async emitForOrder(orderId: string): Promise<FiscalDocumentRecord | null> {
+    await assertConfigured();
+
     const docs = (await db.orm.public.FiscalDocument.where({ orderId }).all()) as FiscalDocumentRecord[];
     const active = pickActive(docs);
 

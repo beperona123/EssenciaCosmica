@@ -1,4 +1,4 @@
-import { ConflictError, NotFoundError } from '@/lib/errors';
+import { ConflictError, InfrastructureError, NotFoundError } from '@/lib/errors';
 
 /** A `.where(...)` result supporting `.include().first()/.all()` and `.update()`, keyed by nothing — one instance per fixture. */
 function ormChain(result: unknown) {
@@ -27,7 +27,7 @@ const mockDb = {
       ShipmentPackage: { where: jest.fn(), create: jest.fn(), all: jest.fn() },
       ShipmentEvent: { where: jest.fn(), create: jest.fn() },
       Order: { where: jest.fn() },
-      PackagingOption: { where: jest.fn() },
+      PackagingOption: { where: jest.fn(), all: jest.fn(), create: jest.fn() },
       PackagingOptionProduct: { all: jest.fn() },
     },
   },
@@ -35,8 +35,10 @@ const mockDb = {
 jest.mock('@/prisma/db', () => ({ db: mockDb }));
 
 const mockGetStoreConfig = jest.fn();
+const mockAssertConfigured = jest.fn();
 jest.mock('@/services/config/store-config.service', () => ({
   get: (...args: unknown[]) => mockGetStoreConfig(...args),
+  assertConfigured: (...args: unknown[]) => mockAssertConfigured(...args),
 }));
 
 const mockCreateCart = jest.fn();
@@ -180,7 +182,12 @@ describe('ShipmentService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockStoreConfig();
+    mockAssertConfigured.mockResolvedValue(undefined);
     mockDb.orm.public.PackagingOption.where.mockReturnValue({ all: jest.fn().mockResolvedValue([]) });
+    // A pre-existing (deactivated) row — keeps the packaging-catalog accessor's
+    // whole-table emptiness check from seeding a placeholder mid-test; that
+    // seed path has its own coverage in packaging-catalog.service.spec.ts.
+    mockDb.orm.public.PackagingOption.all.mockResolvedValue([{ id: 'existing-inactive-box', isActive: false }]);
     mockDb.orm.public.PackagingOptionProduct.all.mockResolvedValue([]);
     mockDb.orm.public.ShipmentPackage.create.mockResolvedValue({ id: 'package-1' });
     mockDb.orm.public.ShipmentPackage.where.mockReturnValue({ all: jest.fn().mockResolvedValue([PACKAGE_ROW]) });
@@ -251,6 +258,22 @@ describe('ShipmentService', () => {
   });
 
   describe('dispatch', () => {
+    it('fails closed on incomplete store configuration: every shipment gets STORE_CONFIG_INCOMPLETE, nothing is packed or purchased', async () => {
+      mockAssertConfigured.mockRejectedValue(new InfrastructureError('Configuração da loja incompleta.'));
+
+      const results = await ShipmentService.dispatch(['shipment-1', 'shipment-2'], { actorUserId: 'admin-1' });
+
+      expect(mockRaise).toHaveBeenCalledWith('STORE_CONFIG_INCOMPLETE', expect.objectContaining({ shipmentId: 'shipment-1' }));
+      expect(mockRaise).toHaveBeenCalledWith('STORE_CONFIG_INCOMPLETE', expect.objectContaining({ shipmentId: 'shipment-2' }));
+      expect(results).toEqual([
+        { shipmentId: 'shipment-1', ok: false, error: 'STORE_CONFIG_INCOMPLETE', taskId: 'task-STORE_CONFIG_INCOMPLETE' },
+        { shipmentId: 'shipment-2', ok: false, error: 'STORE_CONFIG_INCOMPLETE', taskId: 'task-STORE_CONFIG_INCOMPLETE' },
+      ]);
+      expect(mockDb.orm.public.Shipment.where).not.toHaveBeenCalled();
+      expect(mockCreateCart).not.toHaveBeenCalled();
+      expect(mockCheckout).not.toHaveBeenCalled();
+    });
+
     it('happy path: buys a label and sets LABEL_PURCHASED with tracking', async () => {
       const shipmentChain = ormChain(shipmentFixture());
       mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': shipmentChain }, 'id');

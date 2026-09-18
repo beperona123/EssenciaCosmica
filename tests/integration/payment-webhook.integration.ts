@@ -38,10 +38,19 @@ const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
 const originalSecret = process.env.ABACATEPAY_WEBHOOK_SECRET;
 
-beforeEach(() => {
+beforeEach(async () => {
   process.env.ABACATEPAY_WEBHOOK_SECRET = SECRET;
   process.env.MOCK_DADOSJAH = '1';
   __resetCacheForTests();
+  // relock/emitForOrder now fail closed via assertConfigured() (see
+  // launch-readiness-seeding) — give the fulfilment pipeline a complete,
+  // non-placeholder store configuration so it can actually run.
+  await updateStoreConfig({
+    cnpj: '11222333000181',
+    superFreteFromCep: '01001000',
+    superFretePlatformName: 'Essência Cósmica',
+    superFreteContactEmail: 'contato@essenciacosmica.com',
+  });
 });
 
 afterAll(() => {

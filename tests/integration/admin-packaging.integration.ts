@@ -213,6 +213,37 @@ describe('PATCH /api/admin/packaging/[id] — retire via isActive (DB integratio
   });
 });
 
+describe('PATCH /api/admin/packaging/[id] — editing a placeholder clears the flag (DB integration)', () => {
+  it('clears isPlaceholder on a successful PATCH to a placeholder row', async () => {
+    const token = await adminToken();
+    const id = crypto.randomUUID();
+    await db.orm.public.PackagingOption.create({
+      id,
+      ...baseBox,
+      isPlaceholder: true,
+      updatedAt: new Date(),
+    });
+
+    const res = await patch(token, id, { name: 'Caixa Real' });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.isPlaceholder).toBe(false);
+
+    const { data: reread } = await read(token, id).then((r) => r.json());
+    expect(reread.isPlaceholder).toBe(false);
+  });
+
+  it('leaves isPlaceholder false on a non-placeholder row after PATCH', async () => {
+    const token = await adminToken();
+    const created = await create(token, baseBox).then((r) => r.json());
+
+    const res = await patch(token, created.data.id, { name: 'Caixa Renomeada' });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.isPlaceholder).toBe(false);
+  });
+});
+
 describe('GET /api/admin/packaging — no hard delete (DB integration)', () => {
   it('has no DELETE handler on the item route', () => {
     expect((packagingItemRoute as Record<string, unknown>).DELETE).toBeUndefined();

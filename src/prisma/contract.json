@@ -1921,6 +1921,13 @@
                   "kind": "scalar"
                 }
               },
+              "isPlaceholder": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
               "maxWeightGrams": {
                 "nullable": false,
                 "type": {
@@ -1992,6 +1999,9 @@
                 },
                 "isActive": {
                   "column": "isActive"
+                },
+                "isPlaceholder": {
+                  "column": "isPlaceholder"
                 },
                 "maxWeightGrams": {
                   "column": "maxWeightGrams"
@@ -4746,7 +4756,8 @@
                 "SHIPMENT_RETURNED",
                 "FREIGHT_REESTIMATE_NEEDED",
                 "PRE_SALE_ITEM_PENDING",
-                "PACKAGING_NOT_CONFIRMED"
+                "PACKAGING_NOT_CONFIRMED",
+                "STORE_CONFIG_INCOMPLETE"
               ],
               "typeName": "AdminTaskType"
             },
@@ -6222,6 +6233,15 @@
                   "default": {
                     "kind": "literal",
                     "value": true
+                  },
+                  "nativeType": "bool",
+                  "nullable": false
+                },
+                "isPlaceholder": {
+                  "codecId": "pg/bool@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
                   },
                   "nativeType": "bool",
                   "nullable": false
@@ -8247,7 +8267,8 @@
                 "SHIPMENT_RETURNED",
                 "FREIGHT_REESTIMATE_NEEDED",
                 "PRE_SALE_ITEM_PENDING",
-                "PACKAGING_NOT_CONFIRMED"
+                "PACKAGING_NOT_CONFIRMED",
+                "STORE_CONFIG_INCOMPLETE"
               ]
             },
             "BatchStatus": {
@@ -8360,7 +8381,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "0e1861cd0ca486a65c3de3446cef15a2ac32c5145d18dbaa9d2fc80bbeb4ebd2"
+    "storageHash": "6225b67eaf1840cb80cd6c249276da4ea647ff2bf9fc4a0fee2304b592819091"
   },
   "execution": {
     "executionHash": "c604892bc7412fade1ed6b517d8a35e20fc8b43829e56e606c0a232524274fa2",

@@ -445,6 +445,7 @@ namespace public {
     maxWeightGrams    Int
     emptyWeightGrams  Int                      @default(0)
     isActive          Boolean                  @default(true)
+    isPlaceholder     Boolean                  @default(false)
     sortOrder         Int                      @default(0)
     createdAt         TimestampString(3)       @default(now())
     updatedAt         TimestampString(3)       @default(now())
@@ -592,6 +593,7 @@ namespace public {
     FREIGHT_REESTIMATE_NEEDED = "FREIGHT_REESTIMATE_NEEDED"
     PRE_SALE_ITEM_PENDING = "PRE_SALE_ITEM_PENDING"
     PACKAGING_NOT_CONFIRMED = "PACKAGING_NOT_CONFIRMED"
+    STORE_CONFIG_INCOMPLETE = "STORE_CONFIG_INCOMPLETE"
   }
 
   native_enum AdminTaskStatus {

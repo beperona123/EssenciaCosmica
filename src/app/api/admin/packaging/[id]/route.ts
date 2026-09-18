@@ -42,6 +42,7 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
 
   const updated = await db.orm.public.PackagingOption.where({ id }).update({
     ...parsed.data,
+    isPlaceholder: false,
     updatedAt: new Date(),
   });
 

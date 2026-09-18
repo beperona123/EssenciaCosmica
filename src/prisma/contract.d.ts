@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'0e1861cd0ca486a65c3de3446cef15a2ac32c5145d18dbaa9d2fc80bbeb4ebd2'>;
+  StorageHashBase<'6225b67eaf1840cb80cd6c249276da4ea647ff2bf9fc4a0fee2304b592819091'>;
 export type ExecutionHash =
   ExecutionHashBase<'c604892bc7412fade1ed6b517d8a35e20fc8b43829e56e606c0a232524274fa2'>;
 export type ProfileHash =
@@ -269,7 +269,8 @@ export type FieldOutputTypes = {
         | 'SHIPMENT_RETURNED'
         | 'FREIGHT_REESTIMATE_NEEDED'
         | 'PRE_SALE_ITEM_PENDING'
-        | 'PACKAGING_NOT_CONFIRMED';
+        | 'PACKAGING_NOT_CONFIRMED'
+        | 'STORE_CONFIG_INCOMPLETE';
       readonly status: 'OPEN' | 'RESOLVED' | 'DISMISSED';
       readonly orderId: CodecTypes['pg/text@1']['output'] | null;
       readonly shipmentId: CodecTypes['pg/text@1']['output'] | null;
@@ -417,6 +418,7 @@ export type FieldOutputTypes = {
       readonly maxWeightGrams: CodecTypes['pg/int4@1']['output'];
       readonly emptyWeightGrams: CodecTypes['pg/int4@1']['output'];
       readonly isActive: CodecTypes['pg/bool@1']['output'];
+      readonly isPlaceholder: CodecTypes['pg/bool@1']['output'];
       readonly sortOrder: CodecTypes['pg/int4@1']['output'];
       readonly createdAt: TimestampString<3>;
       readonly updatedAt: TimestampString<3>;
@@ -704,7 +706,8 @@ export type FieldInputTypes = {
         | 'SHIPMENT_RETURNED'
         | 'FREIGHT_REESTIMATE_NEEDED'
         | 'PRE_SALE_ITEM_PENDING'
-        | 'PACKAGING_NOT_CONFIRMED';
+        | 'PACKAGING_NOT_CONFIRMED'
+        | 'STORE_CONFIG_INCOMPLETE';
       readonly status: 'OPEN' | 'RESOLVED' | 'DISMISSED';
       readonly orderId: CodecTypes['pg/text@1']['input'] | null;
       readonly shipmentId: CodecTypes['pg/text@1']['input'] | null;
@@ -852,6 +855,7 @@ export type FieldInputTypes = {
       readonly maxWeightGrams: CodecTypes['pg/int4@1']['input'];
       readonly emptyWeightGrams: CodecTypes['pg/int4@1']['input'];
       readonly isActive: CodecTypes['pg/bool@1']['input'];
+      readonly isPlaceholder: CodecTypes['pg/bool@1']['input'];
       readonly sortOrder: CodecTypes['pg/int4@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
@@ -1148,7 +1152,8 @@ export type StorageColumnTypes = {
         | 'SHIPMENT_RETURNED'
         | 'FREIGHT_REESTIMATE_NEEDED'
         | 'PRE_SALE_ITEM_PENDING'
-        | 'PACKAGING_NOT_CONFIRMED';
+        | 'PACKAGING_NOT_CONFIRMED'
+        | 'STORE_CONFIG_INCOMPLETE';
       readonly updatedAt: TimestampString<3>;
     };
     readonly Batch: {
@@ -1286,6 +1291,7 @@ export type StorageColumnTypes = {
       readonly innerLengthMm: CodecTypes['pg/int4@1']['output'];
       readonly innerWidthMm: CodecTypes['pg/int4@1']['output'];
       readonly isActive: CodecTypes['pg/bool@1']['output'];
+      readonly isPlaceholder: CodecTypes['pg/bool@1']['output'];
       readonly maxWeightGrams: CodecTypes['pg/int4@1']['output'];
       readonly name: CodecTypes['pg/text@1']['output'];
       readonly sortOrder: CodecTypes['pg/int4@1']['output'];
@@ -1583,7 +1589,8 @@ export type StorageColumnInputTypes = {
         | 'SHIPMENT_RETURNED'
         | 'FREIGHT_REESTIMATE_NEEDED'
         | 'PRE_SALE_ITEM_PENDING'
-        | 'PACKAGING_NOT_CONFIRMED';
+        | 'PACKAGING_NOT_CONFIRMED'
+        | 'STORE_CONFIG_INCOMPLETE';
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly Batch: {
@@ -1721,6 +1728,7 @@ export type StorageColumnInputTypes = {
       readonly innerLengthMm: CodecTypes['pg/int4@1']['input'];
       readonly innerWidthMm: CodecTypes['pg/int4@1']['input'];
       readonly isActive: CodecTypes['pg/bool@1']['input'];
+      readonly isPlaceholder: CodecTypes['pg/bool@1']['input'];
       readonly maxWeightGrams: CodecTypes['pg/int4@1']['input'];
       readonly name: CodecTypes['pg/text@1']['input'];
       readonly sortOrder: CodecTypes['pg/int4@1']['input'];
@@ -3038,6 +3046,15 @@ type ContractBase = Omit<
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/bool@1', true>;
+                  };
+                };
+                readonly isPlaceholder: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
                   };
                 };
                 readonly sortOrder: {
@@ -4655,6 +4672,7 @@ type ContractBase = Omit<
                 'FREIGHT_REESTIMATE_NEEDED',
                 'PRE_SALE_ITEM_PENDING',
                 'PACKAGING_NOT_CONFIRMED',
+                'STORE_CONFIG_INCOMPLETE',
               ];
             };
             readonly BatchStatus: {
@@ -5950,6 +5968,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
               };
+              readonly isPlaceholder: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
               readonly sortOrder: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
@@ -5996,6 +6018,7 @@ type ContractBase = Omit<
                 readonly maxWeightGrams: { readonly column: 'maxWeightGrams' };
                 readonly emptyWeightGrams: { readonly column: 'emptyWeightGrams' };
                 readonly isActive: { readonly column: 'isActive' };
+                readonly isPlaceholder: { readonly column: 'isPlaceholder' };
                 readonly sortOrder: { readonly column: 'sortOrder' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };

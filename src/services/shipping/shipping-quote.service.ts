@@ -1,10 +1,11 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { ValidationError } from '@/lib/errors';
-import { get as getStoreConfig } from '@/services/config/store-config.service';
+import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { CORREIOS_BOUNDS } from './correios-bounds';
 import { flattenItems, solve, toCorreiosBounds } from './packing.service';
 import type { Box, CartLine, PackConfig, PackOverride, Package } from './packing.service';
+import { getActivePackagingOptions } from './packaging-catalog.service';
 import { SuperFreteService, type SuperFreteQuoteOption } from './superfrete.service';
 
 /** Round a monetary value to two decimal places. */
@@ -186,7 +187,7 @@ export class ShippingQuoteService {
     });
     const items = flattenItems(cartLines);
 
-    const activeBoxes = await db.orm.public.PackagingOption.where({ isActive: true }).all();
+    const activeBoxes = await getActivePackagingOptions();
     const activeBoxIds = new Set(activeBoxes.map((b) => b.id));
     const allOverrides = await db.orm.public.PackagingOptionProduct.all();
     const overrides: PackOverride[] = allOverrides
@@ -342,6 +343,8 @@ export class ShippingQuoteService {
     const address = order.shippingAddress as Record<string, unknown> | null | undefined;
     const orderItems = (order.orderItems ?? []) as Array<Record<string, unknown>>;
     if (!address || orderItems.length === 0) return;
+
+    await assertConfigured();
 
     const requoted = await this.quoteForCart({
       toCep: address.cep as string,

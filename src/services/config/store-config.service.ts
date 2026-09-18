@@ -50,6 +50,21 @@ const SINGLETON_ID = 'store';
 /** Short in-process TTL — config changes rarely; see design.md D1 risk notes. */
 export const __CACHE_TTL_MS = 30_000;
 
+/**
+ * Unmistakable placeholder seeded for `superFretePlatformName` — ASCII-only,
+ * since it is sent verbatim in every SuperFrete request's `User-Agent`
+ * header. `assertConfigured()` treats this sentinel the same as blank.
+ */
+export const PLACEHOLDER_SUPERFRETE_PLATFORM_NAME = 'PLACEHOLDER - substituir em /admin/config';
+
+/**
+ * Unmistakable placeholder seeded for `superFreteContactEmail` — `.invalid`
+ * is the IANA-reserved TLD (RFC 2606) for exactly this purpose: guaranteed
+ * non-deliverable and self-documenting. `assertConfigured()` treats this
+ * sentinel the same as blank.
+ */
+export const PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL = 'placeholder-configurar@exemplo.invalid';
+
 const DEFAULTS: Omit<StoreConfig, 'id' | 'singleton' | 'createdAt' | 'updatedAt'> = {
   cnpj: '',
   razaoSocial: '',
@@ -68,9 +83,9 @@ const DEFAULTS: Omit<StoreConfig, 'id' | 'singleton' | 'createdAt' | 'updatedAt'
   nfeSerie: 1,
   superFreteEnvironment: 'sandbox',
   superFreteFromCep: '',
-  superFretePlatformName: '',
-  superFreteContactEmail: '',
-  defaultServiceIds: '',
+  superFretePlatformName: PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
+  superFreteContactEmail: PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL,
+  defaultServiceIds: '1,2',
   insuranceDefaultEnabled: false,
   adminNotificationEmail: null,
   packingFillFactor: '1.30',
@@ -150,13 +165,18 @@ export async function update(patch: StoreConfigUpdateInput): Promise<StoreConfig
 
 /**
  * Throws `InfrastructureError` when a field a shipping/fiscal operation
- * cannot proceed without (`cnpj`, `superFreteFromCep`) is still blank —
- * fails closed rather than letting an operation run against an unconfigured
- * store.
+ * cannot proceed without (`cnpj`, `superFreteFromCep`) is still blank, or
+ * when a SuperFrete identity field is still its seeded placeholder — fails
+ * closed rather than letting an operation run against an unconfigured store.
  */
 export async function assertConfigured(): Promise<void> {
   const config = await get();
-  if (!config.cnpj || !config.superFreteFromCep) {
+  if (
+    !config.cnpj ||
+    !config.superFreteFromCep ||
+    config.superFretePlatformName === PLACEHOLDER_SUPERFRETE_PLATFORM_NAME ||
+    config.superFreteContactEmail === PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL
+  ) {
     throw new InfrastructureError('Configuração da loja incompleta.');
   }
 }

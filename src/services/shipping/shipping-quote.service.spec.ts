@@ -1,9 +1,11 @@
-import { ExternalServiceError, ValidationError } from '@/lib/errors';
+import { ExternalServiceError, InfrastructureError, ValidationError } from '@/lib/errors';
 import type { StoreConfig } from '@/services/config/store-config.service';
 
 const mockGetStoreConfig = jest.fn();
+const mockAssertConfigured = jest.fn();
 jest.mock('@/services/config/store-config.service', () => ({
   get: () => mockGetStoreConfig(),
+  assertConfigured: () => mockAssertConfigured(),
 }));
 
 const mockCalculate = jest.fn();
@@ -85,6 +87,7 @@ function baseStoreConfig(overrides: Partial<StoreConfig> = {}): StoreConfig {
 beforeEach(() => {
   jest.clearAllMocks();
   mockGetStoreConfig.mockResolvedValue(baseStoreConfig());
+  mockAssertConfigured.mockResolvedValue(undefined);
   mockProductsAll.mockResolvedValue([SMALL_PRODUCT]);
   mockBoxesAll.mockResolvedValue([BIG_BOX]);
   mockOverridesAll.mockResolvedValue([]);
@@ -340,6 +343,17 @@ describe('ShippingQuoteService.relock', () => {
     mockOrderWhere.mockReturnValue(orderChain({ id: 'order-1', shippingQuote: null, shippingAddress: ADDRESS, orderItems: ORDER_ITEMS }));
 
     await ShippingQuoteService.relock('order-1');
+
+    expect(mockCalculate).not.toHaveBeenCalled();
+    expect(mockShippingQuoteWhere).not.toHaveBeenCalled();
+  });
+
+  it('propagates when assertConfigured() fails, instead of silently locking an estimated quote', async () => {
+    const chain = orderChain({ id: 'order-1', shippingQuote: STALE_QUOTE, shippingAddress: ADDRESS, orderItems: ORDER_ITEMS });
+    mockOrderWhere.mockReturnValue(chain);
+    mockAssertConfigured.mockRejectedValue(new InfrastructureError('Configuração da loja incompleta.'));
+
+    await expect(ShippingQuoteService.relock('order-1')).rejects.toThrow(InfrastructureError);
 
     expect(mockCalculate).not.toHaveBeenCalled();
     expect(mockShippingQuoteWhere).not.toHaveBeenCalled();

@@ -6,6 +6,7 @@ import { hashPassword } from '@/lib/auth/password';
 import { POST as nfePOST, DELETE as nfeDELETE } from '@/app/api/admin/orders/[id]/nfe/route';
 import { GET as nfeSearchGET } from '@/app/api/admin/nfe/route';
 import { FiscalSearchService } from '@/services/fiscal/fiscal-search.service';
+import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -16,6 +17,20 @@ beforeAll(() => {
 
 afterAll(() => {
   delete process.env.MOCK_DADOSJAH;
+});
+
+// emitForOrder now fails closed via assertConfigured() (see
+// launch-readiness-seeding) — give it a complete, non-placeholder store
+// configuration so POST /nfe can actually run. `setup.ts` truncates
+// `StoreConfig` between tests, so the in-process cache must be dropped too.
+beforeEach(async () => {
+  __resetCacheForTests();
+  await updateStoreConfig({
+    cnpj: '11222333000181',
+    superFreteFromCep: '01001000',
+    superFretePlatformName: 'Essência Cósmica',
+    superFreteContactEmail: 'contato@essenciacosmica.com',
+  });
 });
 
 async function adminToken(): Promise<string> {

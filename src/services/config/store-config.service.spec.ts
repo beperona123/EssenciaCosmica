@@ -19,7 +19,14 @@ jest.mock('@/prisma/db', () => ({
   },
 }));
 
-import { get, update, assertConfigured, __CACHE_TTL_MS } from './store-config.service';
+import {
+  get,
+  update,
+  assertConfigured,
+  __CACHE_TTL_MS,
+  PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
+  PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL,
+} from './store-config.service';
 
 const defaultsRow = () => ({
   id: 'store',
@@ -89,6 +96,13 @@ describe('StoreConfigService', () => {
       expect(mockCreate).toHaveBeenCalledTimes(1);
       expect(config.cnpj).toBe('');
       expect(config.superFreteEnvironment).toBe('sandbox');
+      expect(mockCreate.mock.calls[0][0]).toEqual(
+        expect.objectContaining({
+          superFretePlatformName: PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
+          superFreteContactEmail: PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL,
+          defaultServiceIds: '1,2',
+        }),
+      );
     });
 
     it('returns the existing row without seeding when one is present', async () => {
@@ -183,6 +197,42 @@ describe('StoreConfigService', () => {
         ...defaultsRow(),
         cnpj: '12.345.678/0001-90',
         superFreteFromCep: '01001-000',
+      });
+
+      await expect(assertConfigured()).resolves.toBeUndefined();
+    });
+
+    it('throws InfrastructureError when superFretePlatformName is still the placeholder', async () => {
+      mockFirst.mockResolvedValueOnce({
+        ...defaultsRow(),
+        cnpj: '12.345.678/0001-90',
+        superFreteFromCep: '01001-000',
+        superFretePlatformName: PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
+        superFreteContactEmail: 'contato@essenciacosmica.com.br',
+      });
+
+      await expect(assertConfigured()).rejects.toThrow(InfrastructureError);
+    });
+
+    it('throws InfrastructureError when superFreteContactEmail is still the placeholder', async () => {
+      mockFirst.mockResolvedValueOnce({
+        ...defaultsRow(),
+        cnpj: '12.345.678/0001-90',
+        superFreteFromCep: '01001-000',
+        superFretePlatformName: 'Essência Cósmica',
+        superFreteContactEmail: PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL,
+      });
+
+      await expect(assertConfigured()).rejects.toThrow(InfrastructureError);
+    });
+
+    it('passes when the SuperFrete identity fields are real, non-placeholder values', async () => {
+      mockFirst.mockResolvedValueOnce({
+        ...defaultsRow(),
+        cnpj: '12.345.678/0001-90',
+        superFreteFromCep: '01001-000',
+        superFretePlatformName: 'Essência Cósmica',
+        superFreteContactEmail: 'contato@essenciacosmica.com.br',
       });
 
       await expect(assertConfigured()).resolves.toBeUndefined();

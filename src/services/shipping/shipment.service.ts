@@ -1,10 +1,11 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { ConflictError, InfrastructureError, NotFoundError, ValidationError } from '@/lib/errors';
-import { get as getStoreConfig } from '@/services/config/store-config.service';
+import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { CORREIOS_BOUNDS } from './correios-bounds';
 import { flattenItems, solve, toCorreiosBounds } from './packing.service';
 import type { Box, CartLine, PackConfig, PackItem, PackOverride, Package as PackedPackage } from './packing.service';
+import { getActivePackagingOptions } from './packaging-catalog.service';
 import { SuperFreteService } from './superfrete.service';
 import type { SuperFreteCartAddress } from './superfrete.service';
 import { ShippingQuoteService } from './shipping-quote.service';
@@ -261,7 +262,7 @@ export class ShipmentService {
     const packItems = flattenItems(cartLines);
 
     const config = await getStoreConfig();
-    const activeBoxes = await db.orm.public.PackagingOption.where({ isActive: true }).all();
+    const activeBoxes = await getActivePackagingOptions();
     const activeBoxIds = new Set(activeBoxes.map((b) => b.id));
     const allOverrides = await db.orm.public.PackagingOptionProduct.all();
     const overrides: PackOverride[] = allOverrides
@@ -298,6 +299,20 @@ export class ShipmentService {
    */
   static async dispatch(shipmentIds: string[], opts: { actorUserId: string }): Promise<DispatchResult[]> {
     if (shipmentIds.length === 0) return [];
+
+    try {
+      await assertConfigured();
+    } catch {
+      const results: DispatchResult[] = [];
+      for (const shipmentId of shipmentIds) {
+        const task = await AdminTaskService.raise('STORE_CONFIG_INCOMPLETE', {
+          shipmentId,
+          title: 'Configuração da loja incompleta impede o despacho',
+        });
+        results.push({ shipmentId, ok: false, error: 'STORE_CONFIG_INCOMPLETE', taskId: task.id });
+      }
+      return results;
+    }
 
     const dateBucket = new Date().toISOString().slice(0, 10);
     const batchKeySeed = [...shipmentIds].sort().join(',');

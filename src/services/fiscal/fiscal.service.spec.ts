@@ -1,4 +1,4 @@
-import { ValidationError, ConflictError, NotFoundError } from '@/lib/errors';
+import { ValidationError, ConflictError, NotFoundError, InfrastructureError } from '@/lib/errors';
 
 const mockDb = {
   orm: {
@@ -12,8 +12,10 @@ const mockDb = {
 jest.mock('@/prisma/db', () => ({ db: mockDb }));
 
 const mockGetStoreConfig = jest.fn();
+const mockAssertConfigured = jest.fn();
 jest.mock('@/services/config/store-config.service', () => ({
   get: (...args: unknown[]) => mockGetStoreConfig(...args),
+  assertConfigured: (...args: unknown[]) => mockAssertConfigured(...args),
 }));
 
 const mockEmit = jest.fn();
@@ -128,6 +130,7 @@ describe('FiscalService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockGetStoreConfig.mockResolvedValue(baseConfig);
+    mockAssertConfigured.mockResolvedValue(undefined);
   });
 
   describe('buildNfePayload', () => {
@@ -204,6 +207,16 @@ describe('FiscalService', () => {
       expect(mockEmit).toHaveBeenCalledTimes(1);
       const [payload] = mockEmit.mock.calls[0];
       expect(payload.NFe[0].idExternal).toBe('pedido-order-1');
+    });
+
+    it('rejects and creates no FiscalDocument when assertConfigured() fails', async () => {
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue(chain({ all: [] }));
+      mockAssertConfigured.mockRejectedValue(new InfrastructureError('Configuração da loja incompleta.'));
+
+      await expect(FiscalService.emitForOrder('order-1')).rejects.toThrow(InfrastructureError);
+
+      expect(mockDb.orm.public.FiscalDocument.create).not.toHaveBeenCalled();
+      expect(mockEmit).not.toHaveBeenCalled();
     });
 
     it('is idempotent — a second call while the document is still PROCESSING does not re-emit', async () => {
