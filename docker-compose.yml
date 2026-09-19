@@ -12,15 +12,25 @@ services:
       - node_modules:/home/node/app/node_modules
       - antigravity_data:/home/node/.antigravity
       - next_cache:/home/node/app/.next
+      - e2e_next_cache:/home/node/app/.next-e2e
     command: sleep infinity
     environment:
       - DATABASE_URL=postgresql://user:pass@db:5432/mydb
       - REDIS_URL=redis://redis:6379
-      - WATCHPACK_POLLING=true
-      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=800
     depends_on:
       - db
       - redis
+    # Resource ceiling (openspec/changes/devcontainer-resource-guardrails):
+    # bounds a lint+build+test burst so it throttles instead of starving the
+    # WSL2 VM / Docker Desktop backend. Requires Compose V2 (`docker compose`)
+    # — `deploy.resources.limits` is a no-op on legacy `docker-compose` v1
+    # outside Swarm mode; confirm with `docker compose version` if unsure.
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 6g
 
   db:
     image: postgres:16-alpine
@@ -33,6 +43,11 @@ services:
     volumes:
       - pg-data:/var/lib/postgresql/data
       - ./init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1g
 
   redis:
     image: redis:7-alpine
@@ -40,10 +55,16 @@ services:
       - "6379:6379"
     volumes:
       - redis-data:/data
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512m
 
 volumes:
   node_modules:
   antigravity_data:
   next_cache:
+  e2e_next_cache:
   pg-data:
   redis-data:

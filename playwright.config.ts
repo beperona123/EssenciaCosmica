@@ -16,7 +16,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: 3,
+  // Default unchanged at 3; raise via PLAYWRIGHT_WORKERS once real headroom
+  // is confirmed (see DEVENVIRONMENT.md's WSL2 memory-ceiling section).
+  workers: process.env.PLAYWRIGHT_WORKERS ? Number(process.env.PLAYWRIGHT_WORKERS) : 3,
   reporter: process.env.CI ? 'html' : [['list'], ['html', { open: 'never' }]],
   globalSetup: './tests/e2e/global-setup.ts',
   globalTeardown: './tests/e2e/global-teardown.ts',
@@ -59,6 +61,10 @@ export default defineConfig({
       MOCK_GOOGLE_AUTH: '1',
       MOCK_DADOSJAH: '1',
       MOCK_S3: '1',
+      // Keeps this build/serve's `.next` output separate from `next dev`'s,
+      // so the two can run concurrently in the same devcontainer without
+      // clobbering each other's build cache.
+      NEXT_DIST_DIR: '.next-e2e',
     },
   },
 });

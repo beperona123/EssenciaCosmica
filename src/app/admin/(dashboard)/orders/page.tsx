@@ -1,0 +1,241 @@
+'use client';
+import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import axios from 'axios';
+import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
+import { AdminTable } from '@/features/admin/components/AdminTable';
+import { StatusBadge } from '@/features/admin/components/StatusBadge';
+import { Button } from '@/reusable/ui/button';
+import { Card } from '@/reusable/ui/card';
+import { Checkbox } from '@/reusable/ui/checkbox';
+import { Input } from '@/reusable/ui/input';
+import { Typography } from '@/reusable/ui/typography';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/reusable/ui/select';
+import { TableCell, TableRow } from '@/reusable/ui/table';
+import { ListPagination } from '@/reusable/ui/ListPagination';
+import { ORDER_STATUSES, ORDER_STATUS_LABELS } from '@/lib/constants/order-status';
+import { appToast } from '@/lib/toast';
+import { apiErrorMessage } from '@/lib/http-error';
+
+interface Order {
+  id: string;
+  userId: string;
+  customerName: string;
+  status: string;
+  subtotal: number;
+  shipping: number;
+  discount: number;
+  total: number;
+  createdAt: string;
+  shipmentId?: string;
+  packagingConfirmed?: boolean;
+}
+
+const STATUS_OPTIONS = [
+  { value: 'all', label: 'Todos os status' },
+  ...ORDER_STATUSES.map((value) => ({ value, label: ORDER_STATUS_LABELS[value] })),
+];
+
+const COLUMNS = ['Código', 'Cliente', 'Data', 'Total', 'Status', 'Ações'];
+const READY_TO_DISPATCH_COLUMNS = ['', ...COLUMNS];
+
+const brl = (n: number) =>
+  Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export default function OrdersListPage() {
+  const router = useRouter();
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isError, setIsError] = useState(false);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [limit, setLimit] = useState(20);
+  const [readyToDispatch, setReadyToDispatch] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [isDispatching, setIsDispatching] = useState(false);
+
+  const load = useCallback(async (q: string, status: string, p: number, l: number, ready: boolean) => {
+    setIsLoading(true);
+    setIsError(false);
+    try {
+      const params: Record<string, string | number> = { page: p, limit: l, q };
+      if (status !== 'all') params.status = status;
+      if (ready) params.readyToDispatch = '1';
+      const res = await axios.get('/api/admin/orders', { params });
+      setOrders(res.data.data);
+      setTotal(res.data.total);
+      setSelectedIds([]);
+    } catch {
+      setIsError(true);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => load(search, statusFilter, page, limit, readyToDispatch), 300);
+    return () => clearTimeout(t);
+  }, [search, statusFilter, page, limit, readyToDispatch, load]);
+
+  const handleDispatchSelected = async () => {
+    const shipmentIds = orders
+      .filter((o) => selectedIds.includes(o.id) && o.shipmentId)
+      .map((o) => o.shipmentId as string);
+    if (shipmentIds.length === 0) return;
+
+    setIsDispatching(true);
+    try {
+      const res = await axios.post('/api/admin/shipments/dispatch', { shipmentIds });
+      const results: Array<{ ok: boolean }> = res.data.data;
+      const okCount = results.filter((r) => r.ok).length;
+      if (okCount === results.length) {
+        appToast.success(`${okCount} envio(s) despachado(s) com sucesso.`);
+      } else {
+        appToast.error(`${okCount} de ${results.length} envio(s) despachado(s); os demais ficaram bloqueados.`);
+      }
+      await load(search, statusFilter, page, limit, readyToDispatch);
+    } catch (err: unknown) {
+      appToast.error(apiErrorMessage(err, 'Erro ao despachar envios selecionados.'));
+    } finally {
+      setIsDispatching(false);
+    }
+  };
+
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+
+  return (
+    <div className="space-y-6">
+      <AdminPageHeader title="Pedidos" />
+
+      <div className="flex gap-3 flex-wrap items-center">
+        <Input
+          id="orders-search"
+          variant="onLightBG"
+          placeholder="Buscar por código..."
+          value={search}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+          className="max-w-xs text-umber border-umber"
+        />
+        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
+          <SelectTrigger className="w-52 text-umber border-umber" aria-label="Filtrar por status">
+            <SelectValue placeholder="Todos os status" />
+          </SelectTrigger>
+          <SelectContent>
+            {STATUS_OPTIONS.map((s) => (
+              <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <label className="flex items-center gap-2 cursor-pointer">
+          <Checkbox
+            checked={readyToDispatch}
+            onCheckedChange={(checked) => { setReadyToDispatch(checked === true); setPage(1); }}
+          />
+          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+            Pronto para despachar
+          </Typography>
+        </label>
+        {readyToDispatch && selectedIds.length > 0 && (
+          <Button variant="default" size="sm" disabled={isDispatching} onClick={handleDispatchSelected}>
+            <Typography
+              as="span"
+              variant="label"
+              color="light-bg"
+              className="text-[color:var(--color-text-on-image-dark)] normal-case tracking-normal"
+            >
+              {isDispatching ? 'Despachando...' : `Despachar selecionados (${selectedIds.length})`}
+            </Typography>
+          </Button>
+        )}
+      </div>
+
+      <Card className="border-umber bg-surface p-0 overflow-hidden">
+        <AdminTable<Order>
+          columns={readyToDispatch ? READY_TO_DISPATCH_COLUMNS : COLUMNS}
+          data={orders}
+          isLoading={isLoading}
+          isError={isError}
+          emptyLabel="Nenhum pedido encontrado."
+          onRetry={() => load(search, statusFilter, page, limit, readyToDispatch)}
+          renderRow={(item) => (
+            <TableRow key={item.id} className="hover:bg-surface-container/30">
+              {readyToDispatch && (
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      aria-label={`Selecionar pedido ${item.id}`}
+                      checked={selectedIds.includes(item.id)}
+                      onCheckedChange={(checked) => {
+                        setSelectedIds((prev) =>
+                          checked === true ? [...prev, item.id] : prev.filter((i) => i !== item.id),
+                        );
+                      }}
+                    />
+                    {item.packagingConfirmed === false && (
+                      <Typography as="span" variant="body" color="light-bg" className="text-xs text-warning whitespace-nowrap">
+                        Embalagem pendente
+                      </Typography>
+                    )}
+                  </div>
+                </TableCell>
+              )}
+              <TableCell>
+                <Typography as="span" variant="body" color="light-bg" className="font-mono text-[11px] break-all text-umber">
+                  {item.id}
+                </Typography>
+              </TableCell>
+              <TableCell>
+                <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+                  {item.customerName}
+                </Typography>
+              </TableCell>
+              <TableCell>
+                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/70">
+                  {new Date(item.createdAt).toLocaleDateString('pt-BR')}
+                </Typography>
+              </TableCell>
+              <TableCell>
+                <Typography as="span" variant="body" color="light-bg" className="text-sm font-semibold text-umber">
+                  {brl(item.total)}
+                </Typography>
+              </TableCell>
+              <TableCell><StatusBadge status={item.status} /></TableCell>
+              <TableCell>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-umber"
+                  onClick={() => router.push(`/admin/orders/${item.id}`)}
+                >
+                  <Typography as="span" variant="label" color="light-bg" className="text-umber normal-case tracking-normal">
+                    Abrir
+                  </Typography>
+                </Button>
+              </TableCell>
+            </TableRow>
+          )}
+        />
+      </Card>
+
+      {total > 0 && (
+        <div className="flex items-center justify-between pt-2 flex-wrap gap-3">
+          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+            {`${total} pedido${total !== 1 ? 's' : ''}`}
+          </Typography>
+          <ListPagination
+            page={page}
+            totalPages={totalPages}
+            limit={limit}
+            onPageChange={setPage}
+            onLimitChange={(l) => { setLimit(l); setPage(1); }}
+            tone="umber"
+          />
+        </div>
+      )}
+    </div>
+  );
+}

@@ -2,10 +2,6 @@
 
 set -e
 
-if [ ! -f /etc/ssh/ssh_host_rsa_key ]; then
-  ssh-keygen -A
-fi
-
 fix_permissions() {
   local target=$1
   # Get the UID of the current owner of the directory
@@ -35,10 +31,6 @@ do
   fix_permissions "$target"
 done
 
-echo "Starting SSH..."
-
-/usr/sbin/sshd
-
 echo "Container ready."
 
-exec tail -f /dev/null
+exec "$@"

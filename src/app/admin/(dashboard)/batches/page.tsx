@@ -1,0 +1,175 @@
+'use client';
+import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import axios from 'axios';
+import { apiErrorMessage } from '@/lib/http-error';
+import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
+import { AdminTable } from '@/features/admin/components/AdminTable';
+import { StatusBadge } from '@/features/admin/components/StatusBadge';
+import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
+import { Button } from '@/reusable/ui/button';
+import { TableCell, TableRow } from '@/reusable/ui/table';
+import { ListPagination } from '@/reusable/ui/ListPagination';
+import { Typography } from '@/reusable/ui/typography';
+import { appToast } from '@/lib/toast';
+
+interface Batch {
+  id: string;
+  productId: string;
+  productName: string;
+  totalQuantity: number;
+  availableQuantity: number;
+  preSalePrice: number | null;
+  regularPrice: number;
+  launchDate: string | null;
+  status: string;
+}
+
+const COLUMNS = ['Produto', 'Total', 'Disponível', 'Preço Regular', 'Pré-venda', 'Status', 'Ações'];
+
+export default function BatchesListPage() {
+  const router = useRouter();
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isError, setIsError] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Batch | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const [total, setTotal] = useState(0);
+
+  const load = useCallback(async (p: number, l: number) => {
+    setIsLoading(true);
+    setIsError(false);
+    try {
+      const res = await axios.get('/api/admin/batches', { params: { page: p, limit: l } });
+      setBatches(res.data.data);
+      setTotal(res.data.total);
+    } catch {
+      setIsError(true);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // Fetching data on page/limit change is an approved effect use.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load(page, limit);
+  }, [page, limit, load]);
+
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    try {
+      await axios.delete(`/api/admin/batches/${deleteTarget.id}`);
+      appToast.success('Lote excluído com sucesso.');
+      setDeleteTarget(null);
+      load(page, limit);
+    } catch (err: unknown) {
+      appToast.error(apiErrorMessage(err, 'Erro ao excluir lote.'));
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="Lotes (Batches)"
+        actionLabel="+ Novo Lote"
+        actionHref="/admin/batches/new"
+      />
+
+      <div className="bg-surface rounded-lg border border-umber shadow-sm overflow-hidden">
+        <AdminTable<Batch>
+          columns={COLUMNS}
+          data={batches}
+          isLoading={isLoading}
+          isError={isError}
+          emptyLabel="Nenhum lote cadastrado."
+          onRetry={() => load(page, limit)}
+          renderRow={(item) => (
+            <TableRow key={item.id} className="hover:bg-surface-container/30">
+              <TableCell>
+                <Typography as="span" variant="body" color="light-bg" className="text-sm font-medium text-umber">
+                  {item.productName}
+                </Typography>
+              </TableCell>
+              <TableCell>
+                <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+                  {item.totalQuantity}
+                </Typography>
+              </TableCell>
+              <TableCell>
+                <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+                  {item.availableQuantity}
+                </Typography>
+              </TableCell>
+              <TableCell>
+                <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+                  {`R$ ${Number(item.regularPrice).toFixed(2)}`}
+                </Typography>
+              </TableCell>
+              <TableCell>
+                <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+                  {item.preSalePrice ? `R$ ${Number(item.preSalePrice).toFixed(2)}` : '—'}
+                </Typography>
+              </TableCell>
+              <TableCell><StatusBadge status={item.status} /></TableCell>
+              <TableCell>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="border-umber"
+                    onClick={() => router.push(`/admin/batches/${item.id}`)}
+                  >
+                    <Typography as="span" variant="label" color="light-bg" className="text-umber normal-case tracking-normal">
+                      Editar
+                    </Typography>
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => setDeleteTarget(item)}
+                  >
+                    Excluir
+                  </Button>
+                </div>
+              </TableCell>
+            </TableRow>
+          )}
+        />
+      </div>
+
+      {total > 0 && (
+        <div className="flex items-center justify-between pt-2 flex-wrap gap-3">
+          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+            {`${total} lote${total !== 1 ? 's' : ''}`}
+          </Typography>
+          <ListPagination
+            page={page}
+            totalPages={totalPages}
+            limit={limit}
+            onPageChange={setPage}
+            onLimitChange={(l) => { setLimit(l); setPage(1); }}
+            tone="umber"
+          />
+        </div>
+      )}
+
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteConfirm}
+        title="Excluir lote?"
+        description="Esta ação não poderá ser desfeita. Se o lote tiver pedidos associados, a exclusão pode ser bloqueada pelo servidor."
+        confirmText={isDeleting ? 'Excluindo...' : 'Excluir'}
+      />
+    </div>
+  );
+}

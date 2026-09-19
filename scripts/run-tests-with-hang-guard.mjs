@@ -41,7 +41,21 @@ if (!command) {
   process.exit(1);
 }
 
-const child = spawn(command, args, { stdio: ['inherit', 'pipe', 'pipe'], env: process.env });
+// `detached: true` makes the child the leader of its own process group, so
+// it (and any of its own descendants, e.g. Jest workers) can be killed as
+// one unit via a negative PID below — a plain `child.kill()` only signals
+// the direct child and can orphan a worker still holding a real DB/Redis
+// connection.
+const child = spawn(command, args, { stdio: ['inherit', 'pipe', 'pipe'], env: process.env, detached: true });
+
+function killGroup(signal) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    child.kill(signal);
+  }
+}
 
 let sawSummary = false;
 let quietTimer = null;
@@ -78,10 +92,13 @@ function onHangDetected() {
       "keeping Node's event loop alive — killing the process rather than hanging indefinitely.\n" +
       'Re-run the same command with --detectOpenHandles to see what is still open.\n',
   );
-  child.kill('SIGTERM');
-  setTimeout(() => {
-    if (!settled) child.kill('SIGKILL');
-  }, GRACE_KILL_MS);
+  killGroup('SIGTERM');
+  // killGroup() itself already no-ops once the child has exited (it checks
+  // child.exitCode/signalCode), so no extra guard is needed here — unlike
+  // `settled` below, which flips true right away and would otherwise make
+  // this escalation unreachable regardless of whether the child actually
+  // died from SIGTERM.
+  setTimeout(() => killGroup('SIGKILL'), GRACE_KILL_MS);
   settled = true;
   process.exitCode = 1;
 }
@@ -91,7 +108,7 @@ child.stderr.on('data', (chunk) => onChunk(process.stderr, chunk));
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
-    child.kill(signal);
+    killGroup(signal);
   });
 }
 

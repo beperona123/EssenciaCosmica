@@ -1,0 +1,659 @@
+'use client';
+import { useState, useEffect } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import axios from 'axios';
+import { apiErrorMessage } from '@/lib/http-error';
+import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
+import { StatusBadge } from '@/features/admin/components/StatusBadge';
+import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
+import { OrderPromotionBreakdown } from '@/features/admin/components/OrderPromotionBreakdown';
+import { ShipmentEnvioCard, type ShipmentView } from '@/features/admin/components/ShipmentEnvioCard';
+import { Card } from '@/reusable/ui/card';
+import { Typography } from '@/reusable/ui/typography';
+import { Button } from '@/reusable/ui/button';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/reusable/ui/select';
+import { appToast } from '@/lib/toast';
+import { adminSelectableFrom } from '@/services/orders/order-status-machine';
+import { OrderStatus, ORDER_STATUS_LABELS } from '@/lib/constants/order-status';
+import { Input } from '@/reusable/ui/input';
+
+interface OrderItem {
+  id: string;
+  productId: string;
+  quantity: number;
+  price: number;
+  batchId: string | null;
+}
+
+interface StatusHistory {
+  id: string;
+  status: string;
+  createdAt: string;
+}
+
+interface OrderPromotion {
+  id: string;
+  promotionId: string | null;
+  code: string | null;
+  name: string;
+  discountType: string;
+  value: number;
+  targetType: string;
+  appliedAmount: number;
+}
+
+interface FiscalDocument {
+  status: string;
+  chave: string | null;
+  xmlUrl: string | null;
+  danfeUrl: string | null;
+}
+
+interface AdminTaskSummary {
+  id: string;
+  type: string;
+  title: string;
+  detail: string | null;
+}
+
+interface Order {
+  id: string;
+  userId: string;
+  status: string;
+  subtotal: number;
+  shipping: number;
+  discount: number;
+  total: number;
+  createdAt: string;
+  orderItems: OrderItem[];
+  user: { id: string; name: string; email: string } | null;
+  promotions: OrderPromotion[];
+  statusHistory: StatusHistory[];
+  fiscalDocument: FiscalDocument | null;
+  shipment: ShipmentView | null;
+  openTasks: AdminTaskSummary[];
+}
+
+const NFE_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Pendente',
+  PROCESSING: 'Processando',
+  AUTHORIZED: 'Autorizada',
+  AUTHORIZATION_ERROR: 'Erro de autorização',
+  CANCELLED: 'Cancelada',
+  DENIED: 'Denegada',
+  ERROR: 'Erro',
+};
+
+const NFE_STATUS_COLOR: Record<string, string> = {
+  PENDING: 'text-umber/60',
+  PROCESSING: 'text-info',
+  AUTHORIZED: 'text-success',
+  AUTHORIZATION_ERROR: 'text-error',
+  CANCELLED: 'text-umber/60',
+  DENIED: 'text-error',
+  ERROR: 'text-error',
+};
+
+const brl = (n: number) =>
+  Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/** Parent statuses eligible for `OrderRecreationService.recreate` — see `order-recreation` spec. */
+const RECREATE_ELIGIBLE_STATUSES = ['PAYMENT_APPROVED', 'SEPARATING', 'CANCELLED'];
+
+interface CorrectedAddressForm {
+  cep: string;
+  street: string;
+  number: string;
+  complement: string;
+  district: string;
+  city: string;
+  state: string;
+}
+
+const EMPTY_CORRECTED_ADDRESS: CorrectedAddressForm = {
+  cep: '',
+  street: '',
+  number: '',
+  complement: '',
+  district: '',
+  city: '',
+  state: '',
+};
+
+function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <>
+      <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+        {label}
+      </Typography>
+      {children}
+    </>
+  );
+}
+
+export default function OrderDetailPage() {
+  const params = useParams();
+  const id = params.id as string;
+  const router = useRouter();
+
+  const [order, setOrder] = useState<Order | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const [recreateMode, setRecreateMode] = useState<'plain' | 'corrected' | null>(null);
+  const [correctedAddress, setCorrectedAddress] = useState<CorrectedAddressForm>(EMPTY_CORRECTED_ADDRESS);
+  const [confirmRecreate, setConfirmRecreate] = useState(false);
+  const [isRecreating, setIsRecreating] = useState(false);
+
+  const [newStatus, setNewStatus] = useState<OrderStatus | ''>('');
+  const [cancelReason, setCancelReason] = useState('');
+  const [confirmStatus, setConfirmStatus] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+
+  const [isEmittingNfe, setIsEmittingNfe] = useState(false);
+  const [nfeCancelReason, setNfeCancelReason] = useState('');
+  const [showNfeCancelInput, setShowNfeCancelInput] = useState(false);
+  const [confirmNfeCancel, setConfirmNfeCancel] = useState(false);
+  const [isCancelingNfe, setIsCancelingNfe] = useState(false);
+
+  const selectableEdges = order ? adminSelectableFrom(order.status as OrderStatus) : [];
+  const canRecreate = order ? RECREATE_ELIGIBLE_STATUSES.includes(order.status) : false;
+
+  const correctedAddressComplete =
+    correctedAddress.cep.trim().length > 0 &&
+    correctedAddress.street.trim().length > 0 &&
+    correctedAddress.number.trim().length > 0 &&
+    correctedAddress.district.trim().length > 0 &&
+    correctedAddress.city.trim().length > 0 &&
+    correctedAddress.state.trim().length === 2;
+
+  useEffect(() => {
+    axios.get(`/api/admin/orders/${id}`)
+      .then((res) => setOrder(res.data.data))
+      .catch(() => {})
+      .finally(() => setIsLoading(false));
+  }, [id]);
+
+  const handleStatusUpdate = async () => {
+    if (!newStatus) return;
+    setIsUpdating(true);
+    try {
+      const payload: { status: string; reason?: string } = { status: newStatus };
+      if (newStatus === 'CANCELLED') {
+        if (!cancelReason.trim()) {
+          appToast.error('Motivo do cancelamento é obrigatório');
+          setIsUpdating(false);
+          return;
+        }
+        payload.reason = cancelReason;
+      }
+      
+      const res = await axios.patch(`/api/admin/orders/${id}`, payload);
+      setOrder((prev) => prev
+        ? {
+            ...prev,
+            status: res.data.data.status,
+            statusHistory: [
+              ...prev.statusHistory,
+              { id: Date.now().toString(), status: res.data.data.status, createdAt: new Date().toISOString() },
+            ],
+          }
+        : null
+      );
+      appToast.success('Status atualizado com sucesso.');
+      setNewStatus('');
+      setCancelReason('');
+      setConfirmStatus(false);
+    } catch (err: unknown) {
+      appToast.error(apiErrorMessage(err, 'Erro ao atualizar status.'));
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleEmitNfe = async () => {
+    setIsEmittingNfe(true);
+    try {
+      const res = await axios.post(`/api/admin/orders/${id}/nfe`);
+      setOrder((prev) =>
+        prev ? { ...prev, fiscalDocument: { status: res.data.data.status, chave: null, xmlUrl: null, danfeUrl: null } } : null,
+      );
+      appToast.success('Emissão da NF-e solicitada com sucesso.');
+    } catch (err: unknown) {
+      appToast.error(apiErrorMessage(err, 'Erro ao emitir NF-e.'));
+    } finally {
+      setIsEmittingNfe(false);
+    }
+  };
+
+  const handleCancelNfe = async () => {
+    setIsCancelingNfe(true);
+    try {
+      const res = await axios.delete(`/api/admin/orders/${id}/nfe`, { data: { justificativa: nfeCancelReason } });
+      setOrder((prev) => (prev ? { ...prev, fiscalDocument: res.data.data } : null));
+      appToast.success('NF-e cancelada com sucesso.');
+      setNfeCancelReason('');
+      setShowNfeCancelInput(false);
+      setConfirmNfeCancel(false);
+    } catch (err: unknown) {
+      appToast.error(apiErrorMessage(err, 'Erro ao cancelar NF-e.'));
+    } finally {
+      setIsCancelingNfe(false);
+    }
+  };
+
+  const handleRecreate = async () => {
+    setIsRecreating(true);
+    try {
+      const body =
+        recreateMode === 'corrected'
+          ? {
+              correctedAddress: {
+                cep: correctedAddress.cep.replace(/\D/g, ''),
+                street: correctedAddress.street,
+                number: correctedAddress.number,
+                complement: correctedAddress.complement || undefined,
+                district: correctedAddress.district,
+                city: correctedAddress.city,
+                state: correctedAddress.state.toUpperCase(),
+              },
+            }
+          : {};
+      const res = await axios.post(`/api/admin/orders/${id}/recreate`, body);
+      appToast.success('Pedido recriado com sucesso.');
+      router.push(`/admin/orders/${res.data.data.id}`);
+    } catch (err: unknown) {
+      appToast.error(apiErrorMessage(err, 'Erro ao recriar pedido.'));
+    } finally {
+      setIsRecreating(false);
+      setConfirmRecreate(false);
+    }
+  };
+
+  if (isLoading) return <div className="h-64 rounded-lg border border-umber bg-surface-container/20 animate-pulse" />;
+  if (!order) {
+    return (
+      <Card className="border-umber bg-surface p-8 text-center">
+        <Typography variant="body" color="light-bg" className="text-error">Pedido não encontrado.</Typography>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-6">
+      <AdminPageHeader
+        title={`Pedido #${order.id.slice(0, 8)}`}
+        backHref="/admin/orders"
+        backLabel="Pedidos"
+      />
+
+      {/* Status + Update */}
+      <Card className="border-umber bg-surface p-6">
+        <div className="flex items-center justify-between flex-wrap gap-4">
+          <div className="flex items-center gap-3">
+            <Typography as="span" variant="body" color="light-bg" className="text-sm font-medium text-umber">
+              Status:
+            </Typography>
+            <StatusBadge status={order.status} />
+          </div>
+          {selectableEdges.length > 0 && (
+            <div className="flex flex-col gap-2 items-end">
+              <div className="flex items-center gap-2">
+                <Select value={newStatus} onValueChange={(val) => setNewStatus(val as OrderStatus)}>
+                  <SelectTrigger className="w-52 text-umber border-umber">
+                    <SelectValue placeholder="Novo status..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {selectableEdges.map((val) => (
+                      <SelectItem key={val} value={val}>{ORDER_STATUS_LABELS[val]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant="default"
+                  size="sm"
+                  disabled={!newStatus || (newStatus === 'CANCELLED' && !cancelReason.trim())}
+                  onClick={() => setConfirmStatus(true)}
+                >
+                  <Typography
+                    as="span"
+                    variant="label"
+                    color="light-bg"
+                    className="text-[color:var(--color-text-on-image-dark)] normal-case tracking-normal"
+                  >
+                    Atualizar
+                  </Typography>
+                </Button>
+              </div>
+              {newStatus === 'CANCELLED' && (
+                <div className="w-full flex gap-2 items-center mt-2">
+                  <Input 
+                    placeholder="Motivo do cancelamento (obrigatório)" 
+                    value={cancelReason} 
+                    onChange={(e) => setCancelReason(e.target.value)} 
+                    className="flex-1 border-umber text-umber"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </Card>
+
+      {/* Order Info */}
+      <Card className="border-umber bg-surface p-6 space-y-4">
+        <Typography variant="h3" as="h3" color="light-bg" className="text-umber">Informações</Typography>
+        <div className="grid grid-cols-2 gap-y-2">
+          <InfoRow label="Cliente">
+            <Typography asChild variant="body" color="light-bg" className="text-sm text-umber underline hover:opacity-80">
+              <Link href={`/admin/users/${order.userId}`}>{order.user?.name ?? '—'}</Link>
+            </Typography>
+          </InfoRow>
+          <InfoRow label="E-mail">
+            <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+              {order.user?.email ?? '—'}
+            </Typography>
+          </InfoRow>
+          <InfoRow label="Data">
+            <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+              {new Date(order.createdAt).toLocaleString('pt-BR')}
+            </Typography>
+          </InfoRow>
+          <InfoRow label="Subtotal">
+            <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+              {brl(order.subtotal)}
+            </Typography>
+          </InfoRow>
+          <InfoRow label="Frete">
+            <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+              {brl(order.shipping)}
+            </Typography>
+          </InfoRow>
+          <OrderPromotionBreakdown
+            promotions={order.promotions ?? []}
+            discountTotal={Number(order.discount)}
+          />
+          <Typography as="span" variant="body" color="light-bg" className="text-sm font-semibold text-umber">
+            Total
+          </Typography>
+          <Typography as="span" variant="body" color="light-bg" className="text-sm font-semibold text-umber">
+            {brl(order.total)}
+          </Typography>
+        </div>
+      </Card>
+
+      {/* Nota Fiscal */}
+      <Card className="border-umber bg-surface p-6 space-y-4">
+        <Typography variant="h3" as="h3" color="light-bg" className="text-umber">Nota Fiscal</Typography>
+        {order.fiscalDocument ? (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3 flex-wrap">
+              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+                Status:
+              </Typography>
+              <Typography
+                as="span"
+                variant="body"
+                color="light-bg"
+                className={`text-sm font-medium ${NFE_STATUS_COLOR[order.fiscalDocument.status] ?? 'text-umber'}`}
+              >
+                {NFE_STATUS_LABELS[order.fiscalDocument.status] ?? order.fiscalDocument.status}
+              </Typography>
+              {order.fiscalDocument.chave && (
+                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/50 font-mono">
+                  {order.fiscalDocument.chave}
+                </Typography>
+              )}
+            </div>
+
+            <div className="flex items-center gap-4 flex-wrap">
+              {order.fiscalDocument.danfeUrl && (
+                <Typography asChild variant="body" color="light-bg" className="text-sm text-umber underline hover:opacity-80">
+                  <a href={order.fiscalDocument.danfeUrl} target="_blank" rel="noreferrer">Ver DANFE</a>
+                </Typography>
+              )}
+              {order.fiscalDocument.xmlUrl && (
+                <Typography asChild variant="body" color="light-bg" className="text-sm text-umber underline hover:opacity-80">
+                  <a href={order.fiscalDocument.xmlUrl} target="_blank" rel="noreferrer">Ver XML</a>
+                </Typography>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 flex-wrap">
+              {order.fiscalDocument.status !== 'AUTHORIZED' && (
+                <Button variant="outline" size="sm" disabled={isEmittingNfe} onClick={handleEmitNfe}>
+                  <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
+                    {isEmittingNfe ? 'Reemitindo...' : 'Reemitir'}
+                  </Typography>
+                </Button>
+              )}
+              {order.fiscalDocument.status === 'AUTHORIZED' && !showNfeCancelInput && (
+                <Button variant="outline" size="sm" onClick={() => setShowNfeCancelInput(true)}>
+                  <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
+                    Cancelar NF-e
+                  </Typography>
+                </Button>
+              )}
+            </div>
+
+            {showNfeCancelInput && (
+              <div className="w-full flex gap-2 items-center">
+                <Input
+                  placeholder="Justificativa do cancelamento (15–255 caracteres)"
+                  value={nfeCancelReason}
+                  onChange={(e) => setNfeCancelReason(e.target.value)}
+                  className="flex-1 border-umber text-umber"
+                />
+                <Button
+                  variant="default"
+                  size="sm"
+                  disabled={nfeCancelReason.trim().length < 15}
+                  onClick={() => setConfirmNfeCancel(true)}
+                >
+                  <Typography
+                    as="span"
+                    variant="label"
+                    color="light-bg"
+                    className="text-[color:var(--color-text-on-image-dark)] normal-case tracking-normal"
+                  >
+                    Confirmar
+                  </Typography>
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center justify-between flex-wrap gap-4">
+            <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+              Nenhuma NF-e emitida para este pedido.
+            </Typography>
+            <Button variant="outline" size="sm" disabled={isEmittingNfe} onClick={handleEmitNfe}>
+              <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
+                {isEmittingNfe ? 'Emitindo...' : 'Emitir NF-e'}
+              </Typography>
+            </Button>
+          </div>
+        )}
+      </Card>
+
+      {/* Envio */}
+      <Card className="border-umber bg-surface p-6 space-y-4">
+        <Typography variant="h3" as="h3" color="light-bg" className="text-umber">Envio</Typography>
+        <ShipmentEnvioCard
+          orderId={order.id}
+          shipment={order.shipment}
+          blockedReason={
+            order.openTasks.find((t) => t.type === 'PRE_SALE_ITEM_PENDING')?.detail
+              ?? (order.openTasks.some((t) => t.type === 'PRE_SALE_ITEM_PENDING') ? 'Item em pré-venda impede o despacho.' : null)
+          }
+          onShipmentChange={(shipment) => setOrder((prev) => (prev ? { ...prev, shipment } : null))}
+        />
+      </Card>
+
+      {/* Items */}
+      <Card className="border-umber bg-surface p-6">
+        <Typography variant="h3" as="h3" color="light-bg" className="mb-4 text-umber">Itens</Typography>
+        <div className="space-y-2">
+          {order.orderItems.map((item) => (
+            <div key={item.id} className="flex justify-between border-b border-umber/20 pb-2">
+              <div>
+                <Typography asChild variant="body" color="light-bg" className="text-sm text-umber underline hover:opacity-80">
+                  <Link href={`/admin/products/${item.productId}`}>
+                    {`Produto ${item.productId.slice(0, 8)}`}
+                  </Link>
+                </Typography>
+                {item.batchId && (
+                  <Typography as="span" variant="body" color="light-bg" className="ml-2 text-xs text-umber/50">
+                    {`Lote: ${item.batchId.slice(0, 8)}`}
+                  </Typography>
+                )}
+              </div>
+              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+                {`${item.quantity}x ${brl(item.price)}`}
+              </Typography>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {/* Recriar pedido */}
+      {canRecreate && (
+        <Card className="border-umber bg-surface p-6 space-y-4">
+          <Typography variant="h3" as="h3" color="light-bg" className="text-umber">Recriar pedido</Typography>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setRecreateMode('plain');
+                setConfirmRecreate(true);
+              }}
+            >
+              <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
+                Recriar pedido
+              </Typography>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRecreateMode((prev) => (prev === 'corrected' ? null : 'corrected'))}
+            >
+              <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
+                Recriar com endereço corrigido
+              </Typography>
+            </Button>
+          </div>
+
+          {recreateMode === 'corrected' && (
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                placeholder="CEP"
+                value={correctedAddress.cep}
+                onChange={(e) => setCorrectedAddress((a) => ({ ...a, cep: e.target.value }))}
+                className="border-umber text-umber"
+              />
+              <Input
+                placeholder="UF"
+                value={correctedAddress.state}
+                maxLength={2}
+                onChange={(e) => setCorrectedAddress((a) => ({ ...a, state: e.target.value.toUpperCase() }))}
+                className="border-umber text-umber"
+              />
+              <Input
+                placeholder="Rua"
+                value={correctedAddress.street}
+                onChange={(e) => setCorrectedAddress((a) => ({ ...a, street: e.target.value }))}
+                className="col-span-2 border-umber text-umber"
+              />
+              <Input
+                placeholder="Número"
+                value={correctedAddress.number}
+                onChange={(e) => setCorrectedAddress((a) => ({ ...a, number: e.target.value }))}
+                className="border-umber text-umber"
+              />
+              <Input
+                placeholder="Complemento (opcional)"
+                value={correctedAddress.complement}
+                onChange={(e) => setCorrectedAddress((a) => ({ ...a, complement: e.target.value }))}
+                className="border-umber text-umber"
+              />
+              <Input
+                placeholder="Bairro"
+                value={correctedAddress.district}
+                onChange={(e) => setCorrectedAddress((a) => ({ ...a, district: e.target.value }))}
+                className="border-umber text-umber"
+              />
+              <Input
+                placeholder="Cidade"
+                value={correctedAddress.city}
+                onChange={(e) => setCorrectedAddress((a) => ({ ...a, city: e.target.value }))}
+                className="border-umber text-umber"
+              />
+              <Button
+                variant="default"
+                size="sm"
+                className="col-span-2"
+                disabled={!correctedAddressComplete}
+                onClick={() => setConfirmRecreate(true)}
+              >
+                <Typography
+                  as="span"
+                  variant="label"
+                  color="light-bg"
+                  className="text-[color:var(--color-text-on-image-dark)] normal-case tracking-normal"
+                >
+                  Confirmar endereço e recriar
+                </Typography>
+              </Button>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* Timeline */}
+      <Card className="border-umber bg-surface p-6">
+        <Typography variant="h3" as="h3" color="light-bg" className="mb-4 text-umber">Histórico de Status</Typography>
+        <div className="space-y-2">
+          {order.statusHistory.map((h, i) => (
+            <div key={h.id} className="flex items-center gap-3">
+              <div className={`w-2 h-2 rounded-full ${i === order.statusHistory.length - 1 ? 'bg-umber' : 'bg-umber/30'}`} />
+              <StatusBadge status={h.status} />
+              <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/50">
+                {new Date(h.createdAt).toLocaleString('pt-BR')}
+              </Typography>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <ConfirmDialog
+        isOpen={confirmStatus}
+        onClose={() => setConfirmStatus(false)}
+        onConfirm={handleStatusUpdate}
+        title="Atualizar status do pedido?"
+        description={`O status será alterado para: ${newStatus ? ORDER_STATUS_LABELS[newStatus as OrderStatus] : ''}`}
+        confirmText={isUpdating ? 'Atualizando...' : 'Confirmar'}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmNfeCancel}
+        onClose={() => setConfirmNfeCancel(false)}
+        onConfirm={handleCancelNfe}
+        title="Cancelar a NF-e deste pedido?"
+        description="Esta ação solicita o cancelamento da nota fiscal junto à SEFAZ e não poderá ser desfeita."
+        confirmText={isCancelingNfe ? 'Cancelando...' : 'Confirmar'}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmRecreate}
+        onClose={() => setConfirmRecreate(false)}
+        onConfirm={handleRecreate}
+        title="Recriar este pedido?"
+        description="O pedido atual será marcado como substituído e essa ação não poderá ser revertida. Um novo pedido, já pago, será criado com os mesmos itens e preços."
+        confirmText={isRecreating ? 'Recriando...' : 'Confirmar'}
+      />
+    </div>
+  );
+}
