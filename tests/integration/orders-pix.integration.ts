@@ -55,7 +55,37 @@ async function customer(): Promise<{ userId: string; token: string }> {
   return { userId: user.id, token: accessToken };
 }
 
-async function seedOrder(userId: string, status: any = 'AWAITING_PAYMENT', total = '110.00'): Promise<string> {
+async function seedProduct(name: string, category: string): Promise<string> {
+  const productId = crypto.randomUUID();
+  await db.orm.public.Product.create({
+    id: productId,
+    name,
+    category,
+    tarotCard: 'A Estrela',
+    description: 'Item de teste',
+    ingredients: 'Óleos vegetais e essenciais.',
+    volume: '10ml',
+    netWeight: '9g',
+    ritualGuidance: 'Aplique respirando fundo.',
+    aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+    ritualPrePhrase: 'Antes de aplicar,',
+    ritualPhrase: 'respire fundo.',
+    ritualComplementaryText: 'Que seja.',
+    precautions: 'Evite contato com os olhos.',
+    compositionInci: 'Lavandula angustifolia oil',
+    price: '100',
+    stock: 100,
+    updatedAt: new Date(),
+  });
+  return productId;
+}
+
+async function seedOrder(
+  userId: string,
+  status: any = 'AWAITING_PAYMENT',
+  total = '110.00',
+  items: { productId: string; quantity: number }[] = [],
+): Promise<string> {
   const id = crypto.randomUUID();
   await db.orm.public.Order.create({
     id,
@@ -68,6 +98,15 @@ async function seedOrder(userId: string, status: any = 'AWAITING_PAYMENT', total
     updatedAt: new Date(),
   });
   await db.orm.public.OrderStatusHistory.create({ id: crypto.randomUUID(), orderId: id, status });
+  for (const item of items) {
+    await db.orm.public.OrderItem.create({
+      id: crypto.randomUUID(),
+      orderId: id,
+      productId: item.productId,
+      quantity: item.quantity,
+      price: '50.00',
+    });
+  }
   return id;
 }
 
@@ -97,9 +136,10 @@ function simulatePix(token: string, orderId: string, chargeId: string) {
 }
 
 describe('POST /api/orders/[id]/pix (DB integration)', () => {
-  it('creates a real PIX charge for the caller\'s own AWAITING_PAYMENT order', async () => {
+  it('creates a real PIX charge for the caller\'s own AWAITING_PAYMENT order, with a description built from real order items', async () => {
     const { userId, token } = await customer();
-    const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '110.00');
+    const productId = await seedProduct('Óleo de Sândalo Sagrado', 'Óleo');
+    const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '110.00', [{ productId, quantity: 2 }]);
     mockAbacatePayResponse({
       id: 'pix_1',
       status: 'PENDING',
@@ -119,6 +159,8 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
     const sentBody = JSON.parse(fetchCalls[0].init.body as string);
     expect(sentBody.data.amount).toBe(11000); // R$110.00 in cents
     expect(sentBody.data.externalId).toBe(orderId);
+    // Real catalog data, not a generic "Pedido #id" label — see OrderService.buildPixDescription.
+    expect(sentBody.data.description).toBe('Óleo Óleo de Sândalo Sagrado 2x');
 
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     expect(order?.pixChargeId).toBe('pix_1');

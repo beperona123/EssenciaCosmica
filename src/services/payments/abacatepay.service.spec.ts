@@ -1,4 +1,4 @@
-import { ExternalServiceError, InfrastructureError } from '@/lib/errors';
+import { ExternalServiceError, InfrastructureError, ValidationError } from '@/lib/errors';
 import { AbacatePayService } from './abacatepay.service';
 
 const originalFetch = global.fetch;
@@ -75,6 +75,40 @@ describe('AbacatePayService', () => {
     const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
     expect(url).toBe('https://api.abacatepay.com/v2/transparents/simulate-payment?id=pix_1');
     expect(init.method).toBe('POST');
+  });
+
+  it('rejects a description containing an em dash before ever calling AbacatePay', async () => {
+    // Regression test for the real 502 AbacatePay's API returns on this exact
+    // character ("Disallowed character in description") — MOCK_ABACATEPAY
+    // never exercises the real API, so this schema is the only automated
+    // guard against reintroducing it. See `local-sandbox-env-setup`.
+    await expect(
+      AbacatePayService.createPixCharge({
+        amount: 1000,
+        externalId: 'order-1',
+        description: 'Pedido order-1 — Essência Cósmica',
+      }),
+    ).rejects.toThrow(ValidationError);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('accepts a description with accented Portuguese letters, digits, and a plain hyphen', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        error: null,
+        data: { id: 'pix_1', status: 'PENDING', brCode: 'code', brCodeBase64: 'data:...', expiresAt: '2026-01-01', devMode: true },
+      }),
+    });
+
+    await AbacatePayService.createPixCharge({
+      amount: 1000,
+      externalId: 'order-1',
+      description: 'Óleo Óleo de Sândalo Sagrado 1x, Hidratante Hidratante Corporal Cristais 2x',
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('throws ExternalServiceError on a non-ok response', async () => {

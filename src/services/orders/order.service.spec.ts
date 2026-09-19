@@ -545,3 +545,27 @@ describe('OrderService.cancelOrder', () => {
     });
   });
 });
+
+describe('OrderService.buildPixDescription', () => {
+  it('formats a single item as "{category} {name} {quantity}x"', () => {
+    const description = OrderService.buildPixDescription([
+      { productName: 'Óleo de Sândalo Sagrado', productCategory: 'Óleo', quantity: 1 },
+    ]);
+    expect(description).toBe('Óleo Óleo de Sândalo Sagrado 1x');
+  });
+
+  it('comma-joins one segment per distinct item, in order', () => {
+    const description = OrderService.buildPixDescription([
+      { productName: 'Óleo de Sândalo Sagrado', productCategory: 'Óleo', quantity: 1 },
+      { productName: 'Hidratante Corporal Cristais', productCategory: 'Hidratante', quantity: 2 },
+    ]);
+    expect(description).toBe('Óleo Óleo de Sândalo Sagrado 1x, Hidratante Hidratante Corporal Cristais 2x');
+  });
+
+  it('never emits the generic "Pedido #id" label this replaced', () => {
+    const description = OrderService.buildPixDescription([
+      { productName: 'Blend Foco e Clareza', productCategory: 'Óleo', quantity: 1 },
+    ]);
+    expect(description).not.toMatch(/Pedido/);
+  });
+});

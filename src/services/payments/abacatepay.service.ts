@@ -1,7 +1,26 @@
 import crypto from 'crypto';
-import { ExternalServiceError, InfrastructureError } from '@/lib/errors';
+import { z } from 'zod';
+import { ExternalServiceError, InfrastructureError, ValidationError } from '@/lib/errors';
 
 const API_BASE = 'https://api.abacatepay.com/v2';
+
+/**
+ * AbacatePay's real API rejects certain punctuation in `description` —
+ * confirmed: em dash "—" (U+2014) → 502 "Disallowed character in
+ * description". Undocumented (see docs.abacatepay.com); `MOCK_ABACATEPAY`
+ * never validates it, so a bad character only surfaces against the real
+ * sandbox (see `local-sandbox-env-setup`). `description` is built from
+ * admin-entered `Product.name`/`category` (`OrderService.buildPixDescription`),
+ * not a fixed literal, so it must be validated at this boundary rather than
+ * trusted. Allowlists Unicode letters/digits (covers accented Portuguese —
+ * confirmed accepted, e.g. AbacatePay's own docs use "Cobrança") plus a small
+ * set of safe punctuation, rather than denylisting only the one character
+ * seen so far.
+ */
+const pixDescriptionSchema = z
+  .string()
+  .max(160, 'Descrição do PIX excede o tamanho máximo permitido.')
+  .regex(/^[\p{L}\p{N}\s,.\-()]*$/u, 'Descrição do PIX contém caractere não suportado pela AbacatePay.');
 
 /**
  * When set, every method below returns canned data instead of calling the
@@ -91,6 +110,14 @@ export class AbacatePayService {
     description?: string;
     expiresIn?: number;
   }): Promise<PixCharge> {
+    if (input.description !== undefined) {
+      const parsed = pixDescriptionSchema.safeParse(input.description);
+      if (!parsed.success) {
+        throw new ValidationError(parsed.error.issues[0]?.message ?? 'Descrição do PIX inválida.', {
+          description: input.description,
+        });
+      }
+    }
     if (isMocked()) {
       const expiresInSeconds = input.expiresIn ?? 3600;
       return {

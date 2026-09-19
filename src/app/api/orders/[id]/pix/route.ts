@@ -33,7 +33,7 @@ export const POST = apiHandler(async (req: NextRequest, context?: { params: Prom
   const charge = await AbacatePayService.createPixCharge({
     amount: amountInCents,
     externalId: order.id,
-    description: `Pedido ${order.id.slice(0, 8)} — Essência Cósmica`,
+    description: OrderService.buildPixDescription(order.orderItems),
     expiresIn,
   });
 

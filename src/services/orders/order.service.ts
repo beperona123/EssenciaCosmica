@@ -551,6 +551,21 @@ export class OrderService {
   }
 
   /**
+   * The PIX charge description for an order: real catalog data (category,
+   * name, quantity), not a generic "Pedido #123" label — one
+   * `"{category} {name} {quantity}x"` segment per distinct item, comma-joined.
+   * `AbacatePayService.createPixCharge` is the one that validates the result
+   * against AbacatePay's known-safe character set; this only composes it.
+   */
+  static buildPixDescription(
+    items: readonly { productName: string | null; productCategory: string | null; quantity: number }[],
+  ): string {
+    return items
+      .map((item) => `${item.productCategory ?? ''} ${item.productName ?? ''} ${item.quantity}x`.replace(/\s+/g, ' ').trim())
+      .join(', ');
+  }
+
+  /**
    * Advances a verified payment confirmation: `AWAITING_PAYMENT →
    * PAYMENT_APPROVED` plus a status-history row. A conditional, single-
    * statement `UPDATE ... WHERE status = 'AWAITING_PAYMENT'` makes the
