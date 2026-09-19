@@ -16,12 +16,10 @@ export default function AdminLogin() {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
 
   const handleRequestOTP = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setErrorMessage('');
     try {
       await axios.post('/api/admin/auth/request-otp', { email, password });
       appToast.success('Código MFA enviado para o seu e-mail');
@@ -30,7 +28,6 @@ export default function AdminLogin() {
       const msg = hasErrorResponse(err)
         ? apiErrorMessage(err, 'Credenciais inválidas ou acesso negado.')
         : 'Ocorreu um erro ao processar o login.';
-      setErrorMessage(msg);
       appToast.error(msg);
     } finally {
       setIsLoading(false);
@@ -40,7 +37,6 @@ export default function AdminLogin() {
   const handleVerifyOTP = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setErrorMessage('');
     try {
       await axios.post('/api/admin/auth/verify-otp', { email, password, code });
       appToast.success('Autenticação concluída');
@@ -50,7 +46,6 @@ export default function AdminLogin() {
       const msg = hasErrorResponse(err)
         ? apiErrorMessage(err, 'Código inválido ou expirado.')
         : 'Ocorreu um erro ao verificar o código.';
-      setErrorMessage(msg);
       appToast.error(msg);
     } finally {
       setIsLoading(false);
@@ -62,19 +57,15 @@ export default function AdminLogin() {
       <RoughCard
         className="w-full max-w-md p-8"
         backgroundContent={
-          <>
-            {/* Texture Background */}
-            <div
-              className="absolute inset-0 z-0 pointer-events-none"
-              style={{
-                backgroundImage: "url('/images/Cloth_Tile_Texture.png')",
-                backgroundRepeat: "repeat",
-                backgroundSize: "600px"
-              }}
-            />
-            {/* Color Overlay with Mix Blend */}
-            <div className="absolute inset-0 z-0 pointer-events-none bg-secondary-container/80 mix-blend-multiply" />
-          </>
+          <div
+            className="absolute inset-0 z-0 pointer-events-none"
+            style={{
+              backgroundImage: "url('/images/Cloth_Tile_Texture.png')",
+              backgroundRepeat: "repeat",
+              backgroundSize: "600px",
+              opacity: 0.5
+            }}
+          />
         }
       >
         <div className="text-center mb-8">
@@ -83,17 +74,6 @@ export default function AdminLogin() {
             Acesso restrito ao painel administrativo.
           </Typography>
         </div>
-
-        {/* Accessible live error region */}
-        {errorMessage && (
-          <div
-            role="alert"
-            aria-live="assertive"
-            className="mb-4 rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"
-          >
-            {errorMessage}
-          </div>
-        )}
 
         {step === 1 ? (
           <form onSubmit={handleRequestOTP} className="space-y-4">
@@ -173,7 +153,7 @@ export default function AdminLogin() {
               color="light-bg"
               className="text-xs w-full text-center mt-2 opacity-70 hover:opacity-100 cursor-pointer"
             >
-              <button type="button" onClick={() => { setStep(1); setErrorMessage(''); }}>
+              <button type="button" onClick={() => setStep(1)}>
                 Voltar
               </button>
             </Typography>

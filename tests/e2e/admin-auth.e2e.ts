@@ -69,7 +69,8 @@ test.describe('Admin two-step (MFA) login', () => {
     await page.locator('#admin-login-submit').click();
     expect((await resp).status()).toBe(401);
 
-    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
+    await expect(page.locator('[data-sonner-toast][data-front="true"]')).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
     await expect(page.locator('#admin-mfa-code')).toHaveCount(0);
   });
 
@@ -90,7 +91,8 @@ test.describe('Admin two-step (MFA) login', () => {
     await page.locator('#admin-mfa-submit').click();
     expect((await resp).status()).toBe(401);
 
-    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
+    await expect(page.locator('[data-sonner-toast][data-front="true"]')).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
     await expect(page).toHaveURL(/\/admin\/login/);
   });
 
@@ -107,7 +109,8 @@ test.describe('Admin two-step (MFA) login', () => {
     await page.locator('#admin-login-submit').click();
     expect((await resp).status()).toBe(401);
 
-    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
+    await expect(page.locator('[data-sonner-toast][data-front="true"]')).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
     await expect(page.locator('#admin-mfa-code')).toHaveCount(0);
   });
 });
