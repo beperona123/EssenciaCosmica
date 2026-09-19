@@ -26,6 +26,9 @@ jest.mock('framer-motion', () => {
 });
 jest.mock('next/image', () => ({
   __esModule: true,
+  // This mock IS the `next/image` replacement for jsdom — the plain `<img>` is
+  // the point, not something to swap for `next/image`.
+  // eslint-disable-next-line @next/next/no-img-element
   default: (props: React.ComponentPropsWithoutRef<'img'>) => <img {...props} alt={props.alt ?? ''} />,
 }));
 

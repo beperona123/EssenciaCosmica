@@ -1,8 +1,8 @@
-import puppeteer from 'puppeteer';
+import puppeteer, { type Browser } from 'puppeteer';
 import fs from 'fs';
 import path from 'path';
 import { PNG } from 'pngjs';
-// @ts-ignore
+// @ts-expect-error gif-encoder-2 ships no type declarations
 import GIFEncoder from 'gif-encoder-2';
 
 const PUBLIC_IMAGES_DIR = path.join(process.cwd(), 'public', 'images');
@@ -11,7 +11,7 @@ if (!fs.existsSync(PUBLIC_IMAGES_DIR)) {
   fs.mkdirSync(PUBLIC_IMAGES_DIR, { recursive: true });
 }
 
-async function generateRoughCardPNG(browser: any) {
+async function generateRoughCardPNG(browser: Browser) {
   console.log('Generating RoughCard PNG...');
   const page = await browser.newPage();
   await page.setViewport({ width: 600, height: 800 });
@@ -72,7 +72,7 @@ async function generateRoughCardPNG(browser: any) {
   console.log(`Generated ${imagePath}`);
 }
 
-async function generateAnimatedLogoGIF(browser: any) {
+async function generateAnimatedLogoGIF(browser: Browser) {
   console.log('Generating Animated Logo GIF...');
   const page = await browser.newPage();
   await page.setViewport({ width: 400, height: 100 });

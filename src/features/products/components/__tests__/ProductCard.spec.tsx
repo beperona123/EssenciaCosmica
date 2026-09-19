@@ -10,6 +10,9 @@ jest.mock('@/reusable/ui/TransitionLink', () => ({
   ),
 }));
 jest.mock('framer-motion', () => {
+  // Test-only mock standing in for framer-motion's `motion.img`, not real UI —
+  // `next/image` optimization doesn't apply here.
+  // eslint-disable-next-line @next/next/no-img-element
   const Img = (props: React.ComponentPropsWithoutRef<'img'>) => <img {...props} alt={props.alt ?? ''} />;
   return { motion: new Proxy({}, { get: () => Img }) };
 });

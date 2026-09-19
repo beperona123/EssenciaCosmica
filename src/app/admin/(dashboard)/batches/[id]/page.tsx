@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import axios from 'axios';
 import { apiErrorMessage } from '@/lib/http-error';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
@@ -37,7 +37,6 @@ const PUBLISH_LABELS: Record<string, string> = {
 };
 
 export default function EditBatchPage() {
-  const router = useRouter();
   const params = useParams();
   const id = params.id as string;
 
@@ -52,6 +51,10 @@ export default function EditBatchPage() {
   const [isPublishing, setIsPublishing] = useState(false);
 
   useEffect(() => {
+    // Resets the loading flag when `id` changes without a remount (navigating
+    // between two batch edit pages client-side); there's no external-system
+    // subscription to wrap this in — it's kicking off, not reacting to, the fetch.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsLoading(true);
     axios.get(`/api/admin/batches/${id}`)
       .then((res) => setBatch(res.data.data))

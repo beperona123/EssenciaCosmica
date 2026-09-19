@@ -33,7 +33,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
     });
 
     return NextResponse.json({ success: true }, { status: 200 });
-  } catch (error: any) {
+  } catch (error) {
     if (error instanceof AuthorizationError) {
       cookieStore.delete('accessToken');
       cookieStore.delete('refreshToken');

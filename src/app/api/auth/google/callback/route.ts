@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
+import { ConflictError } from '@/lib/errors';
 
 /**
  * When set, the token/userinfo exchange below returns canned data (read off
@@ -101,9 +102,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(new URL('/?google_logged_in=true', req.url));
     }
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Google OAuth Error:', error);
-    if (error.code === 'OAUTH_CONFLICT') {
+    if (error instanceof ConflictError && error.code === 'OAUTH_CONFLICT') {
       return NextResponse.redirect(new URL('/login?error=OAUTH_CONFLICT', req.url));
     }
     return NextResponse.redirect(new URL('/login?error=INTERNAL_ERROR', req.url));

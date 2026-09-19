@@ -94,9 +94,15 @@ export const DEFAULT_DESIGN_CONFIG: DesignConfig = {
   }
 };
 
+// `updateConfig` deep-merges each nested section (see its implementation below),
+// so a caller may supply just the keys it's changing within any section.
+export type PartialDesignConfig = {
+  [K in keyof DesignConfig]?: Partial<DesignConfig[K]>;
+};
+
 type DesignSystemContextType = {
   config: DesignConfig;
-  updateConfig: (newConfig: Partial<DesignConfig>) => void;
+  updateConfig: (newConfig: PartialDesignConfig) => void;
   resetConfig: () => void;
   exportConfig: () => void;
   importConfig: (jsonString: string) => void;
@@ -122,14 +128,16 @@ export function DesignSystemProvider({
   children: React.ReactNode;
 }) {
   const [config, setConfig] = useState<DesignConfig>(DEFAULT_DESIGN_CONFIG);
-  const [mounted, setMounted] = useState(false);
+  const [, setMounted] = useState(false);
 
   useEffect(() => {
-    // Load from local storage
+    // One-time read of an external system (localStorage) on mount — there's no
+    // change-subscription API for same-tab localStorage to wrap this in.
     const saved = localStorage.getItem("essencia-design-config");
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setConfig((prev) => ({ ...prev, ...parsed }));
       } catch (e) {
         console.error("Failed to parse design config", e);
@@ -138,7 +146,7 @@ export function DesignSystemProvider({
     setMounted(true);
   }, []);
 
-  const updateConfig = (newConfig: Partial<DesignConfig>) => {
+  const updateConfig = (newConfig: PartialDesignConfig) => {
     setConfig((prev) => {
       const updated = {
         ...prev,

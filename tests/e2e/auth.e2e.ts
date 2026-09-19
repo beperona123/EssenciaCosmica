@@ -234,7 +234,6 @@ test.describe('Authentication Flows', () => {
       // 1. Create a user via API
       const email = `login-success-${Date.now()}@test.com`;
       const password = 'StrongPass123!';
-      const emailHash = crypto.createHash('sha256').update(email).digest('hex');
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
       
       const res = await request.post('/api/auth/register', {
@@ -278,7 +277,6 @@ test.describe('Authentication Flows', () => {
       const email = `refresh-test-${Date.now()}@test.com`;
       const pass = 'StrongPass123!';
       
-      const emailHash = crypto.createHash('sha256').update(email).digest('hex');
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
         data: {
@@ -351,7 +349,6 @@ test.describe('Authentication Flows', () => {
       const uniqueEmail = `spam-reset-${Date.now()}@test.com`;
       const pass = 'StrongPass123!';
       
-      const emailHash = crypto.createHash('sha256').update(uniqueEmail).digest('hex');
       await redis.set(`register_token:mock-token-spam`, uniqueEmail, 'EX', 1800);
       
       await request.post('/api/auth/register', {
@@ -413,7 +410,6 @@ test.describe('Authentication Flows', () => {
       // Create user first
       const email = `reset-success-${Date.now()}@test.com`;
       const password = 'OldPassword123!';
-      const emailHash = crypto.createHash('sha256').update(email).digest('hex');
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
       const registerRes = await request.post('/api/auth/register', {
         data: {
@@ -480,7 +476,6 @@ test.describe('Authentication Flows', () => {
       // 1. Create a user via API and get session
       const email = `already-logged-login-${Date.now()}@test.com`;
       const pass = 'StrongPass123!';
-      const emailHash = crypto.createHash('sha256').update(email).digest('hex');
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
         data: { registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '(11) 99999-9999', cpf: generateValidCPF(), address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' } }
@@ -516,7 +511,6 @@ test.describe('Authentication Flows', () => {
     test('Should logout from Profile page button', async ({ page, request }) => {
       const email = `profile-logout-${Date.now()}@test.com`;
       const pass = 'StrongPass123!';
-      const emailHash = crypto.createHash('sha256').update(email).digest('hex');
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
         data: { registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '(11) 99999-9999', cpf: generateValidCPF(), address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' } }

@@ -34,7 +34,7 @@ export function TypographyEditor() {
   const { config, updateConfig } = useDesignSystem();
 
   const handleFontChange = (key: keyof DesignConfig["typography"], value: string) => {
-    updateConfig({ typography: { [key]: value } as any });
+    updateConfig({ typography: { [key]: value } });
   };
 
   return (

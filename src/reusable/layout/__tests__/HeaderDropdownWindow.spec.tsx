@@ -18,7 +18,7 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ children, ...props }: any) => <a {...props}>{children}</a>
+  TransitionLink: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>
 }));
 
 describe('HeaderDropdownWindow Layout Tests', () => {

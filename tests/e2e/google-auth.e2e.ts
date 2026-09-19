@@ -1,6 +1,4 @@
 import { test, expect } from './fixtures';
-import { prisma } from '../../src/lib/prisma';
-import crypto from 'crypto';
 
 test.describe('Google Authentication Flow', () => {
 
@@ -26,7 +24,7 @@ test.describe('Google Authentication Flow', () => {
     try {
       await googleButton.click();
       await page.waitForTimeout(2000); // Give it a bit of time to navigate
-    } catch (e) {
+    } catch {
       // Ignored due to route abortion
     }
 

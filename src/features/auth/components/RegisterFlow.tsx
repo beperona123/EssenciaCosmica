@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowLeft } from 'lucide-react';
@@ -210,7 +210,7 @@ function CodeForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
       }
     });
 
-  const code = form.watch('code');
+  const code = useWatch({ control: form.control, name: 'code' });
   const isLoading = form.formState.isSubmitting;
 
   const onSubmit = async (data: { code: string }) => {

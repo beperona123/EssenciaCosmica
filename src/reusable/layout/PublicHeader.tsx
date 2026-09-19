@@ -10,7 +10,6 @@ import { HeaderDropdownWindow, MenuType } from '@/reusable/layout/HeaderDropdown
 import { Typography } from '@/reusable/ui/typography';
 import { motion, AnimatePresence } from "framer-motion";
 import { useCartStore } from '@/store/useCartStore';
-import { usePathname } from 'next/navigation';
 import { useTransition } from '@/reusable/providers/TransitionProvider';
 
 function HeaderBackground() {
@@ -44,9 +43,6 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
   const { items } = useCartStore();
   const totalQuantity = items.reduce((acc, item) => acc + item.quantity, 0);
   const [activeMenu, setActiveMenu] = useState<MenuType>('none');
-  const pathname = usePathname();
-  const isHome = pathname === '/';
-
   const { isTransitioning } = useTransition();
   const isHidden = isTransitioning || (animateIntro && !isRevealed);
 

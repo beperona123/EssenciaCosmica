@@ -17,7 +17,7 @@ export function ProductsSidebar({ categories, selectedCategories, onSelectCatego
   const isAllSelected = selectedCategories.length === 0;
 
   const toggleCategory = (category: string) => {
-    let current = selectedCategories.includes('NONE') ? [] : selectedCategories;
+    const current = selectedCategories.includes('NONE') ? [] : selectedCategories;
 
     if (current.includes(category)) {
       const next = current.filter(c => c !== category);

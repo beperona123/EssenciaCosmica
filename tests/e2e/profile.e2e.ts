@@ -1,5 +1,4 @@
 import { test, expect } from './fixtures';
-import crypto from 'crypto';
 import { redis } from '../../src/lib/redis';
 
 function generateValidCPF() {
@@ -17,7 +16,7 @@ function generateValidCPF() {
 test.describe('Profile Page Access Control', () => {
   test('Should return HTTP 307 redirect when accessing /perfil without a token', async ({ page }) => {
     // Navigate without setting any cookies
-    const response = await page.goto('/perfil');
+    await page.goto('/perfil');
     
     // In Next.js middleware, a redirect usually manifests as the final page being /login
     // We expect the URL to be /login
@@ -38,8 +37,8 @@ test.describe('Profile Page Access Control', () => {
       }
     });
     const headersArr = res.headersArray();
-    const setCookies = headersArr.filter((h: any) => h.name.toLowerCase() === 'set-cookie').map((h: any) => h.value);
-    const cookiesArr = setCookies.map((c: any) => {
+    const setCookies = headersArr.filter((h) => h.name.toLowerCase() === 'set-cookie').map((h) => h.value);
+    const cookiesArr = setCookies.map((c) => {
       const parts = c.split(';');
       const [name, value] = parts[0].split('=');
       return { name, value, domain: 'localhost', path: '/', httpOnly: c.includes('HttpOnly'), secure: c.includes('Secure') };

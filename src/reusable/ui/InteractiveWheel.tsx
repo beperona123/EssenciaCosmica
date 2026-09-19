@@ -1,9 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Button } from "@/reusable/ui/button";
-import { ArrowDownRight, ArrowDownLeft } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 
 export interface WheelSectionData {
   externalTitle: string;
@@ -129,7 +127,7 @@ export function InteractiveWheel({
   };
 
   const activeSizes = sizes[deviceType];
-  const { outerRadius, innerRadius, moonRadius, rTextOffset, arrowSpacing, arrowYOffset, visiblePercentage, topMargin, internalTextSize, internalTextWidth, internalTextOffset, externalTitleSize, arrowIconSize, maxTitleChars, noiseFrequency, noiseScale, enableMoonMask } = activeSizes;
+  const { outerRadius, innerRadius, moonRadius, rTextOffset, arrowYOffset, visiblePercentage, topMargin, internalTextSize, internalTextWidth, internalTextOffset, externalTitleSize, arrowIconSize, maxTitleChars, noiseFrequency, noiseScale, enableMoonMask } = activeSizes;
 
   // Função auxiliar para quebrar o título de forma inteligente no meio
   const splitTitle = (text: string, maxChars: number) => {

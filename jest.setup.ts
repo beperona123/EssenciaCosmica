@@ -14,7 +14,7 @@ global.Response = class Response {} as any;
 // can test signing, verification, expiry, jti uniqueness, and tampered signatures.
 // Other specs (auth.service.spec.ts) just check that tokens are defined strings.
 jest.mock('jose', () => {
-  const cryptoModule = require('crypto');
+  const cryptoModule = crypto;
 
   const SECRET = process.env.JWT_SECRET || 'super-secret-default-key-for-dev';
 

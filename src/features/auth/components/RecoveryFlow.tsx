@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import { apiErrorMessage, hasErrorResponse } from '@/lib/http-error';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowLeft } from 'lucide-react';
@@ -135,7 +135,7 @@ function CodeForm({ email, setResetToken, setCurrentStep, setModalState, closeMo
     mode: 'onSubmit'
   });
 
-  const code = form.watch('code');
+  const code = useWatch({ control: form.control, name: 'code' });
   const isLoading = form.formState.isSubmitting;
 
   const onSubmit = async (data: { code: string }) => {

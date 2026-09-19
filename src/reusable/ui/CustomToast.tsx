@@ -3,7 +3,6 @@ import { RoughCard } from '@/reusable/ui/RoughCard';
 import { Typography } from '@/reusable/ui/typography';
 import { CircleCheck, Info, CircleX, CircleAlert, X } from 'lucide-react';
 import { toast as sonnerToast } from 'sonner';
-import { cn } from '@/lib/utils';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 

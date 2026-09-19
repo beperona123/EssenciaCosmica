@@ -2,7 +2,7 @@ import { ProfileService } from '@/services/profile.service';
 import { db } from '@/prisma/db';
 import { AuthService } from '@/services/auth.service';
 import { redis } from '@/lib/redis';
-import { AuthenticationError, AuthorizationError } from '@/lib/errors';
+import { AuthorizationError } from '@/lib/errors';
 
 describe('ProfileService Integration', () => {
   const testEmail = 'profile@test.com';

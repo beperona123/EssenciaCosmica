@@ -409,7 +409,17 @@ export class AuthService {
       throw new AuthorizationError('SESSION_EXPIRED');
     }
 
-    const user = session.user as any;
+    // `session.include('user')`'s relation type is weaker than a direct
+    // `db.orm.public.User` query's inferred type (see the sibling flow in
+    // `login()` above) — narrowed here to the fields this function actually reads.
+    const user = session.user as {
+      id: string;
+      role: string;
+      name: string | null;
+      authProvider: string;
+      cpf?: string | null;
+      phone?: string | null;
+    };
     const isProfileComplete = await this.isProfileComplete(user);
     const jwtPayload: JwtPayload = {
       userId: session.userId,

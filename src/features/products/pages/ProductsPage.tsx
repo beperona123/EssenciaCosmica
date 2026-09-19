@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
-import { Footer } from '@/reusable/layout/Footer';
 import { Typography } from '@/reusable/ui/typography';
 import { fetchStorefrontProducts, type StorefrontProduct } from '../hooks/useProducts';
 import { SearchBar } from '../components/SearchBar';

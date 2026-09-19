@@ -1,4 +1,4 @@
-export default {
+const config = {
   preset: "ts-jest",
   testEnvironment: "jsdom",
   verbose: true,
@@ -11,3 +11,5 @@ export default {
   },
   setupFiles: ["<rootDir>/jest.setup.ts"],
 };
+
+export default config;

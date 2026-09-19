@@ -26,7 +26,6 @@ jest.mock('@/lib/auth/password', () => ({
   comparePassword: jest.fn().mockResolvedValue(true),
 }));
 
-const mockSessionCreate = jest.fn().mockResolvedValue({});
 const makeSessionWhere = (overrides: Record<string, unknown> = {}) => ({
   update: jest.fn().mockResolvedValue({}),
   delete: jest.fn().mockResolvedValue({}),
@@ -34,14 +33,6 @@ const makeSessionWhere = (overrides: Record<string, unknown> = {}) => ({
   first: jest.fn().mockResolvedValue(null),
   ...overrides,
 });
-const mockSessionWhere = jest.fn().mockReturnValue(makeSessionWhere());
-const mockUserWhere = jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(null), update: jest.fn().mockResolvedValue({}) });
-const mockUserCreate = jest.fn().mockResolvedValue({ id: '1', role: 'CUSTOMER', name: 'Test User', authProvider: 'LOCAL', cpf: null, phone: '11999' });
-
-// Transaction mock — the cb receives a tx object that delegates to the same
-// mockedDb.orm.* stubs so per-test mockReturnValueOnce overrides are respected.
-// This is defined lazily via a factory re-applied in beforeEach.
-const mockTransactionFn = jest.fn();
 
 jest.mock('@/prisma/db', () => ({
   db: {

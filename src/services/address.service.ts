@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { AuthorizationError, NotFoundError, ConflictError } from '@/lib/errors';
+import { NotFoundError, ConflictError } from '@/lib/errors';
 
 export interface CreateAddressDTO {
   cep: string;

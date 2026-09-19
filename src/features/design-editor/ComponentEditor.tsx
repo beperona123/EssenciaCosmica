@@ -9,11 +9,11 @@ export function ComponentEditor() {
   const { config, updateConfig } = useDesignSystem();
 
   const handleSpacingChange = (key: keyof DesignConfig["spacing"], value: string) => {
-    updateConfig({ spacing: { [key]: value } as any });
+    updateConfig({ spacing: { [key]: value } });
   };
 
   const handleComponentChange = (key: keyof DesignConfig["components"], value: string) => {
-    updateConfig({ components: { [key]: value } as any });
+    updateConfig({ components: { [key]: value } });
   };
 
   // Helper to convert rem string to number for slider, assuming base 16px

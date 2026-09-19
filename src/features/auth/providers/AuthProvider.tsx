@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { apiErrorMessage } from '@/lib/http-error';
 
 interface User {
   id: string;
@@ -34,7 +35,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const refreshUser = async () => {
     const { getUserAction } = await import('@/actions/authActions');
-    const payload = await getUserAction() as any;
+    const payload = await getUserAction();
     if (payload && typeof payload.userId === 'string') {
       setUser({ id: payload.userId, firstName: payload.firstName || 'User', email: '', authProvider: payload.authProvider, isProfileComplete: payload.isProfileComplete });
     } else {
@@ -44,7 +45,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     import('@/actions/authActions').then(({ getUserAction }) => {
-      getUserAction().then((payload: any) => {
+      getUserAction().then((payload) => {
         if (payload && typeof payload.userId === 'string') {
           setUser({ id: payload.userId, firstName: payload.firstName || 'User', email: '', authProvider: payload.authProvider, isProfileComplete: payload.isProfileComplete });
         }
@@ -61,13 +62,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const { default: axios } = await import('axios');
       await axios.post('/api/auth/login', { email, password: pass });
       const { getUserAction } = await import('@/actions/authActions');
-      const payload = await getUserAction() as any;
+      const payload = await getUserAction();
       if (payload && typeof payload.userId === 'string') {
         setUser({ id: payload.userId, firstName: payload.firstName || 'User', email, authProvider: payload.authProvider, isProfileComplete: payload.isProfileComplete });
       }
-    } catch (error: any) {
+    } catch (error) {
       setIsLoading(false);
-      throw new Error(error.response?.data?.error || 'Erro no login');
+      throw new Error(apiErrorMessage(error, 'Erro no login'));
     }
     setIsLoading(false);
   };
@@ -76,7 +77,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       const { default: axios } = await import('axios');
       await axios.post('/api/auth/logout');
-    } catch (e) {}
+    } catch {}
     setUser(null);
   };
 

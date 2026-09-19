@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import type { StorefrontProduct } from '../hooks/useProducts';
 
 jest.mock('@/reusable/layout/PublicHeader', () => ({ PublicHeader: () => null }));
@@ -12,6 +12,9 @@ jest.mock('@/reusable/ui/TransitionLink', () => ({
 }));
 jest.mock('framer-motion', () => {
   const Div = (props: React.ComponentPropsWithoutRef<'div'>) => <div {...props} />;
+  // Test-only mock standing in for framer-motion's `motion.img`, not real UI —
+  // `next/image` optimization doesn't apply here.
+  // eslint-disable-next-line @next/next/no-img-element
   const Img = (props: React.ComponentPropsWithoutRef<'img'>) => <img {...props} alt={props.alt ?? ''} />;
   return {
     motion: new Proxy({}, { get: (_t, prop) => (prop === 'img' ? Img : Div) }),
@@ -62,8 +65,8 @@ describe('ProductsPage — live data', () => {
     await waitFor(() => expect(screen.getByText('Desejo')).toBeInTheDocument());
 
     const input = screen.getByPlaceholderText(/Pesquisar produtos/i);
-    require('@testing-library/react').fireEvent.change(input, { target: { value: 'camomila' } });
-    require('@testing-library/react').fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.change(input, { target: { value: 'camomila' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
 
     await waitFor(() => expect(screen.queryByText('Desejo')).not.toBeInTheDocument());
     expect(screen.getByText('Calma')).toBeInTheDocument();
@@ -75,8 +78,8 @@ describe('ProductsPage — live data', () => {
     await waitFor(() => expect(screen.getByText('Desejo')).toBeInTheDocument());
 
     const input = screen.getByPlaceholderText(/Pesquisar produtos/i);
-    require('@testing-library/react').fireEvent.change(input, { target: { value: 'nada-encontra-isso' } });
-    require('@testing-library/react').fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.change(input, { target: { value: 'nada-encontra-isso' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
 
     await waitFor(() => expect(screen.getByText('Nenhum produto encontrado.')).toBeInTheDocument());
   });

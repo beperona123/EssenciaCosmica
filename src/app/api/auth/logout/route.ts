@@ -1,9 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
 import { apiHandler } from '@/lib/api-handler';
 
-export const POST = apiHandler(async (req: NextRequest) => {
+export const POST = apiHandler(async () => {
   const cookieStore = await cookies();
   const token = cookieStore.get('accessToken')?.value;
   

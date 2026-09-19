@@ -1,5 +1,4 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { act } from 'react';
 import { AuthProvider, useAuth } from './AuthProvider';
 import React from 'react';
 import { getUserAction } from '@/actions/authActions';

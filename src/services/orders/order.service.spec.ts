@@ -212,7 +212,7 @@ describe('OrderService.priceCart', () => {
 });
 
 import { db } from '@/prisma/db';
-import { ConflictError, NotFoundError } from '@/lib/errors';
+import { ConflictError } from '@/lib/errors';
 
 describe('OrderService.advanceStatus', () => {
   const mockTx = {

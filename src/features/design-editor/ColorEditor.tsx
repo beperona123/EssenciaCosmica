@@ -40,7 +40,7 @@ export function ColorEditor() {
   const { config, updateConfig } = useDesignSystem();
 
   const handleColorChange = (key: keyof DesignConfig["colors"], value: string) => {
-    updateConfig({ colors: { [key]: value } as any });
+    updateConfig({ colors: { [key]: value } });
   };
 
   return (

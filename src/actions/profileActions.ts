@@ -44,7 +44,7 @@ export async function getProfileAction(): Promise<
 
 export async function updatePersonalDataAction(data: { name: string; phone: string; cpf?: string }) {
   try {
-    const user = await getUserAction() as any;
+    const user = await getUserAction();
     if (!user || !user.userId) {
       throw new Error('Não autenticado');
     }
@@ -52,7 +52,7 @@ export async function updatePersonalDataAction(data: { name: string; phone: stri
     // Validações com Zod
     const parseResult = updatePersonalDataSchema.safeParse(data);
     if (!parseResult.success) {
-      const errorMessages = parseResult.error.issues.map((e: any) => e.message).join(', ');
+      const errorMessages = parseResult.error.issues.map((e) => e.message).join(', ');
       throw new ValidationError(errorMessages);
     }
     const validatedData = parseResult.data;
@@ -64,21 +64,21 @@ export async function updatePersonalDataAction(data: { name: string; phone: stri
 
     revalidatePath('/perfil');
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
   }
 }
 
 export async function changePasswordAction(oldPassword: string, newPassword: string) {
   try {
-    const user = await getUserAction() as any;
+    const user = await getUserAction();
     if (!user || !user.userId) {
       throw new Error('Não autenticado');
     }
 
     const parseResult = changePasswordSchema.safeParse({ oldPassword, newPassword });
     if (!parseResult.success) {
-      const errorMessages = parseResult.error.issues.map((e: any) => e.message).join(', ');
+      const errorMessages = parseResult.error.issues.map((e) => e.message).join(', ');
       throw new ValidationError(errorMessages);
     }
     const validatedData = parseResult.data;
@@ -86,14 +86,14 @@ export async function changePasswordAction(oldPassword: string, newPassword: str
     await ProfileService.changePassword(user.userId, validatedData.oldPassword, validatedData.newPassword);
 
     return { success: true };
-  } catch (error: any) {
-    return { error: error.message };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
   }
 }
 
 export async function completeProfileAction(data: { cpf: string; phone: string; address: { cep: string; street: string; number: string; complement?: string; neighborhood: string; city: string; state: string } }) {
   try {
-    const user = await getUserAction() as any;
+    const user = await getUserAction();
     if (!user || !user.userId) {
       throw new Error('Não autenticado');
     }
@@ -135,8 +135,9 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
     });
 
     return { success: true };
-  } catch (error: any) {
-    console.error('[completeProfileAction] failed:', error?.message ?? error);
-    return { error: error.message };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('[completeProfileAction] failed:', message);
+    return { error: message };
   }
 }

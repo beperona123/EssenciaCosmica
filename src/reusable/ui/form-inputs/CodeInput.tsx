@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 interface CodeInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> {
   length?: number;
   value?: string;
-  onChange?: (...event: any[]) => void;
+  onChange?: (value: string) => void;
   onCodeChange?: (code: string) => void;
   error?: boolean;
 }
@@ -23,6 +23,12 @@ export const CodeInput = React.forwardRef<HTMLInputElement, CodeInputProps>(
           setCode(valStr.split('').slice(0, length).concat(Array(length).fill('')).slice(0, length));
         }
       }
+      // `code` is read only as a stale-comparison guard against redundant
+      // `setCode` calls when the incoming `value` already matches local state —
+      // deliberately excluded from deps: including it would re-run this
+      // external-value sync on every keystroke (each `updateCode` call changes
+      // `code`), fighting in-progress typing instead of only reacting to `value`.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [value, length]);
 
     const updateCode = (newCode: string[]) => {

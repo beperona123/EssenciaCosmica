@@ -34,28 +34,28 @@ describe('PaymentExpiryService.reconcile', () => {
 
   it('returns the order unchanged when status is not AWAITING_PAYMENT', async () => {
     const o = order({ status: 'PAYMENT_APPROVED' });
-    const result = await PaymentExpiryService.reconcile(o as any);
+    const result = await PaymentExpiryService.reconcile(o);
     expect(result).toBe(o);
     expect(mockCheckCharge).not.toHaveBeenCalled();
   });
 
   it('returns the order unchanged when paymentExpiresAt is null', async () => {
     const o = order({ paymentExpiresAt: null });
-    const result = await PaymentExpiryService.reconcile(o as any);
+    const result = await PaymentExpiryService.reconcile(o);
     expect(result).toBe(o);
     expect(mockCheckCharge).not.toHaveBeenCalled();
   });
 
   it('returns the order unchanged when paymentExpiresAt is in the future', async () => {
     const o = order({ paymentExpiresAt: FUTURE });
-    const result = await PaymentExpiryService.reconcile(o as any);
+    const result = await PaymentExpiryService.reconcile(o);
     expect(result).toBe(o);
     expect(mockCheckCharge).not.toHaveBeenCalled();
   });
 
   it('returns the order unchanged when pixChargeId is null', async () => {
     const o = order({ pixChargeId: null });
-    const result = await PaymentExpiryService.reconcile(o as any);
+    const result = await PaymentExpiryService.reconcile(o);
     expect(result).toBe(o);
     expect(mockCheckCharge).not.toHaveBeenCalled();
   });
@@ -66,7 +66,7 @@ describe('PaymentExpiryService.reconcile', () => {
     const cancelled = { ...o, status: 'CANCELLED', cancellationReason: PIX_EXPIRY_CANCELLATION_REASON };
     mockCancelOrder.mockResolvedValue({ order: cancelled, changed: true });
 
-    const result = await PaymentExpiryService.reconcile(o as any);
+    const result = await PaymentExpiryService.reconcile(o);
 
     expect(mockCheckCharge).toHaveBeenCalledWith('charge-1');
     expect(mockCancelOrder).toHaveBeenCalledWith('order-1', PIX_EXPIRY_CANCELLATION_REASON, { actor: 'system' });
@@ -80,7 +80,7 @@ describe('PaymentExpiryService.reconcile', () => {
     const confirmed = { ...o, status: 'PAYMENT_APPROVED' };
     mockConfirmPayment.mockResolvedValue({ order: confirmed, changed: true });
 
-    const result = await PaymentExpiryService.reconcile(o as any);
+    const result = await PaymentExpiryService.reconcile(o);
 
     expect(mockCheckCharge).toHaveBeenCalledWith('charge-1');
     expect(mockConfirmPayment).toHaveBeenCalledWith('order-1');
@@ -92,7 +92,7 @@ describe('PaymentExpiryService.reconcile', () => {
     const o = order();
     mockCheckCharge.mockRejectedValue(new Error('network down'));
 
-    await expect(PaymentExpiryService.reconcile(o as any)).resolves.toBe(o);
+    await expect(PaymentExpiryService.reconcile(o)).resolves.toBe(o);
     expect(mockCancelOrder).not.toHaveBeenCalled();
     expect(mockConfirmPayment).not.toHaveBeenCalled();
   });
@@ -110,7 +110,7 @@ describe('PaymentExpiryService.reconcileMany', () => {
       Promise.resolve({ order: { id, status: 'CANCELLED' }, changed: true })
     );
 
-    const results = await PaymentExpiryService.reconcileMany(orders as any);
+    const results = await PaymentExpiryService.reconcileMany(orders);
 
     expect(results).toHaveLength(8);
     expect(mockCancelOrder).toHaveBeenCalledTimes(8);

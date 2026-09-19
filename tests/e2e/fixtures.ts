@@ -10,6 +10,9 @@ export const test = base.extend({
         'x-forwarded-for': uniqueIp
       }
     });
+    // Playwright's own fixture-provision callback, not React's `use()` hook —
+    // this file has no React in it; the rule matches on the name alone.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
     await use(context);
     await context.close();
   }

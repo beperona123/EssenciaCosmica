@@ -41,7 +41,7 @@ export async function proxy(request: NextRequest) {
 
   // Se for a página de login do admin, tentamos verificar o token. Se não tiver, deixa passar.
   if (isAdminLogin) {
-    let token = request.cookies.get('accessToken')?.value;
+    const token = request.cookies.get('accessToken')?.value;
     if (!token) return NextResponse.next();
 
     // Se tiver token, vamos validar para ver se redireciona pro admin

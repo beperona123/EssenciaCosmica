@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Button } from "@/reusable/ui/button";
 import { Input } from "@/reusable/ui/input";
 import { Label } from "@/reusable/ui/label";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/reusable/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/reusable/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/reusable/ui/tabs";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/reusable/ui/accordion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/reusable/ui/select";
@@ -23,7 +23,6 @@ import { LogoIcon } from "@/reusable/brand/LogoIcon";
 import { LogoHorizontal } from "@/reusable/brand/LogoHorizontal";
 import { Typography } from "@/reusable/ui/typography";
 import { LoginForm } from "@/features/auth/components/LoginForm";
-import { RecoveryForm } from "@/features/auth/components/RecoveryForm";
 import { AuthLayout } from "@/features/auth/components/AuthLayout";
 
 const chartData = [
@@ -121,7 +120,7 @@ export function PreviewSection() {
             <div className="relative z-10 space-y-2">
               <h3 className="font-headline text-2xl text-[color:var(--color-text-on-image-dark)]">Dark Image Overlay</h3>
               <p className="font-body text-sm text-[color:var(--color-text-on-image-dark)] opacity-90">
-                This text uses the "Text on Dark Image" color.
+                This text uses the &quot;Text on Dark Image&quot; color.
               </p>
             </div>
           </div>
@@ -131,7 +130,7 @@ export function PreviewSection() {
             <div className="relative z-10 space-y-2">
               <h3 className="font-headline text-2xl text-[color:var(--color-text-on-image-light)]">Light Image Overlay</h3>
               <p className="font-body text-sm text-[color:var(--color-text-on-image-light)] opacity-90">
-                This text uses the "Text on Light Image" color.
+                This text uses the &quot;Text on Light Image&quot; color.
               </p>
             </div>
           </div>
@@ -239,7 +238,7 @@ export function PreviewSection() {
           <AccordionItem value="item-2">
             <AccordionTrigger className="font-headline">Is it styled?</AccordionTrigger>
             <AccordionContent className="font-body">
-              Yes. It comes with default styles that matches the other components' aesthetic.
+              Yes. It comes with default styles that matches the other components&apos; aesthetic.
             </AccordionContent>
           </AccordionItem>
         </Accordion>

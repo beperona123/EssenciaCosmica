@@ -331,9 +331,9 @@ describe('GET /api/admin/batches — DB-level filtering and pagination (DB integ
     expect((byProduct.data as { productId: string }[]).every((b) => b.productId === productA)).toBe(true);
 
     const byStatus = await list(token, { limit: '100', status: 'PRE_SALE' }).then((r) => r.json());
-    const ids = (byStatus.data as { id: string; status: any }[]).map((b) => b.id);
+    const ids = (byStatus.data as { id: string; status: string }[]).map((b) => b.id);
     expect(ids).toContain(batchA.data.id);
-    expect((byStatus.data as { status: any }[]).every((b) => b.status === 'PRE_SALE')).toBe(true);
+    expect((byStatus.data as { status: string }[]).every((b) => b.status === 'PRE_SALE')).toBe(true);
   });
 
   it('paginates at the DB query level — page 1 and page 2 partition the same filtered set', async () => {

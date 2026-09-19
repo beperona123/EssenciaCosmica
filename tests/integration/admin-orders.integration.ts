@@ -397,7 +397,7 @@ describe('GET /api/admin/orders/[id] (DB integration)', () => {
     expect(body.data.id).toBe(id);
     expect(body.data.user).toBeTruthy();
     expect(Array.isArray(body.data.orderItems)).toBe(true);
-    expect(body.data.statusHistory.map((h: { status: any }) => h.status)).toEqual(['SEPARATING', 'SHIPPED']);
+    expect(body.data.statusHistory.map((h: { status: string }) => h.status)).toEqual(['SEPARATING', 'SHIPPED']);
   });
 
   it('returns 404 for an unknown order id', async () => {

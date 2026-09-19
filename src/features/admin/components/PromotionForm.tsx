@@ -50,6 +50,12 @@ interface PromotionFormProps {
   submitLabel?: string;
 }
 
+const SectionHeader = ({ children }: { children: React.ReactNode }) => (
+  <div className="border-b border-umber pb-2 mb-4">
+    <Typography variant="h4" color="light-bg" className="text-umber">{children}</Typography>
+  </div>
+);
+
 export function PromotionForm({ initialData, products, onSubmit, isLoading = false, submitLabel = 'Salvar' }: PromotionFormProps) {
   const form = useForm<z.input<typeof promotionSchema>, unknown, PromotionFormValues>({
     resolver: zodResolver(promotionSchema),
@@ -76,12 +82,6 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
   const isAutomatic = useWatch({ control: form.control, name: 'isAutomatic' });
   const targetType = useWatch({ control: form.control, name: 'targetType' });
   const discountType = useWatch({ control: form.control, name: 'discountType' });
-
-  const SectionHeader = ({ children }: { children: React.ReactNode }) => (
-    <div className="border-b border-umber pb-2 mb-4">
-      <Typography variant="h4" color="light-bg" className="text-umber">{children}</Typography>
-    </div>
-  );
 
   return (
     <Form {...form}>

@@ -1,4 +1,4 @@
-export default {
+const config = {
   preset: "ts-jest/presets/default-esm",
   testEnvironment: "node",
   verbose: true,
@@ -19,3 +19,5 @@ export default {
   setupFilesAfterEnv: ["<rootDir>/tests/integration/setup.ts"],
   extensionsToTreatAsEsm: [".ts"],
 };
+
+export default config;

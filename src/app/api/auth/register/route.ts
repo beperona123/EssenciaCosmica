@@ -9,7 +9,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
   const body = await req.json();
   const parseResult = backendRegisterSchema.safeParse(body);
   if (!parseResult.success) {
-    const errorMessages = parseResult.error.issues.map((e: any) => e.message).join(', ');
+    const errorMessages = parseResult.error.issues.map((e) => e.message).join(', ');
     throw new ValidationError('Dados de registro inválidos: ' + errorMessages);
   }
   const data = parseResult.data;

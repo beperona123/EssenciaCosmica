@@ -14,7 +14,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
   }
   const parseResult = passwordSchema.safeParse(data);
   if (!parseResult.success) {
-    const errorMessages = parseResult.error.issues.map((e: any) => e.message).join(', ');
+    const errorMessages = parseResult.error.issues.map((e) => e.message).join(', ');
     throw new ValidationError('Senha inválida: ' + errorMessages);
   }
   const { password } = parseResult.data;

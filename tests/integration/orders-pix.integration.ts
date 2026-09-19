@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { AuthService } from '@/services/auth.service';
+import type { OrderStatus } from '@/lib/constants/order-status';
 import { hashPassword } from '@/lib/auth/password';
 import { POST as pixPOST } from '@/app/api/orders/[id]/pix/route';
 import { POST as pixSimulatePOST } from '@/app/api/orders/[id]/pix/simulate/route';
@@ -82,7 +83,7 @@ async function seedProduct(name: string, category: string): Promise<string> {
 
 async function seedOrder(
   userId: string,
-  status: any = 'AWAITING_PAYMENT',
+  status: OrderStatus = 'AWAITING_PAYMENT',
   total = '110.00',
   items: { productId: string; quantity: number }[] = [],
 ): Promise<string> {

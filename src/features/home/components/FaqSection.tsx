@@ -1,6 +1,5 @@
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/reusable/ui/accordion";
 import { Typography } from "@/reusable/ui/typography";
-import Link from "next/link";
 
 const faqData = [
   {

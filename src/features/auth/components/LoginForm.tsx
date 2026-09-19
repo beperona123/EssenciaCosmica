@@ -4,8 +4,7 @@ import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { motion } from 'framer-motion';
-import { Loader2 } from 'lucide-react';
+import { apiErrorMessage } from '@/lib/http-error';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { TransitionLink } from '@/reusable/ui/TransitionLink';
 import {
@@ -48,9 +47,6 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
     },
   });
 
-  const { email, password } = form.watch();
-  const hasAnyValue = email?.length > 0 || password?.length > 0;
-
   const isLoading = form.formState.isSubmitting;
 
   const onSubmit = async (values: z.infer<typeof loginSchema>) => {
@@ -71,12 +67,12 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
           }
         }
       });
-    } catch (error: any) {
+    } catch (error) {
       setModalState({
         isOpen: true,
         type: 'error',
         title: 'Erro no Login',
-        message: error.response?.data?.error || 'Ocorreu um erro inesperado',
+        message: apiErrorMessage(error, 'Ocorreu um erro inesperado'),
         onConfirm: closeModal
       });
       if (onError) onError();

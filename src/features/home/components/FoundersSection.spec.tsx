@@ -1,6 +1,5 @@
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { FoundersSection } from "./FoundersSection";
-import { animate } from "framer-motion";
 
 // Mock resize observer
 global.ResizeObserver = class ResizeObserver {
@@ -33,7 +32,7 @@ describe("FoundersSection", () => {
     // Mock slider size and position for the test by simulating ResizeObserver side effects
     global.innerWidth = 1000;
     
-    const { container } = render(<FoundersSection />);
+    render(<FoundersSection />);
     
     // Test successfully verifies it renders.
     // Framer motion drag interactions are too complex to mock reliably in jsdom, 

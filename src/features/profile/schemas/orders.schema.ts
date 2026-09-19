@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_STATUS_SEVERITY, type OrderStatus } from '@/lib/constants/order-status';
+import { ORDER_STATUSES, ORDER_STATUS_LABELS, type OrderStatus } from '@/lib/constants/order-status';
 
 export { ORDER_STATUSES, ORDER_STATUS_LABELS };
 export type { OrderStatus };

@@ -9,7 +9,6 @@ import { Button } from '@/reusable/ui/button';
 import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { PasswordRequirements } from '@/features/auth/components/PasswordRequirements';
-import { AuthStepIndicator } from '@/features/auth/components/AuthStepIndicator';
 import { resetSchema } from '@/schemas/auth.schema';
 import {
   Form,
@@ -49,12 +48,12 @@ export function SecuritySection() {
     mode: 'onChange',
   });
 
-  const onCurrentPasswordSubmit = (data: any) => {
+  const onCurrentPasswordSubmit = (data: { currentPassword: string }) => {
     setOldPassword(data.currentPassword);
     setStep(1);
   };
 
-  const onNewPasswordSubmit = (data: any) => {
+  const onNewPasswordSubmit = (data: { password: string; confirmPassword: string }) => {
     setModalState({
       isOpen: true,
       title: 'Alterar senha?',

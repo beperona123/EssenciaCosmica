@@ -3,29 +3,12 @@
 import Image from "next/image";
 import { TransitionLink as Link } from "@/reusable/ui/TransitionLink";
 import { motion } from "framer-motion";
-import { useState, useEffect, useRef } from "react";
-import { LogoHorizontal } from "@/reusable/brand/LogoHorizontal";
-import { LogoIcon } from "@/reusable/brand/LogoIcon";
+import { useState, useEffect } from "react";
 import { PageCurlOverlay } from "@/reusable/effects/PageCurlEffect";
-import { ShoppingCart, User } from "lucide-react";
 import { Typography } from "@/reusable/ui/typography";
 import { Button } from "@/reusable/ui/button";
 import { useHeroTexture } from "@/hooks/useHeroTexture";
 import { PublicHeader } from "@/reusable/layout/PublicHeader";
-
-function CanvasRenderer({ canvas, className }: { canvas: HTMLCanvasElement | null, className?: string }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (containerRef.current && canvas) {
-      containerRef.current.innerHTML = '';
-      canvas.className = className || '';
-      containerRef.current.appendChild(canvas);
-    }
-  }, [canvas, className]);
-
-  return <div ref={containerRef} className="absolute inset-0 w-full h-full flex justify-center overflow-hidden pointer-events-none" />;
-}
 
 export function HeroSection() {
   const [isRevealed, setIsRevealed] = useState(false);

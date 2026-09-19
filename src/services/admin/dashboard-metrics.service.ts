@@ -1,6 +1,5 @@
 import { format } from 'date-fns';
 import { db } from '@/prisma/db';
-import { INITIAL_ORDER_STATUS } from '@/lib/constants/order-status';
 
 /**
  * Analytics aggregates for the admin dashboard that the `db.orm` query builder

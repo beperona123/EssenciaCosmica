@@ -1,6 +1,6 @@
 import { AddressService } from '@/services/address.service';
 import { prisma } from '@/lib/prisma';
-import { ConflictError, NotFoundError } from '@/lib/errors';
+import { ConflictError } from '@/lib/errors';
 
 describe('AddressService Integration', () => {
   let userId: string;

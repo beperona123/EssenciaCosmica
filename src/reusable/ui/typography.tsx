@@ -57,11 +57,12 @@ export interface TypographyProps
 const Typography = React.forwardRef<HTMLElement, TypographyProps>(
   ({ className, variant, color, asChild = false, as: Tag = "p", ...props }, ref) => {
     // Se asChild for true, o Radix Slot repassa as propriedades para o elemento filho
-    const Comp = (asChild ? Slot : Tag) as any
+    const Comp = (asChild ? Slot : Tag) as React.ElementType<React.ComponentProps<'div'>>
+
     return (
       <Comp
         className={cn(typographyVariants({ variant, color, className }))}
-        ref={ref}
+        ref={ref as React.Ref<HTMLDivElement>}
         {...props}
       />
     )

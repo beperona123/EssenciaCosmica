@@ -182,9 +182,11 @@ export function FoundersSection() {
         className="absolute top-0 bottom-0 left-0 right-0 z-3"
         style={{ overflow: "hidden" }}
       >
-        <img
+        <Image
           src={"/illustrations/Snakes_V1.png"}
           alt="Snakes"
+          width={1645}
+          height={1667}
           className="hidden min-[640px]:block max-w-none absolute w-[150vw] lg:w-[100vw] h-auto left-1/2 translate-x-[-50%] top-[55vw] min-[768px]:top-[25vw] min-[1024px]:top-[35vw] min-[1500px]:top-[15vw]"
           style={{ transformOrigin: "center" }}
         />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useRef } from "react";
 import { useDesignSystem } from "@/reusable/providers/DesignSystemProvider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/reusable/ui/tabs";
 import { Button } from "@/reusable/ui/button";

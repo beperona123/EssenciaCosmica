@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { AuthService } from '@/services/auth.service';
+import type { OrderStatus } from '@/lib/constants/order-status';
 import { hashPassword } from '@/lib/auth/password';
 import { POST as webhookPOST } from '@/app/api/webhooks/payment-confirmation/route';
 import { PATCH as adminOrderPATCH } from '@/app/api/admin/orders/[id]/route';
@@ -110,7 +111,7 @@ async function addFiscalPrereqs(orderId: string): Promise<void> {
   });
 }
 
-async function seedOrder(status: any): Promise<string> {
+async function seedOrder(status: OrderStatus): Promise<string> {
   const id = crypto.randomUUID();
   const email = `buyer-webhook-${crypto.randomUUID()}@test.com`;
   const user = await db.orm.public.User.create({
