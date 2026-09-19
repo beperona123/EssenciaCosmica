@@ -1,0 +1,48 @@
+name: CI/CD
+
+on:
+  schedule:
+    # Daily, 09:00 UTC (~06:00 America/Sao_Paulo) — a human-friendly time to review overnight
+    # results, not a load-sensitive cadence.
+    - cron: '0 9 * * *'
+  workflow_dispatch: {}
+
+jobs:
+  # Recurring, non-blocking verification that AbacatePay/SuperFrete/Brevo/Google OAuth's real
+  # sandbox (or real-send, for Brevo) APIs — plus Dados Jah's login — still behave the way this
+  # codebase's mocked test suite assumes. See openspec/changes/api-live-checks.
+  #
+  # Deliberately triggered only by `schedule`/`workflow_dispatch`: never `push`/`pull_request`,
+  # and never `needs:` (or needed by) any deploy job, so a sandbox outage or transient Brevo
+  # delay here can never block or delay shipping to production. This job is additive to
+  # whichever other jobs land in this same file (e.g. `e2e-ci-sharding`'s build/test jobs) —
+  # it has no ordering dependency on them in either direction.
+  api-live-checks:
+    name: API live checks (external providers)
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run live checks
+        run: npm run live-check:all
+        env:
+          ABACATEPAY_API_KEY: ${{ secrets.ABACATEPAY_API_KEY }}
+          SUPERFRETE_TOKEN: ${{ secrets.SUPERFRETE_TOKEN }}
+          SUPERFRETE_API_BASE: ${{ secrets.SUPERFRETE_API_BASE }}
+          # Override StoreConfig's User-Agent identity fields directly — this job runs with no
+          # database connection at all, so it can't read the admin-configured StoreConfig row.
+          # See design.md D6.
+          SUPERFRETE_PLATFORM_NAME: ${{ secrets.SUPERFRETE_PLATFORM_NAME }}
+          SUPERFRETE_CONTACT_EMAIL: ${{ secrets.SUPERFRETE_CONTACT_EMAIL }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          BREVO_LIVE_CHECK_EMAIL: ${{ secrets.BREVO_LIVE_CHECK_EMAIL }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+          DADOSJAH_EMAIL: ${{ secrets.DADOSJAH_EMAIL }}
+          DADOSJAH_PASSWORD: ${{ secrets.DADOSJAH_PASSWORD }}
+          DADOSJAH_API_BASE: ${{ secrets.DADOSJAH_API_BASE }}

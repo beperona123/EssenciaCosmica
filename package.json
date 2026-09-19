@@ -23,7 +23,12 @@
     "seed:store-config": "tsx scripts/seed-store-config.ts",
     "seed:store-config:test": "dotenv -e .env.test -o -- tsx scripts/seed-store-config.ts",
     "admin:create": "tsx scripts/create-admin.ts",
-    "nfe:live-check": "tsx scripts/nfe-live-check.ts"
+    "nfe:live-check": "tsx scripts/nfe-live-check.ts",
+    "abacatepay:live-check": "tsx scripts/abacatepay-live-check.ts",
+    "superfrete:live-check": "tsx scripts/superfrete-live-check.ts",
+    "brevo:live-check": "tsx scripts/brevo-live-check.ts",
+    "google-oauth:live-check": "tsx scripts/google-oauth-live-check.ts",
+    "live-check:all": "tsx scripts/live-check-all.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1132.0",

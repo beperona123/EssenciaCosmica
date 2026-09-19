@@ -59,6 +59,22 @@ async function apiBase(): Promise<string> {
 }
 
 /**
+ * Identity SuperFrete requires on every request's `User-Agent` header
+ * (`"{name} ({email})"`). Read from `StoreConfig` normally;
+ * `SUPERFRETE_PLATFORM_NAME`/`SUPERFRETE_CONTACT_EMAIL` override it without touching the
+ * database — mirrors `SUPERFRETE_API_BASE`'s existing override of `apiBase()` above, and
+ * lets `scripts/superfrete-live-check.ts` (and the scheduled CI job that runs it)
+ * exercise the real SuperFrete API without a database connection — see design.md D5/D6.
+ */
+async function platformIdentity(): Promise<{ name: string; email: string }> {
+  if (process.env.SUPERFRETE_PLATFORM_NAME && process.env.SUPERFRETE_CONTACT_EMAIL) {
+    return { name: process.env.SUPERFRETE_PLATFORM_NAME, email: process.env.SUPERFRETE_CONTACT_EMAIL };
+  }
+  const config = await getStoreConfig();
+  return { name: config.superFretePlatformName, email: config.superFreteContactEmail };
+}
+
+/**
  * SuperFrete returns a bare `400 {}` on malformed input, so `calculate`
  * validates CEPs and the package's dims/weight against the same Correios
  * bounds the packing solver enforces, before ever calling the carrier — see
@@ -290,7 +306,7 @@ function toQuoteOption(raw: RawCalculatorOption): SuperFreteQuoteOption {
 /** Shared request plumbing for the fulfilment methods below — see design D2. Not used by `calculate` (predates this). */
 async function callApi(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
   const key = token();
-  const config = await getStoreConfig();
+  const { name, email } = await platformIdentity();
   const base = await apiBase();
 
   let res: Response;
@@ -299,7 +315,7 @@ async function callApi(method: 'GET' | 'POST', path: string, body?: unknown): Pr
       method,
       headers: {
         Authorization: `Bearer ${key}`,
-        'User-Agent': `${config.superFretePlatformName} (${config.superFreteContactEmail})`,
+        'User-Agent': `${name} (${email})`,
         'Content-Type': 'application/json',
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -336,7 +352,7 @@ export class SuperFreteService {
 
     assertValidInput(input);
     const key = token(); // throws InfrastructureError — must not be caught below as a network failure
-    const config = await getStoreConfig();
+    const { name, email } = await platformIdentity();
     const base = await apiBase();
 
     let res: Response;
@@ -345,7 +361,7 @@ export class SuperFreteService {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${key}`,
-          'User-Agent': `${config.superFretePlatformName} (${config.superFreteContactEmail})`,
+          'User-Agent': `${name} (${email})`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
