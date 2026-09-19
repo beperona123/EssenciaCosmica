@@ -36,12 +36,12 @@ const ADMIN_ROOTS = ['src/app/admin', 'src/features/admin'];
 /** Audited & compliant. Each admin change appends its pages/components here. */
 const AUDITED = [
   // add-admin-dashboard
-  'src/app/admin/page.tsx',
+  'src/app/admin/(dashboard)/page.tsx',
   'src/reusable/ui/date-range-picker.tsx',
   'src/reusable/ui/calendar.tsx',
   // add-admin-orders
-  'src/app/admin/orders/page.tsx',
-  'src/app/admin/orders/[id]/page.tsx',
+  'src/app/admin/(dashboard)/orders/page.tsx',
+  'src/app/admin/(dashboard)/orders/[id]/page.tsx',
   'src/features/admin/components/AdminPageHeader.tsx',
   'src/features/admin/components/AdminTable.tsx',
   'src/features/admin/components/StatusBadge.tsx',
@@ -50,37 +50,37 @@ const AUDITED = [
   'src/features/admin/components/OrderPromotionBreakdown.tsx',
   'src/features/admin/components/PromotionForm.tsx',
   // add-admin-promotions
-  'src/app/admin/promotions/page.tsx',
-  'src/app/admin/promotions/new/page.tsx',
-  'src/app/admin/promotions/[id]/page.tsx',
+  'src/app/admin/(dashboard)/promotions/page.tsx',
+  'src/app/admin/(dashboard)/promotions/new/page.tsx',
+  'src/app/admin/(dashboard)/promotions/[id]/page.tsx',
   // add-admin-batches
-  'src/app/admin/batches/page.tsx',
-  'src/app/admin/batches/new/page.tsx',
-  'src/app/admin/batches/[id]/page.tsx',
+  'src/app/admin/(dashboard)/batches/page.tsx',
+  'src/app/admin/(dashboard)/batches/new/page.tsx',
+  'src/app/admin/(dashboard)/batches/[id]/page.tsx',
   'src/features/admin/components/BatchForm.tsx',
   // add-admin-products
-  'src/app/admin/products/page.tsx',
-  'src/app/admin/products/new/page.tsx',
-  'src/app/admin/products/[id]/page.tsx',
+  'src/app/admin/(dashboard)/products/page.tsx',
+  'src/app/admin/(dashboard)/products/new/page.tsx',
+  'src/app/admin/(dashboard)/products/[id]/page.tsx',
   'src/features/admin/components/ProductForm.tsx',
   'src/features/admin/components/ProductMediaSection.tsx',
   // add-admin-customers
-  'src/app/admin/users/page.tsx',
-  'src/app/admin/users/[id]/page.tsx',
+  'src/app/admin/(dashboard)/users/page.tsx',
+  'src/app/admin/(dashboard)/users/[id]/page.tsx',
   // packaging-catalog-and-packing-solver
-  'src/app/admin/packaging/page.tsx',
-  'src/app/admin/packaging/new/page.tsx',
-  'src/app/admin/packaging/[id]/page.tsx',
+  'src/app/admin/(dashboard)/packaging/page.tsx',
+  'src/app/admin/(dashboard)/packaging/new/page.tsx',
+  'src/app/admin/(dashboard)/packaging/[id]/page.tsx',
   'src/features/admin/components/PackagingForm.tsx',
   'src/features/admin/components/PackagingOverridesSection.tsx',
   // store-fiscal-and-carrier-config
-  'src/app/admin/config/page.tsx',
+  'src/app/admin/(dashboard)/config/page.tsx',
   'src/features/admin/components/StoreConfigForm.tsx',
   // superfrete-shipment-dispatch
-  'src/app/admin/tarefas/page.tsx',
+  'src/app/admin/(dashboard)/tarefas/page.tsx',
   'src/features/admin/components/ShipmentEnvioCard.tsx',
   // admin-nfe
-  'src/app/admin/nfe/page.tsx',
+  'src/app/admin/(dashboard)/nfe/page.tsx',
 ];
 
 /**
@@ -89,9 +89,9 @@ const AUDITED = [
  * lands its own UI-foundations task. New files may NOT be parked here.
  */
 const PENDING_AUDIT = [
-  'src/app/admin/layout.tsx',
+  'src/app/admin/(dashboard)/layout.tsx',
   'src/app/admin/login/page.tsx',
-  'src/app/admin/shipping/page.tsx',
+  'src/app/admin/(dashboard)/shipping/page.tsx',
   'src/features/admin/components/AdminSidebar.tsx',
 ];
 
