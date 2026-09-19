@@ -12,7 +12,7 @@ import path from 'node:path';
  * `*Unsafe` variant.
  *
  * See `openspec/specs/admin-data-access/spec.md`. Sibling of the
- * `src/app/admin/page.spec.ts` "Admin UI foundations" guard.
+ * `src/app/admin/(dashboard)/page.spec.ts` "Admin UI foundations" guard.
  */
 
 const ROUTE_SCAN_ROOTS = ['src/app/api/admin'];

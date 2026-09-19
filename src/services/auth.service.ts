@@ -354,9 +354,10 @@ export class AuthService {
     const otp = process.env.MOCK_OTP || this.generateOTP();
     const otpHash = this.hashValue(otp);
 
-    await redis.set(`otp:admin_mfa:${emailHash}`, otpHash, 'EX', 900); // 15 min
-
+    // Send before storing: a failed send must not leave a valid, never-shown code active.
     await sendOTPEmail(email, otp);
+
+    await redis.set(`otp:admin_mfa:${emailHash}`, otpHash, 'EX', 900); // 15 min
   }
 
   static async verifyAdminMFA(email: string, password: string, code: string, ip: string): Promise<{ accessToken: string, refreshToken: string }> {

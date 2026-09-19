@@ -14,7 +14,7 @@ import path from 'node:path';
  * *transitive* import graph, not just its own source.
  *
  * See `openspec/specs/test-suite-integrity/spec.md`. Sibling of
- * `admin-no-raw-sql.spec.ts` and `src/app/admin/page.spec.ts`.
+ * `admin-no-raw-sql.spec.ts` and `src/app/admin/(dashboard)/page.spec.ts`.
  *
  * A module `jest.setup.ts` itself mocks (`jest.config.ts`'s `setupFiles`, which
  * Jest applies to every unit test file, not just the ones that mock it again

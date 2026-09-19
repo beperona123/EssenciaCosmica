@@ -47,6 +47,15 @@ async function signIn(page: Page, email: string) {
 }
 
 test.describe('Admin Layout & Dashboard', () => {
+  test('the login screen renders without the gated admin shell', async ({ page }) => {
+    await page.goto('/admin/login');
+    await stillAnimations(page);
+
+    await expect(page.getByRole('navigation', { name: /admin sidebar/i })).toHaveCount(0);
+    await expect(page.getByRole('banner', { name: /admin header/i })).toHaveCount(0);
+    await expect(page.locator('#admin-email')).toBeVisible();
+  });
+
   test('renders the admin layout shell', async ({ page }) => {
     const email = await createAdmin();
     await signIn(page, email);

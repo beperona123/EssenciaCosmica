@@ -59,10 +59,27 @@ export default function AdminLogin() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-surface p-4">
-      <RoughCard className="w-full max-w-md p-8">
+      <RoughCard
+        className="w-full max-w-md p-8"
+        backgroundContent={
+          <>
+            {/* Texture Background */}
+            <div
+              className="absolute inset-0 z-0 pointer-events-none"
+              style={{
+                backgroundImage: "url('/images/Cloth_Tile_Texture.png')",
+                backgroundRepeat: "repeat",
+                backgroundSize: "600px"
+              }}
+            />
+            {/* Color Overlay with Mix Blend */}
+            <div className="absolute inset-0 z-0 pointer-events-none bg-secondary-container/80 mix-blend-multiply" />
+          </>
+        }
+      >
         <div className="text-center mb-8">
-          <Typography variant="h1" color="default" className="mb-2">Admin Login</Typography>
-          <Typography variant="body" color="default" className="opacity-70">
+          <Typography variant="h1" color="light-bg" className="mb-2">Admin Login</Typography>
+          <Typography variant="body" color="light-bg" className="opacity-70">
             Acesso restrito ao painel administrativo.
           </Typography>
         </div>
@@ -81,9 +98,9 @@ export default function AdminLogin() {
         {step === 1 ? (
           <form onSubmit={handleRequestOTP} className="space-y-4">
             <div>
-              <label htmlFor="admin-email" className="block text-sm font-medium text-on-surface mb-1">
-                E-mail
-              </label>
+              <Typography asChild variant="body" color="light-bg" className="block text-sm font-medium mb-1">
+                <label htmlFor="admin-email">E-mail</label>
+              </Typography>
               <Input
                 id="admin-email"
                 variant="onLightBG"
@@ -96,9 +113,9 @@ export default function AdminLogin() {
               />
             </div>
             <div>
-              <label htmlFor="admin-password" className="block text-sm font-medium text-on-surface mb-1">
-                Senha
-              </label>
+              <Typography asChild variant="body" color="light-bg" className="block text-sm font-medium mb-1">
+                <label htmlFor="admin-password">Senha</label>
+              </Typography>
               <Input
                 id="admin-password"
                 variant="onLightBG"
@@ -123,9 +140,9 @@ export default function AdminLogin() {
         ) : (
           <form onSubmit={handleVerifyOTP} className="space-y-4">
             <div>
-              <label htmlFor="admin-mfa-code" className="block text-sm font-medium text-on-surface mb-1">
-                Código MFA (E-mail)
-              </label>
+              <Typography asChild variant="body" color="light-bg" className="block text-sm font-medium mb-1">
+                <label htmlFor="admin-mfa-code">Código MFA (E-mail)</label>
+              </Typography>
               <Input
                 id="admin-mfa-code"
                 variant="onLightBG"
@@ -150,13 +167,16 @@ export default function AdminLogin() {
             >
               Acessar
             </Button>
-            <button
-              type="button"
-              onClick={() => { setStep(1); setErrorMessage(''); }}
-              className="text-xs w-full text-center mt-2 opacity-70 hover:opacity-100 text-on-surface cursor-pointer"
+            <Typography
+              asChild
+              variant="body"
+              color="light-bg"
+              className="text-xs w-full text-center mt-2 opacity-70 hover:opacity-100 cursor-pointer"
             >
-              Voltar
-            </button>
+              <button type="button" onClick={() => { setStep(1); setErrorMessage(''); }}>
+                Voltar
+              </button>
+            </Typography>
           </form>
         )}
       </RoughCard>

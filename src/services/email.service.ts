@@ -1,10 +1,16 @@
 import { generateEmailLayout } from './email/email-layout';
+import { ExternalServiceError } from '@/lib/errors';
 
-export async function sendOTPEmail(email: string, code: string): Promise<void> {
+/** Brevo's `POST /v3/smtp/email` response body — carries the `messageId` a live-check polls for. */
+export interface BrevoSendResult {
+  messageId: string;
+}
+
+export async function sendOTPEmail(email: string, code: string): Promise<BrevoSendResult | null> {
   const apiKey = process.env.MOCK_OTP ? undefined : process.env.BREVO_API_KEY;
   if (!apiKey) {
     console.warn(`[DEV MODE] OTP for ${email} is ${code}`);
-    return;
+    return null;
   }
 
   const contentHtml = `
@@ -33,8 +39,10 @@ export async function sendOTPEmail(email: string, code: string): Promise<void> {
   });
 
   if (!response.ok) {
-    throw new Error('Failed to send OTP email');
+    throw new ExternalServiceError('Failed to send OTP email');
   }
+
+  return (await response.json()) as BrevoSendResult;
 }
 
 export async function sendGoogleAccountNoticeEmail(email: string): Promise<void> {
@@ -67,7 +75,7 @@ export async function sendGoogleAccountNoticeEmail(email: string): Promise<void>
   });
 
   if (!response.ok) {
-    throw new Error('Failed to send Google account notice email');
+    throw new ExternalServiceError('Failed to send Google account notice email');
   }
 }
 
@@ -103,6 +111,6 @@ export async function sendExistingAccountNoticeEmail(email: string): Promise<voi
   });
 
   if (!response.ok) {
-    throw new Error('Failed to send existing account notice email');
+    throw new ExternalServiceError('Failed to send existing account notice email');
   }
 }

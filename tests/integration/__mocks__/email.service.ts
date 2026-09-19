@@ -1,7 +1,23 @@
 // Integration tests never send real email. Mapped in place of
 // src/services/email.service.ts via jest.integration.config.ts moduleNameMapper.
 
-export async function sendOTPEmail(_email: string, _code: string): Promise<void> {}
+import { ExternalServiceError } from '@/lib/errors';
+
+// The ESM integration config doesn't inject `jest` as an ambient global (see
+// orders-pix.integration.ts), so per-case failure simulation is done via a
+// plain mutable flag + setter instead of a jest mock override.
+let failNextOTPSend = false;
+
+export function __setFailNextOTPSend(shouldFail: boolean): void {
+  failNextOTPSend = shouldFail;
+}
+
+export async function sendOTPEmail(_email: string, _code: string): Promise<void> {
+  if (failNextOTPSend) {
+    failNextOTPSend = false;
+    throw new ExternalServiceError('Failed to send OTP email');
+  }
+}
 
 export async function sendGoogleAccountNoticeEmail(_email: string): Promise<void> {}
 

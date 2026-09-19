@@ -8,6 +8,7 @@ import { RateLimitError } from '@/lib/errors';
 import { GET as dashboardGET } from '@/app/api/admin/dashboard/route';
 import { POST as requestOtpPOST } from '@/app/api/admin/auth/request-otp/route';
 import { POST as verifyOtpPOST } from '@/app/api/admin/auth/verify-otp/route';
+import { __setFailNextOTPSend } from './__mocks__/email.service';
 
 const ADMIN_EMAIL = 'admin-mfa@test.com';
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
@@ -163,6 +164,24 @@ describe('Admin Auth MFA Integration (DB + Redis)', () => {
         verifyOtpRequest({ email, password: ADMIN_PASSWORD, code: MFA_CODE }, '127.0.0.1'),
       );
       expect(verifyRes.status).toBe(200);
+    });
+  });
+
+  describe('OTP delivery failure', () => {
+    it('POST request-otp returns a typed external-service failure (not a generic 500) and leaves no OTP usable', async () => {
+      const email = 'admin-email-fail@test.com';
+      await seedAdmin(email);
+      __setFailNextOTPSend(true);
+
+      const res = await requestOtpPOST(
+        requestOtpRequest({ email, password: ADMIN_PASSWORD }, '127.0.0.1'),
+      );
+      expect(res.status).toBe(502);
+      const body = await res.json();
+      expect(body.code).toBe('EXTERNAL_SERVICE_ERROR');
+
+      const emailHash = AuthService.hashValue(email);
+      expect(await redis.get(`otp:admin_mfa:${emailHash}`)).toBeNull();
     });
   });
 });

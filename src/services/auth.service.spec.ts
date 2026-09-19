@@ -1,6 +1,6 @@
 import { AuthService } from './auth.service';
 import { redis } from '@/lib/redis';
-import { AuthenticationError, AuthorizationError, ConflictError, RateLimitError } from '@/lib/errors';
+import { AuthenticationError, AuthorizationError, ConflictError, ExternalServiceError, RateLimitError } from '@/lib/errors';
 import { decodeJwt } from 'jose';
 
 // ─── Infrastructure mocks ─────────────────────────────────────────────────────
@@ -479,6 +479,15 @@ describe('AuthService', () => {
         900,
       );
       expect(sendOTPEmail).toHaveBeenCalledWith('admin@test.com', expect.any(String));
+    });
+
+    it('does not store an OTP hash when the email send fails', async () => {
+      const { sendOTPEmail } = await import('./email.service');
+      (sendOTPEmail as jest.Mock).mockRejectedValueOnce(new ExternalServiceError('Failed to send OTP email'));
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(adminUser) });
+      await expect(AuthService.requestAdminMFA('admin@test.com', 'pass', '127.0.0.1')).rejects.toThrow(ExternalServiceError);
+      expect(redis.del).toHaveBeenCalledWith(expect.stringContaining('otp:admin_mfa:'));
+      expect(redis.set).not.toHaveBeenCalled();
     });
   });
 
