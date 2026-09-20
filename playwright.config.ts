@@ -33,7 +33,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'dotenv -e .env.test -- npm run build -- --webpack && PORT=3001 dotenv -e .env.test -- npm start',
+    command: 'dotenv -e .env.test -- npm run build && PORT=3001 dotenv -e .env.test -- npm start',
     url: 'http://localhost:3001',
     reuseExistingServer: false,
     timeout: 180000,

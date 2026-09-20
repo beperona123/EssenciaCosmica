@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack",
+    "dev": "next dev",
     "dev:remote": "tsx scripts/dev-remote.ts",
     "build": "next build",
     "start": "next start",

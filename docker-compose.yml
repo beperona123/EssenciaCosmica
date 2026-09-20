@@ -24,7 +24,6 @@ services:
     environment:
       - DATABASE_URL=postgresql://user:pass@db:5432/mydb
       - REDIS_URL=redis://redis:6379
-      - WATCHPACK_POLLING=800
       # Not a credential — just tells entrypoint.sh what command to print
       # when the volume is empty. See the volumes comment above.
       - GIT_REMOTE_URL=https://github.com/beperona123/EssenciaCosmica.git
