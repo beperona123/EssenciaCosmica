@@ -1,7 +1,7 @@
 import { db } from '@/prisma/db';
 import type { DiscountType, PromotionTargetType } from '@/lib/constants/promotion';
 import { computeApplicablePromotions } from './compute';
-import type { CartLine, EvalResult, PromotionInput, RedemptionCounts } from './types';
+import type { CartLine, EvalResult, PromotionInput, RedemptionCounts } from './promotions.types';
 
 export interface EvaluateCartContext {
   readonly lines: readonly CartLine[];

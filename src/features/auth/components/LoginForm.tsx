@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { apiErrorMessage } from '@/lib/http-error';
+import { apiErrorMessage } from '@/lib/httpError';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { TransitionLink } from '@/reusable/ui/TransitionLink';
 import {

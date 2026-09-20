@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiHandler } from '@/lib/api-handler';
+import { apiHandler } from '@/lib/apiHandler';
 import { AuthenticationError, InfrastructureError } from '@/lib/errors';
 import { db } from '@/prisma/db';
 import { ShipmentService, buildShipmentEventDedupeKey } from '@/services/shipping/shipment.service';

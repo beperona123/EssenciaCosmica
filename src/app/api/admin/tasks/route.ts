@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { apiHandler } from '@/lib/api-handler';
-import { requireAdmin } from '@/lib/admin-guard';
+import { apiHandler } from '@/lib/apiHandler';
+import { requireAdmin } from '@/lib/adminGuard';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import type { AdminTaskStatus, AdminTaskType } from '@/services/admin/admin-task.service';
 

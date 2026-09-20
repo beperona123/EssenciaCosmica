@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
-import { apiHandler } from '@/lib/api-handler';
+import { apiHandler } from '@/lib/apiHandler';
 import { ValidationError } from '@/lib/errors';
 import { loginSchema } from '@/schemas/auth.schema';
-import { getClientIp } from '@/lib/get-client-ip';
+import { getClientIp } from '@/lib/getClientIp';
 
 export const POST = apiHandler(async (req: NextRequest) => {
   const body = await req.json();

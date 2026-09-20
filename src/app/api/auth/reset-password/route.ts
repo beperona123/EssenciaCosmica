@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthService } from '@/services/auth.service';
-import { apiHandler } from '@/lib/api-handler';
+import { apiHandler } from '@/lib/apiHandler';
 import { ValidationError } from '@/lib/errors';
 import { passwordSchema } from '@/schemas/auth.schema';
 

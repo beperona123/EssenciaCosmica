@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
-import { apiErrorMessage, hasErrorResponse } from '@/lib/http-error';
+import { apiErrorMessage, hasErrorResponse } from '@/lib/httpError';
 import { Typography } from '@/reusable/ui/typography';
 import { Input } from '@/reusable/ui/input';
 import { Button } from '@/reusable/ui/button';

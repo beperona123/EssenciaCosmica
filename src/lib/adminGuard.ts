@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server';
 import { verifyAccessToken } from '@/lib/auth/jwt';
 import { AuthorizationError } from '@/lib/errors';
-import { getClientIp } from '@/lib/get-client-ip';
-import { isAllowedAdminIp } from '@/lib/admin-ip-allowlist';
+import { getClientIp } from '@/lib/getClientIp';
+import { isAllowedAdminIp } from '@/lib/adminIpAllowlist';
 
 /**
  * Reads and verifies the accessToken cookie on an incoming request.

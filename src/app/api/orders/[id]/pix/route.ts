@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { apiHandler } from '@/lib/api-handler';
-import { requireAuth } from '@/lib/auth-guard';
+import { apiHandler } from '@/lib/apiHandler';
+import { requireAuth } from '@/lib/authGuard';
 import { ConflictError } from '@/lib/errors';
 import { OrderService } from '@/services/orders/order.service';
 import { AbacatePayService } from '@/services/payments/abacatepay.service';

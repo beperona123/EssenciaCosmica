@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { apiHandler } from '@/lib/api-handler';
-import { requireAdmin } from '@/lib/admin-guard';
+import { apiHandler } from '@/lib/apiHandler';
+import { requireAdmin } from '@/lib/adminGuard';
 import { NotFoundError } from '@/lib/errors';
 import { db } from '@/prisma/db';
-import { FulfilmentOrchestrator } from '@/services/orders/fulfilment-orchestrator';
+import { FulfilmentOrchestrator } from '@/services/orders/fulfilmentOrchestrator';
 
 /**
  * Manual re-run of the post-payment-approval pipeline (quote relock,

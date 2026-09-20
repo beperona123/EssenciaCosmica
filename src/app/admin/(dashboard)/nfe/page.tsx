@@ -14,7 +14,7 @@ import {
 import { TableCell, TableRow } from '@/reusable/ui/table';
 import { ListPagination } from '@/reusable/ui/ListPagination';
 import { NFE_STATUSES, NFE_STATUS_LABELS } from '@/lib/constants/nfe-status';
-import { apiErrorMessage } from '@/lib/http-error';
+import { apiErrorMessage } from '@/lib/httpError';
 import { appToast } from '@/lib/toast';
 
 interface FiscalDocumentRow {

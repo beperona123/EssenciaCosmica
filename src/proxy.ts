@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { verifyAccessToken } from '@/lib/auth/jwt';
-import { getClientIp } from '@/lib/get-client-ip';
-import { isAllowedAdminIp } from '@/lib/admin-ip-allowlist';
+import { getClientIp } from '@/lib/getClientIp';
+import { isAllowedAdminIp } from '@/lib/adminIpAllowlist';
 import { isRemotePreviewEnabled, verifyRemotePreviewToken } from '@/lib/remote-preview-gate';
 
 const REMOTE_PREVIEW_PATH = '/remote-preview';

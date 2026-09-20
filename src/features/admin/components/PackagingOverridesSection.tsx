@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import axios from 'axios';
-import { apiErrorMessage } from '@/lib/http-error';
+import { apiErrorMessage } from '@/lib/httpError';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { Input } from '@/reusable/ui/input';

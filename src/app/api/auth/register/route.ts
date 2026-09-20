@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
-import { apiHandler } from '@/lib/api-handler';
+import { apiHandler } from '@/lib/apiHandler';
 import { AuthorizationError, ValidationError } from '@/lib/errors';
 import { backendRegisterSchema } from '@/schemas/auth.schema';
 

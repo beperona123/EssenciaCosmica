@@ -17,7 +17,7 @@ import { TableCell, TableRow } from '@/reusable/ui/table';
 import { ListPagination } from '@/reusable/ui/ListPagination';
 import { ORDER_STATUSES, ORDER_STATUS_LABELS } from '@/lib/constants/order-status';
 import { appToast } from '@/lib/toast';
-import { apiErrorMessage } from '@/lib/http-error';
+import { apiErrorMessage } from '@/lib/httpError';
 
 interface Order {
   id: string;

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { z } from 'zod';
-import { apiHandler } from '@/lib/api-handler';
+import { apiHandler } from '@/lib/apiHandler';
 import { ValidationError, ServiceUnavailableError } from '@/lib/errors';
 import { verifyAccessToken } from '@/lib/auth/jwt';
-import { resolveSellableBatch } from '@/services/orders/resolve-batch';
+import { resolveSellableBatch } from '@/services/orders/resolveBatch';
 import { ReservationService } from '@/services/cart/reservation.service';
 import {
   CART_TOKEN_COOKIE,

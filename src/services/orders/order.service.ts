@@ -6,9 +6,9 @@ import type { DiscountType, PromotionTargetType } from '@/lib/constants/promotio
 import { isValidCpf } from '@/lib/cpf';
 import { PromotionService } from '@/services/promotions/promotion.service';
 import { toOrderPromotionInputs } from '@/services/promotions/mapping';
-import { resolveSellableBatch, selectSellablePrice } from './resolve-batch';
+import { resolveSellableBatch, selectSellablePrice } from './resolveBatch';
 import { ReservationService } from '@/services/cart/reservation.service';
-import { assertCanTransition, Actor } from './order-status-machine';
+import { assertCanTransition, Actor } from './orderStatusMachine';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';
@@ -19,7 +19,7 @@ import {
   sendCancelledEmail,
   sendAdminOrderConfirmedEmail,
 } from '@/services/notifications/order-notification.service';
-import type { CreateOrderInput, CreatedOrder, OwnedAddress, PriceCartInput, PriceCartResult, PricedLine } from './types';
+import type { CreateOrderInput, CreatedOrder, OwnedAddress, PriceCartInput, PriceCartResult, PricedLine } from './orders.types';
 
 /**
  * Oldest-first, fully-typed view of an order's `OrderPromotion` snapshot.

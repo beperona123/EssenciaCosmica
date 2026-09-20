@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { ValidationError } from '@/lib/errors';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
-import { CORREIOS_BOUNDS } from './correios-bounds';
+import { CORREIOS_BOUNDS } from './correiosBounds';
 import { flattenItems, solve, toCorreiosBounds } from './packing.service';
 import type { Box, CartLine, PackConfig, PackOverride, Package } from './packing.service';
 import { getActivePackagingOptions } from './packaging-catalog.service';

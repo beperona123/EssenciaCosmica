@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { apiHandler } from '@/lib/api-handler';
-import { requireAdmin } from '@/lib/admin-guard';
+import { apiHandler } from '@/lib/apiHandler';
+import { requireAdmin } from '@/lib/adminGuard';
 import { db } from '@/prisma/db';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';

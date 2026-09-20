@@ -1,10 +1,10 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiHandler } from '@/lib/api-handler';
+import { apiHandler } from '@/lib/apiHandler';
 import { AuthenticationError, InfrastructureError, ValidationError } from '@/lib/errors';
 import { OrderService } from '@/services/orders/order.service';
-import { FulfilmentOrchestrator } from '@/services/orders/fulfilment-orchestrator';
+import { FulfilmentOrchestrator } from '@/services/orders/fulfilmentOrchestrator';
 
 /**
  * AbacatePay webhook event we act on: a completed PIX ("transparent

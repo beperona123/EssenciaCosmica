@@ -1,4 +1,4 @@
-import { RateLimiter } from '../../src/lib/rate-limiter';
+import { RateLimiter } from '../../src/lib/rateLimiter';
 import { redis } from '../../src/lib/redis';
 
 describe('Hybrid Rate Limiter Integration Tests', () => {

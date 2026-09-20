@@ -4,7 +4,7 @@ import type {
   EvalResult,
   PromotionInput,
   RedemptionCounts,
-} from './types';
+} from './promotions.types';
 
 /** Round a monetary value to two decimal places. */
 function round2(n: number): number {

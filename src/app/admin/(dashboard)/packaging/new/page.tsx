@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
-import { apiErrorMessage } from '@/lib/http-error';
+import { apiErrorMessage } from '@/lib/httpError';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
 import { PackagingForm, PackagingFormValues } from '@/features/admin/components/PackagingForm';

@@ -33,7 +33,7 @@ const mockRaiseAdminTask = jest.fn();
 jest.mock('@/services/admin/admin-task.service', () => ({
   AdminTaskService: { raise: (...args: unknown[]) => mockRaiseAdminTask(...args) },
 }));
-jest.mock('./resolve-batch', () => ({
+jest.mock('./resolveBatch', () => ({
   resolveSellableBatch: jest.fn(),
   selectSellablePrice: (batch: { status: string; preSalePrice: number | null; regularPrice: number }) =>
     batch.status === 'PRE_SALE' ? batch.preSalePrice ?? batch.regularPrice : batch.regularPrice,
@@ -62,7 +62,7 @@ jest.mock('@/services/notifications/order-notification.service', () => ({
   sendAdminOrderConfirmedEmail: (...args: unknown[]) => mockSendAdminOrderConfirmedEmail(...args),
 }));
 
-import { resolveSellableBatch } from './resolve-batch';
+import { resolveSellableBatch } from './resolveBatch';
 import { PromotionService } from '@/services/promotions/promotion.service';
 import { OrderService } from './order.service';
 

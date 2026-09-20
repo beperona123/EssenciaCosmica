@@ -1,6 +1,6 @@
 import { db } from '@/prisma/db';
 import { ConflictError } from '@/lib/errors';
-import { resolveSellableBatch, selectSellablePrice } from '@/services/orders/resolve-batch';
+import { resolveSellableBatch, selectSellablePrice } from '@/services/orders/resolveBatch';
 
 export type SaleState = 'PRE_SALE' | 'AVAILABLE' | 'OUT_OF_STOCK';
 

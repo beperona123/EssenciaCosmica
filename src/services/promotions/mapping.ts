@@ -1,5 +1,5 @@
 import type { DiscountType, PromotionTargetType } from '@/lib/constants/promotion';
-import type { EvalResult } from './types';
+import type { EvalResult } from './promotions.types';
 
 /**
  * A row ready to be written to `OrderPromotion`. `customer-order-lifecycle`

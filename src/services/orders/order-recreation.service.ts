@@ -5,7 +5,7 @@ import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service
 import { ShipmentService } from '@/services/shipping/shipment.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
-import { FulfilmentOrchestrator } from './fulfilment-orchestrator';
+import { FulfilmentOrchestrator } from './fulfilmentOrchestrator';
 
 const ELIGIBLE_PARENT_STATUSES = ['PAYMENT_APPROVED', 'SEPARATING', 'CANCELLED'];
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { apiHandler } from '@/lib/api-handler';
-import { requireAdmin } from '@/lib/admin-guard';
+import { apiHandler } from '@/lib/apiHandler';
+import { requireAdmin } from '@/lib/adminGuard';
 import { db } from '@/prisma/db';
 import { or } from '@prisma/orm-postgres/orm-client';
 import { toPublicUser } from '@/features/admin/lib/publicUser';

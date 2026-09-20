@@ -1,0 +1,77 @@
+import { db } from '@/prisma/db';
+import { ConflictError } from '@/lib/errors';
+
+/** A `Batch` row shaped for pricing/order creation. */
+export interface SellableBatch {
+  readonly id: string;
+  readonly productId: string;
+  readonly availableQuantity: number;
+  readonly preSalePrice: number | null;
+  readonly regularPrice: number;
+  readonly status: string;
+}
+
+/**
+ * "Current-ness" of a non-DRAFT batch: an `ACTIVE` batch beats a `PRE_SALE`
+ * one, which beats `SOLD_OUT` (still selected, so an out-of-stock product
+ * fails the normal insufficient-stock path instead of silently resolving to
+ * a different batch).
+ */
+const STATUS_PRIORITY: Record<string, number> = { ACTIVE: 0, PRE_SALE: 1, SOLD_OUT: 2 };
+
+/**
+ * Picks "the" sellable batch for a product: centralises the seed's
+ * `status !== 'DRAFT'` heuristic so `cart-stock-reservation` can replace batch
+ * selection in this one spot once the cart carries a real `batchId`.
+ *
+ * Contract: `specs/customer-order-lifecycle/spec.md` (via `priceCart`).
+ */
+export async function resolveSellableBatch(productId: string): Promise<SellableBatch> {
+  const rows = await db.orm.public.Batch.where({ productId }).all();
+  const sellable = rows.filter((b) => b.status !== 'DRAFT');
+
+  if (sellable.length === 0) {
+    throw new ConflictError(
+      `Nenhum lote disponível para o produto ${productId}.`,
+      'OUT_OF_STOCK',
+    );
+  }
+
+  sellable.sort((a, b) => {
+    const byStatus = (STATUS_PRIORITY[a.status] ?? 99) - (STATUS_PRIORITY[b.status] ?? 99);
+    if (byStatus !== 0) return byStatus;
+    const aDate = a.launchDate ? new Date(a.launchDate).getTime() : 0;
+    const bDate = b.launchDate ? new Date(b.launchDate).getTime() : 0;
+    return bDate - aDate;
+  });
+
+  const chosen = sellable[0]!;
+  return {
+    id: chosen.id,
+    productId: chosen.productId,
+    availableQuantity: chosen.availableQuantity,
+    preSalePrice: chosen.preSalePrice === null || chosen.preSalePrice === undefined
+      ? null
+      : Number(chosen.preSalePrice),
+    regularPrice: Number(chosen.regularPrice),
+    status: chosen.status,
+  };
+}
+
+/**
+ * Status-gated unit price for a sellable batch: `PRE_SALE` prices at
+ * `preSalePrice` when set (else `regularPrice`); `ACTIVE` always prices at
+ * `regularPrice`, even when the batch still carries a non-null `preSalePrice`
+ * left over from before it launched. Any other status reaching this point
+ * (`SOLD_OUT`) is already an error path upstream in `resolveSellableBatch`.
+ *
+ * Contract: `specs/customer-order-lifecycle/spec.md`, `specs/checkout-shipping-quote/spec.md`.
+ */
+export function selectSellablePrice(
+  batch: Pick<SellableBatch, 'status' | 'preSalePrice' | 'regularPrice'>,
+): number {
+  if (batch.status === 'PRE_SALE') {
+    return batch.preSalePrice ?? batch.regularPrice;
+  }
+  return batch.regularPrice;
+}

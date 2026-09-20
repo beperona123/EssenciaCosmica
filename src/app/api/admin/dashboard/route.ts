@@ -10,8 +10,8 @@ import {
   startOfDay,
   subDays,
 } from 'date-fns';
-import { apiHandler } from '@/lib/api-handler';
-import { requireAdmin } from '@/lib/admin-guard';
+import { apiHandler } from '@/lib/apiHandler';
+import { requireAdmin } from '@/lib/adminGuard';
 import { ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
 import {

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { apiErrorMessage } from '@/lib/http-error';
+import { apiErrorMessage } from '@/lib/httpError';
 import { Button } from '@/reusable/ui/button';
 import { Input } from '@/reusable/ui/input';
 import { NewTabLink } from '@/reusable/ui/NewTabLink';

@@ -54,7 +54,7 @@ jest.mock('@/services/admin/admin-task.service', () => ({
 }));
 
 const mockOnPaymentApproved = jest.fn();
-jest.mock('./fulfilment-orchestrator', () => ({
+jest.mock('./fulfilmentOrchestrator', () => ({
   FulfilmentOrchestrator: { onPaymentApproved: (...args: unknown[]) => mockOnPaymentApproved(...args) },
 }));
 

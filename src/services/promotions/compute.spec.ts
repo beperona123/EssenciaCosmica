@@ -1,5 +1,5 @@
 import { computeApplicablePromotions } from './compute';
-import type { CartLine, EvalInput, PromotionInput, RedemptionCounts } from './types';
+import type { CartLine, EvalInput, PromotionInput, RedemptionCounts } from './promotions.types';
 
 const NOW = new Date('2026-09-03T12:00:00.000Z');
 

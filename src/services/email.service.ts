@@ -1,4 +1,4 @@
-import { generateEmailLayout } from './email/email-layout';
+import { generateEmailLayout } from './email/emailLayout';
 import { ExternalServiceError } from '@/lib/errors';
 
 /** Brevo's `POST /v3/smtp/email` response body — carries the `messageId` a live-check polls for. */

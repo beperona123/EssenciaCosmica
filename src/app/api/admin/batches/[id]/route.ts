@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiHandler } from '@/lib/api-handler';
-import { requireAdmin } from '@/lib/admin-guard';
+import { apiHandler } from '@/lib/apiHandler';
+import { requireAdmin } from '@/lib/adminGuard';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
 import { hasConflictingSellableBatch, resolveAutoSoldOut, type BatchStatus } from '@/services/batches/batch-status.service';

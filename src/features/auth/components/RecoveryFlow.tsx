@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import axios from 'axios';
-import { apiErrorMessage, hasErrorResponse } from '@/lib/http-error';
+import { apiErrorMessage, hasErrorResponse } from '@/lib/httpError';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';

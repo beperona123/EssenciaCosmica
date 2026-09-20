@@ -47,7 +47,7 @@ jest.mock('@/prisma/db', () => ({
   },
 }));
 
-jest.mock('@/lib/rate-limiter', () => ({
+jest.mock('@/lib/rateLimiter', () => ({
   RateLimiter: {
     check: jest.fn().mockResolvedValue(undefined),
     reset: jest.fn().mockResolvedValue(undefined),
@@ -116,7 +116,7 @@ describe('AuthService', () => {
 
   describe('requestOTP', () => {
     it('throws RateLimitError when rate limit is exceeded', async () => {
-      const { RateLimiter } = await import('@/lib/rate-limiter');
+      const { RateLimiter } = await import('@/lib/rateLimiter');
       (RateLimiter.check as jest.Mock).mockRejectedValueOnce(new RateLimitError());
       await expect(AuthService.requestOTP('test@example.com', '127.0.0.1')).rejects.toThrow(RateLimitError);
     });
@@ -180,7 +180,7 @@ describe('AuthService', () => {
     });
 
     it('deletes OTP key and re-throws when rate limiter throws', async () => {
-      const { RateLimiter } = await import('@/lib/rate-limiter');
+      const { RateLimiter } = await import('@/lib/rateLimiter');
       (RateLimiter.check as jest.Mock).mockRejectedValueOnce(new RateLimitError());
       await expect(AuthService.verifyOTP('test@example.com', '123456')).rejects.toThrow(RateLimitError);
       expect(redis.del).toHaveBeenCalled();
@@ -248,7 +248,7 @@ describe('AuthService', () => {
 
   describe('login', () => {
     it('throws RateLimitError when rate limit is exceeded', async () => {
-      const { RateLimiter } = await import('@/lib/rate-limiter');
+      const { RateLimiter } = await import('@/lib/rateLimiter');
       (RateLimiter.check as jest.Mock).mockRejectedValueOnce(new RateLimitError());
       await expect(AuthService.login('a@b.com', 'pass', '127.0.0.1')).rejects.toThrow(RateLimitError);
     });
@@ -429,7 +429,7 @@ describe('AuthService', () => {
     const adminUser = { id: 'a1', authProvider: 'LOCAL', passwordHash: 'hash', role: 'ADMIN', name: 'Admin' };
 
     it('throws RateLimitError when the admin_login limit is exceeded', async () => {
-      const { RateLimiter } = await import('@/lib/rate-limiter');
+      const { RateLimiter } = await import('@/lib/rateLimiter');
       (RateLimiter.check as jest.Mock).mockRejectedValueOnce(new RateLimitError());
       await expect(AuthService.requestAdminMFA('admin@test.com', 'pass', '127.0.0.1')).rejects.toThrow(RateLimitError);
       expect(redis.set).not.toHaveBeenCalled();
@@ -502,7 +502,7 @@ describe('AuthService', () => {
     });
 
     it('deletes the code key and re-throws when the verify rate limiter trips', async () => {
-      const { RateLimiter } = await import('@/lib/rate-limiter');
+      const { RateLimiter } = await import('@/lib/rateLimiter');
       (RateLimiter.check as jest.Mock).mockRejectedValueOnce(new RateLimitError());
       await expect(
         AuthService.verifyAdminMFA('admin@test.com', 'pass', '123456', '127.0.0.1'),

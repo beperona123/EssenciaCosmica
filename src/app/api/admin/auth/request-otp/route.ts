@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthService } from '@/services/auth.service';
-import { apiHandler } from '@/lib/api-handler';
+import { apiHandler } from '@/lib/apiHandler';
 import { z } from 'zod';
 import { AuthorizationError, ValidationError } from '@/lib/errors';
-import { getClientIp } from '@/lib/get-client-ip';
-import { isAllowedAdminIp } from '@/lib/admin-ip-allowlist';
+import { getClientIp } from '@/lib/getClientIp';
+import { isAllowedAdminIp } from '@/lib/adminIpAllowlist';
 
 const schema = z.object({
   email: z.string().email(),

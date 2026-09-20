@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
-import { apiErrorMessage } from '@/lib/http-error';
+import { apiErrorMessage } from '@/lib/httpError';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { StoreConfigForm, StoreConfigFormValues } from '@/features/admin/components/StoreConfigForm';
 import { RoughCard } from '@/reusable/ui/RoughCard';

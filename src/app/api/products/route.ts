@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { apiHandler } from '@/lib/api-handler';
+import { apiHandler } from '@/lib/apiHandler';
 import { listStorefrontProducts } from '@/services/products/storefront-product.service';
 
 /**

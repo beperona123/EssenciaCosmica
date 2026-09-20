@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiHandler } from '@/lib/api-handler';
+import { apiHandler } from '@/lib/apiHandler';
 import { ValidationError } from '@/lib/errors';
-import { RateLimiter } from '@/lib/rate-limiter';
-import { cepToState } from '@/lib/cep-to-state';
-import { resolveSellableBatch, selectSellablePrice } from '@/services/orders/resolve-batch';
+import { RateLimiter } from '@/lib/rateLimiter';
+import { cepToState } from '@/lib/cepToState';
+import { resolveSellableBatch, selectSellablePrice } from '@/services/orders/resolveBatch';
 import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service';
-import { getClientIp } from '@/lib/get-client-ip';
+import { getClientIp } from '@/lib/getClientIp';
 
 const lineSchema = z.object({
   productId: z.string().min(1),

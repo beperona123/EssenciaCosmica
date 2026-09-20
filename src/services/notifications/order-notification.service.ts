@@ -1,6 +1,6 @@
 import { db } from '@/prisma/db';
 import { NotFoundError } from '@/lib/errors';
-import { generateEmailLayout } from '@/services/email/email-layout';
+import { generateEmailLayout } from '@/services/email/emailLayout';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
 import { S3Service } from '@/services/storage/s3.service';
 

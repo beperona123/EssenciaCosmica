@@ -1,5 +1,5 @@
 import { toOrderPromotionInputs } from './mapping';
-import type { EvalResult } from './types';
+import type { EvalResult } from './promotions.types';
 
 describe('toOrderPromotionInputs', () => {
   it('produces one snapshot row per applied promotion', () => {

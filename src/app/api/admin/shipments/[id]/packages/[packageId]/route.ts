@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { apiHandler } from '@/lib/api-handler';
-import { requireAdmin } from '@/lib/admin-guard';
+import { apiHandler } from '@/lib/apiHandler';
+import { requireAdmin } from '@/lib/adminGuard';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
-import { CORREIOS_BOUNDS } from '@/services/shipping/correios-bounds';
+import { CORREIOS_BOUNDS } from '@/services/shipping/correiosBounds';
 
 const reassignSchema = z.object({ packagingOptionId: z.string().min(1) });
 const overrideSchema = z.object({

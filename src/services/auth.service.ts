@@ -8,7 +8,7 @@ import { AuthenticationError, AuthorizationError, ConflictError, NotFoundError }
 
 import { db } from '@/prisma/db';
 
-import { RateLimiter } from '@/lib/rate-limiter';
+import { RateLimiter } from '@/lib/rateLimiter';
 
 export class AuthService {
   /**

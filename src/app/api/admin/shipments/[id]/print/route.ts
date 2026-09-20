@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { apiHandler } from '@/lib/api-handler';
-import { requireAdmin } from '@/lib/admin-guard';
+import { apiHandler } from '@/lib/apiHandler';
+import { requireAdmin } from '@/lib/adminGuard';
 import { ShipmentService } from '@/services/shipping/shipment.service';
 
 /** `/tag/print` for a `LABEL_PURCHASED` shipment, moving it to `PRINTED`. */

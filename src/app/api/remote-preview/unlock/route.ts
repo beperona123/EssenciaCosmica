@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
-import { apiHandler } from '@/lib/api-handler';
+import { apiHandler } from '@/lib/apiHandler';
 import { AuthenticationError, ValidationError } from '@/lib/errors';
 import { mintRemotePreviewToken } from '@/lib/remote-preview-gate';
 

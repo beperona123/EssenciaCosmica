@@ -1,0 +1,96 @@
+import { ConflictError } from '@/lib/errors';
+
+const mockAll = jest.fn();
+jest.mock('@/prisma/db', () => ({
+  db: {
+    orm: {
+      public: {
+        Batch: { where: jest.fn(() => ({ all: mockAll })) },
+      },
+    },
+  },
+}));
+
+import { resolveSellableBatch, selectSellablePrice } from './resolveBatch';
+
+const batch = (over: Partial<{
+  id: string;
+  productId: string;
+  availableQuantity: number;
+  preSalePrice: string | null;
+  regularPrice: string;
+  status: string;
+  launchDate: string | null;
+}> = {}) => ({
+  id: over.id ?? 'batch-1',
+  productId: over.productId ?? 'prod-1',
+  availableQuantity: over.availableQuantity ?? 10,
+  preSalePrice: over.preSalePrice ?? null,
+  regularPrice: over.regularPrice ?? '50.00',
+  status: over.status ?? 'ACTIVE',
+  launchDate: over.launchDate ?? null,
+});
+
+describe('resolveSellableBatch', () => {
+  beforeEach(() => mockAll.mockReset());
+
+  it('throws when every batch for the product is DRAFT', async () => {
+    mockAll.mockResolvedValue([batch({ status: 'DRAFT' })]);
+    await expect(resolveSellableBatch('prod-1')).rejects.toThrow(ConflictError);
+  });
+
+  it('throws when the product has no batches at all', async () => {
+    mockAll.mockResolvedValue([]);
+    await expect(resolveSellableBatch('prod-1')).rejects.toThrow(ConflictError);
+  });
+
+  it('prefers an ACTIVE batch over a PRE_SALE one', async () => {
+    mockAll.mockResolvedValue([
+      batch({ id: 'pre', status: 'PRE_SALE' }),
+      batch({ id: 'active', status: 'ACTIVE' }),
+    ]);
+    const result = await resolveSellableBatch('prod-1');
+    expect(result.id).toBe('active');
+  });
+
+  it('still resolves a SOLD_OUT batch when nothing else is sellable (fails later on stock)', async () => {
+    mockAll.mockResolvedValue([batch({ id: 'sold-out', status: 'SOLD_OUT', availableQuantity: 0 })]);
+    const result = await resolveSellableBatch('prod-1');
+    expect(result.id).toBe('sold-out');
+    expect(result.availableQuantity).toBe(0);
+  });
+
+  it('breaks ties between same-status batches by the most recent launchDate', async () => {
+    mockAll.mockResolvedValue([
+      batch({ id: 'older', status: 'ACTIVE', launchDate: '2026-01-01T00:00:00Z' }),
+      batch({ id: 'newer', status: 'ACTIVE', launchDate: '2026-06-01T00:00:00Z' }),
+    ]);
+    const result = await resolveSellableBatch('prod-1');
+    expect(result.id).toBe('newer');
+  });
+
+  it('takes preSalePrice when set, else regularPrice, and coerces Numeric strings', async () => {
+    mockAll.mockResolvedValue([batch({ preSalePrice: '39.90', regularPrice: '59.90' })]);
+    const result = await resolveSellableBatch('prod-1');
+    expect(result.preSalePrice).toBe(39.90);
+    expect(result.regularPrice).toBe(59.90);
+  });
+});
+
+describe('selectSellablePrice', () => {
+  it('PRE_SALE with a non-null preSalePrice prices at preSalePrice', () => {
+    expect(selectSellablePrice({ status: 'PRE_SALE', preSalePrice: 39.9, regularPrice: 59.9 })).toBe(39.9);
+  });
+
+  it('PRE_SALE with a null preSalePrice falls back to regularPrice', () => {
+    expect(selectSellablePrice({ status: 'PRE_SALE', preSalePrice: null, regularPrice: 59.9 })).toBe(59.9);
+  });
+
+  it('ACTIVE with a non-null preSalePrice still prices at regularPrice', () => {
+    expect(selectSellablePrice({ status: 'ACTIVE', preSalePrice: 39.9, regularPrice: 59.9 })).toBe(59.9);
+  });
+
+  it('ACTIVE with a null preSalePrice prices at regularPrice', () => {
+    expect(selectSellablePrice({ status: 'ACTIVE', preSalePrice: null, regularPrice: 59.9 })).toBe(59.9);
+  });
+});

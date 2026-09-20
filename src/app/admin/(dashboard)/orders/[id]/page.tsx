@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import axios from 'axios';
-import { apiErrorMessage } from '@/lib/http-error';
+import { apiErrorMessage } from '@/lib/httpError';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
@@ -16,7 +16,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/reusable/ui/select';
 import { appToast } from '@/lib/toast';
-import { adminSelectableFrom } from '@/services/orders/order-status-machine';
+import { adminSelectableFrom } from '@/services/orders/orderStatusMachine';
 import { OrderStatus, ORDER_STATUS_LABELS } from '@/lib/constants/order-status';
 import { Input } from '@/reusable/ui/input';
 

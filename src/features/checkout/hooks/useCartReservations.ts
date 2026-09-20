@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
-import { errorStatus } from '@/lib/http-error';
+import { errorStatus } from '@/lib/httpError';
 import { useCartStore } from '@/store/useCartStore';
 
 /**

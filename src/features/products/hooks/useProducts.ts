@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { apiErrorMessage } from '@/lib/http-error';
+import { apiErrorMessage } from '@/lib/httpError';
 
 export type SaleState = 'PRE_SALE' | 'AVAILABLE' | 'OUT_OF_STOCK';
 

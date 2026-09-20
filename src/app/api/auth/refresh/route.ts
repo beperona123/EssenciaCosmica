@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
-import { apiHandler } from '@/lib/api-handler';
+import { apiHandler } from '@/lib/apiHandler';
 import { AuthenticationError, AuthorizationError } from '@/lib/errors';
-import { getClientIp } from '@/lib/get-client-ip';
+import { getClientIp } from '@/lib/getClientIp';
 
 export const POST = apiHandler(async (req: NextRequest) => {
   const cookieStore = await cookies();

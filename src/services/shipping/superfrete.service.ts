@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { ExternalServiceError, InfrastructureError, ValidationError } from '@/lib/errors';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
-import { CORREIOS_BOUNDS } from './correios-bounds';
+import { CORREIOS_BOUNDS } from './correiosBounds';
 
 const CEP_REGEX = /^\d{8}$/;
 
