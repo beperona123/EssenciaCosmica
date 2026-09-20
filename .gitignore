@@ -57,3 +57,6 @@ dist/
 
 # cloudflared binary downloaded on first `npm run dev:remote` run
 .cache/
+
+# Claude Code runtime lock file (per-session process state, not project config)
+.claude/scheduled_tasks.lock
