@@ -109,7 +109,9 @@ way you would on any new machine — add an SSH key to your GitHub account, or r
 **Alternative for VS Code users:** skip Steps 1 and 3 with **Dev Containers: Clone
 Repository in Named Container Volume** from the Command Palette, pointed at this
 repo's URL — it clones straight into the container using your existing VS Code
-GitHub auth.
+GitHub auth. **Confirmed unsupported in Antigravity** (2026-09-20) — the command
+doesn't appear in its Command Palette. Antigravity users always need the full
+Steps 1 and 3 above.
 
 ### Step 4. Set up your local environment files
 
