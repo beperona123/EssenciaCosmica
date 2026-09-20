@@ -19,7 +19,15 @@ fix_permissions() {
 warn_if_source_empty() {
   local target="/home/node/app"
 
-  if [ -n "$(ls -A "$target" 2>/dev/null)" ]; then
+  # Deliberately checks for /home/node/app/.git specifically, not "is the
+  # directory empty" (ls -A): node_modules/.next/.next-e2e are each their own
+  # named volume mounted *inside* $target (see docker-compose.yml), so $target
+  # is never actually empty even on a genuinely fresh app_source volume. A
+  # bare emptiness check would misreport "already populated" before the repo
+  # is ever cloned, and would also make a literal `git clone <url> .` fail
+  # with "destination path '.' already exists" once those sibling volumes are
+  # mounted — .git presence is the only reliable "has this been cloned" signal.
+  if [ -d "$target/.git" ]; then
     echo "Source tree already populated."
     return 0
   fi
@@ -35,17 +43,27 @@ warn_if_source_empty() {
   # failure.
   chown node:node "$target" 2>/dev/null || true
   echo "-----------------------------------------------------------------"
-  echo "NOTE: $target is empty (fresh volume) — this container does not"
-  echo "auto-clone the repository. Clone it yourself, from inside the"
+  echo "NOTE: $target has no .git yet (fresh volume) — this container does"
+  echo "not auto-clone the repository. Clone it yourself, from inside the"
   echo "container, using whatever GitHub credentials you already have set"
   echo "up there (or set up now — an SSH key added to your GitHub account,"
-  echo "'gh auth login', etc.):"
+  echo "'gh auth login', etc.). A plain 'git clone <url> .' will fail here"
+  echo "with 'destination path . already exists' because node_modules/"
+  echo ".next/.next-e2e are already mounted as their own volumes inside"
+  echo "$target — use init+fetch+checkout instead, which tolerates that:"
   echo
   echo "  docker compose exec -u node devenv bash"
+  echo "  cd $target"
   if [ -n "$GIT_REMOTE_URL" ]; then
-    echo "  git clone $GIT_REMOTE_URL ."
+    echo "  git init"
+    echo "  git remote add origin $GIT_REMOTE_URL"
+    echo "  git fetch origin main"
+    echo "  git checkout main"
   else
-    echo "  git clone <this-repo's-url> ."
+    echo "  git init"
+    echo "  git remote add origin <this-repo's-url>"
+    echo "  git fetch origin main"
+    echo "  git checkout main"
   fi
   echo
   echo "The container keeps running either way — npm/dev commands just won't"

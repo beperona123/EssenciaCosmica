@@ -12,9 +12,9 @@ services:
       # devcontainer-native-filesystem): the source tree lives entirely inside
       # Docker-managed storage now, avoiding the 9p host-filesystem penalty.
       # On a fresh/empty volume, entrypoint.sh prints the command to clone it
-      # yourself from inside the container (see DEVENVIRONMENT.md) — no
-      # credential is forwarded or stored here on purpose; you authenticate
-      # to GitHub the same way you already do, interactively.
+      # yourself from inside the container (see README.md) — no credential is
+      # forwarded or stored here on purpose; you authenticate to GitHub the
+      # same way you already do, interactively.
       - app_source:/home/node/app
       - node_modules:/home/node/app/node_modules
       - antigravity_data:/home/node/.antigravity
