@@ -30,7 +30,7 @@ services:
       resources:
         limits:
           cpus: "4"
-          memory: 6g
+          memory: 8g
 
   db:
     image: postgres:16-alpine

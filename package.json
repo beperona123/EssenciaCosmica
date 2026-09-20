@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
+    "dev:remote": "tsx scripts/dev-remote.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -23,6 +24,7 @@
     "seed:store-config": "tsx scripts/seed-store-config.ts",
     "seed:store-config:test": "dotenv -e .env.test -o -- tsx scripts/seed-store-config.ts",
     "admin:create": "tsx scripts/create-admin.ts",
+    "user:delete": "tsx scripts/delete-user.ts",
     "nfe:live-check": "tsx scripts/nfe-live-check.ts",
     "abacatepay:live-check": "tsx scripts/abacatepay-live-check.ts",
     "superfrete:live-check": "tsx scripts/superfrete-live-check.ts",
@@ -86,6 +88,7 @@
     "tailwind-merge": "^3.6.0",
     "tailwindcss-animate": "^1.0.7",
     "three": "^0.184.0",
+    "vconsole": "^3.15.1",
     "zod": "^4.4.3"
   },
   "lint-staged": {

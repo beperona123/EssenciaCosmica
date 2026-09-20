@@ -8,6 +8,10 @@
  * customers, shipping) shows meaningful content without manual data entry.
  *
  * Re-runnable: it TRUNCATEs first, so running it again gives a fresh dataset.
+ *
+ * Does NOT create an admin account — every admin's credentials should be
+ * chosen by whoever needs them, not hardcoded here. Use `npm run admin:create`
+ * (see DEVENVIRONMENT.md) after seeding.
  */
 import 'dotenv/config';
 import crypto from 'node:crypto';
@@ -198,20 +202,6 @@ async function main() {
     RESTART IDENTITY CASCADE;`);
 
   // --- Users ---------------------------------------------------------------
-  const adminPassword = 'Admin123!';
-  const admin = await db.orm.public.User.create({
-    id: uid(),
-    name: 'Administrador',
-    email: 'admin@essenciacosmica.com.br',
-    passwordHash: await hashPassword(adminPassword),
-    role: 'ADMIN',
-    authProvider: 'local',
-    phone: '11999990000',
-    cpf: '00000000000',
-    createdAt: subDays(new Date(), 130),
-    updatedAt: new Date(),
-  });
-
   const customerHash = await hashPassword('Cliente123!');
   const customers = [];
   for (const [i, name] of CUSTOMER_NAMES.entries()) {
@@ -509,14 +499,14 @@ async function main() {
   }
 
   console.log('\nSeed complete:');
-  console.log(`  users:      1 admin + ${customers.length} customers`);
+  console.log(`  users:      ${customers.length} customers`);
   console.log(`  products:   ${products.length}  (with media)`);
   console.log(`  batches:    ${batches.length}  (statuses: ${BATCH_STATUSES.join('/')})`);
   console.log(`  promotions: ${promoDefs.length}  (2 expiring within 7 days)`);
   console.log(`  orders:     ${ORDER_COUNT}  ${JSON.stringify(statusCounts)}`);
   console.log(`  shipping:   ${BR_STATES.length} states`);
-  console.log(`\n  admin login: ${admin.email} / ${adminPassword}`);
-  console.log('  customer login: cliente1@exemplo.com … / Cliente123!');
+  console.log('\n  customer login: cliente1@exemplo.com … / Cliente123!');
+  console.log('  no admin account seeded — run `npm run admin:create` to create one.');
 }
 
 main()

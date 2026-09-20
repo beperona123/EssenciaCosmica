@@ -18,6 +18,13 @@ jest.mock('@/lib/auth/jwt', () => ({
   verifyAccessToken: (...args: unknown[]) => verifyAccessToken(...args),
 }));
 
+const isRemotePreviewEnabled = jest.fn();
+const verifyRemotePreviewToken = jest.fn();
+jest.mock('@/lib/remote-preview-gate', () => ({
+  isRemotePreviewEnabled: () => isRemotePreviewEnabled(),
+  verifyRemotePreviewToken: (...args: unknown[]) => verifyRemotePreviewToken(...args),
+}));
+
 jest.mock('next/server', () => {
   class MockNextResponse {
     status: number;
@@ -67,6 +74,8 @@ const ORIGINAL_ALLOWLIST = process.env.ADMIN_IP_ALLOWLIST;
 
 beforeEach(() => {
   verifyAccessToken.mockReset();
+  isRemotePreviewEnabled.mockReset().mockReturnValue(false);
+  verifyRemotePreviewToken.mockReset().mockResolvedValue(false);
   (process.env as { NODE_ENV: string }).NODE_ENV = 'production';
   process.env.ADMIN_IP_ALLOWLIST = ALLOWED_IP;
 });
@@ -228,6 +237,64 @@ describe('proxy route gating', () => {
       asAdmin();
       const res = (await proxy(makeRequest('/admin', { accessToken: 't' }, ALLOWED_IP))) as unknown as { status: number };
       expect(res.status).toBe(404);
+    });
+  });
+
+  describe('remote preview gate', () => {
+    it('does not affect any route when disabled (default)', async () => {
+      const res = (await proxy(makeRequest('/produtos'))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+      expect(verifyRemotePreviewToken).not.toHaveBeenCalled();
+    });
+
+    it.each(['/produtos', '/admin', '/tarot'])(
+      '%s redirects to /remote-preview when enabled with no valid cookie',
+      async (path) => {
+        isRemotePreviewEnabled.mockReturnValue(true);
+        const res = (await proxy(makeRequest(path))) as unknown as { kind: string; url: string };
+
+        const expectedUrl = new URL('/remote-preview', 'https://example.com');
+        expectedUrl.searchParams.set('returnTo', path);
+
+        expect(res.kind).toBe('redirect');
+        expect(res.url).toBe(expectedUrl.toString());
+      },
+    );
+
+    it('redirects when the cookie fails verification', async () => {
+      isRemotePreviewEnabled.mockReturnValue(true);
+      verifyRemotePreviewToken.mockResolvedValue(false);
+      const res = (await proxy(
+        makeRequest('/produtos', { remotePreview: 'tampered' }),
+      )) as unknown as { kind: string };
+      expect(res.kind).toBe('redirect');
+      expect(verifyRemotePreviewToken).toHaveBeenCalledWith('tampered');
+    });
+
+    it('never redirects /remote-preview to itself', async () => {
+      isRemotePreviewEnabled.mockReturnValue(true);
+      const res = (await proxy(makeRequest('/remote-preview'))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+      expect(verifyRemotePreviewToken).not.toHaveBeenCalled();
+    });
+
+    it('falls through to existing logic with a valid cookie (public route)', async () => {
+      isRemotePreviewEnabled.mockReturnValue(true);
+      verifyRemotePreviewToken.mockResolvedValue(true);
+      const res = (await proxy(
+        makeRequest('/produtos', { remotePreview: 'valid-token' }),
+      )) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+    });
+
+    it('falls through to existing logic with a valid cookie (unauthenticated admin route still redirects to /admin/login)', async () => {
+      isRemotePreviewEnabled.mockReturnValue(true);
+      verifyRemotePreviewToken.mockResolvedValue(true);
+      const res = (await proxy(
+        makeRequest('/admin/orders', { remotePreview: 'valid-token' }, ALLOWED_IP),
+      )) as unknown as { kind: string; url: string };
+      expect(res.kind).toBe('redirect');
+      expect(res.url).toContain('/admin/login');
     });
   });
 });

@@ -53,3 +53,6 @@ skills-lock.json
 node_modules/
 dist/
 .env
+
+# cloudflared binary downloaded on first `npm run dev:remote` run
+.cache/

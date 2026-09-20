@@ -38,6 +38,7 @@ import { AuthProvider } from "@/features/auth/providers/AuthProvider";
 import { TransitionProvider } from "@/reusable/providers/TransitionProvider";
 import { PageTransitionOverlay } from "@/reusable/layout/PageTransitionOverlay";
 import { TransitionRouterTracker } from "@/reusable/providers/TransitionRouterTracker";
+import { RemotePreviewDebugConsole } from "@/reusable/providers/RemotePreviewDebugConsole";
 
 export default function RootLayout({
   children,
@@ -63,6 +64,7 @@ export default function RootLayout({
           </AuthProvider>
         </DesignSystemProvider>
         <Toaster />
+        <RemotePreviewDebugConsole enabled={process.env.REMOTE_PREVIEW_MODE === '1'} />
       </body>
     </html>
   );

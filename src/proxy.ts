@@ -3,6 +3,9 @@ import type { NextRequest } from 'next/server';
 import { verifyAccessToken } from '@/lib/auth/jwt';
 import { getClientIp } from '@/lib/get-client-ip';
 import { isAllowedAdminIp } from '@/lib/admin-ip-allowlist';
+import { isRemotePreviewEnabled, verifyRemotePreviewToken } from '@/lib/remote-preview-gate';
+
+const REMOTE_PREVIEW_PATH = '/remote-preview';
 
 const PROTECTED_ROUTES = ['/perfil', '/carrinho', '/completar-perfil']; // Adjust as needed
 const ADMIN_ROUTES = ['/admin'];
@@ -13,6 +16,21 @@ const DEV_TOOL_ROUTES = ['/tarot', '/tarotconfig', '/design-editor'];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // `remote-preview-access`: opt-in passcode gate for reaching the dev server through
+  // a public tunnel (see scripts/dev-remote.ts). No-op unless REMOTE_PREVIEW_MODE=1 —
+  // never set outside an explicit `dev:remote` session. Runs before every other check
+  // in this file, including the admin IP allowlist below, so a visitor must clear the
+  // passcode before reaching any route this proxy covers.
+  if (isRemotePreviewEnabled() && pathname !== REMOTE_PREVIEW_PATH) {
+    const previewToken = request.cookies.get('remotePreview')?.value;
+    if (!(await verifyRemotePreviewToken(previewToken))) {
+      const url = new URL(REMOTE_PREVIEW_PATH, request.url);
+      url.searchParams.set('returnTo', pathname);
+      return NextResponse.redirect(url);
+    }
+  }
+
   const isProtectedRoute = PROTECTED_ROUTES.some(route => pathname.startsWith(route));
   const isAdminRoute = ADMIN_ROUTES.some(route => pathname.startsWith(route));
   const isDevToolRoute = DEV_TOOL_ROUTES.some(route => pathname === route || pathname.startsWith(`${route}/`));

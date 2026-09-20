@@ -13,18 +13,27 @@ global.Response = class Response {} as any;
 // Crypto-based jose mock: produces real HS256 JWT structures so jwt.spec.ts
 // can test signing, verification, expiry, jti uniqueness, and tampered signatures.
 // Other specs (auth.service.spec.ts) just check that tokens are defined strings.
+//
+// Signs/verifies with whatever key the caller actually passes to .sign()/jwtVerify()
+// (as jose itself does) rather than a hardcoded secret — every jose consumer in this
+// codebase (jwt.ts, remote-preview-gate.ts, ...) passes its own TextEncoder-encoded
+// secret, and a mock that ignored it would "verify" a token against the wrong key.
 jest.mock('jose', () => {
   const cryptoModule = crypto;
-
-  const SECRET = process.env.JWT_SECRET || 'super-secret-default-key-for-dev';
 
   function b64url(obj: unknown): string {
     return Buffer.from(JSON.stringify(obj)).toString('base64url');
   }
 
-  function sign(header: string, payload: string, secret: string): string {
+  function keyToBuffer(key: unknown): Buffer {
+    if (key instanceof Uint8Array) return Buffer.from(key);
+    if (typeof key === 'string') return Buffer.from(key);
+    return Buffer.from(String(key));
+  }
+
+  function sign(header: string, payload: string, key: unknown): string {
     return cryptoModule
-      .createHmac('sha256', secret)
+      .createHmac('sha256', keyToBuffer(key))
       .update(`${header}.${payload}`)
       .digest('base64url');
   }
@@ -60,22 +69,22 @@ jest.mock('jose', () => {
       return this;
     }
 
-    async sign(_key: unknown) {
+    async sign(key: unknown) {
       const header = b64url(this._header);
       const payload = b64url(this._payload);
-      const signature = sign(header, payload, SECRET);
+      const signature = sign(header, payload, key);
       return `${header}.${payload}.${signature}`;
     }
   }
 
   return {
     SignJWT: MockSignJWT,
-    jwtVerify: async (token: string, _key: unknown) => {
+    jwtVerify: async (token: string, key: unknown) => {
       const parts = token.split('.');
       if (parts.length !== 3) throw new Error('Invalid JWT structure');
 
       const [header, payload, signature] = parts;
-      const expected = sign(header, payload, SECRET);
+      const expected = sign(header, payload, key);
       if (signature !== expected) throw new Error('Signature verification failed');
 
       const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString());
