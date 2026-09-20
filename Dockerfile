@@ -5,8 +5,12 @@ USER root
 # Install system dependencies
 RUN apt-get update && apt-get install -y git curl
 
-# Install playwright dependencies securely
-RUN npx -y playwright@latest install-deps
+# Install Playwright's Chromium browser binary and its OS-level dependencies.
+# The app's source tree (and its pinned @playwright/test version in
+# package.json) is a separate named volume cloned at runtime, not available
+# at this build stage — installing here necessarily tracks @latest rather
+# than the pinned version, same as the previous deps-only install did.
+RUN npx -y playwright@latest install --with-deps chromium
 
 
 # --- NEW: Install Claude Code globally ---
