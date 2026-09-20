@@ -16,6 +16,47 @@ fix_permissions() {
   fi
 }
 
+warn_if_source_empty() {
+  local target="/home/node/app"
+
+  if [ -n "$(ls -A "$target" 2>/dev/null)" ]; then
+    echo "Source tree already populated."
+    return 0
+  fi
+
+  # Deliberately does NOT auto-clone. An unattended boot-time clone would need
+  # its own injected credential (SSH agent forwarding or a stored token) just
+  # to handle the one-time case of a fresh empty volume — real complexity and
+  # a real secret-handling surface for a step a human only ever does once per
+  # machine. Cloning interactively instead means whatever GitHub auth you
+  # already use (an SSH key added to your account, `gh auth login`, etc.)
+  # just works, with a real TTY to answer any prompt — nothing to configure
+  # here, nothing that can hang or crash-loop the container on a forwarding
+  # failure.
+  chown node:node "$target" 2>/dev/null || true
+  echo "-----------------------------------------------------------------"
+  echo "NOTE: $target is empty (fresh volume) — this container does not"
+  echo "auto-clone the repository. Clone it yourself, from inside the"
+  echo "container, using whatever GitHub credentials you already have set"
+  echo "up there (or set up now — an SSH key added to your GitHub account,"
+  echo "'gh auth login', etc.):"
+  echo
+  echo "  docker compose exec -u node devenv bash"
+  if [ -n "$GIT_REMOTE_URL" ]; then
+    echo "  git clone $GIT_REMOTE_URL ."
+  else
+    echo "  git clone <this-repo's-url> ."
+  fi
+  echo
+  echo "The container keeps running either way — npm/dev commands just won't"
+  echo "work until the source tree is populated."
+  echo "-----------------------------------------------------------------"
+  return 1
+}
+
+echo "Checking source tree..."
+warn_if_source_empty || true
+
 echo "Fixing permissions for node user..."
 # Check/fix each mounted volume individually, not just the /home/node/app
 # bind mount as a whole — a nested named volume (e.g. node_modules, .next,

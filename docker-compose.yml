@@ -8,7 +8,14 @@ services:
       - "3000:3000" # Fastify/Next Web Server
       - "9323:9323" # Playwright Report Server
     volumes:
-      - .:/home/node/app
+      # Named volume, not a host bind mount (openspec/changes/
+      # devcontainer-native-filesystem): the source tree lives entirely inside
+      # Docker-managed storage now, avoiding the 9p host-filesystem penalty.
+      # On a fresh/empty volume, entrypoint.sh prints the command to clone it
+      # yourself from inside the container (see DEVENVIRONMENT.md) — no
+      # credential is forwarded or stored here on purpose; you authenticate
+      # to GitHub the same way you already do, interactively.
+      - app_source:/home/node/app
       - node_modules:/home/node/app/node_modules
       - antigravity_data:/home/node/.antigravity
       - next_cache:/home/node/app/.next
@@ -18,6 +25,9 @@ services:
       - DATABASE_URL=postgresql://user:pass@db:5432/mydb
       - REDIS_URL=redis://redis:6379
       - WATCHPACK_POLLING=800
+      # Not a credential — just tells entrypoint.sh what command to print
+      # when the volume is empty. See the volumes comment above.
+      - GIT_REMOTE_URL=https://github.com/beperona123/EssenciaCosmica.git
     depends_on:
       - db
       - redis
@@ -62,6 +72,7 @@ services:
           memory: 512m
 
 volumes:
+  app_source:
   node_modules:
   antigravity_data:
   next_cache:
