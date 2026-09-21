@@ -26,7 +26,13 @@ async function main() {
   const { name, email, password } = values;
   if (!name || !email || !password) {
     console.error(
-      'Usage: npm run admin:create -- --name "Nome" --email admin@example.com --password "Senha123!"',
+      [
+        "Usage: npm run admin:create -- --name 'Nome' --email admin@example.com --password 'Senha123!'",
+        '',
+        "Use single quotes ('...') around --name and --password, not double quotes (\"...\"): double",
+        'quotes still let bash expand a `$name` inside the value, which can silently truncate a',
+        'password containing "$" instead of erroring.',
+      ].join('\n'),
     );
     process.exitCode = 1;
     return;
