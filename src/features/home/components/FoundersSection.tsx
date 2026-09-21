@@ -14,7 +14,7 @@ const founders = {
       "A espiritualidade faz parte de quem eu sou e da minha rotina, sempre guiada pelos meus protetores. Para mim, mexer com ervas, aromas e com os elementos da natureza é um ato sagrado.",
       "É esse meu lado intuitivo e o meu olhar espiritual que garantem que cada criação nasça com o carinho, a intenção e a energia certa para o seu ritual."
     ],
-    image: "/images/Juliana_Home.jpeg"
+    image: "/images/juliana_home.jpeg"
   },
   bernardo: {
     name: "Bernardo Perona",
@@ -23,7 +23,7 @@ const founders = {
       "Mesmo sendo agnóstico, eu enxergo nos rituais uma ferramenta incrível de foco, intenção e presença para a nossa vida.",
       "Eu cuido de toda a experiência visual da marca, da tecnologia do site e de traduzir todo esse universo místico em produtos bonitos, práticos e fáceis de usar."
     ],
-    image: "/images/Bernardo_Home.jpeg"
+    image: "/images/bernardo_home.jpeg"
   }
 };
 
@@ -183,7 +183,7 @@ export function FoundersSection() {
         style={{ overflow: "hidden" }}
       >
         <Image
-          src={"/illustrations/Snakes_V1.png"}
+          src={"/illustrations/snakes_v1.png"}
           alt="Snakes"
           width={1645}
           height={1667}
@@ -191,7 +191,7 @@ export function FoundersSection() {
           style={{ transformOrigin: "center" }}
         />
       </div>
-      <div className="bg-cover bg-center w-full h-full opacity-20  absolute inset-0 z-2" style={{ backgroundImage: "url('/images/Grungy_Texture.jpg')" }}></div>
+      <div className="bg-cover bg-center w-full h-full opacity-20  absolute inset-0 z-2" style={{ backgroundImage: "url('/images/grungy_texture.jpg')" }}></div>
       <div className="mx-auto flex flex-col items-center relative z-10 lg:max-w-6xl  w-full">
         <div className="flex flex-col justify-center items-center text-center mb-12">
           <Typography variant="h1" as="h1" color="light-bg" className="lg:mb-12 mb-6">

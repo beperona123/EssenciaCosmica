@@ -182,7 +182,7 @@ function ProductDetailView({ product }: { product: StorefrontProductDetail }) {
                   <div
                     className="absolute inset-0 z-0 pointer-events-none opacity-50 "
                     style={{
-                      backgroundImage: "url('/images/Cloth_Tile_Texture.png')",
+                      backgroundImage: "url('/images/cloth_tile_texture.png')",
                       backgroundRepeat: "repeat",
                       backgroundSize: "600px"
                     }}
@@ -431,7 +431,7 @@ function ProductDetailView({ product }: { product: StorefrontProductDetail }) {
                 <div
                   className="absolute inset-0 z-0 pointer-events-none opacity-50 "
                   style={{
-                    backgroundImage: "url('/images/Cloth_Tile_Texture.png')",
+                    backgroundImage: "url('/images/cloth_tile_texture.png')",
                     backgroundRepeat: "repeat",
                     backgroundSize: "600px"
                   }}

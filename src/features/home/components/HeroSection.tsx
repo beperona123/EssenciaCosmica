@@ -15,7 +15,7 @@ export function HeroSection() {
   const [isBottomPaperRemoved, setIsBottomPaperRemoved] = useState(false);
   const [isWebGLReady, setIsWebGLReady] = useState(false);
 
-  const bottomCanvas = useHeroTexture("/images/Tile_Bottom.png");
+  const bottomCanvas = useHeroTexture("/images/tile_bottom.png");
 
   useEffect(() => {
     // Force scroll to top on page reload
@@ -64,7 +64,7 @@ export function HeroSection() {
         {/* Product Image: full width, stuck to bottom, smaller than screen height (e.g., 85vh) */}
         <div className="hidden md:block relative w-full h-[95vh]">
           <Image
-            src="/images/Ref_Frame_Final.png"
+            src="/images/ref_frame_final.png"
             alt="Essência Cósmica Desejo"
             fill
             sizes="100vw"
@@ -82,7 +82,7 @@ export function HeroSection() {
         {/* Mobile Background Image */}
         <div className="block md:hidden relative w-full h-[95vh]">
           <Image
-            src="/images/Ref_Frame_Final_Mobile.png"
+            src="/images/ref_frame_final_mobile.png"
             alt="Essência Cósmica Desejo"
             fill
             sizes="100vw"
@@ -127,7 +127,7 @@ export function HeroSection() {
       {!isWebGLReady && !isBottomPaperRemoved && (
         <div className="absolute inset-0 z-[31] pointer-events-none">
           <Image
-            src="/images/Main_Background_With_Logo.png"
+            src="/images/main_background_with_logo.png"
             alt="Bottom Paper Overlay Fallback"
             fill
             sizes="100vw"

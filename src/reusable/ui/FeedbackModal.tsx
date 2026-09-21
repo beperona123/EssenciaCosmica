@@ -144,7 +144,7 @@ export function FeedbackModal({
                   <div
                     className="absolute inset-0 z-0 pointer-events-none"
                     style={{
-                      backgroundImage: "url('/images/Cloth_Tile_Texture.png')",
+                      backgroundImage: "url('/images/cloth_tile_texture.png')",
                       backgroundRepeat: "repeat",
                       backgroundSize: "600px",
                       opacity: 0.5

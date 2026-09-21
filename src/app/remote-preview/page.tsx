@@ -1,6 +1,6 @@
 'use client';
 import { Suspense, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import axios from 'axios';
 import { apiErrorMessage, hasErrorResponse } from '@/lib/httpError';
 import { Typography } from '@/reusable/ui/typography';
@@ -30,7 +30,6 @@ export default function RemotePreviewPage() {
 }
 
 function RemotePreviewForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const returnTo = safeReturnTo(searchParams.get('returnTo'));
 
@@ -52,8 +51,11 @@ function RemotePreviewForm() {
       await axios.post('/api/remote-preview/unlock', { passcode });
       clearTimeout(slowTimer);
       if (slowNoticeId !== undefined) appToast.dismiss(slowNoticeId);
-      router.push(returnTo);
-      router.refresh();
+      // Full page navigation, not router.push(): the root layout's Footer (with its
+      // priority logo image) renders on this page too, so that image is correctly
+      // gated pre-auth and fails to load — a client-side route change wouldn't retry
+      // that already-failed <img>, leaving it visibly broken even once authenticated.
+      window.location.href = returnTo;
     } catch (err: unknown) {
       clearTimeout(slowTimer);
       if (slowNoticeId !== undefined) appToast.dismiss(slowNoticeId);

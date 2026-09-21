@@ -50,7 +50,13 @@ describe('POST /api/remote-preview/unlock', () => {
     expect(mockCookieStore.set).toHaveBeenCalledWith(
       'remotePreview',
       expect.any(String),
-      expect.objectContaining({ httpOnly: true, sameSite: 'strict' }),
+      // 'lax', not 'strict': a 'strict' cookie is dropped by the browser for an
+      // <Image priority> preload fetch that follows a client-side route change
+      // (confirmed live: the cookie existed in the jar but was omitted from the
+      // request), bouncing the image itself back through the passcode gate even
+      // with a valid session. 'lax' is still sent for these same-site GET
+      // subresource requests and is enough for a single-passcode dev gate.
+      expect.objectContaining({ httpOnly: true, sameSite: 'lax' }),
     );
   });
 

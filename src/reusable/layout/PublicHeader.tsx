@@ -18,7 +18,7 @@ function HeaderBackground() {
       <div
         className="w-full h-full"
         style={{
-          backgroundImage: "url('/images/Tile_Top.png')",
+          backgroundImage: "url('/images/tile_top.png')",
           backgroundRepeat: "repeat-x",
           backgroundPosition: "top center",
           backgroundSize: "auto 100%"

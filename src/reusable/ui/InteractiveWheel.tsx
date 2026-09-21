@@ -312,7 +312,7 @@ export function InteractiveWheel({
 
           <g>
             <image
-              href="/Illustrations/Moon_V1.png"
+              href="/illustrations/moon_v1.png"
               x={centerX - moonRadius}
               y={centerY - moonRadius}
               width={moonRadius * 2}
