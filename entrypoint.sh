@@ -72,8 +72,30 @@ warn_if_source_empty() {
   return 1
 }
 
+setup_gh_token_env() {
+  # gh reads GH_TOKEN straight out of the process environment on every
+  # invocation (no persistent `gh auth login` state needed) — so the only
+  # thing missing is getting it from .env (inside the app_source volume,
+  # gitignored) into every new interactive shell. Same deliberate pattern as
+  # warn_if_source_empty above: no credential is baked into the image or
+  # docker-compose.yml itself, it's read from the volume at shell-start time.
+  local bashrc="/home/node/.bashrc"
+  local marker="# --- GH_TOKEN for gh CLI (added by entrypoint.sh) ---"
+  if [ -f "$bashrc" ] && ! grep -qF "$marker" "$bashrc"; then
+    cat >>"$bashrc" <<'EOF'
+# --- GH_TOKEN for gh CLI (added by entrypoint.sh) ---
+if [ -f /home/node/app/.env ]; then
+  export GH_TOKEN="$(grep -m1 '^GH_TOKEN=' /home/node/app/.env | cut -d= -f2- | tr -d '"')"
+fi
+EOF
+  fi
+}
+
 echo "Checking source tree..."
 warn_if_source_empty || true
+
+echo "Wiring up GH_TOKEN for new shells..."
+setup_gh_token_env
 
 echo "Fixing permissions for node user..."
 # Check/fix each mounted volume individually, not just the /home/node/app
