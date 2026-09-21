@@ -5,6 +5,7 @@ const originalApiKey = process.env.BREVO_API_KEY;
 const originalMockOtp = process.env.MOCK_OTP;
 
 import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail } from './email.service';
+import { OTP_TTL_SECONDS } from './otpConfig';
 
 function lastRequestBody(): { subject: string; htmlContent: string; to: Array<{ email: string }> } {
   const [, init] = (global.fetch as jest.Mock).mock.calls[0];
@@ -46,6 +47,14 @@ describe('email.service', () => {
       expect(body.htmlContent).toContain('criar sua conta');
       expect(body.htmlContent).not.toContain('redefinir a senha');
       expect(body.htmlContent).not.toContain('login administrativo');
+    });
+
+    it('shows the OTP validity as derived from OTP_TTL_SECONDS, not a hardcoded value', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendOTPEmail('user@test.com', '123456', 'register');
+      const body = lastRequestBody();
+      expect(OTP_TTL_SECONDS % 60).toBe(0); // sanity: the email only ever shows whole minutes
+      expect(body.htmlContent).toContain(`${OTP_TTL_SECONDS / 60} minutos`);
     });
 
     it('uses the password-reset subject/body for purpose "password-reset"', async () => {

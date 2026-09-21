@@ -6,10 +6,13 @@
   <mj-body background-color="{{color.surfaceContainer}}" width="600px">
     <mj-include path="./_partials/header.mjml" />
 
-    <mj-section background-color="{{color.secondaryContainer}}"
-      background-url="{{baseUrl}}/images/email-roughcard-bg.png"
-      background-repeat="no-repeat" background-size="cover" background-position="center"
-      border-radius="12px" padding="40px 24px">
+    <!-- Padding here is derived from ROUGHCARD_GEOMETRY in scripts/generate-email-assets.ts
+         (roughcardRenderPadding(600) at build time) — it must stay in sync with that
+         script's card/margin geometry so text never sits over the torn edge. -->
+    <mj-section background-color="{{color.surfaceContainer}}"
+      background-url="{{baseUrl}}/images/email-roughcard-bg-{{cardSize}}.png"
+      background-repeat="no-repeat" background-size="600px auto" background-position="top center"
+      padding="71px 77px 71px">
       <mj-column>
         <mj-text css-class="email-heading" mj-class="title">{{title}}</mj-text>
 
@@ -17,31 +20,33 @@
           {{introText}}
         </mj-text>
 
-        <mj-spacer height="8px" />
+        <mj-spacer height="10px" />
 
         <!-- OTP digit cells: each digit gets its own background per the design requirement
              that the code be "individually highlighted, each with their own background".
              Kept as a hand-written mj-table (not a separate mj-include partial) so the
              whole card stays a single mj-section — required for the background texture
-             image to get Outlook VML support (mj-wrapper backgrounds do not). -->
-        <mj-table align="center" width="auto" cellpadding="0" cellspacing="0" padding="0 0 20px">
+             image to get Outlook VML support (mj-wrapper backgrounds do not). Each cell
+             carries its own box-shadow glow inline (not just in mj-style) so it survives
+             clients that strip <style> blocks. -->
+        <mj-table align="center" width="auto" cellpadding="0" cellspacing="0" padding="0 0 22px">
           <tr>
-            <td style="width:44px;height:54px;background-color:{{color.umber}};color:{{color.primary}};font-family:'Courier New',monospace;font-weight:700;font-size:28px;line-height:54px;text-align:center;border-radius:6px;">{{code1}}</td>
-            <td style="width:8px;">&nbsp;</td>
-            <td style="width:44px;height:54px;background-color:{{color.umber}};color:{{color.primary}};font-family:'Courier New',monospace;font-weight:700;font-size:28px;line-height:54px;text-align:center;border-radius:6px;">{{code2}}</td>
-            <td style="width:8px;">&nbsp;</td>
-            <td style="width:44px;height:54px;background-color:{{color.umber}};color:{{color.primary}};font-family:'Courier New',monospace;font-weight:700;font-size:28px;line-height:54px;text-align:center;border-radius:6px;">{{code3}}</td>
-            <td style="width:8px;">&nbsp;</td>
-            <td style="width:44px;height:54px;background-color:{{color.umber}};color:{{color.primary}};font-family:'Courier New',monospace;font-weight:700;font-size:28px;line-height:54px;text-align:center;border-radius:6px;">{{code4}}</td>
-            <td style="width:8px;">&nbsp;</td>
-            <td style="width:44px;height:54px;background-color:{{color.umber}};color:{{color.primary}};font-family:'Courier New',monospace;font-weight:700;font-size:28px;line-height:54px;text-align:center;border-radius:6px;">{{code5}}</td>
-            <td style="width:8px;">&nbsp;</td>
-            <td style="width:44px;height:54px;background-color:{{color.umber}};color:{{color.primary}};font-family:'Courier New',monospace;font-weight:700;font-size:28px;line-height:54px;text-align:center;border-radius:6px;">{{code6}}</td>
+            <td style="width:50px;height:62px;background-color:{{color.umber}};color:{{color.starlight}};font-family:'Geist','Courier New',monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:32px;line-height:62px;text-align:center;border-radius:8px;box-shadow:0 0 16px {{color.primary}}80,inset 0 0 0 1px {{color.starlight}}40;">{{code1}}</td>
+            <td style="width:9px;">&nbsp;</td>
+            <td style="width:50px;height:62px;background-color:{{color.umber}};color:{{color.starlight}};font-family:'Geist','Courier New',monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:32px;line-height:62px;text-align:center;border-radius:8px;box-shadow:0 0 16px {{color.primary}}80,inset 0 0 0 1px {{color.starlight}}40;">{{code2}}</td>
+            <td style="width:9px;">&nbsp;</td>
+            <td style="width:50px;height:62px;background-color:{{color.umber}};color:{{color.starlight}};font-family:'Geist','Courier New',monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:32px;line-height:62px;text-align:center;border-radius:8px;box-shadow:0 0 16px {{color.primary}}80,inset 0 0 0 1px {{color.starlight}}40;">{{code3}}</td>
+            <td style="width:9px;">&nbsp;</td>
+            <td style="width:50px;height:62px;background-color:{{color.umber}};color:{{color.starlight}};font-family:'Geist','Courier New',monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:32px;line-height:62px;text-align:center;border-radius:8px;box-shadow:0 0 16px {{color.primary}}80,inset 0 0 0 1px {{color.starlight}}40;">{{code4}}</td>
+            <td style="width:9px;">&nbsp;</td>
+            <td style="width:50px;height:62px;background-color:{{color.umber}};color:{{color.starlight}};font-family:'Geist','Courier New',monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:32px;line-height:62px;text-align:center;border-radius:8px;box-shadow:0 0 16px {{color.primary}}80,inset 0 0 0 1px {{color.starlight}}40;">{{code5}}</td>
+            <td style="width:9px;">&nbsp;</td>
+            <td style="width:50px;height:62px;background-color:{{color.umber}};color:{{color.starlight}};font-family:'Geist','Courier New',monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:32px;line-height:62px;text-align:center;border-radius:8px;box-shadow:0 0 16px {{color.primary}}80,inset 0 0 0 1px {{color.starlight}}40;">{{code6}}</td>
           </tr>
         </mj-table>
 
         <mj-text css-class="card-content" mj-class="note-text">
-          O código tem validade de <strong>15 minutos</strong>.
+          O código tem validade de <strong>{{validityMinutes}} minutos</strong>.
         </mj-text>
         <mj-text css-class="card-content" mj-class="note-text">
           Caso não tenha sido você que solicitou este código, entre em contato conosco imediatamente através deste e-mail para garantir a segurança da sua conta.

@@ -1,8 +1,9 @@
 <mjml>
   <mj-body>
-    <mj-section background-color="{{color.surfaceContainer}}" padding="20px 0 32px">
+    <mj-section background-color="{{color.surfaceContainer}}" padding="20px 0 36px">
       <mj-column>
-        <mj-divider border-color="{{color.secondary}}" border-width="1px" border-style="solid" padding="0 24px 16px" />
+        <mj-text mj-class="signoff">Que os 5 elementos guiem os seus passos.</mj-text>
+        <mj-divider border-color="{{color.outline}}" border-width="1px" border-style="solid" padding="0 24px 16px" />
         <mj-text mj-class="footer-text">Essência Cósmica</mj-text>
         <mj-text mj-class="footer-text">Este é um e-mail automático, por favor não responda.</mj-text>
       </mj-column>
