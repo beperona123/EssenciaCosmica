@@ -3,7 +3,9 @@ FROM node:22-bookworm
 USER root
 
 # Install system dependencies
-RUN apt-get update && apt-get install -y git curl
+# gh: GitHub CLI, used for the PR-based git workflow (see CLAUDE.md's "Git workflow"
+# section) — authenticated non-interactively via GH_TOKEN, wired up by entrypoint.sh.
+RUN apt-get update && apt-get install -y git curl gh
 
 # Install Playwright's Chromium browser binary and its OS-level dependencies.
 # The app's source tree (and its pinned @playwright/test version in
