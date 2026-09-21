@@ -4,6 +4,7 @@ import { renderTemplate } from './email/renderEmail';
 import { buildOtpDigitVars } from './email/otpDigits';
 import { OTP_COPY, type OtpPurpose } from './email/otpCopy';
 import { sendBrevoEmail, type BrevoSendResult } from './email/brevoSender';
+import { OTP_TTL_SECONDS } from './otpConfig';
 
 export type { OtpPurpose } from './email/otpCopy';
 export type { BrevoSendResult } from './email/brevoSender';
@@ -25,9 +26,11 @@ export async function sendOTPEmail(email: string, code: string, purpose: OtpPurp
   const copy = OTP_COPY[purpose];
   const htmlContent = renderTemplate(LAYOUT_OTP_HTML, {
     baseUrl: baseUrl(),
+    cardSize: 'tall',
     title: copy.title,
     previewText: copy.previewText,
     introText: copy.introText,
+    validityMinutes: String(OTP_TTL_SECONDS / 60),
     ...buildOtpDigitVars(code),
   });
 
@@ -44,6 +47,7 @@ export async function sendGoogleAccountNoticeEmail(email: string): Promise<void>
     LAYOUT_GENERIC_HTML,
     {
       baseUrl: baseUrl(),
+      cardSize: 'medium',
       title: 'Acesso à Conta',
       previewText: 'Sua conta já existe e está vinculada ao login com Google.',
       content: contentHtml,
@@ -60,12 +64,12 @@ export async function sendExistingAccountNoticeEmail(email: string): Promise<voi
     <p>Identificamos uma tentativa de cadastro com este endereço de e-mail, mas você já possui uma conta ativa na Essência Cósmica.</p>
     <p>Caso tenha esquecido sua senha, você pode solicitar a redefinição de senha na página de login.</p>
     <p>Caso não tenha sido você, ignore esta mensagem ou entre em contato com nosso suporte.</p>
-    <p>Atenciosamente, Equipe Essência Cósmica</p>
   `;
   const htmlContent = renderTemplate(
     LAYOUT_GENERIC_HTML,
     {
       baseUrl: baseUrl(),
+      cardSize: 'medium',
       title: 'Conta Já Cadastrada',
       previewText: 'Este e-mail já possui uma conta ativa na Essência Cósmica.',
       content: contentHtml,

@@ -47,18 +47,44 @@ const originalMockOtp = process.env.MOCK_OTP;
 function orderFixture(overrides: Record<string, unknown> = {}) {
   return {
     id: 'order-1',
-    total: '199.90',
+    subtotal: '199.90',
+    shipping: '20.00',
+    discount: '0.00',
+    total: '219.90',
     user: { id: 'user-1', name: 'Cliente Teste', email: 'cliente@example.com' },
     orderItems: [
       {
         id: 'item-1',
         productId: 'product-1',
+        quantity: 1,
+        price: '199.90',
         product: { id: 'product-1', name: 'Óleo Essencial' },
         batch: { id: 'batch-1', status: 'ACTIVE' },
       },
     ],
+    shippingAddress: {
+      recipientName: 'Cliente Teste',
+      cep: '01310-100',
+      street: 'Avenida Paulista',
+      number: '1000',
+      complement: 'Apto 12',
+      district: 'Bela Vista',
+      city: 'São Paulo',
+      state: 'SP',
+    },
     ...overrides,
   };
+}
+
+function makeItems(count: number): Array<Record<string, unknown>> {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `item-${i + 1}`,
+    productId: `product-${i + 1}`,
+    quantity: 1,
+    price: '10.00',
+    product: { id: `product-${i + 1}`, name: `Produto ${i + 1}` },
+    batch: { id: `batch-${i + 1}`, status: 'ACTIVE' },
+  }));
 }
 
 function storeConfigFixture(overrides: Record<string, unknown> = {}) {
@@ -100,9 +126,36 @@ describe('OrderNotificationService', () => {
       );
       const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
       expect(body.htmlContent).toContain('order-1');
+      expect(body.htmlContent).toContain('#order-1');
       expect(body.htmlContent).toContain('/pedido/order-1');
+      expect(body.htmlContent).not.toContain('/pedido/#order-1');
+      expect(body.htmlContent).toContain('Saudações, Cliente');
       expect(body.htmlContent).not.toContain('pré-venda');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
+    });
+
+    it('shows the item list, price summary, and delivery address', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+
+      await sendOrderConfirmedEmail('order-1');
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.htmlContent).toContain('Óleo Essencial');
+      expect(body.htmlContent).toContain('Subtotal');
+      expect(body.htmlContent).toContain('Total');
+      expect(body.htmlContent).toContain('Avenida Paulista');
+      expect(body.htmlContent).toContain('São Paulo');
+      expect(body.htmlContent).toContain('bg-tall.png');
+    });
+
+    it('uses the xtall card background once the order has more than 8 distinct items', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture({ orderItems: makeItems(9) })));
+
+      await sendOrderConfirmedEmail('order-1');
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.htmlContent).toContain('bg-xtall.png');
+      expect(body.htmlContent).toContain('Produto 9');
     });
 
     it('sends the pre-sale variant naming the item when at least one item batch is not ACTIVE', async () => {
@@ -184,11 +237,13 @@ describe('OrderNotificationService', () => {
 
       const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
       expect(body.to).toEqual([{ email: 'admin@essenciacosmica.com' }]);
-      expect(body.htmlContent).toContain('order-1');
+      expect(body.subject).toBe('Pagamento confirmado — Pedido #order-1');
+      expect(body.htmlContent).toContain('#order-1');
       expect(body.htmlContent).toContain('Cliente Teste');
       expect(body.htmlContent).toContain('cliente@example.com');
-      expect(body.htmlContent).toContain('199.9');
+      expect(body.htmlContent).toContain('219.9');
       expect(body.htmlContent).toContain('/admin/orders/order-1');
+      expect(body.htmlContent).not.toContain('/admin/orders/#order-1');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });
@@ -265,6 +320,29 @@ describe('OrderNotificationService', () => {
       expect(body.htmlContent).toContain('/pedido/order-1');
       expect(body.htmlContent).not.toContain('carrier.example.com');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
+    });
+
+    it('shows the item list and delivery address, but not the price summary', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      mockDb.orm.public.Shipment.where.mockReturnValue(ormChain({ trackingCode: 'SF123456' }));
+
+      await sendShippedEmail('order-1');
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.htmlContent).toContain('Óleo Essencial');
+      expect(body.htmlContent).toContain('Avenida Paulista');
+      expect(body.htmlContent).not.toContain('Subtotal');
+      expect(body.htmlContent).toContain('bg-medium.png');
+    });
+
+    it('uses the xtall card background once the shipment has more than 8 distinct items', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture({ orderItems: makeItems(9) })));
+      mockDb.orm.public.Shipment.where.mockReturnValue(ormChain({ trackingCode: 'SF123456' }));
+
+      await sendShippedEmail('order-1');
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.htmlContent).toContain('bg-xtall.png');
     });
   });
 

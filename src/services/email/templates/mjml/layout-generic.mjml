@@ -6,10 +6,13 @@
   <mj-body background-color="{{color.surfaceContainer}}" width="600px">
     <mj-include path="./_partials/header.mjml" />
 
-    <mj-section background-color="{{color.secondaryContainer}}"
-      background-url="{{baseUrl}}/images/email-roughcard-bg.png"
-      background-repeat="no-repeat" background-size="cover" background-position="center"
-      border-radius="12px" padding="40px 24px">
+    <!-- Padding here is derived from ROUGHCARD_GEOMETRY in scripts/generate-email-assets.ts
+         (roughcardRenderPadding(600) at build time) — it must stay in sync with that
+         script's card/margin geometry so text never sits over the torn edge. -->
+    <mj-section background-color="{{color.surfaceContainer}}"
+      background-url="{{baseUrl}}/images/email-roughcard-bg-{{cardSize}}.png"
+      background-repeat="no-repeat" background-size="600px auto" background-position="top center"
+      padding="71px 77px 71px">
       <mj-column>
         <mj-text css-class="email-heading" mj-class="title">{{title}}</mj-text>
         <mj-text css-class="card-content" mj-class="body-text">
