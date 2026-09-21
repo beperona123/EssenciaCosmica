@@ -1,0 +1,127 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { Button } from '@/reusable/ui/button';
+import { Checkbox } from '@/reusable/ui/checkbox';
+import { saveConsentAction } from '@/actions/consent/save-consent.action';
+import Link from 'next/link';
+import { motion, AnimatePresence } from 'framer-motion';
+
+const CURRENT_POLICY_VERSION = '1.0';
+const CONSENT_COOKIE_KEY = 'essenciacosmica_consent';
+
+export function CookieConsentBanner() {
+  const [mounted, setMounted] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    
+    // Check for existing consent
+    const cookies = document.cookie.split(';');
+    const consentCookie = cookies.find((c) => c.trim().startsWith(`${CONSENT_COOKIE_KEY}=`));
+    
+    if (!consentCookie) {
+      setTimeout(() => setIsOpen(true), 1000);
+    } else {
+      try {
+        const parsed = JSON.parse(decodeURIComponent(consentCookie.split('=')[1]));
+        if (parsed.policyVersion !== CURRENT_POLICY_VERSION) {
+          setIsOpen(true);
+        }
+      } catch {
+        setIsOpen(true);
+      }
+    }
+  }, []);
+
+  const handleSave = async (acceptAll: boolean) => {
+    const categories = {
+      analytics: acceptAll ? true : analyticsEnabled,
+    };
+
+    const consentState = {
+      policyVersion: CURRENT_POLICY_VERSION,
+      categories,
+      consentedAt: new Date().toISOString(),
+      consentId: crypto.randomUUID(),
+    };
+    
+    const d = new Date();
+    d.setFullYear(d.getFullYear() + 1);
+    document.cookie = `${CONSENT_COOKIE_KEY}=${encodeURIComponent(JSON.stringify(consentState))}; expires=${d.toUTCString()}; path=/; SameSite=Lax`;
+
+    await saveConsentAction(categories);
+    setIsOpen(false);
+  };
+
+  if (!mounted) return null;
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ y: "100%" }}
+          animate={{ y: 0 }}
+          exit={{ y: "100%" }}
+          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+          className="fixed bottom-0 left-0 w-full z-[100] bg-surface border-t border-outline shadow-[0_-10px_40px_rgba(0,0,0,0.15)] p-4 md:p-6 flex flex-col xl:flex-row items-center justify-between gap-6"
+        >
+          <div aria-hidden="true" className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/50 via-primary to-primary/50" />
+          
+          <div className="flex-1 space-y-1 text-center xl:text-left">
+            <h3 className="text-xl font-headline font-semibold text-umber">
+              Nós valorizamos sua privacidade.
+            </h3>
+            <p className="text-sm font-body text-umber font-medium max-w-4xl opacity-90 mx-auto xl:mx-0">
+              Utilizamos cookies essenciais (obrigatórios) para o funcionamento da plataforma e cookies de análise (opcionais) para melhorar sua experiência. Para entender detalhadamente onde e como usamos seus dados, leia nossa <Link href="/privacidade" className="font-bold underline decoration-umber/30 hover:decoration-umber transition-colors">Política de Privacidade e Cookies</Link>.
+            </p>
+          </div>
+          
+          <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 w-full xl:w-auto">
+            <div className="flex items-center gap-2 opacity-70 cursor-not-allowed">
+              <Checkbox 
+                id="essential-strip" 
+                checked={true}
+                disabled
+                className="data-[state=checked]:bg-primary data-[state=checked]:text-on-primary border-outline"
+              />
+              <span className="text-sm font-headline font-semibold text-umber">
+                Essenciais (Obrigatório)
+              </span>
+            </div>
+
+            <label htmlFor="analytics-strip" className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity">
+              <Checkbox 
+                id="analytics-strip" 
+                checked={analyticsEnabled} 
+                onCheckedChange={(c) => setAnalyticsEnabled(c as boolean)} 
+                className="data-[state=checked]:bg-primary data-[state=checked]:text-on-primary border-outline"
+              />
+              <span className="text-sm font-headline font-semibold text-umber">
+                Permitir Análise
+              </span>
+            </label>
+            
+            <div className="flex w-full sm:w-auto gap-3">
+              <Button 
+                variant="outline" 
+                onClick={() => handleSave(false)}
+                className="flex-1 sm:flex-none rounded-full px-6 h-11 text-xs uppercase tracking-widest font-bold border-outline text-umber hover:bg-umber hover:text-surface transition-all"
+              >
+                Salvar
+              </Button>
+              <Button 
+                onClick={() => handleSave(true)}
+                className="flex-1 sm:flex-none rounded-full px-6 h-11 text-xs uppercase tracking-widest font-bold bg-primary text-on-primary hover:opacity-90 transition-all shadow-[0_0_15px_rgba(var(--primary),0.2)]"
+              >
+                Aceitar Todos
+              </Button>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

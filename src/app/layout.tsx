@@ -39,6 +39,7 @@ import { TransitionProvider } from "@/reusable/providers/TransitionProvider";
 import { PageTransitionOverlay } from "@/reusable/layout/PageTransitionOverlay";
 import { TransitionRouterTracker } from "@/reusable/providers/TransitionRouterTracker";
 import { RemotePreviewDebugConsole } from "@/reusable/providers/RemotePreviewDebugConsole";
+import { CookieConsentBanner } from "@/features/consent/components/CookieConsentBanner";
 
 export default function RootLayout({
   children,
@@ -63,6 +64,7 @@ export default function RootLayout({
             </TransitionProvider>
           </AuthProvider>
         </DesignSystemProvider>
+        <CookieConsentBanner />
         <Toaster />
         <RemotePreviewDebugConsole enabled={process.env.REMOTE_PREVIEW_MODE === '1'} />
       </body>

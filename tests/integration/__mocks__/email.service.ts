@@ -2,6 +2,7 @@
 // src/services/email.service.ts via jest.integration.config.ts moduleNameMapper.
 
 import { ExternalServiceError } from '@/lib/errors';
+import type { OtpPurpose } from '@/services/email/otpCopy';
 
 // The ESM integration config doesn't inject `jest` as an ambient global (see
 // orders-pix.integration.ts), so per-case failure simulation is done via a
@@ -12,7 +13,7 @@ export function __setFailNextOTPSend(shouldFail: boolean): void {
   failNextOTPSend = shouldFail;
 }
 
-export async function sendOTPEmail(_email: string, _code: string): Promise<void> {
+export async function sendOTPEmail(_email: string, _code: string, _purpose: OtpPurpose): Promise<void> {
   if (failNextOTPSend) {
     failNextOTPSend = false;
     throw new ExternalServiceError('Failed to send OTP email');

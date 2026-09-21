@@ -1,0 +1,126 @@
+import { test, expect } from './fixtures';
+import { prisma } from '../../src/lib/prisma';
+import type { APIResponse } from '@playwright/test';
+import { db } from '../../src/prisma/db';
+import { hashPassword } from '../../src/lib/auth/password';
+import crypto from 'crypto';
+
+function cookiesFrom(res: APIResponse) {
+  const setCookies = res.headersArray().filter((h) => h.name.toLowerCase() === 'set-cookie').map((h) => h.value);
+  return setCookies.map((c) => {
+    const [name, value] = c.split(';')[0]!.split('=');
+    return { name: name!, value: value!, domain: 'localhost', path: '/', httpOnly: c.includes('HttpOnly'), secure: c.includes('Secure') };
+  });
+}
+
+test.describe('Cookie Consent Banner', () => {
+  test('should display banner on first visit and dismiss on Accept All', async ({ page, context }) => {
+    // Clear cookies to simulate first visit
+    await context.clearCookies();
+
+    // Navigate to homepage
+    await page.goto('/');
+
+    // Wait for the dramatic entrance delay (1s)
+    // The banner should be visible
+    const bannerHeading = page.getByRole('heading', { name: /nós valorizamos sua privacidade/i });
+    await expect(bannerHeading).toBeVisible({ timeout: 5000 });
+
+    // Click "Aceitar Todos"
+    const acceptAllBtn = page.getByRole('button', { name: /aceitar todos/i });
+    await expect(acceptAllBtn).toBeVisible();
+    await acceptAllBtn.click();
+
+    // Banner should disappear
+    await expect(bannerHeading).toBeHidden();
+
+    // Verify cookie was set
+    const cookies = await context.cookies();
+    const consentCookie = cookies.find(c => c.name === 'essenciacosmica_consent');
+    expect(consentCookie).toBeDefined();
+
+    if (consentCookie) {
+      const state = JSON.parse(decodeURIComponent(consentCookie.value));
+      expect(state.policyVersion).toBe('1.0');
+      expect(state.categories.analytics).toBe(true);
+    }
+
+    // Reload page, banner should NOT appear
+    await page.reload();
+    // Wait a bit to ensure it doesn't pop up
+    await page.waitForTimeout(2000);
+    await expect(bannerHeading).toBeHidden();
+  });
+
+  test('should save preferences when clicking Salvar', async ({ page, context }) => {
+    await context.clearCookies();
+    await page.goto('/');
+
+    const bannerHeading = page.getByRole('heading', { name: /nós valorizamos sua privacidade/i });
+    await expect(bannerHeading).toBeVisible({ timeout: 5000 });
+
+    // Uncheck analytics if it was checked, or check it. It starts unchecked.
+    const analyticsCheckbox = page.locator('button[id="analytics-strip"]');
+    await expect(analyticsCheckbox).toBeVisible();
+    
+    // Default is unchecked, we leave it unchecked and save
+    const saveBtn = page.getByRole('button', { name: /salvar/i, exact: true });
+    await saveBtn.click();
+
+    await expect(bannerHeading).toBeHidden();
+
+    const cookies = await context.cookies();
+    const consentCookie = cookies.find(c => c.name === 'essenciacosmica_consent');
+    expect(consentCookie).toBeDefined();
+
+    if (consentCookie) {
+      const state = JSON.parse(decodeURIComponent(consentCookie.value));
+      expect(state.categories.analytics).toBe(false); // Analytics disabled
+    }
+  });
+
+  test('should save consent to database for logged-in user', async ({ page }) => {
+    // Create a unique test user
+    const email = `consent-test-${Date.now()}@example.com`;
+    const password = 'StrongPassword123!';
+    const passwordHash = await hashPassword(password);
+    const userId = crypto.randomUUID();
+
+    await db.orm.public.User.create({
+      id: userId,
+      email,
+      name: 'Consent Tester',
+      cpf: `1${Math.floor(Math.random() * 10000000000)}`, // unique random cpf
+      passwordHash,
+      updatedAt: new Date().toISOString(),
+    });
+
+    // Authenticate and set cookies via the real login endpoint
+    const res = await page.request.post('/api/auth/login', { data: { email, password } });
+    expect(res.status()).toBe(200);
+    await page.context().addCookies(cookiesFrom(res));
+
+    await page.goto('/');
+
+    // Wait for the banner
+    const bannerHeading = page.getByRole('heading', { name: /nós valorizamos sua privacidade/i });
+    await expect(bannerHeading).toBeVisible({ timeout: 5000 });
+
+    // Click Accept All
+    const acceptAllBtn = page.getByRole('button', { name: /aceitar todos/i });
+    await expect(acceptAllBtn).toBeVisible();
+    await acceptAllBtn.click();
+
+    await expect(bannerHeading).toBeHidden();
+
+    // The Server Action should have written to the DB. Give it a moment to complete.
+    await page.waitForTimeout(1000);
+
+    // Check the database for the consent log
+    const logs = await db.orm.public.ConsentLog.where({ userId }).all();
+
+    expect(logs.length).toBeGreaterThan(0);
+    expect(logs[0].policyVersion).toBe('1.0');
+    expect((logs[0].categories as any).analytics).toBe(true);
+  });
+});

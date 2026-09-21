@@ -1,0 +1,65 @@
+import { ExternalServiceError } from '@/lib/errors';
+
+const originalFetch = global.fetch;
+const originalApiKey = process.env.BREVO_API_KEY;
+const originalMockOtp = process.env.MOCK_OTP;
+
+import { sendBrevoEmail } from './brevoSender';
+
+describe('sendBrevoEmail', () => {
+  beforeEach(() => {
+    delete process.env.MOCK_OTP;
+    process.env.BREVO_API_KEY = 'test-key';
+    global.fetch = jest.fn();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  afterAll(() => {
+    process.env.BREVO_API_KEY = originalApiKey;
+    process.env.MOCK_OTP = originalMockOtp;
+  });
+
+  it('does not call fetch and returns null when BREVO_API_KEY is missing', async () => {
+    delete process.env.BREVO_API_KEY;
+    const result = await sendBrevoEmail({ to: 'a@test.com', subject: 'Subj', htmlContent: '<p>x</p>' });
+    expect(result).toBeNull();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('does not call fetch and returns null when MOCK_OTP is set', async () => {
+    process.env.MOCK_OTP = '123456';
+    const result = await sendBrevoEmail({ to: 'a@test.com', subject: 'Subj', htmlContent: '<p>x</p>' });
+    expect(result).toBeNull();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('throws ExternalServiceError when Brevo responds non-ok', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
+    await expect(
+      sendBrevoEmail({ to: 'a@test.com', subject: 'Subj', htmlContent: '<p>x</p>' }),
+    ).rejects.toThrow(ExternalServiceError);
+  });
+
+  it('resolves with the parsed Brevo response body when the send succeeds', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+    await expect(
+      sendBrevoEmail({ to: 'a@test.com', subject: 'Subj', htmlContent: '<p>x</p>' }),
+    ).resolves.toEqual({ messageId: 'msg-1' });
+  });
+
+  it('sends the fixed sender identity and the given recipient/subject/html', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+    await sendBrevoEmail({ to: 'a@test.com', subject: 'Subj', htmlContent: '<p>x</p>' });
+
+    const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(url).toBe('https://api.brevo.com/v3/smtp/email');
+    const body = JSON.parse(init.body);
+    expect(body.sender).toEqual({ email: 'essenciacosmicacontato@gmail.com', name: 'Essência Cósmica' });
+    expect(body.to).toEqual([{ email: 'a@test.com' }]);
+    expect(body.subject).toBe('Subj');
+    expect(body.htmlContent).toBe('<p>x</p>');
+  });
+});

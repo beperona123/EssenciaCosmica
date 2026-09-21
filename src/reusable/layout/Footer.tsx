@@ -20,10 +20,13 @@ export function Footer() {
         <div className="flex flex-col items-center md:items-end gap-4">
           <div className="flex flex-col items-center md:items-end gap-2">
             <Link href="/privacidade" className="group">
-              <Typography variant="footerLink" as="span">Política de Privacidade</Typography>
+              <Typography variant="footerLink" as="span">Política de Privacidade e Cookies</Typography>
             </Link>
             <Link href="/termos" className="group">
-              <Typography variant="footerLink" as="span">Termos de Uso</Typography>
+              <Typography variant="footerLink" as="span">Termos e Condições de Uso</Typography>
+            </Link>
+            <Link href="/trocas-e-envio" className="group">
+              <Typography variant="footerLink" as="span">Trocas e Devoluções</Typography>
             </Link>
           </div>
 

@@ -1,0 +1,23 @@
+<mjml lang="pt-BR" dir="ltr">
+  <mj-head>
+    <mj-include path="./_partials/head.mjml" />
+  </mj-head>
+
+  <mj-body background-color="{{color.surfaceContainer}}" width="600px">
+    <mj-include path="./_partials/header.mjml" />
+
+    <mj-section background-color="{{color.secondaryContainer}}"
+      background-url="{{baseUrl}}/images/email-roughcard-bg.png"
+      background-repeat="no-repeat" background-size="cover" background-position="center"
+      border-radius="12px" padding="40px 24px">
+      <mj-column>
+        <mj-text css-class="email-heading" mj-class="title">{{title}}</mj-text>
+        <mj-text css-class="card-content" mj-class="body-text">
+          {{content}}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-include path="./_partials/footer.mjml" />
+  </mj-body>
+</mjml>

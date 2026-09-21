@@ -61,7 +61,7 @@ export class AuthService {
 
     await redis.set(`otp:register:${emailHash}`, otpHash, 'EX', 900); // 15 min
 
-    await sendOTPEmail(email, otp);
+    await sendOTPEmail(email, otp, 'register');
   }
 
   static async requestOTP(email: string, ip: string): Promise<void> {
@@ -141,7 +141,7 @@ export class AuthService {
 
     await redis.set(`otp:reset:${emailHash}`, otpHash, 'EX', 900); // 15 min
 
-    await sendOTPEmail(email, otp);
+    await sendOTPEmail(email, otp, 'password-reset');
   }
 
   static async verifyPasswordResetOTP(email: string, code: string): Promise<{ valid: boolean, resetToken?: string }> {
@@ -355,7 +355,7 @@ export class AuthService {
     const otpHash = this.hashValue(otp);
 
     // Send before storing: a failed send must not leave a valid, never-shown code active.
-    await sendOTPEmail(email, otp);
+    await sendOTPEmail(email, otp, 'admin-mfa');
 
     await redis.set(`otp:admin_mfa:${emailHash}`, otpHash, 'EX', 900); // 15 min
   }

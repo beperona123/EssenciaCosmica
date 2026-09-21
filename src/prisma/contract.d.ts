@@ -37,9 +37,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'6225b67eaf1840cb80cd6c249276da4ea647ff2bf9fc4a0fee2304b592819091'>;
+  StorageHashBase<'b586eb9e546e01138d724f0cf4effebe5c13d6095b8884e23a259ab2dc39ba55'>;
 export type ExecutionHash =
-  ExecutionHashBase<'c604892bc7412fade1ed6b517d8a35e20fc8b43829e56e606c0a232524274fa2'>;
+  ExecutionHashBase<'fc1bb536d63d6af716dcd1d0f4179f3fe9946190eb24b644e0eb96020dde2c02'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -291,6 +291,15 @@ export type FieldOutputTypes = {
       readonly regularPrice: Numeric<10, 2>;
       readonly launchDate: TimestampString<3> | null;
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
+      readonly createdAt: TimestampString<3>;
+    };
+    readonly ConsentLog: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly userId: CodecTypes['pg/text@1']['output'];
+      readonly categories: CodecTypes['pg/json@1']['output'];
+      readonly policyVersion: CodecTypes['pg/text@1']['output'];
+      readonly ipAddress: CodecTypes['pg/text@1']['output'] | null;
+      readonly userAgent: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: TimestampString<3>;
     };
     readonly FiscalDocument: {
@@ -730,6 +739,15 @@ export type FieldInputTypes = {
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
+    readonly ConsentLog: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly userId: CodecTypes['pg/text@1']['input'];
+      readonly categories: CodecTypes['pg/json@1']['input'];
+      readonly policyVersion: CodecTypes['pg/text@1']['input'];
+      readonly ipAddress: CodecTypes['pg/text@1']['input'] | null;
+      readonly userAgent: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
     readonly FiscalDocument: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly orderId: CodecTypes['pg/text@1']['input'];
@@ -1167,6 +1185,15 @@ export type StorageColumnTypes = {
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
       readonly totalQuantity: CodecTypes['pg/int4@1']['output'];
     };
+    readonly ConsentLog: {
+      readonly categories: CodecTypes['pg/json@1']['output'];
+      readonly createdAt: TimestampString<3>;
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly ipAddress: CodecTypes['pg/text@1']['output'] | null;
+      readonly policyVersion: CodecTypes['pg/text@1']['output'];
+      readonly userAgent: CodecTypes['pg/text@1']['output'] | null;
+      readonly userId: CodecTypes['pg/text@1']['output'];
+    };
     readonly FiscalDocument: {
       readonly authorizedAt: TimestampString<3> | null;
       readonly cancelJustificativa: CodecTypes['pg/text@1']['output'] | null;
@@ -1603,6 +1630,15 @@ export type StorageColumnInputTypes = {
       readonly regularPrice: CodecTypes['pg/numeric@1']['input'];
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
       readonly totalQuantity: CodecTypes['pg/int4@1']['input'];
+    };
+    readonly ConsentLog: {
+      readonly categories: CodecTypes['pg/json@1']['input'];
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly ipAddress: CodecTypes['pg/text@1']['input'] | null;
+      readonly policyVersion: CodecTypes['pg/text@1']['input'];
+      readonly userAgent: CodecTypes['pg/text@1']['input'] | null;
+      readonly userId: CodecTypes['pg/text@1']['input'];
     };
     readonly FiscalDocument: {
       readonly authorizedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
@@ -2250,6 +2286,77 @@ type ContractBase = Omit<
                   readonly target: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'Product';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
+            readonly ConsentLog: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly userId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly categories: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: false;
+                };
+                readonly policyVersion: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly ipAddress: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly userAgent: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'ConsentLog_userId_createdAt_idx_f726f04a';
+                  readonly prefix: 'ConsentLog_userId_createdAt_idx';
+                  readonly columns: readonly ['userId', 'createdAt'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'ConsentLog_userId_idx_a489d58a';
+                  readonly prefix: 'ConsentLog_userId_idx';
+                  readonly columns: readonly ['userId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'ConsentLog';
+                    readonly columns: readonly ['userId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'User';
                     readonly columns: readonly ['id'];
                   };
                 },
@@ -4787,6 +4894,10 @@ type ContractBase = Omit<
     readonly Product: { readonly namespace: 'public' & NamespaceId; readonly model: 'Product' };
     readonly OrderItem: { readonly namespace: 'public' & NamespaceId; readonly model: 'OrderItem' };
     readonly Session: { readonly namespace: 'public' & NamespaceId; readonly model: 'Session' };
+    readonly ConsentLog: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'ConsentLog';
+    };
     readonly ProductMedia: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'ProductMedia';
@@ -5093,6 +5204,65 @@ type ContractBase = Omit<
                 readonly regularPrice: { readonly column: 'regularPrice' };
                 readonly launchDate: { readonly column: 'launchDate' };
                 readonly status: { readonly column: 'status' };
+                readonly createdAt: { readonly column: 'createdAt' };
+              };
+            };
+          };
+          readonly ConsentLog: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly categories: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly policyVersion: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly ipAddress: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userAgent: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+                readonly cardinality: 'N:1';
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'ConsentLog';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly userId: { readonly column: 'userId' };
+                readonly categories: { readonly column: 'categories' };
+                readonly policyVersion: { readonly column: 'policyVersion' };
+                readonly ipAddress: { readonly column: 'ipAddress' };
+                readonly userAgent: { readonly column: 'userAgent' };
                 readonly createdAt: { readonly column: 'createdAt' };
               };
             };
@@ -7598,6 +7768,17 @@ type ContractBase = Omit<
                   readonly targetFields: readonly ['userId'];
                 };
               };
+              readonly consentLogs: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'ConsentLog';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
               readonly orders: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -7688,6 +7869,14 @@ type ContractBase = Omit<
           readonly ref: {
             readonly namespace: 'public';
             readonly table: 'Batch';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'ConsentLog';
             readonly column: 'id';
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };

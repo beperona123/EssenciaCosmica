@@ -1,6 +1,8 @@
 import { db } from '@/prisma/db';
 import { NotFoundError } from '@/lib/errors';
-import { generateEmailLayout } from '@/services/email/emailLayout';
+import { LAYOUT_GENERIC_HTML } from '@/services/email/templates/compiled/layout-generic.template';
+import { renderTemplate } from '@/services/email/renderEmail';
+import { sendBrevoEmail } from '@/services/email/brevoSender';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
 import { S3Service } from '@/services/storage/s3.service';
 
@@ -20,8 +22,6 @@ function pickActiveFiscalDocument(
     new Date(d.createdAt as string).getTime() > new Date(latest.createdAt as string).getTime() ? d : latest,
   );
 }
-
-const SENDER = { email: 'essenciacosmicacontato@gmail.com', name: 'Essência Cósmica' };
 
 function baseUrl(): string {
   return process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
@@ -211,29 +211,16 @@ export async function sendAdminOrderDeliveredEmail(orderId: string): Promise<voi
 
 /** Same Brevo call `email.service.ts` makes for every other transactional email in this project — see design D1. */
 async function sendEmail(to: string, subject: string, title: string, contentHtml: string): Promise<void> {
-  const apiKey = process.env.MOCK_OTP ? undefined : process.env.BREVO_API_KEY;
-  if (!apiKey) {
-    console.warn(`[DEV MODE] ${subject} for ${to}`);
-    return;
-  }
-
-  const htmlContent = generateEmailLayout(title, contentHtml);
-
-  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'api-key': apiKey,
+  const htmlContent = renderTemplate(
+    LAYOUT_GENERIC_HTML,
+    {
+      baseUrl: baseUrl(),
+      title,
+      previewText: title,
+      content: contentHtml,
     },
-    body: JSON.stringify({
-      sender: SENDER,
-      to: [{ email: to }],
-      subject,
-      htmlContent,
-    }),
-  });
+    { raw: ['content'] },
+  );
 
-  if (!response.ok) {
-    throw new Error(`Failed to send email: ${subject}`);
-  }
+  await sendBrevoEmail({ to, subject, htmlContent });
 }

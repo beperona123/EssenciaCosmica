@@ -16,6 +16,10 @@
       "model": "Batch",
       "namespace": "public"
     },
+    "ConsentLog": {
+      "model": "ConsentLog",
+      "namespace": "public"
+    },
     "FiscalDocument": {
       "model": "FiscalDocument",
       "namespace": "public"
@@ -536,6 +540,106 @@
               },
               "namespaceId": "public",
               "table": "Batch"
+            }
+          },
+          "ConsentLog": {
+            "fields": {
+              "categories": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/json@1",
+                  "kind": "scalar"
+                }
+              },
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "ipAddress": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "policyVersion": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userAgent": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "userId": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              }
+            },
+            "relations": {
+              "user": {
+                "cardinality": "N:1",
+                "on": {
+                  "localFields": [
+                    "userId"
+                  ],
+                  "targetFields": [
+                    "id"
+                  ]
+                },
+                "to": {
+                  "model": "User",
+                  "namespace": "public"
+                }
+              }
+            },
+            "storage": {
+              "fields": {
+                "categories": {
+                  "column": "categories"
+                },
+                "createdAt": {
+                  "column": "createdAt"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "ipAddress": {
+                  "column": "ipAddress"
+                },
+                "policyVersion": {
+                  "column": "policyVersion"
+                },
+                "userAgent": {
+                  "column": "userAgent"
+                },
+                "userId": {
+                  "column": "userId"
+                }
+              },
+              "namespaceId": "public",
+              "table": "ConsentLog"
             }
           },
           "FiscalDocument": {
@@ -4643,6 +4747,21 @@
                   "namespace": "public"
                 }
               },
+              "consentLogs": {
+                "cardinality": "1:N",
+                "on": {
+                  "localFields": [
+                    "id"
+                  ],
+                  "targetFields": [
+                    "userId"
+                  ]
+                },
+                "to": {
+                  "model": "ConsentLog",
+                  "namespace": "public"
+                }
+              },
               "orders": {
                 "cardinality": "1:N",
                 "on": {
@@ -5194,6 +5313,97 @@
                   "prefix": "Batch_productId_active_presale_key",
                   "unique": true,
                   "where": "(status IN ('ACTIVE','PRE_SALE'))"
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
+            "ConsentLog": {
+              "columns": {
+                "categories": {
+                  "codecId": "pg/json@1",
+                  "nativeType": "json",
+                  "nullable": false
+                },
+                "createdAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "ipAddress": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "policyVersion": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "userAgent": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "userId": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                }
+              },
+              "foreignKeys": [
+                {
+                  "onDelete": "cascade",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "userId"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ConsentLog"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "User"
+                  }
+                }
+              ],
+              "indexes": [
+                {
+                  "columns": [
+                    "userId",
+                    "createdAt"
+                  ],
+                  "name": "ConsentLog_userId_createdAt_idx_f726f04a",
+                  "prefix": "ConsentLog_userId_createdAt_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "ConsentLog_userId_idx_a489d58a",
+                  "prefix": "ConsentLog_userId_idx",
+                  "unique": false
                 }
               ],
               "primaryKey": {
@@ -8381,10 +8591,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "6225b67eaf1840cb80cd6c249276da4ea647ff2bf9fc4a0fee2304b592819091"
+    "storageHash": "b586eb9e546e01138d724f0cf4effebe5c13d6095b8884e23a259ab2dc39ba55"
   },
   "execution": {
-    "executionHash": "c604892bc7412fade1ed6b517d8a35e20fc8b43829e56e606c0a232524274fa2",
+    "executionHash": "fc1bb536d63d6af716dcd1d0f4179f3fe9946190eb24b644e0eb96020dde2c02",
     "mutations": {
       "defaults": [
         {
@@ -8407,6 +8617,17 @@
             "column": "id",
             "namespace": "public",
             "table": "Batch"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv4",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "id",
+            "namespace": "public",
+            "table": "ConsentLog"
           }
         },
         {

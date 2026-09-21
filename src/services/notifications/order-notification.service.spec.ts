@@ -1,4 +1,4 @@
-import { NotFoundError } from '@/lib/errors';
+import { NotFoundError, ExternalServiceError } from '@/lib/errors';
 
 /** A `.where(...)` result supporting `.include().first()`, keyed by nothing — one instance per fixture. */
 function ormChain(result: unknown) {
@@ -70,7 +70,7 @@ describe('OrderNotificationService', () => {
     jest.clearAllMocks();
     process.env.BREVO_API_KEY = 'test-key';
     delete process.env.MOCK_OTP;
-    global.fetch = jest.fn().mockResolvedValue({ ok: true });
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
     mockGetStoreConfig.mockResolvedValue(storeConfigFixture());
   });
 
@@ -102,6 +102,7 @@ describe('OrderNotificationService', () => {
       expect(body.htmlContent).toContain('order-1');
       expect(body.htmlContent).toContain('/pedido/order-1');
       expect(body.htmlContent).not.toContain('pré-venda');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
 
     it('sends the pre-sale variant naming the item when at least one item batch is not ACTIVE', async () => {
@@ -134,6 +135,13 @@ describe('OrderNotificationService', () => {
       expect(warnSpy).toHaveBeenCalled();
       warnSpy.mockRestore();
     });
+
+    it('throws ExternalServiceError, not a bare Error, when Brevo responds non-ok', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500 });
+
+      await expect(sendOrderConfirmedEmail('order-1')).rejects.toThrow(ExternalServiceError);
+    });
   });
 
   describe('sendCancelledEmail', () => {
@@ -151,6 +159,7 @@ describe('OrderNotificationService', () => {
       expect(body.to).toEqual([{ email: 'cliente@example.com' }]);
       expect(body.htmlContent).toContain('Cliente desistiu da compra.');
       expect(body.htmlContent).toContain('/pedido/order-1');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });
 
@@ -180,6 +189,7 @@ describe('OrderNotificationService', () => {
       expect(body.htmlContent).toContain('cliente@example.com');
       expect(body.htmlContent).toContain('199.9');
       expect(body.htmlContent).toContain('/admin/orders/order-1');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });
 
@@ -199,6 +209,7 @@ describe('OrderNotificationService', () => {
       const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
       expect(body.to).toEqual([{ email: 'cliente@example.com' }]);
       expect(body.htmlContent).toContain('https://signed.example.com/nfe/abc.pdf');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
 
     it('falls back to the stored danfeUrl when there is no S3 key', async () => {
@@ -253,6 +264,7 @@ describe('OrderNotificationService', () => {
       expect(body.htmlContent).toContain('SF123456');
       expect(body.htmlContent).toContain('/pedido/order-1');
       expect(body.htmlContent).not.toContain('carrier.example.com');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });
 
@@ -265,6 +277,7 @@ describe('OrderNotificationService', () => {
       const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
       expect(body.to).toEqual([{ email: 'cliente@example.com' }]);
       expect(body.htmlContent).toContain('/pedido/order-1');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });
 
@@ -289,6 +302,7 @@ describe('OrderNotificationService', () => {
       expect(body.to).toEqual([{ email: 'admin@essenciacosmica.com' }]);
       expect(body.htmlContent).toContain('SF999');
       expect(body.htmlContent).toContain('/admin/orders/order-1');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });
 
@@ -311,6 +325,7 @@ describe('OrderNotificationService', () => {
       const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
       expect(body.to).toEqual([{ email: 'admin@essenciacosmica.com' }]);
       expect(body.htmlContent).toContain('/admin/orders/order-1');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });
 });

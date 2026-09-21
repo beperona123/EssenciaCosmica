@@ -469,7 +469,7 @@ describe('AuthService', () => {
         'EX',
         900,
       );
-      expect(sendOTPEmail).toHaveBeenCalledWith('admin@test.com', expect.any(String));
+      expect(sendOTPEmail).toHaveBeenCalledWith('admin@test.com', expect.any(String), 'admin-mfa');
     });
 
     it('does not store an OTP hash when the email send fails', async () => {

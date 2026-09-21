@@ -17,6 +17,7 @@ namespace public {
     orders       Order[]
     sessions     Session[]
     promotionRedemptions PromotionRedemption[]
+    consentLogs  ConsentLog[]
 
     @@map("User")
     @@index([cpf], map: "User_cpf_key", unique: true)
@@ -339,6 +340,20 @@ namespace public {
 
     @@map("Session")
     @@index([refreshTokenHash], map: "Session_refreshTokenHash_key", unique: true)
+  }
+
+  model ConsentLog {
+    id            String   @id @default(uuid())
+    userId        String
+    categories    Json
+    policyVersion String
+    ipAddress     String?
+    userAgent     String?
+    createdAt     TimestampString(3) @default(now())
+    user          User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+    @@map("ConsentLog")
+    @@index([userId, createdAt])
   }
 
   model ProductMedia {

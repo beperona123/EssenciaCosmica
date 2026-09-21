@@ -1,0 +1,54 @@
+<mjml lang="pt-BR" dir="ltr">
+  <mj-head>
+    <mj-include path="./_partials/head.mjml" />
+  </mj-head>
+
+  <mj-body background-color="{{color.surfaceContainer}}" width="600px">
+    <mj-include path="./_partials/header.mjml" />
+
+    <mj-section background-color="{{color.secondaryContainer}}"
+      background-url="{{baseUrl}}/images/email-roughcard-bg.png"
+      background-repeat="no-repeat" background-size="cover" background-position="center"
+      border-radius="12px" padding="40px 24px">
+      <mj-column>
+        <mj-text css-class="email-heading" mj-class="title">{{title}}</mj-text>
+
+        <mj-text css-class="card-content" mj-class="body-text">
+          {{introText}}
+        </mj-text>
+
+        <mj-spacer height="8px" />
+
+        <!-- OTP digit cells: each digit gets its own background per the design requirement
+             that the code be "individually highlighted, each with their own background".
+             Kept as a hand-written mj-table (not a separate mj-include partial) so the
+             whole card stays a single mj-section — required for the background texture
+             image to get Outlook VML support (mj-wrapper backgrounds do not). -->
+        <mj-table align="center" width="auto" cellpadding="0" cellspacing="0" padding="0 0 20px">
+          <tr>
+            <td style="width:44px;height:54px;background-color:{{color.umber}};color:{{color.primary}};font-family:'Courier New',monospace;font-weight:700;font-size:28px;line-height:54px;text-align:center;border-radius:6px;">{{code1}}</td>
+            <td style="width:8px;">&nbsp;</td>
+            <td style="width:44px;height:54px;background-color:{{color.umber}};color:{{color.primary}};font-family:'Courier New',monospace;font-weight:700;font-size:28px;line-height:54px;text-align:center;border-radius:6px;">{{code2}}</td>
+            <td style="width:8px;">&nbsp;</td>
+            <td style="width:44px;height:54px;background-color:{{color.umber}};color:{{color.primary}};font-family:'Courier New',monospace;font-weight:700;font-size:28px;line-height:54px;text-align:center;border-radius:6px;">{{code3}}</td>
+            <td style="width:8px;">&nbsp;</td>
+            <td style="width:44px;height:54px;background-color:{{color.umber}};color:{{color.primary}};font-family:'Courier New',monospace;font-weight:700;font-size:28px;line-height:54px;text-align:center;border-radius:6px;">{{code4}}</td>
+            <td style="width:8px;">&nbsp;</td>
+            <td style="width:44px;height:54px;background-color:{{color.umber}};color:{{color.primary}};font-family:'Courier New',monospace;font-weight:700;font-size:28px;line-height:54px;text-align:center;border-radius:6px;">{{code5}}</td>
+            <td style="width:8px;">&nbsp;</td>
+            <td style="width:44px;height:54px;background-color:{{color.umber}};color:{{color.primary}};font-family:'Courier New',monospace;font-weight:700;font-size:28px;line-height:54px;text-align:center;border-radius:6px;">{{code6}}</td>
+          </tr>
+        </mj-table>
+
+        <mj-text css-class="card-content" mj-class="note-text">
+          O código tem validade de <strong>15 minutos</strong>.
+        </mj-text>
+        <mj-text css-class="card-content" mj-class="note-text">
+          Caso não tenha sido você que solicitou este código, entre em contato conosco imediatamente através deste e-mail para garantir a segurança da sua conta.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-include path="./_partials/footer.mjml" />
+  </mj-body>
+</mjml>

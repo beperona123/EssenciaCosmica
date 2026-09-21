@@ -6,6 +6,11 @@ const originalMockOtp = process.env.MOCK_OTP;
 
 import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail } from './email.service';
 
+function lastRequestBody(): { subject: string; htmlContent: string; to: Array<{ email: string }> } {
+  const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+  return JSON.parse(init.body);
+}
+
 describe('email.service', () => {
   beforeEach(() => {
     delete process.env.MOCK_OTP;
@@ -25,15 +30,52 @@ describe('email.service', () => {
   describe('sendOTPEmail', () => {
     it('throws ExternalServiceError, not a bare Error, when Brevo responds non-ok', async () => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
-      await expect(sendOTPEmail('admin@test.com', '123456')).rejects.toThrow(ExternalServiceError);
+      await expect(sendOTPEmail('admin@test.com', '123456', 'register')).rejects.toThrow(ExternalServiceError);
     });
 
     it('resolves with the Brevo response body when the send succeeds', async () => {
-      (global.fetch as jest.Mock).mockResolvedValue({
-        ok: true,
-        json: async () => ({ messageId: 'msg-1' }),
-      });
-      await expect(sendOTPEmail('admin@test.com', '123456')).resolves.toEqual({ messageId: 'msg-1' });
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await expect(sendOTPEmail('admin@test.com', '123456', 'register')).resolves.toEqual({ messageId: 'msg-1' });
+    });
+
+    it('uses the registration subject/body for purpose "register"', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendOTPEmail('user@test.com', '123456', 'register');
+      const body = lastRequestBody();
+      expect(body.subject).toBe('Código de Acesso - Criação de Conta');
+      expect(body.htmlContent).toContain('criar sua conta');
+      expect(body.htmlContent).not.toContain('redefinir a senha');
+      expect(body.htmlContent).not.toContain('login administrativo');
+    });
+
+    it('uses the password-reset subject/body for purpose "password-reset"', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendOTPEmail('user@test.com', '123456', 'password-reset');
+      const body = lastRequestBody();
+      expect(body.subject).toBe('Código de Acesso - Redefinição de Senha');
+      expect(body.htmlContent).toContain('redefinir a senha');
+      expect(body.htmlContent).not.toContain('criar sua conta');
+      expect(body.htmlContent).not.toContain('login administrativo');
+    });
+
+    it('uses the admin-MFA subject/body for purpose "admin-mfa"', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendOTPEmail('admin@test.com', '123456', 'admin-mfa');
+      const body = lastRequestBody();
+      expect(body.subject).toBe('Código de Acesso - Login Administrativo');
+      expect(body.htmlContent).toContain('login administrativo');
+      expect(body.htmlContent).not.toContain('criar sua conta');
+      expect(body.htmlContent).not.toContain('redefinir a senha');
+    });
+
+    it('renders each OTP digit into its own cell, and leaves no unresolved template tokens', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendOTPEmail('user@test.com', '482913', 'register');
+      const body = lastRequestBody();
+      for (const digit of '482913') {
+        expect(body.htmlContent).toContain(`>${digit}<`);
+      }
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });
 
@@ -42,12 +84,28 @@ describe('email.service', () => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
       await expect(sendGoogleAccountNoticeEmail('user@test.com')).rejects.toThrow(ExternalServiceError);
     });
+
+    it('sends a subject that clearly states the email is about a Google-linked account', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendGoogleAccountNoticeEmail('user@test.com');
+      const body = lastRequestBody();
+      expect(body.subject).toBe('Você já tem conta — entre com o Google');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
+    });
   });
 
   describe('sendExistingAccountNoticeEmail', () => {
     it('throws ExternalServiceError, not a bare Error, when Brevo responds non-ok', async () => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
       await expect(sendExistingAccountNoticeEmail('user@test.com')).rejects.toThrow(ExternalServiceError);
+    });
+
+    it('keeps its existing, already-clear subject', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendExistingAccountNoticeEmail('user@test.com');
+      const body = lastRequestBody();
+      expect(body.subject).toBe('Tentativa de cadastro - Conta existente');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });
 });
