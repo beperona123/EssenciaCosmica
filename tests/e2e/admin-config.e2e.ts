@@ -88,18 +88,6 @@ test.describe('Admin Store Config', () => {
     await expect(page.getByLabel(/CEP de origem \(SuperFrete\)/i)).toHaveValue('04567000');
     await expect(page.getByRole('combobox', { name: /Regime Tributário/i })).toContainText(/Regime Normal/i);
 
-    // Pre-set consent so the CookieConsentBanner (fixed to the bottom of the
-    // viewport, same as the footer) isn't covering the footer's links when
-    // this test clicks through them below.
-    await page.context().addCookies([
-      {
-        name: 'essenciacosmica_consent',
-        value: encodeURIComponent(JSON.stringify({ policyVersion: '1.0', categories: { analytics: false } })),
-        domain: 'localhost',
-        path: '/',
-      },
-    ]);
-
     // After setting the config, visit the storefront and check the footer
     await page.goto('/');
 

@@ -78,7 +78,11 @@ test.describe('Cookie Consent Banner', () => {
     }
   });
 
-  test('should save consent to database for logged-in user', async ({ page }) => {
+  test('should save consent to database for logged-in user', async ({ page, context }) => {
+    // Opt out of the shared fixture's pre-consented cookie — this test needs
+    // the banner to actually appear.
+    await context.clearCookies();
+
     // Create a unique test user
     const email = `consent-test-${Date.now()}@example.com`;
     const password = 'StrongPassword123!';
