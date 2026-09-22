@@ -11,6 +11,7 @@ import { getFresh as getStoreConfig } from '@/services/config/store-config.servi
 // this before an admin re-enters it in the config form is still accurate.
 const FALLBACK_RAZAO_SOCIAL = '69.137.874 JULIANA DA SILVA SOUZA';
 const FALLBACK_CNPJ = '69.137.874/0001-91';
+const FALLBACK_ADDRESS = 'Travessa Maria Helena, 08, Vila Monumento, São Paulo SP';
 
 export async function Footer() {
   const config = await getStoreConfig();
@@ -32,6 +33,16 @@ export async function Footer() {
   const cnpj = hasRealLegalIdentity ? config.cnpj : FALLBACK_CNPJ;
   const legalText = `${razaoSocial} - CNPJ: ${formatCnpj(cnpj)}. Todos os direitos reservados.`;
 
+  // Same both-or-neither rule as legal identity: a partially-filled address
+  // (e.g. bairro still blank mid-edit) must never mix real and fallback
+  // parts — fall back to the whole real address instead of a hybrid.
+  const hasRealAddress = Boolean(
+    config.logradouro && config.numero && config.bairro && config.municipio && config.uf,
+  );
+  const addressText = hasRealAddress
+    ? `${config.logradouro}, ${config.numero}${config.complemento ? `, ${config.complemento}` : ''}, ${config.bairro}, ${config.municipio} ${config.uf}`
+    : FALLBACK_ADDRESS;
+
   return (
     <footer className="w-full bg-surface border-t border-black/10 py-12 px-page-margin relative z-10 mt-auto">
       <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center md:items-start gap-8">
@@ -41,6 +52,9 @@ export async function Footer() {
           <Image src="/brand/logo_essencia_cosmica_horizontal.svg" alt="Essência Cósmica" width={180} height={50} className="mb-4 opacity-80" priority style={{ height: "auto" }} />
           <Typography variant="body" className="text-center md:text-left opacity-80 text-sm text-[color:var(--color-text-on-image-light)]">
             {legalText}
+          </Typography>
+          <Typography variant="body" className="text-center md:text-left opacity-80 text-sm text-[color:var(--color-text-on-image-light)]">
+            {addressText}
           </Typography>
         </div>
 

@@ -135,4 +135,74 @@ describe('Footer', () => {
     expect(instagram).toHaveAttribute('target', '_blank');
     expect(tiktok).toHaveAttribute('target', '_blank');
   });
+
+  it('renders the configured address when the required fields are all set', async () => {
+    (mockGet as jest.Mock).mockResolvedValue({
+      razaoSocial: 'Minha Loja Legal LTDA',
+      cnpj: '12345678000190',
+      whatsappUrl: null,
+      instagramUrl: null,
+      tiktokUrl: null,
+      contactEmail: null,
+      logradouro: 'Rua das Flores',
+      numero: '123',
+      complemento: null,
+      bairro: 'Centro',
+      municipio: 'Rio de Janeiro',
+      uf: 'RJ',
+    });
+
+    render(await Footer());
+
+    expect(
+      screen.getByText(/Rua das Flores, 123, Centro, Rio de Janeiro RJ/),
+    ).toBeInTheDocument();
+  });
+
+  it('includes complemento in the composed address when set', async () => {
+    (mockGet as jest.Mock).mockResolvedValue({
+      razaoSocial: 'Minha Loja Legal LTDA',
+      cnpj: '12345678000190',
+      whatsappUrl: null,
+      instagramUrl: null,
+      tiktokUrl: null,
+      contactEmail: null,
+      logradouro: 'Rua das Flores',
+      numero: '123',
+      complemento: 'Sala 4',
+      bairro: 'Centro',
+      municipio: 'Rio de Janeiro',
+      uf: 'RJ',
+    });
+
+    render(await Footer());
+
+    expect(
+      screen.getByText(/Rua das Flores, 123, Sala 4, Centro, Rio de Janeiro RJ/),
+    ).toBeInTheDocument();
+  });
+
+  it("falls back to the store's real address when StoreConfig's address is incomplete", async () => {
+    (mockGet as jest.Mock).mockResolvedValue({
+      razaoSocial: 'Minha Loja Legal LTDA',
+      cnpj: '12345678000190',
+      whatsappUrl: null,
+      instagramUrl: null,
+      tiktokUrl: null,
+      contactEmail: null,
+      logradouro: 'Rua das Flores',
+      numero: '123',
+      complemento: null,
+      bairro: '', // incomplete — blank required field
+      municipio: 'Rio de Janeiro',
+      uf: 'RJ',
+    });
+
+    render(await Footer());
+
+    expect(screen.queryByText(/Rua das Flores/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Travessa Maria Helena, 08, Vila Monumento, São Paulo SP/),
+    ).toBeInTheDocument();
+  });
 });
