@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { prisma } from '../../src/lib/prisma';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
+import { testCategoryId } from './category-fixture';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -82,7 +83,7 @@ async function seedProduct(name: string, category = 'Óleo'): Promise<string> {
   await db.orm.public.Product.create({
     id,
     name,
-    category,
+    categoryId: await testCategoryId(category),
     tarotCard: 'A Estrela',
     description: 'Descrição de teste',
     ingredients: 'Óleos vegetais e essenciais.',
@@ -110,7 +111,7 @@ async function seedProducts(n: number, prefix: string): Promise<void> {
     await db.orm.public.Product.create({
       id,
       name: `${prefix} ${String(i + 1).padStart(2, '0')}`,
-      category: 'Óleo',
+      categoryId: await testCategoryId('Óleo'),
       tarotCard: 'A Estrela',
       description: 'Descrição de teste',
       ingredients: 'Óleos vegetais e essenciais.',
@@ -152,6 +153,8 @@ test.describe('Admin Products CRUD', () => {
 
   test('creates a product through the form and confirmation dialog', async ({ page }) => {
     const name = `Produto Novo ${RUN}`;
+    // The Categoria select lists live active categories — make sure "Óleo" is one.
+    await testCategoryId('Óleo');
     await signIn(page, await createAdmin());
     await page.goto('/admin/products');
     await stillAnimations(page);

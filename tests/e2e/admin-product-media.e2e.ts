@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { prisma } from '../../src/lib/prisma';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
+import { testCategoryId } from './category-fixture';
 
 /**
  * `admin-product-media`: add / reorder / delete a product's media from the
@@ -56,7 +57,7 @@ async function seedProduct(): Promise<string> {
   await db.orm.public.Product.create({
     id,
     name: `Produto Mídia ${RUN} ${id.slice(0, 6)}`,
-    category: 'Óleo',
+    categoryId: await testCategoryId('Óleo'),
     tarotCard: 'A Estrela',
     description: 'Descrição de teste',
     ingredients: 'Óleos vegetais e essenciais.',

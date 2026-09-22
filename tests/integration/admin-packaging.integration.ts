@@ -8,6 +8,7 @@ import * as packagingItemRoute from '@/app/api/admin/packaging/[id]/route';
 import { GET as packagingItemGET, PATCH as packagingItemPATCH } from '@/app/api/admin/packaging/[id]/route';
 import { POST as overridePOST } from '@/app/api/admin/packaging/[id]/overrides/route';
 import { PATCH as overridePATCH, DELETE as overrideDELETE } from '@/app/api/admin/packaging/[id]/overrides/[overrideId]/route';
+import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -32,7 +33,7 @@ async function seedProduct(): Promise<string> {
   await db.orm.public.Product.create({
     id,
     name: `Produto Teste ${id.slice(0, 8)}`,
-    category: 'Óleo',
+    categoryId: await testCategoryId('Óleo'),
     tarotCard: 'A Estrela',
     description: 'x',
     ingredients: 'Óleos vegetais e essenciais.',

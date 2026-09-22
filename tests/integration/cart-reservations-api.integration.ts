@@ -3,13 +3,14 @@ import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { PUT as reservationsPUT, GET as reservationsGET } from '@/app/api/cart/reservations/route';
 import { CART_TOKEN_COOKIE } from '@/lib/constants/cart-reservation';
+import { testCategoryId } from './fixtures/category';
 
 async function seedBatch(availableQuantity = 10): Promise<{ productId: string; batchId: string }> {
   const productId = crypto.randomUUID();
   await db.orm.public.Product.create({
     id: productId,
     name: 'Incenso Teste',
-    category: 'Incenso',
+    categoryId: await testCategoryId('Incenso'),
     tarotCard: 'O Sol',
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',

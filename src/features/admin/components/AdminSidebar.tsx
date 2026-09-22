@@ -20,6 +20,7 @@ import {
   LogOut,
   ListChecks,
   FileText,
+  Tags,
 } from 'lucide-react';
 import { appToast } from '@/lib/toast';
 
@@ -39,6 +40,7 @@ const NAV_SECTIONS: NavSection[] = [
     header: 'Catálogo',
     items: [
       { label: 'Produtos', href: '/admin/products', icon: <Package className="w-4 h-4" /> },
+      { label: 'Categorias', href: '/admin/categories', icon: <Tags className="w-4 h-4" /> },
     ],
   },
   {

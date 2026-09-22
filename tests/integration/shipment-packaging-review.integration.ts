@@ -5,6 +5,7 @@ import { AuthService } from '@/services/auth.service';
 import { hashPassword } from '@/lib/auth/password';
 import { PATCH as packagePATCH } from '@/app/api/admin/shipments/[id]/packages/[packageId]/route';
 import { POST as confirmPackagingPOST } from '@/app/api/admin/shipments/[id]/confirm-packaging/route';
+import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -28,7 +29,7 @@ async function seedProduct(weightGrams = 300): Promise<string> {
   const productId = crypto.randomUUID();
   await db.orm.public.Product.create({
     id: productId,
-    category: 'oleos',
+    categoryId: await testCategoryId('oleos'),
     tarotCard: 'A Estrela',
     name: 'Óleo Essencial',
     description: 'Um blend ritualístico.',

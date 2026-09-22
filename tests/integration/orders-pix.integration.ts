@@ -6,6 +6,7 @@ import type { OrderStatus } from '@/lib/constants/order-status';
 import { hashPassword } from '@/lib/auth/password';
 import { POST as pixPOST } from '@/app/api/orders/[id]/pix/route';
 import { POST as pixSimulatePOST } from '@/app/api/orders/[id]/pix/simulate/route';
+import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
 // Deliberately future timestamps: `OrderService.getForUser` (called by this
@@ -61,7 +62,7 @@ async function seedProduct(name: string, category: string): Promise<string> {
   await db.orm.public.Product.create({
     id: productId,
     name,
-    category,
+    categoryId: await testCategoryId(category),
     tarotCard: 'A Estrela',
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',

@@ -76,6 +76,15 @@ function mediaFor(rows: readonly { url: string; mediaType: string; displayOrder:
   };
 }
 
+/**
+ * `Product.include('category')`'s relation type is weaker than a direct
+ * `db.orm.public.Category` query's inferred type — narrowed here to the one
+ * field the storefront reads.
+ */
+function categoryNameOf(product: { category: unknown }): string {
+  return (product.category as { name: string }).name;
+}
+
 /** Resolves a product's live sale state, price, and available stock — `OUT_OF_STOCK` (never an error) covers both "no sellable batch" and a resolved batch that is itself `SOLD_OUT`. */
 async function resolveSaleInfo(
   productId: string,
@@ -101,13 +110,15 @@ async function resolveSaleInfo(
 
 /**
  * The product list read (`GET /api/products`): identity, aroma notes, media,
- * and live sale state/price for every product. A product with no sellable
+ * and live sale state/price for every product. `category` is the related
+ * `Category.name` — the public shape stays a plain display string
+ * (product-categories design D3). A product with no sellable
  * batch is `OUT_OF_STOCK`, never an error (design D4).
  *
  * Contract: `specs/storefront-live-data/spec.md` "Product listing reads live data".
  */
 export async function listStorefrontProducts(): Promise<StorefrontProductListItem[]> {
-  const products = await db.orm.public.Product.orderBy((p) => p.createdAt.desc()).all();
+  const products = await db.orm.public.Product.include('category').orderBy((p) => p.createdAt.desc()).all();
   const allMedia = await db.orm.public.ProductMedia.all();
   const mediaByProduct = new Map<string, typeof allMedia>();
   for (const m of allMedia) {
@@ -122,7 +133,7 @@ export async function listStorefrontProducts(): Promise<StorefrontProductListIte
       return {
         id: p.id,
         name: p.name,
-        category: p.category,
+        category: categoryNameOf(p),
         aromaNotesJson: (p.aromaNotesJson as AromaNote[] | null) ?? [],
         media: mediaFor(mediaByProduct.get(p.id) ?? []),
         ...saleInfo,
@@ -139,7 +150,7 @@ export async function listStorefrontProducts(): Promise<StorefrontProductListIte
  * Contract: `specs/storefront-live-data/spec.md` "Product detail reads live data".
  */
 export async function getStorefrontProduct(id: string): Promise<StorefrontProductDetail | null> {
-  const p = await db.orm.public.Product.where({ id }).first();
+  const p = await db.orm.public.Product.where({ id }).include('category').first();
   if (!p) return null;
 
   const media = await db.orm.public.ProductMedia.where({ productId: id }).all();
@@ -148,7 +159,7 @@ export async function getStorefrontProduct(id: string): Promise<StorefrontProduc
   return {
     id: p.id,
     name: p.name,
-    category: p.category,
+    category: categoryNameOf(p),
     aromaNotesJson: (p.aromaNotesJson as AromaNote[] | null) ?? [],
     media: mediaFor(media),
     ...saleInfo,

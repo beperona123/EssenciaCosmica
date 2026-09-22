@@ -1,5 +1,4 @@
 import {
-  PRODUCT_CATEGORIES,
   productCreateSchema,
   productUpdateSchema,
   productFormSchema,
@@ -39,7 +38,7 @@ const validDescriptive = {
 
 const validCreate = {
   name: 'Óleo da Estrela',
-  category: 'Óleo',
+  categoryId: 'cat-oleo',
   tarotCard: 'A Estrela',
   description: 'Um óleo essencial para rituais noturnos.',
   ...validPhysicalFiscal,
@@ -54,13 +53,13 @@ describe('productCreateSchema', () => {
     });
     expect(parsed).toMatchObject({
       name: 'Óleo da Estrela',
-      category: 'Óleo',
+      categoryId: 'cat-oleo',
       tarotCard: 'A Estrela',
       description: 'Um óleo essencial para rituais noturnos.',
     });
   });
 
-  it.each(['name', 'category', 'tarotCard', 'description'] as const)(
+  it.each(['name', 'categoryId', 'tarotCard', 'description'] as const)(
     'rejects a missing required field: %s',
     (field) => {
       const body: Record<string, unknown> = { ...validCreate };
@@ -76,13 +75,17 @@ describe('productCreateSchema', () => {
     },
   );
 
-  it('rejects a category outside the fixed list', () => {
-    const res = productCreateSchema.safeParse({ ...validCreate, category: 'Perfume' });
-    expect(res.success).toBe(false);
+  // Whether the id names a real, active `Category` is checked against the
+  // database by the route (`assertActiveCategory`), not by this schema.
+  it('rejects an empty or whitespace-only categoryId', () => {
+    expect(productCreateSchema.safeParse({ ...validCreate, categoryId: '' }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...validCreate, categoryId: '   ' }).success).toBe(false);
   });
 
-  it.each(PRODUCT_CATEGORIES)('accepts the fixed category %s', (category) => {
-    expect(productCreateSchema.safeParse({ ...validCreate, category }).success).toBe(true);
+  it('no longer accepts the old free-text category field in place of categoryId', () => {
+    const body: Record<string, unknown> = { ...validCreate, category: 'Óleo' };
+    delete body.categoryId;
+    expect(productCreateSchema.safeParse(body).success).toBe(false);
   });
 
   it('does not accept price or stock (they are batch-owned)', () => {
@@ -108,9 +111,10 @@ describe('productUpdateSchema', () => {
     expect(res.success).toBe(true);
   });
 
-  it('still enforces the category enum when category is present', () => {
-    expect(productUpdateSchema.safeParse({ category: 'Óleo' }).success).toBe(true);
-    expect(productUpdateSchema.safeParse({ category: 'Xampu' }).success).toBe(false);
+  it('accepts a categoryId change but rejects clearing it', () => {
+    expect(productUpdateSchema.safeParse({ categoryId: 'cat-blend' }).success).toBe(true);
+    expect(productUpdateSchema.safeParse({ categoryId: '' }).success).toBe(false);
+    expect(productUpdateSchema.safeParse({ categoryId: null }).success).toBe(false);
   });
 
   it('rejects clearing a required field to an empty string', () => {
@@ -200,7 +204,7 @@ const validFormDescriptive = {
 describe('productFormSchema — physical & fiscal group', () => {
   const validForm = {
     name: 'Óleo da Estrela',
-    category: 'Óleo',
+    categoryId: 'cat-oleo',
     tarotCard: 'A Estrela',
     description: 'Um óleo essencial.',
     weightGrams: '150',
@@ -245,7 +249,7 @@ describe('productFormSchema — physical & fiscal group', () => {
 describe('productFormSchema — mandatory descriptive fields (product-content-completeness)', () => {
   const validForm = {
     name: 'Óleo da Estrela',
-    category: 'Óleo',
+    categoryId: 'cat-oleo',
     tarotCard: 'A Estrela',
     description: 'Um óleo essencial.',
     weightGrams: '150',

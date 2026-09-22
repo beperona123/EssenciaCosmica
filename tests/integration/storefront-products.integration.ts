@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { GET as productsGET } from '@/app/api/products/route';
 import { GET as productGET } from '@/app/api/products/[id]/route';
+import { testCategoryId } from './fixtures/category';
 
 /** The nine descriptive fields mandatory on every product (design D1). */
 async function seedProduct(over: {
@@ -23,7 +24,7 @@ async function seedProduct(over: {
   await db.orm.public.Product.create({
     id,
     name: over.name ?? `Produto ${id.slice(0, 8)}`,
-    category: over.category ?? 'Óleo',
+    categoryId: await testCategoryId(over.category ?? 'Óleo'),
     tarotCard: 'A Estrela',
     description: 'Descrição de teste',
     volume: over.volume ?? '10ml',
@@ -210,5 +211,30 @@ describe('GET /api/products/[id] (DB integration)', () => {
     expect(data.ritualPrePhrase).toBe('Antes de aplicar,');
     expect(data.ritualPhrase).toBe('respire fundo.');
     expect(data.ritualComplementaryText).toBe('Que seja.');
+  });
+});
+
+describe('category read-path — Product.categoryId resolves to Category.name (product-categories)', () => {
+  it('returns the related Category.name as the plain category string on list and detail', async () => {
+    const categoryName = `Blend ${crypto.randomUUID().slice(0, 8)}`;
+    const productId = await seedProduct({ category: categoryName });
+
+    const listed = (await (await list()).json()).data.find((p: { id: string }) => p.id === productId);
+    const detailed = (await (await detail(productId)).json()).data;
+
+    expect(listed.category).toBe(categoryName);
+    expect(detailed.category).toBe(categoryName);
+    expect(detailed).not.toHaveProperty('categoryId');
+  });
+
+  it('keeps showing the category name after that category is deactivated', async () => {
+    const categoryName = `Aposentada ${crypto.randomUUID().slice(0, 8)}`;
+    const productId = await seedProduct({ category: categoryName });
+    const categoryId = await testCategoryId(categoryName);
+    await db.orm.public.Category.where({ id: categoryId }).update({ isActive: false, updatedAt: new Date() });
+
+    const { data } = await (await detail(productId)).json();
+    expect(data.category).toBe(categoryName);
+    expect((await db.orm.public.Product.where({ id: productId }).first())?.categoryId).toBe(categoryId);
   });
 });

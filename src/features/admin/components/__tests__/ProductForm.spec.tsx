@@ -3,6 +3,12 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ProductForm } from '../ProductForm';
 
+/** Active categories as `ActiveCategoryGuard` hands them to the form (fetched from the API). */
+const CATEGORIES = [
+  { id: 'cat-oleo', name: 'Óleo' },
+  { id: 'cat-blend', name: 'Blend' },
+];
+
 /**
  * `product-physical-and-fiscal-attributes`: the form carries an "Envio e Fiscal"
  * section whose eight fields are all required and shape-validated, and it seeds
@@ -47,7 +53,7 @@ const fillPhysicalFiscal = () => {
 
 describe('ProductForm — Envio e Fiscal section', () => {
   it('renders the eight physical/fiscal inputs', () => {
-    render(<ProductForm onSubmit={jest.fn()} />);
+    render(<ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />);
     for (const label of [
       'Peso (g) *',
       'Altura (mm) *',
@@ -64,9 +70,9 @@ describe('ProductForm — Envio e Fiscal section', () => {
 
   it('blocks save while the section is empty', async () => {
     const onSubmit = jest.fn();
-    render(<ProductForm onSubmit={onSubmit} />);
+    render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} />);
     fillDescriptive();
-    // category via the Select is left unset too, but the point here is the new group
+    // categoryId via the Select is left unset too, but the point here is the new group
     fireEvent.click(screen.getByRole('button', { name: /salvar/i }));
     await waitFor(() => {
       expect(screen.getAllByText('Deve ser um número inteiro positivo').length).toBeGreaterThan(0);
@@ -76,7 +82,7 @@ describe('ProductForm — Envio e Fiscal section', () => {
 
   it('blocks save when NCM / CFOP / origem are malformed', async () => {
     const onSubmit = jest.fn();
-    render(<ProductForm onSubmit={onSubmit} />);
+    render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} />);
     fillDescriptive();
     fillPhysicalFiscal();
     fireEvent.change(screen.getByLabelText('NCM *'), { target: { value: '123' } });
@@ -94,6 +100,7 @@ describe('ProductForm — Envio e Fiscal section', () => {
   it('seeds the section from initialData on edit', () => {
     render(
       <ProductForm
+        categories={CATEGORIES}
         onSubmit={jest.fn()}
         initialData={{
           name: 'Editado',
@@ -111,7 +118,7 @@ describe('ProductForm — Envio e Fiscal section', () => {
 
 describe('ProductForm — new descriptive fields (D6)', () => {
   it('relabels ritualGuidance and ingredients to signal their storefront meaning', () => {
-    render(<ProductForm onSubmit={jest.fn()} />);
+    render(<ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />);
     expect(screen.getByLabelText(/Modo de uso/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Composição \(PT\)/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Ritual Guidance')).not.toBeInTheDocument();
@@ -119,7 +126,7 @@ describe('ProductForm — new descriptive fields (D6)', () => {
   });
 
   it('renders the three ritual-part fields, precautions, and composition-INCI', () => {
-    render(<ProductForm onSubmit={jest.fn()} />);
+    render(<ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />);
     expect(screen.getByLabelText(/Ritual — antes/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Ritual — frase/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Ritual — complemento/i)).toBeInTheDocument();
@@ -128,7 +135,7 @@ describe('ProductForm — new descriptive fields (D6)', () => {
   });
 
   it('renders a repeatable aroma-note row and can add another', () => {
-    render(<ProductForm onSubmit={jest.fn()} />);
+    render(<ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />);
     expect(screen.getAllByLabelText(/Nome da nota/)).toHaveLength(1);
     expect(screen.getAllByLabelText(/Descrição da nota/)).toHaveLength(1);
 
@@ -139,7 +146,7 @@ describe('ProductForm — new descriptive fields (D6)', () => {
 
   it('submits all nine mandatory descriptive fields', async () => {
     const onSubmit = jest.fn();
-    render(<ProductForm onSubmit={onSubmit} initialData={{ category: 'Óleo' }} />);
+    render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} initialData={{ categoryId: 'cat-oleo' }} />);
     fillDescriptive();
     fillPhysicalFiscal();
     fillMandatoryDescriptive();
@@ -175,12 +182,12 @@ describe('ProductForm — mandatory descriptive fields are required (product-con
   ] as const;
 
   it.each(REQUIRED_TEXT_FIELD_LABELS)('renders the %s label with a required marker', (_label, matcher) => {
-    render(<ProductForm onSubmit={jest.fn()} />);
+    render(<ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />);
     expect(screen.getByText(matcher).textContent).toMatch(/\*/);
   });
 
   it('renders the "Notas de aroma" legend with a required marker', () => {
-    render(<ProductForm onSubmit={jest.fn()} />);
+    render(<ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />);
     expect(screen.getByText(/Notas de aroma/).textContent).toMatch(/\*/);
   });
 
@@ -188,7 +195,7 @@ describe('ProductForm — mandatory descriptive fields are required (product-con
     'blocks save and does not call onSubmit when %s is left blank',
     async (_label, matcher) => {
       const onSubmit = jest.fn();
-      render(<ProductForm onSubmit={onSubmit} initialData={{ category: 'Óleo' }} />);
+      render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} initialData={{ categoryId: 'cat-oleo' }} />);
       fillDescriptive();
       fillPhysicalFiscal();
       fillMandatoryDescriptive();
@@ -205,7 +212,7 @@ describe('ProductForm — mandatory descriptive fields are required (product-con
 
   it('blocks save and does not call onSubmit when the only aroma-note row is left blank', async () => {
     const onSubmit = jest.fn();
-    render(<ProductForm onSubmit={onSubmit} initialData={{ category: 'Óleo' }} />);
+    render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} initialData={{ categoryId: 'cat-oleo' }} />);
     fillDescriptive();
     fillPhysicalFiscal();
     fillMandatoryDescriptive();
@@ -217,6 +224,49 @@ describe('ProductForm — mandatory descriptive fields are required (product-con
     await waitFor(() => {
       expect(screen.getAllByText(/obrigatóri[oa]/i).length).toBeGreaterThan(0);
     });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProductForm — category select (product-categories)', () => {
+  /** Radix Select mirrors its items into a hidden native <select> for form semantics. */
+  const nativeOptions = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('select option')).map((o) => ({
+      value: (o as HTMLOptionElement).value,
+      label: o.textContent,
+    }));
+
+  it('offers exactly the categories it is given, keyed by id — not a hardcoded list', () => {
+    const { container } = render(
+      <ProductForm categories={[{ id: 'cat-x', name: 'Categoria X' }]} onSubmit={jest.fn()} />,
+    );
+    const options = nativeOptions(container).filter((o) => o.value !== '');
+    expect(options).toEqual([{ value: 'cat-x', label: 'Categoria X' }]);
+  });
+
+  it('submits the selected categoryId', async () => {
+    const onSubmit = jest.fn();
+    render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} initialData={{ categoryId: 'cat-blend' }} />);
+    fillDescriptive();
+    fillPhysicalFiscal();
+    fillMandatoryDescriptive();
+
+    fireEvent.click(screen.getByRole('button', { name: /salvar/i }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0].categoryId).toBe('cat-blend');
+  });
+
+  it('blocks save when no category is selected', async () => {
+    const onSubmit = jest.fn();
+    render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} />);
+    fillDescriptive();
+    fillPhysicalFiscal();
+    fillMandatoryDescriptive();
+
+    fireEvent.click(screen.getByRole('button', { name: /salvar/i }));
+
+    await waitFor(() => expect(screen.getByText('Categoria é obrigatória')).toBeInTheDocument());
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });

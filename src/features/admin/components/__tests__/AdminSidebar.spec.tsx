@@ -10,4 +10,14 @@ describe('AdminSidebar', () => {
     const link = screen.getByRole('link', { name: /notas fiscais/i });
     expect(link).toHaveAttribute('href', '/admin/nfe');
   });
+
+  it('renders a "Categorias" nav entry linking to /admin/categories, right after "Produtos"', () => {
+    render(<AdminSidebar />);
+
+    const link = screen.getByRole('link', { name: /categorias/i });
+    expect(link).toHaveAttribute('href', '/admin/categories');
+
+    const hrefs = screen.getAllByRole('link').map((l) => l.getAttribute('href'));
+    expect(hrefs.indexOf('/admin/categories')).toBe(hrefs.indexOf('/admin/products') + 1);
+  });
 });

@@ -7,6 +7,7 @@ import { POST as dispatchPOST } from '@/app/api/admin/shipments/dispatch/route';
 import { POST as printPOST } from '@/app/api/admin/shipments/[id]/print/route';
 import { GET as ordersGET } from '@/app/api/admin/orders/route';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
+import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -62,7 +63,7 @@ async function seedProductWithBatch(batchStatus: 'ACTIVE' | 'PRE_SALE' = 'ACTIVE
   const productId = crypto.randomUUID();
   await db.orm.public.Product.create({
     id: productId,
-    category: 'oleos',
+    categoryId: await testCategoryId('oleos'),
     tarotCard: 'A Estrela',
     name: 'Óleo Essencial',
     description: 'Um blend ritualístico.',

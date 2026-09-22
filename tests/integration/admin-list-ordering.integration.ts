@@ -8,6 +8,7 @@ import { GET as batchesGET } from '@/app/api/admin/batches/route';
 import { GET as promotionsGET } from '@/app/api/admin/promotions/route';
 import { GET as usersGET } from '@/app/api/admin/users/route';
 import { GET as ordersGET } from '@/app/api/admin/orders/route';
+import { testCategoryId } from './fixtures/category';
 
 /**
  * list-pagination: every admin list endpoint returns rows in an explicit,
@@ -77,11 +78,11 @@ describe('Admin list endpoints order newest first (DB integration)', () => {
     const newer = crypto.randomUUID();
     productIds.push(older, newer);
     await db.orm.public.Product.create({
-      id: older, name: `Older ${RUN}`, category: 'Óleo', tarotCard: 'A Estrela', ...DESCRIPTIVE_FIELDS,
+      id: older, name: `Older ${RUN}`, categoryId: await testCategoryId('Óleo'), tarotCard: 'A Estrela', ...DESCRIPTIVE_FIELDS,
       description: 'x', price: 0, stock: 0, createdAt: OLDER, updatedAt: OLDER,
     });
     await db.orm.public.Product.create({
-      id: newer, name: `Newer ${RUN}`, category: 'Óleo', tarotCard: 'A Estrela', ...DESCRIPTIVE_FIELDS,
+      id: newer, name: `Newer ${RUN}`, categoryId: await testCategoryId('Óleo'), tarotCard: 'A Estrela', ...DESCRIPTIVE_FIELDS,
       description: 'x', price: 0, stock: 0, createdAt: NEWER, updatedAt: NEWER,
     });
 
@@ -96,7 +97,7 @@ describe('Admin list endpoints order newest first (DB integration)', () => {
     const productId = crypto.randomUUID();
     productIds.push(productId);
     await db.orm.public.Product.create({
-      id: productId, name: `Batch Product ${RUN}`, category: 'Óleo', tarotCard: 'A Estrela', ...DESCRIPTIVE_FIELDS,
+      id: productId, name: `Batch Product ${RUN}`, categoryId: await testCategoryId('Óleo'), tarotCard: 'A Estrela', ...DESCRIPTIVE_FIELDS,
       description: 'x', price: 0, stock: 0, updatedAt: new Date(),
     });
     const older = crypto.randomUUID();

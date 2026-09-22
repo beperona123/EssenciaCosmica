@@ -1,26 +1,13 @@
 import { z } from 'zod';
 
 /**
- * Fixed category list for `Product`. Kept here as the single source of truth
- * for the create/update API routes and the admin `ProductForm` select.
+ * `Product.categoryId` — the id of an admin-managed `Category`. The schema only
+ * checks shape; the routes verify it names an existing, *active* category via
+ * `assertActiveCategory` (`src/services/products/category.service.ts`).
  *
- * Contract: `openspec/specs/admin-products/spec.md`.
+ * Contract: `openspec/specs/admin-products/spec.md`, `openspec/specs/product-categories/spec.md`.
  */
-export const PRODUCT_CATEGORIES = [
-  'Óleo',
-  'Blend',
-  'Essência',
-  'Hidratante',
-  'Sérum',
-  'Kit',
-  'Outro',
-] as const;
-
-export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
-
-export const productCategorySchema = z.enum(PRODUCT_CATEGORIES, {
-  message: 'Categoria inválida',
-});
+const categoryIdSchema = z.string().trim().min(1, 'Categoria é obrigatória');
 
 /** Optional free-text descriptive fields shared by create and update. */
 const optionalText = z.string().trim().optional();
@@ -135,7 +122,7 @@ const physicalFiscalUpdateFields = {
  */
 export const productCreateSchema = z.object({
   name: z.string().trim().min(1, 'Nome é obrigatório'),
-  category: productCategorySchema,
+  categoryId: categoryIdSchema,
   tarotCard: z.string().trim().min(1, 'Tarot Card é obrigatório'),
   description: z.string().trim().min(1, 'Descrição é obrigatória'),
   subtitle: optionalText,
@@ -156,7 +143,7 @@ export type ProductCreateInput = z.infer<typeof productCreateSchema>;
  */
 export const productUpdateSchema = z.object({
   name: z.string().trim().min(1, 'Nome é obrigatório').optional(),
-  category: productCategorySchema.optional(),
+  categoryId: categoryIdSchema.optional(),
   tarotCard: z.string().trim().min(1, 'Tarot Card é obrigatório').optional(),
   description: z.string().trim().min(1, 'Descrição é obrigatória').optional(),
   subtitle: z.string().trim().nullable().optional(),
@@ -171,15 +158,15 @@ export const productUpdateSchema = z.object({
 export type ProductUpdateInput = z.infer<typeof productUpdateSchema>;
 
 /**
- * Form values for `ProductForm`. `category` is a plain non-empty string here —
- * it starts empty before the operator picks one, and the Select only ever
- * offers `PRODUCT_CATEGORIES` values. The enum itself is enforced server-side
- * by `productCreateSchema` / `productUpdateSchema`. The physical / fiscal group
- * is entered as text and validated for shape here; the API coerces the numbers.
+ * Form values for `ProductForm`. `categoryId` starts empty before the operator
+ * picks one; the Select only offers active categories fetched from
+ * `/api/admin/categories?active=true`, and the route re-checks it server-side.
+ * The physical / fiscal group is entered as text and validated for shape here;
+ * the API coerces the numbers.
  */
 export const productFormSchema = z.object({
   name: z.string().min(1, 'Nome é obrigatório'),
-  category: z.string().min(1, 'Categoria é obrigatória'),
+  categoryId: z.string().min(1, 'Categoria é obrigatória'),
   tarotCard: z.string().min(1, 'Tarot Card é obrigatório'),
   description: z.string().min(1, 'Descrição é obrigatória'),
   subtitle: z.string().optional(),

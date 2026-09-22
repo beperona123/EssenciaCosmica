@@ -278,7 +278,7 @@ namespace public {
 
   model Product {
     id             String         @id(map: "Product_pkey")
-    category       String
+    categoryId     String
     tarotCard      String
     name           String
     subtitle       String?
@@ -311,8 +311,21 @@ namespace public {
     productMedia   ProductMedia[]
     batches        Batch[]
     packagingOptionProducts PackagingOptionProduct[]
+    category       Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
     @@map("Product")
+  }
+
+  model Category {
+    id        String             @id @default(uuid())
+    name      String             @unique
+    isActive  Boolean            @default(true)
+    sortOrder Int                @default(0)
+    createdAt TimestampString(3) @default(now())
+    updatedAt TimestampString(3) @default(now())
+    products  Product[]
+
+    @@map("Category")
   }
 
   model OrderItem {

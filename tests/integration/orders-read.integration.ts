@@ -5,6 +5,7 @@ import { AuthService } from '@/services/auth.service';
 import { hashPassword } from '@/lib/auth/password';
 import { GET as listGET } from '@/app/api/orders/route';
 import { GET as detailGET } from '@/app/api/orders/[id]/route';
+import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
 
@@ -29,7 +30,9 @@ async function seedSharedProduct(): Promise<string> {
   await db.orm.public.Product.create({
     id,
     name: 'Óleo Teste',
-    category: 'Óleo',
+    // A name distinct from every other fixture's, so `productCategory` below
+    // can only have come through the Product → Category relation.
+    categoryId: await testCategoryId('Óleo Ritual'),
     tarotCard: 'A Estrela',
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',
@@ -134,7 +137,7 @@ describe('GET /api/orders/[id] (DB integration)', () => {
     const body = await res.json();
     expect(body.data.orderItems).toHaveLength(1);
     expect(body.data.orderItems[0].productName).toBe('Óleo Teste');
-    expect(body.data.orderItems[0].productCategory).toBe('Óleo');
+    expect(body.data.orderItems[0].productCategory).toBe('Óleo Ritual');
     expect(body.data.statusHistory).toHaveLength(1);
     expect(body.data.promotions).toHaveLength(2);
     expect(body.data.promotions[0].code).toBe('PROMO');

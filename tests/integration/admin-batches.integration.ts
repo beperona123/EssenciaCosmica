@@ -8,6 +8,7 @@ import {
   GET as batchGET,
   PATCH as batchPATCH,
 } from '@/app/api/admin/batches/[id]/route';
+import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -32,7 +33,7 @@ async function seedProduct(): Promise<string> {
   await db.orm.public.Product.create({
     id,
     name: `Produto Teste ${id.slice(0, 8)}`,
-    category: 'Óleo',
+    categoryId: await testCategoryId('Óleo'),
     tarotCard: 'A Estrela',
     description: 'x',
     ingredients: 'Óleos vegetais e essenciais.',

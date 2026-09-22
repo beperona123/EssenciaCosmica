@@ -8,6 +8,7 @@ import { POST as orderPOST } from '@/app/api/orders/route';
 import { PUT as reservationsPUT } from '@/app/api/cart/reservations/route';
 import { ReservationService } from '@/services/cart/reservation.service';
 import { CART_TOKEN_COOKIE } from '@/lib/constants/cart-reservation';
+import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
 
@@ -43,7 +44,7 @@ async function seedBatch(availableQuantity: number): Promise<{ productId: string
   await db.orm.public.Product.create({
     id: productId,
     name: 'Produto Reserva/Pedido',
-    category: 'Óleo',
+    categoryId: await testCategoryId('Óleo'),
     tarotCard: 'O Mundo',
     description: 'teste',
     ingredients: 'Óleos vegetais e essenciais.',

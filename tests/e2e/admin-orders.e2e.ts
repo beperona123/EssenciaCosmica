@@ -58,7 +58,7 @@ async function seedProduct(): Promise<string> {
   await db.orm.public.Product.create({
     id,
     name: `Óleo E2E ${RUN}`,
-    category: 'Óleo',
+    categoryId: await testCategoryId('Óleo'),
     tarotCard: 'The Star',
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',
@@ -102,6 +102,7 @@ interface SeedPromotion {
 }
 
 import { OrderStatus } from '../../src/lib/constants/order-status';
+import { testCategoryId } from './category-fixture';
 
 /** Seeds an order with one item and a time-ordered status history up to `status`. */
 async function seedOrder(opts: {
