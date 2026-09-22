@@ -24,7 +24,8 @@ async function globalSetup() {
   await db.runtime().execute(db.sql.public.Address.delete().build());
   await db.runtime().execute(db.sql.public.User.delete().build());
   await closeRawSql();
-  await db.close();
+  // Leave `db` open: global setup and teardown run in the same process and share this
+  // client, and a closed one can't reconnect. global-teardown.ts closes it.
 
   console.log('Database setup complete.');
 }
