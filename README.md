@@ -17,8 +17,8 @@ and Redis.
   documents; see each one's status banner for how it relates to the current implementation.
 - **Current architecture:** [`docs/BACK_ARCHITECTURE.md`](docs/BACK_ARCHITECTURE.md),
   [`docs/FRONT_ARCHITECTURE.md`](docs/FRONT_ARCHITECTURE.md).
-- **Shipped/in-flight/planned capabilities:** [`openspec/project.md`](openspec/project.md)
-  (the OpenSpec capability map; see [`openspec/WORKFLOW.md`](openspec/WORKFLOW.md) for how
+- **Capabilities:** `openspec list --specs` (shipped), `openspec list` (in-flight),
+  [`openspec/project.md`](openspec/project.md) (planned; see [`openspec/WORKFLOW.md`](openspec/WORKFLOW.md) for how
   to run a change end-to-end).
 
 ## Getting started (Dev Container setup)
