@@ -11,7 +11,6 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('@/reusable/layout/PublicHeader', () => ({ PublicHeader: () => null }));
-jest.mock('@/reusable/layout/Footer', () => ({ Footer: () => null }));
 jest.mock('@/reusable/ui/RoughCard', () => ({
   RoughCard: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));

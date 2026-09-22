@@ -1,5 +1,5 @@
 import { saveConsentAction } from './save-consent.action';
-import { ConsentService, ConsentError } from '@/services/consent/consent.service';
+import { ConsentService } from '@/services/consent/consent.service';
 import { err, ok } from '@/lib/result';
 
 jest.mock('@/services/consent/consent.service');

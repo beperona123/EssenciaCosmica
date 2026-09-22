@@ -1,6 +1,15 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { CookieConsentBanner } from './CookieConsentBanner';
+
+// Without this, the component's import chain (saveConsentAction ->
+// consent.service -> @/prisma/db) reaches the real Prisma Next runtime,
+// which is an ESM-only module Jest's CJS loader can't require directly —
+// see src/lib/test-infra/no-unmocked-real-clients.spec.ts's rule for why
+// unit specs must never transitively reach a real Prisma/Redis client.
+jest.mock('@/actions/consent/save-consent.action', () => ({
+  saveConsentAction: jest.fn(),
+}));
 
 // Mock cookies for test environment
 Object.defineProperty(window.document, 'cookie', {

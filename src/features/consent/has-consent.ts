@@ -12,7 +12,7 @@ export async function hasConsent(category: keyof ConsentCategories): Promise<boo
 
     const parsed = ConsentCategoriesSchema.parse(JSON.parse(consentCookie.value));
     return parsed[category] === true;
-  } catch (error) {
+  } catch {
     return false;
   }
 }

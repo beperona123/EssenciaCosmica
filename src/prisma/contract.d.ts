@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'b586eb9e546e01138d724f0cf4effebe5c13d6095b8884e23a259ab2dc39ba55'>;
+  StorageHashBase<'55dc39eb264edf6633084c738b403dc802e5975e0a9b318961eee617296a3088'>;
 export type ExecutionHash =
   ExecutionHashBase<'fc1bb536d63d6af716dcd1d0f4179f3fe9946190eb24b644e0eb96020dde2c02'>;
 export type ProfileHash =
@@ -668,6 +668,10 @@ export type FieldOutputTypes = {
       readonly defaultServiceIds: CodecTypes['pg/text@1']['output'];
       readonly insuranceDefaultEnabled: CodecTypes['pg/bool@1']['output'];
       readonly adminNotificationEmail: CodecTypes['pg/text@1']['output'] | null;
+      readonly whatsappUrl: CodecTypes['pg/text@1']['output'] | null;
+      readonly instagramUrl: CodecTypes['pg/text@1']['output'] | null;
+      readonly tiktokUrl: CodecTypes['pg/text@1']['output'] | null;
+      readonly contactEmail: CodecTypes['pg/text@1']['output'] | null;
       readonly packingFillFactor: Numeric<4, 2>;
       readonly packingMaxBoxes: CodecTypes['pg/int4@1']['output'];
       readonly walletLowBalanceThreshold: Numeric<10, 2> | null;
@@ -1114,6 +1118,10 @@ export type FieldInputTypes = {
       readonly defaultServiceIds: CodecTypes['pg/text@1']['input'];
       readonly insuranceDefaultEnabled: CodecTypes['pg/bool@1']['input'];
       readonly adminNotificationEmail: CodecTypes['pg/text@1']['input'] | null;
+      readonly whatsappUrl: CodecTypes['pg/text@1']['input'] | null;
+      readonly instagramUrl: CodecTypes['pg/text@1']['input'] | null;
+      readonly tiktokUrl: CodecTypes['pg/text@1']['input'] | null;
+      readonly contactEmail: CodecTypes['pg/text@1']['input'] | null;
       readonly packingFillFactor: CodecTypes['pg/numeric@1']['input'];
       readonly packingMaxBoxes: CodecTypes['pg/int4@1']['input'];
       readonly walletLowBalanceThreshold: CodecTypes['pg/numeric@1']['input'] | null;
@@ -1541,11 +1549,13 @@ export type StorageColumnTypes = {
       readonly cnpj: CodecTypes['pg/text@1']['output'];
       readonly complemento: CodecTypes['pg/text@1']['output'] | null;
       readonly concurrentLabelCap: CodecTypes['pg/int4@1']['output'];
+      readonly contactEmail: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: TimestampString<3>;
       readonly defaultServiceIds: CodecTypes['pg/text@1']['output'];
       readonly focusNfeEnvironment: CodecTypes['pg/text@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly inscricaoEstadual: CodecTypes['pg/text@1']['output'];
+      readonly instagramUrl: CodecTypes['pg/text@1']['output'] | null;
       readonly insuranceDefaultEnabled: CodecTypes['pg/bool@1']['output'];
       readonly logradouro: CodecTypes['pg/text@1']['output'];
       readonly municipio: CodecTypes['pg/text@1']['output'];
@@ -1563,9 +1573,11 @@ export type StorageColumnTypes = {
       readonly superFreteEnvironment: CodecTypes['pg/text@1']['output'];
       readonly superFreteFromCep: CodecTypes['pg/text@1']['output'];
       readonly superFretePlatformName: CodecTypes['pg/text@1']['output'];
+      readonly tiktokUrl: CodecTypes['pg/text@1']['output'] | null;
       readonly uf: CodecTypes['pg/text@1']['output'];
       readonly updatedAt: TimestampString<3>;
       readonly walletLowBalanceThreshold: Numeric<10, 2> | null;
+      readonly whatsappUrl: CodecTypes['pg/text@1']['output'] | null;
     };
     readonly User: {
       readonly authProvider: CodecTypes['pg/text@1']['output'];
@@ -1987,11 +1999,13 @@ export type StorageColumnInputTypes = {
       readonly cnpj: CodecTypes['pg/text@1']['input'];
       readonly complemento: CodecTypes['pg/text@1']['input'] | null;
       readonly concurrentLabelCap: CodecTypes['pg/int4@1']['input'];
+      readonly contactEmail: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly defaultServiceIds: CodecTypes['pg/text@1']['input'];
       readonly focusNfeEnvironment: CodecTypes['pg/text@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly inscricaoEstadual: CodecTypes['pg/text@1']['input'];
+      readonly instagramUrl: CodecTypes['pg/text@1']['input'] | null;
       readonly insuranceDefaultEnabled: CodecTypes['pg/bool@1']['input'];
       readonly logradouro: CodecTypes['pg/text@1']['input'];
       readonly municipio: CodecTypes['pg/text@1']['input'];
@@ -2009,9 +2023,11 @@ export type StorageColumnInputTypes = {
       readonly superFreteEnvironment: CodecTypes['pg/text@1']['input'];
       readonly superFreteFromCep: CodecTypes['pg/text@1']['input'];
       readonly superFretePlatformName: CodecTypes['pg/text@1']['input'];
+      readonly tiktokUrl: CodecTypes['pg/text@1']['input'] | null;
       readonly uf: CodecTypes['pg/text@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly walletLowBalanceThreshold: CodecTypes['pg/numeric@1']['input'] | null;
+      readonly whatsappUrl: CodecTypes['pg/text@1']['input'] | null;
     };
     readonly User: {
       readonly authProvider: CodecTypes['pg/text@1']['input'];
@@ -4625,6 +4641,26 @@ type ContractBase = Omit<
                   };
                 };
                 readonly adminNotificationEmail: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly whatsappUrl: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly instagramUrl: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly tiktokUrl: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly contactEmail: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
@@ -7619,6 +7655,22 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly whatsappUrl: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly instagramUrl: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly tiktokUrl: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly contactEmail: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly packingFillFactor: {
                 readonly nullable: false;
                 readonly type: {
@@ -7690,6 +7742,10 @@ type ContractBase = Omit<
                 readonly defaultServiceIds: { readonly column: 'defaultServiceIds' };
                 readonly insuranceDefaultEnabled: { readonly column: 'insuranceDefaultEnabled' };
                 readonly adminNotificationEmail: { readonly column: 'adminNotificationEmail' };
+                readonly whatsappUrl: { readonly column: 'whatsappUrl' };
+                readonly instagramUrl: { readonly column: 'instagramUrl' };
+                readonly tiktokUrl: { readonly column: 'tiktokUrl' };
+                readonly contactEmail: { readonly column: 'contactEmail' };
                 readonly packingFillFactor: { readonly column: 'packingFillFactor' };
                 readonly packingMaxBoxes: { readonly column: 'packingMaxBoxes' };
                 readonly walletLowBalanceThreshold: {

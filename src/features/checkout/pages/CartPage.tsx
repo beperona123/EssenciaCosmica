@@ -2,7 +2,6 @@
 
 import React, { useState } from 'react';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
-import { Footer } from '@/reusable/layout/Footer';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { CartItemList } from '../components/CartItemList';
@@ -84,7 +83,6 @@ export function CartPage() {
         )}
       </div>
       <PixModal orderId={pixOrderId} onClose={() => setPixOrderId(null)} onConfirmed={handlePaymentConfirmed} />
-      <Footer />
     </main>
   );
 }

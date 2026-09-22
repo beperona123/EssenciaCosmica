@@ -179,4 +179,47 @@ describe('PATCH /api/admin/config (DB integration)', () => {
     const res = await patch(token, { adminNotificationEmail: 'not-an-email' });
     expect(res.status).toBe(400);
   });
+
+  it('accepts valid social URLs and contactEmail, and allows clearing them to null', async () => {
+    const token = await adminToken();
+    
+    // Set valid fields
+    const res = await patch(token, { 
+      whatsappUrl: 'https://wa.me/5511999999999',
+      instagramUrl: 'https://instagram.com/essenciacosmica',
+      tiktokUrl: 'https://tiktok.com/@essenciacosmica',
+      contactEmail: 'contato@essenciacosmica.com.br'
+    });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.whatsappUrl).toBe('https://wa.me/5511999999999');
+    
+    // Clear to null
+    const resClear = await patch(token, {
+      whatsappUrl: null,
+      instagramUrl: null,
+      tiktokUrl: null,
+      contactEmail: null
+    });
+    expect(resClear.status).toBe(200);
+    const { data: dataClear } = await resClear.json();
+    expect(dataClear.whatsappUrl).toBeNull();
+    expect(dataClear.instagramUrl).toBeNull();
+  });
+
+  it('rejects malformed social URLs and contactEmail with 400', async () => {
+    const token = await adminToken();
+    
+    const resWhatsapp = await patch(token, { whatsappUrl: 'not-a-url' });
+    expect(resWhatsapp.status).toBe(400);
+
+    const resInstagram = await patch(token, { instagramUrl: 'not-a-url' });
+    expect(resInstagram.status).toBe(400);
+
+    const resTiktok = await patch(token, { tiktokUrl: 'not-a-url' });
+    expect(resTiktok.status).toBe(400);
+
+    const resEmail = await patch(token, { contactEmail: 'not-an-email' });
+    expect(resEmail.status).toBe(400);
+  });
 });

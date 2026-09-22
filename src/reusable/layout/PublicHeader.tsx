@@ -79,7 +79,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
       >
         {/* Left: Logo */}
         <div className="flex justify-start items-center relative z-50">
-          <Link href="/">
+          <Link href="/" aria-label="Essência Cósmica - Página inicial">
             {/* Mobile Logo Icon */}
             <LogoIcon className="block md:hidden w-16 h-16 text-[color:var(--color-logo-color)] hover:drop-shadow-[0_0_12px_var(--color-surface)] transition-colors duration-300 drop-shadow-sm/60" />
             {/* Desktop Vertical Logo */}
@@ -184,6 +184,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                   }
                 }}
                 data-testid="profile-menu-trigger"
+                aria-label={isAuthenticated && user ? user.firstName : 'Minha conta'}
               >
                 <User className="w-8 h-8 md:w-6 md:h-6 lg:w-8 lg:h-8" />
                 <Typography variant="headerLabel" color="inherit" className="hidden md:block">

@@ -14,7 +14,8 @@ const config = {
   moduleNameMapper: {
     "(^|/)email\\.service$": "<rootDir>/tests/integration/__mocks__/email.service.ts",
     "^@/(.*)$": "<rootDir>/src/$1",
-    "^jose$": "<rootDir>/tests/integration/__mocks__/jose.ts"
+    "^jose$": "<rootDir>/tests/integration/__mocks__/jose.ts",
+    "^next/cache$": "<rootDir>/tests/integration/__mocks__/next-cache.ts"
   },
   setupFilesAfterEnv: ["<rootDir>/tests/integration/setup.ts"],
   extensionsToTreatAsEsm: [".ts"],

@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, CONSENT_COOKIE } from './fixtures';
 import { prisma } from '../../src/lib/prisma';
 import { redis } from '../../src/lib/redis';
 import crypto from 'crypto';
@@ -20,7 +20,11 @@ test.describe('Authentication Flows', () => {
   test.beforeEach(async ({ page }) => {
     const uniqueIp = `10.0.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`;
     await page.setExtraHTTPHeaders({ 'x-forwarded-for': uniqueIp });
+    // Clears stale auth cookies for a clean slate, but that also wipes the
+    // shared fixture's pre-consented cookie — re-add it so the
+    // CookieConsentBanner doesn't pop up mid-flow and intercept clicks.
     await page.context().clearCookies();
+    await page.context().addCookies([CONSENT_COOKIE]);
   });
 
   test.describe('Cadastro Flow', () => {

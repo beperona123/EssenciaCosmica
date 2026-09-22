@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
@@ -41,6 +42,10 @@ const configPatchSchema = z
     defaultServiceIds: z.string().regex(SERVICE_IDS_REGEX, 'Lista de serviços inválida (ex: "1,2,17")'),
     insuranceDefaultEnabled: z.boolean(),
     adminNotificationEmail: z.string().email('E-mail inválido').nullable(),
+    whatsappUrl: z.string().url('URL inválida').nullable(),
+    instagramUrl: z.string().url('URL inválida').nullable(),
+    tiktokUrl: z.string().url('URL inválida').nullable(),
+    contactEmail: z.string().email('E-mail inválido').nullable(),
     packingFillFactor: z.number().min(1, 'Fator de ocupação deve ser maior ou igual a 1'),
     packingMaxBoxes: z.number().int().min(1, 'Máximo de caixas deve ser maior ou igual a 1'),
     walletLowBalanceThreshold: z.number().nonnegative().nullable(),
@@ -62,5 +67,10 @@ export const PATCH = apiHandler(async (req: NextRequest) => {
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
   const updated = await updateStoreConfig(parsed.data);
+  // The root layout (and every public page under it, including the Footer's
+  // legal/social content) is ISR-cached (see src/app/layout.tsx's `revalidate`).
+  // Force an immediate on-demand revalidation so an admin's change is visible
+  // on the very next page load instead of waiting out the time-based window.
+  revalidatePath('/', 'layout');
   return NextResponse.json({ data: updated }, { status: 200 });
 });

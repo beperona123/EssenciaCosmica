@@ -1,0 +1,329 @@
+[
+  {
+    "id": "table.ConsentLog",
+    "label": "Create table \"ConsentLog\"",
+    "summary": "Creates table \"ConsentLog\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ConsentLog"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ConsentLog\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ConsentLog\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ConsentLog\"",
+        "sql": "CREATE TABLE \"public\".\"ConsentLog\" (\n  \"categories\" json NOT NULL,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"ipAddress\" text,\n  \"policyVersion\" text NOT NULL,\n  \"userAgent\" text,\n  \"userId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ConsentLog\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ConsentLog\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.StoreConfig.contactEmail",
+    "label": "Add column \"contactEmail\" to \"StoreConfig\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "contactEmail",
+        "table": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"contactEmail\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "contactEmail"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"contactEmail\"",
+        "sql": "ALTER TABLE \"public\".\"StoreConfig\" ADD COLUMN \"contactEmail\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"contactEmail\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "contactEmail"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.StoreConfig.instagramUrl",
+    "label": "Add column \"instagramUrl\" to \"StoreConfig\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "instagramUrl",
+        "table": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"instagramUrl\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "instagramUrl"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"instagramUrl\"",
+        "sql": "ALTER TABLE \"public\".\"StoreConfig\" ADD COLUMN \"instagramUrl\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"instagramUrl\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "instagramUrl"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.StoreConfig.tiktokUrl",
+    "label": "Add column \"tiktokUrl\" to \"StoreConfig\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "tiktokUrl",
+        "table": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"tiktokUrl\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "tiktokUrl"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"tiktokUrl\"",
+        "sql": "ALTER TABLE \"public\".\"StoreConfig\" ADD COLUMN \"tiktokUrl\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"tiktokUrl\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "tiktokUrl"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.StoreConfig.whatsappUrl",
+    "label": "Add column \"whatsappUrl\" to \"StoreConfig\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "whatsappUrl",
+        "table": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"whatsappUrl\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "whatsappUrl"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"whatsappUrl\"",
+        "sql": "ALTER TABLE \"public\".\"StoreConfig\" ADD COLUMN \"whatsappUrl\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"whatsappUrl\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "whatsappUrl"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ConsentLog.ConsentLog_userId_createdAt_idx_f726f04a",
+    "label": "Create index \"ConsentLog_userId_createdAt_idx_f726f04a\" on \"ConsentLog\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ConsentLog_userId_createdAt_idx_f726f04a",
+        "table": "ConsentLog"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ConsentLog_userId_createdAt_idx_f726f04a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ConsentLog_userId_createdAt_idx_f726f04a\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ConsentLog_userId_createdAt_idx_f726f04a\"",
+        "sql": "CREATE INDEX \"ConsentLog_userId_createdAt_idx_f726f04a\" ON \"public\".\"ConsentLog\" (\"userId\", \"createdAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ConsentLog_userId_createdAt_idx_f726f04a\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ConsentLog_userId_createdAt_idx_f726f04a\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ConsentLog.ConsentLog_userId_idx_a489d58a",
+    "label": "Create index \"ConsentLog_userId_idx_a489d58a\" on \"ConsentLog\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ConsentLog_userId_idx_a489d58a",
+        "table": "ConsentLog"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ConsentLog_userId_idx_a489d58a\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ConsentLog_userId_idx_a489d58a\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ConsentLog_userId_idx_a489d58a\"",
+        "sql": "CREATE INDEX \"ConsentLog_userId_idx_a489d58a\" ON \"public\".\"ConsentLog\" (\"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ConsentLog_userId_idx_a489d58a\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ConsentLog_userId_idx_a489d58a\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.ConsentLog.ConsentLog_userId_fkey",
+    "label": "Add foreign key \"ConsentLog_userId_fkey\" on \"ConsentLog\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "ConsentLog_userId_fkey",
+        "table": "ConsentLog"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"ConsentLog_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ConsentLog_userId_fkey",
+          "public",
+          "\"public\".\"ConsentLog\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"ConsentLog_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"ConsentLog\"\nADD CONSTRAINT \"ConsentLog_userId_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"public\".\"User\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"ConsentLog_userId_fkey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "ConsentLog_userId_fkey",
+          "public",
+          "\"public\".\"ConsentLog\""
+        ]
+      }
+    ]
+  }
+]

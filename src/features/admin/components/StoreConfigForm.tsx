@@ -53,6 +53,11 @@ export const storeConfigSchema = z.object({
   insuranceDefaultEnabled: z.boolean(),
   // Notificações
   adminNotificationEmail: z.string().email('E-mail inválido').optional().or(z.literal('')),
+  // Redes Sociais / Contato
+  whatsappUrl: z.string().url('URL inválida').optional().or(z.literal('')),
+  instagramUrl: z.string().url('URL inválida').optional().or(z.literal('')),
+  tiktokUrl: z.string().url('URL inválida').optional().or(z.literal('')),
+  contactEmail: z.string().email('E-mail inválido').optional().or(z.literal('')),
   // Ajustes
   packingFillFactor: z.coerce.number().min(1, 'Fator de ocupação deve ser maior ou igual a 1'),
   packingMaxBoxes: z.coerce.number().int().min(1, 'Máximo de caixas deve ser maior ou igual a 1'),
@@ -107,6 +112,10 @@ export function StoreConfigForm({
       defaultServiceIds: initialData?.defaultServiceIds ?? '',
       insuranceDefaultEnabled: initialData?.insuranceDefaultEnabled ?? false,
       adminNotificationEmail: initialData?.adminNotificationEmail ?? '',
+      whatsappUrl: initialData?.whatsappUrl ?? '',
+      instagramUrl: initialData?.instagramUrl ?? '',
+      tiktokUrl: initialData?.tiktokUrl ?? '',
+      contactEmail: initialData?.contactEmail ?? '',
       packingFillFactor: initialData?.packingFillFactor ?? 1.3,
       packingMaxBoxes: initialData?.packingMaxBoxes ?? 3,
       walletLowBalanceThreshold: initialData?.walletLowBalanceThreshold ?? '',
@@ -473,6 +482,69 @@ export function StoreConfigForm({
                   <FormLabel className="text-umber">E-mail de notificações do admin</FormLabel>
                   <FormControl>
                     <Input type="email" placeholder="Opcional" {...field} className="text-umber border-umber" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+        </section>
+
+        {/* Redes Sociais / Contato */}
+        <section className="space-y-5">
+          <Typography as="h3" variant="h3" color="light-bg" className="text-umber">Redes Sociais / Contato</Typography>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <FormField
+              control={form.control}
+              name="whatsappUrl"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-umber">URL do WhatsApp</FormLabel>
+                  <FormControl>
+                    <Input type="url" placeholder="https://wa.me/..." {...field} className="text-umber border-umber" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="instagramUrl"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-umber">URL do Instagram</FormLabel>
+                  <FormControl>
+                    <Input type="url" placeholder="https://instagram.com/..." {...field} className="text-umber border-umber" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <FormField
+              control={form.control}
+              name="tiktokUrl"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-umber">URL do TikTok</FormLabel>
+                  <FormControl>
+                    <Input type="url" placeholder="https://tiktok.com/@..." {...field} className="text-umber border-umber" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="contactEmail"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-umber">E-mail de Contato Público</FormLabel>
+                  <FormControl>
+                    <Input type="email" placeholder="contato@..." {...field} className="text-umber border-umber" />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

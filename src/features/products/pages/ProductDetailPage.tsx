@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
-import { Footer } from '@/reusable/layout/Footer';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { RoughCard } from '@/reusable/ui/RoughCard';
@@ -30,7 +29,6 @@ function ProductNotFound() {
         </Typography>
         <Link href="/produtos"><Button size="lg">Ver todos os produtos</Button></Link>
       </div>
-      <Footer />
     </main>
   );
 }

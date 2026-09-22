@@ -21,6 +21,7 @@ jest.mock('@/prisma/db', () => ({
 
 import {
   get,
+  getFresh,
   update,
   assertConfigured,
   __CACHE_TTL_MS,
@@ -51,6 +52,10 @@ const defaultsRow = () => ({
   superFretePlatformName: '',
   superFreteContactEmail: '',
   defaultServiceIds: '',
+  whatsappUrl: null,
+  instagramUrl: null,
+  tiktokUrl: null,
+  contactEmail: null,
   insuranceDefaultEnabled: false,
   packingFillFactor: '1.30',
   packingMaxBoxes: 3,
@@ -105,6 +110,18 @@ describe('StoreConfigService', () => {
       );
     });
 
+    it('seeds social and contact fields as null by default', async () => {
+      mockFirst.mockResolvedValueOnce(null);
+      mockCreate.mockResolvedValueOnce(defaultsRow());
+
+      const config = await get();
+
+      expect(config.whatsappUrl).toBeNull();
+      expect(config.instagramUrl).toBeNull();
+      expect(config.tiktokUrl).toBeNull();
+      expect(config.contactEmail).toBeNull();
+    });
+
     it('returns the existing row without seeding when one is present', async () => {
       mockFirst.mockResolvedValueOnce({ ...defaultsRow(), cnpj: '12.345.678/0001-90' });
 
@@ -131,6 +148,28 @@ describe('StoreConfigService', () => {
       await get();
 
       expect(mockFirst).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('getFresh', () => {
+    it('always reads the DB, ignoring a still-valid cache entry', async () => {
+      mockFirst.mockResolvedValue(defaultsRow());
+
+      await get();
+      await getFresh();
+      await getFresh();
+
+      expect(mockFirst).toHaveBeenCalledTimes(3);
+    });
+
+    it('seeds the singleton on first run, same as get()', async () => {
+      mockFirst.mockResolvedValueOnce(null);
+      mockCreate.mockResolvedValueOnce(defaultsRow());
+
+      const config = await getFresh();
+
+      expect(mockCreate).toHaveBeenCalledTimes(1);
+      expect(config.cnpj).toBe('');
     });
 
     it('falls back to a re-read when the seed insert races another writer', async () => {
@@ -176,6 +215,33 @@ describe('StoreConfigService', () => {
 
       expect(mockCreate).toHaveBeenCalledTimes(1);
       expect(updated.cep).toBe('01001-000');
+    });
+
+    it('round-trips the social and contact fields', async () => {
+      mockFirst.mockResolvedValueOnce(defaultsRow());
+      mockFirst.mockResolvedValueOnce(defaultsRow());
+      
+      const updatedFields = {
+        whatsappUrl: 'https://wa.me/5511999999999',
+        instagramUrl: 'https://instagram.com/essenciacosmica',
+        tiktokUrl: 'https://tiktok.com/@essenciacosmica',
+        contactEmail: 'contato@essenciacosmica.com.br'
+      };
+      
+      mockUpdate.mockResolvedValueOnce({ ...defaultsRow(), ...updatedFields });
+
+      const updated = await update(updatedFields);
+
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ...updatedFields,
+          updatedAt: expect.any(Date),
+        }),
+      );
+      expect(updated.whatsappUrl).toBe(updatedFields.whatsappUrl);
+      expect(updated.instagramUrl).toBe(updatedFields.instagramUrl);
+      expect(updated.tiktokUrl).toBe(updatedFields.tiktokUrl);
+      expect(updated.contactEmail).toBe(updatedFields.contactEmail);
     });
   });
 

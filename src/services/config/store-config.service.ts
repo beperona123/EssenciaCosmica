@@ -32,6 +32,10 @@ export interface StoreConfig {
   defaultServiceIds: string;
   insuranceDefaultEnabled: boolean;
   adminNotificationEmail: string | null;
+  whatsappUrl: string | null;
+  instagramUrl: string | null;
+  tiktokUrl: string | null;
+  contactEmail: string | null;
   packingFillFactor: string | number;
   packingMaxBoxes: number;
   walletLowBalanceThreshold: string | number | null;
@@ -88,6 +92,10 @@ const DEFAULTS: Omit<StoreConfig, 'id' | 'singleton' | 'createdAt' | 'updatedAt'
   defaultServiceIds: '1,2',
   insuranceDefaultEnabled: false,
   adminNotificationEmail: null,
+  whatsappUrl: null,
+  instagramUrl: null,
+  tiktokUrl: null,
+  contactEmail: null,
   packingFillFactor: '1.30',
   packingMaxBoxes: 3,
   walletLowBalanceThreshold: null,
@@ -128,6 +136,20 @@ export async function get(): Promise<StoreConfig> {
   const value = await loadOrSeed();
   cache = { value, expiresAt: Date.now() + __CACHE_TTL_MS };
   return value;
+}
+
+/**
+ * Reads the store configuration straight from the DB, bypassing the
+ * in-process cache. Next.js builds this module into separate bundles for
+ * Route Handlers and Server Component renders, so the module-level `cache`
+ * populated by one is not reliably visible to (or bustable from) the other —
+ * `update()`'s cache bust can't be trusted to reach every render path.
+ * Callers that already sit behind their own request-scoped or page-level
+ * caching (e.g. the Footer, behind Next's ISR `revalidate`) should use this
+ * instead of `get()` to avoid serving a stale cached value indefinitely.
+ */
+export async function getFresh(): Promise<StoreConfig> {
+  return loadOrSeed();
 }
 
 /**

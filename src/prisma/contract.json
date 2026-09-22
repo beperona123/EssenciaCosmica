@@ -4358,6 +4358,13 @@
                   "kind": "scalar"
                 }
               },
+              "contactEmail": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "createdAt": {
                 "nullable": false,
                 "type": {
@@ -4391,6 +4398,13 @@
               },
               "inscricaoEstadual": {
                 "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "instagramUrl": {
+                "nullable": true,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -4519,6 +4533,13 @@
                   "kind": "scalar"
                 }
               },
+              "tiktokUrl": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "uf": {
                 "nullable": false,
                 "type": {
@@ -4546,6 +4567,13 @@
                     "scale": 2
                   }
                 }
+              },
+              "whatsappUrl": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
               }
             },
             "relations": {},
@@ -4569,6 +4597,9 @@
                 "concurrentLabelCap": {
                   "column": "concurrentLabelCap"
                 },
+                "contactEmail": {
+                  "column": "contactEmail"
+                },
                 "createdAt": {
                   "column": "createdAt"
                 },
@@ -4583,6 +4614,9 @@
                 },
                 "inscricaoEstadual": {
                   "column": "inscricaoEstadual"
+                },
+                "instagramUrl": {
+                  "column": "instagramUrl"
                 },
                 "insuranceDefaultEnabled": {
                   "column": "insuranceDefaultEnabled"
@@ -4635,6 +4669,9 @@
                 "superFretePlatformName": {
                   "column": "superFretePlatformName"
                 },
+                "tiktokUrl": {
+                  "column": "tiktokUrl"
+                },
                 "uf": {
                   "column": "uf"
                 },
@@ -4643,6 +4680,9 @@
                 },
                 "walletLowBalanceThreshold": {
                   "column": "walletLowBalanceThreshold"
+                },
+                "whatsappUrl": {
+                  "column": "whatsappUrl"
                 }
               },
               "namespaceId": "public",
@@ -8111,6 +8151,11 @@
                   "nativeType": "int4",
                   "nullable": false
                 },
+                "contactEmail": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
                 "createdAt": {
                   "codecId": "pg/timestamp-string@1",
                   "default": {
@@ -8158,6 +8203,11 @@
                   },
                   "nativeType": "text",
                   "nullable": false
+                },
+                "instagramUrl": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
                 },
                 "insuranceDefaultEnabled": {
                   "codecId": "pg/bool@1",
@@ -8304,6 +8354,11 @@
                   "nativeType": "text",
                   "nullable": false
                 },
+                "tiktokUrl": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
                 "uf": {
                   "codecId": "pg/text@1",
                   "default": {
@@ -8333,6 +8388,11 @@
                     "precision": 10,
                     "scale": 2
                   }
+                },
+                "whatsappUrl": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
                 }
               },
               "foreignKeys": [],
@@ -8591,7 +8651,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "b586eb9e546e01138d724f0cf4effebe5c13d6095b8884e23a259ab2dc39ba55"
+    "storageHash": "55dc39eb264edf6633084c738b403dc802e5975e0a9b318961eee617296a3088"
   },
   "execution": {
     "executionHash": "fc1bb536d63d6af716dcd1d0f4179f3fe9946190eb24b644e0eb96020dde2c02",

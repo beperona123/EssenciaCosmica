@@ -31,6 +31,10 @@ interface StoreConfig {
   defaultServiceIds: string;
   insuranceDefaultEnabled: boolean;
   adminNotificationEmail: string | null;
+  whatsappUrl: string | null;
+  instagramUrl: string | null;
+  tiktokUrl: string | null;
+  contactEmail: string | null;
   packingFillFactor: number;
   packingMaxBoxes: number;
   walletLowBalanceThreshold: number | null;
@@ -68,13 +72,17 @@ export default function StoreConfigPage() {
       const payload = {
         ...data,
         uf: data.uf.toUpperCase(),
-        nomeFantasia: data.nomeFantasia?.trim() ? data.nomeFantasia : null,
-        complemento: data.complemento?.trim() ? data.complemento : null,
-        municipioIbge: data.municipioIbge?.trim() ? data.municipioIbge : null,
+        nomeFantasia: data.nomeFantasia?.trim() || null,
+        complemento: data.complemento?.trim() || null,
+        municipioIbge: data.municipioIbge?.trim() || null,
         walletLowBalanceThreshold: data.walletLowBalanceThreshold?.trim()
           ? parseFloat(data.walletLowBalanceThreshold)
           : null,
-        adminNotificationEmail: data.adminNotificationEmail?.trim() ? data.adminNotificationEmail : null,
+        adminNotificationEmail: data.adminNotificationEmail?.trim() || null,
+        whatsappUrl: data.whatsappUrl?.trim() || null,
+        instagramUrl: data.instagramUrl?.trim() || null,
+        tiktokUrl: data.tiktokUrl?.trim() || null,
+        contactEmail: data.contactEmail?.trim() || null,
       };
       const res = await axios.patch('/api/admin/config', payload);
       setConfig(res.data.data);
@@ -109,6 +117,10 @@ export default function StoreConfigPage() {
             complemento: config.complemento ?? '',
             municipioIbge: config.municipioIbge ?? '',
             adminNotificationEmail: config.adminNotificationEmail ?? '',
+            whatsappUrl: config.whatsappUrl ?? '',
+            instagramUrl: config.instagramUrl ?? '',
+            tiktokUrl: config.tiktokUrl ?? '',
+            contactEmail: config.contactEmail ?? '',
             walletLowBalanceThreshold:
               config.walletLowBalanceThreshold != null ? String(config.walletLowBalanceThreshold) : '',
             nfeAmbiente: config.nfeAmbiente as StoreConfigFormValues['nfeAmbiente'],
