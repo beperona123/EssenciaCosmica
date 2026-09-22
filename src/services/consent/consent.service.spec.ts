@@ -1,5 +1,5 @@
 import { ConsentService, ConsentError } from './consent.service';
-import { ValidationError } from '@/lib/errors';
+import type { ConsentCategories } from '@/features/consent/consent.schema';
 
 const mockConsentLog = {
   where: jest.fn(),
@@ -12,8 +12,8 @@ jest.mock('@/prisma/db', () => {
       orm: {
         public: {
           ConsentLog: {
-            where: (...args: any[]) => mockConsentLog.where(...args),
-            create: (...args: any[]) => mockConsentLog.create(...args),
+            where: (...args: unknown[]) => mockConsentLog.where(...args),
+            create: (...args: unknown[]) => mockConsentLog.create(...args),
           },
         },
       },
@@ -72,7 +72,7 @@ describe('ConsentService', () => {
       // Pass invalid categories schema
       const result = await ConsentService.updateConsent(
         'user-1',
-        {} as any,
+        {} as unknown as ConsentCategories,
         { ipAddress: '127.0.0.1', userAgent: 'Jest' }
       );
       

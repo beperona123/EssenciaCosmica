@@ -1,5 +1,4 @@
 import { db } from '@/prisma/db';
-import { z } from 'zod';
 import { Result, ok, err } from '@/lib/result';
 import { ApplicationError } from '@/lib/errors';
 

@@ -32,9 +32,13 @@ const JEST_SETUP_FILE = path.join(process.cwd(), 'jest.setup.ts');
  * Modules that construct a real external-service client. A spec's import
  * graph reaching one of these without mocking it is a violation. Explicit and
  * reviewer-extended, same shape as `admin-no-raw-sql.spec.ts`'s
- * `ROUTE_RAW_SQL_ALLOWLIST` — not auto-discovered.
+ * `ROUTE_RAW_SQL_ALLOWLIST` — not auto-discovered. `src/prisma/db.ts` is the
+ * Prisma Next runtime client (`db.orm`/`db.sql`) — an ESM-only module Jest's
+ * CJS loader can't require, so reaching it unmocked fails the whole suite
+ * loudly rather than leaking a connection quietly, same risk class as the
+ * other two.
  */
-const WATCHED_MODULES = ['src/lib/redis.ts', 'src/lib/prisma.ts'];
+const WATCHED_MODULES = ['src/lib/redis.ts', 'src/lib/prisma.ts', 'src/prisma/db.ts'];
 
 // Same exclusion as jest.config.ts's `testPathIgnorePatterns` for the unit
 // suite: tests/e2e and tests/integration live outside `src/` entirely (not
@@ -160,7 +164,7 @@ describe('test-suite-integrity: no unmocked real client in a unit spec\'s import
   describe.each(specFiles.map((f) => path.relative(process.cwd(), f).split(path.sep).join('/')))(
     '%s',
     (rel) => {
-      it('never reaches @/lib/redis or @/lib/prisma without mocking it', () => {
+      it('never reaches @/lib/redis, @/lib/prisma, or @/prisma/db without mocking it', () => {
         const violations = findUnmockedWatchedModules(path.join(process.cwd(), rel));
         expect(violations).toEqual([]);
       });

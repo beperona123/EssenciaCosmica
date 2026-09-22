@@ -31,6 +31,10 @@ interface StoreConfig {
   defaultServiceIds: string;
   insuranceDefaultEnabled: boolean;
   adminNotificationEmail: string | null;
+  whatsappUrl: string | null;
+  instagramUrl: string | null;
+  tiktokUrl: string | null;
+  contactEmail: string | null;
   packingFillFactor: number;
   packingMaxBoxes: number;
   walletLowBalanceThreshold: number | null;
@@ -75,6 +79,10 @@ export default function StoreConfigPage() {
           ? parseFloat(data.walletLowBalanceThreshold)
           : null,
         adminNotificationEmail: data.adminNotificationEmail?.trim() ? data.adminNotificationEmail : null,
+        whatsappUrl: data.whatsappUrl?.trim() ? data.whatsappUrl : null,
+        instagramUrl: data.instagramUrl?.trim() ? data.instagramUrl : null,
+        tiktokUrl: data.tiktokUrl?.trim() ? data.tiktokUrl : null,
+        contactEmail: data.contactEmail?.trim() ? data.contactEmail : null,
       };
       const res = await axios.patch('/api/admin/config', payload);
       setConfig(res.data.data);
@@ -109,6 +117,10 @@ export default function StoreConfigPage() {
             complemento: config.complemento ?? '',
             municipioIbge: config.municipioIbge ?? '',
             adminNotificationEmail: config.adminNotificationEmail ?? '',
+            whatsappUrl: config.whatsappUrl ?? '',
+            instagramUrl: config.instagramUrl ?? '',
+            tiktokUrl: config.tiktokUrl ?? '',
+            contactEmail: config.contactEmail ?? '',
             walletLowBalanceThreshold:
               config.walletLowBalanceThreshold != null ? String(config.walletLowBalanceThreshold) : '',
             nfeAmbiente: config.nfeAmbiente as StoreConfigFormValues['nfeAmbiente'],

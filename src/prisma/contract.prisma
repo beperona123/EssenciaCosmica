@@ -515,6 +515,12 @@ namespace public {
     // Notifications
     adminNotificationEmail  String?
 
+    // Public Contact / Social
+    whatsappUrl             String?
+    instagramUrl            String?
+    tiktokUrl               String?
+    contactEmail            String?
+
     // Tunables
     packingFillFactor       Numeric(4, 2)
     packingMaxBoxes         Int                 @default(3)

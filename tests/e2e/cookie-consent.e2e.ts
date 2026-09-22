@@ -1,5 +1,4 @@
 import { test, expect } from './fixtures';
-import { prisma } from '../../src/lib/prisma';
 import type { APIResponse } from '@playwright/test';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
@@ -121,6 +120,6 @@ test.describe('Cookie Consent Banner', () => {
 
     expect(logs.length).toBeGreaterThan(0);
     expect(logs[0].policyVersion).toBe('1.0');
-    expect((logs[0].categories as any).analytics).toBe(true);
+    expect((logs[0].categories as Record<string, unknown>).analytics).toBe(true);
   });
 });

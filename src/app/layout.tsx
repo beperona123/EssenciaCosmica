@@ -31,6 +31,12 @@ export const metadata: Metadata = {
   description: "Ritualistic symbolic commerce & Tarot-based experiences",
 };
 
+// Public pages otherwise qualify for full static prerendering (no dynamic
+// API is used elsewhere in the tree), which would freeze the Footer's
+// StoreConfig read at build time forever. ISR bounds staleness to the same
+// 30s the in-process store-config cache already uses.
+export const revalidate = 30;
+
 import { DesignSystemProvider } from "@/reusable/providers/DesignSystemProvider";
 import { Toaster } from "@/reusable/ui/sonner";
 import { Footer } from "@/reusable/layout/Footer";

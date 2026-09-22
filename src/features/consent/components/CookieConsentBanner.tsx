@@ -16,8 +16,11 @@ export function CookieConsentBanner() {
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
 
   useEffect(() => {
+    // Reading document.cookie is client-only; this mount flag avoids an
+    // SSR/hydration mismatch, same approved pattern as elsewhere in the app.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
-    
+
     // Check for existing consent
     const cookies = document.cookie.split(';');
     const consentCookie = cookies.find((c) => c.trim().startsWith(`${CONSENT_COOKIE_KEY}=`));
