@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { prisma } from '../../src/lib/prisma';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
+import { testCategoryId } from './category-fixture';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -51,7 +52,7 @@ async function seedProduct(name: string): Promise<string> {
   await db.orm.public.Product.create({
     id,
     name,
-    category: 'Óleo',
+    categoryId: await testCategoryId('Óleo'),
     tarotCard: 'A Estrela',
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',

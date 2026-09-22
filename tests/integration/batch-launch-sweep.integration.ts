@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { GET as cronGET } from '@/app/api/cron/batch-launch-sweep/route';
+import { testCategoryId } from './fixtures/category';
 
 const SECRET = process.env.CRON_SECRET!;
 const PAST = new Date(Date.now() - 60_000);
@@ -12,7 +13,7 @@ async function seedProduct(): Promise<string> {
   await db.orm.public.Product.create({
     id,
     name: `Produto Sweep ${id.slice(0, 8)}`,
-    category: 'Óleo',
+    categoryId: await testCategoryId('Óleo'),
     tarotCard: 'A Estrela',
     description: 'x',
     ingredients: 'Óleos vegetais e essenciais.',

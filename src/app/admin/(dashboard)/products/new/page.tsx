@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
 import { ProductForm, ProductFormValues } from '@/features/admin/components/ProductForm';
+import { ActiveCategoryGuard } from '@/features/admin/components/ActiveCategoryGuard';
 import { RoughCard } from '@/reusable/ui/RoughCard';
 import { appToast } from '@/lib/toast';
 import { createAdminProduct } from '@/features/admin/hooks/useAdminProducts';
@@ -42,10 +43,15 @@ export default function NewProductPage() {
       />
 
       <RoughCard className="p-8">
-        <ProductForm
-          onSubmit={handleFormSubmit}
-          submitLabel="Salvar Produto"
-        />
+        <ActiveCategoryGuard>
+          {(categories) => (
+            <ProductForm
+              categories={categories}
+              onSubmit={handleFormSubmit}
+              submitLabel="Salvar Produto"
+            />
+          )}
+        </ActiveCategoryGuard>
       </RoughCard>
 
       <ConfirmDialog

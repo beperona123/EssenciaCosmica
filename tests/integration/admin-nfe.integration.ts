@@ -7,6 +7,7 @@ import { POST as nfePOST, DELETE as nfeDELETE } from '@/app/api/admin/orders/[id
 import { GET as nfeSearchGET } from '@/app/api/admin/nfe/route';
 import { FiscalSearchService } from '@/services/fiscal/fiscal-search.service';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
+import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -71,7 +72,7 @@ async function seedFiscalOrder(): Promise<string> {
   const productId = crypto.randomUUID();
   await db.orm.public.Product.create({
     id: productId,
-    category: 'oleos',
+    categoryId: await testCategoryId('oleos'),
     tarotCard: 'A Estrela',
     name: 'Óleo Essencial',
     description: 'Um blend ritualístico.',

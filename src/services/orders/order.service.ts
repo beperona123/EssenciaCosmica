@@ -48,7 +48,8 @@ function round2(n: number): number {
 
 /**
  * Order items with their catalog name/category flattened on — from
- * `.include('orderItems', (items) => items.include('product'))`. Image/media
+ * `.include('orderItems', (items) => items.include('product', (p) => p.include('category')))`,
+ * with `productCategory` read through `Product.category` → `Category.name`. Image/media
  * enrichment is out of scope (`storefront-live-data` owns full catalog data).
  */
 function mapOrderItems(items: readonly Record<string, unknown>[]) {
@@ -61,7 +62,7 @@ function mapOrderItems(items: readonly Record<string, unknown>[]) {
       price: Number(item.price),
       batchId: (item.batchId as string | null | undefined) ?? null,
       productName: (product?.name as string | undefined) ?? null,
-      productCategory: (product?.category as string | undefined) ?? null,
+      productCategory: ((product?.category as Record<string, unknown> | null | undefined)?.name as string | undefined) ?? null,
     };
   });
 }
@@ -441,7 +442,7 @@ export class OrderService {
 
     const all = await db.orm.public.Order
       .where({ userId })
-      .include('orderItems', (items) => items.include('product'))
+      .include('orderItems', (items) => items.include('product', (product) => product.include('category')))
       .include('promotions')
       .include('shippingAddress')
       .all();
@@ -509,7 +510,7 @@ export class OrderService {
   static async getForUser(userId: string, id: string) {
     const order = await db.orm.public.Order
       .where({ id, userId })
-      .include('orderItems', (items) => items.include('product'))
+      .include('orderItems', (items) => items.include('product', (product) => product.include('category')))
       .include('promotions')
       .include('shippingAddress')
       .first();

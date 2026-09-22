@@ -94,7 +94,7 @@
     "zod": "^4.4.3"
   },
   "lint-staged": {
-    "*.{js,jsx,ts,tsx}": "eslint --fix --max-warnings 0"
+    "*.{js,jsx,ts,tsx}": "eslint --fix --max-warnings 0 --no-warn-ignored"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",

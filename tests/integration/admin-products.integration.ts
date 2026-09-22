@@ -5,6 +5,7 @@ import { db } from '@/prisma/db';
 import { hashPassword } from '@/lib/auth/password';
 import { GET as productsGET, POST as productsPOST } from '@/app/api/admin/products/route';
 import { PATCH as productPATCH } from '@/app/api/admin/products/[id]/route';
+import { testCategoryId } from './fixtures/category';
 
 /** A valid physical + fiscal group for a create payload. */
 const validPhysicalFiscal = {
@@ -87,16 +88,22 @@ function authedGET(url: string, token: string) {
   return new NextRequest(url, { headers: { cookie: `accessToken=${token}` } });
 }
 
+/** Default category for products created by this file; resolved before any test runs. */
+let oleoCategoryId: string;
+beforeAll(async () => {
+  oleoCategoryId = await testCategoryId('Óleo');
+});
+
 async function seedProduct(over: {
   name: string;
-  category?: string;
+  categoryId?: string;
   createdAt?: Date;
 }): Promise<string> {
   const id = crypto.randomUUID();
   await db.orm.public.Product.create({
     id,
     name: over.name,
-    category: over.category ?? 'Óleo',
+    categoryId: over.categoryId ?? oleoCategoryId,
     tarotCard: 'A Estrela',
     description: 'seed',
     ...validPhysicalFiscal,
@@ -154,17 +161,19 @@ describe('GET /api/admin/products — DB-level filter + pagination', () => {
     ]);
   });
 
-  it('filters by category', async () => {
+  it('filters by the related category name and returns it as the category string', async () => {
     const token = await adminToken();
-    await seedProduct({ name: `Kit ${TAG} one`, category: 'Kit' });
-    await seedProduct({ name: `Kit ${TAG} two`, category: 'Kit' });
+    const kitName = `Kit ${TAG}`;
+    const kitId = await testCategoryId(kitName);
+    await seedProduct({ name: `Caixa ${RUN} one`, categoryId: kitId });
+    await seedProduct({ name: `Caixa ${RUN} two`, categoryId: kitId });
 
     const res = await productsGET(
-      authedGET('http://localhost/api/admin/products?q=Kit&limit=100', token),
+      authedGET(`http://localhost/api/admin/products?q=${encodeURIComponent(kitName)}&limit=100`, token),
     );
     const body = await res.json();
-    expect(body.data.length).toBeGreaterThanOrEqual(2);
-    expect(body.data.every((p: { category: string }) => p.category === 'Kit')).toBe(true);
+    expect(body.total).toBe(2);
+    expect(body.data.every((p: { category: string; categoryId: string }) => p.category === kitName && p.categoryId === kitId)).toBe(true);
   });
 
   it('pages through the filtered set newest-first without loading every row', async () => {
@@ -204,12 +213,13 @@ describe('GET /api/admin/products — DB-level filter + pagination', () => {
   });
 });
 
+/** Defaults `categoryId` to this file's active "Óleo" category unless the test sets its own. */
 function postProduct(token: string, body: Record<string, unknown>) {
   return productsPOST(
     new NextRequest('http://localhost/api/admin/products', {
       method: 'POST',
       headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ categoryId: oleoCategoryId, ...body }),
     }),
   );
 }
@@ -225,43 +235,83 @@ function patchProduct(token: string, id: string, body: Record<string, unknown>) 
   );
 }
 
-describe('POST /api/admin/products — category enum', () => {
-  it('rejects a category outside the fixed list with 400', async () => {
+describe('POST/PATCH /api/admin/products — categoryId references an active Category', () => {
+  const validBody = {
+    tarotCard: 'O Sol',
+    description: 'ok',
+    ...validPhysicalFiscal,
+    ...validDescriptive,
+  };
+
+  async function inactiveCategoryId(): Promise<string> {
+    const id = await testCategoryId(`Inativa ${TAG}`);
+    await db.orm.public.Category.where({ id }).update({ isActive: false, updatedAt: new Date() });
+    return id;
+  }
+
+  it('rejects an unknown categoryId with 400', async () => {
     const token = await adminToken();
-    const res = await postProduct(token, {
-      name: `Bad cat ${TAG}`,
-      category: 'Xampu',
-      tarotCard: 'A Lua',
-      description: 'x',
-      ...validPhysicalFiscal,
-    });
+    const res = await postProduct(token, { ...validBody, name: `Unknown cat ${TAG}`, categoryId: crypto.randomUUID() });
     expect(res.status).toBe(400);
   });
 
-  it('creates with price/stock defaulted to 0', async () => {
+  it('rejects a categoryId belonging to an inactive Category with 400', async () => {
+    const token = await adminToken();
+    const res = await postProduct(token, { ...validBody, name: `Inactive cat ${TAG}`, categoryId: await inactiveCategoryId() });
+    expect(res.status).toBe(400);
+  });
+
+  it('creates with a valid active categoryId, price/stock defaulted to 0', async () => {
     const token = await adminToken();
     const res = await postProduct(token, {
+      ...validBody,
       name: `Good ${TAG}`,
-      category: 'Blend',
-      tarotCard: 'O Sol',
-      description: 'ok',
+      categoryId: oleoCategoryId,
       price: 999,
       stock: 50,
-      ...validPhysicalFiscal,
-      ...validDescriptive,
     });
     expect(res.status).toBe(201);
     const { data } = await res.json();
     createdProductIds.push(data.id);
+    expect(data.categoryId).toBe(oleoCategoryId);
     expect(Number(data.price)).toBe(0);
     expect(data.stock).toBe(0);
+  });
+
+  it('PATCH rejects moving a product to an unknown or inactive category, leaving it unchanged', async () => {
+    const token = await adminToken();
+    const id = await seedProduct({ name: `Move cat ${TAG}` });
+
+    expect((await patchProduct(token, id, { categoryId: crypto.randomUUID() })).status).toBe(400);
+    expect((await patchProduct(token, id, { categoryId: await inactiveCategoryId() })).status).toBe(400);
+    expect((await db.orm.public.Product.where({ id }).first())?.categoryId).toBe(oleoCategoryId);
+  });
+
+  it('PATCH moves a product to another active category', async () => {
+    const token = await adminToken();
+    const id = await seedProduct({ name: `Move ok ${TAG}` });
+    const blendId = await testCategoryId('Blend');
+
+    const res = await patchProduct(token, id, { categoryId: blendId });
+    expect(res.status).toBe(200);
+    expect((await db.orm.public.Product.where({ id }).first())?.categoryId).toBe(blendId);
+  });
+
+  it('PATCH leaves a product on its now-inactive category when categoryId is not being changed', async () => {
+    const token = await adminToken();
+    const retiredId = await testCategoryId(`Aposentada ${TAG}`);
+    const id = await seedProduct({ name: `Keep cat ${TAG}`, categoryId: retiredId });
+    await db.orm.public.Category.where({ id: retiredId }).update({ isActive: false, updatedAt: new Date() });
+
+    const res = await patchProduct(token, id, { name: `Keep cat renamed ${TAG}`, categoryId: retiredId });
+    expect(res.status).toBe(200);
+    expect((await db.orm.public.Product.where({ id }).first())?.categoryId).toBe(retiredId);
   });
 });
 
 describe('POST /api/admin/products — physical & fiscal group', () => {
   const baseBody = {
     name: `PF ${TAG}`,
-    category: 'Óleo',
     tarotCard: 'A Estrela',
     description: 'ok',
     ...validDescriptive,
@@ -342,7 +392,6 @@ describe('POST /api/admin/products — physical & fiscal group', () => {
 describe('POST/PATCH /api/admin/products — mandatory descriptive fields (product-content-completeness)', () => {
   const baseBody = {
     name: `Desc ${TAG}`,
-    category: 'Óleo',
     tarotCard: 'A Estrela',
     description: 'ok',
     ...validPhysicalFiscal,

@@ -4,7 +4,8 @@ import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
-import { ProductForm, ProductFormValues } from '@/features/admin/components/ProductForm';
+import { ProductForm, ProductFormValues, type CategoryOption } from '@/features/admin/components/ProductForm';
+import { ActiveCategoryGuard } from '@/features/admin/components/ActiveCategoryGuard';
 import { ProductMediaSection } from '@/features/admin/components/ProductMediaSection';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';
 import { RoughCard } from '@/reusable/ui/RoughCard';
@@ -16,6 +17,16 @@ import {
   fetchAdminProduct,
   updateAdminProduct,
 } from '@/features/admin/hooks/useAdminProducts';
+
+/**
+ * The select offers the active categories; a product whose own category was
+ * deactivated after assignment keeps it as an extra, clearly-labelled option
+ * so it can still be re-saved unchanged (product-categories design D2).
+ */
+function withCurrentCategory(active: CategoryOption[], current: AdminProductDetail['category']): CategoryOption[] {
+  if (active.some((c) => c.id === current.id)) return active;
+  return [...active, { id: current.id, name: `${current.name} (inativa)` }];
+}
 
 export default function EditProductPage() {
   const router = useRouter();
@@ -109,36 +120,41 @@ export default function EditProductPage() {
       {/* Product Form */}
       <RoughCard className="p-8">
         <Typography variant="h3" color="light-bg" className="mb-6 text-umber">Informações do Produto</Typography>
-        <ProductForm
-          initialData={{
-            name: product.name,
-            category: product.category,
-            tarotCard: product.tarotCard,
-            subtitle: product.subtitle ?? undefined,
-            description: product.description,
-            ingredients: product.ingredients ?? undefined,
-            volume: product.volume ?? undefined,
-            netWeight: product.netWeight ?? undefined,
-            fragrance: product.fragrance ?? undefined,
-            ritualGuidance: product.ritualGuidance ?? undefined,
-            aromaNotesJson: product.aromaNotesJson ?? undefined,
-            ritualPrePhrase: product.ritualPrePhrase ?? undefined,
-            ritualPhrase: product.ritualPhrase ?? undefined,
-            ritualComplementaryText: product.ritualComplementaryText ?? undefined,
-            precautions: product.precautions ?? undefined,
-            compositionInci: product.compositionInci ?? undefined,
-            weightGrams: product.weightGrams != null ? String(product.weightGrams) : undefined,
-            heightMm: product.heightMm != null ? String(product.heightMm) : undefined,
-            widthMm: product.widthMm != null ? String(product.widthMm) : undefined,
-            lengthMm: product.lengthMm != null ? String(product.lengthMm) : undefined,
-            ncm: product.ncm ?? undefined,
-            cfop: product.cfop ?? undefined,
-            originCode: product.originCode != null ? String(product.originCode) : undefined,
-            unidadeComercial: product.unidadeComercial ?? undefined,
-          }}
-          onSubmit={handleFormSubmit}
-          submitLabel="Salvar Alterações"
-        />
+        <ActiveCategoryGuard>
+          {(categories) => (
+            <ProductForm
+              categories={withCurrentCategory(categories, product.category)}
+              initialData={{
+                name: product.name,
+                categoryId: product.categoryId,
+                tarotCard: product.tarotCard,
+                subtitle: product.subtitle ?? undefined,
+                description: product.description,
+                ingredients: product.ingredients ?? undefined,
+                volume: product.volume ?? undefined,
+                netWeight: product.netWeight ?? undefined,
+                fragrance: product.fragrance ?? undefined,
+                ritualGuidance: product.ritualGuidance ?? undefined,
+                aromaNotesJson: product.aromaNotesJson ?? undefined,
+                ritualPrePhrase: product.ritualPrePhrase ?? undefined,
+                ritualPhrase: product.ritualPhrase ?? undefined,
+                ritualComplementaryText: product.ritualComplementaryText ?? undefined,
+                precautions: product.precautions ?? undefined,
+                compositionInci: product.compositionInci ?? undefined,
+                weightGrams: product.weightGrams != null ? String(product.weightGrams) : undefined,
+                heightMm: product.heightMm != null ? String(product.heightMm) : undefined,
+                widthMm: product.widthMm != null ? String(product.widthMm) : undefined,
+                lengthMm: product.lengthMm != null ? String(product.lengthMm) : undefined,
+                ncm: product.ncm ?? undefined,
+                cfop: product.cfop ?? undefined,
+                originCode: product.originCode != null ? String(product.originCode) : undefined,
+                unidadeComercial: product.unidadeComercial ?? undefined,
+              }}
+              onSubmit={handleFormSubmit}
+              submitLabel="Salvar Alterações"
+            />
+          )}
+        </ActiveCategoryGuard>
       </RoughCard>
 
       {/* Product Media */}

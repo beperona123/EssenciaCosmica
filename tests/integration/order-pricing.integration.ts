@@ -1,13 +1,14 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { OrderService } from '@/services/orders/order.service';
+import { testCategoryId } from './fixtures/category';
 
 async function seedProduct(): Promise<string> {
   const id = crypto.randomUUID();
   await db.orm.public.Product.create({
     id,
     name: 'Óleo Teste',
-    category: 'Óleo',
+    categoryId: await testCategoryId('Óleo'),
     tarotCard: 'A Estrela',
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',

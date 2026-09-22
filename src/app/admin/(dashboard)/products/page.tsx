@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
+import { ActiveCategoryGuard } from '@/features/admin/components/ActiveCategoryGuard';
 import { Button } from '@/reusable/ui/button';
 import { Input } from '@/reusable/ui/input';
 import { ListPagination } from '@/reusable/ui/ListPagination';
@@ -70,87 +71,91 @@ export default function ProductsListPage() {
   const totalPages = Math.max(1, Math.ceil(total / limit));
 
   return (
-    <div className="space-y-6">
-      <AdminPageHeader
-        title="Produtos"
-        actionLabel="+ Novo Produto"
-        actionHref="/admin/products/new"
-      />
+    <ActiveCategoryGuard>
+      {() => (
+        <div className="space-y-6">
+          <AdminPageHeader
+            title="Produtos"
+            actionLabel="+ Novo Produto"
+            actionHref="/admin/products/new"
+          />
 
-      {/* Search */}
-      <div className="max-w-sm">
-        <Input
-          id="products-search"
-          variant="onLightBG"
-          placeholder="Buscar por nome ou categoria..."
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          className="text-umber border-umber"
-        />
-      </div>
+          {/* Search */}
+          <div className="max-w-sm">
+            <Input
+              id="products-search"
+              variant="onLightBG"
+              placeholder="Buscar por nome ou categoria..."
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              className="text-umber border-umber"
+            />
+          </div>
 
-      <div className="bg-surface rounded-lg border border-umber shadow-sm overflow-hidden">
-        <AdminTable<AdminProduct>
-          columns={COLUMNS}
-          data={products}
-          isLoading={isLoading}
-          isError={isError}
-          emptyLabel="Nenhum produto encontrado."
-          onRetry={() => load(search, page, limit)}
-          renderRow={(item) => (
-            <TableRow key={item.id} className="hover:bg-surface-container/30">
-              <TableCell className="text-umber font-medium">{item.name}</TableCell>
-              <TableCell className="text-umber">{item.category}</TableCell>
-              <TableCell className="text-umber">{item.tarotCard}</TableCell>
-              <TableCell>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="text-umber border-umber"
-                    onClick={() => router.push(`/admin/products/${item.id}`)}
-                  >
-                    Editar
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={() => setConfirmDelete({ id: item.id, name: item.name })}
-                  >
-                    Excluir
-                  </Button>
-                </div>
-              </TableCell>
-            </TableRow>
+          <div className="bg-surface rounded-lg border border-umber shadow-sm overflow-hidden">
+            <AdminTable<AdminProduct>
+              columns={COLUMNS}
+              data={products}
+              isLoading={isLoading}
+              isError={isError}
+              emptyLabel="Nenhum produto encontrado."
+              onRetry={() => load(search, page, limit)}
+              renderRow={(item) => (
+                <TableRow key={item.id} className="hover:bg-surface-container/30">
+                  <TableCell className="text-umber font-medium">{item.name}</TableCell>
+                  <TableCell className="text-umber">{item.category}</TableCell>
+                  <TableCell className="text-umber">{item.tarotCard}</TableCell>
+                  <TableCell>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="text-umber border-umber"
+                        onClick={() => router.push(`/admin/products/${item.id}`)}
+                      >
+                        Editar
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => setConfirmDelete({ id: item.id, name: item.name })}
+                      >
+                        Excluir
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              )}
+            />
+          </div>
+
+          {/* Pagination */}
+          {total > 0 && (
+            <div className="flex items-center justify-between pt-2 flex-wrap gap-3">
+              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+                {`${total} produto${total !== 1 ? 's' : ''} encontrado${total !== 1 ? 's' : ''}`}
+              </Typography>
+              <ListPagination
+                page={page}
+                totalPages={totalPages}
+                limit={limit}
+                onPageChange={setPage}
+                onLimitChange={(l) => { setLimit(l); setPage(1); }}
+                tone="umber"
+              />
+            </div>
           )}
-        />
-      </div>
 
-      {/* Pagination */}
-      {total > 0 && (
-        <div className="flex items-center justify-between pt-2 flex-wrap gap-3">
-          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
-            {`${total} produto${total !== 1 ? 's' : ''} encontrado${total !== 1 ? 's' : ''}`}
-          </Typography>
-          <ListPagination
-            page={page}
-            totalPages={totalPages}
-            limit={limit}
-            onPageChange={setPage}
-            onLimitChange={(l) => { setLimit(l); setPage(1); }}
-            tone="umber"
+          <ConfirmDialog
+            isOpen={!!confirmDelete}
+            onClose={() => setConfirmDelete(null)}
+            onConfirm={handleDeleteConfirm}
+            title={`Excluir "${confirmDelete?.name}"?`}
+            description="Esta ação não poderá ser desfeita. O produto será permanentemente removido."
+            confirmText={isDeleting ? 'Excluindo...' : 'Excluir'}
           />
         </div>
       )}
-
-      <ConfirmDialog
-        isOpen={!!confirmDelete}
-        onClose={() => setConfirmDelete(null)}
-        onConfirm={handleDeleteConfirm}
-        title={`Excluir "${confirmDelete?.name}"?`}
-        description="Esta ação não poderá ser desfeita. O produto será permanentemente removido."
-        confirmText={isDeleting ? 'Excluindo...' : 'Excluir'}
-      />
-    </div>
+    </ActiveCategoryGuard>
   );
 }

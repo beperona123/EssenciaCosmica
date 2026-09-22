@@ -8,6 +8,7 @@ import {
   PATCH as mediaPATCH,
   DELETE as mediaDELETE,
 } from '@/app/api/admin/products/[id]/media/[mediaId]/route';
+import { testCategoryId } from './fixtures/category';
 
 /**
  * `admin-product-media`: nested media CRUD under a product.
@@ -44,7 +45,7 @@ async function seedProduct(): Promise<string> {
   await db.orm.public.Product.create({
     id,
     name: `Produto Mídia ${id.slice(0, 8)}`,
-    category: 'Óleo',
+    categoryId: await testCategoryId('Óleo'),
     tarotCard: 'A Estrela',
     description: 'x',
     ingredients: 'Óleos vegetais e essenciais.',

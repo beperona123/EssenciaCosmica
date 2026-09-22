@@ -40,7 +40,7 @@ async function seedProduct(name?: string) {
   await db.orm.public.Product.create({
     id,
     name: name ?? `Produto ${(productSeq += 1)}`,
-    category: 'Óleo',
+    categoryId: await testCategoryId('Óleo'),
     tarotCard: 'The Star',
     description: 'x',
     ingredients: 'Óleos vegetais e essenciais.',
@@ -89,6 +89,7 @@ async function seedCustomer(createdAt: Date) {
 }
 
 import { OrderStatus } from '../../src/lib/constants/order-status';
+import { testCategoryId } from './fixtures/category';
 
 async function seedOrder(opts: {
   userId: string;

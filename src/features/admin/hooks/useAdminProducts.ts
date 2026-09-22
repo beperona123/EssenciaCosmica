@@ -5,6 +5,8 @@ import { apiErrorMessage } from '@/lib/httpError';
 export interface AdminProduct {
   id: string;
   name: string;
+  categoryId: string;
+  /** The related `Category.name` — the list endpoint flattens it to a display string. */
   category: string;
   tarotCard: string;
   subtitle: string | null;
@@ -34,7 +36,8 @@ export interface AdminProduct {
   updatedAt: string;
 }
 
-export interface AdminProductDetail extends AdminProduct {
+export interface AdminProductDetail extends Omit<AdminProduct, 'category'> {
+  category: { id: string; name: string; isActive: boolean };
   productMedia: Array<{
     id: string;
     url: string;
@@ -84,6 +87,7 @@ export async function fetchAdminProduct(id: string): Promise<AdminProductDetail>
 type AdminProductInput = Omit<
   AdminProduct,
   | 'id'
+  | 'category'
   | 'price'
   | 'stock'
   | 'createdAt'
@@ -159,10 +163,11 @@ function withCoercedPhysicalFiscalNumbers(
   return coerced;
 }
 
+/** PATCH returns the product's own columns only — no flattened `category` name. */
 export async function updateAdminProduct(
   id: string,
   data: Partial<AdminProductInput>
-): Promise<AdminProduct> {
+): Promise<Omit<AdminProduct, 'category'>> {
   try {
     const res = await axios.patch(`/api/admin/products/${id}`, withCoercedPhysicalFiscalNumbers(data));
     return res.data.data;

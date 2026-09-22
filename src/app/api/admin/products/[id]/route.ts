@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/adminGuard';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
 import { productUpdateSchema } from '@/features/admin/schemas/product.schema';
+import { assertActiveCategory } from '@/services/products/category.service';
 
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);
@@ -12,6 +13,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
 
   const product = await db.orm.public.Product
     .where({ id })
+    .include('category')
     .include('productMedia')
     .include('batches')
     .first();
@@ -38,6 +40,13 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
 
   if (!parsed.success) {
     throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
+  }
+
+  // Only a *change* of category must target an active one — a product may keep
+  // (and be re-saved with) a category that was deactivated after assignment.
+  if (parsed.data.categoryId !== undefined && parsed.data.categoryId !== existing.categoryId) {
+    const category = await assertActiveCategory(parsed.data.categoryId);
+    if (!category.ok) throw category.error;
   }
 
   const updated = await db.orm.public.Product.where({ id }).update({

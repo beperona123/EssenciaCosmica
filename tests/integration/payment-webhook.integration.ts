@@ -7,6 +7,7 @@ import { hashPassword } from '@/lib/auth/password';
 import { POST as webhookPOST } from '@/app/api/webhooks/payment-confirmation/route';
 import { PATCH as adminOrderPATCH } from '@/app/api/admin/orders/[id]/route';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
+import { testCategoryId } from './fixtures/category';
 
 /** Waits for the fire-and-forget notification calls `OrderService.confirmPayment` starts (not awaited by the webhook response) to settle — each does a real DB round-trip — so `console.warn` assertions below aren't racing them. */
 async function flushBestEffortSends(): Promise<void> {
@@ -73,7 +74,7 @@ async function addFiscalPrereqs(orderId: string): Promise<void> {
   const productId = crypto.randomUUID();
   await db.orm.public.Product.create({
     id: productId,
-    category: 'oleos',
+    categoryId: await testCategoryId('oleos'),
     tarotCard: 'A Estrela',
     name: 'Óleo Essencial',
     description: 'Um blend ritualístico.',

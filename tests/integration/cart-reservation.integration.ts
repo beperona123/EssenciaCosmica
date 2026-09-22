@@ -9,13 +9,14 @@ import {
   resvCartKey,
   resvHoldKey,
 } from '@/lib/constants/cart-reservation';
+import { testCategoryId } from './fixtures/category';
 
 async function seedBatch(availableQuantity = 10): Promise<string> {
   const productId = crypto.randomUUID();
   await db.orm.public.Product.create({
     id: productId,
     name: 'Vela Teste',
-    category: 'Vela',
+    categoryId: await testCategoryId('Vela'),
     tarotCard: 'A Lua',
     description: 'Item de teste de reserva',
     ingredients: 'Óleos vegetais e essenciais.',

@@ -81,6 +81,10 @@ const AUDITED = [
   'src/features/admin/components/ShipmentEnvioCard.tsx',
   // admin-nfe
   'src/app/admin/(dashboard)/nfe/page.tsx',
+  // product-categories
+  'src/app/admin/(dashboard)/categories/page.tsx',
+  'src/features/admin/components/CategoryForm.tsx',
+  'src/features/admin/components/ActiveCategoryGuard.tsx',
 ];
 
 /**

@@ -6,6 +6,7 @@ import { db } from '@/prisma/db';
 import { or } from '@prisma/orm-postgres/orm-client';
 import crypto from 'crypto';
 import { productCreateSchema } from '@/features/admin/schemas/product.schema';
+import { assertActiveCategory } from '@/services/products/category.service';
 
 /** Escape LIKE/ILIKE metacharacters so `q` matches as a literal substring. */
 function likePattern(q: string): string {
@@ -13,10 +14,11 @@ function likePattern(q: string): string {
 }
 
 /**
- * Paginated, `q`-filterable product list. The `name`/`category` `ILIKE` filter,
+ * Paginated, `q`-filterable product list. The `name` / category-name `ILIKE` filter,
  * `createdAt desc` ordering (see `list-pagination`), the total count, and the
  * `LIMIT`/`OFFSET` page window are all evaluated by the database — a large
- * catalogue never loads every row into the route.
+ * catalogue never loads every row into the route. Each row carries its
+ * `categoryId` plus the related `Category.name` as the `category` display string.
  *
  * Contract: `openspec/specs/admin-products/spec.md`.
  */
@@ -32,11 +34,19 @@ export const GET = apiHandler(async (req: NextRequest) => {
   let query = db.orm.public.Product.orderBy((p) => p.createdAt.desc());
   if (q) {
     const pattern = likePattern(q);
-    query = query.where((p) => or(p.name.ilike(pattern), p.category.ilike(pattern)));
+    query = query.where((p) =>
+      or(
+        p.name.ilike(pattern),
+        p.category.some((c) => c.name.ilike(pattern)),
+      ),
+    );
   }
 
   const { count: total } = await query.aggregate((a) => ({ count: a.count() }));
-  const data = await query.limit(limit).offset(offset).all();
+  const rows = await query.include('category').limit(limit).offset(offset).all();
+  // `include('category')`'s relation type is weaker than a direct Category
+  // query's — narrowed to the one field flattened onto each row.
+  const data = rows.map((row) => ({ ...row, category: (row.category as { name: string }).name }));
 
   return NextResponse.json({ data, total, page, limit }, { status: 200 });
 });
@@ -59,7 +69,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
 
   const {
     name,
-    category,
+    categoryId,
     tarotCard,
     subtitle,
     description,
@@ -84,10 +94,13 @@ export const POST = apiHandler(async (req: NextRequest) => {
     unidadeComercial,
   } = parsed.data;
 
+  const category = await assertActiveCategory(categoryId);
+  if (!category.ok) throw category.error;
+
   const product = await db.orm.public.Product.create({
     id: crypto.randomUUID(),
     name,
-    category,
+    categoryId,
     tarotCard,
     subtitle: subtitle ?? null,
     description,

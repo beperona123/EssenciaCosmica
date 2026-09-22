@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { POST as shippingQuotePOST } from '@/app/api/shipping/quote/route';
 import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service';
+import { testCategoryId } from './fixtures/category';
 
 async function seedProduct(
   batchOver: {
@@ -15,7 +16,7 @@ async function seedProduct(
   await db.orm.public.Product.create({
     id,
     name: 'Óleo Teste',
-    category: 'Óleo',
+    categoryId: await testCategoryId('Óleo'),
     tarotCard: 'A Estrela',
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',

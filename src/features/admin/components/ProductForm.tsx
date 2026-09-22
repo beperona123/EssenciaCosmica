@@ -20,14 +20,20 @@ import {
   SelectValue,
 } from '@/reusable/ui/select';
 import {
-  PRODUCT_CATEGORIES,
   productFormSchema,
   type ProductFormValues,
 } from '@/features/admin/schemas/product.schema';
 
 export { productFormSchema, type ProductFormValues };
 
+/** A category the operator may assign — the active ones, fetched by `ActiveCategoryGuard`. */
+export interface CategoryOption {
+  id: string;
+  name: string;
+}
+
 interface ProductFormProps {
+  categories: CategoryOption[];
   initialData?: Partial<ProductFormValues>;
   onSubmit: (data: ProductFormValues) => void;
   isLoading?: boolean;
@@ -35,6 +41,7 @@ interface ProductFormProps {
 }
 
 export function ProductForm({
+  categories,
   initialData,
   onSubmit,
   isLoading = false,
@@ -44,7 +51,7 @@ export function ProductForm({
     resolver: zodResolver(productFormSchema),
     defaultValues: {
       name: initialData?.name ?? '',
-      category: initialData?.category ?? '',
+      categoryId: initialData?.categoryId ?? '',
       tarotCard: initialData?.tarotCard ?? '',
       subtitle: initialData?.subtitle ?? '',
       description: initialData?.description ?? '',
@@ -132,7 +139,7 @@ export function ProductForm({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField
             control={form.control}
-            name="category"
+            name="categoryId"
             render={({ field }) => (
               <FormItem>
                 <FormLabel className="text-umber">Categoria *</FormLabel>
@@ -143,9 +150,9 @@ export function ProductForm({
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    {PRODUCT_CATEGORIES.map((cat) => (
-                      <SelectItem key={cat} value={cat}>
-                        {cat}
+                    {categories.map((category) => (
+                      <SelectItem key={category.id} value={category.id}>
+                        {category.name}
                       </SelectItem>
                     ))}
                   </SelectContent>

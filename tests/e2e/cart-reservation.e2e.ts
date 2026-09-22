@@ -3,6 +3,7 @@ import { test, expect } from './fixtures';
 import type { APIResponse, Page } from '@playwright/test';
 import { redis } from '../../src/lib/redis';
 import { db } from '../../src/prisma/db';
+import { testCategoryId } from './category-fixture';
 
 const RUN = crypto.randomUUID().slice(0, 8);
 const PRODUCT_NAME = `Reserva E2E ${RUN}`;
@@ -61,7 +62,7 @@ async function seedBatch(availableQuantity: number): Promise<{ productId: string
   await db.orm.public.Product.create({
     id: productId,
     name: PRODUCT_NAME,
-    category: 'Vela',
+    categoryId: await testCategoryId('Vela'),
     tarotCard: 'A Lua',
     description: 'Item de teste de reserva',
     ingredients: 'Óleos vegetais e essenciais.',

@@ -3,6 +3,7 @@ import { test, expect } from './fixtures';
 import type { APIResponse, Page } from '@playwright/test';
 import { redis } from '../../src/lib/redis';
 import { db } from '../../src/prisma/db';
+import { testCategoryId } from './category-fixture';
 
 const RUN = crypto.randomUUID().slice(0, 8);
 
@@ -63,7 +64,7 @@ async function seedProduct(over: {
   await db.orm.public.Product.create({
     id: productId,
     name: over.name,
-    category: 'Óleo',
+    categoryId: await testCategoryId('Óleo'),
     tarotCard: 'A Estrela',
     description: 'Item de teste do catálogo.',
     volume: over.volume ?? '10ml',

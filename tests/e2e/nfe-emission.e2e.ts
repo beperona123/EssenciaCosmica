@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { prisma } from '../../src/lib/prisma';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
+import { testCategoryId } from './category-fixture';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -84,7 +85,7 @@ async function seedFiscalOrder(): Promise<string> {
   const productId = crypto.randomUUID();
   await db.orm.public.Product.create({
     id: productId,
-    category: 'oleos',
+    categoryId: await testCategoryId('oleos'),
     tarotCard: 'A Estrela',
     name: `Óleo NFe E2E ${RUN}`,
     description: 'Um blend ritualístico.',

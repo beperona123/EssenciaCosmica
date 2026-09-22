@@ -8,6 +8,7 @@ import { GET as orderGET } from '@/app/api/orders/[id]/route';
 import { GET as ordersGET } from '@/app/api/orders/route';
 import { GET as adminOrderGET } from '@/app/api/admin/orders/[id]/route';
 import { GET as adminOrdersGET } from '@/app/api/admin/orders/route';
+import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -119,7 +120,7 @@ describe('PIX expiry reconciliation on authoritative reads (DB integration)', ()
     const orderId = await seedExpiredOrder(userId);
     const product = await db.orm.public.Product.create({
       id: crypto.randomUUID(),
-      category: 'Óleo',
+      categoryId: await testCategoryId('Óleo'),
       tarotCard: 'A Estrela',
       name: 'Óleo Teste',
       description: 'desc',
