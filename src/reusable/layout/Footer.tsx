@@ -55,22 +55,22 @@ export async function Footer() {
 
           <div className="flex gap-4 items-center mt-2">
             {config.whatsappUrl && (
-              <Link href={config.whatsappUrl} className="hover:scale-110 hover:text-secondary transition-all duration-300 opacity-80 hover:opacity-100 text-[color:var(--color-text-on-image-light)]">
+              <a href={config.whatsappUrl} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="hover:scale-110 hover:text-secondary transition-all duration-300 opacity-80 hover:opacity-100 text-[color:var(--color-text-on-image-light)]">
                 <FaWhatsapp className="w-5 h-5" />
-              </Link>
+              </a>
             )}
             {config.instagramUrl && (
-              <Link href={config.instagramUrl} className="hover:scale-110 hover:text-secondary transition-all duration-300 opacity-80 hover:opacity-100 text-[color:var(--color-text-on-image-light)]">
+              <a href={config.instagramUrl} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="hover:scale-110 hover:text-secondary transition-all duration-300 opacity-80 hover:opacity-100 text-[color:var(--color-text-on-image-light)]">
                 <FaInstagram className="w-5 h-5" />
-              </Link>
+              </a>
             )}
             {config.tiktokUrl && (
-              <Link href={config.tiktokUrl} className="hover:scale-110 hover:text-secondary transition-all duration-300 opacity-80 hover:opacity-100 text-[color:var(--color-text-on-image-light)]">
+              <a href={config.tiktokUrl} target="_blank" rel="noopener noreferrer" aria-label="TikTok" className="hover:scale-110 hover:text-secondary transition-all duration-300 opacity-80 hover:opacity-100 text-[color:var(--color-text-on-image-light)]">
                 <FaTiktok className="w-5 h-5" />
-              </Link>
+              </a>
             )}
             {config.contactEmail && (
-              <a href={`mailto:${config.contactEmail}`} className="hover:scale-110 hover:text-secondary transition-all duration-300 opacity-80 hover:opacity-100 text-[color:var(--color-text-on-image-light)]">
+              <a href={`mailto:${config.contactEmail}`} aria-label="E-mail" className="hover:scale-110 hover:text-secondary transition-all duration-300 opacity-80 hover:opacity-100 text-[color:var(--color-text-on-image-light)]">
                 <FaEnvelope className="w-5 h-5" />
               </a>
             )}
