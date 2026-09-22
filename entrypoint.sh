@@ -2,19 +2,9 @@
 
 set -e
 
-fix_permissions() {
-  local target=$1
-  # Get the UID of the current owner of the directory
-  local current_uid=$(stat -c "%u" "$target")
-  
-  # 1000 is the standard UID for the 'node' user
-  if [ "$current_uid" != "1000" ]; then
-    echo "Fixing permissions for $target..."
-    chown -R node:node "$target"
-  else
-    echo "Permissions for $target are already correct."
-  fi
-}
+# Runs as `node` (the image's default user). Ownership repair is the one step
+# that needs root, delegated to /usr/local/sbin/fix-permissions via its single
+# argument-less sudo rule — see Dockerfile and fix-permissions.sh.
 
 warn_if_source_empty() {
   local target="/home/node/app"
@@ -41,7 +31,6 @@ warn_if_source_empty() {
   # just works, with a real TTY to answer any prompt — nothing to configure
   # here, nothing that can hang or crash-loop the container on a forwarding
   # failure.
-  chown node:node "$target" 2>/dev/null || true
   echo "-----------------------------------------------------------------"
   echo "NOTE: $target has no .git yet (fresh volume) — this container does"
   echo "not auto-clone the repository. Clone it yourself, from inside the"
@@ -91,26 +80,18 @@ EOF
   fi
 }
 
+echo "Fixing permissions for node user..."
+# First, and on every start: repairs root-owned volumes (fresh ones, or files a
+# `docker compose exec -u root` shell left behind) before anything else runs.
+# Never fatal — under `set -e` + `restart: unless-stopped` a failure here
+# would crash-loop the container instead of just leaving a warning.
+sudo /usr/local/sbin/fix-permissions || echo "WARNING: fix-permissions failed — some files may still be root-owned."
+
 echo "Checking source tree..."
 warn_if_source_empty || true
 
 echo "Wiring up GH_TOKEN for new shells..."
 setup_gh_token_env
-
-echo "Fixing permissions for node user..."
-# Check/fix each mounted volume individually, not just the /home/node/app
-# bind mount as a whole — a nested named volume (e.g. node_modules, .next,
-# .next-e2e) can be root-owned even while the bind mount itself is already
-# correct, and fix_permissions only inspects the top-level dir it's given.
-for target in \
-  /home/node/app \
-  /home/node/app/node_modules \
-  /home/node/app/.next \
-  /home/node/app/.next-e2e \
-  /home/node/.antigravity
-do
-  fix_permissions "$target"
-done
 
 echo "Container ready."
 
