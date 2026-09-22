@@ -20,6 +20,11 @@ services:
       - antigravity_data:/home/node/.antigravity
       - next_cache:/home/node/app/.next
       - e2e_next_cache:/home/node/app/.next-e2e
+      # WSLg's PulseAudio socket, bind-mounted so Claude Code's voice mode can
+      # record through it (see PULSE_SERVER below). WSL2-with-WSLg only — on a
+      # host without /mnt/wslg (native Linux Docker, macOS) this bind mount
+      # will fail to start; comment it and PULSE_SERVER out in that case.
+      - /mnt/wslg:/mnt/wslg
     command: sleep infinity
     environment:
       - DATABASE_URL=postgresql://user:pass@db:5432/mydb
@@ -27,6 +32,7 @@ services:
       # Not a credential — just tells entrypoint.sh what command to print
       # when the volume is empty. See the volumes comment above.
       - GIT_REMOTE_URL=https://github.com/beperona123/EssenciaCosmica.git
+      - PULSE_SERVER=unix:/mnt/wslg/PulseServer
     depends_on:
       - db
       - redis

@@ -5,7 +5,9 @@ USER root
 # Install system dependencies
 # gh: GitHub CLI, used for the PR-based git workflow (see CLAUDE.md's "Git workflow"
 # section) — authenticated non-interactively via GH_TOKEN, wired up by entrypoint.sh.
-RUN apt-get update && apt-get install -y git curl gh
+# sox + libsox-fmt-pulse: audio recorder for Claude Code's voice mode, talking to
+# WSLg's PulseAudio socket bind-mounted in via docker-compose.yml (PULSE_SERVER).
+RUN apt-get update && apt-get install -y git curl gh sox libsox-fmt-pulse
 
 # Install Playwright's Chromium browser binary and its OS-level dependencies.
 # The app's source tree (and its pinned @playwright/test version in
