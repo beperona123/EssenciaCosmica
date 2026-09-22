@@ -18,6 +18,13 @@ services:
       - app_source:/home/node/app
       - node_modules:/home/node/app/node_modules
       - antigravity_data:/home/node/.antigravity
+      # Claude Code's login, settings, and memory — survives rebuilds. The
+      # container runs as `node` (Dockerfile), so this is node's home, not
+      # /root; CLAUDE_CONFIG_DIR below keeps all of Claude's state in here.
+      - claude_config:/home/node/.claude
+      # Playwright's Chromium, matched to the pinned @playwright/test by
+      # entrypoint.sh on each start — a volume so it survives rebuilds.
+      - playwright_browsers:/ms-playwright
       - next_cache:/home/node/app/.next
       - e2e_next_cache:/home/node/app/.next-e2e
       # WSLg's PulseAudio socket, bind-mounted so Claude Code's voice mode can
@@ -33,6 +40,7 @@ services:
       # when the volume is empty. See the volumes comment above.
       - GIT_REMOTE_URL=https://github.com/beperona123/EssenciaCosmica.git
       - PULSE_SERVER=unix:/mnt/wslg/PulseServer
+      - CLAUDE_CONFIG_DIR=/home/node/.claude
     depends_on:
       - db
       - redis
@@ -80,6 +88,8 @@ volumes:
   app_source:
   node_modules:
   antigravity_data:
+  claude_config:
+  playwright_browsers:
   next_cache:
   e2e_next_cache:
   pg-data:

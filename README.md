@@ -54,7 +54,7 @@ docker compose up -d --build
 ```
 
 This checkout is just the bootstrap config (`docker-compose.yml`, `Dockerfile`,
-`entrypoint.sh`, etc.) needed to start the container — not the full source tree, which
+`entrypoint.sh`, `fix-permissions.sh`, etc.) needed to start the container — not the full source tree, which
 lives in a Docker-managed volume and gets cloned separately in Step 3. The first build
 takes a few minutes; watch its progress with:
 
@@ -73,6 +73,13 @@ docker compose logs -f devenv
 
 Either way, this opens a **new** editor window connected to the container — keep
 using that window from here on, not the one you had open locally.
+
+The container runs as the `node` user by default (set in the `Dockerfile`), so an
+attached window's terminals — and anything you launch from them, including Claude
+Code — run as `node`, the owner of the source tree. "Attach to Running Container"
+ignores `devcontainer.json`'s `remoteUser`, so this has to come from the image
+itself. Confirm with `whoami` in a new terminal; it should print `node`. See
+`DEVENVIRONMENT.md`'s "Container user" section for why this matters.
 
 ### Step 3. Clone the source code into the container
 
