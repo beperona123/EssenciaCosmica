@@ -102,21 +102,6 @@ jest.mock('jose', () => {
 });
 
 
-jest.mock('@prisma/client', () => {
-  return {
-    PrismaClient: class {
-      user = {
-        findUnique: jest.fn(),
-        create: jest.fn(),
-      }
-    },
-    Role: {
-      CUSTOMER: 'CUSTOMER',
-      ADMIN: 'ADMIN',
-    }
-  };
-});
-
 jest.mock('@/actions/authActions', () => ({
   requestOTPAction: jest.fn().mockResolvedValue({ success: true }),
   verifyOTPAction: jest.fn().mockResolvedValue({ success: true }),

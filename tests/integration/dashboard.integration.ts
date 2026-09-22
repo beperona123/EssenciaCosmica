@@ -2,7 +2,6 @@ import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { AuthService } from '@/services/auth.service';
 import { db } from '@/prisma/db';
-import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/auth/password';
 import { GET as dashboardGET } from '@/app/api/admin/dashboard/route';
 
@@ -125,7 +124,9 @@ async function seedOrder(opts: {
 }
 
 beforeEach(async () => {
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE "OrderItem", "Order", "Batch", "Promotion", "Product" CASCADE;');
+  await db.runtime().execute(
+    db.raw.sql`TRUNCATE TABLE "OrderItem", "Order", "Batch", "Promotion", "Product" CASCADE`.affectedCount().build(),
+  );
 });
 
 describe('GET /api/admin/dashboard (DB integration)', () => {

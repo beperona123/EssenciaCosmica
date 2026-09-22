@@ -1,18 +1,18 @@
+import crypto from 'crypto';
 import { db } from '@/prisma/db';
-import { prisma } from '@/lib/prisma';
 
 describe('ConsentLog Integration', () => {
   let userId: string;
 
   beforeEach(async () => {
     // Rely on setup.ts or do manual delete if needed
-    const user = await prisma.user.create({
-      data: {
-        name: 'Consent User',
-        email: `consent${Date.now()}@test.com`,
-        phone: '11999999999',
-        cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
-      }
+    const user = await db.orm.public.User.create({
+      id: crypto.randomUUID(),
+      name: 'Consent User',
+      email: `consent${Date.now()}@test.com`,
+      phone: '11999999999',
+      cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
+      updatedAt: new Date(),
     });
     userId = user.id;
   });
