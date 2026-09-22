@@ -27,7 +27,6 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import { subDays } from 'date-fns';
 import { db } from '../src/prisma/db';
-import { prisma, pool } from '../src/lib/prisma';
 import { hashPassword } from '../src/lib/auth/password';
 
 const uid = () => crypto.randomUUID();
@@ -145,13 +144,15 @@ const PACKAGING_OPTIONS = [
 async function main() {
   console.log('Seeding database…');
 
-  await prisma.$executeRawUnsafe(`TRUNCATE TABLE
-    "PromotionRedemption", "OrderPromotion",
-    "OrderStatusHistory", "OrderItem", "Order", "ProductMedia", "Batch",
-    "Promotion", "PackagingOptionProduct", "PackagingOption",
-    "Product", "Category", "ShippingRule", "Address",
-    "Session", "User"
-    RESTART IDENTITY CASCADE;`);
+  await db.runtime().execute(
+    db.raw.sql`TRUNCATE TABLE
+      "PromotionRedemption", "OrderPromotion",
+      "OrderStatusHistory", "OrderItem", "Order", "ProductMedia", "Batch",
+      "Promotion", "PackagingOptionProduct", "PackagingOption",
+      "Product", "Category", "ShippingRule", "Address",
+      "Session", "User"
+      RESTART IDENTITY CASCADE`.affectedCount().build(),
+  );
 
   // --- Users ---------------------------------------------------------------
   const customerHash = await hashPassword('Cliente123!');
@@ -317,7 +318,5 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
-    await pool.end();
     await db.close();
   });

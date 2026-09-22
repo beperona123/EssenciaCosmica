@@ -1,21 +1,22 @@
+import crypto from 'crypto';
 import { AddressService } from '@/services/address.service';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/prisma/db';
 import { ConflictError } from '@/lib/errors';
 
 describe('AddressService Integration', () => {
   let userId: string;
 
   beforeEach(async () => {
-    await prisma.address.deleteMany();
-    await prisma.user.deleteMany();
+    await db.runtime().execute(db.sql.public.Address.delete().build());
+    await db.runtime().execute(db.sql.public.User.delete().build());
 
-    const user = await prisma.user.create({
-      data: {
-        name: 'Address User',
-        email: 'address@test.com',
-        phone: '11999999999',
-        cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
-      }
+    const user = await db.orm.public.User.create({
+      id: crypto.randomUUID(),
+      name: 'Address User',
+      email: 'address@test.com',
+      phone: '11999999999',
+      cpf: Math.floor(Math.random() * 100000000000).toString().padStart(11, '0'),
+      updatedAt: new Date(),
     });
     userId = user.id;
   });
@@ -62,7 +63,7 @@ describe('AddressService Integration', () => {
       });
       
       await AddressService.deleteAddress(userId, secondAddress.id);
-      const dbAddr = await prisma.address.findUnique({ where: { id: secondAddress.id } });
+      const dbAddr = await db.orm.public.Address.where({ id: secondAddress.id }).first();
       expect(dbAddr).toBeNull();
     });
   });

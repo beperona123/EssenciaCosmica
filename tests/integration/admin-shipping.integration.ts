@@ -2,7 +2,6 @@ import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { AuthService } from '@/services/auth.service';
 import { db } from '@/prisma/db';
-import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/auth/password';
 import { BRAZILIAN_STATES } from '@/features/admin/schemas/shipping.schema';
 import { GET as shippingGET, PATCH as shippingBulkPATCH } from '@/app/api/admin/shipping/route';
@@ -10,10 +9,8 @@ import { GET as shippingGET, PATCH as shippingBulkPATCH } from '@/app/api/admin/
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
 
-// `ShippingRule` is not covered by the standard `@/lib/prisma` client (only
-// `db.orm` from `@/prisma/db` models it) and isn't truncated by the global
-// integration `beforeEach` (no FK relation to User/Order), so tests read it
-// back and reset it via raw SQL.
+// Tests read `ShippingRule` back and reset it directly through `db.orm`, with
+// `price` normalized to its decimal string form.
 interface ShippingRuleRow {
   id: string;
   state: string;
@@ -59,24 +56,18 @@ function bulkPatch(token: string, updates: unknown) {
 }
 
 async function resetStates(states: readonly string[]): Promise<void> {
-  const list = states.map((s) => `'${s}'`).join(',');
-  await prisma.$executeRawUnsafe(`DELETE FROM "ShippingRule" WHERE state IN (${list});`);
+  await db.orm.public.ShippingRule.where((r) => r.state.in([...states])).deleteAndCount();
 }
 
 async function findState(state: string): Promise<ShippingRuleRow | undefined> {
-  const rows = await prisma.$queryRawUnsafe<ShippingRuleRow[]>(
-    `SELECT id, state, price::text as price, "isActive" FROM "ShippingRule" WHERE state = $1;`,
-    state,
-  );
-  return rows[0];
+  const row = await db.orm.public.ShippingRule.where({ state }).first();
+  return row ? { id: row.id, state: row.state, price: String(row.price), isActive: row.isActive } : undefined;
 }
 
 async function countStates(states: readonly string[]): Promise<number> {
-  const list = states.map((s) => `'${s}'`).join(',');
-  const rows = await prisma.$queryRawUnsafe<{ count: string }[]>(
-    `SELECT COUNT(*)::text as count FROM "ShippingRule" WHERE state IN (${list});`,
-  );
-  return Number(rows[0].count);
+  const { count } = await db.orm.public.ShippingRule.where((r) => r.state.in([...states]))
+    .aggregate((a) => ({ count: a.count() }));
+  return count;
 }
 
 describe('GET /api/admin/shipping — missing-state backfill (DB integration)', () => {

@@ -6,6 +6,20 @@ on:
     # results, not a load-sensitive cadence.
     - cron: '0 9 * * *'
   workflow_dispatch: {}
+  # The CI merge gate (openspec e2e-ci-sharding). `ready_for_review` starts the gate for a
+  # PR that was opened as a draft.
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [main]
+
+# A newer commit on a PR cancels that PR's in-flight gate. Every other run (push to `main`,
+# schedule, manual dispatch) gets its own group keyed on the run id, so it is never
+# cancelled or replaced while queued — the CD jobs will depend on `main`'s runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Recurring, non-blocking verification that AbacatePay/SuperFrete/Brevo/Google OAuth's real
@@ -19,6 +33,7 @@ jobs:
   # it has no ordering dependency on them in either direction.
   api-live-checks:
     name: API live checks (external providers)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     container: node:22-bookworm
     steps:
@@ -46,3 +61,102 @@ jobs:
           DADOSJAH_EMAIL: ${{ secrets.DADOSJAH_EMAIL }}
           DADOSJAH_PASSWORD: ${{ secrets.DADOSJAH_PASSWORD }}
           DADOSJAH_API_BASE: ${{ secrets.DADOSJAH_API_BASE }}
+
+  # ─── CI merge gate ─────────────────────────────────────────────────────────────────────
+  # Every gating job skips the daily schedule (that run belongs to api-live-checks alone)
+  # and draft PRs. `ci-passed` is the only job configured as a required status check on
+  # `main` — add every new gating job to its `needs:`, or it won't block merging.
+
+  lint-typecheck:
+    name: Lint, typecheck, OpenSpec
+    if: github.event_name != 'schedule' && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install OpenSpec CLI
+        # Global in the devcontainer too (Dockerfile), not a project dependency.
+        run: npm install -g @fission-ai/openspec@1.13.1
+
+      - name: Lint
+        run: npm run lint -- --max-warnings 0
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: OpenSpec validation
+        run: npm run spec:check
+        env:
+          OPENSPEC_TELEMETRY: '0'
+
+  unit-integration:
+    name: Unit and integration tests
+    if: github.event_name != 'schedule' && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    # Running in a container puts the job on the services' network, so .env.test's
+    # `db`/`redis` hostnames resolve to them as-is — no DATABASE_URL/REDIS_URL override
+    # (the test scripts load .env.test with `-o`, which would win over one anyway).
+    container: node:22-bookworm
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: pass
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd "pg_isready -U user -d testdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/provision-env-test
+        with:
+          env-test-file: ${{ secrets.ENV_TEST_FILE }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply migrations
+        # The committed migration history, applied to this job's empty Postgres — never
+        # `db update` / `db push`.
+        run: npx dotenv -e .env.test -o -- npx prisma db migrate
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Integration tests
+        run: npm run test:integration
+
+  ci-passed:
+    name: ci-passed
+    # `always()` so this job still runs — and fails — when an upstream job fails or is
+    # cancelled. Without it GitHub would skip it, and a skipped required check counts as
+    # passing.
+    if: always() && github.event_name != 'schedule' && github.event.pull_request.draft != true
+    needs: [lint-typecheck, unit-integration]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every gating job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success") | .key] | join(", ")')
+          if [ -n "$failed" ]; then
+            echo "::error title=CI gate failed::Did not succeed: $failed"
+            exit 1
+          fi

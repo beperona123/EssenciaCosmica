@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 import crypto from 'crypto';
 import { redis } from '../../src/lib/redis';
-import { prisma } from '../../src/lib/prisma';
+import { executeRawUnsafe } from './raw-sql';
 
 function generateValidCPF() {
   const n = () => Math.floor(Math.random() * 9);
@@ -38,7 +38,7 @@ test.describe('Complete Profile Flow', () => {
 
     // 2. Strip CPF/Phone to simulate Google Auth missing data
     // Use raw SQL because Prisma Client still thinks cpf/phone are non-null and will throw at runtime
-    await prisma.$executeRawUnsafe('UPDATE "public"."User" SET cpf = NULL, phone = NULL WHERE email = $1', email);
+    await executeRawUnsafe('UPDATE "public"."User" SET cpf = NULL, phone = NULL WHERE email = $1', email);
 
     // 3. Login to get fresh session with the missing data in JWT (auth.service sets it in payload)
     await page.goto('/login');
@@ -165,7 +165,7 @@ test.describe('Complete Profile Flow', () => {
     // buyer whose only gap is the address (cpf/phone stay on file), the same
     // way the first test strips cpf/phone via raw SQL to simulate the
     // Google-auth gap.
-    await prisma.$executeRawUnsafe(
+    await executeRawUnsafe(
       'DELETE FROM "public"."Address" WHERE "userId" = (SELECT id FROM "public"."User" WHERE email = $1)',
       email,
     );

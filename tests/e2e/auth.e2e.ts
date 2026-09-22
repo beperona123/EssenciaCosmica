@@ -1,7 +1,12 @@
 import { test, expect, CONSENT_COOKIE } from './fixtures';
-import { prisma } from '../../src/lib/prisma';
 import { redis } from '../../src/lib/redis';
+import { db } from '../../src/prisma/db';
 import crypto from 'crypto';
+
+async function sessionForEmail(email: string) {
+  const user = await db.orm.public.User.where({ email }).first();
+  return user ? db.orm.public.Session.where({ userId: user.id }).first() : null;
+}
 
 function generateValidCPF() {
   const n = () => Math.floor(Math.random() * 9);
@@ -316,7 +321,7 @@ test.describe('Authentication Flows', () => {
       await page.context().addCookies(cookiesArr);
 
       // Save original session info
-      const initialSession = await prisma.session.findFirst({ where: { user: { email } } });
+      const initialSession = await sessionForEmail(email);
       expect(initialSession).toBeDefined();
 
       // Go to a protected route to verify we are logged in
@@ -339,10 +344,10 @@ test.describe('Authentication Flows', () => {
       expect(updatedCookies.find(c => c.name === 'refreshToken')).toBeDefined();
 
       // Check DB that session is updated but expiresAt is the SAME
-      const updatedSession = await prisma.session.findFirst({ where: { user: { email } } });
+      const updatedSession = await sessionForEmail(email);
       expect(updatedSession?.id).toBe(initialSession?.id); // Same session ID
       expect(updatedSession?.refreshTokenHash).not.toBe(initialSession?.refreshTokenHash); // Different hashed refresh token
-      expect(updatedSession?.expiresAt.getTime()).toBe(initialSession?.expiresAt.getTime()); // Same expiration
+      expect(new Date(updatedSession!.expiresAt).getTime()).toBe(new Date(initialSession!.expiresAt).getTime()); // Same expiration
     });
   });
 

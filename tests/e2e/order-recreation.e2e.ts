@@ -1,7 +1,6 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
 import type { APIResponse, Page } from '@playwright/test';
-import { prisma } from '../../src/lib/prisma';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 import { testCategoryId } from './category-fixture';
@@ -23,17 +22,15 @@ function cookiesFrom(res: APIResponse) {
 
 async function createAdmin(): Promise<string> {
   const email = `admin-recreate-e2e-${RUN}@test.com`;
-  await prisma.user.create({
-    data: {
-      id: crypto.randomUUID(),
-      email,
-      name: 'E2E Recreate Admin',
-      passwordHash: await hashPassword(ADMIN_PASSWORD),
-      phone: '11999999999',
-      cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
-      role: 'ADMIN',
-      updatedAt: new Date(),
-    },
+  await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'E2E Recreate Admin',
+    passwordHash: await hashPassword(ADMIN_PASSWORD),
+    phone: '11999999999',
+    cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
+    role: 'ADMIN',
+    updatedAt: new Date(),
   });
   return email;
 }
