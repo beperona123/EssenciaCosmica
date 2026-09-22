@@ -7,7 +7,6 @@ import { fetchStorefrontProducts, type StorefrontProduct } from '../hooks/usePro
 import { SearchBar } from '../components/SearchBar';
 import { ProductsSidebar } from '../components/ProductsSidebar';
 import { ProductCard } from '../components/ProductCard';
-import { motion } from 'framer-motion';
 
 export function ProductsPage() {
   const [products, setProducts] = useState<StorefrontProduct[]>([]);
@@ -60,12 +59,7 @@ export function ProductsPage() {
         animateIntro={false}
       />
 
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: "easeOut" }}
-        className="flex-1 flex flex-col w-full"
-      >
+      <div className="flex-1 flex flex-col w-full">
         {/* Top Header Section */}
         <div className="w-full pt-[20vh] pb-12 flex flex-col items-center justify-center gap-8 px-6">
           <Typography variant="h1" className="tracking-widest">
@@ -98,7 +92,7 @@ export function ProductsPage() {
             )}
           </div>
         </div>
-      </motion.div>
+      </div>
     </main>
   );
 }

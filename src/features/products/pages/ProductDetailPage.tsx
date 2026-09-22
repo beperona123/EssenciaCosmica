@@ -9,7 +9,6 @@ import { RoughCard } from '@/reusable/ui/RoughCard';
 import Image from 'next/image';
 import { fetchStorefrontProduct, type StorefrontProductDetail } from '../hooks/useProducts';
 import { ShoppingCart, ChevronLeft, ChevronRight } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { useCartStore } from '@/store/useCartStore';
 import { useCartReservations } from '@/features/checkout/hooks/useCartReservations';
 import { capToGrant } from '@/features/checkout/lib/reservationCap';
@@ -146,12 +145,7 @@ function ProductDetailView({ product }: { product: StorefrontProductDetail }) {
       {/* Minimalist Header */}
       <PublicHeader animateIntro={false} />
 
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: "easeOut" }}
-        className="flex-1 flex flex-col pb-[10vh] pt-[23vh] px-page-margin gap-8"
-      >
+      <div className="flex-1 flex flex-col pb-[10vh] pt-[23vh] px-page-margin gap-8">
 
         {/* Top Section: Gallery + Main Info */}
         <div className="flex flex-col lg:flex-row gap-8 items-stretch">
@@ -483,7 +477,7 @@ function ProductDetailView({ product }: { product: StorefrontProductDetail }) {
             </div>
           </RoughCard>
         </div>
-      </motion.div>
+      </div>
     </main>
   );
 }
