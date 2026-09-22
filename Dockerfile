@@ -11,17 +11,17 @@ USER root
 # container runs as `node`, not root.
 RUN apt-get update && apt-get install -y git curl gh sox libsox-fmt-pulse sudo
 
-# Install Playwright's Chromium browser binary and its OS-level dependencies.
-# The app's source tree (and its pinned @playwright/test version in
-# package.json) is a separate named volume cloned at runtime, not available
-# at this build stage — installing here necessarily tracks @latest rather
-# than the pinned version, same as the previous deps-only install did.
-# PLAYWRIGHT_BROWSERS_PATH puts the browsers in a shared, node-owned location
-# instead of root's own ~/.cache (unreadable by `node`), so e2e runs work as
-# `node` and `npx playwright install` from the project can still update it.
+# Chromium's OS-level libraries only — NOT the browser binary. The app's pinned
+# @playwright/test version lives in the source volume, unavailable at build
+# time, so a build-time browser install can only track @latest — which then
+# mismatches the pinned version and fails every e2e test after each rebuild.
+# The browser itself is installed at container start by entrypoint.sh, using
+# the project's own node_modules/.bin/playwright, into /ms-playwright — a
+# named volume (docker-compose.yml), so it survives rebuilds. Pre-created
+# node-owned here so a fresh volume inherits node ownership.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN npx -y playwright@latest install --with-deps chromium \
-  && chown -R node:node /ms-playwright
+RUN npx -y playwright@latest install-deps chromium \
+  && mkdir -p /ms-playwright && chown node:node /ms-playwright
 
 # --- Install OpenSpec globally (spec-driven development framework) ---
 RUN npm install -g @fission-ai/openspec@latest
@@ -51,6 +51,12 @@ RUN chmod 0755 /usr/local/sbin/fix-permissions \
 
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
+
+# Login shells (`bash -l`, IDEs that resolve the user env via one) get PATH
+# reset by Debian's /etc/profile, dropping the ENV PATH entry below — this
+# re-adds node's npm prefix so `claude` stays on PATH there too.
+RUN echo 'case ":$PATH:" in *:/home/node/.npm-global/bin:*) ;; *) PATH="/home/node/.npm-global/bin:$PATH" ;; esac' \
+  > /etc/profile.d/npm-global.sh
 
 # Everything from here on — the entrypoint, `docker compose exec`, and IDE
 # "Attach to Running Container" sessions (which ignore devcontainer.json's

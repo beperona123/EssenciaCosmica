@@ -80,6 +80,27 @@ EOF
   fi
 }
 
+sync_playwright_browser() {
+  # Installs the Chromium build matching the project's *pinned*
+  # @playwright/test (node_modules/.bin/playwright), not whatever @latest the
+  # image build saw — the mismatch that failed every e2e test after a rebuild.
+  # A no-op when the right build is already in the /ms-playwright volume;
+  # downloads only on a fresh volume or after a Playwright version bump.
+  # Backgrounded so boot isn't blocked on a ~100MB download, and never fatal
+  # (same crash-loop reasoning as fix-permissions below).
+  local cli="/home/node/app/node_modules/.bin/playwright"
+  local log="/tmp/playwright-browser-sync.log"
+  if [ ! -x "$cli" ]; then
+    echo "Skipping Playwright browser sync (no node_modules yet — run 'npm ci', then 'npx playwright install chromium')."
+    return 0
+  fi
+  (
+    cd /home/node/app && "$cli" install chromium >"$log" 2>&1 \
+      || echo "WARNING: Playwright browser sync failed — see $log; retry with 'npx playwright install chromium'." >>"$log"
+  ) &
+  echo "Syncing Playwright browser in the background (log: $log)..."
+}
+
 echo "Fixing permissions for node user..."
 # First, and on every start: repairs root-owned volumes (fresh ones, or files a
 # `docker compose exec -u root` shell left behind) before anything else runs.
@@ -92,6 +113,8 @@ warn_if_source_empty || true
 
 echo "Wiring up GH_TOKEN for new shells..."
 setup_gh_token_env
+
+sync_playwright_browser
 
 echo "Container ready."
 

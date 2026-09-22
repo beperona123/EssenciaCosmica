@@ -22,6 +22,9 @@ services:
       # container runs as `node` (Dockerfile), so this is node's home, not
       # /root; CLAUDE_CONFIG_DIR below keeps all of Claude's state in here.
       - claude_config:/home/node/.claude
+      # Playwright's Chromium, matched to the pinned @playwright/test by
+      # entrypoint.sh on each start — a volume so it survives rebuilds.
+      - playwright_browsers:/ms-playwright
       - next_cache:/home/node/app/.next
       - e2e_next_cache:/home/node/app/.next-e2e
       # WSLg's PulseAudio socket, bind-mounted so Claude Code's voice mode can
@@ -86,6 +89,7 @@ volumes:
   node_modules:
   antigravity_data:
   claude_config:
+  playwright_browsers:
   next_cache:
   e2e_next_cache:
   pg-data:
