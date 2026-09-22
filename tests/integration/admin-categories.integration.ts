@@ -26,7 +26,8 @@ async function adminToken(): Promise<string> {
 }
 
 /** Category names must be globally unique and rows persist across tests. */
-const uniqueName = (label: string) => `${label} ${crypto.randomUUID().slice(0, 8)}`;
+const RUN_TAG = () => crypto.randomUUID().slice(0, 8);
+const uniqueName = (label: string) => `${label} ${RUN_TAG()}`;
 
 function params(id: string) {
   return { params: Promise.resolve({ id }) };
@@ -124,6 +125,25 @@ describe('GET/POST /api/admin/categories (DB integration)', () => {
     expect(await db.orm.public.Category.where({ name }).all()).toHaveLength(1);
   });
 
+  it('answers concurrent same-name creates with exactly one 201 and one 409 (never a 500)', async () => {
+    const token = await adminToken();
+    const name = uniqueName('Corrida');
+
+    const statuses = (await Promise.all([create(token, { name }), create(token, { name })])).map((r) => r.status);
+
+    expect(statuses.sort()).toEqual([201, 409]);
+    expect(await db.orm.public.Category.where({ name }).all()).toHaveLength(1);
+  });
+
+  it('rejects a name with characters the PIX charge description cannot carry', async () => {
+    const token = await adminToken();
+    // The category name is embedded in the AbacatePay PIX description, which
+    // only accepts letters, digits, spaces and , . - ( ).
+    expect((await create(token, { name: `Kits & Presentes ${RUN_TAG()}` })).status).toBe(400);
+    expect((await create(token, { name: `Óleo/Blend ${RUN_TAG()}` })).status).toBe(400);
+    expect((await create(token, { name: `Óleos (Linha Lua), 2026 - ${RUN_TAG()}` })).status).toBe(201);
+  });
+
   it('rejects an empty name with 400', async () => {
     const token = await adminToken();
     expect((await create(token, { name: '   ' })).status).toBe(400);
@@ -167,6 +187,20 @@ describe('PATCH /api/admin/categories/[id] (DB integration)', () => {
     const res = await patch(token, only.id, { isActive: false });
     expect(res.status).toBe(409);
     expect((await db.orm.public.Category.where({ id: only.id }).first())?.isActive).toBe(true);
+  });
+
+  it('never lets two concurrent deactivations leave zero active categories', async () => {
+    const token = await adminToken();
+    await deactivateAllCategories();
+    const { data: a } = await create(token, { name: uniqueName('Par A') }).then((r) => r.json());
+    const { data: b } = await create(token, { name: uniqueName('Par B') }).then((r) => r.json());
+
+    const statuses = (
+      await Promise.all([patch(token, a.id, { isActive: false }), patch(token, b.id, { isActive: false })])
+    ).map((r) => r.status);
+
+    expect(statuses.sort()).toEqual([200, 409]);
+    expect(await db.orm.public.Category.where({ isActive: true }).all()).toHaveLength(1);
   });
 
   it('rejects renaming onto an existing name with 409', async () => {

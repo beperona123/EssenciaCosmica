@@ -6,7 +6,19 @@ import { z } from 'zod';
  *
  * Contract: `openspec/specs/product-categories/spec.md`.
  */
-const categoryName = z.string().trim().min(1, 'Nome é obrigatório').max(60, 'Nome deve ter no máximo 60 caracteres');
+/**
+ * A product's category name is embedded in the PIX charge description, which
+ * AbacatePay only accepts as letters, digits, spaces and `, . - ( )` (see
+ * `pixDescriptionSchema` in `src/services/payments/abacatepay.service.ts`).
+ */
+const PIX_SAFE_TEXT = /^[\p{L}\p{N}\s,.\-()]*$/u;
+
+const categoryName = z
+  .string()
+  .trim()
+  .min(1, 'Nome é obrigatório')
+  .max(60, 'Nome deve ter no máximo 60 caracteres')
+  .regex(PIX_SAFE_TEXT, 'Use apenas letras, números, espaços e , . - ( )');
 const sortOrder = z.number().int('Ordem deve ser um número inteiro');
 
 export const categoryCreateSchema = z.object({

@@ -2,19 +2,29 @@ const mockWhere = jest.fn();
 const mockOrderBy = jest.fn();
 const mockCreate = jest.fn();
 
-jest.mock('@/prisma/db', () => ({
-  db: {
-    orm: {
-      public: {
-        Category: {
-          where: mockWhere,
-          orderBy: mockOrderBy,
-          create: mockCreate,
+/** Rows the locked `SELECT id FROM "Category" WHERE "isActive" FOR UPDATE` yields inside the deactivation transaction. */
+let lockedActiveIds: string[] = [];
+const mockTxUpdate = jest.fn();
+const mockTransaction = jest.fn();
+
+jest.mock('@/prisma/db', () => {
+  const plan = { returnsRow: () => ({ build: () => ({}) }) };
+  return {
+    db: {
+      orm: {
+        public: {
+          Category: {
+            where: mockWhere,
+            orderBy: mockOrderBy,
+            create: mockCreate,
+          },
         },
       },
+      raw: { sql: () => plan },
+      transaction: mockTransaction,
     },
-  },
-}));
+  };
+});
 
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import {
@@ -41,6 +51,15 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockWhere.mockReturnValue({ first: mockFirst, all: mockAll, update: mockUpdate, orderBy: mockOrderBy });
   mockOrderBy.mockReturnValue({ all: mockAll });
+  lockedActiveIds = [];
+  mockTransaction.mockImplementation(async (fn: (tx: unknown) => unknown) =>
+    fn({
+      query: async function* () {
+        for (const id of lockedActiveIds) yield { id };
+      },
+      orm: { public: { Category: { where: () => ({ update: mockTxUpdate }) } } },
+    }),
+  );
 });
 
 describe('listCategories', () => {
@@ -101,25 +120,28 @@ describe('updateCategory', () => {
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  it('deactivates a category while another category is still active', async () => {
+  it('deactivates a category, inside a transaction, while another category is still active', async () => {
     mockFirst.mockResolvedValueOnce(OLEO); // existing
-    mockAll.mockResolvedValueOnce([OLEO, BLEND]); // currently active
-    mockUpdate.mockResolvedValueOnce({ ...OLEO, isActive: false });
+    lockedActiveIds = [OLEO.id, BLEND.id]; // locked active rows
+    mockTxUpdate.mockResolvedValueOnce({ ...OLEO, isActive: false });
 
     const result = await updateCategory(OLEO.id, { isActive: false });
 
     expect(result).toEqual({ ok: true, value: { ...OLEO, isActive: false } });
-    expect(mockUpdate.mock.calls[0][0]).toEqual(expect.objectContaining({ isActive: false }));
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockTxUpdate.mock.calls[0][0]).toEqual(expect.objectContaining({ isActive: false }));
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it('rejects deactivating the only active category with ConflictError, leaving it unchanged', async () => {
     mockFirst.mockResolvedValueOnce(OLEO); // existing
-    mockAll.mockResolvedValueOnce([OLEO]); // it is the only active one
+    lockedActiveIds = [OLEO.id]; // it is the only active one
 
     const result = await updateCategory(OLEO.id, { isActive: false });
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBeInstanceOf(ConflictError);
+    expect(mockTxUpdate).not.toHaveBeenCalled();
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
@@ -130,7 +152,26 @@ describe('updateCategory', () => {
     const result = await updateCategory(KIT_INACTIVE.id, { isActive: false });
 
     expect(result.ok).toBe(true);
-    expect(mockAll).not.toHaveBeenCalled();
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
+
+  it('maps a unique-constraint loss on create (concurrent same name) to ConflictError', async () => {
+    mockFirst
+      .mockResolvedValueOnce(null) // pre-check: name free
+      .mockResolvedValueOnce(OLEO); // re-read after the insert failed: a racer took it
+    mockCreate.mockRejectedValueOnce(new Error('duplicate key value violates unique constraint "Category_name_key"'));
+
+    const result = await createCategory({ name: 'Óleo' });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBeInstanceOf(ConflictError);
+  });
+
+  it('rethrows an insert failure that is not a name collision', async () => {
+    mockFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    mockCreate.mockRejectedValueOnce(new Error('connection lost'));
+
+    await expect(createCategory({ name: 'Óleo' })).rejects.toThrow('connection lost');
   });
 
   it('rejects renaming onto another category name with ConflictError', async () => {
