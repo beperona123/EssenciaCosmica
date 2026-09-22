@@ -43,8 +43,8 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
   const { items } = useCartStore();
   const totalQuantity = items.reduce((acc, item) => acc + item.quantity, 0);
   const [activeMenu, setActiveMenu] = useState<MenuType>('none');
-  const { isTransitioning } = useTransition();
-  const isHidden = isTransitioning || (animateIntro && !isRevealed);
+  const { showOverlay } = useTransition();
+  const isHidden = showOverlay || (animateIntro && !isRevealed);
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 

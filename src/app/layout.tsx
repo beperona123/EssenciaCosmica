@@ -43,7 +43,6 @@ import { Footer } from "@/reusable/layout/Footer";
 import { AuthProvider } from "@/features/auth/providers/AuthProvider";
 import { TransitionProvider } from "@/reusable/providers/TransitionProvider";
 import { PageTransitionOverlay } from "@/reusable/layout/PageTransitionOverlay";
-import { TransitionRouterTracker } from "@/reusable/providers/TransitionRouterTracker";
 import { RemotePreviewDebugConsole } from "@/reusable/providers/RemotePreviewDebugConsole";
 import { CookieConsentBanner } from "@/features/consent/components/CookieConsentBanner";
 
@@ -61,7 +60,6 @@ export default function RootLayout({
         <DesignSystemProvider>
           <AuthProvider>
             <TransitionProvider>
-              <TransitionRouterTracker />
               <PageTransitionOverlay />
               <div className="flex flex-col min-h-screen">
                 {children}
