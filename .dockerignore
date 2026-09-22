@@ -4,3 +4,4 @@
 # Allow only what the Dockerfile actually needs
 !entrypoint.sh
 !antigravity_key.pub
+!fix-permissions.sh
