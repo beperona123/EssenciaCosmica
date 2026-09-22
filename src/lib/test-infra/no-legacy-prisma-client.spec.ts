@@ -25,11 +25,22 @@ function walk(dir: string): string[] {
   return out;
 }
 
-// Matches `from '<mod>'`, `import('<mod>')`, `require('<mod>')` and
-// `jest.mock('<mod>'` — exact specifier only, so `@/lib/prismaFoo` is not a hit.
-function importsModule(source: string, mod: string): boolean {
-  const escaped = mod.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  return new RegExp(`(?:from\\s+|import\\(\\s*|require\\(\\s*|jest\\.mock\\(\\s*)['"]${escaped}['"]`).test(source);
+const LEGACY_CLIENT_FILE = path.join(process.cwd(), 'src', 'lib', 'prisma');
+const IMPORT_SPECIFIER = /(?:from\s+|import\(\s*|require\(\s*|jest\.mock\(\s*)['"]([^'"]+)['"]/g;
+
+// Every `from '<spec>'`, `import('<spec>')`, `require('<spec>')` and
+// `jest.mock('<spec>'` in the file. A relative specifier counts when it resolves to
+// `src/lib/prisma` (e.g. `../../src/lib/prisma` from tests/e2e), and `@/lib/prisma`
+// counts via the alias — exact matches only, so `@/lib/prismaFoo` is not a hit.
+function bannedImports(file: string, source: string): string[] {
+  return [...source.matchAll(IMPORT_SPECIFIER)]
+    .map((match) => match[1])
+    .filter((spec) => {
+      if (BANNED.includes(spec)) return true;
+      if (!spec.startsWith('.')) return false;
+      const resolved = path.resolve(path.dirname(file), spec).replace(/\.(c|m)?[jt]sx?$/, '');
+      return resolved === LEGACY_CLIENT_FILE;
+    });
 }
 
 describe('no legacy Prisma client', () => {
@@ -38,9 +49,7 @@ describe('no legacy Prisma client', () => {
       .filter((file) => path.relative(process.cwd(), file) !== SELF)
       .flatMap((file) => {
         const source = fs.readFileSync(file, 'utf8');
-        return BANNED.filter((mod) => importsModule(source, mod)).map(
-          (mod) => `${path.relative(process.cwd(), file)} → ${mod}`,
-        );
+        return bannedImports(file, source).map((spec) => `${path.relative(process.cwd(), file)} → ${spec}`);
       });
 
     expect(offenders).toEqual([]);

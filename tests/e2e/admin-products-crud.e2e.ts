@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
-import { prisma } from '../../src/lib/prisma';
+import { executeRawUnsafe } from './raw-sql';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 import { testCategoryId } from './category-fixture';
@@ -12,17 +12,15 @@ const RUN = crypto.randomUUID().slice(0, 8);
 
 async function createAdmin(): Promise<string> {
   const email = `admin-products-e2e-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
-  await prisma.user.create({
-    data: {
-      id: crypto.randomUUID(),
-      email,
-      name: 'E2E Products Admin',
-      passwordHash: await hashPassword(ADMIN_PASSWORD),
-      phone: '11999999999',
-      cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
-      role: 'ADMIN',
-      updatedAt: new Date(),
-    },
+  await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'E2E Products Admin',
+    passwordHash: await hashPassword(ADMIN_PASSWORD),
+    phone: '11999999999',
+    cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
+    role: 'ADMIN',
+    updatedAt: new Date(),
   });
   return email;
 }
@@ -133,8 +131,8 @@ async function seedProducts(n: number, prefix: string): Promise<void> {
 }
 
 test.afterAll(async () => {
-  await prisma.$executeRawUnsafe(`DELETE FROM "Product" WHERE name LIKE '%${RUN}%';`);
-  await prisma.$executeRawUnsafe(`DELETE FROM "User" WHERE email LIKE 'admin-products-e2e-${RUN}-%';`);
+  await executeRawUnsafe(`DELETE FROM "Product" WHERE name LIKE '%${RUN}%';`);
+  await executeRawUnsafe(`DELETE FROM "User" WHERE email LIKE 'admin-products-e2e-${RUN}-%';`);
   // Leave the shared `db` / `prisma` singletons open for other specs on this worker.
 });
 

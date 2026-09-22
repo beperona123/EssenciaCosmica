@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
-import { prisma } from '../../src/lib/prisma';
+import { db } from '../../src/prisma/db';
+import { executeRawUnsafe } from './raw-sql';
 import { hashPassword } from '../../src/lib/auth/password';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
@@ -10,17 +11,15 @@ const RUN = crypto.randomUUID().slice(0, 8);
 
 async function createAdmin(): Promise<string> {
   const email = `admin-config-e2e-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
-  await prisma.user.create({
-    data: {
-      id: crypto.randomUUID(),
-      email,
-      name: 'E2E Config Admin',
-      passwordHash: await hashPassword(ADMIN_PASSWORD),
-      phone: '11999999999',
-      cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
-      role: 'ADMIN',
-      updatedAt: new Date(),
-    },
+  await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'E2E Config Admin',
+    passwordHash: await hashPassword(ADMIN_PASSWORD),
+    phone: '11999999999',
+    cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
+    role: 'ADMIN',
+    updatedAt: new Date(),
   });
   return email;
 }
@@ -39,7 +38,7 @@ async function signIn(page: Page, email: string): Promise<void> {
 }
 
 test.afterAll(async () => {
-  await prisma.$executeRawUnsafe(`DELETE FROM "User" WHERE email LIKE 'admin-config-e2e-${RUN}-%';`);
+  await executeRawUnsafe(`DELETE FROM "User" WHERE email LIKE 'admin-config-e2e-${RUN}-%';`);
 });
 
 test.describe('Admin Store Config', () => {

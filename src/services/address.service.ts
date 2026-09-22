@@ -57,6 +57,8 @@ export class AddressService {
     const changes = Object.fromEntries(
       Object.entries(data).filter(([, value]) => value !== undefined),
     ) as Partial<CreateAddressDTO>;
+    // `update({})` issues no statement and resolves to null; keep returning the address.
+    if (Object.keys(changes).length === 0) return address;
     return db.orm.public.Address.where({ id: addressId }).update(changes);
   }
 

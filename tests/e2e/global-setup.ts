@@ -1,6 +1,7 @@
 import { execSync } from 'child_process';
 import dotenv from 'dotenv';
-import { prisma } from '../../src/lib/prisma';
+import { db } from '../../src/prisma/db';
+import { closeRawSql, executeRawUnsafe } from './raw-sql';
 
 async function globalSetup() {
   dotenv.config({ path: '.env.test', override: true });
@@ -18,11 +19,12 @@ async function globalSetup() {
   
   // Clean DB. Order rows (which reference User) can exist once dashboard/order
   // suites have run, so clear them before deleting users.
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE "OrderItem", "Order" CASCADE;');
-  await prisma.session.deleteMany();
-  await prisma.address.deleteMany();
-  await prisma.user.deleteMany();
-  await prisma.$disconnect();
+  await executeRawUnsafe('TRUNCATE TABLE "OrderItem", "Order" CASCADE;');
+  await db.runtime().execute(db.sql.public.Session.delete().build());
+  await db.runtime().execute(db.sql.public.Address.delete().build());
+  await db.runtime().execute(db.sql.public.User.delete().build());
+  await closeRawSql();
+  await db.close();
 
   console.log('Database setup complete.');
 }

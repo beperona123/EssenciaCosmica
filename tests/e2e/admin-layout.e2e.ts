@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
-import { prisma } from '../../src/lib/prisma';
+import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 import type { Page } from '@playwright/test';
 
@@ -9,17 +9,15 @@ const MFA_CODE = process.env.MOCK_OTP ?? '123456';
 
 async function createAdmin() {
   const email = `admin-dash-e2e-${Date.now()}-${Math.floor(Math.random() * 1e4)}@test.com`;
-  await prisma.user.create({
-    data: {
-      id: crypto.randomUUID(),
-      email,
-      name: 'E2E Dash Admin',
-      passwordHash: await hashPassword(ADMIN_PASSWORD),
-      phone: '11999999999',
-      cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
-      role: 'ADMIN',
-      updatedAt: new Date(),
-    },
+  await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'E2E Dash Admin',
+    passwordHash: await hashPassword(ADMIN_PASSWORD),
+    phone: '11999999999',
+    cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
+    role: 'ADMIN',
+    updatedAt: new Date(),
   });
   return email;
 }

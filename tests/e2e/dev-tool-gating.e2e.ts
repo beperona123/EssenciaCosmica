@@ -2,7 +2,8 @@ import crypto from 'crypto';
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 import { redis } from '../../src/lib/redis';
-import { prisma } from '../../src/lib/prisma';
+import { db } from '../../src/prisma/db';
+import { executeRawUnsafe } from './raw-sql';
 import { hashPassword } from '../../src/lib/auth/password';
 
 /**
@@ -29,17 +30,15 @@ function generateValidCPF() {
 
 async function signInAdmin(page: Page): Promise<void> {
   const email = `devtool-admin-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
-  await prisma.user.create({
-    data: {
-      id: crypto.randomUUID(),
-      email,
-      name: 'Dev Tool Admin',
-      passwordHash: await hashPassword(PASSWORD),
-      phone: '11999999999',
-      cpf: generateValidCPF().replace(/\D/g, ''),
-      role: 'ADMIN',
-      updatedAt: new Date(),
-    },
+  await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'Dev Tool Admin',
+    passwordHash: await hashPassword(PASSWORD),
+    phone: '11999999999',
+    cpf: generateValidCPF().replace(/\D/g, ''),
+    role: 'ADMIN',
+    updatedAt: new Date(),
   });
   await page.goto('/admin/login');
   await page.locator('#admin-email').fill(email);
@@ -78,7 +77,7 @@ async function signInCustomer(page: Page, request: import('@playwright/test').AP
 }
 
 test.afterAll(async () => {
-  await prisma.$executeRawUnsafe(`DELETE FROM "User" WHERE email LIKE '%${RUN}%';`);
+  await executeRawUnsafe(`DELETE FROM "User" WHERE email LIKE '%${RUN}%';`);
 });
 
 test.describe('Developer-tool route gating', () => {

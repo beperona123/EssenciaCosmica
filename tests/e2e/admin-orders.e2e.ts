@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
-import { prisma } from '../../src/lib/prisma';
+import { executeRawUnsafe } from './raw-sql';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 
@@ -14,17 +14,15 @@ const RUN = crypto.randomUUID().slice(0, 8);
 
 async function createAdmin(): Promise<string> {
   const email = `admin-orders-e2e-${RUN}-${Math.floor(Math.random() * 1e4)}@test.com`;
-  await prisma.user.create({
-    data: {
-      id: crypto.randomUUID(),
-      email,
-      name: 'E2E Orders Admin',
-      passwordHash: await hashPassword(ADMIN_PASSWORD),
-      phone: '11999999999',
-      cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
-      role: 'ADMIN',
-      updatedAt: new Date(),
-    },
+  await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'E2E Orders Admin',
+    passwordHash: await hashPassword(ADMIN_PASSWORD),
+    phone: '11999999999',
+    cpf: `${Date.now()}${Math.floor(Math.random() * 1e6)}`.slice(-11),
+    role: 'ADMIN',
+    updatedAt: new Date(),
   });
   return email;
 }
@@ -223,20 +221,20 @@ test.afterAll(async () => {
   const ids = [awaitingId, approvedId, producingId, promoOrderId, ...extraOrderIds]
     .map((orderId) => `'${orderId}'`)
     .join(',');
-  await prisma.$executeRawUnsafe(
+  await executeRawUnsafe(
     `DELETE FROM "OrderStatusHistory" WHERE "orderId" IN (${ids});`,
   );
-  await prisma.$executeRawUnsafe(
+  await executeRawUnsafe(
     `DELETE FROM "OrderPromotion" WHERE "orderId" IN (${ids});`,
   );
-  await prisma.$executeRawUnsafe(
+  await executeRawUnsafe(
     `DELETE FROM "OrderItem" WHERE "orderId" IN (${ids});`,
   );
-  await prisma.$executeRawUnsafe(
+  await executeRawUnsafe(
     `DELETE FROM "Order" WHERE id IN (${ids});`,
   );
-  await prisma.$executeRawUnsafe(`DELETE FROM "Product" WHERE id = '${productId}';`);
-  await prisma.$executeRawUnsafe(`DELETE FROM "User" WHERE id = '${customerId}';`);
+  await executeRawUnsafe(`DELETE FROM "Product" WHERE id = '${productId}';`);
+  await executeRawUnsafe(`DELETE FROM "User" WHERE id = '${customerId}';`);
   // Don't close the shared `db` / `prisma` singletons here: a Playwright worker
   // may run another spec afterwards that still needs them. Global teardown and
   // worker exit handle connection cleanup.
