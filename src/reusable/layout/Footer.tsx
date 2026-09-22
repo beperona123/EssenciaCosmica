@@ -23,8 +23,13 @@ export async function Footer() {
     return cnpj;
   };
 
-  const razaoSocial = config.razaoSocial || FALLBACK_RAZAO_SOCIAL;
-  const cnpj = config.cnpj || FALLBACK_CNPJ;
+  // Both-or-neither: a partially-filled StoreConfig (e.g. razaoSocial set,
+  // cnpj still blank mid-edit) must never mix a real admin-entered value
+  // with the fallback for the other field — that would misattribute the
+  // fallback's real CNPJ to a different company name.
+  const hasRealLegalIdentity = Boolean(config.razaoSocial && config.cnpj);
+  const razaoSocial = hasRealLegalIdentity ? config.razaoSocial : FALLBACK_RAZAO_SOCIAL;
+  const cnpj = hasRealLegalIdentity ? config.cnpj : FALLBACK_CNPJ;
   const legalText = `${razaoSocial} - CNPJ: ${formatCnpj(cnpj)}. Todos os direitos reservados.`;
 
   return (

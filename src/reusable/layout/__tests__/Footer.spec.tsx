@@ -66,6 +66,27 @@ describe('Footer', () => {
     ).toBeInTheDocument();
   });
 
+  it('never mixes a real admin-entered value with the fallback for the other field', async () => {
+    (mockGet as jest.Mock).mockResolvedValue({
+      razaoSocial: 'Uma Loja Diferente LTDA',
+      cnpj: '', // only razaoSocial has been filled in so far
+      whatsappUrl: null,
+      instagramUrl: null,
+      tiktokUrl: null,
+      contactEmail: null,
+    });
+
+    render(await Footer());
+
+    // Must not attribute the fallback's real CNPJ to the different,
+    // admin-entered company name — falls all the way back to the paired
+    // fallback identity instead of mixing the two.
+    expect(screen.queryByText(/Uma Loja Diferente LTDA/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/69\.137\.874 JULIANA DA SILVA SOUZA - CNPJ: 69\.137\.874\/0001-91/),
+    ).toBeInTheDocument();
+  });
+
   it('renders social icons and contact email only when provided', async () => {
     (mockGet as jest.Mock).mockResolvedValue({
       razaoSocial: 'Minha Loja',

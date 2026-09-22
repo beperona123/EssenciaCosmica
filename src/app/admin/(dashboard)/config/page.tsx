@@ -72,17 +72,17 @@ export default function StoreConfigPage() {
       const payload = {
         ...data,
         uf: data.uf.toUpperCase(),
-        nomeFantasia: data.nomeFantasia?.trim() ? data.nomeFantasia : null,
-        complemento: data.complemento?.trim() ? data.complemento : null,
-        municipioIbge: data.municipioIbge?.trim() ? data.municipioIbge : null,
+        nomeFantasia: data.nomeFantasia?.trim() || null,
+        complemento: data.complemento?.trim() || null,
+        municipioIbge: data.municipioIbge?.trim() || null,
         walletLowBalanceThreshold: data.walletLowBalanceThreshold?.trim()
           ? parseFloat(data.walletLowBalanceThreshold)
           : null,
-        adminNotificationEmail: data.adminNotificationEmail?.trim() ? data.adminNotificationEmail : null,
-        whatsappUrl: data.whatsappUrl?.trim() ? data.whatsappUrl : null,
-        instagramUrl: data.instagramUrl?.trim() ? data.instagramUrl : null,
-        tiktokUrl: data.tiktokUrl?.trim() ? data.tiktokUrl : null,
-        contactEmail: data.contactEmail?.trim() ? data.contactEmail : null,
+        adminNotificationEmail: data.adminNotificationEmail?.trim() || null,
+        whatsappUrl: data.whatsappUrl?.trim() || null,
+        instagramUrl: data.instagramUrl?.trim() || null,
+        tiktokUrl: data.tiktokUrl?.trim() || null,
+        contactEmail: data.contactEmail?.trim() || null,
       };
       const res = await axios.patch('/api/admin/config', payload);
       setConfig(res.data.data);
