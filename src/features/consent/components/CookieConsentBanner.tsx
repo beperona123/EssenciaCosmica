@@ -70,6 +70,8 @@ export function CookieConsentBanner() {
           exit={{ y: "100%" }}
           transition={{ type: "spring", stiffness: 200, damping: 25 }}
           className="fixed bottom-0 left-0 w-full z-[100] bg-surface border-t border-outline shadow-[0_-10px_40px_rgba(0,0,0,0.15)] p-4 md:p-6 flex flex-col xl:flex-row items-center justify-between gap-6"
+          role="region"
+          aria-label="Aviso de cookies"
         >
           <div aria-hidden="true" className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/50 via-primary to-primary/50" />
           
@@ -83,9 +85,9 @@ export function CookieConsentBanner() {
           </div>
           
           <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 w-full xl:w-auto">
-            <div className="flex items-center gap-2 opacity-70 cursor-not-allowed">
-              <Checkbox 
-                id="essential-strip" 
+            <label htmlFor="essential-strip" className="flex items-center gap-2 opacity-70 cursor-not-allowed">
+              <Checkbox
+                id="essential-strip"
                 checked={true}
                 disabled
                 className="data-[state=checked]:bg-primary data-[state=checked]:text-on-primary border-outline"
@@ -93,7 +95,7 @@ export function CookieConsentBanner() {
               <span className="text-sm font-headline font-semibold text-umber">
                 Essenciais (Obrigatório)
               </span>
-            </div>
+            </label>
 
             <label htmlFor="analytics-strip" className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity">
               <Checkbox 
