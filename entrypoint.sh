@@ -101,6 +101,47 @@ sync_playwright_browser() {
   echo "Syncing Playwright browser in the background (log: $log)..."
 }
 
+wait_for_wslg_socket() {
+  # The /mnt/wslg bind mount (docker-compose.yml) is resolved once, when the
+  # container starts. On a host reboot, `restart: unless-stopped` starts us
+  # before WSLg has mounted its tmpfs there, so we bind the empty directory
+  # underneath it and never see the PulseAudio socket appear — voice mode
+  # stays broken until the container is restarted. So: exit non-zero while
+  # the socket is missing and let the restart policy start us again (with a
+  # fresh bind) after Docker's own backoff. The attempt counter lives in the
+  # container's writable layer, which survives restarts but not a recreate.
+  # After WSLG_MAX_ATTEMPTS misses, boot anyway with a warning rather than
+  # crash-loop forever on a host where WSLg just isn't coming.
+  local socket="${PULSE_SERVER#unix:}"
+  local counter="/tmp/wslg-socket-attempts"
+  local max="${WSLG_MAX_ATTEMPTS:-12}"
+
+  # No unix-socket PULSE_SERVER (e.g. a non-WSLg host that commented it out
+  # of docker-compose.yml) — nothing to wait for.
+  if [ -z "$PULSE_SERVER" ] || [ "$socket" = "$PULSE_SERVER" ]; then
+    return 0
+  fi
+
+  if [ -S "$socket" ]; then
+    rm -f "$counter"
+    return 0
+  fi
+
+  local attempts
+  attempts=$(( $(cat "$counter" 2>/dev/null || echo 0) + 1 ))
+  if [ "$attempts" -lt "$max" ]; then
+    echo "$attempts" >"$counter"
+    echo "WSLg audio socket $socket not there yet (attempt $attempts/$max) — exiting so Docker restarts the container with a fresh /mnt/wslg mount."
+    exit 1
+  fi
+
+  rm -f "$counter"
+  echo "WARNING: WSLg audio socket $socket still missing after $max attempts — starting anyway. Claude Code's voice mode won't work until you run 'docker restart devenv-container' from the host."
+}
+
+echo "Checking WSLg audio socket..."
+wait_for_wslg_socket
+
 echo "Fixing permissions for node user..."
 # First, and on every start: repairs root-owned volumes (fresh ones, or files a
 # `docker compose exec -u root` shell left behind) before anything else runs.
