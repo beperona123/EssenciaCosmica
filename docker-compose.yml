@@ -31,6 +31,9 @@ services:
       # record through it (see PULSE_SERVER below). WSL2-with-WSLg only — on a
       # host without /mnt/wslg (native Linux Docker, macOS) this bind mount
       # will fail to start; comment it and PULSE_SERVER out in that case.
+      # Bound once at container start: after a host reboot this container can
+      # start before WSLg populates /mnt/wslg, so entrypoint.sh exits (and the
+      # restart policy retries) until the socket is visible — see INCIDENTS.md.
       - /mnt/wslg:/mnt/wslg
     command: sleep infinity
     environment:
