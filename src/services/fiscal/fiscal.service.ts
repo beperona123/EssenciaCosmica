@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
+import { isSandboxTier } from '@/lib/env';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
 import { S3Service } from '@/services/storage/s3.service';
@@ -37,6 +38,11 @@ function toJson(value: unknown) {
   return value == null ? null : JSON.parse(JSON.stringify(value));
 }
 
+/** SEFAZ `tpAmb`: production (`1`) only in the production tier, homologação (`2`) everywhere else (`environment-tiers` D3). */
+function nfeTpAmb(): '1' | '2' {
+  return isSandboxTier() ? '2' : '1';
+}
+
 /** Round a monetary value to two decimal places. */
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -47,7 +53,7 @@ function money(n: number): string {
 }
 
 /** `chDfe`/`nProt` present and `cStat` is the SEFAZ "authorized" code. */
-function isAuthorized(nfe: { cStat?: string; chDfe?: string }): boolean {
+function isAuthorized(nfe: { cStat?: string | null; chDfe?: string | null }): boolean {
   return nfe.cStat === SEFAZ_AUTHORIZED_CSTAT && !!nfe.chDfe;
 }
 
@@ -162,7 +168,7 @@ export class FiscalService {
     return {
       versao: '4.00',
       ide: {
-        tpAmb: config.nfeAmbiente === 'producao' ? '1' : '2',
+        tpAmb: nfeTpAmb(),
         serie: config.nfeSerie,
         natOp: 'Venda',
         indFinal: 1,
@@ -389,7 +395,7 @@ export class FiscalService {
     }
 
     const config = await getStoreConfig();
-    const tpAmb = config.nfeAmbiente === 'producao' ? '1' : '2';
+    const tpAmb = nfeTpAmb();
     const result = await DadosJahService.cancel({
       async: false,
       tpAmb,

@@ -55,6 +55,12 @@ export default defineConfig({
     // the Jest integration suite — which mocks each provider's HTTP boundary
     // directly and asserts against it — is unaffected.
     env: {
+      // The test tier is the only one that allows the MOCK_* flags below
+      // (`environment-tiers`); set here too so it never depends on .env.test.
+      APP_ENV: 'test',
+      // `next start` also loads the developer's .env, which in the dev tier points
+      // S3_ENDPOINT at the local S3 store; the test tier refuses it, so blank it (empty is kept).
+      S3_ENDPOINT: '',
       MOCK_ABACATEPAY: '1',
       PIX_EXPIRES_IN_SECONDS: '5',
       MOCK_SUPERFRETE: '1',

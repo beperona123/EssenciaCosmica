@@ -1,7 +1,26 @@
 import crypto from 'crypto';
 import { ExternalServiceError, InfrastructureError } from '@/lib/errors';
+import { isSandboxTier, isMockEnabled } from '@/lib/env';
+import { parseProviderResponse } from '@/lib/providerContract';
+import {
+  dadosJahCancelResultSchema,
+  dadosJahConsultResponseSchema,
+  dadosJahEmitResultSchema,
+  dadosJahLoginSchema,
+  type DadosJahCancelResult,
+  type DadosJahConsultResponse,
+  type DadosJahEmitResult,
+} from './dados-jah.schema';
 
-const DEFAULT_BASE_URL = 'https://api-notas-api.jdmo92.easypanel.host/v1';
+export type {
+  DadosJahCancelResult,
+  DadosJahConsultResponse,
+  DadosJahEmitResult,
+  DadosJahNfeConsultResult,
+} from './dados-jah.schema';
+
+/** The documented Dados Jah DFe API host; homologação vs. production is chosen per request by `tpAmb`, not by host. */
+const DEFAULT_BASE_URL = 'https://api-dfe.dadosjah.com.br/v1';
 const TOKEN_SAFETY_MARGIN_MS = 60_000;
 
 /**
@@ -16,39 +35,6 @@ const TOKEN_SAFETY_MARGIN_MS = 60_000;
  */
 const DEFAULT_TP_DANFE = '1';
 
-export interface DadosJahEmitResult {
-  readonly idBatch: string;
-}
-
-export interface DadosJahNfeConsultResult {
-  readonly idDfe?: string;
-  readonly idExternal: string;
-  readonly dhEmi?: string;
-  readonly tpAmb?: string;
-  readonly nNF?: string;
-  readonly serie?: string;
-  readonly chDfe?: string;
-  readonly vNF?: string;
-  readonly cStat?: string;
-  readonly xMotivo?: string;
-  readonly nProt?: string;
-  readonly dhRecbto?: string;
-  readonly situation?: string;
-  readonly situationDfe?: string;
-  readonly xml?: string;
-  readonly pdf?: string;
-  readonly xmlLink?: string;
-}
-
-export interface DadosJahConsultResponse {
-  readonly NFe: DadosJahNfeConsultResult[];
-}
-
-export interface DadosJahCancelResult {
-  readonly ok?: boolean;
-  readonly [key: string]: unknown;
-}
-
 /**
  * Authorized-set convention for SEFAZ's `cStat` — `100` ("Autorizado o uso da
  * NF-e") is the standard code across every SEFAZ-backed provider, not a
@@ -58,10 +44,12 @@ export interface DadosJahCancelResult {
 export const SEFAZ_AUTHORIZED_CSTAT = '100';
 
 function isMocked(): boolean {
-  return !!process.env.MOCK_DADOSJAH;
+  return isMockEnabled('MOCK_DADOSJAH');
 }
 
+/** `DADOSJAH_API_BASE` is a debugging override honoured only outside production (`environment-tiers` D3). */
 function baseUrl(): string {
+  if (!isSandboxTier()) return DEFAULT_BASE_URL;
   return process.env.DADOSJAH_API_BASE || DEFAULT_BASE_URL;
 }
 
@@ -83,7 +71,9 @@ export function __resetDadosJahTokenCacheForTests(): void {
 
 async function doLogin(email: string, password: string): Promise<{ accessToken: string; expiresAt: number }> {
   if (isMocked()) {
-    cachedToken = { accessToken: 'mock-dadosjah-token', expiresAt: Date.now() + 3600_000 };
+    const mock = { accessToken: 'mock-dadosjah-token', expiresAt: new Date(Date.now() + 3600_000).toISOString() };
+    const login = parseProviderResponse('Dados Jah', dadosJahLoginSchema, mock);
+    cachedToken = { accessToken: login.accessToken, expiresAt: new Date(login.expiresAt).getTime() };
     return cachedToken;
   }
 
@@ -98,18 +88,19 @@ async function doLogin(email: string, password: string): Promise<{ accessToken: 
     throw new ExternalServiceError('Falha ao contatar a Dados Jah.');
   }
 
-  let json: { data?: { accessToken?: string; expiresAt?: string } } | null = null;
+  let json: { data?: unknown } | null = null;
   try {
     json = await res.json();
   } catch {
     // fall through — handled by the checks below
   }
 
-  if (!res.ok || !json?.data?.accessToken || !json.data.expiresAt) {
+  if (!res.ok || !json?.data) {
     throw new ExternalServiceError('Falha ao autenticar na Dados Jah.');
   }
 
-  cachedToken = { accessToken: json.data.accessToken, expiresAt: new Date(json.data.expiresAt).getTime() };
+  const login = parseProviderResponse('Dados Jah', dadosJahLoginSchema, json.data);
+  cachedToken = { accessToken: login.accessToken, expiresAt: new Date(login.expiresAt).getTime() };
   return cachedToken;
 }
 
@@ -121,7 +112,8 @@ async function ensureToken(): Promise<{ accessToken: string; expiresAt: number }
   return doLogin(email, password);
 }
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+/** The raw `data` payload of a successful call — validated by the caller against its contract. */
+async function request(path: string, init: RequestInit): Promise<unknown> {
   const { accessToken } = await ensureToken();
 
   let res: Response;
@@ -138,7 +130,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
     throw new ExternalServiceError('Falha ao contatar a Dados Jah.');
   }
 
-  let json: { data?: T } | null = null;
+  let json: { data?: unknown } | null = null;
   try {
     json = await res.json();
   } catch {
@@ -152,7 +144,8 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   return json.data;
 }
 
-function mockConsultResult(idExternal: string): DadosJahConsultResponse {
+/** `MOCK_DADOSJAH`'s canned consult body — the raw payload, validated like a real one. */
+function mockConsultResult(idExternal: string): unknown {
   return {
     NFe: [
       {
@@ -184,29 +177,32 @@ export class DadosJahService {
   }
 
   static async emit(payload: Record<string, unknown>): Promise<DadosJahEmitResult> {
+    let raw: unknown;
     if (isMocked()) {
       const nfe = (payload.NFe as Array<{ idExternal?: string }> | undefined)?.[0];
-      return { idBatch: `mock-batch-${nfe?.idExternal ?? crypto.randomUUID()}` };
+      raw = { idBatch: `mock-batch-${nfe?.idExternal ?? crypto.randomUUID()}` };
+    } else {
+      raw = await request(`/nfe?tpDanfe=${DEFAULT_TP_DANFE}`, { method: 'POST', body: JSON.stringify(payload) });
     }
-    return request<DadosJahEmitResult>(`/nfe?tpDanfe=${DEFAULT_TP_DANFE}`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    return parseProviderResponse('Dados Jah', dadosJahEmitResultSchema, raw);
   }
 
   static async consult(params: { idExternal: string }): Promise<DadosJahConsultResponse> {
+    let raw: unknown;
     if (isMocked()) {
-      return mockConsultResult(params.idExternal);
+      raw = mockConsultResult(params.idExternal);
+    } else {
+      const qs = new URLSearchParams({ idExternal: params.idExternal, tpDanfe: DEFAULT_TP_DANFE }).toString();
+      raw = await request(`/nfe?${qs}`, { method: 'GET' });
     }
-    const qs = new URLSearchParams({ idExternal: params.idExternal, tpDanfe: DEFAULT_TP_DANFE }).toString();
-    return request<DadosJahConsultResponse>(`/nfe?${qs}`, { method: 'GET' });
+    return parseProviderResponse('Dados Jah', dadosJahConsultResponseSchema, raw);
   }
 
   static async cancel(payload: Record<string, unknown>): Promise<DadosJahCancelResult> {
-    if (isMocked()) {
-      return { ok: true };
-    }
-    return request<DadosJahCancelResult>('/nfe/cancel', { method: 'POST', body: JSON.stringify(payload) });
+    const raw = isMocked()
+      ? { ok: true }
+      : await request('/nfe/cancel', { method: 'POST', body: JSON.stringify(payload) });
+    return parseProviderResponse('Dados Jah', dadosJahCancelResultSchema, raw);
   }
 
   /** One-time ops call — uploads the A1 certificate. Not exercised by any test; see DEVENVIRONMENT.md. */

@@ -45,12 +45,14 @@ jobs:
       - name: Run live checks
         run: npm run live-check:all
         env:
+          # A sandbox tier: provider hosts (e.g. SuperFrete's) are derived from it (environment-tiers).
+          APP_ENV: staging
           ABACATEPAY_API_KEY: ${{ secrets.ABACATEPAY_API_KEY }}
           SUPERFRETE_TOKEN: ${{ secrets.SUPERFRETE_TOKEN }}
           SUPERFRETE_API_BASE: ${{ secrets.SUPERFRETE_API_BASE }}
-          # Override StoreConfig's User-Agent identity fields directly — this job runs with no
-          # database connection at all, so it can't read the admin-configured StoreConfig row.
-          # See design.md D6.
+          # StoreConfig's User-Agent identity fields, as env fallbacks — this job runs with no
+          # database connection at all, so StoreConfig resolves from these alone
+          # (environment-tiers design D7).
           SUPERFRETE_PLATFORM_NAME: ${{ secrets.SUPERFRETE_PLATFORM_NAME }}
           SUPERFRETE_CONTACT_EMAIL: ${{ secrets.SUPERFRETE_CONTACT_EMAIL }}
           BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}

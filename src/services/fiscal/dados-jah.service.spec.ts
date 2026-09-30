@@ -1,5 +1,10 @@
 import { ExternalServiceError, InfrastructureError } from '@/lib/errors';
 import { DadosJahService, __resetDadosJahTokenCacheForTests } from './dados-jah.service';
+import {
+  dadosJahCancelResultSchema,
+  dadosJahConsultResponseSchema,
+  dadosJahEmitResultSchema,
+} from './dados-jah.schema';
 
 const originalFetch = global.fetch;
 const ENV = { ...process.env };
@@ -43,7 +48,7 @@ describe('DadosJahService', () => {
 
     expect(result.accessToken).toBe('tok-1');
     const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
-    expect(url).toBe('https://api-notas-api.jdmo92.easypanel.host/v1/auth/user/login');
+    expect(url).toBe('https://api-dfe.dadosjah.com.br/v1/auth/user/login');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body)).toEqual({ email: 'ops@example.com', password: 'secret' });
   });
@@ -74,6 +79,22 @@ describe('DadosJahService', () => {
 
     const [url] = (global.fetch as jest.Mock).mock.calls[0];
     expect(url).toBe('https://sandbox.dadosjah.example/v1/auth/user/login');
+  });
+
+  it('ignores DADOSJAH_API_BASE in production, using the documented host', async () => {
+    const originalAppEnv = process.env.APP_ENV;
+    process.env.APP_ENV = 'production';
+    process.env.DADOSJAH_API_BASE = 'https://sandbox.dadosjah.example/v1';
+    (global.fetch as jest.Mock).mockResolvedValue(loginResponse(futureIso()));
+
+    try {
+      await DadosJahService.login();
+    } finally {
+      process.env.APP_ENV = originalAppEnv;
+    }
+
+    const [url] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(url).toBe('https://api-dfe.dadosjah.com.br/v1/auth/user/login');
   });
 
   it('throws ExternalServiceError when the login network call fails', async () => {
@@ -138,6 +159,60 @@ describe('DadosJahService', () => {
       });
 
       await expect(DadosJahService.emit({ async: true, NFe: [] })).rejects.toThrow(ExternalServiceError);
+    });
+  });
+
+  describe('response contract (environment-tiers D5)', () => {
+    function respondAfterLogin(data: unknown) {
+      (global.fetch as jest.Mock).mockImplementation((url: string) => {
+        if (url.includes('/auth/user/login')) return Promise.resolve(loginResponse(futureIso()));
+        return Promise.resolve({ ok: true, json: async () => ({ data }) });
+      });
+    }
+
+    it('an emit response without idBatch fails loudly as ExternalServiceError', async () => {
+      respondAfterLogin({ batch: 'x' });
+      await expect(DadosJahService.emit({ NFe: [] })).rejects.toThrow(ExternalServiceError);
+    });
+
+    it('a consult response whose NFe is not an array fails loudly', async () => {
+      respondAfterLogin({ NFe: { idExternal: 'pedido-1' } });
+      await expect(DadosJahService.consult({ idExternal: 'pedido-1' })).rejects.toThrow(ExternalServiceError);
+    });
+
+    it('a SEFAZ rejection with null fields is returned, not treated as a contract breach', async () => {
+      respondAfterLogin({
+        NFe: [{ idExternal: 'pedido-1', cStat: '539', xMotivo: 'Rejeição', nProt: null, chDfe: null, xml: null, pdf: null }],
+      });
+
+      const result = await DadosJahService.consult({ idExternal: 'pedido-1' });
+
+      expect(result.NFe[0].cStat).toBe('539');
+      expect(result.NFe[0].chDfe).toBeNull();
+    });
+
+    it('a consult NF-e without idExternal fails loudly', async () => {
+      respondAfterLogin({ NFe: [{ cStat: '100' }] });
+      await expect(DadosJahService.consult({ idExternal: 'pedido-1' })).rejects.toThrow(ExternalServiceError);
+    });
+
+    it('a login response with a non-string token fails loudly', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({ data: { accessToken: 42, expiresAt: futureIso() } }),
+      });
+      await expect(DadosJahService.login()).rejects.toThrow(ExternalServiceError);
+    });
+
+    it('every mock path satisfies the contract', async () => {
+      process.env.MOCK_DADOSJAH = '1';
+
+      const login = await DadosJahService.login();
+      expect(login.accessToken).toBeTruthy();
+      expect(dadosJahEmitResultSchema.safeParse(await DadosJahService.emit({ NFe: [{ idExternal: 'p' }] })).success).toBe(true);
+      expect(dadosJahConsultResponseSchema.safeParse(await DadosJahService.consult({ idExternal: 'p' })).success).toBe(true);
+      expect(dadosJahCancelResultSchema.safeParse(await DadosJahService.cancel({ events: [] })).success).toBe(true);
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 

@@ -1,0 +1,252 @@
+import { InfrastructureError } from './errors';
+import { APP_TIERS, getTier, isMockEnabled, isSandboxTier, mockOtp, parseEnv } from './env';
+
+/** A complete, valid set of provider settings every non-test tier requires. */
+const PROVIDERS = {
+  DATABASE_URL: 'postgresql://u:p@db:5432/x',
+  REDIS_URL: 'redis://redis:6379',
+  JWT_SECRET: 'jwt-secret',
+  ABACATEPAY_API_KEY: 'abc_dev_key',
+  SUPERFRETE_TOKEN: 'sf-token',
+  DADOSJAH_EMAIL: 'fiscal@example.com',
+  DADOSJAH_PASSWORD: 'dj-pass',
+  S3_BUCKET: 'bucket',
+  S3_REGION: 'us-east-1',
+  AWS_ACCESS_KEY_ID: 'key-id',
+  AWS_SECRET_ACCESS_KEY: 'secret',
+  BREVO_API_KEY: 'brevo',
+  GOOGLE_CLIENT_ID: 'google-id',
+  GOOGLE_CLIENT_SECRET: 'google-secret',
+  CRON_SECRET: 'cron',
+};
+
+const WEBHOOK_SECRETS = {
+  ABACATEPAY_WEBHOOK_SECRET: 'abacate-webhook',
+  SUPERFRETE_WEBHOOK_SECRET: 'superfrete-webhook',
+};
+
+const FULL = { ...PROVIDERS, ...WEBHOOK_SECRETS };
+
+function messageOf(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (error) {
+    expect(error).toBeInstanceOf(InfrastructureError);
+    return (error as Error).message;
+  }
+  throw new Error('expected parseEnv to throw');
+}
+
+describe('parseEnv — the environment tier', () => {
+  it('stops startup when APP_ENV is missing, naming the setting', () => {
+    const message = messageOf(() => parseEnv({ ...FULL }));
+    expect(message).toContain('APP_ENV');
+  });
+
+  it('treats an empty APP_ENV as missing', () => {
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: '' }))).toContain('APP_ENV');
+  });
+
+  it('stops startup on an unknown tier, listing the accepted values', () => {
+    const message = messageOf(() => parseEnv({ ...FULL, APP_ENV: 'development' }));
+    for (const tier of APP_TIERS) expect(message).toContain(tier);
+  });
+
+  it.each(APP_TIERS)('accepts tier %s with its full configuration', (tier) => {
+    expect(parseEnv({ ...FULL, APP_ENV: tier }).APP_ENV).toBe(tier);
+  });
+});
+
+describe('parseEnv — per-tier required settings', () => {
+  it.each(['ABACATEPAY_WEBHOOK_SECRET', 'SUPERFRETE_WEBHOOK_SECRET'])(
+    'staging requires the webhook secret %s',
+    (name) => {
+      const source: Record<string, string> = { ...FULL, APP_ENV: 'staging' };
+      delete source[name];
+      expect(messageOf(() => parseEnv(source))).toContain(name);
+    },
+  );
+
+  it('production requires every webhook secret', () => {
+    const source: Record<string, string> = { ...FULL, APP_ENV: 'production', SUPERFRETE_WEBHOOK_SECRET: '' };
+    expect(messageOf(() => parseEnv(source))).toContain('SUPERFRETE_WEBHOOK_SECRET');
+  });
+
+  it.each(['staging', 'production', 'dev'])('%s requires every provider credential and the cron secret', (tier) => {
+    for (const name of Object.keys(PROVIDERS)) {
+      const source: Record<string, string> = { ...FULL, APP_ENV: tier };
+      delete source[name];
+      expect(messageOf(() => parseEnv(source))).toContain(name);
+    }
+  });
+
+  it('dev treats webhook secrets as optional until its tunnels are set up', () => {
+    expect(parseEnv({ ...PROVIDERS, APP_ENV: 'dev' }).APP_ENV).toBe('dev');
+  });
+
+  it('names every missing setting at once', () => {
+    const message = messageOf(() => parseEnv({ APP_ENV: 'production' }));
+    expect(message).toContain('SUPERFRETE_TOKEN');
+    expect(message).toContain('CRON_SECRET');
+  });
+
+  it.each(['SUPERFRETE_API_BASE', 'DADOSJAH_API_BASE'])('production rejects the %s override', (name) => {
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', [name]: 'https://x.example.com' }))).toContain(
+      name,
+    );
+  });
+
+  it('S3_ENDPOINT is allowed in dev only', () => {
+    expect(parseEnv({ ...FULL, APP_ENV: 'dev', S3_ENDPOINT: 'http://localhost:9000' }).APP_ENV).toBe('dev');
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'staging', S3_ENDPOINT: 'http://localhost:9000' }))).toContain(
+      'S3_ENDPOINT',
+    );
+  });
+
+  it('test only requires the core settings', () => {
+    const { DATABASE_URL, REDIS_URL, JWT_SECRET } = PROVIDERS;
+    expect(parseEnv({ DATABASE_URL, REDIS_URL, JWT_SECRET, APP_ENV: 'test' }).APP_ENV).toBe('test');
+  });
+});
+
+describe('parseEnv — mocks are confined to the test tier', () => {
+  it.each(['MOCK_ABACATEPAY', 'MOCK_SUPERFRETE', 'MOCK_DADOSJAH', 'MOCK_S3', 'MOCK_OTP', 'MOCK_GOOGLE_AUTH'])(
+    'a mock flag in dev stops startup, naming %s',
+    (name) => {
+      expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'dev', [name]: '1' }))).toContain(name);
+    },
+  );
+
+  it.each(['staging', 'production'])('a mock flag in %s stops startup', (tier) => {
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: tier, MOCK_SUPERFRETE: '1' }))).toContain('MOCK_SUPERFRETE');
+  });
+
+  it('rejects any MOCK_* flag, not only the known ones', () => {
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', MOCK_NEW_PROVIDER: 'true' }))).toContain(
+      'MOCK_NEW_PROVIDER',
+    );
+  });
+
+  it('an empty MOCK_* value counts as unset', () => {
+    expect(parseEnv({ ...FULL, APP_ENV: 'dev', MOCK_OTP: '' }).APP_ENV).toBe('dev');
+  });
+
+  it('mocks run in test', () => {
+    const source = { ...FULL, APP_ENV: 'test', MOCK_ABACATEPAY: '1', MOCK_S3: '1', MOCK_OTP: '123456' };
+    expect(parseEnv(source).APP_ENV).toBe('test');
+  });
+});
+
+describe('isMockEnabled / mockOtp — runtime gate shared by every provider mock', () => {
+  const ORIGINAL = { ...process.env };
+  afterEach(() => {
+    process.env = { ...ORIGINAL };
+  });
+
+  it('is on only in the test tier with a non-blank value', () => {
+    process.env.APP_ENV = 'test';
+    process.env.MOCK_S3 = '1';
+    expect(isMockEnabled('MOCK_S3')).toBe(true);
+  });
+
+  it('treats a whitespace-only value as off, exactly like the boot check', () => {
+    process.env.APP_ENV = 'test';
+    process.env.MOCK_S3 = '  ';
+    expect(isMockEnabled('MOCK_S3')).toBe(false);
+  });
+
+  it.each(['dev', 'staging', 'production'])('is always off with APP_ENV=%s, even when set', (tier) => {
+    process.env.APP_ENV = tier;
+    process.env.MOCK_ABACATEPAY = '1';
+    expect(isMockEnabled('MOCK_ABACATEPAY')).toBe(false);
+  });
+
+  it('is off (fail closed) when the tier is missing', () => {
+    delete process.env.APP_ENV;
+    process.env.MOCK_S3 = '1';
+    expect(isMockEnabled('MOCK_S3')).toBe(false);
+  });
+
+  it('mockOtp() returns the trimmed code only in the test tier', () => {
+    process.env.MOCK_OTP = ' 123456 ';
+    process.env.APP_ENV = 'test';
+    expect(mockOtp()).toBe('123456');
+    process.env.APP_ENV = 'production';
+    expect(mockOtp()).toBeUndefined();
+  });
+});
+
+describe('parseEnv — store-config env fallbacks are format-checked at boot', () => {
+  it.each([
+    ['STORE_CNPJ', '11.222.333/0001-81'],
+    ['STORE_CEP', '01310-100'],
+    ['SUPERFRETE_FROM_CEP', '1310100'],
+    ['STORE_UF', 'sp'],
+    ['STORE_MUNICIPIO_IBGE', '355030'],
+    ['SUPERFRETE_CONTACT_EMAIL', 'not-an-email'],
+  ])('rejects a malformed %s (%s), naming it', (name, value) => {
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'dev', [name]: value }))).toContain(name);
+  });
+
+  it('accepts well-formed fallback values', () => {
+    const source = {
+      ...FULL,
+      APP_ENV: 'staging',
+      STORE_CNPJ: '11222333000181',
+      STORE_CEP: '01310100',
+      SUPERFRETE_FROM_CEP: '01553020',
+      STORE_UF: 'SP',
+      STORE_MUNICIPIO_IBGE: '3550308',
+      SUPERFRETE_CONTACT_EMAIL: 'ops@example.com',
+    };
+    expect(parseEnv(source).APP_ENV).toBe('staging');
+  });
+});
+
+describe('parseEnv — SUPERFRETE_API_BASE can never reach the paid host outside production', () => {
+  it.each(['dev', 'test', 'staging'])('%s rejects an override pointing at api.superfrete.com', (tier) => {
+    const source = { ...FULL, APP_ENV: tier, SUPERFRETE_API_BASE: 'https://api.superfrete.com/api/v0' };
+    expect(messageOf(() => parseEnv(source))).toContain('SUPERFRETE_API_BASE');
+  });
+
+  it('accepts the sandbox host as an override', () => {
+    const source = { ...FULL, APP_ENV: 'staging', SUPERFRETE_API_BASE: 'https://sandbox.superfrete.com/api/v0' };
+    expect(parseEnv(source).APP_ENV).toBe('staging');
+  });
+});
+
+describe('getTier / isSandboxTier', () => {
+  const ORIGINAL = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
+  const setEnv = (name: 'APP_ENV' | 'NODE_ENV', value: string | undefined) => {
+    const env = process.env as Record<string, string | undefined>;
+    if (value === undefined) delete env[name];
+    else env[name] = value;
+  };
+
+  afterEach(() => {
+    setEnv('APP_ENV', ORIGINAL.APP_ENV);
+    setEnv('NODE_ENV', ORIGINAL.NODE_ENV);
+  });
+
+  it('a production build (NODE_ENV=production) runs as staging when APP_ENV=staging', () => {
+    setEnv('NODE_ENV', 'production');
+    setEnv('APP_ENV', 'staging');
+    expect(getTier()).toBe('staging');
+    expect(isSandboxTier()).toBe(true);
+  });
+
+  it.each([
+    ['dev', true],
+    ['test', true],
+    ['staging', true],
+    ['production', false],
+  ])('isSandboxTier() for %s is %s', (tier, expected) => {
+    setEnv('APP_ENV', tier);
+    expect(isSandboxTier()).toBe(expected);
+  });
+
+  it('getTier() fails closed on an invalid tier', () => {
+    setEnv('APP_ENV', 'prod');
+    expect(() => getTier()).toThrow(InfrastructureError);
+  });
+});

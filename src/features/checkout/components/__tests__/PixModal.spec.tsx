@@ -5,8 +5,14 @@ import { render, screen, waitFor, act, fireEvent } from '@testing-library/react'
 import { PixModal } from '../PixModal';
 
 const toastError = jest.fn();
+const toastInfo = jest.fn();
 jest.mock('@/lib/toast', () => ({
-  appToast: { error: (m: string) => toastError(m), success: jest.fn(), warning: jest.fn() },
+  appToast: {
+    error: (m: string) => toastError(m),
+    info: (m: string) => toastInfo(m),
+    success: jest.fn(),
+    warning: jest.fn(),
+  },
 }));
 
 const mockPost = axios.post as jest.Mock;
@@ -59,6 +65,29 @@ describe('PixModal', () => {
     const callsAfterConfirm = mockGet.mock.calls.length;
     await act(async () => { jest.advanceTimersByTime(20000); });
     expect(mockGet.mock.calls.length).toBe(callsAfterConfirm); // interval cleared
+  });
+
+  it('"Simular pagamento" only asks for the simulation; the order confirms through the regular poll, as in production', async () => {
+    jest.useFakeTimers();
+    const onConfirmed = jest.fn();
+    mockPost.mockImplementation(async (url: string) =>
+      url.endsWith('/pix/simulate')
+        ? { data: { data: { status: 'AWAITING_PAYMENT' } } }
+        : { data: { data: { ...CHARGE, devMode: true } } },
+    );
+
+    render(<PixModal orderId="order-1" onClose={jest.fn()} onConfirmed={onConfirmed} />);
+    await act(async () => { await Promise.resolve(); });
+
+    await act(async () => { fireEvent.click(screen.getByText(/Simular pagamento/)); });
+
+    expect(mockPost).toHaveBeenCalledWith('/api/orders/order-1/pix/simulate');
+    expect(toastInfo).toHaveBeenCalled();
+    expect(onConfirmed).not.toHaveBeenCalled(); // no shortcut: the webhook confirms
+
+    mockGet.mockResolvedValue({ data: { data: { status: 'PAYMENT_APPROVED' } } });
+    await act(async () => { jest.advanceTimersByTime(4000); });
+    await waitFor(() => expect(onConfirmed).toHaveBeenCalledWith('order-1'));
   });
 
   it('renders a mm:ss countdown from charge.expiresAt, ticking down', async () => {

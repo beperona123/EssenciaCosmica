@@ -70,6 +70,7 @@ function makeRequest(pathname: string, cookies: Cookies = {}, ip: string = ALLOW
 }
 
 const ORIGINAL_ENV = process.env.NODE_ENV;
+const ORIGINAL_APP_ENV = process.env.APP_ENV;
 const ORIGINAL_ALLOWLIST = process.env.ADMIN_IP_ALLOWLIST;
 
 beforeEach(() => {
@@ -77,11 +78,13 @@ beforeEach(() => {
   isRemotePreviewEnabled.mockReset().mockReturnValue(false);
   verifyRemotePreviewToken.mockReset().mockResolvedValue(false);
   (process.env as { NODE_ENV: string }).NODE_ENV = 'production';
+  process.env.APP_ENV = 'production';
   process.env.ADMIN_IP_ALLOWLIST = ALLOWED_IP;
 });
 
 afterAll(() => {
   (process.env as { NODE_ENV: string }).NODE_ENV = ORIGINAL_ENV ?? 'test';
+  process.env.APP_ENV = ORIGINAL_APP_ENV;
   if (ORIGINAL_ALLOWLIST === undefined) {
     delete process.env.ADMIN_IP_ALLOWLIST;
   } else {
@@ -120,6 +123,19 @@ describe('proxy route gating', () => {
       expect(res.kind).toBe('redirect');
       expect(res.url).toContain('/login');
     });
+  });
+
+  describe('no protected-route login bypass in any tier (environment-tiers)', () => {
+    it.each(['dev', 'test', 'staging', 'production'])(
+      'APP_ENV=%s redirects an unauthenticated /perfil request to /login, even on a development build',
+      async (tier) => {
+        process.env.APP_ENV = tier;
+        (process.env as { NODE_ENV: string }).NODE_ENV = 'development';
+        const res = (await proxy(makeRequest('/perfil'))) as unknown as { kind: string; url: string };
+        expect(res.kind).toBe('redirect');
+        expect(res.url).toContain('/login');
+      },
+    );
   });
 
   describe('/carrinho profile-completeness gate', () => {

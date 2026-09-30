@@ -86,7 +86,6 @@ const baseConfig = {
   municipioIbge: '3550308',
   cep: '01310100',
   uf: 'SP',
-  nfeAmbiente: 'homologacao',
   nfeSerie: 1,
 };
 
@@ -379,6 +378,64 @@ describe('FiscalService', () => {
       await FiscalService.reconcile('pedido-order-1');
 
       expect(mockConsult).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('tpAmb is derived from the environment tier', () => {
+    const originalAppEnv = process.env.APP_ENV;
+    afterAll(() => {
+      process.env.APP_ENV = originalAppEnv;
+    });
+
+    function arrangeCancellableOrder() {
+      const activeDoc = {
+        id: 'doc-1',
+        orderId: 'order-1',
+        status: 'AUTHORIZED',
+        chave: 'chave-1',
+        protocolo: 'prot-1',
+        supersededById: null,
+        authorizedAt: new Date().toISOString(),
+      };
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: { id: 'order-1', postedAt: null } }));
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) => ('orderId' in q ? chain({ all: [activeDoc] }) : undefined),
+        (q) =>
+          'id' in q
+            ? chain({ update: async (patch: Record<string, unknown>) => ({ ...activeDoc, ...patch }) })
+            : undefined,
+      ]);
+      mockCancel.mockResolvedValue({ ok: true });
+    }
+
+    it.each(['dev', 'test', 'staging'])('non-production NF-e is homologação (tpAmb=2) with APP_ENV=%s', async (tier) => {
+      process.env.APP_ENV = tier;
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture() }));
+
+      const payload = await FiscalService.buildNfePayload('order-1');
+
+      expect((payload.ide as { tpAmb: string }).tpAmb).toBe('2');
+    });
+
+    it('production NF-e is production (tpAmb=1)', async () => {
+      process.env.APP_ENV = 'production';
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture() }));
+
+      const payload = await FiscalService.buildNfePayload('order-1');
+
+      expect((payload.ide as { tpAmb: string }).tpAmb).toBe('1');
+    });
+
+    it.each([
+      ['staging', '2'],
+      ['production', '1'],
+    ])('cancellation with APP_ENV=%s carries tpAmb=%s', async (tier, expected) => {
+      process.env.APP_ENV = tier;
+      arrangeCancellableOrder();
+
+      await FiscalService.cancelForOrder('order-1', 'Cancelamento solicitado pelo cliente.');
+
+      expect(mockCancel.mock.calls[0][0].tpAmb).toBe(expected);
     });
   });
 

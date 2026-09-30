@@ -1,0 +1,189 @@
+import { z } from 'zod';
+import { InfrastructureError } from './errors';
+
+/**
+ * The application's environment tier (`environment-tiers`). The single source
+ * of truth for which provider endpoints are called, whether mocks and
+ * development shortcuts are allowed, and when demo data is seeded. Distinct
+ * from `NODE_ENV`, which only means "build mode": `next build` forces
+ * `production` on staging too (design D1).
+ */
+export const APP_TIERS = ['dev', 'test', 'staging', 'production'] as const;
+export type AppTier = (typeof APP_TIERS)[number];
+
+/** `.env` files write unset values as `KEY=""`; an empty string counts as unset. */
+const blankAsUnset = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? undefined : value);
+
+const required = z.preprocess(blankAsUnset, z.string({ error: 'obrigatório' }));
+const optional = z.preprocess(blankAsUnset, z.string().optional());
+const forbidden = (reason: string) => z.preprocess(blankAsUnset, z.undefined({ error: reason }));
+
+const tierSchema = z.preprocess(
+  blankAsUnset,
+  z.enum(APP_TIERS, { error: `obrigatório; valores aceitos: ${APP_TIERS.join(', ')}` }),
+);
+
+const core = {
+  DATABASE_URL: required,
+  REDIS_URL: required,
+  JWT_SECRET: required,
+};
+
+/** Every provider credential plus the cron secret — required in dev, staging and production. */
+const providers = {
+  ABACATEPAY_API_KEY: required,
+  SUPERFRETE_TOKEN: required,
+  DADOSJAH_EMAIL: required,
+  DADOSJAH_PASSWORD: required,
+  S3_BUCKET: required,
+  S3_REGION: required,
+  AWS_ACCESS_KEY_ID: required,
+  AWS_SECRET_ACCESS_KEY: required,
+  BREVO_API_KEY: required,
+  GOOGLE_CLIENT_ID: required,
+  GOOGLE_CLIENT_SECRET: required,
+  CRON_SECRET: required,
+};
+
+const webhookSecrets = {
+  ABACATEPAY_WEBHOOK_SECRET: required,
+  SUPERFRETE_WEBHOOK_SECRET: required,
+};
+
+/** Formatted like the matching field is sent to SEFAZ/SuperFrete, so a bad value fails at boot, not at emission. */
+const optionalMatching = (pattern: RegExp, message: string) =>
+  z.preprocess(blankAsUnset, z.string().regex(pattern, message).optional());
+
+/** Store-config env fallbacks (store-config "Blank configuration fields fall back to environment values"). */
+const storeConfigFallbacks = {
+  STORE_CNPJ: optionalMatching(/^\d{14}$/, '14 dígitos, sem pontuação'),
+  STORE_CEP: optionalMatching(/^\d{8}$/, '8 dígitos, sem hífen'),
+  SUPERFRETE_FROM_CEP: optionalMatching(/^\d{8}$/, '8 dígitos, sem hífen'),
+  STORE_UF: optionalMatching(/^[A-Z]{2}$/, 'duas letras maiúsculas (ex: SP)'),
+  STORE_MUNICIPIO_IBGE: optionalMatching(/^\d{7}$/, 'código IBGE de 7 dígitos'),
+  SUPERFRETE_CONTACT_EMAIL: z.preprocess(blankAsUnset, z.email('e-mail inválido').optional()),
+};
+
+const S3_ENDPOINT_DEV_ONLY = 'permitido apenas em APP_ENV=dev (S3 local)';
+const API_BASE_NOT_IN_PRODUCTION = 'não permitido em produção; o endpoint vem do APP_ENV';
+
+/** Outside production the SuperFrete override may point anywhere but the paid host. */
+const sandboxSuperFreteApiBase = z.preprocess(
+  blankAsUnset,
+  z
+    .string()
+    .refine((url) => !/^https?:\/\/api\.superfrete\.com/i.test(url), 'aponta para o host pago; só o sandbox é permitido fora de produção')
+    .optional(),
+);
+
+const tierSchemas = {
+  dev: z.object({
+    APP_ENV: z.literal('dev'),
+    ...core,
+    ...storeConfigFallbacks,
+    ...providers,
+    // Optional until `local-dev-webhook-tunneling` / `abacatepay-cli-webhook-testing` land.
+    ABACATEPAY_WEBHOOK_SECRET: optional,
+    SUPERFRETE_WEBHOOK_SECRET: optional,
+    S3_ENDPOINT: optional,
+    SUPERFRETE_API_BASE: sandboxSuperFreteApiBase,
+    DADOSJAH_API_BASE: optional,
+  }),
+  test: z.object({
+    APP_ENV: z.literal('test'),
+    ...core,
+    ...storeConfigFallbacks,
+    S3_ENDPOINT: forbidden(S3_ENDPOINT_DEV_ONLY),
+    SUPERFRETE_API_BASE: sandboxSuperFreteApiBase,
+    DADOSJAH_API_BASE: optional,
+  }),
+  staging: z.object({
+    APP_ENV: z.literal('staging'),
+    ...core,
+    ...storeConfigFallbacks,
+    ...providers,
+    ...webhookSecrets,
+    S3_ENDPOINT: forbidden(S3_ENDPOINT_DEV_ONLY),
+    SUPERFRETE_API_BASE: sandboxSuperFreteApiBase,
+    DADOSJAH_API_BASE: optional,
+  }),
+  production: z.object({
+    APP_ENV: z.literal('production'),
+    ...core,
+    ...storeConfigFallbacks,
+    ...providers,
+    ...webhookSecrets,
+    S3_ENDPOINT: forbidden(S3_ENDPOINT_DEV_ONLY),
+    SUPERFRETE_API_BASE: forbidden(API_BASE_NOT_IN_PRODUCTION),
+    DADOSJAH_API_BASE: forbidden(API_BASE_NOT_IN_PRODUCTION),
+  }),
+} satisfies Record<AppTier, z.ZodType>;
+
+export type AppEnv = z.infer<(typeof tierSchemas)[AppTier]>;
+
+type EnvSource = Record<string, string | undefined>;
+
+function fail(problems: string[]): never {
+  throw new InfrastructureError(
+    `Configuração de ambiente inválida:\n${problems.map((p) => `  - ${p}`).join('\n')}`,
+  );
+}
+
+/**
+ * Validates `source` against its tier's schema (design D2). Throws an
+ * `InfrastructureError` naming every offending setting, so a misconfigured
+ * deploy fails at boot rather than at the first provider call.
+ */
+export function parseEnv(source: EnvSource = process.env): AppEnv {
+  const tier = tierSchema.safeParse(source.APP_ENV);
+  if (!tier.success) {
+    fail([`APP_ENV: ${tier.error.issues[0]?.message ?? 'inválido'}`]);
+  }
+
+  const problems: string[] = [];
+  if (tier.data !== 'test') {
+    for (const [name, value] of Object.entries(source)) {
+      if (name.startsWith('MOCK_') && blankAsUnset(value) !== undefined) {
+        problems.push(`${name}: mocks só são permitidos em APP_ENV=test`);
+      }
+    }
+  }
+
+  const parsed = tierSchemas[tier.data].safeParse(source);
+  if (!parsed.success) {
+    problems.push(...parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`));
+  }
+  if (problems.length > 0 || !parsed.success) fail(problems);
+  return parsed.data;
+}
+
+/**
+ * The current tier, read from `APP_ENV` on each call (cheap, and lets specs
+ * switch tiers). Fails closed on a missing/invalid value — a request can
+ * never be served under a guessed tier.
+ */
+export function getTier(): AppTier {
+  const tier = tierSchema.safeParse(process.env.APP_ENV);
+  if (!tier.success) fail([`APP_ENV: ${tier.error.issues[0]?.message ?? 'inválido'}`]);
+  return tier.data;
+}
+
+/** True in every tier that must only ever reach zero-cost provider sandboxes. */
+export function isSandboxTier(): boolean {
+  return getTier() !== 'production';
+}
+
+/**
+ * Whether the named `MOCK_*` provider mock is on. The single runtime gate for
+ * every mock: on only in the `test` tier and only with a non-blank value —
+ * the same rule the boot check applies, so the two can never disagree, and a
+ * process that skipped the boot check (a script) still can't mock outside test.
+ */
+export function isMockEnabled(name: `MOCK_${string}`): boolean {
+  return process.env.APP_ENV === 'test' && blankAsUnset(process.env[name]) !== undefined;
+}
+
+/** The fixed OTP `MOCK_OTP` substitutes for a generated one — test tier only. */
+export function mockOtp(): string | undefined {
+  return isMockEnabled('MOCK_OTP') ? process.env.MOCK_OTP!.trim() : undefined;
+}

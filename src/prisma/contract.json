@@ -4494,13 +4494,6 @@
                   "kind": "scalar"
                 }
               },
-              "focusNfeEnvironment": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -4545,13 +4538,6 @@
               },
               "municipioIbge": {
                 "nullable": true,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "nfeAmbiente": {
-                "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
                   "kind": "scalar"
@@ -4618,13 +4604,6 @@
                 }
               },
               "superFreteContactEmail": {
-                "nullable": false,
-                "type": {
-                  "codecId": "pg/text@1",
-                  "kind": "scalar"
-                }
-              },
-              "superFreteEnvironment": {
                 "nullable": false,
                 "type": {
                   "codecId": "pg/text@1",
@@ -4718,9 +4697,6 @@
                 "defaultServiceIds": {
                   "column": "defaultServiceIds"
                 },
-                "focusNfeEnvironment": {
-                  "column": "focusNfeEnvironment"
-                },
                 "id": {
                   "column": "id"
                 },
@@ -4741,9 +4717,6 @@
                 },
                 "municipioIbge": {
                   "column": "municipioIbge"
-                },
-                "nfeAmbiente": {
-                  "column": "nfeAmbiente"
                 },
                 "nfeSerie": {
                   "column": "nfeSerie"
@@ -4771,9 +4744,6 @@
                 },
                 "superFreteContactEmail": {
                   "column": "superFreteContactEmail"
-                },
-                "superFreteEnvironment": {
-                  "column": "superFreteEnvironment"
                 },
                 "superFreteFromCep": {
                   "column": "superFreteFromCep"
@@ -8387,15 +8357,6 @@
                   "nativeType": "text",
                   "nullable": false
                 },
-                "focusNfeEnvironment": {
-                  "codecId": "pg/text@1",
-                  "default": {
-                    "kind": "literal",
-                    "value": "homologacao"
-                  },
-                  "nativeType": "text",
-                  "nullable": false
-                },
                 "id": {
                   "codecId": "pg/text@1",
                   "default": {
@@ -8450,15 +8411,6 @@
                   "codecId": "pg/text@1",
                   "nativeType": "text",
                   "nullable": true
-                },
-                "nfeAmbiente": {
-                  "codecId": "pg/text@1",
-                  "default": {
-                    "kind": "literal",
-                    "value": "homologacao"
-                  },
-                  "nativeType": "text",
-                  "nullable": false
                 },
                 "nfeSerie": {
                   "codecId": "pg/int4@1",
@@ -8533,15 +8485,6 @@
                   "default": {
                     "kind": "literal",
                     "value": ""
-                  },
-                  "nativeType": "text",
-                  "nullable": false
-                },
-                "superFreteEnvironment": {
-                  "codecId": "pg/text@1",
-                  "default": {
-                    "kind": "literal",
-                    "value": "sandbox"
                   },
                   "nativeType": "text",
                   "nullable": false
@@ -8861,7 +8804,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "9db2754652aef0eff065727d8fe6d67159e79deee24a50c5ffad1e02624ba458"
+    "storageHash": "b6cdff1f8026ad75ab42bf54f3c082443d3aeccaa50c0d12f661c55cfb4ea812"
   },
   "execution": {
     "executionHash": "acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9",

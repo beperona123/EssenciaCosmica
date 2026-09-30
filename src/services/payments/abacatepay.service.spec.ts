@@ -1,5 +1,6 @@
 import { ExternalServiceError, InfrastructureError, ValidationError } from '@/lib/errors';
 import { AbacatePayService } from './abacatepay.service';
+import { chargeStatusSchema, pixChargeSchema } from './abacatepay.schema';
 
 const originalFetch = global.fetch;
 const originalKey = process.env.ABACATEPAY_API_KEY;
@@ -143,6 +144,115 @@ describe('AbacatePayService', () => {
     const [, init] = (global.fetch as jest.Mock).mock.calls[0];
     const body = JSON.parse(init.body);
     expect(body.data.expiresIn).toBe(30);
+  });
+
+  describe('response contract (environment-tiers D5)', () => {
+    function respondWith(data: unknown) {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ success: true, error: null, data }) });
+    }
+
+    it('a real charge missing brCode fails loudly as ExternalServiceError', async () => {
+      respondWith({ id: 'pix_1', status: 'PENDING', brCodeBase64: 'data:...', expiresAt: '2026-01-01', devMode: true });
+
+      await expect(AbacatePayService.createPixCharge({ amount: 1000, externalId: 'order-1' })).rejects.toThrow(
+        ExternalServiceError,
+      );
+    });
+
+    it('a real charge with a non-boolean devMode fails loudly', async () => {
+      respondWith({ id: 'pix_1', status: 'PENDING', brCode: 'c', brCodeBase64: 'd', expiresAt: '2026-01-01', devMode: 'yes' });
+
+      await expect(AbacatePayService.createPixCharge({ amount: 1000, externalId: 'order-1' })).rejects.toThrow(
+        ExternalServiceError,
+      );
+    });
+
+    it('a real status response missing status fails loudly', async () => {
+      respondWith({ id: 'pix_1', expiresAt: '2026-01-01' });
+
+      await expect(AbacatePayService.checkCharge('pix_1')).rejects.toThrow(ExternalServiceError);
+      await expect(AbacatePayService.simulatePayment('pix_1')).rejects.toThrow(ExternalServiceError);
+    });
+
+    it('a status response carrying only status satisfies the contract (only status is read)', async () => {
+      respondWith({ status: 'PAID' });
+
+      await expect(AbacatePayService.checkCharge('pix_1')).resolves.toMatchObject({ status: 'PAID' });
+    });
+
+    it('fields beyond the contract pass through untouched', async () => {
+      respondWith({ id: 'pix_1', status: 'PAID', expiresAt: '2026-01-01', amount: 1000 });
+
+      await expect(AbacatePayService.checkCharge('pix_1')).resolves.toMatchObject({ status: 'PAID', amount: 1000 });
+    });
+
+    describe('every mock path satisfies the contract', () => {
+      const originalMock = process.env.MOCK_ABACATEPAY;
+      beforeEach(() => {
+        process.env.MOCK_ABACATEPAY = '1';
+      });
+      afterEach(() => {
+        if (originalMock === undefined) delete process.env.MOCK_ABACATEPAY;
+        else process.env.MOCK_ABACATEPAY = originalMock;
+      });
+
+      it('createPixCharge / checkCharge / simulatePayment', async () => {
+        expect(pixChargeSchema.safeParse(await AbacatePayService.createPixCharge({ amount: 1, externalId: 'o' })).success).toBe(true);
+        expect(chargeStatusSchema.safeParse(await AbacatePayService.checkCharge('mock_1')).success).toBe(true);
+        expect(chargeStatusSchema.safeParse(await AbacatePayService.simulatePayment('mock_1')).success).toBe(true);
+      });
+    });
+  });
+
+  describe('charge devMode must match the environment tier', () => {
+    const originalAppEnv = process.env.APP_ENV;
+
+    afterEach(() => {
+      process.env.APP_ENV = originalAppEnv;
+    });
+
+    function respondWithCharge(devMode: boolean) {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          success: true,
+          error: null,
+          data: { id: 'pix_1', status: 'PENDING', brCode: 'code', brCodeBase64: 'data:...', expiresAt: '2026-01-01', devMode },
+        }),
+      });
+    }
+
+    it.each(['dev', 'test', 'staging'])('refuses a live charge with APP_ENV=%s, naming the key', async (tier) => {
+      process.env.APP_ENV = tier;
+      respondWithCharge(false);
+
+      const attempt = AbacatePayService.createPixCharge({ amount: 1000, externalId: 'order-1' });
+
+      await expect(attempt).rejects.toThrow(InfrastructureError);
+      await expect(attempt).rejects.toThrow(/ABACATEPAY_API_KEY/);
+    });
+
+    it('refuses a dev-mode charge in production, naming the key', async () => {
+      process.env.APP_ENV = 'production';
+      respondWithCharge(true);
+
+      const attempt = AbacatePayService.createPixCharge({ amount: 1000, externalId: 'order-1' });
+
+      await expect(attempt).rejects.toThrow(InfrastructureError);
+      await expect(attempt).rejects.toThrow(/ABACATEPAY_API_KEY/);
+    });
+
+    it.each([
+      ['staging', true],
+      ['production', false],
+    ])('accepts a matching charge with APP_ENV=%s (devMode=%s)', async (tier, devMode) => {
+      process.env.APP_ENV = tier;
+      respondWithCharge(devMode);
+
+      const charge = await AbacatePayService.createPixCharge({ amount: 1000, externalId: 'order-1' });
+
+      expect(charge.devMode).toBe(devMode);
+    });
   });
 
   describe('MOCK_ABACATEPAY', () => {

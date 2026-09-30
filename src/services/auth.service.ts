@@ -1,4 +1,5 @@
 import { redis } from '@/lib/redis';
+import { mockOtp } from '@/lib/env';
 import crypto from 'crypto';
 import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail } from './email.service';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
@@ -57,7 +58,7 @@ export class AuthService {
     // Delete any stale OTP before setting a new one
     await redis.del(`otp:register:${emailHash}`);
 
-    const otp = process.env.MOCK_OTP || this.generateOTP();
+    const otp = mockOtp() || this.generateOTP();
     const otpHash = this.hashValue(otp);
 
     await redis.set(`otp:register:${emailHash}`, otpHash, 'EX', OTP_TTL_SECONDS);
@@ -137,7 +138,7 @@ export class AuthService {
     // Delete any stale reset OTP before setting a new one
     await redis.del(`otp:reset:${emailHash}`);
 
-    const otp = process.env.MOCK_OTP || this.generateOTP();
+    const otp = mockOtp() || this.generateOTP();
     const otpHash = this.hashValue(otp);
 
     await redis.set(`otp:reset:${emailHash}`, otpHash, 'EX', OTP_TTL_SECONDS);
@@ -352,7 +353,7 @@ export class AuthService {
     const emailHash = this.hashValue(email);
     await redis.del(`otp:admin_mfa:${emailHash}`);
 
-    const otp = process.env.MOCK_OTP || this.generateOTP();
+    const otp = mockOtp() || this.generateOTP();
     const otpHash = this.hashValue(otp);
 
     // Send before storing: a failed send must not leave a valid, never-shown code active.

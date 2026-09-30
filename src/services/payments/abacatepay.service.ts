@@ -1,6 +1,11 @@
 import crypto from 'crypto';
 import { z } from 'zod';
 import { ExternalServiceError, InfrastructureError, ValidationError } from '@/lib/errors';
+import { isSandboxTier, isMockEnabled } from '@/lib/env';
+import { parseProviderResponse } from '@/lib/providerContract';
+import { chargeStatusSchema, pixChargeSchema, type ChargeStatus, type PixCharge } from './abacatepay.schema';
+
+export type { ChargeStatus, PixCharge } from './abacatepay.schema';
 
 const API_BASE = 'https://api.abacatepay.com/v2';
 
@@ -31,22 +36,7 @@ const pixDescriptionSchema = z
  * *external* leg stays deterministic — see `pix-payment-expiry` design.md.
  */
 function isMocked(): boolean {
-  return !!process.env.MOCK_ABACATEPAY;
-}
-
-export interface PixCharge {
-  readonly id: string;
-  readonly status: string;
-  readonly brCode: string;
-  readonly brCodeBase64: string;
-  readonly expiresAt: string;
-  readonly devMode: boolean;
-}
-
-export interface ChargeStatus {
-  readonly id: string;
-  readonly status: string;
-  readonly expiresAt: string;
+  return isMockEnabled('MOCK_ABACATEPAY');
 }
 
 function apiKey(): string {
@@ -57,7 +47,8 @@ function apiKey(): string {
   return key;
 }
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+/** The raw `data` payload of a successful call — validated by the caller against its contract. */
+async function request(path: string, init: RequestInit): Promise<unknown> {
   const key = apiKey(); // throws InfrastructureError — must not be caught below as a network failure
 
   let res: Response;
@@ -74,7 +65,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
     throw new ExternalServiceError('Falha ao contatar a AbacatePay.');
   }
 
-  let json: { data?: T; error?: string | null; success?: boolean } | null = null;
+  let json: { data?: unknown; error?: string | null; success?: boolean } | null = null;
   try {
     json = await res.json();
   } catch {
@@ -118,29 +109,10 @@ export class AbacatePayService {
         });
       }
     }
-    if (isMocked()) {
-      const expiresInSeconds = input.expiresIn ?? 3600;
-      return {
-        id: `mock_${crypto.randomUUID()}`,
-        status: 'PENDING',
-        brCode: '00020126-mock-br-code',
-        brCodeBase64: 'data:image/png;base64,mock',
-        expiresAt: new Date(Date.now() + expiresInSeconds * 1000).toISOString(),
-        devMode: true,
-      };
-    }
-    return request<PixCharge>('/transparents/create', {
-      method: 'POST',
-      body: JSON.stringify({
-        method: 'PIX',
-        data: {
-          amount: input.amount,
-          externalId: input.externalId,
-          description: input.description,
-          expiresIn: input.expiresIn,
-        },
-      }),
-    });
+    const raw = isMocked() ? mockCharge(input.expiresIn) : await createRealCharge(input);
+    const charge = parseProviderResponse('AbacatePay', pixChargeSchema, raw);
+    assertChargeMatchesTier(charge);
+    return charge;
   }
 
   /**
@@ -150,21 +122,67 @@ export class AbacatePayService {
    * `simulatePayment`.
    */
   static async checkCharge(chargeId: string): Promise<ChargeStatus> {
-    if (isMocked()) {
-      return { id: chargeId, status: 'PENDING', expiresAt: new Date().toISOString() };
-    }
-    return request<ChargeStatus>(`/transparents/check?id=${encodeURIComponent(chargeId)}`, {
-      method: 'GET',
-    });
+    const raw = isMocked()
+      ? { id: chargeId, status: 'PENDING', expiresAt: new Date().toISOString() }
+      : await request(`/transparents/check?id=${encodeURIComponent(chargeId)}`, { method: 'GET' });
+    return parseProviderResponse('AbacatePay', chargeStatusSchema, raw);
   }
 
   /** Dev-mode only: marks a charge as paid without a real PIX transfer. */
   static async simulatePayment(chargeId: string): Promise<ChargeStatus> {
-    if (isMocked()) {
-      return { id: chargeId, status: 'PAID', expiresAt: new Date().toISOString() };
-    }
-    return request<ChargeStatus>(`/transparents/simulate-payment?id=${encodeURIComponent(chargeId)}`, {
-      method: 'POST',
-    });
+    const raw = isMocked()
+      ? { id: chargeId, status: 'PAID', expiresAt: new Date().toISOString() }
+      : await request(`/transparents/simulate-payment?id=${encodeURIComponent(chargeId)}`, { method: 'POST' });
+    return parseProviderResponse('AbacatePay', chargeStatusSchema, raw);
   }
+}
+
+/** `MOCK_ABACATEPAY`'s canned charge — the raw payload, validated like a real one. */
+function mockCharge(expiresIn: number | undefined): unknown {
+  const expiresInSeconds = expiresIn ?? 3600;
+  return {
+    id: `mock_${crypto.randomUUID()}`,
+    status: 'PENDING',
+    brCode: '00020126-mock-br-code',
+    brCodeBase64: 'data:image/png;base64,mock',
+    expiresAt: new Date(Date.now() + expiresInSeconds * 1000).toISOString(),
+    devMode: true,
+  };
+}
+
+/**
+ * AbacatePay has one host for both modes — the key decides — so the tier is
+ * enforced on each created charge instead (`environment-tiers` D3): a live
+ * charge outside production, or a dev-mode charge in production, means the
+ * wrong key is configured. Refused before its QR is ever shown.
+ */
+function assertChargeMatchesTier(charge: PixCharge): void {
+  if (isSandboxTier() && !charge.devMode) {
+    throw new InfrastructureError(
+      'ABACATEPAY_API_KEY é uma chave de produção, mas este ambiente só pode usar a chave de dev mode.',
+    );
+  }
+  if (!isSandboxTier() && charge.devMode) {
+    throw new InfrastructureError('ABACATEPAY_API_KEY é uma chave de dev mode, mas este ambiente é produção.');
+  }
+}
+
+async function createRealCharge(input: {
+  amount: number;
+  externalId: string;
+  description?: string;
+  expiresIn?: number;
+}): Promise<unknown> {
+  return request('/transparents/create', {
+    method: 'POST',
+    body: JSON.stringify({
+      method: 'PIX',
+      data: {
+        amount: input.amount,
+        externalId: input.externalId,
+        description: input.description,
+        expiresIn: input.expiresIn,
+      },
+    }),
+  });
 }

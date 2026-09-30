@@ -1,9 +1,10 @@
 import { ExternalServiceError } from '@/lib/errors';
+import { isMockEnabled } from '@/lib/env';
+import { parseProviderResponse } from '@/lib/providerContract';
+import { brevoSendResultSchema, type BrevoSendResult } from './brevo.schema';
 
 /** Brevo's `POST /v3/smtp/email` response body — carries the `messageId` a live-check polls for. */
-export interface BrevoSendResult {
-  messageId: string;
-}
+export type { BrevoSendResult } from './brevo.schema';
 
 const SENDER = { email: 'essenciacosmicacontato@gmail.com', name: 'Essência Cósmica' };
 
@@ -12,7 +13,7 @@ export async function sendBrevoEmail(params: {
   subject: string;
   htmlContent: string;
 }): Promise<BrevoSendResult | null> {
-  const apiKey = process.env.MOCK_OTP ? undefined : process.env.BREVO_API_KEY;
+  const apiKey = isMockEnabled('MOCK_OTP') ? undefined : process.env.BREVO_API_KEY;
   if (!apiKey) {
     console.warn(`[DEV MODE] Email "${params.subject}" to ${params.to} not sent (no BREVO_API_KEY / MOCK_OTP set)`);
     return null;
@@ -36,5 +37,11 @@ export async function sendBrevoEmail(params: {
     throw new ExternalServiceError(`Failed to send email: ${params.subject}`);
   }
 
-  return (await response.json()) as BrevoSendResult;
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new ExternalServiceError(`Failed to send email: ${params.subject}`);
+  }
+  return parseProviderResponse('Brevo', brevoSendResultSchema, body);
 }

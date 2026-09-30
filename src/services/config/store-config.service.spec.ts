@@ -22,6 +22,7 @@ jest.mock('@/prisma/db', () => ({
 import {
   get,
   getFresh,
+  getStored,
   update,
   assertConfigured,
   __CACHE_TTL_MS,
@@ -45,9 +46,7 @@ const defaultsRow = () => ({
   municipioIbge: null,
   cep: '',
   uf: '',
-  nfeAmbiente: 'homologacao',
   nfeSerie: 1,
-  superFreteEnvironment: 'sandbox',
   superFreteFromCep: '',
   superFretePlatformName: '',
   superFreteContactEmail: '',
@@ -80,7 +79,22 @@ afterAll(() => {
   jest.useRealTimers();
 });
 
+/** Every env fallback variable (store-config "Blank configuration fields fall back to environment values"). */
+const FALLBACK_VARS = [
+  'STORE_CNPJ', 'STORE_RAZAO_SOCIAL', 'STORE_NOME_FANTASIA', 'STORE_INSCRICAO_ESTADUAL', 'STORE_LOGRADOURO',
+  'STORE_NUMERO', 'STORE_COMPLEMENTO', 'STORE_BAIRRO', 'STORE_MUNICIPIO', 'STORE_MUNICIPIO_IBGE', 'STORE_CEP',
+  'STORE_UF', 'SUPERFRETE_FROM_CEP', 'SUPERFRETE_PLATFORM_NAME', 'SUPERFRETE_CONTACT_EMAIL',
+];
+const ORIGINAL_ENV = { ...process.env };
+
+afterAll(() => {
+  process.env = ORIGINAL_ENV;
+});
+
 beforeEach(() => {
+  for (const name of FALLBACK_VARS) delete process.env[name];
+  process.env.DATABASE_URL = ORIGINAL_ENV.DATABASE_URL ?? 'postgresql://test';
+  process.env.APP_ENV = ORIGINAL_ENV.APP_ENV ?? 'test';
   mockFirst.mockReset();
   mockCreate.mockReset();
   mockUpdate.mockReset();
@@ -100,7 +114,6 @@ describe('StoreConfigService', () => {
       expect(mockFirst).toHaveBeenCalledWith({ id: 'store' });
       expect(mockCreate).toHaveBeenCalledTimes(1);
       expect(config.cnpj).toBe('');
-      expect(config.superFreteEnvironment).toBe('sandbox');
       expect(mockCreate.mock.calls[0][0]).toEqual(
         expect.objectContaining({
           superFretePlatformName: PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
@@ -342,5 +355,99 @@ describe('StoreConfigService', () => {
 
       await expect(assertConfigured()).resolves.toBeUndefined();
     });
+  });
+});
+
+describe('StoreConfigService — environment fallbacks for blank fields', () => {
+  const complete = {
+    cnpj: '11222333000181',
+    superFreteFromCep: '01001000',
+    superFretePlatformName: 'Essência Cósmica',
+    superFreteContactEmail: 'contato@essenciacosmica.com.br',
+    razaoSocial: 'Essência Cósmica LTDA',
+    inscricaoEstadual: '110042490114',
+    logradouro: 'Rua das Flores',
+    numero: '123',
+    bairro: 'Centro',
+    municipio: 'São Paulo',
+    cep: '01001000',
+    uf: 'SP',
+  };
+
+  it('a blank stored field uses its environment value, and the completeness check passes', async () => {
+    process.env.STORE_INSCRICAO_ESTADUAL = '999888777';
+    mockFirst.mockResolvedValue({ ...defaultsRow(), ...complete, inscricaoEstadual: '' });
+
+    expect((await get()).inscricaoEstadual).toBe('999888777');
+    await expect(assertConfigured()).resolves.toBeUndefined();
+  });
+
+  it('a stored value wins over the environment', async () => {
+    process.env.SUPERFRETE_FROM_CEP = '01310930';
+    mockFirst.mockResolvedValue({ ...defaultsRow(), superFreteFromCep: '01553020' });
+
+    expect((await get()).superFreteFromCep).toBe('01553020');
+  });
+
+  it('a seeded placeholder counts as blank', async () => {
+    process.env.SUPERFRETE_PLATFORM_NAME = 'Essência Cósmica Dev';
+    process.env.SUPERFRETE_CONTACT_EMAIL = 'dev@example.com';
+    mockFirst.mockResolvedValue({
+      ...defaultsRow(),
+      superFretePlatformName: PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
+      superFreteContactEmail: PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL,
+    });
+
+    const config = await get();
+    expect(config.superFretePlatformName).toBe('Essência Cósmica Dev');
+    expect(config.superFreteContactEmail).toBe('dev@example.com');
+  });
+
+  it('a null optional field falls back too', async () => {
+    process.env.STORE_MUNICIPIO_IBGE = '3550308';
+    mockFirst.mockResolvedValue({ ...defaultsRow(), municipioIbge: null });
+
+    expect((await get()).municipioIbge).toBe('3550308');
+  });
+
+  it('production uses the fallback too', async () => {
+    process.env.APP_ENV = 'production';
+    process.env.STORE_RAZAO_SOCIAL = 'Essência Cósmica LTDA';
+    mockFirst.mockResolvedValue({ ...defaultsRow(), razaoSocial: '' });
+
+    expect((await get()).razaoSocial).toBe('Essência Cósmica LTDA');
+  });
+
+  it('neither stored nor environment value leaves the completeness check failing', async () => {
+    mockFirst.mockResolvedValue({ ...defaultsRow(), ...complete, inscricaoEstadual: '' });
+
+    await expect(assertConfigured()).rejects.toThrow(InfrastructureError);
+  });
+
+  it('getFresh() returns the effective configuration as well', async () => {
+    process.env.STORE_CNPJ = '11222333000181';
+    mockFirst.mockResolvedValue({ ...defaultsRow(), cnpj: '' });
+
+    expect((await getFresh()).cnpj).toBe('11222333000181');
+  });
+
+  it('getStored() returns the stored values, never an environment value', async () => {
+    process.env.STORE_INSCRICAO_ESTADUAL = '999888777';
+    mockFirst.mockResolvedValue({ ...defaultsRow(), inscricaoEstadual: '' });
+
+    expect((await getStored()).inscricaoEstadual).toBe('');
+  });
+
+  it('without a database (DATABASE_URL unset) resolves from the environment alone', async () => {
+    delete process.env.DATABASE_URL;
+    process.env.SUPERFRETE_PLATFORM_NAME = 'Essência Cósmica';
+    process.env.SUPERFRETE_CONTACT_EMAIL = 'ops@example.com';
+
+    const config = await get();
+
+    expect(mockFirst).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(config.superFretePlatformName).toBe('Essência Cósmica');
+    expect(config.superFreteContactEmail).toBe('ops@example.com');
   });
 });
