@@ -225,35 +225,91 @@ function setNodeEnv(value: string): void {
 
 describe('POST /api/orders/[id]/pix/simulate (DB integration)', () => {
   const originalEnv = process.env.NODE_ENV;
+  const originalAppEnv = process.env.APP_ENV;
   afterEach(() => {
     setNodeEnv(originalEnv);
+    process.env.APP_ENV = originalAppEnv;
   });
 
-  it('simulates payment and confirms the order without a webhook round-trip', async () => {
-    const { userId, token } = await customer();
+  /** An AWAITING_PAYMENT order that already has its own PIX charge, as after "Gerar PIX". */
+  async function orderWithCharge(userId: string, chargeId = 'pix_own'): Promise<string> {
     const orderId = await seedOrder(userId);
-    mockAbacatePayResponse({ id: 'pix_1', status: 'PAID', expiresAt: FUTURE_1 });
+    await db.orm.public.Order.where({ id: orderId }).update({ pixChargeId: chargeId });
+    return orderId;
+  }
 
-    const res = await simulatePix(token, orderId, 'pix_1');
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.data.status).toBe('PAYMENT_APPROVED');
+  async function statusOf(orderId: string) {
+    return (await db.orm.public.Order.where({ id: orderId }).first())?.status;
+  }
 
+  it('asks AbacatePay to simulate the order\'s own charge and leaves confirmation to the webhook', async () => {
+    const { userId, token } = await customer();
+    const orderId = await orderWithCharge(userId);
+    mockAbacatePayResponse({ id: 'pix_own', status: 'PAID', expiresAt: FUTURE_1 });
+
+    const res = await simulatePix(token, orderId, 'pix_own');
+
+    expect(res.status).toBe(202);
     expect(fetchCalls).toHaveLength(1);
-    expect(fetchCalls[0].url).toBe('https://api.abacatepay.com/v2/transparents/simulate-payment?id=pix_1');
-
-    const order = await db.orm.public.Order.where({ id: orderId }).first();
-    expect(order?.status).toBe('PAYMENT_APPROVED');
+    expect(fetchCalls[0].url).toBe('https://api.abacatepay.com/v2/transparents/simulate-payment?id=pix_own');
+    // Exactly as in production: only the provider's webhook (or the expiry backstop) confirms.
+    expect(await statusOf(orderId)).toBe('AWAITING_PAYMENT');
   });
 
-  it('is unavailable in production', async () => {
-    setNodeEnv('production');
+  it('always targets the order\'s own charge, never a charge id sent by the client', async () => {
+    const { userId, token } = await customer();
+    const orderId = await orderWithCharge(userId, 'pix_own');
+    mockAbacatePayResponse({ id: 'pix_own', status: 'PAID', expiresAt: FUTURE_1 });
+
+    const res = await simulatePix(token, orderId, 'pix_someone_else');
+
+    expect(res.status).toBe(202);
+    expect(fetchCalls[0].url).toBe('https://api.abacatepay.com/v2/transparents/simulate-payment?id=pix_own');
+  });
+
+  it('refuses an order that has no PIX charge yet, without calling AbacatePay', async () => {
     const { userId, token } = await customer();
     const orderId = await seedOrder(userId);
     mockAbacatePayResponse({});
 
     const res = await simulatePix(token, orderId, 'pix_1');
+
+    expect(res.status).toBe(409);
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it('fails when AbacatePay does not report the charge as PAID, and changes nothing', async () => {
+    const { userId, token } = await customer();
+    const orderId = await orderWithCharge(userId);
+    mockAbacatePayResponse({ id: 'pix_own', status: 'PENDING', expiresAt: FUTURE_1 });
+
+    const res = await simulatePix(token, orderId, 'pix_own');
+
+    expect(res.status).toBe(502);
+    expect(await statusOf(orderId)).toBe('AWAITING_PAYMENT');
+  });
+
+  it('is refused with APP_ENV=production and changes no payment state', async () => {
+    process.env.APP_ENV = 'production';
+    const { userId, token } = await customer();
+    const orderId = await orderWithCharge(userId);
+    mockAbacatePayResponse({});
+
+    const res = await simulatePix(token, orderId, 'pix_own');
     expect(res.status).toBe(403);
     expect(fetchCalls).toHaveLength(0);
+    expect(await statusOf(orderId)).toBe('AWAITING_PAYMENT');
+  });
+
+  it('is allowed with APP_ENV=staging, even on a production build (NODE_ENV=production)', async () => {
+    process.env.APP_ENV = 'staging';
+    setNodeEnv('production');
+    const { userId, token } = await customer();
+    const orderId = await orderWithCharge(userId);
+    mockAbacatePayResponse({ id: 'pix_own', status: 'PAID', expiresAt: FUTURE_1 });
+
+    const res = await simulatePix(token, orderId, 'pix_own');
+    expect(res.status).toBe(202);
+    expect(fetchCalls[0].url).toBe('https://api.abacatepay.com/v2/transparents/simulate-payment?id=pix_own');
   });
 });

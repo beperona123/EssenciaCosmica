@@ -1,6 +1,9 @@
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { ExternalServiceError, InfrastructureError } from '@/lib/errors';
+import { getTier, isMockEnabled } from '@/lib/env';
+import { parseProviderResponse } from '@/lib/providerContract';
+import { objectBodySchema, signedUrlSchema } from './s3.schema';
 
 const DEFAULT_TTL_SECONDS = 3600;
 
@@ -22,10 +25,22 @@ function config(): S3Config {
   return { bucket, region, accessKeyId, secretAccessKey };
 }
 
+/**
+ * `S3_ENDPOINT` points the client at an S3-compatible store (the devcontainer's
+ * `s3-local` service, RustFS) — honoured in the dev tier only (`environment-tiers`);
+ * every other tier talks to AWS itself. Local stores need path-style bucket addressing.
+ */
+function endpointOverride(): { endpoint: string; forcePathStyle: true } | Record<string, never> {
+  const endpoint = process.env.S3_ENDPOINT;
+  if (!endpoint || getTier() !== 'dev') return {};
+  return { endpoint, forcePathStyle: true };
+}
+
 function client(cfg: S3Config): S3Client {
   return new S3Client({
     region: cfg.region,
     credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
+    ...endpointOverride(),
   });
 }
 
@@ -37,7 +52,7 @@ function client(cfg: S3Config): S3Client {
  * drive a full authorize → store → sign round trip without a real bucket.
  */
 function isMocked(): boolean {
-  return !!process.env.MOCK_S3;
+  return isMockEnabled('MOCK_S3');
 }
 
 /**
@@ -58,28 +73,35 @@ export class S3Service {
 
   static async getObject(key: string): Promise<Buffer> {
     const cfg = config();
-    if (isMocked()) return Buffer.from('mock-object-body');
-    const s3 = client(cfg);
-    let result;
-    try {
-      result = await s3.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }));
-    } catch {
-      throw new ExternalServiceError('Falha ao obter arquivo do armazenamento S3.');
-    }
-    const bytes = await result.Body!.transformToByteArray();
-    return Buffer.from(bytes);
+    const bytes = isMocked() ? Buffer.from('mock-object-body') : await fetchObjectBytes(cfg, key);
+    return Buffer.from(parseProviderResponse('S3', objectBodySchema, bytes));
   }
 
   static async getSignedUrl(key: string, ttlSeconds: number = DEFAULT_TTL_SECONDS): Promise<string> {
     const cfg = config();
-    if (isMocked()) return `https://mock-s3.local/${cfg.bucket}/${key}?ttl=${ttlSeconds}`;
-    const s3 = client(cfg);
-    try {
-      return await getSignedUrl(s3, new GetObjectCommand({ Bucket: cfg.bucket, Key: key }), {
-        expiresIn: ttlSeconds,
-      });
-    } catch {
-      throw new ExternalServiceError('Falha ao gerar URL assinada.');
+    let url: unknown;
+    if (isMocked()) {
+      url = `https://mock-s3.local/${cfg.bucket}/${key}?ttl=${ttlSeconds}`;
+    } else {
+      try {
+        url = await getSignedUrl(client(cfg), new GetObjectCommand({ Bucket: cfg.bucket, Key: key }), {
+          expiresIn: ttlSeconds,
+        });
+      } catch {
+        throw new ExternalServiceError('Falha ao gerar URL assinada.');
+      }
     }
+    return parseProviderResponse('S3', signedUrlSchema, url);
   }
+}
+
+/** The object's bytes, or `undefined` when S3 returned no `Body` — left to the contract check to reject. */
+async function fetchObjectBytes(cfg: S3Config, key: string): Promise<Uint8Array | undefined> {
+  let result;
+  try {
+    result = await client(cfg).send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }));
+  } catch {
+    throw new ExternalServiceError('Falha ao obter arquivo do armazenamento S3.');
+  }
+  return result.Body?.transformToByteArray();
 }

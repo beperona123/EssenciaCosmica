@@ -23,9 +23,7 @@ export interface StoreConfig {
   municipioIbge: string | null;
   cep: string;
   uf: string;
-  nfeAmbiente: string;
   nfeSerie: number;
-  superFreteEnvironment: string;
   superFreteFromCep: string;
   superFretePlatformName: string;
   superFreteContactEmail: string;
@@ -83,9 +81,7 @@ const DEFAULTS: Omit<StoreConfig, 'id' | 'singleton' | 'createdAt' | 'updatedAt'
   municipioIbge: null,
   cep: '',
   uf: '',
-  nfeAmbiente: 'homologacao',
   nfeSerie: 1,
-  superFreteEnvironment: 'sandbox',
   superFreteFromCep: '',
   superFretePlatformName: PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
   superFreteContactEmail: PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL,
@@ -101,6 +97,62 @@ const DEFAULTS: Omit<StoreConfig, 'id' | 'singleton' | 'createdAt' | 'updatedAt'
   walletLowBalanceThreshold: null,
   concurrentLabelCap: 5,
 };
+
+/**
+ * Store-config fields that fall back to an environment variable when the
+ * stored value is blank, null, or still its seeded placeholder (store-config
+ * "Blank configuration fields fall back to environment values";
+ * `environment-tiers` D7). A stored value always wins. Applies in every tier.
+ */
+const ENV_FALLBACKS = {
+  cnpj: 'STORE_CNPJ',
+  razaoSocial: 'STORE_RAZAO_SOCIAL',
+  nomeFantasia: 'STORE_NOME_FANTASIA',
+  inscricaoEstadual: 'STORE_INSCRICAO_ESTADUAL',
+  logradouro: 'STORE_LOGRADOURO',
+  numero: 'STORE_NUMERO',
+  complemento: 'STORE_COMPLEMENTO',
+  bairro: 'STORE_BAIRRO',
+  municipio: 'STORE_MUNICIPIO',
+  municipioIbge: 'STORE_MUNICIPIO_IBGE',
+  cep: 'STORE_CEP',
+  uf: 'STORE_UF',
+  superFreteFromCep: 'SUPERFRETE_FROM_CEP',
+  superFretePlatformName: 'SUPERFRETE_PLATFORM_NAME',
+  superFreteContactEmail: 'SUPERFRETE_CONTACT_EMAIL',
+} as const satisfies Partial<Record<keyof StoreConfig, string>>;
+
+const PLACEHOLDERS: ReadonlySet<string> = new Set([
+  PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
+  PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL,
+]);
+
+function isUnset(value: string | null): boolean {
+  return value === null || value.trim() === '' || PLACEHOLDERS.has(value);
+}
+
+/** The stored row with every unset fallback-eligible field filled from its environment variable. */
+function withEnvFallbacks(stored: StoreConfig): StoreConfig {
+  const effective = { ...stored };
+  for (const [field, variable] of Object.entries(ENV_FALLBACKS) as [keyof typeof ENV_FALLBACKS, string][]) {
+    const fromEnv = process.env[variable]?.trim();
+    if (fromEnv && isUnset(effective[field])) effective[field] = fromEnv;
+  }
+  return effective;
+}
+
+/**
+ * The DB-less CI live-check job runs with no `DATABASE_URL` at all: skip the
+ * read and resolve from defaults plus environment alone (design D7).
+ */
+function defaultsWithoutDatabase(): StoreConfig {
+  const now = new Date();
+  return { id: SINGLETON_ID, singleton: true, ...DEFAULTS, createdAt: now, updatedAt: now };
+}
+
+async function loadStored(): Promise<StoreConfig> {
+  return process.env.DATABASE_URL ? loadOrSeed() : defaultsWithoutDatabase();
+}
 
 let cache: { value: StoreConfig; expiresAt: number } | null = null;
 
@@ -129,17 +181,29 @@ async function loadOrSeed(): Promise<StoreConfig> {
   }
 }
 
-/** Returns the store configuration, cached in-process for `__CACHE_TTL_MS`. */
+/**
+ * Returns the *effective* store configuration (stored values, with blank ones
+ * filled from their environment fallbacks), cached in-process for
+ * `__CACHE_TTL_MS`. The stored row is what's cached; fallbacks are applied on
+ * every read.
+ */
 export async function get(): Promise<StoreConfig> {
-  if (cache && cache.expiresAt > Date.now()) return cache.value;
-
-  const value = await loadOrSeed();
-  cache = { value, expiresAt: Date.now() + __CACHE_TTL_MS };
-  return value;
+  if (!cache || cache.expiresAt <= Date.now()) {
+    cache = { value: await loadStored(), expiresAt: Date.now() + __CACHE_TTL_MS };
+  }
+  return withEnvFallbacks(cache.value);
 }
 
 /**
- * Reads the store configuration straight from the DB, bypassing the
+ * The stored configuration exactly as saved, without environment fallbacks —
+ * what the admin form reads, so saving it never persists an env value.
+ */
+export async function getStored(): Promise<StoreConfig> {
+  return loadOrSeed();
+}
+
+/**
+ * Reads the effective store configuration straight from the DB, bypassing the
  * in-process cache. Next.js builds this module into separate bundles for
  * Route Handlers and Server Component renders, so the module-level `cache`
  * populated by one is not reliably visible to (or bustable from) the other —
@@ -149,7 +213,7 @@ export async function get(): Promise<StoreConfig> {
  * instead of `get()` to avoid serving a stale cached value indefinitely.
  */
 export async function getFresh(): Promise<StoreConfig> {
-  return loadOrSeed();
+  return withEnvFallbacks(await loadStored());
 }
 
 /**

@@ -7,6 +7,9 @@ services:
     ports:
       - "3000:3000" # Fastify/Next Web Server
       - "9323:9323" # Playwright Report Server
+      # s3-local (below) shares this container's network, so its ports are published here.
+      - "9000:9000" # local S3 API (S3_ENDPOINT=http://localhost:9000)
+      - "9001:9001" # local S3 web console
     volumes:
       # Named volume, not a host bind mount (openspec/changes/
       # devcontainer-native-filesystem): the source tree lives entirely inside
@@ -87,6 +90,49 @@ services:
           cpus: "0.5"
           memory: 512m
 
+  # Dev-tier object storage (environment-tiers): an S3-compatible stand-in for the NF-e
+  # XML/DANFE bucket. RustFS (Apache-2.0) rather than MinIO, whose free images were
+  # removed from Docker Hub and Quay in 2026-09. Shares devenv's network namespace so
+  # http://localhost:9000 works both for the app (S3_ENDPOINT) and for presigned links
+  # opened in the host browser. Local-only credentials; they match .env.example's
+  # AWS_* / S3_BUCKET dev values.
+  s3-local:
+    image: rustfs/rustfs:latest
+    network_mode: "service:devenv"
+    environment:
+      - RUSTFS_VOLUMES=/data
+      - RUSTFS_ADDRESS=0.0.0.0:9000
+      - RUSTFS_CONSOLE_ADDRESS=0.0.0.0:9001
+      - RUSTFS_CONSOLE_ENABLE=true
+      - RUSTFS_ACCESS_KEY=essencia
+      - RUSTFS_SECRET_KEY=essencia-dev-secret
+    volumes:
+      - s3-local-data:/data
+    depends_on:
+      - devenv
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512m
+
+  # One-shot: creates the dev bucket once the store answers (idempotent), then exits.
+  # Uses AWS's own CLI image, so nothing here depends on a vendor's client tooling.
+  s3-local-init:
+    image: amazon/aws-cli:latest
+    network_mode: "service:devenv"
+    depends_on:
+      - s3-local
+    environment:
+      - AWS_ACCESS_KEY_ID=essencia
+      - AWS_SECRET_ACCESS_KEY=essencia-dev-secret
+      - AWS_DEFAULT_REGION=us-east-1
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        until aws --endpoint-url http://localhost:9000 s3api head-bucket --bucket essencia-dev 2>/dev/null
+        || aws --endpoint-url http://localhost:9000 s3 mb s3://essencia-dev; do sleep 2; done
+
 volumes:
   app_source:
   node_modules:
@@ -97,3 +143,4 @@ volumes:
   e2e_next_cache:
   pg-data:
   redis-data:
+  s3-local-data:

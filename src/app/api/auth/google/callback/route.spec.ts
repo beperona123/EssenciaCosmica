@@ -102,3 +102,73 @@ describe('GET /api/auth/google/callback', () => {
     expect(mockCookieStore.set).toHaveBeenCalledWith('refreshToken', 'rt', expect.any(Object));
   });
 });
+
+describe('GET /api/auth/google/callback — response contract (environment-tiers D5)', () => {
+  type Res = { headers: { get: (k: string) => string | null } };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    delete process.env.MOCK_GOOGLE_AUTH;
+    mockGoogleLoginOrRegister.mockResolvedValue({
+      accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: true,
+    });
+  });
+
+  function respondWith(token: unknown, userInfo: unknown) {
+    global.fetch = jest.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => token })
+      .mockResolvedValueOnce({ ok: true, json: async () => userInfo }) as unknown as typeof fetch;
+  }
+
+  it('a token response without access_token fails before any userinfo call', async () => {
+    respondWith({ token_type: 'Bearer' }, { email: 'buyer@test.com' });
+
+    const res = (await GET(makeRequest())) as unknown as Res;
+
+    expect(res.headers.get('location')).toContain('error=GOOGLE_AUTH_FAILED');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(mockGoogleLoginOrRegister).not.toHaveBeenCalled();
+  });
+
+  it('a userinfo response whose email is not a string fails loudly', async () => {
+    respondWith({ access_token: 'google-access-token' }, { email: 42 });
+
+    const res = (await GET(makeRequest())) as unknown as Res;
+
+    expect(res.headers.get('location')).toContain('error=GOOGLE_USER_FETCH_FAILED');
+    expect(mockGoogleLoginOrRegister).not.toHaveBeenCalled();
+  });
+
+  describe('MOCK_GOOGLE_AUTH goes through the same userinfo contract', () => {
+    function mockRequest(params: Record<string, string>) {
+      const search = new URLSearchParams({ code: 'mock-code', ...params });
+      return {
+        nextUrl: { searchParams: search },
+        url: `http://localhost/api/auth/google/callback?${search}`,
+      } as unknown as Parameters<typeof GET>[0];
+    }
+
+    beforeEach(() => {
+      process.env.MOCK_GOOGLE_AUTH = '1';
+      global.fetch = jest.fn() as unknown as typeof fetch;
+    });
+
+    afterEach(() => {
+      delete process.env.MOCK_GOOGLE_AUTH;
+    });
+
+    it('a well-formed mock identity signs in without any network call', async () => {
+      await GET(mockRequest({ mock_email: 'buyer@test.com', mock_name: 'Buyer' }));
+
+      expect(mockGoogleLoginOrRegister).toHaveBeenCalledWith('buyer@test.com', 'Buyer');
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('a mock identity without an email is rejected like a malformed real one', async () => {
+      const res = (await GET(mockRequest({ mock_name: 'Buyer' }))) as unknown as Res;
+
+      expect(res.headers.get('location')).toContain('error=GOOGLE_USER_FETCH_FAILED');
+      expect(mockGoogleLoginOrRegister).not.toHaveBeenCalled();
+    });
+  });
+});

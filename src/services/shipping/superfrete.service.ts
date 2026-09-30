@@ -1,7 +1,26 @@
 import crypto from 'crypto';
 import { ExternalServiceError, InfrastructureError, ValidationError } from '@/lib/errors';
+import { isSandboxTier, isMockEnabled } from '@/lib/env';
+import { parseProviderResponse } from '@/lib/providerContract';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
 import { CORREIOS_BOUNDS } from './correiosBounds';
+import {
+  acknowledgementSchema,
+  calculatorResponseSchema,
+  cartResponseSchema,
+  checkoutResponseSchema,
+  orderInfoSchema,
+  orderListResponseSchema,
+  printTagResponseSchema,
+  userResponseSchema,
+  type CalculatorOption,
+  type OrderInfo,
+} from './superfrete.schema';
+
+const PROVIDER = 'SuperFrete';
+const PRODUCTION_API_BASE = 'https://api.superfrete.com/api/v0';
+const SANDBOX_API_BASE = 'https://sandbox.superfrete.com/api/v0';
+const PAID_HOST = /^https?:\/\/api\.superfrete\.com/i;
 
 const CEP_REGEX = /^\d{8}$/;
 
@@ -32,16 +51,6 @@ export interface SuperFreteQuoteOption {
   deliveryRangeMax: number | null;
 }
 
-interface RawCalculatorOption {
-  id: number;
-  name: string;
-  price: string | number | null;
-  company?: { name?: string | null } | null;
-  delivery_time?: number | null;
-  delivery_range?: { min?: number | null; max?: number | null } | null;
-  error?: string | null;
-}
-
 function token(): string {
   const value = process.env.SUPERFRETE_TOKEN;
   if (!value) {
@@ -50,26 +59,31 @@ function token(): string {
   return value;
 }
 
-async function apiBase(): Promise<string> {
-  if (process.env.SUPERFRETE_API_BASE) return process.env.SUPERFRETE_API_BASE;
-  const config = await getStoreConfig();
-  return config.superFreteEnvironment === 'production'
-    ? 'https://api.superfrete.com/api/v0'
-    : 'https://sandbox.superfrete.com/api/v0';
+/**
+ * The host comes from the environment tier alone (`environment-tiers` D3):
+ * every non-production tier hits the zero-cost sandbox. `SUPERFRETE_API_BASE`
+ * is a debugging override honoured only outside production (the production
+ * schema in `@/lib/env` also refuses it at boot).
+ */
+function apiBase(): string {
+  if (!isSandboxTier()) return PRODUCTION_API_BASE;
+  const override = process.env.SUPERFRETE_API_BASE?.trim();
+  if (!override) return SANDBOX_API_BASE;
+  // Refused at boot too (`@/lib/env`); re-checked here for scripts, which skip the boot check.
+  if (PAID_HOST.test(override)) {
+    throw new InfrastructureError('SUPERFRETE_API_BASE aponta para o host pago fora de produção.');
+  }
+  return override;
 }
 
 /**
  * Identity SuperFrete requires on every request's `User-Agent` header
- * (`"{name} ({email})"`). Read from `StoreConfig` normally;
- * `SUPERFRETE_PLATFORM_NAME`/`SUPERFRETE_CONTACT_EMAIL` override it without touching the
- * database — mirrors `SUPERFRETE_API_BASE`'s existing override of `apiBase()` above, and
- * lets `scripts/superfrete-live-check.ts` (and the scheduled CI job that runs it)
- * exercise the real SuperFrete API without a database connection — see design.md D5/D6.
+ * (`"{name} ({email})"`), from the effective `StoreConfig`: the stored value,
+ * or `SUPERFRETE_PLATFORM_NAME`/`SUPERFRETE_CONTACT_EMAIL` when it is blank or
+ * a placeholder (`environment-tiers` D7). With no `DATABASE_URL` (the
+ * scheduled CI live-check job) those env values are used alone.
  */
 async function platformIdentity(): Promise<{ name: string; email: string }> {
-  if (process.env.SUPERFRETE_PLATFORM_NAME && process.env.SUPERFRETE_CONTACT_EMAIL) {
-    return { name: process.env.SUPERFRETE_PLATFORM_NAME, email: process.env.SUPERFRETE_CONTACT_EMAIL };
-  }
   const config = await getStoreConfig();
   return { name: config.superFretePlatformName, email: config.superFreteContactEmail };
 }
@@ -115,12 +129,13 @@ function assertValidInput(input: SuperFreteCalculateInput): void {
  * real checkout choosing between multiple live-looking services.
  */
 function isMocked(): boolean {
-  return !!process.env.MOCK_SUPERFRETE;
+  return isMockEnabled('MOCK_SUPERFRETE');
 }
 
-const MOCKED_OPTIONS: SuperFreteQuoteOption[] = [
-  { serviceId: 1, name: 'PAC', carrier: 'Correios', price: 12.5, deliveryDays: 5, deliveryRangeMin: 4, deliveryRangeMax: 6 },
-  { serviceId: 2, name: 'SEDEX', carrier: 'Correios', price: 22.9, deliveryDays: 2, deliveryRangeMin: 1, deliveryRangeMax: 2 },
+/** `MOCK_SUPERFRETE`'s canned `/calculator` body — raw and API-shaped, validated and mapped like a real one. */
+const MOCKED_CALCULATOR_RESPONSE = [
+  { id: 1, name: 'PAC', price: '12.50', company: { name: 'Correios' }, delivery_time: 5, delivery_range: { min: 4, max: 6 }, error: null },
+  { id: 2, name: 'SEDEX', price: '22.90', company: { name: 'Correios' }, delivery_time: 2, delivery_range: { min: 1, max: 2 }, error: null },
 ];
 
 const MOCKED_TRACKING_CODE = 'SFMOCK000000BR';
@@ -291,7 +306,7 @@ function toNumberOrNull(value: string | number | null | undefined): number | nul
   return Number.isFinite(n) ? n : null;
 }
 
-function toQuoteOption(raw: RawCalculatorOption): SuperFreteQuoteOption {
+function toQuoteOption(raw: CalculatorOption): SuperFreteQuoteOption {
   return {
     serviceId: raw.id,
     name: raw.name,
@@ -307,7 +322,7 @@ function toQuoteOption(raw: RawCalculatorOption): SuperFreteQuoteOption {
 async function callApi(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
   const key = token();
   const { name, email } = await platformIdentity();
-  const base = await apiBase();
+  const base = apiBase();
 
   let res: Response;
   try {
@@ -335,7 +350,7 @@ async function callApi(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   }
 }
 
-function mapOrderInfo(raw: { id: string; status: string; tracking?: string | null }): SuperFreteOrderInfo {
+function mapOrderInfo(raw: OrderInfo): SuperFreteOrderInfo {
   return { id: raw.id, status: raw.status, trackingCode: raw.tracking ?? null, raw };
 }
 
@@ -348,12 +363,12 @@ function mapOrderInfo(raw: { id: string; status: string; tracking?: string | nul
 export class SuperFreteService {
   /** Quotes freight for a single package via `POST /calculator`. */
   static async calculate(input: SuperFreteCalculateInput): Promise<SuperFreteQuoteOption[]> {
-    if (isMocked()) return MOCKED_OPTIONS;
+    if (isMocked()) return toQuoteOptions(MOCKED_CALCULATOR_RESPONSE);
 
     assertValidInput(input);
     const key = token(); // throws InfrastructureError — must not be caught below as a network failure
     const { name, email } = await platformIdentity();
-    const base = await apiBase();
+    const base = apiBase();
 
     let res: Response;
     try {
@@ -389,30 +404,24 @@ export class SuperFreteService {
       throw new ExternalServiceError('Falha ao consultar frete na SuperFrete.');
     }
 
-    let options: RawCalculatorOption[];
+    let body: unknown;
     try {
-      options = await res.json();
+      body = await res.json();
     } catch {
       throw new ExternalServiceError('Resposta inválida da SuperFrete.');
     }
 
-    if (!Array.isArray(options)) {
-      throw new ExternalServiceError('Resposta inválida da SuperFrete.');
-    }
-
-    return options.filter((option) => !option.error).map(toQuoteOption);
+    return toQuoteOptions(body);
   }
 
   /** Adds an order to the SuperFrete cart (`pending`) via `POST /cart` — see design D2/D3. */
   static async createCart(input: SuperFreteCreateCartInput): Promise<SuperFreteCartResult> {
-    if (isMocked()) {
-      return { orderId: `mock-cart-${crypto.randomUUID()}`, price: 12.5, raw: { mock: true } };
-    }
+    if (isMocked()) return toCartResult({ id: `mock-cart-${crypto.randomUUID()}`, price: '12.50' });
 
     assertValidCreateCartInput(input);
     const config = await getStoreConfig();
 
-    const raw = (await callApi('POST', '/cart', {
+    const body = await callApi('POST', '/cart', {
       from: mapCartAddress(input.from),
       to: mapCartAddress(input.to),
       service: input.serviceId,
@@ -430,118 +439,79 @@ export class SuperFreteService {
         tags: [{ tag: input.tag, url: input.tagUrl ?? undefined }],
       },
       platform: config.superFretePlatformName,
-    })) as { id: string; price: string | number };
+    });
 
-    return { orderId: raw.id, price: toNumberOrNull(raw.price) ?? 0, raw };
+    return toCartResult(body);
   }
 
   /** Pays for cart orders from the prepaid wallet via `POST /checkout` — see design D2/D3. */
   static async checkout(orderIds: string[]): Promise<SuperFreteCheckoutResult[]> {
     if (isMocked()) {
-      return orderIds.map((orderId) => ({
-        orderId,
-        trackingCode: MOCKED_TRACKING_CODE,
-        trackingUrl: `https://superfrete.com/rastreio/${MOCKED_TRACKING_CODE}`,
-        labelUrl: null,
-        price: 12.5,
-        raw: { mock: true },
-      }));
+      return toCheckoutResults({
+        purchase: { orders: orderIds.map((id) => ({ id, tracking: MOCKED_TRACKING_CODE, price: '12.50' })) },
+      });
     }
 
     requireNonEmptyIds(orderIds, 'É necessário informar ao menos um pedido para o checkout.');
 
-    const raw = (await callApi('POST', '/checkout', { orders: orderIds })) as {
-      purchase?: { orders?: Array<{ id: string; tracking?: string | null; price?: string | number | null }> };
-    };
-    const orders = raw.purchase?.orders ?? [];
-
-    return orders.map((o) => ({
-      orderId: o.id,
-      trackingCode: o.tracking ?? null,
-      trackingUrl: o.tracking ? `https://superfrete.com/rastreio/${o.tracking}` : null,
-      labelUrl: null,
-      price: toNumberOrNull(o.price),
-      raw: o,
-    }));
+    return toCheckoutResults(await callApi('POST', '/checkout', { orders: orderIds }));
   }
 
   /** Generates the shipping label PDF for already-purchased orders via `POST /tag/print` — see design D2/D3. */
   static async printTag(orderIds: string[]): Promise<SuperFretePrintResult> {
-    if (isMocked()) {
-      return { url: MOCKED_LABEL_URL, raw: { mock: true } };
-    }
+    if (isMocked()) return toPrintResult({ url: MOCKED_LABEL_URL });
 
     requireNonEmptyIds(orderIds, 'É necessário informar ao menos um pedido para imprimir a etiqueta.');
 
-    const raw = (await callApi('POST', '/tag/print', { orders: orderIds })) as { url: string };
-    return { url: raw.url, raw };
+    return toPrintResult(await callApi('POST', '/tag/print', { orders: orderIds }));
   }
 
   /** Reads a single cart/posted order's current status via `GET /order/info/:id` — see design D2. */
   static async getOrderInfo(id: string): Promise<SuperFreteOrderInfo> {
-    if (isMocked()) {
-      return { id, status: 'posted', trackingCode: MOCKED_TRACKING_CODE, raw: { mock: true } };
-    }
+    if (isMocked()) return mapOrderInfo(parseProviderResponse(PROVIDER, orderInfoSchema, { id, status: 'posted', tracking: MOCKED_TRACKING_CODE }));
 
     requireNonEmptyString(id, 'Identificador do pedido é obrigatório.');
 
-    const raw = (await callApi('GET', `/order/info/${encodeURIComponent(id)}`)) as {
-      id: string;
-      status: string;
-      tracking?: string | null;
-    };
-    return mapOrderInfo(raw);
+    const body = await callApi('GET', `/order/info/${encodeURIComponent(id)}`);
+    return mapOrderInfo(parseProviderResponse(PROVIDER, orderInfoSchema, body));
   }
 
   /** Lists orders via `GET /orders`, optionally filtered by `status` and paginated — see design D2. */
   static async listOrders(params: SuperFreteListOrdersParams): Promise<SuperFreteOrderInfo[]> {
-    if (isMocked()) return [];
+    if (isMocked()) return toOrderInfoList({ data: [] });
 
     const query = new URLSearchParams();
     if (params.status) query.set('status', params.status);
     if (params.page !== undefined) query.set('page', String(params.page));
     const qs = query.toString();
 
-    const raw = (await callApi('GET', `/orders${qs ? `?${qs}` : ''}`)) as {
-      data?: Array<{ id: string; status: string; tracking?: string | null }>;
-    };
-    return (raw.data ?? []).map(mapOrderInfo);
+    return toOrderInfoList(await callApi('GET', `/orders${qs ? `?${qs}` : ''}`));
   }
 
   /** Cancels a not-yet-posted order via `POST /order/cancel` — see design D2/D3. */
   static async cancelOrder(id: string, description: string): Promise<SuperFreteCancelResult> {
-    if (isMocked()) {
-      return { ok: true, raw: { mock: true } };
-    }
+    if (isMocked()) return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, { canceled: true }) };
 
     requireNonEmptyString(id, 'Identificador do pedido é obrigatório.');
     requireNonEmptyString(description, 'Motivo do cancelamento é obrigatório.');
 
-    const raw = await callApi('POST', '/order/cancel', { order: { id }, description });
-    return { ok: true, raw };
+    const body = await callApi('POST', '/order/cancel', { order: { id }, description });
+    return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, body) };
   }
 
   /** Reads the prepaid wallet balance and concurrent-label headroom via `GET /user` — see design D2/D3. */
   static async getUser(): Promise<SuperFreteUser> {
-    if (isMocked()) {
-      return { balance: 999.99, limits: { shipmentsAvailable: 5 } };
-    }
-
-    const raw = (await callApi('GET', '/user')) as {
-      balance: string | number;
-      limits?: { shipments_available?: number };
-    };
+    const body = isMocked() ? { balance: '999.99', limits: { shipments_available: 5 } } : await callApi('GET', '/user');
+    const user = parseProviderResponse(PROVIDER, userResponseSchema, body);
     return {
-      balance: toNumberOrNull(raw.balance) ?? 0,
-      limits: { shipmentsAvailable: raw.limits?.shipments_available ?? 0 },
+      balance: toNumberOrNull(user.balance) ?? 0,
+      limits: { shipmentsAvailable: user.limits?.shipments_available ?? 0 },
     };
   }
 
   /** Registers this store's tracking-webhook URL with SuperFrete — a one-time operator step (see `DEVENVIRONMENT.md`). */
   static async registerWebhook(url: string, events: string[]): Promise<SuperFreteWebhookResult> {
-    if (isMocked()) {
-      return { ok: true, raw: { mock: true } };
-    }
+    if (isMocked()) return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, { url, events }) };
 
     if (!/^https:\/\//.test(url)) {
       throw new ValidationError('URL do webhook deve usar HTTPS.');
@@ -550,7 +520,39 @@ export class SuperFreteService {
       throw new ValidationError('É necessário informar ao menos um evento.');
     }
 
-    const raw = await callApi('POST', '/webhook', { url, events });
-    return { ok: true, raw };
+    const body = await callApi('POST', '/webhook', { url, events });
+    return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, body) };
   }
+}
+
+/** Validates a `/calculator` body against its contract and maps the non-errored options. */
+function toQuoteOptions(body: unknown): SuperFreteQuoteOption[] {
+  const options = parseProviderResponse(PROVIDER, calculatorResponseSchema, body);
+  return options.filter((option) => !option.error).map(toQuoteOption);
+}
+
+function toCartResult(body: unknown): SuperFreteCartResult {
+  const cart = parseProviderResponse(PROVIDER, cartResponseSchema, body);
+  return { orderId: cart.id, price: toNumberOrNull(cart.price) ?? 0, raw: cart };
+}
+
+function toCheckoutResults(body: unknown): SuperFreteCheckoutResult[] {
+  const orders = parseProviderResponse(PROVIDER, checkoutResponseSchema, body).purchase?.orders ?? [];
+  return orders.map((o) => ({
+    orderId: o.id,
+    trackingCode: o.tracking ?? null,
+    trackingUrl: o.tracking ? `https://superfrete.com/rastreio/${o.tracking}` : null,
+    labelUrl: null,
+    price: toNumberOrNull(o.price),
+    raw: o,
+  }));
+}
+
+function toPrintResult(body: unknown): SuperFretePrintResult {
+  const printed = parseProviderResponse(PROVIDER, printTagResponseSchema, body);
+  return { url: printed.url, raw: printed };
+}
+
+function toOrderInfoList(body: unknown): SuperFreteOrderInfo[] {
+  return (parseProviderResponse(PROVIDER, orderListResponseSchema, body).data ?? []).map(mapOrderInfo);
 }

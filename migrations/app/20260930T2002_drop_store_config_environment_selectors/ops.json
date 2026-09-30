@@ -1,0 +1,128 @@
+[
+  {
+    "id": "dropColumn.StoreConfig.focusNfeEnvironment",
+    "label": "Drop column \"focusNfeEnvironment\" from \"StoreConfig\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "focusNfeEnvironment",
+        "table": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"focusNfeEnvironment\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "focusNfeEnvironment"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"focusNfeEnvironment\"",
+        "sql": "ALTER TABLE \"public\".\"StoreConfig\" DROP COLUMN \"focusNfeEnvironment\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"focusNfeEnvironment\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "focusNfeEnvironment"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.StoreConfig.nfeAmbiente",
+    "label": "Drop column \"nfeAmbiente\" from \"StoreConfig\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "nfeAmbiente",
+        "table": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"nfeAmbiente\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "nfeAmbiente"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"nfeAmbiente\"",
+        "sql": "ALTER TABLE \"public\".\"StoreConfig\" DROP COLUMN \"nfeAmbiente\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"nfeAmbiente\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "nfeAmbiente"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dropColumn.StoreConfig.superFreteEnvironment",
+    "label": "Drop column \"superFreteEnvironment\" from \"StoreConfig\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "superFreteEnvironment",
+        "table": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"superFreteEnvironment\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "superFreteEnvironment"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop column \"superFreteEnvironment\"",
+        "sql": "ALTER TABLE \"public\".\"StoreConfig\" DROP COLUMN \"superFreteEnvironment\""
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"superFreteEnvironment\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "superFreteEnvironment"
+        ]
+      }
+    ]
+  }
+]

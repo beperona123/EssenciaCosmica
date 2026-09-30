@@ -31,9 +31,7 @@ function mockStoreConfig(overrides: Partial<StoreConfig> = {}) {
     municipioIbge: null,
     cep: '',
     uf: '',
-    nfeAmbiente: 'homologacao',
     nfeSerie: 1,
-    superFreteEnvironment: 'sandbox',
     superFreteFromCep: '01310100',
     superFretePlatformName: 'Essência Cósmica',
     superFreteContactEmail: 'contato@essenciacosmica.com',
@@ -508,3 +506,137 @@ async function captureFetchCall(action: () => Promise<unknown>): Promise<[string
   await action();
   return (global.fetch as jest.Mock).mock.calls[0] as [string, { body: string; method: string; headers: Record<string, string> }];
 }
+
+describe('SuperFreteService — response contract (environment-tiers D5)', () => {
+  beforeEach(() => {
+    process.env.SUPERFRETE_TOKEN = 'test-token';
+    delete process.env.MOCK_SUPERFRETE;
+    mockStoreConfig();
+  });
+
+  afterAll(() => {
+    global.fetch = originalFetch;
+  });
+
+  function respondWith(body: unknown) {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => body });
+  }
+
+  const cartInput = {
+    serviceId: 1,
+    from: { name: 'Loja', postalCode: '01310100', address: 'Av. Paulista', number: '1000', district: 'Bela Vista', city: 'São Paulo', stateAbbr: 'SP' },
+    to: { name: 'Cliente', postalCode: '20040020', address: 'Rua B', number: '10', district: 'Centro', city: 'Rio de Janeiro', stateAbbr: 'RJ' },
+    volumes: [{ heightCm: 10, widthCm: 20, lengthCm: 30, weightKg: 1 }],
+    insuranceValue: 100,
+    nonCommercial: false,
+    tag: 'order-1',
+  };
+
+  it('an errored option without a price key is filtered, not a contract breach', async () => {
+    respondWith([
+      { id: 1, name: 'PAC', price: '10.00', company: { name: 'Correios' }, delivery_time: 5 },
+      { id: 17, name: 'Mini Envios', error: 'Não atende este trecho' },
+    ]);
+
+    const options = await SuperFreteService.calculate({
+      fromCep: '01310100', toCep: '20040020', serviceIds: [1, 17], package: VALID_PACKAGE,
+    });
+
+    expect(options.map((o) => o.serviceId)).toEqual([1]);
+  });
+
+  it('a quote option without an id fails loudly as ExternalServiceError', async () => {
+    respondWith([{ name: 'PAC', price: '10.00' }]);
+    await expect(
+      SuperFreteService.calculate({ fromCep: '01310100', toCep: '20040020', serviceIds: [1], package: VALID_PACKAGE }),
+    ).rejects.toThrow(ExternalServiceError);
+  });
+
+  it.each([
+    ['createCart', () => SuperFreteService.createCart(cartInput), { price: '10.00' }],
+    ['checkout', () => SuperFreteService.checkout(['o-1']), { purchase: { orders: [{ tracking: 'X' }] } }],
+    ['printTag', () => SuperFreteService.printTag(['o-1']), { link: 'https://x' }],
+    ['getOrderInfo', () => SuperFreteService.getOrderInfo('o-1'), { id: 'o-1' }],
+    ['listOrders', () => SuperFreteService.listOrders({}), { data: [{ status: 'posted' }] }],
+    ['getUser', () => SuperFreteService.getUser(), { limits: { shipments_available: 1 } }],
+  ] as const)('a malformed %s response fails loudly as ExternalServiceError', async (_name, call, body) => {
+    respondWith(body);
+    await expect(call()).rejects.toThrow(ExternalServiceError);
+  });
+
+  it('every mock path satisfies the contract (a drifted mock would throw)', async () => {
+    process.env.MOCK_SUPERFRETE = '1';
+    global.fetch = jest.fn();
+    try {
+      await expect(
+        SuperFreteService.calculate({ fromCep: '01310100', toCep: '20040020', serviceIds: [1, 2], package: VALID_PACKAGE }),
+      ).resolves.toHaveLength(2);
+      const cart = await SuperFreteService.createCart(cartInput);
+      await expect(SuperFreteService.checkout([cart.orderId])).resolves.toHaveLength(1);
+      await expect(SuperFreteService.printTag([cart.orderId])).resolves.toMatchObject({ url: expect.any(String) });
+      await expect(SuperFreteService.getOrderInfo(cart.orderId)).resolves.toMatchObject({ id: cart.orderId });
+      await expect(SuperFreteService.listOrders({})).resolves.toEqual([]);
+      await expect(SuperFreteService.cancelOrder(cart.orderId, 'Motivo de teste para cancelar.')).resolves.toMatchObject({ ok: true });
+      await expect(SuperFreteService.getUser()).resolves.toMatchObject({ balance: 999.99 });
+      await expect(SuperFreteService.registerWebhook('https://example.com/wh', ['order.posted'])).resolves.toMatchObject({ ok: true });
+      expect(global.fetch).not.toHaveBeenCalled();
+    } finally {
+      delete process.env.MOCK_SUPERFRETE;
+    }
+  });
+});
+
+describe('SuperFreteService — host derived from the environment tier', () => {
+  const originalAppEnv = process.env.APP_ENV;
+
+  beforeEach(() => {
+    process.env.SUPERFRETE_TOKEN = 'test-token';
+    delete process.env.SUPERFRETE_API_BASE;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ balance: '1', limits: { shipments_available: 1 } }),
+    });
+    mockStoreConfig();
+  });
+
+  afterAll(() => {
+    global.fetch = originalFetch;
+    process.env.APP_ENV = originalAppEnv;
+    if (originalApiBase === undefined) delete process.env.SUPERFRETE_API_BASE;
+    else process.env.SUPERFRETE_API_BASE = originalApiBase;
+  });
+
+  it.each(['dev', 'test', 'staging'])('targets the sandbox host with APP_ENV=%s', async (tier) => {
+    process.env.APP_ENV = tier;
+    const [url] = await captureFetchCall(() => SuperFreteService.getUser());
+    expect(url).toBe('https://sandbox.superfrete.com/api/v0/user');
+  });
+
+  it('targets the production host only with APP_ENV=production', async () => {
+    process.env.APP_ENV = 'production';
+    const [url] = await captureFetchCall(() => SuperFreteService.getUser());
+    expect(url).toBe('https://api.superfrete.com/api/v0/user');
+  });
+
+  it('honours SUPERFRETE_API_BASE outside production', async () => {
+    process.env.APP_ENV = 'staging';
+    process.env.SUPERFRETE_API_BASE = 'https://debug.example.com/api/v0';
+    const [url] = await captureFetchCall(() => SuperFreteService.getUser());
+    expect(url).toBe('https://debug.example.com/api/v0/user');
+  });
+
+  it('refuses an override pointing a sandbox tier at the paid host, before any request', async () => {
+    process.env.APP_ENV = 'staging';
+    process.env.SUPERFRETE_API_BASE = 'https://api.superfrete.com/api/v0';
+
+    await expect(SuperFreteService.getUser()).rejects.toThrow(InfrastructureError);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('ignores SUPERFRETE_API_BASE in production', async () => {
+    process.env.APP_ENV = 'production';
+    process.env.SUPERFRETE_API_BASE = 'https://sandbox.superfrete.com/api/v0';
+    const [url] = await captureFetchCall(() => SuperFreteService.getUser());
+    expect(url).toBe('https://api.superfrete.com/api/v0/user');
+  });
+});

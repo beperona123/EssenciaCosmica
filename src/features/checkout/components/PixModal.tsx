@@ -164,8 +164,11 @@ export function PixModal({ orderId, onClose, onConfirmed }: PixModalProps) {
     if (!orderId || !charge) return;
     setIsSimulating(true);
     try {
-      await axios.post(`/api/orders/${orderId}/pix/simulate`, { chargeId: charge.id });
-      confirmAndRedirect(orderId);
+      // Only asks AbacatePay's sandbox to mark the charge paid. Confirmation then arrives
+      // exactly as for a real payment — AbacatePay's webhook — and the regular poll above
+      // picks it up (environment-tiers).
+      await axios.post(`/api/orders/${orderId}/pix/simulate`);
+      appToast.info('Pagamento simulado. Aguardando a confirmação da AbacatePay…');
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao simular pagamento.'));
     } finally {

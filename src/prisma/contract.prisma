@@ -513,12 +513,9 @@ namespace public {
     municipioIbge           String?
     cep                     String              @default("")
     uf                      String              @default("")
-    focusNfeEnvironment     String              @default("homologacao")
-    nfeAmbiente             String              @default("homologacao")
     nfeSerie                Int                 @default(1)
 
     // Carrier (SuperFrete)
-    superFreteEnvironment   String              @default("sandbox")
     superFreteFromCep       String              @default("")
     superFretePlatformName  String              @default("")
     superFreteContactEmail  String              @default("")

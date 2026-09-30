@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
 import { ConflictError } from '@/lib/errors';
+import { isMockEnabled } from '@/lib/env';
+import { googleTokenResponseSchema, googleUserInfoSchema } from '@/lib/auth/google-oauth.schema';
 
 /**
  * When set, the token/userinfo exchange below returns canned data (read off
@@ -14,7 +16,7 @@ import { ConflictError } from '@/lib/errors';
  * it's a server-side fetch, not a browser request — stays deterministic.
  */
 function isGoogleAuthMocked(): boolean {
-  return !!process.env.MOCK_GOOGLE_AUTH;
+  return isMockEnabled('MOCK_GOOGLE_AUTH');
 }
 
 export async function GET(req: NextRequest) {
@@ -30,10 +32,10 @@ export async function GET(req: NextRequest) {
   const redirectUri = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/auth/google/callback`;
 
   try {
-    let userData: { email?: string; name?: string };
+    let rawUserInfo: unknown;
 
     if (isGoogleAuthMocked()) {
-      userData = {
+      rawUserInfo = {
         email: searchParams.get('mock_email') ?? undefined,
         name: searchParams.get('mock_name') ?? undefined,
       };
@@ -50,27 +52,31 @@ export async function GET(req: NextRequest) {
         }),
       });
 
-      const tokenData = await tokenResponse.json();
+      const tokenData: unknown = await tokenResponse.json();
+      const token = googleTokenResponseSchema.safeParse(tokenData);
 
-      if (!tokenResponse.ok) {
+      if (!tokenResponse.ok || !token.success) {
         console.error('Google Token Error:', tokenData);
         return NextResponse.redirect(new URL('/login?error=GOOGLE_AUTH_FAILED', req.url));
       }
 
       const userResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
-        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+        headers: { Authorization: `Bearer ${token.data.access_token}` },
       });
 
-      userData = await userResponse.json();
-
-      if (!userResponse.ok || !userData.email) {
+      if (!userResponse.ok) {
         return NextResponse.redirect(new URL('/login?error=GOOGLE_USER_FETCH_FAILED', req.url));
       }
+      rawUserInfo = await userResponse.json();
     }
 
-    if (!userData.email) {
+    // Real and mocked identities go through the same contract (environment-tiers D5).
+    const userInfo = googleUserInfoSchema.safeParse(rawUserInfo);
+    if (!userInfo.success) {
+      console.error('Google userinfo fora do contrato esperado:', userInfo.error.issues.map((i) => i.path.join('.')));
       return NextResponse.redirect(new URL('/login?error=GOOGLE_USER_FETCH_FAILED', req.url));
     }
+    const userData = userInfo.data;
 
     const { accessToken, refreshToken, isNewUser, isProfileComplete } = await AuthService.googleLoginOrRegister(
       userData.email,

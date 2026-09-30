@@ -50,6 +50,18 @@ describe('sendBrevoEmail', () => {
     ).resolves.toEqual({ messageId: 'msg-1' });
   });
 
+  it('a success response without messageId fails loudly as ExternalServiceError (environment-tiers D5)', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ id: 'msg-1' }) });
+    await expect(
+      sendBrevoEmail({ to: 'a@test.com', subject: 'Subj', htmlContent: '<p>x</p>' }),
+    ).rejects.toThrow(ExternalServiceError);
+  });
+
+  it('the MOCK_OTP path never fabricates a Brevo response it could drift from', async () => {
+    process.env.MOCK_OTP = '123456';
+    await expect(sendBrevoEmail({ to: 'a@test.com', subject: 'S', htmlContent: '<p>x</p>' })).resolves.toBeNull();
+  });
+
   it('sends the fixed sender identity and the given recipient/subject/html', async () => {
     (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
     await sendBrevoEmail({ to: 'a@test.com', subject: 'Subj', htmlContent: '<p>x</p>' });

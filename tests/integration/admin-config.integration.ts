@@ -68,8 +68,6 @@ const VALID_PATCH = {
   municipio: 'São Paulo',
   cep: '01001000',
   uf: 'SP',
-  focusNfeEnvironment: 'homologacao',
-  superFreteEnvironment: 'sandbox',
   superFreteFromCep: '01001000',
   superFretePlatformName: 'Essência Cósmica',
   superFreteContactEmail: 'contato@essenciacosmica.com',
@@ -85,8 +83,6 @@ describe('GET /api/admin/config (DB integration)', () => {
     const { data } = await res.json();
     expect(data.id).toBe('store');
     expect(data.cnpj).toBe('');
-    expect(data.superFreteEnvironment).toBe('sandbox');
-    expect(data.focusNfeEnvironment).toBe('homologacao');
     expect(data.adminNotificationEmail).toBeNull();
   });
 
@@ -104,6 +100,46 @@ describe('GET /api/admin/config (DB integration)', () => {
   });
 });
 
+const ENVIRONMENT_SELECTORS = ['nfeAmbiente', 'superFreteEnvironment', 'focusNfeEnvironment'] as const;
+
+describe('environment selectors are not configurable (environment-tiers)', () => {
+  it('GET never returns an environment selector', async () => {
+    const token = await adminToken();
+    const { data } = await get(token).then((r) => r.json());
+    for (const field of ENVIRONMENT_SELECTORS) expect(data).not.toHaveProperty(field);
+  });
+
+  it.each([
+    ['nfeAmbiente', 'producao'],
+    ['superFreteEnvironment', 'production'],
+    ['focusNfeEnvironment', 'producao'],
+  ])('PATCH carrying %s is rejected with 400 and changes nothing', async (field, value) => {
+    const token = await adminToken();
+    await get(token); // seed the singleton
+
+    const res = await patch(token, { [field]: value, uf: 'RJ' });
+    expect(res.status).toBe(400);
+
+    const { data } = await get(token).then((r) => r.json());
+    expect(data.uf).toBe('');
+  });
+});
+
+describe('environment fallbacks (store-config)', () => {
+  afterEach(() => {
+    delete process.env.STORE_INSCRICAO_ESTADUAL;
+  });
+
+  it('GET returns the stored (blank) value, not the environment fallback', async () => {
+    process.env.STORE_INSCRICAO_ESTADUAL = '999888777';
+    const token = await adminToken();
+
+    const { data } = await get(token).then((r) => r.json());
+
+    expect(data.inscricaoEstadual).toBe('');
+  });
+});
+
 describe('PATCH /api/admin/config (DB integration)', () => {
   it('applies a valid partial update and only changes those fields', async () => {
     const token = await adminToken();
@@ -116,7 +152,7 @@ describe('PATCH /api/admin/config (DB integration)', () => {
     expect(data.uf).toBe('RJ');
     // Untouched fields keep their previous (default) values.
     expect(data.cnpj).toBe('');
-    expect(data.superFreteEnvironment).toBe('sandbox');
+    expect(data.defaultServiceIds).toBe('1,2');
   });
 
   it('persists every field from a full valid update', async () => {

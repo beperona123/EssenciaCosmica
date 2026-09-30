@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'9db2754652aef0eff065727d8fe6d67159e79deee24a50c5ffad1e02624ba458'>;
+  StorageHashBase<'b6cdff1f8026ad75ab42bf54f3c082443d3aeccaa50c0d12f661c55cfb4ea812'>;
 export type ExecutionHash =
   ExecutionHashBase<'acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9'>;
 export type ProfileHash =
@@ -666,10 +666,7 @@ export type FieldOutputTypes = {
       readonly municipioIbge: CodecTypes['pg/text@1']['output'] | null;
       readonly cep: CodecTypes['pg/text@1']['output'];
       readonly uf: CodecTypes['pg/text@1']['output'];
-      readonly focusNfeEnvironment: CodecTypes['pg/text@1']['output'];
-      readonly nfeAmbiente: CodecTypes['pg/text@1']['output'];
       readonly nfeSerie: CodecTypes['pg/int4@1']['output'];
-      readonly superFreteEnvironment: CodecTypes['pg/text@1']['output'];
       readonly superFreteFromCep: CodecTypes['pg/text@1']['output'];
       readonly superFretePlatformName: CodecTypes['pg/text@1']['output'];
       readonly superFreteContactEmail: CodecTypes['pg/text@1']['output'];
@@ -1124,10 +1121,7 @@ export type FieldInputTypes = {
       readonly municipioIbge: CodecTypes['pg/text@1']['input'] | null;
       readonly cep: CodecTypes['pg/text@1']['input'];
       readonly uf: CodecTypes['pg/text@1']['input'];
-      readonly focusNfeEnvironment: CodecTypes['pg/text@1']['input'];
-      readonly nfeAmbiente: CodecTypes['pg/text@1']['input'];
       readonly nfeSerie: CodecTypes['pg/int4@1']['input'];
-      readonly superFreteEnvironment: CodecTypes['pg/text@1']['input'];
       readonly superFreteFromCep: CodecTypes['pg/text@1']['input'];
       readonly superFretePlatformName: CodecTypes['pg/text@1']['input'];
       readonly superFreteContactEmail: CodecTypes['pg/text@1']['input'];
@@ -1576,7 +1570,6 @@ export type StorageColumnTypes = {
       readonly contactEmail: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: TimestampString<3>;
       readonly defaultServiceIds: CodecTypes['pg/text@1']['output'];
-      readonly focusNfeEnvironment: CodecTypes['pg/text@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly inscricaoEstadual: CodecTypes['pg/text@1']['output'];
       readonly instagramUrl: CodecTypes['pg/text@1']['output'] | null;
@@ -1584,7 +1577,6 @@ export type StorageColumnTypes = {
       readonly logradouro: CodecTypes['pg/text@1']['output'];
       readonly municipio: CodecTypes['pg/text@1']['output'];
       readonly municipioIbge: CodecTypes['pg/text@1']['output'] | null;
-      readonly nfeAmbiente: CodecTypes['pg/text@1']['output'];
       readonly nfeSerie: CodecTypes['pg/int4@1']['output'];
       readonly nomeFantasia: CodecTypes['pg/text@1']['output'] | null;
       readonly numero: CodecTypes['pg/text@1']['output'];
@@ -1594,7 +1586,6 @@ export type StorageColumnTypes = {
       readonly regimeTributario: CodecTypes['pg/int4@1']['output'];
       readonly singleton: CodecTypes['pg/bool@1']['output'];
       readonly superFreteContactEmail: CodecTypes['pg/text@1']['output'];
-      readonly superFreteEnvironment: CodecTypes['pg/text@1']['output'];
       readonly superFreteFromCep: CodecTypes['pg/text@1']['output'];
       readonly superFretePlatformName: CodecTypes['pg/text@1']['output'];
       readonly tiktokUrl: CodecTypes['pg/text@1']['output'] | null;
@@ -2034,7 +2025,6 @@ export type StorageColumnInputTypes = {
       readonly contactEmail: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly defaultServiceIds: CodecTypes['pg/text@1']['input'];
-      readonly focusNfeEnvironment: CodecTypes['pg/text@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly inscricaoEstadual: CodecTypes['pg/text@1']['input'];
       readonly instagramUrl: CodecTypes['pg/text@1']['input'] | null;
@@ -2042,7 +2032,6 @@ export type StorageColumnInputTypes = {
       readonly logradouro: CodecTypes['pg/text@1']['input'];
       readonly municipio: CodecTypes['pg/text@1']['input'];
       readonly municipioIbge: CodecTypes['pg/text@1']['input'] | null;
-      readonly nfeAmbiente: CodecTypes['pg/text@1']['input'];
       readonly nfeSerie: CodecTypes['pg/int4@1']['input'];
       readonly nomeFantasia: CodecTypes['pg/text@1']['input'] | null;
       readonly numero: CodecTypes['pg/text@1']['input'];
@@ -2052,7 +2041,6 @@ export type StorageColumnInputTypes = {
       readonly regimeTributario: CodecTypes['pg/int4@1']['input'];
       readonly singleton: CodecTypes['pg/bool@1']['input'];
       readonly superFreteContactEmail: CodecTypes['pg/text@1']['input'];
-      readonly superFreteEnvironment: CodecTypes['pg/text@1']['input'];
       readonly superFreteFromCep: CodecTypes['pg/text@1']['input'];
       readonly superFretePlatformName: CodecTypes['pg/text@1']['input'];
       readonly tiktokUrl: CodecTypes['pg/text@1']['input'] | null;
@@ -4661,24 +4649,6 @@ type ContractBase = Omit<
                     readonly value: DefaultLiteralValue<'pg/text@1', ''>;
                   };
                 };
-                readonly focusNfeEnvironment: {
-                  readonly nativeType: 'text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/text@1', 'homologacao'>;
-                  };
-                };
-                readonly nfeAmbiente: {
-                  readonly nativeType: 'text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/text@1', 'homologacao'>;
-                  };
-                };
                 readonly nfeSerie: {
                   readonly nativeType: 'int4';
                   readonly codecId: 'pg/int4@1';
@@ -4686,15 +4656,6 @@ type ContractBase = Omit<
                   readonly default: {
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/int4@1', 1>;
-                  };
-                };
-                readonly superFreteEnvironment: {
-                  readonly nativeType: 'text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                  readonly default: {
-                    readonly kind: 'literal';
-                    readonly value: DefaultLiteralValue<'pg/text@1', 'sandbox'>;
                   };
                 };
                 readonly superFreteFromCep: {
@@ -7790,21 +7751,9 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly focusNfeEnvironment: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
-              readonly nfeAmbiente: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
               readonly nfeSerie: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
-              };
-              readonly superFreteEnvironment: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
               readonly superFreteFromCep: {
                 readonly nullable: false;
@@ -7907,10 +7856,7 @@ type ContractBase = Omit<
                 readonly municipioIbge: { readonly column: 'municipioIbge' };
                 readonly cep: { readonly column: 'cep' };
                 readonly uf: { readonly column: 'uf' };
-                readonly focusNfeEnvironment: { readonly column: 'focusNfeEnvironment' };
-                readonly nfeAmbiente: { readonly column: 'nfeAmbiente' };
                 readonly nfeSerie: { readonly column: 'nfeSerie' };
-                readonly superFreteEnvironment: { readonly column: 'superFreteEnvironment' };
                 readonly superFreteFromCep: { readonly column: 'superFreteFromCep' };
                 readonly superFretePlatformName: { readonly column: 'superFretePlatformName' };
                 readonly superFreteContactEmail: { readonly column: 'superFreteContactEmail' };

@@ -1,4 +1,5 @@
 import { LAYOUT_OTP_HTML } from './email/templates/compiled/layout-otp.template';
+import { isMockEnabled } from '@/lib/env';
 import { LAYOUT_GENERIC_HTML } from './email/templates/compiled/layout-generic.template';
 import { renderTemplate } from './email/renderEmail';
 import { buildOtpDigitVars } from './email/otpDigits';
@@ -17,7 +18,7 @@ export async function sendOTPEmail(email: string, code: string, purpose: OtpPurp
   // Kept as its own early dev-mode bypass (rather than relying solely on sendBrevoEmail's)
   // so the actual OTP code still shows up in the console for local dev/testing without
   // Brevo configured — sendBrevoEmail's own bypass message doesn't have access to it.
-  const apiKey = process.env.MOCK_OTP ? undefined : process.env.BREVO_API_KEY;
+  const apiKey = isMockEnabled('MOCK_OTP') ? undefined : process.env.BREVO_API_KEY;
   if (!apiKey) {
     console.warn(`[DEV MODE] OTP for ${email} is ${code}`);
     return null;

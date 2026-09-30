@@ -22,9 +22,7 @@ interface StoreConfig {
   municipioIbge: string | null;
   cep: string;
   uf: string;
-  nfeAmbiente: string;
   nfeSerie: number;
-  superFreteEnvironment: string;
   superFreteFromCep: string;
   superFretePlatformName: string;
   superFreteContactEmail: string;
@@ -123,8 +121,6 @@ export default function StoreConfigPage() {
             contactEmail: config.contactEmail ?? '',
             walletLowBalanceThreshold:
               config.walletLowBalanceThreshold != null ? String(config.walletLowBalanceThreshold) : '',
-            nfeAmbiente: config.nfeAmbiente as StoreConfigFormValues['nfeAmbiente'],
-            superFreteEnvironment: config.superFreteEnvironment as StoreConfigFormValues['superFreteEnvironment'],
           }}
           onSubmit={handleSubmit}
           isLoading={isSaving}

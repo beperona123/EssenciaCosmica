@@ -50,13 +50,6 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Non-admin protected routes keep their existing dev/test bypass — out of
-  // scope for admin-access-hardening (see proposal.md). Only the admin/
-  // dev-tool branch above had its bypass removed.
-  if (isProtectedRoute && (process.env.NODE_ENV === 'test' || process.env.NODE_ENV === 'development')) {
-    return NextResponse.next();
-  }
-
   // Se for a página de login do admin, tentamos verificar o token. Se não tiver, deixa passar.
   if (isAdminLogin) {
     const token = request.cookies.get('accessToken')?.value;

@@ -1,4 +1,5 @@
-import { InfrastructureError } from '@/lib/errors';
+import { ExternalServiceError, InfrastructureError } from '@/lib/errors';
+import { objectBodySchema, signedUrlSchema } from './s3.schema';
 
 const mockSend = jest.fn();
 const mockGetSignedUrl = jest.fn();
@@ -19,6 +20,7 @@ const ENV = { ...process.env };
 
 describe('S3Service', () => {
   beforeEach(() => {
+    process.env.APP_ENV = 'test';
     process.env.S3_BUCKET = 'test-bucket';
     process.env.S3_REGION = 'us-east-1';
     process.env.AWS_ACCESS_KEY_ID = 'AKIAEXAMPLE';
@@ -29,6 +31,46 @@ describe('S3Service', () => {
 
   afterAll(() => {
     process.env = ENV;
+  });
+
+  describe('S3_ENDPOINT (a local S3-compatible store)', () => {
+    const { S3Client } = jest.requireMock('@aws-sdk/client-s3') as { S3Client: jest.Mock };
+
+    beforeEach(() => {
+      S3Client.mockClear();
+      mockSend.mockResolvedValue({});
+    });
+
+    it('targets the endpoint with path-style addressing when the tier is dev', async () => {
+      process.env.APP_ENV = 'dev';
+      process.env.S3_ENDPOINT = 'http://localhost:9000';
+
+      await S3Service.putObject('nfe/abc.xml', Buffer.from('<xml/>'), 'application/xml');
+
+      expect(S3Client).toHaveBeenCalledWith(
+        expect.objectContaining({ endpoint: 'http://localhost:9000', forcePathStyle: true }),
+      );
+    });
+
+    it.each(['test', 'staging', 'production'])('ignores the endpoint when the tier is %s', async (tier) => {
+      process.env.APP_ENV = tier;
+      process.env.S3_ENDPOINT = 'http://localhost:9000';
+
+      await S3Service.putObject('nfe/abc.xml', Buffer.from('<xml/>'), 'application/xml');
+
+      const [options] = S3Client.mock.calls[0];
+      expect(options.endpoint).toBeUndefined();
+      expect(options.forcePathStyle).toBeUndefined();
+    });
+
+    it('uses AWS itself when no endpoint is configured in dev', async () => {
+      process.env.APP_ENV = 'dev';
+      delete process.env.S3_ENDPOINT;
+
+      await S3Service.putObject('nfe/abc.xml', Buffer.from('<xml/>'), 'application/xml');
+
+      expect(S3Client.mock.calls[0][0].endpoint).toBeUndefined();
+    });
   });
 
   it('throws InfrastructureError when S3_BUCKET is unset', async () => {
@@ -102,6 +144,29 @@ describe('S3Service', () => {
     mockSend.mockRejectedValue(new Error('network down'));
 
     await expect(S3Service.putObject('nfe/abc.xml', Buffer.from('x'), 'application/xml')).rejects.toThrow();
+  });
+
+  describe('response contract (environment-tiers D5)', () => {
+    it('a getObject result without a Body fails loudly as ExternalServiceError', async () => {
+      mockSend.mockResolvedValue({});
+      await expect(S3Service.getObject('nfe/abc.xml')).rejects.toThrow(ExternalServiceError);
+    });
+
+    it('a presigned value that is not a URL fails loudly', async () => {
+      mockGetSignedUrl.mockResolvedValue('not a url');
+      await expect(S3Service.getSignedUrl('nfe/abc.pdf')).rejects.toThrow(ExternalServiceError);
+    });
+
+    it('every mock path satisfies the contract', async () => {
+      process.env.MOCK_S3 = '1';
+      try {
+        expect(objectBodySchema.safeParse(await S3Service.getObject('nfe/abc.xml')).success).toBe(true);
+        expect(signedUrlSchema.safeParse(await S3Service.getSignedUrl('nfe/abc.pdf')).success).toBe(true);
+        expect(mockSend).not.toHaveBeenCalled();
+      } finally {
+        delete process.env.MOCK_S3;
+      }
+    });
   });
 
   describe('MOCK_S3', () => {

@@ -42,10 +42,8 @@ export const storeConfigSchema = z.object({
   municipioIbge: z.string().optional(),
   cep: z.string().regex(CEP_REGEX, 'CEP inválido (8 dígitos)'),
   uf: z.string().regex(UF_REGEX, 'UF inválida (2 letras)'),
-  nfeAmbiente: z.enum(['homologacao', 'producao']),
   nfeSerie: z.coerce.number().int().positive('Série deve ser maior que 0'),
   // Transportadora
-  superFreteEnvironment: z.enum(['sandbox', 'production']),
   superFreteFromCep: z.string().regex(CEP_REGEX, 'CEP inválido (8 dígitos)'),
   superFretePlatformName: z.string(),
   superFreteContactEmail: z.string().email('E-mail inválido'),
@@ -103,9 +101,7 @@ export function StoreConfigForm({
       municipioIbge: initialData?.municipioIbge ?? '',
       cep: initialData?.cep ?? '',
       uf: initialData?.uf ?? '',
-      nfeAmbiente: initialData?.nfeAmbiente ?? 'homologacao',
       nfeSerie: initialData?.nfeSerie ?? 1,
-      superFreteEnvironment: initialData?.superFreteEnvironment ?? 'sandbox',
       superFreteFromCep: initialData?.superFreteFromCep ?? '',
       superFretePlatformName: initialData?.superFretePlatformName ?? '',
       superFreteContactEmail: initialData?.superFreteContactEmail ?? '',
@@ -340,27 +336,6 @@ export function StoreConfigForm({
                 </FormItem>
               )}
             />
-            <FormField
-              control={form.control}
-              name="nfeAmbiente"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-umber">Ambiente NF-e *</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
-                    <FormControl>
-                      <SelectTrigger className="text-umber border-umber" aria-label="Ambiente NF-e">
-                        <SelectValue />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="homologacao">Homologação</SelectItem>
-                      <SelectItem value="producao">Produção</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
           </div>
         </section>
 
@@ -378,27 +353,6 @@ export function StoreConfigForm({
                   <FormControl>
                     <Input placeholder="00000000" {...field} className="text-umber border-umber" />
                   </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="superFreteEnvironment"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-umber">Ambiente SuperFrete *</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
-                    <FormControl>
-                      <SelectTrigger className="text-umber border-umber" aria-label="Ambiente SuperFrete">
-                        <SelectValue />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="sandbox">Sandbox</SelectItem>
-                      <SelectItem value="production">Produção</SelectItem>
-                    </SelectContent>
-                  </Select>
                   <FormMessage />
                 </FormItem>
               )}
