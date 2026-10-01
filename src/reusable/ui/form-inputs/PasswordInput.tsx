@@ -21,7 +21,7 @@ export const PasswordInput = React.forwardRef<HTMLInputElement, InputProps>(
           type="button"
           onClick={() => setShowPassword(!showPassword)}
           className={cn("cursor-pointer absolute right-3 top-1/2 -translate-y-1/2 transition-colors focus:outline-none opacity-50 hover:opacity-100",
-            variant === 'onLightBG' ? 'text-secondary' : 'text-white'
+            variant === 'editOnLight' ? 'text-umber' : variant === 'onLightBG' ? 'text-secondary' : 'text-white'
           )}
           aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
         >

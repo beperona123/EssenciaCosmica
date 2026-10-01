@@ -5,10 +5,14 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Typography } from '@/reusable/ui/typography';
 import { Input } from '@/reusable/ui/input';
-import { Button } from '@/reusable/ui/button';
-import { CpfInput } from '@/reusable/ui/form-inputs/CpfInput';
-import { PhoneInput } from '@/reusable/ui/form-inputs/PhoneInput';
-import { Pencil } from 'lucide-react';
+import { Lock } from 'lucide-react';
+import { EditableSection } from '@/reusable/ui/EditableSection';
+import {
+  EditableCpfInput,
+  EditableFieldItem,
+  EditableInput,
+  EditablePhoneInput,
+} from '@/reusable/ui/EditableField';
 import { personalInfoSchema, PersonalInfoData } from '../schemas/profile.schema';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import {
@@ -17,7 +21,6 @@ import {
   FormField,
   FormItem,
   FormLabel,
-  FormMessage,
 } from '@/reusable/ui/form';
 import { getProfileAction, updatePersonalDataAction } from '@/actions/profileActions';
 
@@ -31,7 +34,7 @@ interface PersonalInfoSectionProps {
 }
 
 export function PersonalInfoSection({ initialData, onSave }: PersonalInfoSectionProps) {
-  const [editingFields, setEditingFields] = useState<Set<keyof PersonalInfoData>>(new Set());
+  const [isEditing, setIsEditing] = useState(false);
 
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
@@ -61,18 +64,6 @@ export function PersonalInfoSection({ initialData, onSave }: PersonalInfoSection
     return () => { active = false; };
   }, [initialData, reset]);
 
-  const toggleEdit = (field: keyof PersonalInfoData) => {
-    setEditingFields(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(field)) {
-        newSet.delete(field);
-      } else {
-        newSet.add(field);
-      }
-      return newSet;
-    });
-  };
-
   const onSubmit = (data: PersonalInfoData) => {
     setModalState({
       isOpen: true,
@@ -101,7 +92,9 @@ export function PersonalInfoSection({ initialData, onSave }: PersonalInfoSection
             });
           } else {
             if (onSave) onSave(data);
-            setEditingFields(new Set());
+            // The saved values become the new baseline, so nothing reads as "alterado".
+            reset(data);
+            setIsEditing(false);
             setModalState({
               isOpen: true,
               title: 'Dados atualizados',
@@ -116,72 +109,38 @@ export function PersonalInfoSection({ initialData, onSave }: PersonalInfoSection
     });
   };
 
-  const isEditingAny = editingFields.size > 0;
-
   return (
     <div className="w-full flex flex-col gap-6 lg:max-w-6xl">
-      <div className='flex flex-col gap-2'>
-        <Typography variant="h3" color="light-bg">Dados pessoais</Typography>
-        <Typography variant="body" color="light-bg" className="opacity-80">
-          Mantenha seus dados sempre atualizados.
-        </Typography>
-      </div>
-
-      <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+      <EditableSection
+        id="personal-data"
+        title="Dados pessoais"
+        editingTitle="Editando dados pessoais"
+        editLabel="Editar dados pessoais"
+        description="Mantenha seus dados sempre atualizados."
+        isEditing={isEditing}
+        onEditingChange={setIsEditing}
+        isDirty={form.formState.isDirty}
+        onDiscard={() => reset()}
+      >
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <FormField
                 control={form.control}
                 name="firstName"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-secondary">Nome</FormLabel>
-                    <div className="relative">
-                      <FormControl>
-                        <Input
-                          variant="onLightBG"
-                          disabled={!editingFields.has('firstName')}
-                          {...field}
-                        />
-                      </FormControl>
-                      <button
-                        type="button"
-                        aria-label="Editar campo"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                        onClick={() => toggleEdit('firstName')}
-                      >
-                        <Pencil className="text-secondary w-4 h-4" />
-                      </button>
-                    </div>
-                    <FormMessage />
-                  </FormItem>
+                  <EditableFieldItem label="Nome">
+                    <EditableInput {...field} />
+                  </EditableFieldItem>
                 )}
               />
               <FormField
                 control={form.control}
                 name="lastName"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-secondary">Sobrenome</FormLabel>
-                    <div className="relative">
-                      <FormControl>
-                        <Input
-                          variant="onLightBG"
-                          disabled={!editingFields.has('lastName')}
-                          {...field}
-                        />
-                      </FormControl>
-                      <button
-                        type="button"
-                        aria-label="Editar campo"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                        onClick={() => toggleEdit('lastName')}
-                      >
-                        <Pencil className="text-secondary w-4 h-4" />
-                      </button>
-                    </div>
-                    <FormMessage />
-                  </FormItem>
+                  <EditableFieldItem label="Sobrenome">
+                    <EditableInput {...field} />
+                  </EditableFieldItem>
                 )}
               />
             </div>
@@ -190,27 +149,9 @@ export function PersonalInfoSection({ initialData, onSave }: PersonalInfoSection
               control={form.control}
               name="cpf"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-secondary">CPF</FormLabel>
-                  <div className="relative">
-                    <FormControl>
-                      <CpfInput
-                        className="flex h-10 w-full rounded-md border border-surface-container bg-transparent text-black px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 text-xs md:text-sm"
-                        disabled={!editingFields.has('cpf')}
-                        {...field}
-                      />
-                    </FormControl>
-                    <button
-                      type="button"
-                      aria-label="Editar campo"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                      onClick={() => toggleEdit('cpf')}
-                    >
-                      <Pencil className="text-secondary w-4 h-4" />
-                    </button>
-                  </div>
-                  <FormMessage />
-                </FormItem>
+                <EditableFieldItem label="CPF">
+                  <EditableCpfInput {...field} />
+                </EditableFieldItem>
               )}
             />
 
@@ -218,27 +159,9 @@ export function PersonalInfoSection({ initialData, onSave }: PersonalInfoSection
               control={form.control}
               name="phone"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-secondary">Telefone</FormLabel>
-                  <div className="relative">
-                    <FormControl>
-                      <PhoneInput
-                        className="flex h-10 w-full rounded-md border border-surface-container bg-transparent text-black px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 text-xs md:text-sm"
-                        disabled={!editingFields.has('phone')}
-                        {...field}
-                      />
-                    </FormControl>
-                    <button
-                      type="button"
-                      aria-label="Editar campo"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                      onClick={() => toggleEdit('phone')}
-                    >
-                      <Pencil className="text-secondary w-4 h-4" />
-                    </button>
-                  </div>
-                  <FormMessage />
-                </FormItem>
+                <EditableFieldItem label="Telefone">
+                  <EditablePhoneInput {...field} />
+                </EditableFieldItem>
               )}
             />
 
@@ -246,28 +169,25 @@ export function PersonalInfoSection({ initialData, onSave }: PersonalInfoSection
               control={form.control}
               name="email"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-secondary">E-mail</FormLabel>
+                <FormItem className="text-umber">
+                  <FormLabel className="flex items-center gap-1.5 font-label text-umber">
+                    E-mail
+                    <Lock aria-hidden="true" className="size-3.5" />
+                  </FormLabel>
                   <FormControl>
-                    <Input variant="onLightBG" disabled {...field} />
+                    <Input variant="readOnlyView" readOnly {...field} />
                   </FormControl>
-                  <Typography as="span" variant="label" color="light-bg" className="opacity-60 normal-case tracking-normal">
+                  <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal text-umber">
                     Para alterar seu e-mail, entre em contato com o suporte.
                   </Typography>
-                  <FormMessage />
                 </FormItem>
               )}
             />
 
-            {isEditingAny && (
-              <div className="flex justify-start pt-4">
-                <Button type="submit" variant="modal" size="modal" isLoading={form.formState.isSubmitting}>
-                  Salvar alterações
-                </Button>
-              </div>
-            )}
+            <EditableSection.Actions saveLabel="Salvar alterações" isSaving={form.formState.isSubmitting} />
           </form>
         </Form>
+      </EditableSection>
 
       <FeedbackModal
         isOpen={modalState.isOpen}

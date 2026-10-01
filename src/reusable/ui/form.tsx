@@ -167,8 +167,32 @@ const FormMessage = React.forwardRef<
 })
 FormMessage.displayName = "FormMessage"
 
+/**
+ * Marks a field "alterado" while its value differs from the saved (default)
+ * one. It takes the item's description id, so the input's existing
+ * `aria-describedby` announces it; the dot alone would be colour-only.
+ */
+const FormChangedMark = ({ className }: { className?: string }) => {
+  const { isDirty, formDescriptionId } = useFormField()
+
+  if (!isDirty) {
+    return null
+  }
+
+  return (
+    <span
+      id={formDescriptionId}
+      className={cn("inline-flex items-center gap-1.5 font-label text-xs text-umber", className)}
+    >
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-secondary" />
+      alterado
+    </span>
+  )
+}
+
 export {
   useFormField,
+  FormChangedMark,
   Form,
   FormItem,
   FormLabel,

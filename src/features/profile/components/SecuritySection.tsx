@@ -114,12 +114,12 @@ export function SecuritySection() {
                 control={currentPasswordForm.control}
                 name="currentPassword"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-secondary">Senha Atual</FormLabel>
+                  <FormItem className="text-umber">
+                    <FormLabel className="font-label text-umber">Senha Atual</FormLabel>
                     <FormControl>
-                      <PasswordInput variant="onLightBG" placeholder="Sua senha atual" {...field} />
+                      <PasswordInput variant="editOnLight" placeholder="Sua senha atual" {...field} />
                     </FormControl>
-                    <FormMessage />
+                    <FormMessage className="text-error" />
                   </FormItem>
                 )}
               />
@@ -145,10 +145,10 @@ export function SecuritySection() {
                 control={newPasswordForm.control}
                 name="password"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-secondary">Nova Senha</FormLabel>
+                  <FormItem className="text-umber">
+                    <FormLabel className="font-label text-umber">Nova Senha</FormLabel>
                     <FormControl>
-                      <PasswordInput variant="onLightBG" placeholder="Sua nova senha" {...field} />
+                      <PasswordInput variant="editOnLight" placeholder="Sua nova senha" {...field} />
                     </FormControl>
                     <PasswordRequirements variant="onLightBG" password={field.value} />
                   </FormItem>
@@ -159,12 +159,12 @@ export function SecuritySection() {
                 control={newPasswordForm.control}
                 name="confirmPassword"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-secondary">Confirme a nova senha</FormLabel>
+                  <FormItem className="text-umber">
+                    <FormLabel className="font-label text-umber">Confirme a nova senha</FormLabel>
                     <FormControl>
-                      <PasswordInput variant="onLightBG" placeholder="Confirme a nova senha" {...field} />
+                      <PasswordInput variant="editOnLight" placeholder="Confirme a nova senha" {...field} />
                     </FormControl>
-                    <FormMessage />
+                    <FormMessage className="text-error" />
                   </FormItem>
                 )}
               />

@@ -175,7 +175,12 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
           hideCloseButton={false}
           className="w-full"
         >
-          <AddressForm viewState="add" onSubmit={handleSubmit} submitText="Adicionar endereço" />
+          <AddressForm
+            viewState="add"
+            onSubmit={handleSubmit}
+            submitText="Adicionar endereço"
+            onCancel={() => setModalState({ isOpen: false, mode: 'add' })}
+          />
         </FeedbackModal>
       </div>
     );
@@ -223,6 +228,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
           initialData={modalState.address}
           onSubmit={handleSubmit}
           submitText={modalState.mode === 'add' ? 'Adicionar endereço' : 'Salvar endereço'}
+          onCancel={() => setModalState({ ...modalState, isOpen: false })}
         />
       </FeedbackModal>
     </div>

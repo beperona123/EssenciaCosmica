@@ -76,4 +76,15 @@ describe('AddressesSection', () => {
     // The confirm button carries the destructive treatment.
     expect(screen.getByRole('button', { name: 'Deletar' }).className).toMatch(/red/);
   });
+
+  it('editing an address shows the editing heading, and Cancelar returns to the list', async () => {
+    const user = userEvent.setup();
+    render(<AddressesSection initialAddresses={ADDRESSES} />);
+
+    await user.click(screen.getAllByRole('button', { name: /editar endereço/i })[0]);
+    expect(screen.getByRole('heading', { name: 'Editando endereço' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByRole('heading', { name: 'Endereços' })).toBeInTheDocument();
+  });
 });

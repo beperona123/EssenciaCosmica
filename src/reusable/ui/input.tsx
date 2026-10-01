@@ -11,7 +11,15 @@ const inputVariants = cva(
       variant: {
         default: "flex h-8 lg:h-10 w-full rounded-md border border-white bg-transparent text-white px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 text-xs md:text-sm",
 
-        onLightBG: "flex h-8 lg:h-10 w-full rounded-md border border-surface-container bg-transparent text-black px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 text-xs md:text-sm"
+        onLightBG: "flex h-8 lg:h-10 w-full rounded-md border border-surface-container bg-transparent text-black px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 text-xs md:text-sm",
+
+        // A saved value shown as text: readable at full contrast, still
+        // focusable and announced (pair with `readOnly`, never `disabled`).
+        readOnlyView: "flex h-10 w-full rounded-[var(--radius)] border border-transparent bg-transparent text-umber px-0 py-2 text-base md:text-sm cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
+
+        // The same field while its section is being edited: lifted off the
+        // surface into a filled, bordered input.
+        editOnLight: "flex h-10 w-full rounded-[var(--radius)] border border-umber bg-pure-white text-umber px-3 py-2 text-base md:text-sm placeholder:text-umber/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50",
       }
     },
     defaultVariants: {
