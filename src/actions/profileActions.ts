@@ -8,6 +8,8 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { updatePersonalDataSchema, changePasswordSchema } from '@/schemas/profile.schema';
 import { db } from '@/prisma/db';
+import { ACCESS_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
+import { profileDetailsSchema } from '@/features/profile/schemas/profileDetails.schema';
 
 /**
  * Reads the signed-in user's own personal fields for the profile form. The JWT
@@ -98,26 +100,30 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
       throw new Error('Não autenticado');
     }
 
-    if (!data.cpf || !data.phone || !data.address) {
-      throw new ValidationError('Todos os dados são obrigatórios');
+    // Same schema as the /completar-perfil form, so a direct call can't store
+    // data the form would refuse (complete-profile-page-redesign D2).
+    const parsed = profileDetailsSchema.safeParse({ cpf: data?.cpf, phone: data?.phone, ...data?.address });
+    if (!parsed.success) {
+      throw new ValidationError(parsed.error.issues.map((issue) => issue.message).join(', '));
     }
+    const details = parsed.data;
 
     await ProfileService.updatePersonalData(user.userId, {
-      phone: data.phone,
+      phone: details.phone,
     });
 
     await db.orm.public.User.where({ id: user.userId }).update({
-      cpf: data.cpf
+      cpf: details.cpf
     });
 
     await ProfileService.createOrUpdateMainAddress(user.userId, {
-      cep: data.address.cep,
-      street: data.address.street,
-      number: data.address.number,
-      complement: data.address.complement,
-      district: data.address.neighborhood,
-      city: data.address.city,
-      state: data.address.state
+      cep: details.cep,
+      street: details.street,
+      number: details.number,
+      complement: details.complement,
+      district: details.neighborhood,
+      city: details.city,
+      state: details.state
     });
 
     // Reissue the access token now that cpf/phone/address are all on file, so
@@ -127,12 +133,7 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
     // Session row — this is a claim update on an already-valid session.
     const accessToken = await AuthService.reissueAccessToken(user.userId);
     const cookieStore = await cookies();
-    cookieStore.set('accessToken', accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 15 * 60 // 15 mins
-    });
+    cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
 
     return { success: true };
   } catch (error) {

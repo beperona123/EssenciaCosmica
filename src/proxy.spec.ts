@@ -138,12 +138,70 @@ describe('proxy route gating', () => {
     );
   });
 
+  describe('guest-only pages (google-login-session-handoff D2)', () => {
+    it.each(['/login', '/cadastro'])('%s with a valid session redirects to /', async (path) => {
+      asCustomer();
+      const res = (await proxy(makeRequest(path, { accessToken: 't' }))) as unknown as { kind: string; url: string };
+      expect(res.kind).toBe('redirect');
+      expect(new URL(res.url).pathname).toBe('/');
+    });
+
+    it.each(['/login', '/cadastro'])('%s without a session is shown', async (path) => {
+      const res = (await proxy(makeRequest(path))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+    });
+
+    it('/login with an expired access token but a live session refreshes it and goes home', async () => {
+      verifyAccessToken.mockImplementation(async (token: string) => (token === 'fresh' ? { role: 'CUSTOMER' } : null));
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        headers: { getSetCookie: () => ['accessToken=fresh; Path=/; HttpOnly', 'refreshToken=r2; Path=/; HttpOnly'] },
+      }) as unknown as typeof fetch;
+
+      const res = (await proxy(makeRequest('/login', { refreshToken: 'r' }))) as unknown as {
+        kind: string; url: string; headers: { append: jest.Mock };
+      };
+
+      expect(res.kind).toBe('redirect');
+      expect(new URL(res.url).pathname).toBe('/');
+      expect(res.headers.append).toHaveBeenCalledWith('Set-Cookie', expect.stringContaining('accessToken=fresh'));
+    });
+
+    it('/login with an invalid token and a refused refresh is shown', async () => {
+      verifyAccessToken.mockResolvedValue(null);
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, headers: { getSetCookie: () => [] } }) as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/login', { accessToken: 'revoked', refreshToken: 'r' }))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+    });
+
+    it('/login with no cookies at all is shown without a refresh call', async () => {
+      global.fetch = jest.fn() as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/login'))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('/admin/login keeps its own behavior', async () => {
+      asCustomer();
+      const res = (await proxy(makeRequest('/admin/login', { accessToken: 't' }))) as unknown as { kind: string };
+      expect(res.kind).not.toBe('redirect');
+    });
+  });
+
   describe('/carrinho profile-completeness gate', () => {
     it('a profile-incomplete token redirects to /completar-perfil', async () => {
       verifyAccessToken.mockResolvedValue({ role: 'CUSTOMER', isProfileComplete: false });
       const res = (await proxy(makeRequest('/carrinho', { accessToken: 't' }))) as unknown as { kind: string; url: string };
       expect(res.kind).toBe('redirect');
       expect(res.url).toContain('/completar-perfil');
+    });
+
+    it('the redirect remembers the cart, so saving the profile returns there (complete-profile-page-redesign D3)', async () => {
+      verifyAccessToken.mockResolvedValue({ role: 'CUSTOMER', isProfileComplete: false });
+      const res = (await proxy(makeRequest('/carrinho', { accessToken: 't' }))) as unknown as { url: string };
+      const url = new URL(res.url);
+      expect(url.pathname).toBe('/completar-perfil');
+      expect(url.searchParams.get('returnTo')).toBe('/carrinho');
     });
 
     it('a profile-complete token passes through', async () => {

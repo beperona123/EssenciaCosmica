@@ -481,8 +481,8 @@ test.describe('Authentication Flows', () => {
       await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
     });
 
-    test('Should show logout modal on /login if already logged in', async ({ page, request }) => {
-      // 1. Create a user via API and get session
+    test('Should send a signed-in buyer away from /login and /cadastro, with no sign-out prompt', async ({ page, request }) => {
+      // google-login-session-handoff D2: guest-only pages.
       const email = `already-logged-login-${Date.now()}@test.com`;
       const pass = 'StrongPass123!';
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
@@ -498,23 +498,15 @@ test.describe('Authentication Flows', () => {
       });
       await page.context().addCookies(cookiesArr);
 
-      // Now go to /login
-      await page.goto('/login');
+      for (const path of ['/login', '/cadastro']) {
+        await page.goto(path);
+        await expect(page).toHaveURL(/\/$/);
+        await expect(page.getByTestId('feedback-modal')).toBeHidden();
+      }
 
-      // Modal should appear
-      const logoutModal = page.getByTestId('feedback-modal');
-      await expect(logoutModal).toBeVisible();
-      await expect(logoutModal).toContainText('Sair da Conta');
-      
-      const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/logout') && res.request().method() === 'POST');
-      // In the login page, the modal's confirm button has the text "Sair da Conta"
-      // the login button is "Entrar" or something else, but "Sair da Conta" is only in the modal.
-      await page.getByRole('button', { name: /sair da conta/i }).click();
-      await responsePromise;
-
-      // Cookies should be removed
+      // Still signed in: nothing logged the buyer out.
       const finalCookies = await page.context().cookies();
-      expect(finalCookies.find(c => c.name === 'accessToken')).toBeUndefined();
+      expect(finalCookies.find(c => c.name === 'accessToken')).toBeDefined();
     });
 
     test('Should logout from Profile page button', async ({ page, request }) => {

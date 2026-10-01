@@ -2,6 +2,7 @@ import { test, expect } from './fixtures';
 import crypto from 'crypto';
 import { redis } from '../../src/lib/redis';
 import { executeRawUnsafe } from './raw-sql';
+import { signInWithMockGoogle } from './google-oauth';
 
 function generateValidCPF() {
   const n = () => Math.floor(Math.random() * 9);
@@ -57,7 +58,7 @@ test.describe('Complete Profile Flow', () => {
     await expect(page).toHaveURL(/\/completar-perfil/);
 
     // 6. Fill out the complete profile form
-    await expect(page.getByText('Complete seu perfil')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
     
     // Masked inputs (imask): type key-by-key with a slower delay and assert a
     // fully-formatted value settled before submitting — a fast `type` drops
@@ -86,10 +87,10 @@ test.describe('Complete Profile Flow', () => {
 
     await page.getByRole('button', { name: /salvar/i }).click();
 
-    // 7. On success the page toasts and router.push('/perfil'). Under parallel
-    // load the server action is slower, so give the redirect a generous window
-    // rather than racing it against a generic "any POST" wait.
-    await expect(page).toHaveURL(/\/perfil/, { timeout: 25000 });
+    // 7. Opened directly (no returnTo), a successful save goes home. Under
+    // parallel load the server action is slower, so give the redirect a
+    // generous window rather than racing it against a generic "any POST" wait.
+    await expect(page).toHaveURL(/\/$/, { timeout: 25000 });
   });
 
   test('a Google sign-up lands on /completar-perfil immediately, and completing it unlocks /carrinho right away', async ({ page }) => {
@@ -101,12 +102,15 @@ test.describe('Complete Profile Flow', () => {
     // the real, unmocked code path.
     const email = `google-new-${Date.now()}-${crypto.randomUUID().slice(0, 6)}@test.com`;
 
-    // 1. Land the callback directly — a brand-new Google account has no
-    // cpf/phone/address, so this must redirect straight to /completar-perfil,
-    // never by way of / first.
-    await page.goto(`/api/auth/google/callback?code=mock-code&mock_email=${encodeURIComponent(email)}&mock_name=Google+Buyer`);
+    // 1. Run the round trip (state check included) — a brand-new Google account
+    // has no cpf/phone/address, so this must redirect straight to
+    // /completar-perfil, never by way of / first, and announce the new account.
+    await signInWithMockGoogle(page, email);
     await expect(page).toHaveURL(/\/completar-perfil/);
-    await expect(page.getByText('Complete seu perfil')).toBeVisible();
+    // On this page the "account created" notice is inline on the card, not a modal.
+    await expect(page.getByTestId('auth-outcome-inline')).toContainText('Conta criada com o Google, Google');
+    await expect(page.getByTestId('feedback-modal')).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
 
     // 2. Complete the profile form.
     const cpfDigits = generateValidCPF().replace(/\D/g, '');
@@ -130,7 +134,7 @@ test.describe('Complete Profile Flow', () => {
     await page.fill('input[name="state"]', 'RJ');
 
     await page.getByRole('button', { name: /salvar/i }).click();
-    await expect(page).toHaveURL(/\/perfil/, { timeout: 25000 });
+    await expect(page).toHaveURL(/\/$/, { timeout: 25000 });
 
     // 3. The access-token reissue on completion takes effect immediately — the
     // very next request to /carrinho must not bounce back to /completar-perfil.
@@ -181,6 +185,33 @@ test.describe('Complete Profile Flow', () => {
 
     await page.goto('/carrinho');
     await expect(page).toHaveURL(/\/completar-perfil/);
+  });
+
+  test('a buyer sent here from the cart goes back to the cart after saving (complete-profile-page-redesign D3)', async ({ page }) => {
+    const email = `google-cart-${Date.now()}-${crypto.randomUUID().slice(0, 6)}@test.com`;
+    await signInWithMockGoogle(page, email);
+    await expect(page).toHaveURL(/\/completar-perfil/);
+
+    await page.goto('/carrinho');
+    await expect(page).toHaveURL(/\/completar-perfil\?returnTo=%2Fcarrinho/);
+
+    const cpf = page.locator('input[name="cpf"]');
+    await cpf.pressSequentially(generateValidCPF().replace(/\D/g, ''), { delay: 60 });
+    await expect(cpf).toHaveValue(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
+    const phone = page.locator('input[name="phone"]');
+    await phone.pressSequentially('11999999999', { delay: 60 });
+    await expect(phone).toHaveValue(/^\(\d{2}\) \d{4,5}-\d{4}$/);
+    const cep = page.locator('input[name="cep"]');
+    await cep.pressSequentially('02002000', { delay: 60 });
+    await expect(cep).toHaveValue('02002-000');
+    await page.fill('input[name="street"]', 'Rua Nova');
+    await page.fill('input[name="number"]', '456');
+    await page.fill('input[name="neighborhood"]', 'Bairro Novo');
+    await page.fill('input[name="city"]', 'Nova Cidade');
+    await page.fill('input[name="state"]', 'RJ');
+
+    await page.getByRole('button', { name: /salvar/i }).click();
+    await expect(page).toHaveURL(/\/carrinho$/, { timeout: 25000 });
   });
 
 });

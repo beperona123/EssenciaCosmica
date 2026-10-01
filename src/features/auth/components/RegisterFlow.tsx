@@ -6,14 +6,12 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowLeft } from 'lucide-react';
-import { FcGoogle } from 'react-icons/fc';
+import { GoogleSignInButton } from './GoogleSignInButton';
+import { ProfileDetailsFields } from '@/features/profile/components/ProfileDetailsFields';
 import { useAuthLayout } from './AuthLayout';
 import { Typography } from '@/reusable/ui/typography';
 import { Input } from '@/reusable/ui/input';
 import { Button } from '@/reusable/ui/button';
-import { PhoneInput } from '@/reusable/ui/form-inputs/PhoneInput';
-import { CpfInput } from '@/reusable/ui/form-inputs/CpfInput';
-import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
 import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
 import { CodeInput } from '@/reusable/ui/form-inputs/CodeInput';
 import { PasswordRequirements } from '@/features/auth/components/PasswordRequirements';
@@ -111,16 +109,7 @@ function EmailForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
           {isCheckoutFlow && <Typography variant='body' color='dark-bg' className='text-center'>É necessário ter uma conta para finalizar sua compra</Typography>}
         </div>
 
-        <Button
-          type="button"
-          variant="secondary"
-          disabled
-          title="Login com o Google em breve"
-          className="w-full bg-white/90 flex items-center justify-center gap-3 !py-8 rounded-full tracking-wide"
-        >
-          Criar com o Google (em breve)
-          <FcGoogle className="!w-10 !h-10" />
-        </Button>
+        <GoogleSignInButton />
 
         <div className="flex items-center w-full gap-4 opacity-50 py-2">
           <div className="flex-1 h-px bg-white" />
@@ -332,11 +321,8 @@ function DataForm({ setCurrentStep }: StepProps) {
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full">
         <Typography variant="h1" color="dark-bg" as="h1" className="mb-4 lg:mb-12 text-center">Insira suas Informações </Typography>
 
-        <div className="flex flex-col gap-8">
-          {/* Seção Dados Pessoais */}
-          <div className="space-y-4">
-            <Typography variant="h3" color="dark-bg" as="h2" className="text-left font-label mb-2">Dados Pessoais</Typography>
-
+        <ProfileDetailsFields
+          leadingPersonalFields={
             <div className="grid grid-cols-2 gap-4">
               <FormField control={form.control} name="firstName" render={({ field }) => (
                 <FormItem><FormLabel>Nome</FormLabel><FormControl><Input placeholder="João" {...field} /></FormControl><FormMessage /></FormItem>
@@ -345,53 +331,8 @@ function DataForm({ setCurrentStep }: StepProps) {
                 <FormItem><FormLabel>Sobrenome</FormLabel><FormControl><Input placeholder="Silva" {...field} /></FormControl><FormMessage /></FormItem>
               )} />
             </div>
-
-            <FormField control={form.control} name="cpf" render={({ field }) => (
-              <FormItem><FormLabel>CPF</FormLabel><FormControl><CpfInput placeholder="000.000.000-00" {...field} /></FormControl><FormMessage /></FormItem>
-            )} />
-
-            <FormField control={form.control} name="phone" render={({ field }) => (
-              <FormItem><FormLabel>Telefone</FormLabel><FormControl><PhoneInput placeholder="(00) 00000-0000" {...field} /></FormControl><FormMessage /></FormItem>
-            )} />
-          </div>
-
-          {/* Linha Divisória */}
-          <div className="h-px w-full bg-white/20"></div>
-
-          {/* Seção Endereço */}
-          <div className="space-y-4">
-            <Typography variant="h3" color="dark-bg" as="h2" className="text-left font-label mb-2">Endereço</Typography>
-
-            <FormField control={form.control} name="street" render={({ field }) => (
-              <FormItem><FormLabel>Rua</FormLabel><FormControl><Input placeholder="Nome da rua" {...field} /></FormControl><FormMessage /></FormItem>
-            )} />
-
-            <div className="grid grid-cols-2 gap-4">
-              <FormField control={form.control} name="number" render={({ field }) => (
-                <FormItem><FormLabel>Número</FormLabel><FormControl><Input placeholder="123" {...field} /></FormControl><FormMessage /></FormItem>
-              )} />
-              <FormField control={form.control} name="neighborhood" render={({ field }) => (
-                <FormItem><FormLabel>Bairro</FormLabel><FormControl><Input placeholder="Bairro" {...field} /></FormControl><FormMessage /></FormItem>
-              )} />
-            </div>
-
-            <FormField control={form.control} name="complement" render={({ field }) => (
-              <FormItem><FormLabel>Complemento (opcional)</FormLabel><FormControl><Input placeholder="Apto, Sala..." {...field} /></FormControl><FormMessage /></FormItem>
-            )} />
-
-            <FormField control={form.control} name="cep" render={({ field }) => (
-              <FormItem><FormLabel>CEP</FormLabel><FormControl><CepInput placeholder="00000-000" {...field} /></FormControl><FormMessage /></FormItem>
-            )} />
-            <div className="grid grid-cols-2 gap-4">
-              <FormField control={form.control} name="city" render={({ field }) => (
-                <FormItem><FormLabel>Cidade</FormLabel><FormControl><Input placeholder="Sua cidade" {...field} /></FormControl><FormMessage /></FormItem>
-              )} />
-              <FormField control={form.control} name="state" render={({ field }) => (
-                <FormItem><FormLabel>Estado</FormLabel><FormControl><Input placeholder="Seu estado (Ex: SP)" {...field} /></FormControl><FormMessage /></FormItem>
-              )} />
-            </div>
-          </div>
-        </div>
+          }
+        />
 
         <Button
           type="submit"

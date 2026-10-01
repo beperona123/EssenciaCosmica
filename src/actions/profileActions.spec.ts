@@ -52,9 +52,10 @@ jest.mock('@/prisma/db', () => ({
 
 import { completeProfileAction } from './profileActions';
 
+// The masked shape the /completar-perfil form submits.
 const VALID_DATA = {
-  cpf: '11144477735',
-  phone: '11999999999',
+  cpf: '111.444.777-35',
+  phone: '(11) 99999-9999',
   address: {
     cep: '01000-000',
     street: 'Rua Teste',
@@ -93,12 +94,26 @@ describe('completeProfileAction', () => {
 
     expect(result).toEqual({ success: true });
     expect(mockCookieStore.set).toHaveBeenCalledTimes(1);
-    const [cookieName, token] = mockCookieStore.set.mock.calls[0];
+    const [cookieName, token, options] = mockCookieStore.set.mock.calls[0];
     expect(cookieName).toBe('accessToken');
+    expect(options).toMatchObject({ httpOnly: true, sameSite: 'lax' });
 
     const payload = decodeJwt(token as string);
     expect(payload.isProfileComplete).toBe(true);
     expect(payload.userId).toBe('u1');
+  });
+
+  it.each([
+    ['an invalid CPF', { ...VALID_DATA, cpf: 'abc' }],
+    ['a state that is not a UF', { ...VALID_DATA, address: { ...VALID_DATA.address, state: 'XYZW' } }],
+    ['a missing street', { ...VALID_DATA, address: { ...VALID_DATA.address, street: '' } }],
+  ])('rejects %s with Zod before anything is written (profileDetailsSchema)', async (_label, data) => {
+    const result = await completeProfileAction(data);
+
+    expect(result).toHaveProperty('error');
+    expect(mockUpdatePersonalData).not.toHaveBeenCalled();
+    expect(mockCreateOrUpdateMainAddress).not.toHaveBeenCalled();
+    expect(mockCookieStore.set).not.toHaveBeenCalled();
   });
 
   it('does not rotate the refresh token or touch the Session row', async () => {
