@@ -6,7 +6,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowLeft } from 'lucide-react';
-import { FcGoogle } from 'react-icons/fc';
+import { GoogleSignInButton } from './GoogleSignInButton';
 import { useAuthLayout } from './AuthLayout';
 import { Typography } from '@/reusable/ui/typography';
 import { Input } from '@/reusable/ui/input';
@@ -111,16 +111,7 @@ function EmailForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
           {isCheckoutFlow && <Typography variant='body' color='dark-bg' className='text-center'>É necessário ter uma conta para finalizar sua compra</Typography>}
         </div>
 
-        <Button
-          type="button"
-          variant="secondary"
-          disabled
-          title="Login com o Google em breve"
-          className="w-full bg-white/90 flex items-center justify-center gap-3 !py-8 rounded-full tracking-wide"
-        >
-          Criar com o Google (em breve)
-          <FcGoogle className="!w-10 !h-10" />
-        </Button>
+        <GoogleSignInButton />
 
         <div className="flex items-center w-full gap-4 opacity-50 py-2">
           <div className="flex-1 h-px bg-white" />

@@ -9,7 +9,8 @@
  * are lightly faked here the same way proxy.spec.ts does.
  */
 
-const mockCookieStore = { set: jest.fn() };
+const STATE = 'state-nonce-123';
+const mockCookieStore = { set: jest.fn(), get: jest.fn(), delete: jest.fn() };
 jest.mock('next/headers', () => ({
   cookies: jest.fn(() => Promise.resolve(mockCookieStore)),
 }));
@@ -44,17 +45,23 @@ jest.mock('next/server', () => {
 
 import { GET } from './route';
 
-function makeRequest(code: string | null = 'auth-code-123') {
-  const url = `http://localhost/api/auth/google/callback${code ? `?code=${code}` : ''}`;
+function makeRequest(code: string | null = 'auth-code-123', extra: Record<string, string> = { state: STATE }) {
+  const search = new URLSearchParams({ ...(code ? { code } : {}), ...extra });
   return {
-    nextUrl: { searchParams: new URLSearchParams(code ? { code } : {}) },
-    url,
+    nextUrl: { searchParams: search },
+    url: `http://localhost/api/auth/google/callback?${search}`,
   } as unknown as Parameters<typeof GET>[0];
+}
+
+/** The browser that started the round trip holds this state cookie (google-sign-in-feedback D2). */
+function holdStateCookie(value: string | null = STATE) {
+  mockCookieStore.get.mockImplementation((name: string) => (name === 'googleOAuthState' && value ? { value } : undefined));
 }
 
 describe('GET /api/auth/google/callback', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    holdStateCookie();
     (process.env as Record<string, string>).GOOGLE_CLIENT_ID = 'test-client-id';
     (process.env as Record<string, string>).GOOGLE_CLIENT_SECRET = 'test-client-secret';
 
@@ -81,16 +88,6 @@ describe('GET /api/auth/google/callback', () => {
     expect(res.headers.get('location')).toContain('/completar-perfil');
   });
 
-  it('redirects a returning, complete Google profile to / with ?google_logged_in=true (unchanged)', async () => {
-    mockGoogleLoginOrRegister.mockResolvedValue({
-      accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: true,
-    });
-
-    const res = (await GET(makeRequest())) as unknown as { headers: { get: (k: string) => string | null } };
-    const location = res.headers.get('location');
-    expect(location).toContain('google_logged_in=true');
-    expect(location).not.toContain('/completar-perfil');
-  });
 
   it('sets the session cookies regardless of the completeness redirect target', async () => {
     mockGoogleLoginOrRegister.mockResolvedValue({
@@ -109,6 +106,7 @@ describe('GET /api/auth/google/callback — response contract (environment-tiers
 
   beforeEach(() => {
     jest.clearAllMocks();
+    holdStateCookie();
     delete process.env.MOCK_GOOGLE_AUTH;
     mockGoogleLoginOrRegister.mockResolvedValue({
       accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: true,
@@ -142,7 +140,7 @@ describe('GET /api/auth/google/callback — response contract (environment-tiers
 
   describe('MOCK_GOOGLE_AUTH goes through the same userinfo contract', () => {
     function mockRequest(params: Record<string, string>) {
-      const search = new URLSearchParams({ code: 'mock-code', ...params });
+      const search = new URLSearchParams({ code: 'mock-code', state: STATE, ...params });
       return {
         nextUrl: { searchParams: search },
         url: `http://localhost/api/auth/google/callback?${search}`,
@@ -171,5 +169,73 @@ describe('GET /api/auth/google/callback — response contract (environment-tiers
       expect(res.headers.get('location')).toContain('error=GOOGLE_USER_FETCH_FAILED');
       expect(mockGoogleLoginOrRegister).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('GET /api/auth/google/callback — state and outcome feedback (google-sign-in-feedback)', () => {
+  type Res = { headers: { get: (k: string) => string | null } };
+  const locationOf = async (req: Parameters<typeof GET>[0]) =>
+    new URL(((await GET(req)) as unknown as Res).headers.get('location')!);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    holdStateCookie();
+    delete process.env.MOCK_GOOGLE_AUTH;
+    global.fetch = jest.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: 'google-access-token' }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ email: 'buyer@test.com', name: 'Buyer' }) }) as unknown as typeof fetch;
+  });
+
+  it.each([
+    ['a missing state', { }, STATE],
+    ['a mismatched state', { state: 'forged' }, STATE],
+    ['no state cookie', { state: STATE }, null],
+  ])('%s is refused before the code is exchanged', async (_label, extra, cookie) => {
+    holdStateCookie(cookie);
+    const location = await locationOf(makeRequest('auth-code-123', extra));
+
+    expect(location.pathname).toBe('/login');
+    expect(location.searchParams.get('error')).toBe('GOOGLE_STATE_MISMATCH');
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockGoogleLoginOrRegister).not.toHaveBeenCalled();
+  });
+
+  it('a cancel on Google shows the cancelled message', async () => {
+    const location = await locationOf(makeRequest(null, { error: 'access_denied', state: STATE }));
+    expect(location.pathname).toBe('/login');
+    expect(location.searchParams.get('error')).toBe('GOOGLE_CANCELLED');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('a new account lands on /completar-perfil announced as created', async () => {
+    mockGoogleLoginOrRegister.mockResolvedValue({ accessToken: 'at', refreshToken: 'rt', isNewUser: true, isProfileComplete: false });
+    const location = await locationOf(makeRequest());
+    expect(location.pathname).toBe('/completar-perfil');
+    expect(location.searchParams.get('auth')).toBe('google_registered');
+  });
+
+  it('a returning incomplete profile lands on /completar-perfil with no notice', async () => {
+    mockGoogleLoginOrRegister.mockResolvedValue({ accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: false });
+    const location = await locationOf(makeRequest());
+    expect(location.pathname).toBe('/completar-perfil');
+    expect(location.search).toBe('');
+  });
+
+  it('a returning complete profile lands on / with no notice', async () => {
+    mockGoogleLoginOrRegister.mockResolvedValue({ accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: true });
+    const location = await locationOf(makeRequest());
+    expect(location.pathname).toBe('/');
+    expect(location.search).toBe('');
+  });
+
+  it('the state cookie is deleted whatever the outcome', async () => {
+    mockGoogleLoginOrRegister.mockResolvedValue({ accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: true });
+    await GET(makeRequest());
+    await GET(makeRequest('auth-code-123', { state: 'forged' }));
+    await GET(makeRequest(null, { error: 'access_denied', state: STATE }));
+    expect(mockCookieStore.delete).toHaveBeenCalledTimes(3);
+    for (const call of mockCookieStore.delete.mock.calls) {
+      expect(call[0]).toMatchObject({ name: 'googleOAuthState', path: '/api/auth/google' });
+    }
   });
 });

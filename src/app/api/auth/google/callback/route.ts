@@ -5,6 +5,7 @@ import { ConflictError } from '@/lib/errors';
 import { isMockEnabled } from '@/lib/env';
 import { googleTokenResponseSchema, googleUserInfoSchema } from '@/lib/auth/google-oauth.schema';
 import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
+import { GOOGLE_STATE_COOKIE, GOOGLE_STATE_COOKIE_DELETE, isMatchingState } from '@/lib/auth/googleOAuthState';
 
 /**
  * When set, the token/userinfo exchange below returns canned data (read off
@@ -24,6 +25,18 @@ export async function GET(req: NextRequest) {
   const searchParams = req.nextUrl.searchParams;
   const code = searchParams.get('code');
 
+  // The state cookie is single-use: read it, then drop it whatever the outcome
+  // (`google-sign-in-feedback` D2).
+  const cookieStore = await cookies();
+  const storedState = cookieStore.get(GOOGLE_STATE_COOKIE)?.value;
+  cookieStore.delete(GOOGLE_STATE_COOKIE_DELETE);
+
+  if (searchParams.get('error') === 'access_denied') {
+    return NextResponse.redirect(new URL('/login?error=GOOGLE_CANCELLED', req.url));
+  }
+  if (!isMatchingState(searchParams.get('state'), storedState)) {
+    return NextResponse.redirect(new URL('/login?error=GOOGLE_STATE_MISMATCH', req.url));
+  }
   if (!code) {
     return NextResponse.redirect(new URL('/login?error=NO_CODE', req.url));
   }
@@ -84,20 +97,19 @@ export async function GET(req: NextRequest) {
       userData.name || 'User'
     );
 
-    const cookieStore = await cookies();
     cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
-
     cookieStore.set('refreshToken', refreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
 
+    // A brand-new account never has cpf/phone/address, so it always lands on
+    // /completar-perfil, told the account was just created (D3). A returning
+    // buyer gets no notice: the header shows their name.
+    if (isNewUser) {
+      return NextResponse.redirect(new URL('/completar-perfil?auth=google_registered', req.url));
+    }
     if (!isProfileComplete) {
       return NextResponse.redirect(new URL('/completar-perfil', req.url));
     }
-
-    if (isNewUser) {
-      return NextResponse.redirect(new URL('/?google_registered=true', req.url));
-    } else {
-      return NextResponse.redirect(new URL('/?google_logged_in=true', req.url));
-    }
+    return NextResponse.redirect(new URL('/', req.url));
 
   } catch (error) {
     console.error('Google OAuth Error:', error);

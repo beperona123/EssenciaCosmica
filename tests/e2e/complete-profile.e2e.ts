@@ -2,6 +2,7 @@ import { test, expect } from './fixtures';
 import crypto from 'crypto';
 import { redis } from '../../src/lib/redis';
 import { executeRawUnsafe } from './raw-sql';
+import { signInWithMockGoogle } from './google-oauth';
 
 function generateValidCPF() {
   const n = () => Math.floor(Math.random() * 9);
@@ -101,11 +102,14 @@ test.describe('Complete Profile Flow', () => {
     // the real, unmocked code path.
     const email = `google-new-${Date.now()}-${crypto.randomUUID().slice(0, 6)}@test.com`;
 
-    // 1. Land the callback directly — a brand-new Google account has no
-    // cpf/phone/address, so this must redirect straight to /completar-perfil,
-    // never by way of / first.
-    await page.goto(`/api/auth/google/callback?code=mock-code&mock_email=${encodeURIComponent(email)}&mock_name=Google+Buyer`);
+    // 1. Run the round trip (state check included) — a brand-new Google account
+    // has no cpf/phone/address, so this must redirect straight to
+    // /completar-perfil, never by way of / first, and announce the new account.
+    await signInWithMockGoogle(page, email);
     await expect(page).toHaveURL(/\/completar-perfil/);
+    await expect(page.getByTestId('feedback-modal')).toContainText('Conta criada com o Google');
+    await page.getByRole('button', { name: /ok/i }).click();
+    await expect(page.getByTestId('feedback-modal')).toBeHidden();
     await expect(page.getByText('Complete seu perfil')).toBeVisible();
 
     // 2. Complete the profile form.

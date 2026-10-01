@@ -6,9 +6,9 @@ import { AuthLayout } from '@/features/auth/components/AuthLayout';
 import { LoginForm } from '@/features/auth/components/LoginForm';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
-import { Button } from '@/reusable/ui/button';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
-import { FcGoogle } from 'react-icons/fc';
+import { GoogleSignInButton } from '@/features/auth/components/GoogleSignInButton';
+import { AuthOutcomeNotice } from '@/features/auth/components/AuthOutcomeNotice';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,14 +33,7 @@ export default function LoginPage() {
             Entrar
           </Typography>
 
-          <Button
-            variant="integration"
-            size="integration"
-            onClick={() => window.location.href = '/api/auth/google'}
-          >
-            Login com o Google
-            <FcGoogle className="!w-10 !h-10" />
-          </Button>
+          <GoogleSignInButton />
 
           <div className="flex items-center w-full gap-4 py-2">
             <div className="flex-1 h-px bg-white" />
@@ -51,6 +44,7 @@ export default function LoginPage() {
           <LoginForm onSuccess={handleSuccess} />
         </div>
       </AuthLayout>
+      <AuthOutcomeNotice />
     </>
   );
 }

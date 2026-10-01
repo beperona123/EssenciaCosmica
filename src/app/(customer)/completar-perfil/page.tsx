@@ -18,6 +18,7 @@ import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
 
 import { completeProfileAction } from '@/actions/profileActions';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
+import { AuthOutcomeNotice } from '@/features/auth/components/AuthOutcomeNotice';
 
 const schema = z.object({
   cpf: z.string().min(14, 'CPF inválido'),
@@ -144,6 +145,7 @@ export default function CompleteProfilePage() {
           </form>
         </Form>
       </div>
+      <AuthOutcomeNotice />
     </main>
   );
 }

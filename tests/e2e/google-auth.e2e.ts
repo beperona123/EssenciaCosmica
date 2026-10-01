@@ -5,7 +5,7 @@ test.describe('Google Authentication Flow', () => {
   test('Should redirect to Google OAuth consent screen when clicking Google login button', async ({ page }) => {
     await page.goto('/login');
     
-    const googleButton = page.getByRole('button', { name: /login com o google/i });
+    const googleButton = page.getByRole('link', { name: /continuar com o google/i });
     await expect(googleButton).toBeVisible();
 
     // The button acts as an anchor or fires a click to /api/auth/google
