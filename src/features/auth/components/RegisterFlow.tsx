@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { ArrowLeft } from 'lucide-react';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { ProfileDetailsFields } from '@/features/profile/components/ProfileDetailsFields';
+import { useCepAutofill } from '@/features/address/hooks/useCepAutofill';
 import { useAuthLayout } from './AuthLayout';
 import { Typography } from '@/reusable/ui/typography';
 import { Input } from '@/reusable/ui/input';
@@ -310,11 +311,12 @@ function DataForm({ setCurrentStep }: StepProps) {
   });
 
   const isLoading = form.formState.isSubmitting;
+  const cepAutofill = useCepAutofill(form);
 
-  const onSubmit = (data: z.infer<typeof dataSchema>) => {
+  const onSubmit = cepAutofill.guardSubmit((data: z.infer<typeof dataSchema>) => {
     store.updateState(data);
     setCurrentStep(3);
-  };
+  });
 
   return (
     <Form {...form}>
@@ -322,6 +324,7 @@ function DataForm({ setCurrentStep }: StepProps) {
         <Typography variant="h1" color="dark-bg" as="h1" className="mb-4 lg:mb-12 text-center">Insira suas Informações </Typography>
 
         <ProfileDetailsFields
+          cepAutofill={cepAutofill}
           leadingPersonalFields={
             <div className="grid grid-cols-2 gap-4">
               <FormField control={form.control} name="firstName" render={({ field }) => (

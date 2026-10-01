@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { addressTextField, cepField, numberField, ufSchema } from '@/schemas/address.schema';
 
 export const validateCPF = (cpf: string): boolean => {
   cpf = cpf.replace(/[^\d]+/g, "");
@@ -31,17 +32,17 @@ export const baseRegisterSchema = z.object({
   lastName: z.string().min(1, 'Sobrenome é obrigatório'),
   phone: z.string().regex(/^\(\d{2}\)\s\d{4,5}-\d{4}$/, 'Telefone inválido'),
   cpf: z.string().regex(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/, 'Formato de CPF inválido').refine(validateCPF, 'CPF inválido'),
-  cep: z.string().regex(/^\d{5}-\d{3}$/, 'CEP inválido'),
-  street: z.string().min(1, 'Rua é obrigatória'),
-  number: z.string().min(1, 'Número é obrigatório').regex(/^\d+$/, 'Apenas números'),
-  neighborhood: z.string().min(1, 'Bairro é obrigatório').regex(/^[A-Za-zÀ-ÖØ-öø-ÿ\s]+$/, 'Apenas letras'),
+  cep: cepField,
+  street: addressTextField('Rua é obrigatória'),
+  number: numberField,
+  neighborhood: addressTextField('Bairro é obrigatório'),
   complement: z.string().optional(),
   password: z.string().regex(passwordRegex, 'A senha deve conter pelo menos 8 caracteres, uma letra maiúscula, uma minúscula, um número e um caractere especial'),
   confirmPassword: z.string().min(1, 'Confirmação de senha é obrigatória'),
   agreeToTerms: z.boolean().refine(val => val === true, 'Você deve aceitar os termos de uso'),
   receiveNews: z.boolean().optional(),
-  city: z.string().min(1, 'Cidade é obrigatória').regex(/^[A-Za-zÀ-ÖØ-öø-ÿ\s]+$/, 'Apenas letras'),
-  state: z.string().min(2, 'Estado é obrigatório').max(2, 'Apenas a sigla do estado').regex(/^[A-Za-z]+$/, 'Apenas letras'),
+  city: addressTextField('Cidade é obrigatória'),
+  state: ufSchema,
 });
 
 export const registerSchema = baseRegisterSchema.refine((data) => data.password === data.confirmPassword, {
@@ -65,13 +66,13 @@ export const backendRegisterSchema = z.object({
   phone: z.string().regex(/^\(\d{2}\)\s\d{4,5}-\d{4}$/, 'Telefone inválido'),
   cpf: z.string().regex(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/, 'Formato de CPF inválido').refine(validateCPF, 'CPF inválido'),
   address: z.object({
-    cep: z.string().regex(/^\d{5}-\d{3}$/, 'CEP inválido'),
-    street: z.string().min(1, 'Rua é obrigatória'),
-    number: z.string().min(1, 'Número é obrigatório').regex(/^\d+$/, 'Apenas números'),
-    district: z.string().min(1, 'Bairro é obrigatório').regex(/^[A-Za-zÀ-ÖØ-öø-ÿ\s]+$/, 'Apenas letras'),
-    complement: z.string().optional(),
-    city: z.string().min(1, 'Cidade é obrigatória').regex(/^[A-Za-zÀ-ÖØ-öø-ÿ\s]+$/, 'Apenas letras'),
-    state: z.string().min(2, 'Estado é obrigatório').max(2, 'Apenas a sigla do estado').regex(/^[A-Za-z]+$/, 'Apenas letras'),
+    cep: cepField,
+    street: addressTextField('Rua é obrigatória'),
+    number: numberField,
+    district: addressTextField('Bairro é obrigatório'),
+    complement: z.string().trim().optional(),
+    city: addressTextField('Cidade é obrigatória'),
+    state: ufSchema,
   }),
 });
 

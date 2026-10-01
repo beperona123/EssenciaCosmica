@@ -236,6 +236,29 @@ describe('POST /api/admin/orders/[id]/recreate (DB integration)', () => {
     expect(Number(child?.total)).toBe(130);
   });
 
+  it('refuses a corrected address whose UF does not match its CEP, creating nothing (address-cep-autofill)', async () => {
+    const token = await adminToken();
+    const { orderId } = await seedOrder('PAYMENT_APPROVED', { state: 'SP' });
+
+    // 01310100 is the MOCK_CEP_LOOKUP fixture for São Paulo/SP.
+    const res = await recreate(token, orderId, {
+      correctedAddress: {
+        cep: '01310100',
+        street: 'Avenida Paulista',
+        number: '1000',
+        district: 'Bela Vista',
+        city: 'São Paulo',
+        state: 'RJ',
+      },
+    });
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain('O estado não corresponde ao CEP.');
+    const parent = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(parent?.status).toBe('PAYMENT_APPROVED');
+    expect(parent?.replacedByOrderId).toBeNull();
+  });
+
   it('copies the address and shipping verbatim with no correctedAddress', async () => {
     const token = await adminToken();
     const { orderId } = await seedOrder('PAYMENT_APPROVED');

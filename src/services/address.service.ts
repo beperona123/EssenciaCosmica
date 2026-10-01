@@ -1,6 +1,8 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
-import { NotFoundError, ConflictError } from '@/lib/errors';
+import { NotFoundError, ConflictError, ValidationError } from '@/lib/errors';
+import { CepService } from '@/services/address/cep.service';
+import { normalizePlace } from '@/lib/normalizePlace';
 
 export interface CreateAddressDTO {
   cep: string;
@@ -14,6 +16,28 @@ export interface CreateAddressDTO {
 }
 
 export class AddressService {
+  /**
+   * Refuses an address whose CEP doesn't exist or whose city/UF differ from
+   * what the CEP is registered to (`address-cep-autofill` D3). Street and
+   * neighbourhood aren't compared: whole-city CEPs have neither, and buyers
+   * legitimately correct the neighbourhood. When the lookup is unavailable the
+   * address is accepted — an outage must never block a purchase.
+   */
+  static async assertMatchesCep(address: { cep: string; city: string; state: string }): Promise<void> {
+    const result = await CepService.lookup(address.cep);
+    if (!result.ok) {
+      if (result.error.kind === 'NOT_FOUND') throw new ValidationError('CEP não encontrado.');
+      console.warn(`[AddressService] CEP lookup unavailable for ${address.cep}; accepting the address unchecked.`);
+      return;
+    }
+    if (result.value.state !== address.state.trim().toUpperCase()) {
+      throw new ValidationError('O estado não corresponde ao CEP.');
+    }
+    if (normalizePlace(result.value.city) !== normalizePlace(address.city)) {
+      throw new ValidationError('A cidade não corresponde ao CEP.');
+    }
+  }
+
   static async getUserAddresses(userId: string) {
     // Main address first. Boolean columns aren't orderable in `db.orm`, and a
     // user has at most 6 addresses, so this sorts in memory.
@@ -27,6 +51,8 @@ export class AddressService {
     if (userAddresses >= 6) {
       throw new ConflictError('Limite máximo de 6 endereços atingido');
     }
+
+    await AddressService.assertMatchesCep(data);
 
     const isFirstAddress = userAddresses === 0;
     const shouldBeMain = isFirstAddress || Boolean(data.isMain);
@@ -48,6 +74,15 @@ export class AddressService {
     const address = await db.orm.public.Address.where({ id: addressId, userId }).first();
 
     if (!address) throw new NotFoundError('Endereço não encontrado');
+
+    // Re-check only when the CEP, city or UF changes, against the merged result.
+    if (data.cep !== undefined || data.city !== undefined || data.state !== undefined) {
+      await AddressService.assertMatchesCep({
+        cep: data.cep ?? address.cep,
+        city: data.city ?? address.city,
+        state: data.state ?? address.state,
+      });
+    }
 
     if (data.isMain && !address.isMain) {
       await db.orm.public.Address.where({ userId, isMain: true }).updateAndCount({ isMain: false });

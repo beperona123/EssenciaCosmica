@@ -5,6 +5,7 @@ import { Input, type InputProps } from '@/reusable/ui/input';
 import { CpfInput } from '@/reusable/ui/form-inputs/CpfInput';
 import { PhoneInput } from '@/reusable/ui/form-inputs/PhoneInput';
 import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
+import { StateSelect, type StateSelectProps } from '@/reusable/ui/form-inputs/StateSelect';
 import { useEditableSection } from '@/reusable/ui/EditableSection';
 import {
   FormChangedMark,
@@ -48,6 +49,15 @@ EditableInput.displayName = 'EditableInput';
 export const EditableCpfInput = editableMasked(CpfInput, 'EditableCpfInput');
 export const EditablePhoneInput = editableMasked(PhoneInput, 'EditablePhoneInput');
 export const EditableCepInput = editableMasked(CepInput, 'EditableCepInput');
+
+/** The UF selector in the section's state: read-only text in view (or when the CEP locked it). */
+export const EditableStateSelect = React.forwardRef<HTMLSelectElement | HTMLInputElement, StateSelectProps>(
+  ({ locked, ...props }, ref) => {
+    const { fieldProps } = useEditableSection();
+    return <StateSelect ref={ref} variant={fieldProps.variant} locked={locked || fieldProps.readOnly} {...props} />;
+  },
+);
+EditableStateSelect.displayName = 'EditableStateSelect';
 
 interface EditableFieldItemProps {
   label: string;

@@ -1,0 +1,141 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useWatch, type FieldValues, type Path, type PathValue, type UseFormReturn } from 'react-hook-form';
+import { normalizePlace } from '@/lib/normalizePlace';
+import { useCepLookup, type CepLookupStatus } from './useCepLookup';
+
+export interface CepFieldNames {
+  cep: string;
+  street: string;
+  number: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+}
+
+const DEFAULT_NAMES: CepFieldNames = {
+  cep: 'cep',
+  street: 'street',
+  number: 'number',
+  neighborhood: 'neighborhood',
+  city: 'city',
+  state: 'state',
+};
+
+export const CEP_NOT_FOUND_MESSAGE = 'CEP não encontrado. Confira os números.';
+
+const HINTS: Partial<Record<CepLookupStatus, string>> = {
+  loading: 'Buscando endereço…',
+  unavailable: 'Não conseguimos buscar o CEP agora. Preencha o endereço manualmente.',
+};
+
+const digits = (value: unknown) => String(value ?? '').replace(/\D/g, '');
+
+export interface CepAutofill {
+  status: CepLookupStatus;
+  /** City and UF came from the CEP and can't be edited. */
+  isLocked: boolean;
+  /** Short status line for under the CEP field, when there's something to say. */
+  hint: string | null;
+  /** Wraps a submit handler: refuses while the CEP is known not to exist. */
+  guardSubmit: <A extends unknown[]>(handler: (...args: A) => unknown) => (...args: A) => unknown;
+}
+
+/**
+ * Fills an address form from its CEP (`address-cep-autofill` D5). When the
+ * 8th digit lands it looks the CEP up, fills street, neighbourhood, city and
+ * UF, locks city/UF and moves focus to the number. A CEP already there when
+ * the form opens (editing an address) is only verified: city/UF lock if they
+ * match, and nothing is overwritten.
+ */
+export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>(
+  form: UseFormReturn<T, C, TT>,
+  names: CepFieldNames = DEFAULT_NAMES,
+): CepAutofill {
+  const { status, lookup, reset } = useCepLookup();
+  const [isLocked, setIsLocked] = useState(false);
+  const cep = useWatch({ control: form.control, name: names.cep as Path<T> });
+  const lastLooked = useRef<string | null>(null);
+  const isFirstRun = useRef(true);
+  // The form object is stable per form; the names object is not, so pin it.
+  const fields = useRef(names);
+
+  const set = useCallback(
+    (name: string, value: string) =>
+      form.setValue(name as Path<T>, value as PathValue<T, Path<T>>, { shouldDirty: true, shouldValidate: true }),
+    [form],
+  );
+
+  useEffect(() => {
+    const n = fields.current;
+    const value = digits(cep);
+    const verifyOnly = isFirstRun.current;
+    isFirstRun.current = false;
+
+    if (value.length !== 8) {
+      if (lastLooked.current !== null) {
+        lastLooked.current = null;
+        reset();
+        setIsLocked(false);
+        form.clearErrors(n.cep as Path<T>);
+      }
+      return;
+    }
+    if (value === lastLooked.current) return;
+    lastLooked.current = value;
+    setIsLocked(false);
+
+    void lookup(String(cep)).then((outcome) => {
+      if (!outcome) return;
+      if (outcome.status === 'not_found') {
+        form.setError(n.cep as Path<T>, { type: 'cep', message: CEP_NOT_FOUND_MESSAGE });
+        return;
+      }
+      form.clearErrors(n.cep as Path<T>);
+      if (outcome.status !== 'found') return;
+
+      const { address } = outcome;
+      if (verifyOnly) {
+        const values = form.getValues();
+        const matches =
+          normalizePlace(String(values[n.city] ?? '')) === normalizePlace(address.city) &&
+          String(values[n.state] ?? '').toUpperCase() === address.state;
+        setIsLocked(matches);
+        return;
+      }
+
+      set(n.street, address.street);
+      set(n.neighborhood, address.neighborhood);
+      set(n.city, address.city);
+      set(n.state, address.state);
+      setIsLocked(true);
+      form.setFocus(n.number as Path<T>);
+    });
+  }, [cep, form, lookup, reset, set]);
+
+  // A submit re-runs the schema, which replaces every error — including the
+  // lookup's "not found", which no schema knows about. Put it back after each
+  // attempt, valid or not.
+  const { submitCount } = form.formState;
+  useEffect(() => {
+    if (submitCount > 0 && status === 'not_found') {
+      form.setError(fields.current.cep as Path<T>, { type: 'cep', message: CEP_NOT_FOUND_MESSAGE });
+    }
+  }, [submitCount, status, form]);
+
+  const guardSubmit = useCallback<CepAutofill['guardSubmit']>(
+    (handler) =>
+      (...args) => {
+        if (status === 'not_found') {
+          form.setError(fields.current.cep as Path<T>, { type: 'cep', message: CEP_NOT_FOUND_MESSAGE });
+          form.setFocus(fields.current.cep as Path<T>);
+          return;
+        }
+        return handler(...args);
+      },
+    [form, status],
+  );
+
+  return { status, isLocked, hint: HINTS[status] ?? null, guardSubmit };
+}

@@ -18,6 +18,7 @@ import { AuthOutcomeNotice } from '@/features/auth/components/AuthOutcomeNotice'
 import { ProfileDetailsFields } from '@/features/profile/components/ProfileDetailsFields';
 import { profileDetailsSchema, type ProfileDetailsValues } from '@/features/profile/schemas/profileDetails.schema';
 import { postSaveDestination } from '@/features/profile/lib/returnTo';
+import { useCepAutofill } from '@/features/address/hooks/useCepAutofill';
 import { useCartStore } from '@/store/useCartStore';
 
 /**
@@ -46,7 +47,9 @@ export default function CompleteProfilePage() {
     },
   });
 
-  const onSubmit = async (data: ProfileDetailsValues) => {
+  const cepAutofill = useCepAutofill(form);
+
+  const onSubmit = cepAutofill.guardSubmit(async (data: ProfileDetailsValues) => {
     setIsLoading(true);
     const result = await completeProfileAction({
       cpf: data.cpf,
@@ -74,7 +77,7 @@ export default function CompleteProfilePage() {
     await refreshUser();
     toast.success('Cadastro completo.');
     router.push(postSaveDestination(new URLSearchParams(window.location.search).get('returnTo'), isCheckoutFlow));
-  };
+  });
 
   return (
     <>
@@ -92,7 +95,7 @@ export default function CompleteProfilePage() {
               </Typography>
             </div>
 
-            <ProfileDetailsFields />
+            <ProfileDetailsFields cepAutofill={cepAutofill} />
 
             <Button type="submit" variant="auth" size="auth" isLoading={isLoading}>
               Salvar e continuar

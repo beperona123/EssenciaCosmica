@@ -83,7 +83,7 @@ test.describe('Complete Profile Flow', () => {
     await expect(cep).toHaveValue('02002-000');
 
     await page.fill('input[name="city"]', 'Nova Cidade');
-    await page.fill('input[name="state"]', 'RJ');
+    await page.locator('select[name="state"]').selectOption('RJ');
 
     await page.getByRole('button', { name: /salvar/i }).click();
 
@@ -131,7 +131,7 @@ test.describe('Complete Profile Flow', () => {
     await expect(cep).toHaveValue('02002-000');
 
     await page.fill('input[name="city"]', 'Nova Cidade');
-    await page.fill('input[name="state"]', 'RJ');
+    await page.locator('select[name="state"]').selectOption('RJ');
 
     await page.getByRole('button', { name: /salvar/i }).click();
     await expect(page).toHaveURL(/\/$/, { timeout: 25000 });
@@ -208,7 +208,7 @@ test.describe('Complete Profile Flow', () => {
     await page.fill('input[name="number"]', '456');
     await page.fill('input[name="neighborhood"]', 'Bairro Novo');
     await page.fill('input[name="city"]', 'Nova Cidade');
-    await page.fill('input[name="state"]', 'RJ');
+    await page.locator('select[name="state"]').selectOption('RJ');
 
     await page.getByRole('button', { name: /salvar/i }).click();
     await expect(page).toHaveURL(/\/carrinho$/, { timeout: 25000 });

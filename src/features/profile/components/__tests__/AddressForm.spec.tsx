@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { lookupCepAction } from '@/actions/addressActions';
 import { AddressForm } from '../AddressForm';
 import type { AddressData } from '../../schemas/profile.schema';
 
@@ -65,5 +67,54 @@ describe('AddressForm — always in the edit state', () => {
   it('without onCancel, no Cancelar button is offered', () => {
     render(<AddressForm viewState="add" onSubmit={jest.fn()} />);
     expect(screen.queryByRole('button', { name: 'Cancelar' })).not.toBeInTheDocument();
+  });
+});
+
+describe('AddressForm — CEP autofill and the UF selector (address-cep-autofill)', () => {
+  const lookup = lookupCepAction as jest.Mock;
+  beforeEach(() => lookup.mockReset());
+
+  it('offers the UF as a selector of the 27 federative units', () => {
+    lookup.mockResolvedValue({ status: 'unavailable' });
+    render(<AddressForm viewState="add" onSubmit={jest.fn()} onCancel={jest.fn()} />);
+    expect(within(screen.getByRole('combobox', { name: 'Estado' })).getAllByRole('option')).toHaveLength(28);
+  });
+
+  it('typing a CEP fills the address and locks city and UF', async () => {
+    lookup.mockResolvedValue({
+      status: 'found',
+      address: { cep: '01310100', street: 'Avenida Paulista', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' },
+    });
+    const user = userEvent.setup();
+    render(<AddressForm viewState="add" onSubmit={jest.fn()} onCancel={jest.fn()} />);
+
+    await user.type(screen.getByLabelText('CEP'), '01310100');
+
+    await waitFor(() => expect(screen.getByLabelText('Cidade')).toHaveValue('São Paulo'));
+    expect(screen.getByLabelText('Rua / Avenida / Travessa')).toHaveValue('Avenida Paulista');
+    expect(screen.getByLabelText('Cidade')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText('Estado')).toHaveValue('SP — São Paulo');
+    expect(screen.getByText('Cidade e estado preenchidos pelo CEP.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Número')).toHaveFocus();
+  });
+
+  it('a CEP that does not exist blocks saving', async () => {
+    lookup.mockResolvedValue({ status: 'not_found' });
+    const onSubmit = jest.fn();
+    const user = userEvent.setup();
+    render(
+      <AddressForm
+        viewState="edit"
+        initialData={{ ...SAVED, zipCode: '' }}
+        onSubmit={onSubmit}
+        onCancel={jest.fn()}
+      />,
+    );
+
+    await user.type(screen.getByLabelText('CEP'), '99999999');
+    await waitFor(() => expect(screen.getByText('CEP não encontrado. Confira os números.')).toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'Salvar endereço' }));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

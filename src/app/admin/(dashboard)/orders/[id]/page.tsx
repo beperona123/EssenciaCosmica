@@ -19,6 +19,8 @@ import { appToast } from '@/lib/toast';
 import { adminSelectableFrom } from '@/services/orders/orderStatusMachine';
 import { OrderStatus, ORDER_STATUS_LABELS } from '@/lib/constants/order-status';
 import { Input } from '@/reusable/ui/input';
+import { CorrectedAddressFields, EMPTY_CORRECTED_ADDRESS, type CorrectedAddressForm } from '@/features/admin/components/CorrectedAddressFields';
+import { isUf } from '@/lib/constants/brazilian-states';
 
 interface OrderItem {
   id: string;
@@ -103,26 +105,6 @@ const brl = (n: number) =>
 /** Parent statuses eligible for `OrderRecreationService.recreate` — see `order-recreation` spec. */
 const RECREATE_ELIGIBLE_STATUSES = ['PAYMENT_APPROVED', 'SEPARATING', 'CANCELLED'];
 
-interface CorrectedAddressForm {
-  cep: string;
-  street: string;
-  number: string;
-  complement: string;
-  district: string;
-  city: string;
-  state: string;
-}
-
-const EMPTY_CORRECTED_ADDRESS: CorrectedAddressForm = {
-  cep: '',
-  street: '',
-  number: '',
-  complement: '',
-  district: '',
-  city: '',
-  state: '',
-};
-
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <>
@@ -167,7 +149,7 @@ export default function OrderDetailPage() {
     correctedAddress.number.trim().length > 0 &&
     correctedAddress.district.trim().length > 0 &&
     correctedAddress.city.trim().length > 0 &&
-    correctedAddress.state.trim().length === 2;
+    isUf(correctedAddress.state);
 
   useEffect(() => {
     axios.get(`/api/admin/orders/${id}`)
@@ -547,54 +529,11 @@ export default function OrderDetailPage() {
           </div>
 
           {recreateMode === 'corrected' && (
-            <div className="grid grid-cols-2 gap-3">
-              <Input
-                placeholder="CEP"
-                value={correctedAddress.cep}
-                onChange={(e) => setCorrectedAddress((a) => ({ ...a, cep: e.target.value }))}
-                className="border-umber text-umber"
-              />
-              <Input
-                placeholder="UF"
-                value={correctedAddress.state}
-                maxLength={2}
-                onChange={(e) => setCorrectedAddress((a) => ({ ...a, state: e.target.value.toUpperCase() }))}
-                className="border-umber text-umber"
-              />
-              <Input
-                placeholder="Rua"
-                value={correctedAddress.street}
-                onChange={(e) => setCorrectedAddress((a) => ({ ...a, street: e.target.value }))}
-                className="col-span-2 border-umber text-umber"
-              />
-              <Input
-                placeholder="Número"
-                value={correctedAddress.number}
-                onChange={(e) => setCorrectedAddress((a) => ({ ...a, number: e.target.value }))}
-                className="border-umber text-umber"
-              />
-              <Input
-                placeholder="Complemento (opcional)"
-                value={correctedAddress.complement}
-                onChange={(e) => setCorrectedAddress((a) => ({ ...a, complement: e.target.value }))}
-                className="border-umber text-umber"
-              />
-              <Input
-                placeholder="Bairro"
-                value={correctedAddress.district}
-                onChange={(e) => setCorrectedAddress((a) => ({ ...a, district: e.target.value }))}
-                className="border-umber text-umber"
-              />
-              <Input
-                placeholder="Cidade"
-                value={correctedAddress.city}
-                onChange={(e) => setCorrectedAddress((a) => ({ ...a, city: e.target.value }))}
-                className="border-umber text-umber"
-              />
+            <div className="flex flex-col gap-3">
+              <CorrectedAddressFields value={correctedAddress} onChange={setCorrectedAddress} />
               <Button
                 variant="default"
                 size="sm"
-                className="col-span-2"
                 disabled={!correctedAddressComplete}
                 onClick={() => setConfirmRecreate(true)}
               >

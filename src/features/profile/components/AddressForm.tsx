@@ -5,7 +5,9 @@ import { addressSchema, AddressData } from '../schemas/profile.schema';
 import { appToast } from '@/lib/toast';
 import { Form, FormField } from '@/reusable/ui/form';
 import { EditableSection } from '@/reusable/ui/EditableSection';
-import { EditableCepInput, EditableFieldItem, EditableInput } from '@/reusable/ui/EditableField';
+import { EditableCepInput, EditableFieldItem, EditableInput, EditableStateSelect } from '@/reusable/ui/EditableField';
+import { useCepAutofill } from '@/features/address/hooks/useCepAutofill';
+import { CepStatus } from '@/features/address/components/CepStatus';
 
 export interface AddressFormProps {
   initialData?: Partial<AddressData>;
@@ -37,9 +39,19 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText, onCa
     },
   });
 
+  const cepAutofill = useCepAutofill(form, {
+    cep: 'zipCode',
+    street: 'street',
+    number: 'number',
+    neighborhood: 'neighborhood',
+    city: 'city',
+    state: 'state',
+  });
+  const isLocked = cepAutofill.isLocked;
+
   const defaultSubmitText = viewState === 'add' ? 'Adicionar endereço' : 'Salvar endereço';
 
-  const handleFormSubmit = async (data: AddressData) => {
+  const handleFormSubmit = cepAutofill.guardSubmit(async (data: AddressData) => {
     // Success feedback is the caller's job — it only fires once the real
     // create/update (and any confirmation step) has actually resolved.
     try {
@@ -47,7 +59,7 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText, onCa
     } catch {
       appToast.error('Erro ao salvar endereço.');
     }
-  };
+  });
 
   return (
     <EditableSection
@@ -68,7 +80,7 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText, onCa
             name="zipCode"
             render={({ field }) => (
               <EditableFieldItem label="CEP">
-                <EditableCepInput placeholder="00000-000" {...field} />
+                <EditableCepInput placeholder="00000-000" autoComplete="postal-code" {...field} />
               </EditableFieldItem>
             )}
           />
@@ -120,7 +132,12 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText, onCa
               name="city"
               render={({ field }) => (
                 <EditableFieldItem label="Cidade">
-                  <EditableInput placeholder="Cidade" {...field} />
+                  <EditableInput
+                    placeholder="Cidade"
+                    readOnly={isLocked}
+                    className={isLocked ? 'border-dashed cursor-default' : undefined}
+                    {...field}
+                  />
                 </EditableFieldItem>
               )}
             />
@@ -129,11 +146,17 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText, onCa
               name="state"
               render={({ field }) => (
                 <EditableFieldItem label="Estado">
-                  <EditableInput placeholder="Sigla, ex.: SP" maxLength={2} {...field} />
+                  <EditableStateSelect
+                    locked={isLocked}
+                    className={isLocked ? 'border-dashed' : undefined}
+                    {...field}
+                  />
                 </EditableFieldItem>
               )}
             />
           </div>
+
+          <CepStatus cepAutofill={cepAutofill} className="text-umber -mt-2" />
 
           <EditableSection.Actions
             saveLabel={submitText || defaultSubmitText}

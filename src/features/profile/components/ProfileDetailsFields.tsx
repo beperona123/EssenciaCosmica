@@ -1,6 +1,7 @@
 "use client";
 
 import React from 'react';
+import { cn } from '@/lib/utils';
 import { useFormContext } from 'react-hook-form';
 import { Typography } from '@/reusable/ui/typography';
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/reusable/ui/form';
@@ -8,6 +9,10 @@ import { Input } from '@/reusable/ui/input';
 import { CpfInput } from '@/reusable/ui/form-inputs/CpfInput';
 import { PhoneInput } from '@/reusable/ui/form-inputs/PhoneInput';
 import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
+import { StateSelect } from '@/reusable/ui/form-inputs/StateSelect';
+import { maskedField } from '@/reusable/ui/form-inputs/maskedField';
+import { CepStatus } from '@/features/address/components/CepStatus';
+import type { CepAutofill } from '@/features/address/hooks/useCepAutofill';
 import type { ProfileDetailsValues } from '../schemas/profileDetails.schema';
 
 /**
@@ -19,6 +24,8 @@ import type { ProfileDetailsValues } from '../schemas/profileDetails.schema';
 const FIELD_CLASS = 'h-10 text-base md:text-sm placeholder:text-[color:var(--color-text-on-image-dark)]/75';
 /** Errors on the dark auth card use the light error token; the default red fails AA there. */
 const MESSAGE_CLASS = 'text-error-container';
+/** City/UF filled by the CEP: read-only, with a dashed edge so they read as set, not as broken. */
+const LOCKED_CLASS = 'border-dashed cursor-default';
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
   return (
@@ -35,11 +42,14 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
  * react-hook-form's context, so the parent keeps its own schema and submit
  * (`complete-profile-page-redesign` D2). Field names match `profileDetailsSchema`.
  */
-export function ProfileDetailsFields({ leadingPersonalFields }: {
+export function ProfileDetailsFields({ leadingPersonalFields, cepAutofill }: {
   /** Extra "Seus dados" fields placed before CPF (sign-up adds name and surname). */
   leadingPersonalFields?: React.ReactNode;
+  /** The parent's `useCepAutofill(form)` — the parent also wraps its submit with `guardSubmit`. */
+  cepAutofill?: CepAutofill;
 } = {}) {
   const { control } = useFormContext<ProfileDetailsValues>();
+  const isLocked = cepAutofill?.isLocked ?? false;
 
   return (
     <div className="flex flex-col gap-8 w-full">
@@ -48,10 +58,10 @@ export function ProfileDetailsFields({ leadingPersonalFields }: {
         {leadingPersonalFields}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField control={control} name="cpf" render={({ field }) => (
-            <FormItem><FormLabel>CPF</FormLabel><FormControl><CpfInput className={FIELD_CLASS} placeholder="000.000.000-00" {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
+            <FormItem><FormLabel>CPF</FormLabel><FormControl><CpfInput className={FIELD_CLASS} placeholder="000.000.000-00" {...maskedField(field)} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
           )} />
           <FormField control={control} name="phone" render={({ field }) => (
-            <FormItem><FormLabel>Telefone</FormLabel><FormControl><PhoneInput className={FIELD_CLASS} placeholder="(00) 00000-0000" {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
+            <FormItem><FormLabel>Telefone</FormLabel><FormControl><PhoneInput className={FIELD_CLASS} placeholder="(00) 00000-0000" {...maskedField(field)} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
           )} />
         </div>
       </section>
@@ -60,7 +70,7 @@ export function ProfileDetailsFields({ leadingPersonalFields }: {
         <SectionHeading>Endereço de entrega</SectionHeading>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField control={control} name="cep" render={({ field }) => (
-            <FormItem><FormLabel>CEP</FormLabel><FormControl><CepInput className={FIELD_CLASS} placeholder="00000-000" {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
+            <FormItem><FormLabel>CEP</FormLabel><FormControl><CepInput className={FIELD_CLASS} placeholder="00000-000" autoComplete="postal-code" {...maskedField(field)} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
           )} />
         </div>
         <FormField control={control} name="street" render={({ field }) => (
@@ -79,12 +89,13 @@ export function ProfileDetailsFields({ leadingPersonalFields }: {
         )} />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField control={control} name="city" render={({ field }) => (
-            <FormItem><FormLabel>Cidade</FormLabel><FormControl><Input className={FIELD_CLASS} placeholder="Cidade" {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
+            <FormItem><FormLabel>Cidade</FormLabel><FormControl><Input className={cn(FIELD_CLASS, isLocked && LOCKED_CLASS)} placeholder="Cidade" readOnly={isLocked} {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
           )} />
           <FormField control={control} name="state" render={({ field }) => (
-            <FormItem><FormLabel>Estado</FormLabel><FormControl><Input className={FIELD_CLASS} placeholder="Sigla, ex.: SP" maxLength={2} {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
+            <FormItem><FormLabel>Estado</FormLabel><FormControl><StateSelect className={cn(FIELD_CLASS, isLocked && LOCKED_CLASS)} locked={isLocked} {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
           )} />
         </div>
+        <CepStatus cepAutofill={cepAutofill} className="text-[color:var(--color-text-on-image-dark)]" />
       </section>
     </div>
   );

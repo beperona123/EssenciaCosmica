@@ -1,7 +1,10 @@
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useForm } from 'react-hook-form';
 import { Form } from '@/reusable/ui/form';
+import { lookupCepAction } from '@/actions/addressActions';
+import { useCepAutofill } from '@/features/address/hooks/useCepAutofill';
 import { ProfileDetailsFields } from './ProfileDetailsFields';
 import { profileDetailsSchema } from '../schemas/profileDetails.schema';
 
@@ -9,10 +12,11 @@ function Harness() {
   const form = useForm({
     defaultValues: { cpf: '', phone: '', cep: '', street: '', number: '', complement: '', neighborhood: '', city: '', state: '' },
   });
+  const cepAutofill = useCepAutofill(form);
   return (
     <Form {...form}>
       <form>
-        <ProfileDetailsFields />
+        <ProfileDetailsFields cepAutofill={cepAutofill} />
       </form>
     </Form>
   );
@@ -39,7 +43,7 @@ describe('ProfileDetailsFields (complete-profile-page-redesign D1/D2)', () => {
 
   it('renders the nine fields in reading order, CEP first in the address', () => {
     const { container } = render(<Harness />);
-    const names = Array.from(container.querySelectorAll('input')).map((input) => input.getAttribute('name'));
+    const names = Array.from(container.querySelectorAll('input, select')).map((input) => input.getAttribute('name'));
     expect(names).toEqual(['cpf', 'phone', 'cep', 'street', 'number', 'complement', 'neighborhood', 'city', 'state']);
   });
 
@@ -48,6 +52,50 @@ describe('ProfileDetailsFields (complete-profile-page-redesign D1/D2)', () => {
     for (const label of ['CPF', 'Telefone', 'CEP', 'Rua', 'Número', 'Complemento (opcional)', 'Bairro', 'Cidade', 'Estado']) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }
+  });
+});
+
+describe('ProfileDetailsFields — CEP autofill and the UF selector (address-cep-autofill)', () => {
+  const lookup = lookupCepAction as jest.Mock;
+  beforeEach(() => lookup.mockReset());
+
+  it('offers the UF as a selector of the 27 federative units', () => {
+    render(<Harness />);
+    const select = screen.getByRole('combobox', { name: 'Estado' });
+    expect(within(select).getAllByRole('option')).toHaveLength(28);
+  });
+
+  it('typing a CEP fills the address, locks city and UF, and says where they came from', async () => {
+    lookup.mockResolvedValue({
+      status: 'found',
+      address: { cep: '01310100', street: 'Avenida Paulista', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' },
+    });
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.type(screen.getByLabelText('CEP'), '01310100');
+
+    await waitFor(() => expect(screen.getByLabelText('Cidade')).toHaveValue('São Paulo'));
+    expect(screen.getByLabelText('Rua')).toHaveValue('Avenida Paulista');
+    expect(screen.getByLabelText('Bairro')).toHaveValue('Bela Vista');
+    expect(screen.getByLabelText('Cidade')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText('Estado')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText('Estado')).toHaveValue('SP — São Paulo');
+    expect(screen.getByLabelText('Rua')).not.toHaveAttribute('readonly');
+    expect(screen.getByText('Cidade e estado preenchidos pelo CEP.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Número')).toHaveFocus();
+  });
+
+  it('a lookup outage says so and leaves every field editable', async () => {
+    lookup.mockResolvedValue({ status: 'unavailable' });
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.type(screen.getByLabelText('CEP'), '00000001');
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Preencha o endereço manualmente'));
+    expect(screen.getByLabelText('Cidade')).not.toHaveAttribute('readonly');
+    expect(screen.getByRole('combobox', { name: 'Estado' })).toBeInTheDocument();
   });
 });
 
