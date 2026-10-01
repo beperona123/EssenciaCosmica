@@ -93,8 +93,9 @@ describe('completeProfileAction', () => {
 
     expect(result).toEqual({ success: true });
     expect(mockCookieStore.set).toHaveBeenCalledTimes(1);
-    const [cookieName, token] = mockCookieStore.set.mock.calls[0];
+    const [cookieName, token, options] = mockCookieStore.set.mock.calls[0];
     expect(cookieName).toBe('accessToken');
+    expect(options).toMatchObject({ httpOnly: true, sameSite: 'lax' });
 
     const payload = decodeJwt(token as string);
     expect(payload.isProfileComplete).toBe(true);

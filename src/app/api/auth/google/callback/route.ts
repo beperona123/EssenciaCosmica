@@ -4,6 +4,7 @@ import { AuthService } from '@/services/auth.service';
 import { ConflictError } from '@/lib/errors';
 import { isMockEnabled } from '@/lib/env';
 import { googleTokenResponseSchema, googleUserInfoSchema } from '@/lib/auth/google-oauth.schema';
+import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
 
 /**
  * When set, the token/userinfo exchange below returns canned data (read off
@@ -84,19 +85,9 @@ export async function GET(req: NextRequest) {
     );
 
     const cookieStore = await cookies();
-    cookieStore.set('accessToken', accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 15 * 60 // 15 mins
-    });
+    cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
 
-    cookieStore.set('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 // 7 days
-    });
+    cookieStore.set('refreshToken', refreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
 
     if (!isProfileComplete) {
       return NextResponse.redirect(new URL('/completar-perfil', req.url));

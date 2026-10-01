@@ -4,6 +4,7 @@ import { AuthService } from '@/services/auth.service';
 import { apiHandler } from '@/lib/apiHandler';
 import { AuthorizationError, ValidationError } from '@/lib/errors';
 import { backendRegisterSchema } from '@/schemas/auth.schema';
+import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
 
 export const POST = apiHandler(async (req: NextRequest) => {
   const body = await req.json();
@@ -24,19 +25,9 @@ export const POST = apiHandler(async (req: NextRequest) => {
   const { accessToken, refreshToken } = await AuthService.register(data, registerToken);
   
   const cookieStore = await cookies();
-  cookieStore.set('accessToken', accessToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: 15 * 60 // 15 mins
-  });
+  cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
   
-  cookieStore.set('refreshToken', refreshToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: 7 * 24 * 60 * 60 // 7 days
-  });
+  cookieStore.set('refreshToken', refreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
   
   return NextResponse.json({ success: true }, { status: 201 });
 });

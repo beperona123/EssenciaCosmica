@@ -98,8 +98,9 @@ describe('GET /api/auth/google/callback', () => {
     });
 
     await GET(makeRequest());
-    expect(mockCookieStore.set).toHaveBeenCalledWith('accessToken', 'at', expect.any(Object));
-    expect(mockCookieStore.set).toHaveBeenCalledWith('refreshToken', 'rt', expect.any(Object));
+    // SameSite=Lax: the browser must send them on the redirect chain that started at Google (google-login-session-handoff D1).
+    expect(mockCookieStore.set).toHaveBeenCalledWith('accessToken', 'at', expect.objectContaining({ httpOnly: true, sameSite: 'lax' }));
+    expect(mockCookieStore.set).toHaveBeenCalledWith('refreshToken', 'rt', expect.objectContaining({ httpOnly: true, sameSite: 'lax' }));
   });
 });
 

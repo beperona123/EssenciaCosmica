@@ -8,6 +8,7 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { updatePersonalDataSchema, changePasswordSchema } from '@/schemas/profile.schema';
 import { db } from '@/prisma/db';
+import { ACCESS_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
 
 /**
  * Reads the signed-in user's own personal fields for the profile form. The JWT
@@ -127,12 +128,7 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
     // Session row — this is a claim update on an already-valid session.
     const accessToken = await AuthService.reissueAccessToken(user.userId);
     const cookieStore = await cookies();
-    cookieStore.set('accessToken', accessToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 15 * 60 // 15 mins
-    });
+    cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
 
     return { success: true };
   } catch (error) {

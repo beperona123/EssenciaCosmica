@@ -138,6 +138,34 @@ describe('proxy route gating', () => {
     );
   });
 
+  describe('guest-only pages (google-login-session-handoff D2)', () => {
+    it.each(['/login', '/cadastro'])('%s with a valid session redirects to /', async (path) => {
+      asCustomer();
+      const res = (await proxy(makeRequest(path, { accessToken: 't' }))) as unknown as { kind: string; url: string };
+      expect(res.kind).toBe('redirect');
+      expect(new URL(res.url).pathname).toBe('/');
+    });
+
+    it.each(['/login', '/cadastro'])('%s without a session is shown', async (path) => {
+      const res = (await proxy(makeRequest(path))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+    });
+
+    it('/login with an invalid or blocklisted token is shown, without trying a refresh', async () => {
+      verifyAccessToken.mockResolvedValue(null);
+      global.fetch = jest.fn() as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/login', { accessToken: 'revoked', refreshToken: 'r' }))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('/admin/login keeps its own behavior', async () => {
+      asCustomer();
+      const res = (await proxy(makeRequest('/admin/login', { accessToken: 't' }))) as unknown as { kind: string };
+      expect(res.kind).not.toBe('redirect');
+    });
+  });
+
   describe('/carrinho profile-completeness gate', () => {
     it('a profile-incomplete token redirects to /completar-perfil', async () => {
       verifyAccessToken.mockResolvedValue({ role: 'CUSTOMER', isProfileComplete: false });

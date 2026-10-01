@@ -13,6 +13,9 @@ const ADMIN_ROUTES = ['/admin'];
 // with a valid ADMIN session, and a non-admin gets a 404 (never a login prompt).
 // `/tarot` also covers `/tarot/config`.
 const DEV_TOOL_ROUTES = ['/tarot', '/tarotconfig', '/design-editor'];
+// Pages only a signed-out visitor needs. A valid session is sent home instead
+// (`google-login-session-handoff` D2) — never prompted to sign out first.
+const GUEST_ONLY_ROUTES = ['/login', '/cadastro'];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -44,6 +47,14 @@ export async function proxy(request: NextRequest) {
   // already gets, so no response reveals whether the admin area exists.
   if (requiresAdmin && !isAllowedAdminIp(getClientIp(request))) {
     return new NextResponse('Not Found', { status: 404 });
+  }
+
+  // No silent refresh here: a visitor whose access token expired sees the page
+  // briefly, until the page's own client-side check sends them home.
+  if (GUEST_ONLY_ROUTES.includes(pathname)) {
+    const token = request.cookies.get('accessToken')?.value;
+    const session = token ? await verifyAccessToken(token) : null;
+    return session ? NextResponse.redirect(new URL('/', request.url)) : NextResponse.next();
   }
 
   if (!isProtectedRoute && !isAdminRoute && !isDevToolRoute) {
