@@ -1,8 +1,9 @@
 "use client";
 
 import React, { Suspense } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
+import { Typography } from '@/reusable/ui/typography';
 
 type Notice = { type: 'success' | 'error' | 'info'; title: string; message: string };
 
@@ -46,30 +47,47 @@ export const AUTH_OUTCOME_COPY: Record<string, Notice> = {
 
 const OUTCOME_PARAMS = ['auth', 'error'] as const;
 
-function OutcomeNotice() {
-  const router = useRouter();
+interface AuthOutcomeNoticeProps {
+  /** Render as a line on the page (above a form) instead of a modal. */
+  inline?: boolean;
+  /** First name to greet with, inline only. */
+  name?: string;
+}
+
+function OutcomeNotice({ inline, name }: AuthOutcomeNoticeProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const param = OUTCOME_PARAMS.find((name) => {
-    const code = searchParams.get(name);
-    return code !== null && code in AUTH_OUTCOME_COPY;
+  const param = OUTCOME_PARAMS.find((paramName) => {
+    const code = searchParams.get(paramName);
+    return code !== null && Object.hasOwn(AUTH_OUTCOME_COPY, code);
   });
   const code = param ? searchParams.get(param)! : null;
 
   // Captured once, so the notice stays open after the code is stripped from the URL.
   const [notice, setNotice] = React.useState<Notice | null>(code ? AUTH_OUTCOME_COPY[code] : null);
 
-  // Strip the code so a reload doesn't repeat the notice.
+  // Strip the code so a reload doesn't repeat the notice. The native History
+  // API, not router.replace: the App Router syncs useSearchParams with it, and
+  // a router.replace to the same path during hydration is dropped.
   React.useEffect(() => {
     if (!param) return;
     const rest = new URLSearchParams(searchParams.toString());
     rest.delete(param);
     const query = rest.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  }, [param, pathname, router, searchParams]);
+    window.history.replaceState(window.history.state, '', query ? `${pathname}?${query}` : pathname);
+  }, [param, pathname, searchParams]);
 
   if (!notice) return null;
+  if (inline) {
+    return (
+      <div role="status" data-testid="auth-outcome-inline" className="w-full">
+        <Typography variant="body" color="dark-bg" className="text-center font-medium">
+          {notice.title}{name ? `, ${name}` : ''}.
+        </Typography>
+      </div>
+    );
+  }
   return (
     <FeedbackModal
       isOpen
@@ -83,11 +101,11 @@ function OutcomeNotice() {
 }
 
 /** Shows the outcome of a Google round trip once, on the page it lands on. */
-export function AuthOutcomeNotice() {
+export function AuthOutcomeNotice(props: AuthOutcomeNoticeProps) {
   // `useSearchParams` needs a Suspense boundary on statically rendered pages.
   return (
     <Suspense fallback={null}>
-      <OutcomeNotice />
+      <OutcomeNotice {...props} />
     </Suspense>
   );
 }

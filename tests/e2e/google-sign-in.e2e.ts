@@ -10,16 +10,15 @@ test.describe('Continuar com o Google', () => {
     await signInWithMockGoogle(page, email);
 
     await expect(page).toHaveURL(/\/completar-perfil/);
-    const notice = page.getByTestId('feedback-modal');
-    await expect(notice).toContainText('Conta criada com o Google');
+    // complete-profile-page-redesign shows this notice inline on the card.
+    await expect(page.getByTestId('auth-outcome-inline')).toContainText('Conta criada com o Google');
     // The code is stripped from the URL, so a reload doesn't repeat the notice.
     await expect(page).not.toHaveURL(/auth=/);
-    await page.getByRole('button', { name: /ok/i }).click();
-    await expect(notice).toBeHidden();
 
     await page.reload();
     await expect(page).toHaveURL(/\/completar-perfil/);
-    await expect(page.getByTestId('feedback-modal')).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
+    await expect(page.getByTestId('auth-outcome-inline')).toHaveCount(0);
   });
 
   test('/login and /cadastro offer the same button, with the account-creation note', async ({ page }) => {

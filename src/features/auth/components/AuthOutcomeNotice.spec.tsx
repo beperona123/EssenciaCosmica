@@ -17,7 +17,13 @@ function renderWith(search: string) {
 }
 
 describe('AuthOutcomeNotice (google-sign-in-feedback D3)', () => {
-  beforeEach(() => mockReplace.mockClear());
+  let replaceState: jest.SpyInstance;
+  beforeEach(() => {
+    mockReplace.mockClear();
+    replaceState = jest.spyOn(window.history, 'replaceState');
+    replaceState.mockClear();
+  });
+  afterEach(() => replaceState.mockRestore());
 
   it.each([
     ['auth=google_registered', 'Conta criada com o Google'],
@@ -35,15 +41,27 @@ describe('AuthOutcomeNotice (google-sign-in-feedback D3)', () => {
 
   it('removes the code from the URL once shown, so a reload does not repeat it', async () => {
     renderWith('auth=google_registered&keep=1');
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login?keep=1', { scroll: false }));
+    // history.replaceState, not router.replace: Next keeps useSearchParams in sync with it,
+    // and router.replace to the same path is ignored during hydration.
+    await waitFor(() => expect(replaceState).toHaveBeenCalledWith(window.history.state, '', '/login?keep=1'));
   });
 
   it('renders nothing for an unknown or absent code', () => {
     renderWith('error=SOMETHING_ELSE');
     expect(screen.queryByTestId('feedback-modal')).not.toBeInTheDocument();
+    renderWith('error=toString');
+    expect(screen.queryByTestId('feedback-modal')).not.toBeInTheDocument();
     renderWith('');
     expect(screen.queryByTestId('feedback-modal')).not.toBeInTheDocument();
-    expect(mockReplace).not.toHaveBeenCalled();
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+
+  it('inline, it greets the buyer by name on the page instead of opening a modal (complete-profile-page-redesign)', async () => {
+    mockSearch = 'auth=google_registered';
+    render(<AuthOutcomeNotice inline name="Ana" />);
+    expect(await screen.findByTestId('auth-outcome-inline')).toHaveTextContent('Conta criada com o Google, Ana.');
+    expect(screen.queryByTestId('feedback-modal')).not.toBeInTheDocument();
+    await waitFor(() => expect(replaceState).toHaveBeenCalledWith(window.history.state, '', '/login'));
   });
 
   it('every message says what to do next', () => {

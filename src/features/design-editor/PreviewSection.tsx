@@ -24,6 +24,10 @@ import { LogoHorizontal } from "@/reusable/brand/LogoHorizontal";
 import { Typography } from "@/reusable/ui/typography";
 import { LoginForm } from "@/features/auth/components/LoginForm";
 import { AuthLayout } from "@/features/auth/components/AuthLayout";
+import { GoogleSignInButton } from "@/features/auth/components/GoogleSignInButton";
+import { ProfileDetailsFields } from "@/features/profile/components/ProfileDetailsFields";
+import { Form } from "@/reusable/ui/form";
+import { useForm } from "react-hook-form";
 
 const chartData = [
   { month: "January", desktop: 186, mobile: 80 },
@@ -42,6 +46,23 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
+
+/** `/completar-perfil`'s building blocks on the auth card (complete-profile-page-redesign). */
+function ProfileDetailsPreview() {
+  const form = useForm({
+    defaultValues: { cpf: "", phone: "", cep: "", street: "", number: "", complement: "", neighborhood: "", city: "", state: "" },
+  });
+  return (
+    <div className="w-full flex flex-col gap-8">
+      <GoogleSignInButton />
+      <Form {...form}>
+        <form className="w-full">
+          <ProfileDetailsFields />
+        </form>
+      </Form>
+    </div>
+  );
+}
 
 export function PreviewSection() {
   return (
@@ -205,6 +226,17 @@ export function PreviewSection() {
                     <Typography variant="h3" as="h1" className="mb-2">Entre em sua conta</Typography>
                     <LoginForm onSuccess={() => { }} />
                   </div>
+                </AuthLayout>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <h3 className="font-headline text-xl mb-4 text-center">Google Button & Profile Details Fields</h3>
+            <div className="relative border border-outline/30 rounded-[var(--radius)] overflow-hidden min-h-[500px] flex items-center justify-center bg-surface-container">
+              <div className="transform scale-[0.8] origin-top w-[120%] pointer-events-none">
+                <AuthLayout>
+                  <ProfileDetailsPreview />
                 </AuthLayout>
               </div>
             </div>

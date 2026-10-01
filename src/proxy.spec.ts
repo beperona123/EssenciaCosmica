@@ -174,6 +174,14 @@ describe('proxy route gating', () => {
       expect(res.url).toContain('/completar-perfil');
     });
 
+    it('the redirect remembers the cart, so saving the profile returns there (complete-profile-page-redesign D3)', async () => {
+      verifyAccessToken.mockResolvedValue({ role: 'CUSTOMER', isProfileComplete: false });
+      const res = (await proxy(makeRequest('/carrinho', { accessToken: 't' }))) as unknown as { url: string };
+      const url = new URL(res.url);
+      expect(url.pathname).toBe('/completar-perfil');
+      expect(url.searchParams.get('returnTo')).toBe('/carrinho');
+    });
+
     it('a profile-complete token passes through', async () => {
       verifyAccessToken.mockResolvedValue({ role: 'CUSTOMER', isProfileComplete: true });
       const res = (await proxy(makeRequest('/carrinho', { accessToken: 't' }))) as unknown as { kind: string };

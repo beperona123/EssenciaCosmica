@@ -134,7 +134,11 @@ export async function proxy(request: NextRequest) {
   // "Route protection" — an address-only gap still blocks the cart, same as
   // missing cpf/phone). `/perfil` keeps its own client-side check instead.
   if (pathname.startsWith('/carrinho') && payload.isProfileComplete === false) {
-    return NextResponse.redirect(new URL('/completar-perfil', request.url));
+    // `returnTo` brings the buyer back to the cart once the profile is saved
+    // (complete-profile-page-redesign D3).
+    const url = new URL('/completar-perfil', request.url);
+    url.searchParams.set('returnTo', pathname + (request.nextUrl.search ?? ''));
+    return NextResponse.redirect(url);
   }
 
   return NextResponse.next();
