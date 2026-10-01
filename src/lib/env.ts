@@ -82,7 +82,7 @@ const tierSchemas = {
     ...core,
     ...storeConfigFallbacks,
     ...providers,
-    // Optional until `local-dev-webhook-tunneling` / `abacatepay-cli-webhook-testing` land.
+    // Optional until `local-dev-webhook-tunneling` lands.
     ABACATEPAY_WEBHOOK_SECRET: optional,
     SUPERFRETE_WEBHOOK_SECRET: optional,
     S3_ENDPOINT: optional,
