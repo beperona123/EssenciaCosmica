@@ -4,8 +4,11 @@ export const ACCESS_TOKEN_MAX_AGE = 15 * 60;
 export const REFRESH_TOKEN_MAX_AGE = 7 * 24 * 60 * 60;
 
 /**
- * Options for the `accessToken`/`refreshToken` session cookies — the single
- * source for every place that issues them (`google-login-session-handoff` D1).
+ * Options for the buyer `accessToken`/`refreshToken` session cookies — the
+ * single source for every buyer-session issuer: login, registration, refresh,
+ * the Google callback and `completeProfileAction` (`google-login-session-handoff`
+ * D1). The admin MFA route (`/api/admin/auth/verify-otp`) still sets its own
+ * (already Lax) options; moving it here is a follow-up.
  *
  * `SameSite=Lax`, not `Strict`: a top-level navigation arriving from another
  * site — the redirect chain back from Google's OAuth screen, an external link —

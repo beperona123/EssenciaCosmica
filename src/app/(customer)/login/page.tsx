@@ -6,19 +6,13 @@ import { AuthLayout } from '@/features/auth/components/AuthLayout';
 import { LoginForm } from '@/features/auth/components/LoginForm';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
-import { useAuth } from '@/features/auth/providers/AuthProvider';
+import { useRedirectIfAuthenticated } from '@/features/auth/hooks/useRedirectIfAuthenticated';
 import { GoogleSignInButton } from '@/features/auth/components/GoogleSignInButton';
 import { AuthOutcomeNotice } from '@/features/auth/components/AuthOutcomeNotice';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { isAuthenticated } = useAuth();
-
-  // The proxy already sends a signed-in visitor home; this covers a session
-  // that only resolves after render (google-login-session-handoff D2).
-  React.useEffect(() => {
-    if (isAuthenticated) router.replace('/');
-  }, [isAuthenticated, router]);
+  useRedirectIfAuthenticated();
 
   const handleSuccess = () => {
     router.push('/');

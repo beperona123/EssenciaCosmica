@@ -4,18 +4,10 @@ import React from 'react';
 import { AuthLayout } from '@/features/auth/components/AuthLayout';
 import { RegisterFlow } from '@/features/auth/components/RegisterFlow';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
-import { useAuth } from '@/features/auth/providers/AuthProvider';
-import { useRouter } from 'next/navigation';
+import { useRedirectIfAuthenticated } from '@/features/auth/hooks/useRedirectIfAuthenticated';
 
 export default function RegisterPage() {
-  const router = useRouter();
-  const { isAuthenticated } = useAuth();
-
-  // The proxy already sends a signed-in visitor home; this covers a session
-  // that only resolves after render (google-login-session-handoff D2).
-  React.useEffect(() => {
-    if (isAuthenticated) router.replace('/');
-  }, [isAuthenticated, router]);
+  useRedirectIfAuthenticated();
 
   return (
     <>

@@ -57,11 +57,23 @@ describe('profileDetailsSchema — the one validation both forms share', () => {
   });
 
   it.each([
+    ['number', 'S/N'],
+    ['number', '12A'],
+    ['neighborhood', 'Jardim Primavera II'],
+    ['city', 'Embu-Guaçu'],
+    ['city', "Santa Bárbara d'Oeste"],
+  ])('accepts a real Brazilian address value: %s = %s', (field, value) => {
+    expect(profileDetailsSchema.safeParse({ ...VALID, [field]: value }).success).toBe(true);
+  });
+
+  it.each([
     ['cpf', '111.444.777'],
     ['cpf', '111.444.777-36'],
     ['phone', '(11) 9999'],
     ['cep', '01310'],
     ['state', 'São Paulo'],
+    ['street', ''],
+    ['number', ''],
   ])('rejects an invalid %s', (field, value) => {
     expect(profileDetailsSchema.safeParse({ ...VALID, [field]: value }).success).toBe(false);
   });

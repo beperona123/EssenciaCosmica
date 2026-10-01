@@ -30,10 +30,16 @@ jest.mock('next/server', () => {
 
 import { GET } from './route';
 
-const request = { url: 'http://localhost:3000/api/auth/google', method: 'GET' } as unknown as Parameters<typeof GET>[0];
+function makeRequest(host = 'localhost:3000') {
+  return {
+    url: `http://${host}/api/auth/google`,
+    method: 'GET',
+    headers: { get: (name: string) => (name === 'host' ? host : null) },
+  } as unknown as Parameters<typeof GET>[0];
+}
 
-async function start() {
-  const res = (await GET(request, { params: Promise.resolve({}) })) as unknown as { status: number; location: string };
+async function start(host?: string) {
+  const res = (await GET(makeRequest(host), { params: Promise.resolve({}) })) as unknown as { status: number; location: string };
   return { res, url: new URL(res.location) };
 }
 
@@ -41,6 +47,10 @@ describe('GET /api/auth/google', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.GOOGLE_CLIENT_ID = 'test-client-id';
+    delete process.env.NEXT_PUBLIC_APP_URL;
+  });
+  afterAll(() => {
+    delete process.env.NEXT_PUBLIC_APP_URL;
   });
 
   it('sends the same one-time state it stores in a short-lived httpOnly Lax cookie', async () => {
@@ -70,5 +80,28 @@ describe('GET /api/auth/google', () => {
     expect(url.searchParams.get('scope')).toBe('email profile');
     expect(url.searchParams.get('response_type')).toBe('code');
     expect(url.searchParams.get('client_id')).toBe('test-client-id');
+  });
+
+  describe('canonical host (the state cookie must live where Google returns)', () => {
+    it('sends a visitor on another host to the configured app host first, setting no cookie', async () => {
+      process.env.NEXT_PUBLIC_APP_URL = 'https://essencia.com';
+      const { res, url } = await start('www.essencia.com');
+      expect(res.status).toBe(307);
+      expect(url.href).toBe('https://essencia.com/api/auth/google');
+      expect(mockCookieStore.set).not.toHaveBeenCalled();
+    });
+
+    it('starts normally on the configured host, with the matching redirect_uri', async () => {
+      process.env.NEXT_PUBLIC_APP_URL = 'https://essencia.com';
+      const { url } = await start('essencia.com');
+      expect(url.hostname).toBe('accounts.google.com');
+      expect(url.searchParams.get('redirect_uri')).toBe('https://essencia.com/api/auth/google/callback');
+      expect(mockCookieStore.set).toHaveBeenCalled();
+    });
+
+    it('does not redirect when no app URL is configured (dev and test)', async () => {
+      const { url } = await start('localhost:3001');
+      expect(url.hostname).toBe('accounts.google.com');
+    });
   });
 });

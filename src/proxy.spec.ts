@@ -151,10 +151,32 @@ describe('proxy route gating', () => {
       expect(res.kind).toBe('next');
     });
 
-    it('/login with an invalid or blocklisted token is shown, without trying a refresh', async () => {
+    it('/login with an expired access token but a live session refreshes it and goes home', async () => {
+      verifyAccessToken.mockImplementation(async (token: string) => (token === 'fresh' ? { role: 'CUSTOMER' } : null));
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        headers: { getSetCookie: () => ['accessToken=fresh; Path=/; HttpOnly', 'refreshToken=r2; Path=/; HttpOnly'] },
+      }) as unknown as typeof fetch;
+
+      const res = (await proxy(makeRequest('/login', { refreshToken: 'r' }))) as unknown as {
+        kind: string; url: string; headers: { append: jest.Mock };
+      };
+
+      expect(res.kind).toBe('redirect');
+      expect(new URL(res.url).pathname).toBe('/');
+      expect(res.headers.append).toHaveBeenCalledWith('Set-Cookie', expect.stringContaining('accessToken=fresh'));
+    });
+
+    it('/login with an invalid token and a refused refresh is shown', async () => {
       verifyAccessToken.mockResolvedValue(null);
-      global.fetch = jest.fn() as unknown as typeof fetch;
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, headers: { getSetCookie: () => [] } }) as unknown as typeof fetch;
       const res = (await proxy(makeRequest('/login', { accessToken: 'revoked', refreshToken: 'r' }))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+    });
+
+    it('/login with no cookies at all is shown without a refresh call', async () => {
+      global.fetch = jest.fn() as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/login'))) as unknown as { kind: string };
       expect(res.kind).toBe('next');
       expect(global.fetch).not.toHaveBeenCalled();
     });

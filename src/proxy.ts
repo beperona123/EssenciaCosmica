@@ -17,6 +17,27 @@ const DEV_TOOL_ROUTES = ['/tarot', '/tarotconfig', '/design-editor'];
 // (`google-login-session-handoff` D2) — never prompted to sign out first.
 const GUEST_ONLY_ROUTES = ['/login', '/cadastro'];
 
+/**
+ * Rotates the session through `/api/auth/refresh` with the request's cookies.
+ * Returns the new access token's payload (null if it doesn't verify) and the
+ * Set-Cookie headers to forward, or null when the refresh was refused.
+ */
+async function silentRefresh(request: NextRequest) {
+  const refreshUrl = new URL('/api/auth/refresh', request.url);
+  const refreshRes = await fetch(refreshUrl.toString(), {
+    method: 'POST',
+    headers: { Cookie: request.headers.get('cookie') || '' }
+  });
+  if (!refreshRes.ok) return null;
+
+  const setCookies = refreshRes.headers.getSetCookie();
+  const newAccessCookie = setCookies.find(c => c.startsWith('accessToken='));
+  if (!newAccessCookie) return null;
+
+  const newToken = newAccessCookie.split(';')[0].split('=')[1];
+  return { payload: await verifyAccessToken(newToken), setCookies };
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -49,12 +70,26 @@ export async function proxy(request: NextRequest) {
     return new NextResponse('Not Found', { status: 404 });
   }
 
-  // No silent refresh here: a visitor whose access token expired sees the page
-  // briefly, until the page's own client-side check sends them home.
+  // A live session — even one whose 15-minute access token just expired — is
+  // sent home rather than shown the login or sign-up page.
   if (GUEST_ONLY_ROUTES.includes(pathname)) {
     const token = request.cookies.get('accessToken')?.value;
-    const session = token ? await verifyAccessToken(token) : null;
-    return session ? NextResponse.redirect(new URL('/', request.url)) : NextResponse.next();
+    if (token && (await verifyAccessToken(token))) {
+      return NextResponse.redirect(new URL('/', request.url));
+    }
+    if (request.cookies.get('refreshToken')?.value) {
+      try {
+        const refreshed = await silentRefresh(request);
+        if (refreshed?.payload) {
+          const response = NextResponse.redirect(new URL('/', request.url));
+          refreshed.setCookies.forEach(cookie => response.headers.append('Set-Cookie', cookie));
+          return response;
+        }
+      } catch (error) {
+        console.error('Failed to refresh token in middleware:', error);
+      }
+    }
+    return NextResponse.next();
   }
 
   if (!isProtectedRoute && !isAdminRoute && !isDevToolRoute) {
@@ -80,7 +115,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  let token = request.cookies.get('accessToken')?.value;
+  const token = request.cookies.get('accessToken')?.value;
   let payload = token ? await verifyAccessToken(token) : null;
 
   if (!payload) {
@@ -88,28 +123,16 @@ export async function proxy(request: NextRequest) {
 
     if (refreshToken) {
       try {
-        const refreshUrl = new URL('/api/auth/refresh', request.url);
-        const refreshRes = await fetch(refreshUrl.toString(), {
-          method: 'POST',
-          headers: { Cookie: request.headers.get('cookie') || '' }
-        });
+        const refreshed = await silentRefresh(request);
+        if (refreshed) {
+          payload = refreshed.payload;
+          const response = NextResponse.next();
+          refreshed.setCookies.forEach(cookie => response.headers.append('Set-Cookie', cookie));
 
-        if (refreshRes.ok) {
-          const setCookies = refreshRes.headers.getSetCookie();
-          const newAccessCookie = setCookies.find(c => c.startsWith('accessToken='));
-
-          if (newAccessCookie) {
-            token = newAccessCookie.split(';')[0].split('=')[1];
-            payload = await verifyAccessToken(token);
-
-            const response = NextResponse.next();
-            setCookies.forEach(cookie => response.headers.append('Set-Cookie', cookie));
-
-            if (requiresAdmin && payload?.role !== 'ADMIN') {
-              return new NextResponse('Not Found', { status: 404 });
-            }
-            return response;
+          if (requiresAdmin && payload?.role !== 'ADMIN') {
+            return new NextResponse('Not Found', { status: 404 });
           }
+          return response;
         }
       } catch (error) {
         console.error('Failed to refresh token in middleware:', error);

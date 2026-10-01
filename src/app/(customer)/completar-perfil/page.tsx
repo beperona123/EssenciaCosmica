@@ -17,7 +17,8 @@ import { AuthLayout } from '@/features/auth/components/AuthLayout';
 import { AuthOutcomeNotice } from '@/features/auth/components/AuthOutcomeNotice';
 import { ProfileDetailsFields } from '@/features/profile/components/ProfileDetailsFields';
 import { profileDetailsSchema, type ProfileDetailsValues } from '@/features/profile/schemas/profileDetails.schema';
-import { safeReturnTo } from '@/features/profile/lib/returnTo';
+import { postSaveDestination } from '@/features/profile/lib/returnTo';
+import { useCartStore } from '@/store/useCartStore';
 
 /**
  * The buyer's last account step before buying — on the same rough card as
@@ -27,6 +28,7 @@ import { safeReturnTo } from '@/features/profile/lib/returnTo';
 export default function CompleteProfilePage() {
   const router = useRouter();
   const { user, refreshUser } = useAuth();
+  const isCheckoutFlow = useCartStore((s) => s.isCheckoutFlow);
   const [isLoading, setIsLoading] = useState(false);
 
   const form = useForm<ProfileDetailsValues>({
@@ -71,7 +73,7 @@ export default function CompleteProfilePage() {
     // and bounce straight back here.
     await refreshUser();
     toast.success('Cadastro completo.');
-    router.push(safeReturnTo(new URLSearchParams(window.location.search).get('returnTo')));
+    router.push(postSaveDestination(new URLSearchParams(window.location.search).get('returnTo'), isCheckoutFlow));
   };
 
   return (
