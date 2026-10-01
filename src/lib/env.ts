@@ -123,9 +123,7 @@ const tierSchemas = {
     ...storeConfigFallbacks,
     ...pixExpiry,
     ...providers,
-    // Optional until `local-dev-webhook-tunneling` lands.
-    ABACATEPAY_WEBHOOK_SECRET: optional,
-    SUPERFRETE_WEBHOOK_SECRET: optional,
+    ...webhookSecrets,
     S3_ENDPOINT: optional,
     SUPERFRETE_API_BASE: sandboxSuperFreteApiBase,
     DADOSJAH_API_BASE: optional,
