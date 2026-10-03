@@ -17,6 +17,10 @@ const DEV_TOOL_ROUTES = ['/tarot', '/tarotconfig', '/design-editor'];
 // Pages only a signed-out visitor needs. A valid session is sent home instead
 // (`google-login-session-handoff` D2) — never prompted to sign out first.
 const GUEST_ONLY_ROUTES = ['/login', '/cadastro'];
+// `/public` files (images, fonts, textures) need no session; resolving one for
+// each would fire a refresh per asset on a returning buyer's first page load.
+const STATIC_FILE = /\.[a-z0-9]+$/i;
+const CLIENT_IP_HEADERS = ['x-forwarded-for', 'cf-connecting-ip'];
 
 /**
  * Rotates the session through `/api/auth/refresh` with the request's cookies.
@@ -25,10 +29,14 @@ const GUEST_ONLY_ROUTES = ['/login', '/cadastro'];
  */
 async function silentRefresh(request: NextRequest) {
   const refreshUrl = new URL('/api/auth/refresh', request.url);
-  const refreshRes = await fetch(refreshUrl.toString(), {
-    method: 'POST',
-    headers: { Cookie: request.headers.get('cookie') || '' }
-  });
+  // The client's IP headers ride along so the rotated `Session` keeps the real
+  // client IP (`getClientIp`) instead of this loopback call's.
+  const headers: Record<string, string> = { Cookie: request.headers.get('cookie') || '' };
+  for (const name of CLIENT_IP_HEADERS) {
+    const value = request.headers.get(name);
+    if (value) headers[name] = value;
+  }
+  const refreshRes = await fetch(refreshUrl.toString(), { method: 'POST', headers });
   if (!refreshRes.ok) {
     return { refused: refreshRes.status === 401 || refreshRes.status === 403 };
   }
@@ -122,10 +130,18 @@ export async function proxy(request: NextRequest) {
     return new NextResponse('Not Found', { status: 404 });
   }
 
+  if (!requiresAdmin && !isProtectedRoute && STATIC_FILE.test(pathname)) {
+    return NextResponse.next();
+  }
+
   const session = await resolveSession(request);
   const { payload } = session;
-  // Passes the request on, carrying any refreshed cookies upstream (D2).
-  const next = () => withSession(NextResponse.next({ request: { headers: request.headers } }), session);
+  // Passes the request on, carrying any refreshed cookies upstream (D2) — the
+  // request-header override only when a refresh actually rewrote them.
+  const next = () => withSession(
+    session.setCookies ? NextResponse.next({ request: { headers: request.headers } }) : NextResponse.next(),
+    session,
+  );
   const redirect = (to: string | URL) => withSession(NextResponse.redirect(new URL(to, request.url)), session);
   const notFound = () => withSession(new NextResponse('Not Found', { status: 404 }), session);
 

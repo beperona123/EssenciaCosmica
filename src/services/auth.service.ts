@@ -464,18 +464,23 @@ export class AuthService {
     const newRefreshTokenHash = this.hashValue(rawRefreshToken);
 
     // Written before the swap so a request presenting this token right after the
-    // rotation always finds it; harmless if the swap below loses.
-    await redis.set(graceKey, session.id, 'EX', REFRESH_GRACE_SECONDS);
+    // rotation always finds it; harmless if the swap below loses. `NX`: a losing
+    // concurrent refresh must not stretch the window the winner opened.
+    await redis.set(graceKey, session.id, 'EX', REFRESH_GRACE_SECONDS, 'NX');
 
-    const rotated = await db.orm.public.Session
+    // `updateAndCount` compiles to a single `UPDATE ... WHERE id AND hash`, which
+    // Postgres re-checks after taking the row lock — a real compare-and-swap.
+    // (`update()` would select the row's identity first and then update by
+    // primary key alone, letting two concurrent refreshes both rotate.)
+    const rotatedCount = await db.orm.public.Session
       .where({ id: session.id, refreshTokenHash })
-      .update({
+      .updateAndCount({
         refreshTokenHash: newRefreshTokenHash,
         ipAddress: ip ?? session.ipAddress,
       });
 
     // A concurrent refresh already rotated this token: take the grace path.
-    if (!rotated) return { accessToken: newAccessToken };
+    if (rotatedCount === 0) return { accessToken: newAccessToken };
 
     return { accessToken: newAccessToken, refreshToken: rawRefreshToken };
   }

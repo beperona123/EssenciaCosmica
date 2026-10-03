@@ -25,6 +25,10 @@ interface AuthContextType {
   // `router.push` doesn't remount the provider. Call this before navigating
   // away from a page that just changed the session's claims.
   refreshUser: () => Promise<void>;
+  // Re-reads the session for a signed-out visitor after a navigation the proxy
+  // may have silently refreshed (`session-state-consistency` D6). Only ever
+  // signs in, never out; never rejects; concurrent calls share one read.
+  syncSession: () => Promise<void>;
   // TODO: register, resetPassword, etc.
 }
 
@@ -54,16 +58,33 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [applySession]);
 
   // `session-state-consistency` D6: the proxy silently refreshes an expired
-  // session on any navigation, so a provider that believes the visitor is
-  // signed out re-reads it whenever the pathname changes. (A navigation that
-  // lands back on the same URL is covered by `TransitionProvider`.)
+  // session on any navigation, so a signed-out provider re-reads it. Upgrade
+  // only — a slow read that finds no session never undoes a login that landed
+  // meanwhile — and one read in flight at a time, shared by both triggers
+  // (the pathname change below and `TransitionProvider`'s settle).
+  const syncInFlightRef = useRef<Promise<void> | null>(null);
+  const syncSession = useCallback(() => {
+    syncInFlightRef.current ??= readSession()
+      .then((payload) => {
+        if (payload && typeof payload.userId === 'string') applySession(payload);
+      })
+      .catch((error: unknown) => {
+        // Opportunistic: the visitor stays a guest and the next navigation retries.
+        console.warn('Session re-read failed:', error);
+      })
+      .finally(() => {
+        syncInFlightRef.current = null;
+      });
+    return syncInFlightRef.current;
+  }, [applySession]);
+
   const pathname = usePathname();
   const lastPathnameRef = useRef(pathname);
   useEffect(() => {
     if (pathname === lastPathnameRef.current) return;
     lastPathnameRef.current = pathname;
-    if (!user && !isLoading) readSession().then(applySession);
-  }, [pathname, user, isLoading, applySession]);
+    if (!user && !isLoading) void syncSession();
+  }, [pathname, user, isLoading, syncSession]);
 
   useEffect(() => {
     import('@/actions/authActions').then(({ getUserAction }) => {
@@ -104,7 +125,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated, isLoading, login, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, isAuthenticated, isLoading, login, logout, refreshUser, syncSession }}>
       {children}
     </AuthContext.Provider>
   );

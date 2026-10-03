@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { AuthProvider, useAuth } from './AuthProvider';
 import React from 'react';
 import { getUserAction } from '@/actions/authActions';
@@ -127,6 +127,39 @@ describe('AuthProvider — re-reads the session after navigation while signed ou
 
     await waitFor(() => expect(screen.getByTestId('user-name').textContent).toBe('Bernardo'));
     expect(getUserAction).toHaveBeenCalledTimes(2);
+  });
+
+  it('a slow guest re-read that finds no session never signs out a buyer who just logged in', async () => {
+    let resolveReRead: (payload: null) => void = () => {};
+    (getUserAction as jest.Mock)
+      .mockResolvedValueOnce(null) // mount
+      .mockReturnValueOnce(new Promise((resolve) => { resolveReRead = resolve; })) // navigation re-read, in flight
+      .mockResolvedValueOnce({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' }); // login()
+    const { rerender } = render(tree());
+    await waitFor(() => expect(screen.getByTestId('loading-status').textContent).toBe('Idle'));
+
+    pathname = '/login';
+    rerender(tree());
+    fireEvent.click(screen.getByText('Login'));
+    await waitFor(() => expect(screen.getByTestId('user-name').textContent).toBe('Bernardo'));
+
+    await act(async () => resolveReRead(null));
+    expect(screen.getByTestId('user-name').textContent).toBe('Bernardo');
+  });
+
+  it('a failing re-read (e.g. a stale Server Action) is swallowed, leaving the guest state', async () => {
+    (getUserAction as jest.Mock)
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('Failed to find Server Action'));
+    const { rerender } = render(tree());
+    await waitFor(() => expect(screen.getByTestId('loading-status').textContent).toBe('Idle'));
+
+    pathname = '/produtos';
+    rerender(tree());
+
+    await waitFor(() => expect(getUserAction).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
   });
 
   it('does not re-read the session on navigation while signed in', async () => {

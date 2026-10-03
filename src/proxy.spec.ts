@@ -267,6 +267,27 @@ describe('proxy route gating', () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
+    it('static files never trigger a refresh', async () => {
+      global.fetch = jest.fn() as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/images/ref_frame_final_mobile.png', { refreshToken: 'r' }))) as unknown as NextRes;
+      expect(res.kind).toBe('next');
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it("forwards the client's IP headers to the refresh, so the session keeps the real IP", async () => {
+      refreshSucceeds();
+      await proxy(makeRequest('/', { refreshToken: 'r' }, '200.1.2.3'));
+      const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+      expect(init.headers).toMatchObject({ 'x-forwarded-for': '200.1.2.3' });
+    });
+
+    it('passes the request on untouched when no refresh happened', async () => {
+      asCustomer();
+      const res = (await proxy(makeRequest('/', { accessToken: 't' }))) as unknown as NextRes;
+      expect(res.kind).toBe('next');
+      expect(res.init?.request).toBeUndefined();
+    });
+
     it('a guarded route refreshed in place still enforces the admin role', async () => {
       refreshSucceeds();
       const res = (await proxy(makeRequest('/admin', { refreshToken: 'r' }))) as unknown as { status: number };

@@ -116,10 +116,10 @@ describe('AuthService Integration (Database)', () => {
     it('rotates exactly once; both callers get an access token, only the winner a refresh token', async () => {
       const refreshToken = await registerForRefresh();
 
-      const results = await Promise.all([
-        AuthService.refreshSession(refreshToken, '127.0.0.1'),
-        AuthService.refreshSession(refreshToken, '127.0.0.1'),
-      ]);
+      // Several at once, so the reads interleave before any write commits.
+      const results = await Promise.all(
+        Array.from({ length: 5 }, () => AuthService.refreshSession(refreshToken, '127.0.0.1')),
+      );
 
       for (const result of results) expect(result.accessToken).toEqual(expect.any(String));
       const winners = results.filter((result) => result.refreshToken !== undefined);

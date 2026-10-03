@@ -345,7 +345,7 @@ describe('AuthService', () => {
         .mockReturnValueOnce(
           makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(validSession) }) }),
         )
-        .mockReturnValueOnce({ update: jest.fn().mockResolvedValue({}) });
+        .mockReturnValueOnce({ updateAndCount: jest.fn().mockResolvedValue(1) });
 
       const result = await AuthService.refreshSession('valid-token');
       expect(result.accessToken).toBeDefined();
@@ -366,7 +366,7 @@ describe('AuthService', () => {
         .mockReturnValueOnce(
           makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(validSession) }) }),
         )
-        .mockReturnValueOnce({ update: jest.fn().mockResolvedValue({}) });
+        .mockReturnValueOnce({ updateAndCount: jest.fn().mockResolvedValue(1) });
       mockedDb.orm.public.Address.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ id: 'addr1' }) });
 
       const result = await AuthService.refreshSession('valid-token');
@@ -396,10 +396,10 @@ describe('AuthService', () => {
       });
 
       it('rotates with a compare-and-swap on the presented hash and records the old hash in the grace key', async () => {
-        const update = jest.fn().mockResolvedValue({ id: 's1' });
+        const updateAndCount = jest.fn().mockResolvedValue(1);
         mockedDb.orm.public.Session.where
           .mockReturnValueOnce(sessionLookup(liveSession()))
-          .mockReturnValueOnce({ update });
+          .mockReturnValueOnce({ updateAndCount });
 
         const result = await AuthService.refreshSession('presented-token');
 
@@ -408,7 +408,7 @@ describe('AuthService', () => {
           id: 's1',
           refreshTokenHash: AuthService.hashValue('presented-token'),
         });
-        expect(update).toHaveBeenCalledWith(
+        expect(updateAndCount).toHaveBeenCalledWith(
           expect.objectContaining({ refreshTokenHash: AuthService.hashValue(result.refreshToken!) }),
         );
         expect(redis.set).toHaveBeenCalledWith(
@@ -416,13 +416,14 @@ describe('AuthService', () => {
           's1',
           'EX',
           30,
+          'NX',
         );
       });
 
       it('returns an access token only when a concurrent refresh won the rotation (CAS miss)', async () => {
         mockedDb.orm.public.Session.where
           .mockReturnValueOnce(sessionLookup(liveSession()))
-          .mockReturnValueOnce({ update: jest.fn().mockResolvedValue(null) });
+          .mockReturnValueOnce({ updateAndCount: jest.fn().mockResolvedValue(0) });
 
         const result = await AuthService.refreshSession('presented-token');
 
@@ -431,12 +432,12 @@ describe('AuthService', () => {
       });
 
       it('honours a just-rotated token found only in the grace key, without rotating again', async () => {
-        const update = jest.fn();
+        const updateAndCount = jest.fn();
         (redis.get as jest.Mock).mockResolvedValueOnce('s1');
         mockedDb.orm.public.Session.where
           .mockReturnValueOnce(sessionLookup(null)) // hash no longer on the row
           .mockReturnValueOnce(sessionLookup({ ...liveSession(), refreshTokenHash: 'winner-hash' }))
-          .mockReturnValue({ update });
+          .mockReturnValue({ updateAndCount });
 
         const result = await AuthService.refreshSession('presented-token');
 
@@ -444,7 +445,7 @@ describe('AuthService', () => {
         expect(mockedDb.orm.public.Session.where).toHaveBeenNthCalledWith(2, { id: 's1' });
         expect(decodeJwt(result.accessToken).userId).toBe('u1');
         expect(result.refreshToken).toBeUndefined();
-        expect(update).not.toHaveBeenCalled();
+        expect(updateAndCount).not.toHaveBeenCalled();
       });
 
       it('refuses a rotated-away token once the grace key has expired', async () => {
