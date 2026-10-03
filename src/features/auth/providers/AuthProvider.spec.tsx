@@ -162,6 +162,37 @@ describe('AuthProvider — re-reads the session after navigation while signed ou
     expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
   });
 
+  it('a failing first read still finishes loading, so later navigations can re-sync', async () => {
+    (getUserAction as jest.Mock)
+      .mockRejectedValueOnce(new Error('network blip')) // mount
+      .mockResolvedValueOnce({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' });
+    const { rerender } = render(tree());
+    await waitFor(() => expect(screen.getByTestId('loading-status').textContent).toBe('Idle'));
+
+    pathname = '/produtos';
+    rerender(tree());
+
+    await waitFor(() => expect(screen.getByTestId('user-name').textContent).toBe('Bernardo'));
+  });
+
+  it('a re-read still in flight when the buyer logs out never signs them back in', async () => {
+    let resolveReRead: (payload: unknown) => void = () => {};
+    (getUserAction as jest.Mock)
+      .mockResolvedValueOnce(null) // mount
+      .mockReturnValueOnce(new Promise((resolve) => { resolveReRead = resolve; }));
+    const { rerender } = render(tree());
+    await waitFor(() => expect(screen.getByTestId('loading-status').textContent).toBe('Idle'));
+
+    pathname = '/produtos';
+    rerender(tree());
+    await waitFor(() => expect(getUserAction).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByText('Logout'));
+    await act(async () => {});
+
+    await act(async () => resolveReRead({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' }));
+    expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
+  });
+
   it('does not re-read the session on navigation while signed in', async () => {
     (getUserAction as jest.Mock).mockResolvedValue({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' });
     const { rerender } = render(tree());

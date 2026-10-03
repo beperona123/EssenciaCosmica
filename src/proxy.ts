@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { decodeJwt } from 'jose';
 import { verifyAccessToken } from '@/lib/auth/jwt';
 import { getClientIp } from '@/lib/getClientIp';
 import { isAllowedAdminIp } from '@/lib/adminIpAllowlist';
@@ -21,6 +22,22 @@ const GUEST_ONLY_ROUTES = ['/login', '/cadastro'];
 // each would fire a refresh per asset on a returning buyer's first page load.
 const STATIC_FILE = /\.[a-z0-9]+$/i;
 const CLIENT_IP_HEADERS = ['x-forwarded-for', 'cf-connecting-ip'];
+const REFRESH_TIMEOUT_MS = 5000;
+
+/**
+ * Decode-only expiry check (no signature, no blocklist lookup). Public routes
+ * use it to decide whether a refresh is needed without verifying the token:
+ * they never read the payload, and the session read that does
+ * (`getUserAction`) verifies it fully.
+ */
+function isUnexpiredJwt(token: string): boolean {
+  try {
+    const { exp } = decodeJwt(token);
+    return typeof exp === 'number' && exp * 1000 > Date.now();
+  } catch {
+    return false; // undecodable: treat as missing, so a refresh can replace it
+  }
+}
 
 /**
  * Rotates the session through `/api/auth/refresh` with the request's cookies.
@@ -36,7 +53,13 @@ async function silentRefresh(request: NextRequest) {
     const value = request.headers.get(name);
     if (value) headers[name] = value;
   }
-  const refreshRes = await fetch(refreshUrl.toString(), { method: 'POST', headers });
+  // Bounded: a hung refresh must not stall every storefront request; a timeout
+  // is a transient failure (the caller continues as a guest, clearing nothing).
+  const refreshRes = await fetch(refreshUrl.toString(), {
+    method: 'POST',
+    headers,
+    signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+  });
   if (!refreshRes.ok) {
     return { refused: refreshRes.status === 401 || refreshRes.status === 403 };
   }
@@ -60,8 +83,10 @@ async function silentRefresh(request: NextRequest) {
  * the request's `Cookie` header; the responses below forward it upstream so the
  * page and any Server Action in this same request already see the new session (D2).
  */
-async function resolveSession(request: NextRequest) {
+async function resolveSession(request: NextRequest, { needsPayload }: { needsPayload: boolean }) {
   const token = request.cookies.get('accessToken')?.value;
+  if (!needsPayload && token && isUnexpiredJwt(token)) return { payload: null };
+
   const payload = token ? await verifyAccessToken(token) : null;
   if (payload) return { payload };
 
@@ -78,6 +103,9 @@ async function resolveSession(request: NextRequest) {
     }
     return { payload: refreshed.payload, setCookies: refreshed.setCookies };
   } catch (error) {
+    // Network failure or timeout: transient. Handled by serving this request as
+    // a guest (guarded routes still redirect) and keeping the cookies, so the
+    // next request retries the refresh.
     console.error('Failed to refresh token in proxy:', error);
     return { payload: null };
   }
@@ -87,12 +115,14 @@ type ResolvedSession = Awaited<ReturnType<typeof resolveSession>>;
 
 /**
  * Applies the session outcome to an outgoing response: forwards fresh cookies
- * to the browser, or clears a refresh token the server refused (D5) so later
- * requests stop retrying it.
+ * to the browser, or clears a session the server refused (D5): the refresh
+ * token, and the access token that was already missing or invalid, so later
+ * requests stop retrying and re-verifying them.
  */
 function withSession<T extends NextResponse>(response: T, session: ResolvedSession): T {
   session.setCookies?.forEach(cookie => response.headers.append('Set-Cookie', cookie));
   if (session.refused) {
+    response.cookies.set('accessToken', '', sessionCookieOptions(0));
     response.cookies.set('refreshToken', '', sessionCookieOptions(0));
   }
   return response;
@@ -134,7 +164,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const session = await resolveSession(request);
+  const isGuestOnly = GUEST_ONLY_ROUTES.includes(pathname);
+  // Only guest-only and guarded routes branch on the payload; public routes just
+  // need an expired session refreshed.
+  const session = await resolveSession(request, {
+    needsPayload: isGuestOnly || isProtectedRoute || requiresAdmin,
+  });
   const { payload } = session;
   // Passes the request on, carrying any refreshed cookies upstream (D2) — the
   // request-header override only when a refresh actually rewrote them.
@@ -147,7 +182,7 @@ export async function proxy(request: NextRequest) {
 
   // A live session — even one whose 15-minute access token just expired — is
   // sent home rather than shown the login or sign-up page.
-  if (GUEST_ONLY_ROUTES.includes(pathname)) {
+  if (isGuestOnly) {
     return payload ? redirect('/') : next();
   }
 

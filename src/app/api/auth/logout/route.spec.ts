@@ -62,6 +62,19 @@ describe('POST /api/auth/logout', () => {
     expect(logout).toHaveBeenCalledWith(undefined, 'rt');
   });
 
+  it('still clears both cookies when revocation fails, and reports the failure', async () => {
+    cookieValues.accessToken = 'at';
+    cookieValues.refreshToken = 'rt';
+    const { InfrastructureError } = jest.requireActual('@/lib/errors') as typeof import('@/lib/errors');
+    logout.mockRejectedValueOnce(new InfrastructureError('Postgres timeout'));
+
+    const res = await call();
+
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    expect(mockCookieStore.delete).toHaveBeenCalledWith('accessToken');
+    expect(mockCookieStore.delete).toHaveBeenCalledWith('refreshToken');
+  });
+
   it('succeeds and clears cookies with no session cookies at all', async () => {
     const res = await call();
     expect(res.status).toBe(200);

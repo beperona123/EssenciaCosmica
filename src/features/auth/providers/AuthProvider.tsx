@@ -45,9 +45,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const applySession = useCallback((payload: SessionPayload) => {
+  const applySession = useCallback((payload: SessionPayload, email = '') => {
     if (payload && typeof payload.userId === 'string') {
-      setUser({ id: payload.userId, firstName: payload.firstName || 'User', email: '', authProvider: payload.authProvider, isProfileComplete: payload.isProfileComplete });
+      setUser({ id: payload.userId, firstName: payload.firstName || 'User', email, authProvider: payload.authProvider, isProfileComplete: payload.isProfileComplete });
     } else {
       setUser(null);
     }
@@ -57,26 +57,39 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     applySession(await readSession());
   }, [applySession]);
 
-  // `session-state-consistency` D6: the proxy silently refreshes an expired
-  // session on any navigation, so a signed-out provider re-reads it. Upgrade
-  // only — a slow read that finds no session never undoes a login that landed
-  // meanwhile — and one read in flight at a time, shared by both triggers
-  // (the pathname change below and `TransitionProvider`'s settle).
-  const syncInFlightRef = useRef<Promise<void> | null>(null);
-  const syncSession = useCallback(() => {
-    syncInFlightRef.current ??= readSession()
+  // Bumped by every explicit login/logout. A background read started before one
+  // of them is stale and must not be applied (it could undo a logout).
+  const sessionGenerationRef = useRef(0);
+
+  /**
+   * Background session read (mount and D6 re-sync): upgrade only, and dropped if
+   * a login/logout happened while it was in flight. A failure is handled by
+   * leaving the visitor's state as it is: they stay a guest and the next
+   * navigation retries, so the storefront never breaks over a session read.
+   */
+  const readSessionInBackground = useCallback(() => {
+    const generation = sessionGenerationRef.current;
+    return readSession()
       .then((payload) => {
+        if (generation !== sessionGenerationRef.current) return;
         if (payload && typeof payload.userId === 'string') applySession(payload);
       })
       .catch((error: unknown) => {
-        // Opportunistic: the visitor stays a guest and the next navigation retries.
-        console.warn('Session re-read failed:', error);
-      })
-      .finally(() => {
-        syncInFlightRef.current = null;
+        console.warn('Session read failed; staying signed out until the next navigation:', error);
       });
-    return syncInFlightRef.current;
   }, [applySession]);
+
+  // `session-state-consistency` D6: the proxy silently refreshes an expired
+  // session on any navigation, so a signed-out provider re-reads it. One read
+  // in flight at a time, shared by both triggers (the pathname change below and
+  // `TransitionProvider`'s settle).
+  const syncInFlightRef = useRef<Promise<void> | null>(null);
+  const syncSession = useCallback(() => {
+    syncInFlightRef.current ??= readSessionInBackground().finally(() => {
+      syncInFlightRef.current = null;
+    });
+    return syncInFlightRef.current;
+  }, [readSessionInBackground]);
 
   const pathname = usePathname();
   const lastPathnameRef = useRef(pathname);
@@ -87,28 +100,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [pathname, user, isLoading, syncSession]);
 
   useEffect(() => {
-    import('@/actions/authActions').then(({ getUserAction }) => {
-      getUserAction().then((payload) => {
-        if (payload && typeof payload.userId === 'string') {
-          setUser({ id: payload.userId, firstName: payload.firstName || 'User', email: '', authProvider: payload.authProvider, isProfileComplete: payload.isProfileComplete });
-        }
-        setIsLoading(false);
-      });
-    });
-  }, []);
+    readSessionInBackground().finally(() => setIsLoading(false));
+  }, [readSessionInBackground]);
 
   const isAuthenticated = !!user;
 
   const login = async (email: string, pass: string) => {
+    sessionGenerationRef.current += 1;
     setIsLoading(true);
     try {
       const { default: axios } = await import('axios');
       await axios.post('/api/auth/login', { email, password: pass });
-      const { getUserAction } = await import('@/actions/authActions');
-      const payload = await getUserAction();
-      if (payload && typeof payload.userId === 'string') {
-        setUser({ id: payload.userId, firstName: payload.firstName || 'User', email, authProvider: payload.authProvider, isProfileComplete: payload.isProfileComplete });
-      }
+      const payload = await readSession();
+      if (payload && typeof payload.userId === 'string') applySession(payload, email);
     } catch (error) {
       setIsLoading(false);
       throw new Error(apiErrorMessage(error, 'Erro no login'));
@@ -117,6 +121,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const logout = async () => {
+    sessionGenerationRef.current += 1;
     try {
       const { default: axios } = await import('axios');
       await axios.post('/api/auth/logout');
