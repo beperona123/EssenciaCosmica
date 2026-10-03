@@ -21,7 +21,11 @@ export const POST = apiHandler(async (req: NextRequest) => {
 
     cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
 
-    cookieStore.set('refreshToken', newRefreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
+    // No refresh token on the grace path (a concurrent refresh already rotated
+    // it): leave the browser's cookie as the winning refresh set it.
+    if (newRefreshToken) {
+      cookieStore.set('refreshToken', newRefreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
+    }
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {

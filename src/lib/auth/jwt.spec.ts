@@ -74,4 +74,28 @@ describe('JWT Utilities', () => {
     const verified = await verifyAccessToken(token);
     expect(verified?.isProfileComplete).toBe(true);
   });
+
+  // `session-state-consistency` D1: public routes skip the Redis blocklist lookup.
+  describe('blocklist check', () => {
+    const { redis } = jest.requireMock('@/lib/redis') as { redis: { get: jest.Mock } };
+    beforeEach(() => redis.get.mockReset().mockResolvedValue(null));
+
+    it('rejects a blocklisted token by default', async () => {
+      redis.get.mockResolvedValue('blocked');
+      const token = await signAccessToken(basePayload);
+      expect(await verifyAccessToken(token)).toBeNull();
+    });
+
+    it('with checkBlocklist: false, verifies the signature without touching Redis', async () => {
+      const token = await signAccessToken(basePayload);
+      expect(await verifyAccessToken(token, { checkBlocklist: false })).toMatchObject(basePayload);
+      expect(redis.get).not.toHaveBeenCalled();
+    });
+
+    it('with checkBlocklist: false, still rejects a bad signature', async () => {
+      const token = await signAccessToken(basePayload);
+      const [header, payload] = token.split('.');
+      expect(await verifyAccessToken(`${header}.${payload}.forged`, { checkBlocklist: false })).toBeNull();
+    });
+  });
 });

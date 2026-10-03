@@ -87,4 +87,18 @@ describe('session cookies are SameSite=Lax on every issuing route', () => {
     expect(res.status).toBe(200);
     expectLaxSessionCookies();
   });
+
+  // `session-state-consistency` D4: a grace-window refresh returns no refresh
+  // token, and the browser must keep the one the winning refresh set.
+  it('POST /api/auth/refresh on the grace path sets only accessToken', async () => {
+    mockCookieStore.get.mockReturnValue({ value: 'just-rotated-refresh' });
+    const { AuthService } = jest.requireMock('@/services/auth.service') as { AuthService: { refreshSession: jest.Mock } };
+    AuthService.refreshSession.mockResolvedValueOnce({ accessToken: 'at' });
+
+    const res = (await refresh(makeRequest(undefined), { params: Promise.resolve({}) })) as unknown as { status: number };
+
+    expect(res.status).toBe(200);
+    expect(mockCookieStore.set.mock.calls.map((call) => call[0])).toEqual(['accessToken']);
+    expect(mockCookieStore.delete).not.toHaveBeenCalled();
+  });
 });

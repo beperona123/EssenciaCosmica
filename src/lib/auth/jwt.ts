@@ -21,10 +21,19 @@ export async function signAccessToken(payload: JwtPayload): Promise<string> {
     .sign(encodedSecret);
 }
 
-export async function verifyAccessToken(token: string): Promise<JwtPayload | null> {
+/**
+ * Verifies an access token's signature and expiry, and (by default) that its
+ * `jti` isn't on the logout blocklist. `checkBlocklist: false` skips the Redis
+ * lookup, for callers that only need "is this a genuine, unexpired token"
+ * (the proxy on public routes, `session-state-consistency` D1).
+ */
+export async function verifyAccessToken(
+  token: string,
+  { checkBlocklist = true }: { checkBlocklist?: boolean } = {},
+): Promise<JwtPayload | null> {
   try {
     const { payload } = await jwtVerify(token, encodedSecret);
-    if (payload.jti) {
+    if (checkBlocklist && payload.jti) {
       const isBlocked = await redis.get(`blocklist:jti:${payload.jti}`);
       if (isBlocked) {
         return null;

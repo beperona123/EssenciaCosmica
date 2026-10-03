@@ -29,14 +29,17 @@ jest.mock('next/server', () => {
   class MockNextResponse {
     status: number;
     headers = { append: jest.fn() };
+    cookies = { set: jest.fn() };
     kind = 'response';
     url?: string;
+    init?: { request?: { headers?: Headers } };
     constructor(_body?: unknown, init?: { status?: number }) {
       this.status = init?.status ?? 200;
     }
-    static next() {
+    static next(init?: { request?: { headers?: Headers } }) {
       const r = new MockNextResponse();
       r.kind = 'next';
+      r.init = init;
       return r;
     }
     static redirect(url: URL | string) {
@@ -49,6 +52,7 @@ jest.mock('next/server', () => {
   return { NextResponse: MockNextResponse };
 });
 
+import { RequestCookies } from 'next/dist/compiled/@edge-runtime/cookies';
 import { proxy } from './proxy';
 
 type Cookies = Record<string, string>;
@@ -60,12 +64,17 @@ type Cookies = Record<string, string>;
 const ALLOWED_IP = '1.2.3.4';
 const DISALLOWED_IP = '9.9.9.9';
 
+// Real `Headers` + Next's own `RequestCookies`, so `request.cookies.set(...)`
+// rewrites the request's `Cookie` header exactly as it does at runtime.
 function makeRequest(pathname: string, cookies: Cookies = {}, ip: string = ALLOWED_IP) {
+  const headers = new Headers({ 'x-forwarded-for': ip });
+  const cookieHeader = Object.entries(cookies).map(([name, value]) => `${name}=${value}`).join('; ');
+  if (cookieHeader) headers.set('cookie', cookieHeader);
   return {
     nextUrl: { pathname },
     url: `https://example.com${pathname}`,
-    cookies: { get: (name: string) => (cookies[name] ? { value: cookies[name] } : undefined) },
-    headers: { get: (name: string) => (name === 'x-forwarded-for' ? ip : '') },
+    cookies: new RequestCookies(headers),
+    headers,
   } as unknown as Parameters<typeof proxy>[0];
 }
 
@@ -185,6 +194,149 @@ describe('proxy route gating', () => {
       asCustomer();
       const res = (await proxy(makeRequest('/admin/login', { accessToken: 't' }))) as unknown as { kind: string };
       expect(res.kind).not.toBe('redirect');
+    });
+  });
+
+  // `session-state-consistency` D1–D3, D5: the session is resolved (and silently
+  // refreshed) on every proxied request, not only on guarded routes.
+  describe('silent refresh on every route', () => {
+    type NextRes = {
+      kind: string;
+      headers: { append: jest.Mock };
+      cookies: { set: jest.Mock };
+      init?: { request?: { headers?: Headers } };
+    };
+    const refreshSucceeds = () => {
+      verifyAccessToken.mockImplementation(async (token: string) => (token === 'fresh' ? { role: 'CUSTOMER' } : null));
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: { getSetCookie: () => ['accessToken=fresh; Path=/; HttpOnly', 'refreshToken=r2; Path=/; HttpOnly'] },
+      }) as unknown as typeof fetch;
+    };
+
+    it.each(['/', '/produtos'])('%s with only a refresh token sets fresh cookies on the response', async (path) => {
+      refreshSucceeds();
+      const res = (await proxy(makeRequest(path, { refreshToken: 'r' }))) as unknown as NextRes;
+      expect(res.kind).toBe('next');
+      expect(res.headers.append).toHaveBeenCalledWith('Set-Cookie', expect.stringContaining('accessToken=fresh'));
+      expect(res.headers.append).toHaveBeenCalledWith('Set-Cookie', expect.stringContaining('refreshToken=r2'));
+    });
+
+    it('forwards the refreshed cookies upstream so the same request renders signed in', async () => {
+      refreshSucceeds();
+      const res = (await proxy(makeRequest('/', { refreshToken: 'r', cartId: 'c1' }))) as unknown as NextRes;
+      const upstream = new RequestCookies(res.init!.request!.headers!);
+      expect(upstream.get('accessToken')?.value).toBe('fresh');
+      expect(upstream.get('refreshToken')?.value).toBe('r2');
+      // Unrelated cookies survive the rewrite.
+      expect(upstream.get('cartId')?.value).toBe('c1');
+    });
+
+    it('a refused refresh (401/403) clears the refreshToken cookie and continues as a guest', async () => {
+      verifyAccessToken.mockResolvedValue(null);
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403, headers: { getSetCookie: () => [] } }) as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/', { refreshToken: 'dead' }))) as unknown as NextRes;
+      expect(res.kind).toBe('next');
+      expect(res.cookies.set).toHaveBeenCalledWith('refreshToken', '', expect.objectContaining({ maxAge: 0, httpOnly: true }));
+    });
+
+
+    it('a transient refresh failure (5xx) clears nothing', async () => {
+      verifyAccessToken.mockResolvedValue(null);
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 503, headers: { getSetCookie: () => [] } }) as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/', { refreshToken: 'r' }))) as unknown as NextRes;
+      expect(res.kind).toBe('next');
+      expect(res.cookies.set).not.toHaveBeenCalled();
+      expect(res.headers.append).not.toHaveBeenCalled();
+    });
+
+    it('a refused refresh on a guarded route still redirects to /login and clears the cookie', async () => {
+      verifyAccessToken.mockResolvedValue(null);
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 401, headers: { getSetCookie: () => [] } }) as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/perfil', { refreshToken: 'dead' }))) as unknown as NextRes & { url: string };
+      expect(res.kind).toBe('redirect');
+      expect(new URL(res.url).pathname).toBe('/login');
+      expect(res.cookies.set).toHaveBeenCalledWith('refreshToken', '', expect.objectContaining({ maxAge: 0 }));
+    });
+
+    it('a valid access token triggers no refresh call', async () => {
+      asCustomer();
+      global.fetch = jest.fn() as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/', { accessToken: 't', refreshToken: 'r' }))) as unknown as NextRes;
+      expect(res.kind).toBe('next');
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('public routes verify the signature but skip the blocklist lookup (no Redis per storefront request)', async () => {
+      asCustomer();
+      global.fetch = jest.fn() as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/', { accessToken: 't', refreshToken: 'r' }))) as unknown as NextRes;
+      expect(res.kind).toBe('next');
+      expect(verifyAccessToken).toHaveBeenCalledWith('t', { checkBlocklist: false });
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('a public route whose token fails verification (e.g. a rotated JWT secret) still refreshes', async () => {
+      refreshSucceeds(); // 'forged' does not verify; 'fresh' does
+      await proxy(makeRequest('/', { accessToken: 'forged', refreshToken: 'r' }));
+      expect(global.fetch).toHaveBeenCalled();
+    });
+
+    it('the token a refresh just minted is verified without a blocklist lookup', async () => {
+      refreshSucceeds();
+      await proxy(makeRequest('/', { refreshToken: 'r' }));
+      expect(verifyAccessToken).toHaveBeenCalledWith('fresh', { checkBlocklist: false });
+    });
+
+    it('guarded routes keep the full verification, blocklist included', async () => {
+      asCustomer();
+      await proxy(makeRequest('/perfil', { accessToken: 't' }));
+      expect(verifyAccessToken).toHaveBeenCalledWith('t', { checkBlocklist: true });
+    });
+
+    it('a network failure on the refresh call is transient and clears nothing', async () => {
+      verifyAccessToken.mockResolvedValue(null);
+      global.fetch = jest.fn().mockRejectedValue(new TypeError('fetch failed')) as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/', { refreshToken: 'r' }))) as unknown as NextRes;
+      expect(res.kind).toBe('next');
+      expect(res.cookies.set).not.toHaveBeenCalled();
+    });
+
+    it('a refused refresh clears only the refresh token, never an access token a concurrent refresh may just have set', async () => {
+      verifyAccessToken.mockResolvedValue(null);
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403, headers: { getSetCookie: () => [] } }) as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/', { refreshToken: 'dead' }))) as unknown as NextRes;
+      expect(res.cookies.set).toHaveBeenCalledTimes(1);
+      expect(res.cookies.set).toHaveBeenCalledWith('refreshToken', '', expect.objectContaining({ maxAge: 0 }));
+    });
+
+
+    it('static files never trigger a refresh', async () => {
+      global.fetch = jest.fn() as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/images/ref_frame_final_mobile.png', { refreshToken: 'r' }))) as unknown as NextRes;
+      expect(res.kind).toBe('next');
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it("forwards the client's IP headers to the refresh, so the session keeps the real IP", async () => {
+      refreshSucceeds();
+      await proxy(makeRequest('/', { refreshToken: 'r' }, '200.1.2.3'));
+      const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+      expect(init.headers).toMatchObject({ 'x-forwarded-for': '200.1.2.3' });
+    });
+
+    it('passes the request on untouched when no refresh happened', async () => {
+      asCustomer();
+      const res = (await proxy(makeRequest('/', { accessToken: 't' }))) as unknown as NextRes;
+      expect(res.kind).toBe('next');
+      expect(res.init?.request).toBeUndefined();
+    });
+
+    it('a guarded route refreshed in place still enforces the admin role', async () => {
+      refreshSucceeds();
+      const res = (await proxy(makeRequest('/admin', { refreshToken: 'r' }))) as unknown as { status: number };
+      expect(res.status).toBe(404);
     });
   });
 

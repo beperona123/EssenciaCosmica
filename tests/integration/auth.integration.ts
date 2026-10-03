@@ -97,7 +97,8 @@ describe('AuthService Integration (Database)', () => {
     expect(updatedSession?.id).toBe(initialSession?.id);
     expect(new Date(updatedSession!.expiresAt).getTime()).toBe(new Date(initialSession!.expiresAt).getTime());
     expect(updatedSession?.refreshTokenHash).not.toBe(initialSession?.refreshTokenHash);
-    expect(updatedSession?.refreshTokenHash).toBe(AuthService.hashValue(newRefreshToken));
+    expect(newRefreshToken).toEqual(expect.any(String));
+    expect(updatedSession?.refreshTokenHash).toBe(AuthService.hashValue(newRefreshToken!));
   });
 
   it('should deny refresh if session is expired in DB', async () => {

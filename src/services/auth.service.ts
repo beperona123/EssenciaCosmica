@@ -5,12 +5,25 @@ import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEm
 import { hashPassword, comparePassword } from '@/lib/auth/password';
 import { signAccessToken, JwtPayload } from '@/lib/auth/jwt';
 import { decodeJwt } from 'jose';
-import { AuthenticationError, AuthorizationError, ConflictError, NotFoundError } from '@/lib/errors';
+import { AuthenticationError, AuthorizationError, ConflictError, InfrastructureError, NotFoundError } from '@/lib/errors';
 
 import { db } from '@/prisma/db';
 
 import { RateLimiter } from '@/lib/rateLimiter';
 import { OTP_TTL_SECONDS } from './otpConfig';
+
+/** How long a just-rotated refresh token is still honoured (design D4). */
+const REFRESH_GRACE_SECONDS = 30;
+const REFRESH_GRACE_PREFIX = 'auth:refresh_grace:';
+
+/** A malformed token can't be used anyway, so it has nothing to blocklist. */
+function decodeJwtOrNull(token: string): ReturnType<typeof decodeJwt> | null {
+  try {
+    return decodeJwt(token);
+  } catch {
+    return null;
+  }
+}
 
 export class AuthService {
   /**
@@ -395,12 +408,34 @@ export class AuthService {
     return this.login(email, password, ip);
   }
 
-  static async refreshSession(refreshTokenInput: string, ip?: string): Promise<{ accessToken: string, refreshToken: string }> {
+  /**
+   * Exchanges a refresh token for a fresh access token, rotating the refresh
+   * token (`session-state-consistency` D4). Rotation is a compare-and-swap on
+   * the presented hash, so of several parallel refreshes with one token exactly
+   * one rotates. The others — and any refresh presenting a token rotated away
+   * no more than `REFRESH_GRACE_SECONDS` ago — get an access token only, no
+   * `refreshToken`, so the browser keeps the token the winner issued.
+   */
+  static async refreshSession(refreshTokenInput: string, ip?: string): Promise<{ accessToken: string, refreshToken?: string }> {
     const refreshTokenHash = this.hashValue(refreshTokenInput);
-    const session = await db.orm.public.Session
+    const graceKey = `${REFRESH_GRACE_PREFIX}${refreshTokenHash}`;
+
+    let isGrace = false;
+    let session = await db.orm.public.Session
       .where({ refreshTokenHash })
       .include('user')
       .first();
+
+    if (!session) {
+      const graceSessionId = await redis.get(graceKey);
+      if (graceSessionId) {
+        session = await db.orm.public.Session
+          .where({ id: graceSessionId })
+          .include('user')
+          .first();
+        isGrace = true;
+      }
+    }
 
     if (!session || !session.user) {
       throw new AuthorizationError('INVALID_SESSION');
@@ -431,15 +466,35 @@ export class AuthService {
       isProfileComplete,
     };
     const newAccessToken = await signAccessToken(jwtPayload);
+
+    if (isGrace) return { accessToken: newAccessToken };
+
     const rawRefreshToken = crypto.randomBytes(32).toString('hex');
     const newRefreshTokenHash = this.hashValue(rawRefreshToken);
 
-    await db.orm.public.Session
-      .where({ id: session.id })
-      .update({
+    // Written before the swap so a request presenting this token right after the
+    // rotation always finds it; harmless if the swap below loses. `NX`: a losing
+    // concurrent refresh must not stretch the window the winner opened.
+    await redis.set(graceKey, session.id, 'EX', REFRESH_GRACE_SECONDS, 'NX');
+
+    // `updateAndCount` compiles to a single `UPDATE ... WHERE id AND hash`, which
+    // Postgres re-checks after taking the row lock — a real compare-and-swap.
+    // (`update()` would select the row's identity first and then update by
+    // primary key alone, letting two concurrent refreshes both rotate.)
+    const rotatedCount = await db.orm.public.Session
+      .where({ id: session.id, refreshTokenHash })
+      .updateAndCount({
         refreshTokenHash: newRefreshTokenHash,
         ipAddress: ip ?? session.ipAddress,
       });
+
+    // 0 rows: either a concurrent refresh already rotated this token (take the
+    // grace path) or the session was revoked meanwhile (logout) — refuse that (D7).
+    if (rotatedCount === 0) {
+      const stillExists = await db.orm.public.Session.where({ id: session.id }).first();
+      if (!stillExists) throw new AuthorizationError('INVALID_SESSION');
+      return { accessToken: newAccessToken };
+    }
 
     return { accessToken: newAccessToken, refreshToken: rawRefreshToken };
   }
@@ -466,18 +521,51 @@ export class AuthService {
     return signAccessToken(jwtPayload);
   }
 
-  static async logout(accessToken: string): Promise<void> {
-    try {
-      const payload = decodeJwt(accessToken);
-      if (payload.jti && payload.exp) {
-        const expiresInSeconds = payload.exp - Math.floor(Date.now() / 1000);
-        if (expiresInSeconds > 0) {
-          await redis.set(`blocklist:jti:${payload.jti}`, 'blocked', 'EX', expiresInSeconds);
-        }
-      }
-    } catch {
-      // If token is completely invalid/malformed, ignore
+  /**
+   * Blocklists the access token and revokes the refresh session
+   * (`session-state-consistency` D7): the `Session` row the refresh token
+   * belongs to (or, for a token rotated within the grace window, the session
+   * its grace key points at) is deleted along with that grace key, so neither
+   * a later nor an in-flight refresh can bring the session back.
+   */
+  static async logout(accessToken?: string, refreshToken?: string): Promise<void> {
+    // Independent steps, both always attempted: a Redis failure on the
+    // blocklist must not skip revoking the session, and vice versa. A failure
+    // still surfaces (the route clears the cookies regardless).
+    const results = await Promise.allSettled([
+      this.blocklistAccessToken(accessToken),
+      this.revokeRefreshSession(refreshToken),
+    ]);
+    const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (failure) {
+      const cause = failure.reason instanceof Error ? failure.reason.message : String(failure.reason);
+      throw new InfrastructureError(`Falha ao encerrar a sessão: ${cause}`);
     }
+  }
+
+  private static async blocklistAccessToken(accessToken?: string): Promise<void> {
+    if (!accessToken) return;
+    const payload = decodeJwtOrNull(accessToken);
+    if (!payload?.jti || !payload.exp) return;
+    const expiresInSeconds = payload.exp - Math.floor(Date.now() / 1000);
+    if (expiresInSeconds > 0) {
+      await redis.set(`blocklist:jti:${payload.jti}`, 'blocked', 'EX', expiresInSeconds);
+    }
+  }
+
+  /** Deletes the session the refresh token belongs to (via its grace key if just rotated). */
+  private static async revokeRefreshSession(refreshToken?: string): Promise<void> {
+    if (!refreshToken) return;
+    const refreshTokenHash = this.hashValue(refreshToken);
+    const graceKey = `${REFRESH_GRACE_PREFIX}${refreshTokenHash}`;
+    const deleted = await db.orm.public.Session.where({ refreshTokenHash }).deleteAndCount();
+    if (deleted === 0) {
+      const graceSessionId = await redis.get(graceKey);
+      if (graceSessionId) {
+        await db.orm.public.Session.where({ id: graceSessionId }).deleteAndCount();
+      }
+    }
+    await redis.del(graceKey);
   }
 
   static async googleLoginOrRegister(email: string, name: string): Promise<{ accessToken: string, refreshToken: string, isNewUser: boolean, isProfileComplete: boolean }> {
