@@ -3,6 +3,7 @@
 import * as React from "react"
 import * as LabelPrimitive from "@radix-ui/react-label"
 import { Slot } from "@radix-ui/react-slot"
+import { Lock } from "lucide-react"
 import {
   Controller,
   FormProvider,
@@ -104,24 +105,56 @@ const FormLabel = React.forwardRef<
 })
 FormLabel.displayName = "FormLabel"
 
-const FormControl = React.forwardRef<
-  React.ElementRef<typeof Slot>,
-  React.ComponentPropsWithoutRef<typeof Slot>
->(({ ...props }, ref) => {
-  const { error, formItemId, formDescriptionId, formMessageId } = useFormField()
+interface FormControlProps extends React.ComponentPropsWithoutRef<typeof Slot> {
+  /** Set from elsewhere (e.g. by a CEP lookup): shows a lock and `lockedNote`. */
+  locked?: boolean
+  /**
+   * Why the field is locked, for assistive tech only — the lock says it on
+   * screen. Passing it (locked or not) keeps the field in a stable wrapper, so
+   * locking doesn't remount the input.
+   */
+  lockedNote?: string
+}
 
-  return (
+const FormControl = React.forwardRef<React.ElementRef<typeof Slot>, FormControlProps>(
+  ({ locked = false, lockedNote, ...props }, ref) => {
+  const { error, formItemId, formDescriptionId, formMessageId } = useFormField()
+  // Its own id: the item's description id belongs to the "alterado" mark.
+  const lockedNoteId = `${formItemId}-locked-note`
+  const describedBy = [
+    formDescriptionId,
+    error && formMessageId,
+    locked && lockedNote && lockedNoteId,
+  ].filter(Boolean).join(" ")
+
+  const control = (
     <Slot
       ref={ref}
       id={formItemId}
-      aria-describedby={
-        !error
-          ? `${formDescriptionId}`
-          : `${formDescriptionId} ${formMessageId}`
-      }
+      aria-describedby={describedBy}
       aria-invalid={!!error}
       {...props}
     />
+  )
+
+  if (lockedNote === undefined) {
+    return control
+  }
+
+  return (
+    <div className="relative w-full">
+      {control}
+      {locked && (
+        <>
+          <Lock
+            data-locked-icon
+            aria-hidden="true"
+            className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 opacity-60"
+          />
+          <span id={lockedNoteId} className="sr-only">{lockedNote}</span>
+        </>
+      )}
+    </div>
   )
 })
 FormControl.displayName = "FormControl"

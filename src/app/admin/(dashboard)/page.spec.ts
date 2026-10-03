@@ -85,6 +85,8 @@ const AUDITED = [
   'src/app/admin/(dashboard)/categories/page.tsx',
   'src/features/admin/components/CategoryForm.tsx',
   'src/features/admin/components/ActiveCategoryGuard.tsx',
+  // address-cep-autofill
+  'src/features/admin/components/CorrectedAddressFields.tsx',
 ];
 
 /**

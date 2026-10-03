@@ -51,6 +51,16 @@ describe('lookupCepAction', () => {
     );
   });
 
+  it('also caps lookups store-wide, since the client IP comes from a header a script can vary', async () => {
+    mockLookup.mockResolvedValue({ ok: true, value: PAULISTA });
+
+    await lookupCepAction('01310-100');
+
+    expect(mockCheck).toHaveBeenCalledWith(
+      expect.objectContaining({ prefix: 'cep_lookup', identifier: 'all', identifierLimit: 300, windowSeconds: 60 }),
+    );
+  });
+
   it('answers rate_limited instead of throwing when the limit is hit', async () => {
     mockCheck.mockRejectedValue(new RateLimitError());
 

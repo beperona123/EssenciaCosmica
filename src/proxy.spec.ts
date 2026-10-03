@@ -65,14 +65,16 @@ const ALLOWED_IP = '1.2.3.4';
 const DISALLOWED_IP = '9.9.9.9';
 
 // Real `Headers` + Next's own `RequestCookies`, so `request.cookies.set(...)`
-// rewrites the request's `Cookie` header exactly as it does at runtime.
-function makeRequest(pathname: string, cookies: Cookies = {}, ip: string = ALLOWED_IP) {
+// rewrites the request's `Cookie` header exactly as it does at runtime. `path`
+// may carry a query (`/completar-perfil?returnTo=...`).
+function makeRequest(path: string, cookies: Cookies = {}, ip: string = ALLOWED_IP) {
+  const { pathname, search, searchParams } = new URL(path, 'https://example.com');
   const headers = new Headers({ 'x-forwarded-for': ip });
   const cookieHeader = Object.entries(cookies).map(([name, value]) => `${name}=${value}`).join('; ');
   if (cookieHeader) headers.set('cookie', cookieHeader);
   return {
-    nextUrl: { pathname },
-    url: `https://example.com${pathname}`,
+    nextUrl: { pathname, search, searchParams },
+    url: `https://example.com${path}`,
     cookies: new RequestCookies(headers),
     headers,
   } as unknown as Parameters<typeof proxy>[0];
@@ -362,6 +364,25 @@ describe('proxy route gating', () => {
       expect(res.kind).toBe('next');
     });
 
+    it('also applies when the session had to be refreshed, keeping the new cookies', async () => {
+      verifyAccessToken.mockImplementation(async (token: string) =>
+        token === 'fresh' ? { role: 'CUSTOMER', isProfileComplete: false } : null);
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        headers: { getSetCookie: () => ['accessToken=fresh; Path=/; HttpOnly', 'refreshToken=r2; Path=/; HttpOnly'] },
+      }) as unknown as typeof fetch;
+
+      const res = (await proxy(makeRequest('/carrinho', { refreshToken: 'r' }))) as unknown as {
+        kind: string; url: string; headers: { append: jest.Mock };
+      };
+
+      expect(res.kind).toBe('redirect');
+      const url = new URL(res.url);
+      expect(url.pathname).toBe('/completar-perfil');
+      expect(url.searchParams.get('returnTo')).toBe('/carrinho');
+      expect(res.headers.append).toHaveBeenCalledWith('Set-Cookie', expect.stringContaining('accessToken=fresh'));
+    });
+
     it('/perfil is unaffected by the incomplete-profile flag (client-side check handles it there)', async () => {
       verifyAccessToken.mockResolvedValue({ role: 'CUSTOMER', isProfileComplete: false });
       const res = (await proxy(makeRequest('/perfil', { accessToken: 't' }))) as unknown as { kind: string };
@@ -372,6 +393,54 @@ describe('proxy route gating', () => {
       verifyAccessToken.mockResolvedValue({ role: 'ADMIN', isProfileComplete: false });
       const res = (await proxy(makeRequest('/admin', { accessToken: 't' }))) as unknown as { kind: string };
       expect(res.kind).toBe('next');
+    });
+  });
+
+  describe('/completar-perfil with a complete profile (profile-field-edit-state D7)', () => {
+    const asComplete = () => verifyAccessToken.mockResolvedValue({ role: 'CUSTOMER', isProfileComplete: true });
+
+    it('redirects to /perfil', async () => {
+      asComplete();
+      const res = (await proxy(makeRequest('/completar-perfil', { accessToken: 't' }))) as unknown as { kind: string; url: string };
+      expect(res.kind).toBe('redirect');
+      expect(new URL(res.url).pathname).toBe('/perfil');
+    });
+
+    it('honours a same-origin returnTo', async () => {
+      asComplete();
+      const res = (await proxy(makeRequest('/completar-perfil?returnTo=%2Fcarrinho', { accessToken: 't' }))) as unknown as { url: string };
+      expect(new URL(res.url).pathname).toBe('/carrinho');
+    });
+
+    it('ignores an external returnTo and goes to /perfil', async () => {
+      asComplete();
+      const res = (await proxy(makeRequest('/completar-perfil?returnTo=%2F%2Fevil.example', { accessToken: 't' }))) as unknown as { url: string };
+      const url = new URL(res.url);
+      expect(url.origin).toBe('https://example.com');
+      expect(url.pathname).toBe('/perfil');
+    });
+
+    it('an incomplete profile is still shown the page', async () => {
+      verifyAccessToken.mockResolvedValue({ role: 'CUSTOMER', isProfileComplete: false });
+      const res = (await proxy(makeRequest('/completar-perfil', { accessToken: 't' }))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+    });
+
+    it('also redirects when the session had to be refreshed, keeping the new cookies', async () => {
+      verifyAccessToken.mockImplementation(async (token: string) =>
+        token === 'fresh' ? { role: 'CUSTOMER', isProfileComplete: true } : null);
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        headers: { getSetCookie: () => ['accessToken=fresh; Path=/; HttpOnly', 'refreshToken=r2; Path=/; HttpOnly'] },
+      }) as unknown as typeof fetch;
+
+      const res = (await proxy(makeRequest('/completar-perfil', { refreshToken: 'r' }))) as unknown as {
+        kind: string; url: string; headers: { append: jest.Mock };
+      };
+
+      expect(res.kind).toBe('redirect');
+      expect(new URL(res.url).pathname).toBe('/perfil');
+      expect(res.headers.append).toHaveBeenCalledWith('Set-Cookie', expect.stringContaining('accessToken=fresh'));
     });
   });
 

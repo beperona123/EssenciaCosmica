@@ -28,6 +28,14 @@ describe('AddressService.assertMatchesCep', () => {
     expect(mockLookup).toHaveBeenCalledWith('13450-000');
   });
 
+  it('treats hyphens and spaces in a city name alike ("Embu Guaçu" is "Embu-Guaçu")', async () => {
+    mockLookup.mockResolvedValue({ ok: true, value: { ...SANTA_BARBARA, city: 'Embu-Guaçu' } });
+
+    await expect(
+      AddressService.assertMatchesCep({ cep: '06900-000', city: 'Embu Guaçu', state: 'SP' }),
+    ).resolves.toBeUndefined();
+  });
+
   it('rejects a UF that differs from the CEP, naming the field', async () => {
     mockLookup.mockResolvedValue({ ok: true, value: SANTA_BARBARA });
 

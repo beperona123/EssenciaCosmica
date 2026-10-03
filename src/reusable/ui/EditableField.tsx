@@ -62,19 +62,22 @@ EditableStateSelect.displayName = 'EditableStateSelect';
 interface EditableFieldItemProps {
   label: string;
   className?: string;
+  /** See `FormControl`: a lock plus a note for assistive tech. */
+  locked?: boolean;
+  lockedNote?: string;
   /** The single input; it receives the label/description/error wiring. */
   children: React.ReactElement;
 }
 
 /** Label + "alterado" mark, the input, and its error — inside a `FormField`. */
-export function EditableFieldItem({ label, className, children }: EditableFieldItemProps) {
+export function EditableFieldItem({ label, className, locked, lockedNote, children }: EditableFieldItemProps) {
   return (
     <FormItem className={className ?? 'text-umber'}>
       <div className="flex items-center gap-3">
         <FormLabel className="font-label text-umber">{label}</FormLabel>
         <FormChangedMark />
       </div>
-      <FormControl>{children}</FormControl>
+      <FormControl locked={locked} lockedNote={lockedNote}>{children}</FormControl>
       <FormMessage className="text-error" />
     </FormItem>
   );

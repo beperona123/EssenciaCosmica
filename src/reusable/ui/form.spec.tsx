@@ -46,3 +46,49 @@ describe('FormChangedMark', () => {
     expect(screen.queryByText('alterado')).not.toBeInTheDocument();
   });
 });
+
+function LockedHarness({ locked }: { locked: boolean }) {
+  const form = useForm({ defaultValues: { city: 'São Paulo' } });
+  return (
+    <Form {...form}>
+      <form>
+        <FormField
+          control={form.control}
+          name="city"
+          render={({ field }) => (
+            <FormItem>
+              <div>
+                <FormLabel>Cidade</FormLabel>
+                <FormChangedMark />
+              </div>
+              <FormControl locked={locked} lockedNote="Preenchido pelo CEP.">
+                <input readOnly={locked} {...field} />
+              </FormControl>
+            </FormItem>
+          )}
+        />
+      </form>
+    </Form>
+  );
+}
+
+describe('FormControl locked', () => {
+  it('adds a lock and a visually hidden note to the field description, keeping the item\'s own ids', () => {
+    render(<LockedHarness locked />);
+    const input = screen.getByLabelText('Cidade');
+
+    expect(input).toHaveAccessibleDescription('Preenchido pelo CEP.');
+    expect(screen.getByText('Preenchido pelo CEP.')).toHaveClass('sr-only');
+    expect(input.parentElement?.querySelector('[data-locked-icon]')).not.toBeNull();
+    // The item's description id (used by the "alterado" mark) is still referenced.
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toHaveLength(2);
+  });
+
+  it('shows neither the lock nor the note while unlocked', () => {
+    render(<LockedHarness locked={false} />);
+    const input = screen.getByLabelText('Cidade');
+
+    expect(screen.queryByText('Preenchido pelo CEP.')).not.toBeInTheDocument();
+    expect(input.parentElement?.querySelector('[data-locked-icon]')).toBeNull();
+  });
+});

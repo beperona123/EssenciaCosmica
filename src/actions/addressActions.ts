@@ -100,6 +100,10 @@ export async function lookupCepAction(cep: string): Promise<LookupCepResult> {
       prefix: 'cep_lookup',
       ip: getClientIp({ headers: await headers() }),
       ipLimit: 60,
+      // The IP comes from a header a script can vary, so a store-wide cap
+      // keeps the providers from throttling the server's own IP.
+      identifier: 'all',
+      identifierLimit: 300,
       windowSeconds: 60,
     });
   } catch (error) {

@@ -5,8 +5,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Typography } from '@/reusable/ui/typography';
 import { Input } from '@/reusable/ui/input';
-import { Lock } from 'lucide-react';
 import { EditableSection } from '@/reusable/ui/EditableSection';
+import { LOCKED_FIELD_CLASS } from '@/reusable/ui/form-inputs/lockedField';
 import {
   EditableCpfInput,
   EditableFieldItem,
@@ -31,9 +31,11 @@ interface PersonalInfoSectionProps {
    *  omitted the component loads the signed-in user's real profile. */
   initialData?: PersonalInfoData;
   onSave?: (data: PersonalInfoData) => void;
+  /** `GOOGLE` accounts are told their e-mail comes from Google. */
+  authProvider?: string;
 }
 
-export function PersonalInfoSection({ initialData, onSave }: PersonalInfoSectionProps) {
+export function PersonalInfoSection({ initialData, onSave, authProvider }: PersonalInfoSectionProps) {
   const [isEditing, setIsEditing] = useState(false);
 
   const [modalState, setModalState] = useState<{
@@ -170,15 +172,15 @@ export function PersonalInfoSection({ initialData, onSave }: PersonalInfoSection
               name="email"
               render={({ field }) => (
                 <FormItem className="text-umber">
-                  <FormLabel className="flex items-center gap-1.5 font-label text-umber">
-                    E-mail
-                    <Lock aria-hidden="true" className="size-3.5" />
-                  </FormLabel>
-                  <FormControl>
-                    <Input variant="readOnlyView" readOnly {...field} />
+                  <FormLabel className="font-label text-umber">E-mail</FormLabel>
+                  {/* Locked like the CEP's city/UF: never part of this form. */}
+                  <FormControl locked lockedNote="Não pode ser alterado aqui.">
+                    <Input variant="readOnlyView" readOnly className={LOCKED_FIELD_CLASS.light} {...field} />
                   </FormControl>
                   <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal text-umber">
-                    Para alterar seu e-mail, entre em contato com o suporte.
+                    {authProvider === 'GOOGLE'
+                      ? 'Seu e-mail vem da sua conta Google.'
+                      : 'Para alterar seu e-mail, entre em contato com o suporte.'}
                   </Typography>
                 </FormItem>
               )}

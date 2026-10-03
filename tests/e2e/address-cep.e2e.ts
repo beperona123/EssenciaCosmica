@@ -1,6 +1,7 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { redis } from '../../src/lib/redis';
+import { signInWithMockGoogle } from './google-oauth';
 
 /**
  * `address-cep-autofill` — the CEP fills the address, a CEP that doesn't exist
@@ -57,9 +58,11 @@ async function typeCep(input: Locator, digits: string) {
 }
 
 test.describe('CEP autofill on /completar-perfil', () => {
-  test('a real CEP fills the address and locks city and UF; a missing one blocks saving', async ({ page, request }) => {
-    await registerAndSignIn(page, request, `cep-complete-${Date.now()}@test.com`);
-    await page.goto('/completar-perfil');
+  test('a real CEP fills the address and locks city and UF; a missing one blocks saving', async ({ page }) => {
+    // A new Google account has no cpf/phone/address, so it lands here; a
+    // complete profile would be redirected away (profile-field-edit-state D7).
+    await signInWithMockGoogle(page, `cep-complete-${Date.now()}@test.com`);
+    await expect(page).toHaveURL(/\/completar-perfil/);
     await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
 
     const cep = page.locator('input[name="cep"]');
@@ -71,7 +74,9 @@ test.describe('CEP autofill on /completar-perfil', () => {
     await expect(city).toHaveValue('São Paulo');
     await expect(city).toHaveAttribute('readonly', '');
     await expect(page.locator('input[name="state"]')).toHaveValue('SP — São Paulo');
-    await expect(page.getByText('Cidade e estado preenchidos pelo CEP.')).toBeVisible();
+    // Recessed and locked, not annotated (address-cep-autofill D5).
+    await expect(page.getByText('Cidade e estado preenchidos pelo CEP.')).toHaveCount(0);
+    await expect(city).toHaveAccessibleDescription(/preenchido pelo CEP/i);
     await expect(page.locator('input[name="number"]')).toBeFocused();
 
     await typeCep(cep, '99999999');

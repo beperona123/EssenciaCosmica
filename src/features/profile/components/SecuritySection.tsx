@@ -99,7 +99,7 @@ export function SecuritySection() {
   return (
     <div className="w-full flex flex-col gap-2 w-full lg:max-w-6xl">
       <div className='flex flex-col mb-2'>
-        <Typography variant="h3" color="light-bg">Redefinir Senha</Typography>
+        <Typography as="h2" variant="h3" color="light-bg">Segurança</Typography>
       </div>
 
       {step === 0 && (

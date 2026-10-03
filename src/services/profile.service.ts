@@ -2,7 +2,6 @@ import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { NotFoundError, AuthorizationError } from '@/lib/errors';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
-import { AddressService } from '@/services/address.service';
 
 export class ProfileService {
   
@@ -33,7 +32,6 @@ export class ProfileService {
   }
 
   static async createOrUpdateMainAddress(userId: string, addressData: { cep: string; street: string; number: string; complement?: string; district: string; city: string; state: string }) {
-    await AddressService.assertMatchesCep(addressData);
     const existingMain = await db.orm.public.Address.where({ userId, isMain: true }).first();
 
     if (existingMain) {

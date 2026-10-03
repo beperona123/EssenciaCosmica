@@ -43,16 +43,17 @@ function PhoneSection() {
 }
 
 describe('Editable masked inputs', () => {
-  it('take the section style: read-only text in view, the lifted field in edit, no stray variant attribute', () => {
+  it('take the section style: the quiet outline in view, the lifted field in edit, no stray variant attribute', () => {
     render(<PhoneSection />);
     const input = screen.getByLabelText('Telefone');
     expect(input).toHaveAttribute('readonly');
-    expect(input.className).toContain('border-transparent');
+    expect(input.className.split(/\s+/)).toContain('border-umber/35');
     expect(input).not.toHaveAttribute('variant');
 
     fireEvent.click(screen.getByRole('button', { name: 'Editar contato' }));
     expect(input).not.toHaveAttribute('readonly');
-    expect(input.className).toContain('border-umber');
+    expect(input.className.split(/\s+/)).toContain('border-umber');
+    expect(input.className.split(/\s+/)).toContain('bg-pure-white/60');
   });
 
   it('keep the form value in step with the re-masked field (dynamic phone mask)', async () => {

@@ -2,6 +2,7 @@
 
 import { ProfileService } from '@/services/profile.service';
 import { AuthService } from '@/services/auth.service';
+import { AddressService } from '@/services/address.service';
 import { getUserAction } from './authActions';
 import { ValidationError } from '@/lib/errors';
 import { revalidatePath } from 'next/cache';
@@ -107,6 +108,10 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
       throw new ValidationError(parsed.error.issues.map((issue) => issue.message).join(', '));
     }
     const details = parsed.data;
+
+    // Before any write: a CEP rejection must not leave cpf/phone saved
+    // without an address (address-cep-autofill D3).
+    await AddressService.assertMatchesCep({ cep: details.cep, city: details.city, state: details.state });
 
     await ProfileService.updatePersonalData(user.userId, {
       phone: details.phone,

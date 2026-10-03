@@ -75,13 +75,15 @@ export class AddressService {
 
     if (!address) throw new NotFoundError('Endereço não encontrado');
 
-    // Re-check only when the CEP, city or UF changes, against the merged result.
-    if (data.cep !== undefined || data.city !== undefined || data.state !== undefined) {
-      await AddressService.assertMatchesCep({
-        cep: data.cep ?? address.cep,
-        city: data.city ?? address.city,
-        state: data.state ?? address.state,
-      });
+    // Re-check only when the CEP, city or UF actually changes — the forms send
+    // every field on each save — against the merged result.
+    const next = {
+      cep: data.cep ?? address.cep,
+      city: data.city ?? address.city,
+      state: data.state ?? address.state,
+    };
+    if (next.cep !== address.cep || next.city !== address.city || next.state !== address.state) {
+      await AddressService.assertMatchesCep(next);
     }
 
     if (data.isMain && !address.isMain) {

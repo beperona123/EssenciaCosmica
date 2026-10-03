@@ -57,6 +57,18 @@ describe('EditableSection', () => {
     expect(screen.queryByRole('button', { name: 'Cancelar' })).not.toBeInTheDocument();
   });
 
+  it('puts "Editar" after the fields as a filled button whose visible text is its name', () => {
+    render(<Harness />);
+    const edit = screen.getByRole('button', { name: 'Editar dados pessoais' });
+    const lastField = screen.getByLabelText('Dados pessoais campo 2');
+
+    // Where "Salvar alterações" appears in edit, not in the header.
+    expect(lastField.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(edit).toHaveTextContent('Editar dados pessoais');
+    expect(edit).toHaveAttribute('type', 'button');
+    expect(edit.className).toMatch(/\bbg-/);
+  });
+
   it('Editar switches the whole section to edit and focuses the first field', () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'Editar dados pessoais' }));

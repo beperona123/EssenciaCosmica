@@ -60,13 +60,22 @@ test.describe('Profile Page Access Control', () => {
     expect(page.url()).toContain('/login');
   });
 
+  test('A complete profile opening /completar-perfil lands on /perfil (profile-field-edit-state D7)', async ({ page, request }) => {
+    await registerAndSignIn(page, request, `profile-complete-${Date.now()}@test.com`);
+
+    await page.goto('/completar-perfil');
+
+    await expect(page).toHaveURL(/\/perfil$/);
+    await expect(page.getByRole('heading', { name: 'Dados pessoais' })).toBeVisible();
+  });
+
   test('Should show error modal when changing password with wrong current password', async ({ page, request }) => {
     await registerAndSignIn(page, request, `profile-sec-${Date.now()}@test.com`);
 
     // Go to profile and click security tab
     await page.goto('/perfil');
-    await page.getByRole('button', { name: /redefinir senha/i }).click();
-    await expect(page.locator('p:has-text("Redefinir Senha")').nth(1)).toBeVisible();
+    await page.getByRole('button', { name: 'Segurança' }).click();
+    await expect(page.getByRole('heading', { name: 'Segurança' })).toBeVisible();
 
     // Fill wrong current password
     await page.fill('input[name="currentPassword"]', 'WrongOldPassword123!');

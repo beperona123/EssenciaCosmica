@@ -94,7 +94,16 @@ describe('AddressForm — CEP autofill and the UF selector (address-cep-autofill
     expect(screen.getByLabelText('Rua / Avenida / Travessa')).toHaveValue('Avenida Paulista');
     expect(screen.getByLabelText('Cidade')).toHaveAttribute('readonly');
     expect(screen.getByLabelText('Estado')).toHaveValue('SP — São Paulo');
-    expect(screen.getByText('Cidade e estado preenchidos pelo CEP.')).toBeInTheDocument();
+    // Recessed, not annotated (address-cep-autofill D5): no visible note, no
+    // dashed edge, a lock on each field, and the reason in its description.
+    expect(screen.queryByText('Cidade e estado preenchidos pelo CEP.')).not.toBeInTheDocument();
+    for (const label of ['Cidade', 'Estado']) {
+      const field = screen.getByLabelText(label);
+      expect(field.className).not.toMatch(/border-dashed/);
+      expect(field).toHaveAccessibleDescription(/preenchido pelo CEP/i);
+      expect(field.parentElement?.querySelector('[data-locked-icon]')).not.toBeNull();
+    }
+    expect(screen.getByLabelText('Rua / Avenida / Travessa')).not.toHaveAccessibleDescription(/preenchido pelo CEP/i);
     expect(screen.getByLabelText('Número')).toHaveFocus();
   });
 

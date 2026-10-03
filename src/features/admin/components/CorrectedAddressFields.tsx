@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Input } from '@/reusable/ui/input';
 import { Label } from '@/reusable/ui/label';
+import { Typography } from '@/reusable/ui/typography';
 import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
 import { StateSelect } from '@/reusable/ui/form-inputs/StateSelect';
 import { useCepLookup } from '@/features/address/hooks/useCepLookup';
@@ -96,12 +97,19 @@ export function CorrectedAddressFields({
           className={FIELD}
           aria-describedby="corrected-cep-status"
         />
-        <p id="corrected-cep-status" role="status" aria-live="polite" className="text-xs text-umber">
+        <Typography
+          id="corrected-cep-status"
+          role="status"
+          aria-live="polite"
+          variant="label"
+          color="light-bg"
+          className="text-xs normal-case tracking-normal text-umber"
+        >
           {status === 'not_found' ? CEP_NOT_FOUND_MESSAGE
             : status === 'unavailable' ? 'Busca de CEP indisponível — preencha manualmente.'
             : status === 'loading' ? 'Buscando endereço…'
             : ''}
-        </p>
+        </Typography>
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor="corrected-state" className="text-umber text-xs">UF</Label>

@@ -39,6 +39,32 @@ describe('PersonalInfoSection', () => {
     expect(screen.getAllByRole('button', { name: /^Editar/ })).toHaveLength(1);
   });
 
+  describe('the e-mail row', () => {
+    it('is locked like the CEP-locked fields: the recessed style and a lock inside the field', () => {
+      render(<PersonalInfoSection initialData={mockPersonalInfo} />);
+      const email = screen.getByDisplayValue(mockPersonalInfo.email);
+
+      expect(email).toHaveAttribute('readonly');
+      expect(email.className.split(/\s+/)).toEqual(expect.arrayContaining(['bg-umber/8', 'border-transparent', 'text-umber/75']));
+      expect(email.parentElement?.querySelector('[data-locked-icon]')).not.toBeNull();
+      expect(email).toHaveAccessibleDescription(/não pode ser alterado aqui/i);
+    });
+
+    it('tells a Google account its e-mail comes from Google, not to contact support', () => {
+      render(<PersonalInfoSection initialData={mockPersonalInfo} authProvider="GOOGLE" />);
+
+      expect(screen.getByText('Seu e-mail vem da sua conta Google.')).toBeInTheDocument();
+      expect(screen.queryByText(/entre em contato com o suporte/i)).not.toBeInTheDocument();
+    });
+
+    it('tells a password account to contact support', () => {
+      render(<PersonalInfoSection initialData={mockPersonalInfo} authProvider="LOCAL" />);
+
+      expect(screen.getByText(/entre em contato com o suporte/i)).toBeInTheDocument();
+      expect(screen.queryByText('Seu e-mail vem da sua conta Google.')).not.toBeInTheDocument();
+    });
+  });
+
   it('renders in view mode: values are read-only text, not disabled, and nothing to save', () => {
     render(<PersonalInfoSection initialData={mockPersonalInfo} onSave={mockOnSave} />);
 
@@ -56,6 +82,15 @@ describe('PersonalInfoSection', () => {
 
     expect(screen.getByRole('heading', { name: 'Dados pessoais' })).toBeInTheDocument();
     expect(screen.queryByText('Salvar alterações')).not.toBeInTheDocument();
+  });
+
+  it('shows "Editar dados pessoais" as a visible button below every field, e-mail included', () => {
+    render(<PersonalInfoSection initialData={mockPersonalInfo} onSave={mockOnSave} />);
+    const edit = screen.getByRole('button', { name: 'Editar dados pessoais' });
+
+    expect(edit).toHaveTextContent('Editar dados pessoais');
+    const email = screen.getByDisplayValue(mockPersonalInfo.email);
+    expect(email.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('Editar unlocks the whole section except the e-mail and focuses the first field', () => {

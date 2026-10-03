@@ -65,7 +65,7 @@ describe('ProfileDetailsFields — CEP autofill and the UF selector (address-cep
     expect(within(select).getAllByRole('option')).toHaveLength(28);
   });
 
-  it('typing a CEP fills the address, locks city and UF, and says where they came from', async () => {
+  it('typing a CEP fills the address and locks city and UF in a recessed style', async () => {
     lookup.mockResolvedValue({
       status: 'found',
       address: { cep: '01310100', street: 'Avenida Paulista', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' },
@@ -82,7 +82,16 @@ describe('ProfileDetailsFields — CEP autofill and the UF selector (address-cep
     expect(screen.getByLabelText('Estado')).toHaveAttribute('readonly');
     expect(screen.getByLabelText('Estado')).toHaveValue('SP — São Paulo');
     expect(screen.getByLabelText('Rua')).not.toHaveAttribute('readonly');
-    expect(screen.getByText('Cidade e estado preenchidos pelo CEP.')).toBeInTheDocument();
+    // Recessed, not annotated (address-cep-autofill D5): no visible note, no
+    // dashed edge, a lock on each field, and the reason in its description.
+    expect(screen.queryByText('Cidade e estado preenchidos pelo CEP.')).not.toBeInTheDocument();
+    for (const label of ['Cidade', 'Estado']) {
+      const field = screen.getByLabelText(label);
+      expect(field.className).not.toMatch(/border-dashed/);
+      expect(field).toHaveAccessibleDescription(/preenchido pelo CEP/i);
+      expect(field.parentElement?.querySelector('[data-locked-icon]')).not.toBeNull();
+    }
+    expect(screen.getByLabelText('Rua')).not.toHaveAccessibleDescription(/preenchido pelo CEP/i);
     expect(screen.getByLabelText('Número')).toHaveFocus();
   });
 

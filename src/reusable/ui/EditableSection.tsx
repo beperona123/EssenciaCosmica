@@ -151,7 +151,7 @@ export interface EditableSectionProps {
   title: string;
   /** Heading in edit, e.g. "Editando dados pessoais". Defaults to `title`. */
   editingTitle?: string;
-  /** Accessible name of the "Editar" button; must start with "Editar". */
+  /** Visible text and name of the "Editar" button at the bottom; must start with "Editar". */
   editLabel?: string;
   description?: React.ReactNode;
   isEditing: boolean;
@@ -256,7 +256,7 @@ function EditableSectionRoot({
         />
 
         {showHeader && (
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-4">
             <div className="flex flex-col gap-2">
               <Typography as="h2" variant="h3" color="light-bg">
                 {isEditing ? (editingTitle ?? title) : title}
@@ -267,23 +267,24 @@ function EditableSectionRoot({
                 </Typography>
               )}
             </div>
-            {!isEditing && editLabel && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label={editLabel}
-                onClick={startEditing}
-                className="shrink-0 text-umber underline-offset-4 hover:underline focus-visible:ring-secondary"
-              >
-                <Pencil aria-hidden="true" />
-                Editar
-              </Button>
-            )}
           </div>
         )}
 
         {children}
+
+        {/* Where "Salvar alterações" sits in edit: each state's main action in one place. */}
+        {!isEditing && editLabel && (
+          <Button
+            type="button"
+            variant="modal"
+            size="modal"
+            onClick={startEditing}
+            className="focus-visible:ring-secondary"
+          >
+            <Pencil aria-hidden="true" />
+            {editLabel}
+          </Button>
+        )}
       </div>
 
       <FeedbackModal

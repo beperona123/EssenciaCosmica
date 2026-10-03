@@ -34,7 +34,7 @@ describe('ProfileSidebar', () => {
     );
     expect(screen.getByText('Dados pessoais')).toBeInTheDocument();
     expect(screen.getByText('Meus Pedidos')).toBeInTheDocument();
-    expect(screen.getByText('Redefinir Senha')).toBeInTheDocument();
+    expect(screen.getByText('Segurança')).toBeInTheDocument();
     expect(screen.getByText('Endereços')).toBeInTheDocument();
     expect(screen.getByText('Sair da conta')).toBeInTheDocument();
   });
@@ -49,7 +49,7 @@ describe('ProfileSidebar', () => {
       />
     );
     
-    fireEvent.click(screen.getByText('Redefinir Senha'));
+    fireEvent.click(screen.getByText('Segurança'));
     expect(mockOnSelectSection).toHaveBeenCalledWith('security');
     
     fireEvent.click(screen.getByText('Endereços'));
@@ -68,5 +68,30 @@ describe('ProfileSidebar', () => {
     
     fireEvent.click(screen.getByText('Sair da conta'));
     expect(mockOnLogoutClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers "Segurança" to a password account and hides it from a Google account', () => {
+    const { rerender } = render(
+      <ProfileSidebar
+        firstName="João"
+        currentSection="personal_data"
+        onSelectSection={mockOnSelectSection}
+        onLogoutClick={mockOnLogoutClick}
+        authProvider="LOCAL"
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Segurança' })).toBeInTheDocument();
+
+    rerender(
+      <ProfileSidebar
+        firstName="João"
+        currentSection="personal_data"
+        onSelectSection={mockOnSelectSection}
+        onLogoutClick={mockOnLogoutClick}
+        authProvider="GOOGLE"
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Segurança' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Redefinir Senha')).not.toBeInTheDocument();
   });
 });

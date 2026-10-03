@@ -63,14 +63,39 @@ describe('useCepAutofill', () => {
     expect(screen.getByLabelText('Número')).toHaveFocus();
   });
 
-  it('a CEP covering a whole city leaves street and neighbourhood empty for the buyer', async () => {
+  it('a CEP covering a whole city keeps the street and neighbourhood the buyer typed', async () => {
     lookup.mockResolvedValue({ status: 'found', address: POCONE });
-    render(<Harness defaults={{ ...EMPTY, street: 'Rua velha', neighborhood: 'Bairro velho' }} />);
+    render(<Harness defaults={{ ...EMPTY, street: 'Rua das Flores', neighborhood: 'Centro' }} />);
 
     typeCep('78175-000');
 
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('found'));
-    expect(values()).toMatchObject({ street: '', neighborhood: '', city: 'Poconé', state: 'MT' });
+    expect(values()).toMatchObject({ street: 'Rua das Flores', neighborhood: 'Centro', city: 'Poconé', state: 'MT' });
+  });
+
+  it('a whole-city CEP clears the street and neighbourhood an earlier lookup filled in', async () => {
+    lookup
+      .mockResolvedValueOnce({ status: 'found', address: PAULISTA })
+      .mockResolvedValueOnce({ status: 'found', address: POCONE });
+    render(<Harness />);
+
+    typeCep('01310-100');
+    await waitFor(() => expect(values().street).toBe('Avenida Paulista'));
+    typeCep('78175-000');
+
+    await waitFor(() => expect(values().city).toBe('Poconé'));
+    expect(values()).toMatchObject({ street: '', neighborhood: '' });
+  });
+
+  it('a CEP that arrives alone (carried from the cart) is filled in, not just checked', async () => {
+    lookup.mockResolvedValue({ status: 'found', address: PAULISTA });
+    render(<Harness defaults={{ ...EMPTY, cep: '01310-100' }} />);
+
+    await waitFor(() => expect(values().city).toBe('São Paulo'));
+    expect(values()).toMatchObject({ street: 'Avenida Paulista', neighborhood: 'Bela Vista', state: 'SP' });
+    expect(screen.getByTestId('locked')).toHaveTextContent('true');
+    // Not on mount: the buyer may be reading the form top to bottom.
+    expect(screen.getByLabelText('Número')).not.toHaveFocus();
   });
 
   it('not_found sets the CEP error and blocks submit', async () => {

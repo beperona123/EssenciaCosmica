@@ -8,6 +8,7 @@ import { EditableSection } from '@/reusable/ui/EditableSection';
 import { EditableCepInput, EditableFieldItem, EditableInput, EditableStateSelect } from '@/reusable/ui/EditableField';
 import { useCepAutofill } from '@/features/address/hooks/useCepAutofill';
 import { CepStatus } from '@/features/address/components/CepStatus';
+import { CEP_LOCKED_CLASS, CEP_LOCKED_NOTE } from '@/features/address/components/cepLock';
 
 export interface AddressFormProps {
   initialData?: Partial<AddressData>;
@@ -131,11 +132,11 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText, onCa
               control={form.control}
               name="city"
               render={({ field }) => (
-                <EditableFieldItem label="Cidade">
+                <EditableFieldItem label="Cidade" locked={isLocked} lockedNote={CEP_LOCKED_NOTE}>
                   <EditableInput
                     placeholder="Cidade"
                     readOnly={isLocked}
-                    className={isLocked ? 'border-dashed cursor-default' : undefined}
+                    className={isLocked ? CEP_LOCKED_CLASS.light : undefined}
                     {...field}
                   />
                 </EditableFieldItem>
@@ -145,10 +146,10 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText, onCa
               control={form.control}
               name="state"
               render={({ field }) => (
-                <EditableFieldItem label="Estado">
+                <EditableFieldItem label="Estado" locked={isLocked} lockedNote={CEP_LOCKED_NOTE}>
                   <EditableStateSelect
                     locked={isLocked}
-                    className={isLocked ? 'border-dashed' : undefined}
+                    className={isLocked ? CEP_LOCKED_CLASS.light : undefined}
                     {...field}
                   />
                 </EditableFieldItem>

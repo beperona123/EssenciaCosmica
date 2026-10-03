@@ -12,6 +12,7 @@ import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
 import { StateSelect } from '@/reusable/ui/form-inputs/StateSelect';
 import { maskedField } from '@/reusable/ui/form-inputs/maskedField';
 import { CepStatus } from '@/features/address/components/CepStatus';
+import { CEP_LOCKED_CLASS, CEP_LOCKED_NOTE } from '@/features/address/components/cepLock';
 import type { CepAutofill } from '@/features/address/hooks/useCepAutofill';
 import type { ProfileDetailsValues } from '../schemas/profileDetails.schema';
 
@@ -24,8 +25,6 @@ import type { ProfileDetailsValues } from '../schemas/profileDetails.schema';
 const FIELD_CLASS = 'h-10 text-base md:text-sm placeholder:text-[color:var(--color-text-on-image-dark)]/75';
 /** Errors on the dark auth card use the light error token; the default red fails AA there. */
 const MESSAGE_CLASS = 'text-error-container';
-/** City/UF filled by the CEP: read-only, with a dashed edge so they read as set, not as broken. */
-const LOCKED_CLASS = 'border-dashed cursor-default';
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
   return (
@@ -78,7 +77,7 @@ export function ProfileDetailsFields({ leadingPersonalFields, cepAutofill }: {
         )} />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField control={control} name="number" render={({ field }) => (
-            <FormItem><FormLabel>Número</FormLabel><FormControl><Input className={FIELD_CLASS} placeholder="123" inputMode="numeric" {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
+            <FormItem><FormLabel>Número</FormLabel><FormControl><Input className={FIELD_CLASS} placeholder="123 ou S/N" {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
           )} />
           <FormField control={control} name="complement" render={({ field }) => (
             <FormItem><FormLabel>Complemento (opcional)</FormLabel><FormControl><Input className={FIELD_CLASS} placeholder="Apto, bloco, sala" {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
@@ -89,10 +88,10 @@ export function ProfileDetailsFields({ leadingPersonalFields, cepAutofill }: {
         )} />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField control={control} name="city" render={({ field }) => (
-            <FormItem><FormLabel>Cidade</FormLabel><FormControl><Input className={cn(FIELD_CLASS, isLocked && LOCKED_CLASS)} placeholder="Cidade" readOnly={isLocked} {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
+            <FormItem><FormLabel>Cidade</FormLabel><FormControl locked={isLocked} lockedNote={CEP_LOCKED_NOTE}><Input className={cn(FIELD_CLASS, isLocked && CEP_LOCKED_CLASS.dark)} placeholder="Cidade" readOnly={isLocked} {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
           )} />
           <FormField control={control} name="state" render={({ field }) => (
-            <FormItem><FormLabel>Estado</FormLabel><FormControl><StateSelect className={cn(FIELD_CLASS, isLocked && LOCKED_CLASS)} locked={isLocked} {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
+            <FormItem><FormLabel>Estado</FormLabel><FormControl locked={isLocked} lockedNote={CEP_LOCKED_NOTE}><StateSelect className={cn(FIELD_CLASS, isLocked && CEP_LOCKED_CLASS.dark)} locked={isLocked} {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
           )} />
         </div>
         <CepStatus cepAutofill={cepAutofill} className="text-[color:var(--color-text-on-image-dark)]" />

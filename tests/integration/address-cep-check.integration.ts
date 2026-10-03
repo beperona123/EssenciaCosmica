@@ -3,14 +3,14 @@ import { db } from '@/prisma/db';
 import { redis } from '@/lib/redis';
 import { ValidationError } from '@/lib/errors';
 import { AddressService } from '@/services/address.service';
-import { ProfileService } from '@/services/profile.service';
 import { AuthService } from '@/services/auth.service';
 
 /**
  * `address-cep-autofill` — "Saved addresses match their CEP". Runs on the
  * `MOCK_CEP_LOOKUP` fixtures (tests/integration/setup.ts): 01310-100 is
  * Avenida Paulista, São Paulo/SP; 99999-999 doesn't exist; 00000-001 is
- * "unavailable".
+ * "unavailable". Profile completion checks the CEP in `completeProfileAction`,
+ * before any write — covered in src/actions/profileActions.spec.ts.
  */
 const PAULISTA = { cep: '01310-100', street: 'Avenida Paulista', number: '1000', district: 'Bela Vista', city: 'São Paulo', state: 'SP' };
 
@@ -77,6 +77,22 @@ describe('address book (AddressService)', () => {
     expect(stored?.state).toBe('SP');
   });
 
+  it('a full-address update that only changes the number is not re-checked (the UI always sends every field)', async () => {
+    const userId = await createUser();
+    // Stored before this check existed, with a city that doesn't match its CEP.
+    const legacy = await db.orm.public.Address.create({
+      id: crypto.randomUUID(),
+      userId,
+      ...PAULISTA,
+      city: 'Campinas',
+      isMain: true,
+    });
+
+    await AddressService.updateAddress(userId, legacy.id, { ...PAULISTA, city: 'Campinas', number: '12A' });
+    const stored = await db.orm.public.Address.where({ id: legacy.id }).first();
+    expect(stored?.number).toBe('12A');
+  });
+
   it('does not look the CEP up for an update that leaves CEP, city and UF alone', async () => {
     const userId = await createUser();
     // Saved while the lookup was unavailable, so it would not pass a fresh check.
@@ -85,22 +101,6 @@ describe('address book (AddressService)', () => {
     await AddressService.updateAddress(userId, address.id, { number: '12A' });
     const stored = await db.orm.public.Address.where({ id: address.id }).first();
     expect(stored?.number).toBe('12A');
-  });
-});
-
-describe('profile completion (ProfileService.createOrUpdateMainAddress)', () => {
-  it('refuses a mismatched UF and saves nothing', async () => {
-    const userId = await createUser();
-    await expect(
-      ProfileService.createOrUpdateMainAddress(userId, { ...PAULISTA, state: 'RJ' }),
-    ).rejects.toThrow('O estado não corresponde ao CEP.');
-    expect(await addressCount(userId)).toBe(0);
-  });
-
-  it('saves a matching address', async () => {
-    const userId = await createUser();
-    await ProfileService.createOrUpdateMainAddress(userId, PAULISTA);
-    expect(await addressCount(userId)).toBe(1);
   });
 });
 

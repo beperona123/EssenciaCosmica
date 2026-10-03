@@ -45,9 +45,10 @@ export interface CepAutofill {
 /**
  * Fills an address form from its CEP (`address-cep-autofill` D5). When the
  * 8th digit lands it looks the CEP up, fills street, neighbourhood, city and
- * UF, locks city/UF and moves focus to the number. A CEP already there when
- * the form opens (editing an address) is only verified: city/UF lock if they
- * match, and nothing is overwritten.
+ * UF, locks city/UF and moves focus to the number. A complete address already
+ * there when the form opens (editing a saved one) is only verified: city/UF
+ * lock if they match, and nothing is overwritten. A CEP that arrives alone
+ * (carried over from the cart) is filled in like a typed one.
  */
 export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>(
   form: UseFormReturn<T, C, TT>,
@@ -57,21 +58,24 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
   const [isLocked, setIsLocked] = useState(false);
   const cep = useWatch({ control: form.control, name: names.cep as Path<T> });
   const lastLooked = useRef<string | null>(null);
-  const isFirstRun = useRef(true);
+  const firstRun = useRef(true);
   // The form object is stable per form; the names object is not, so pin it.
   const fields = useRef(names);
 
   const set = useCallback(
-    (name: string, value: string) =>
-      form.setValue(name as Path<T>, value as PathValue<T, Path<T>>, { shouldDirty: true, shouldValidate: true }),
+    (name: string, value: string, shouldValidate = true) =>
+      form.setValue(name as Path<T>, value as PathValue<T, Path<T>>, { shouldDirty: true, shouldValidate }),
     [form],
   );
+  // What the last lookup wrote into street/neighbourhood, so a later lookup
+  // can replace its own values without wiping what the buyer typed.
+  const autofilled = useRef<Record<string, string>>({});
 
   useEffect(() => {
     const n = fields.current;
     const value = digits(cep);
-    const verifyOnly = isFirstRun.current;
-    isFirstRun.current = false;
+    const isFirstRun = firstRun.current;
+    firstRun.current = false;
 
     if (value.length !== 8) {
       if (lastLooked.current !== null) {
@@ -85,6 +89,11 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
     if (value === lastLooked.current) return;
     lastLooked.current = value;
     setIsLocked(false);
+
+    // An address that arrives complete (editing a saved one) is only checked;
+    // a CEP that arrives alone (from the cart's freight estimate) is filled in.
+    const initial = form.getValues();
+    const verifyOnly = isFirstRun && Boolean(initial[n.city]) && Boolean(initial[n.state]);
 
     void lookup(String(cep)).then((outcome) => {
       if (!outcome) return;
@@ -105,12 +114,21 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
         return;
       }
 
-      set(n.street, address.street);
-      set(n.neighborhood, address.neighborhood);
+      // A CEP covering a whole city has no street or neighbourhood: keep what
+      // the buyer typed, and only clear what an earlier lookup filled in.
+      for (const [name, found] of [[n.street, address.street], [n.neighborhood, address.neighborhood]]) {
+        if (found) {
+          set(name, found);
+          autofilled.current[name] = found;
+        } else if (autofilled.current[name] && form.getValues()[name] === autofilled.current[name]) {
+          set(name, '', false);
+          delete autofilled.current[name];
+        }
+      }
       set(n.city, address.city);
       set(n.state, address.state);
       setIsLocked(true);
-      form.setFocus(n.number as Path<T>);
+      if (!isFirstRun) form.setFocus(n.number as Path<T>);
     });
   }, [cep, form, lookup, reset, set]);
 
