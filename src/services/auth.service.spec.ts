@@ -423,12 +423,24 @@ describe('AuthService', () => {
       it('returns an access token only when a concurrent refresh won the rotation (CAS miss)', async () => {
         mockedDb.orm.public.Session.where
           .mockReturnValueOnce(sessionLookup(liveSession()))
-          .mockReturnValueOnce({ updateAndCount: jest.fn().mockResolvedValue(0) });
+          .mockReturnValueOnce({ updateAndCount: jest.fn().mockResolvedValue(0) })
+          .mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ id: 's1' }) }); // still exists
 
         const result = await AuthService.refreshSession('presented-token');
 
         expect(decodeJwt(result.accessToken).userId).toBe('u1');
         expect(result.refreshToken).toBeUndefined();
+      });
+
+      // D7: a 0-row swap because logout deleted the session is not a lost race.
+      it('refuses when the CAS missed because the session was revoked mid-flight', async () => {
+        mockedDb.orm.public.Session.where
+          .mockReturnValueOnce(sessionLookup(liveSession()))
+          .mockReturnValueOnce({ updateAndCount: jest.fn().mockResolvedValue(0) })
+          .mockReturnValueOnce({ first: jest.fn().mockResolvedValue(null) });
+
+        await expect(AuthService.refreshSession('presented-token')).rejects.toThrow(AuthorizationError);
+        expect(mockedDb.orm.public.Session.where).toHaveBeenLastCalledWith({ id: 's1' });
       });
 
       it('honours a just-rotated token found only in the grace key, without rotating again', async () => {
@@ -492,6 +504,53 @@ describe('AuthService', () => {
         'EX',
         expect.any(Number),
       );
+    });
+
+    // `session-state-consistency` D7: logout revokes the refresh session too.
+    describe('session revocation', () => {
+      const graceKey = `auth:refresh_grace:${AuthService.hashValue('rt')}`;
+
+      beforeEach(() => {
+        mockedDb.orm.public.Session.where.mockReset();
+        (redis.get as jest.Mock).mockReset();
+      });
+
+      it("deletes the Session the refresh token belongs to and drops its grace key", async () => {
+        const deleteAndCount = jest.fn().mockResolvedValue(1);
+        mockedDb.orm.public.Session.where.mockReturnValueOnce({ deleteAndCount });
+
+        await AuthService.logout(undefined, 'rt');
+
+        expect(mockedDb.orm.public.Session.where).toHaveBeenCalledWith({ refreshTokenHash: AuthService.hashValue('rt') });
+        expect(deleteAndCount).toHaveBeenCalled();
+        expect(redis.del).toHaveBeenCalledWith(graceKey);
+      });
+
+      it('revokes the session of a just-rotated token through its grace key', async () => {
+        const byId = jest.fn().mockResolvedValue(1);
+        (redis.get as jest.Mock).mockResolvedValueOnce('s1');
+        mockedDb.orm.public.Session.where
+          .mockReturnValueOnce({ deleteAndCount: jest.fn().mockResolvedValue(0) })
+          .mockReturnValueOnce({ deleteAndCount: byId });
+
+        await AuthService.logout(undefined, 'rt');
+
+        expect(redis.get).toHaveBeenCalledWith(graceKey);
+        expect(mockedDb.orm.public.Session.where).toHaveBeenLastCalledWith({ id: 's1' });
+        expect(byId).toHaveBeenCalled();
+        expect(redis.del).toHaveBeenCalledWith(graceKey);
+      });
+
+      it('succeeds with an unknown refresh token', async () => {
+        (redis.get as jest.Mock).mockResolvedValueOnce(null);
+        mockedDb.orm.public.Session.where.mockReturnValueOnce({ deleteAndCount: jest.fn().mockResolvedValue(0) });
+        await expect(AuthService.logout(undefined, 'rt')).resolves.toBeUndefined();
+      });
+
+      it('touches no session without a refresh token', async () => {
+        await AuthService.logout('not.a.valid.token');
+        expect(mockedDb.orm.public.Session.where).not.toHaveBeenCalled();
+      });
     });
   });
 

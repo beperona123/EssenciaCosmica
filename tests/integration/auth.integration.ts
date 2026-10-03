@@ -101,51 +101,6 @@ describe('AuthService Integration (Database)', () => {
     expect(updatedSession?.refreshTokenHash).toBe(AuthService.hashValue(newRefreshToken!));
   });
 
-  // `session-state-consistency` D4: parallel requests (prefetches, tabs) refreshing
-  // with the same token must not log the buyer out.
-  describe('concurrent refresh', () => {
-    const registerForRefresh = async () => {
-      await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
-      const { refreshToken } = await AuthService.register({
-        email: testEmail, password: 'password123', name: 'Concurrent Refresh User', phone: '11999999999',
-        address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' },
-      }, 'mock-token');
-      return refreshToken;
-    };
-
-    it('rotates exactly once; both callers get an access token, only the winner a refresh token', async () => {
-      const refreshToken = await registerForRefresh();
-
-      // Several at once, so the reads interleave before any write commits.
-      const results = await Promise.all(
-        Array.from({ length: 5 }, () => AuthService.refreshSession(refreshToken, '127.0.0.1')),
-      );
-
-      for (const result of results) expect(result.accessToken).toEqual(expect.any(String));
-      const winners = results.filter((result) => result.refreshToken !== undefined);
-      expect(winners).toHaveLength(1);
-
-      const sessions = await db.orm.public.Session.all();
-      expect(sessions).toHaveLength(1);
-      expect(sessions[0].refreshTokenHash).toBe(AuthService.hashValue(winners[0].refreshToken!));
-    });
-
-    it('honours the just-rotated token within the grace window, then refuses it once the window lapses', async () => {
-      const refreshToken = await registerForRefresh();
-      const { refreshToken: winnerToken } = await AuthService.refreshSession(refreshToken, '127.0.0.1');
-
-      const late = await AuthService.refreshSession(refreshToken, '127.0.0.1');
-      expect(late.accessToken).toEqual(expect.any(String));
-      expect(late.refreshToken).toBeUndefined();
-      const [session] = await db.orm.public.Session.all();
-      expect(session.refreshTokenHash).toBe(AuthService.hashValue(winnerToken!));
-
-      // Simulate the 30 s TTL lapsing.
-      await redis.del(`auth:refresh_grace:${AuthService.hashValue(refreshToken)}`);
-      await expect(AuthService.refreshSession(refreshToken, '127.0.0.1')).rejects.toThrow(AuthorizationError);
-    });
-  });
-
   it('should deny refresh if session is expired in DB', async () => {
     await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
     const data = {

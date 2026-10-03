@@ -479,8 +479,13 @@ export class AuthService {
         ipAddress: ip ?? session.ipAddress,
       });
 
-    // A concurrent refresh already rotated this token: take the grace path.
-    if (rotatedCount === 0) return { accessToken: newAccessToken };
+    // 0 rows: either a concurrent refresh already rotated this token (take the
+    // grace path) or the session was revoked meanwhile (logout) — refuse that (D7).
+    if (rotatedCount === 0) {
+      const stillExists = await db.orm.public.Session.where({ id: session.id }).first();
+      if (!stillExists) throw new AuthorizationError('INVALID_SESSION');
+      return { accessToken: newAccessToken };
+    }
 
     return { accessToken: newAccessToken, refreshToken: rawRefreshToken };
   }
@@ -507,17 +512,39 @@ export class AuthService {
     return signAccessToken(jwtPayload);
   }
 
-  static async logout(accessToken: string): Promise<void> {
-    try {
-      const payload = decodeJwt(accessToken);
-      if (payload.jti && payload.exp) {
-        const expiresInSeconds = payload.exp - Math.floor(Date.now() / 1000);
-        if (expiresInSeconds > 0) {
-          await redis.set(`blocklist:jti:${payload.jti}`, 'blocked', 'EX', expiresInSeconds);
+  /**
+   * Blocklists the access token and revokes the refresh session
+   * (`session-state-consistency` D7): the `Session` row the refresh token
+   * belongs to (or, for a token rotated within the grace window, the session
+   * its grace key points at) is deleted along with that grace key, so neither
+   * a later nor an in-flight refresh can bring the session back.
+   */
+  static async logout(accessToken?: string, refreshToken?: string): Promise<void> {
+    if (accessToken) {
+      try {
+        const payload = decodeJwt(accessToken);
+        if (payload.jti && payload.exp) {
+          const expiresInSeconds = payload.exp - Math.floor(Date.now() / 1000);
+          if (expiresInSeconds > 0) {
+            await redis.set(`blocklist:jti:${payload.jti}`, 'blocked', 'EX', expiresInSeconds);
+          }
+        }
+      } catch {
+        // If token is completely invalid/malformed, ignore
+      }
+    }
+
+    if (refreshToken) {
+      const refreshTokenHash = this.hashValue(refreshToken);
+      const graceKey = `${REFRESH_GRACE_PREFIX}${refreshTokenHash}`;
+      const deleted = await db.orm.public.Session.where({ refreshTokenHash }).deleteAndCount();
+      if (deleted === 0) {
+        const graceSessionId = await redis.get(graceKey);
+        if (graceSessionId) {
+          await db.orm.public.Session.where({ id: graceSessionId }).deleteAndCount();
         }
       }
-    } catch {
-      // If token is completely invalid/malformed, ignore
+      await redis.del(graceKey);
     }
   }
 

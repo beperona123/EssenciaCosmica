@@ -6,11 +6,13 @@ import { apiHandler } from '@/lib/apiHandler';
 export const POST = apiHandler(async () => {
   const cookieStore = await cookies();
   const token = cookieStore.get('accessToken')?.value;
-  
-  if (token) {
-    await AuthService.logout(token);
+  const refreshToken = cookieStore.get('refreshToken')?.value;
+
+  // Revokes the refresh session too, even when the access token already expired.
+  if (token || refreshToken) {
+    await AuthService.logout(token, refreshToken);
   }
-  
+
   cookieStore.delete('accessToken');
   cookieStore.delete('refreshToken');
   
