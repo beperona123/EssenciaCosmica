@@ -506,6 +506,13 @@ describe('AuthService', () => {
       );
     });
 
+    it('propagates a failed blocklist write instead of reporting a clean logout', async () => {
+      const { signAccessToken } = await import('@/lib/auth/jwt');
+      const accessToken = await signAccessToken({ userId: 'u1', role: 'CUSTOMER', firstName: 'Test', authProvider: 'LOCAL' });
+      (redis.set as jest.Mock).mockRejectedValueOnce(new Error('ECONNREFUSED'));
+      await expect(AuthService.logout(accessToken)).rejects.toThrow('ECONNREFUSED');
+    });
+
     // `session-state-consistency` D7: logout revokes the refresh session too.
     describe('session revocation', () => {
       const graceKey = `auth:refresh_grace:${AuthService.hashValue('rt')}`;

@@ -16,6 +16,15 @@ import { OTP_TTL_SECONDS } from './otpConfig';
 const REFRESH_GRACE_SECONDS = 30;
 const REFRESH_GRACE_PREFIX = 'auth:refresh_grace:';
 
+/** A malformed token can't be used anyway, so it has nothing to blocklist. */
+function decodeJwtOrNull(token: string): ReturnType<typeof decodeJwt> | null {
+  try {
+    return decodeJwt(token);
+  } catch {
+    return null;
+  }
+}
+
 export class AuthService {
   /**
    * Shared "profile complete" definition: cpf, phone, AND at least one Address
@@ -521,16 +530,14 @@ export class AuthService {
    */
   static async logout(accessToken?: string, refreshToken?: string): Promise<void> {
     if (accessToken) {
-      try {
-        const payload = decodeJwt(accessToken);
-        if (payload.jti && payload.exp) {
-          const expiresInSeconds = payload.exp - Math.floor(Date.now() / 1000);
-          if (expiresInSeconds > 0) {
-            await redis.set(`blocklist:jti:${payload.jti}`, 'blocked', 'EX', expiresInSeconds);
-          }
+      const payload = decodeJwtOrNull(accessToken);
+      if (payload?.jti && payload.exp) {
+        const expiresInSeconds = payload.exp - Math.floor(Date.now() / 1000);
+        if (expiresInSeconds > 0) {
+          // Not guarded: a failed blocklist write must surface (the route still
+          // clears the cookies) rather than report a clean logout.
+          await redis.set(`blocklist:jti:${payload.jti}`, 'blocked', 'EX', expiresInSeconds);
         }
-      } catch {
-        // If token is completely invalid/malformed, ignore
       }
     }
 

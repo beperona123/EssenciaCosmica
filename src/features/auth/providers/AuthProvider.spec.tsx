@@ -5,7 +5,7 @@ import { getUserAction } from '@/actions/authActions';
 
 // Componente de teste para consumir o contexto
 const TestComponent = () => {
-  const { user, isAuthenticated, isLoading, login, logout } = useAuth();
+  const { user, isAuthenticated, isLoading, login, logout, refreshUser } = useAuth();
 
   return (
     <div>
@@ -15,6 +15,7 @@ const TestComponent = () => {
       
       <button onClick={() => login('test@example.com', 'password123')}>Login</button>
       <button onClick={() => logout()}>Logout</button>
+      <button onClick={() => void refreshUser()}>Refresh</button>
     </div>
   );
 };
@@ -191,6 +192,62 @@ describe('AuthProvider — re-reads the session after navigation while signed ou
 
     await act(async () => resolveReRead({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' }));
     expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
+  });
+
+  it('a re-read that starts while the logout request is still in flight is discarded too', async () => {
+    const axios = (jest.requireMock('axios') as { default: { post: jest.Mock } }).default;
+    let finishLogoutPost: () => void = () => {};
+    axios.post.mockReturnValueOnce(new Promise((resolve) => { finishLogoutPost = () => resolve({ data: {} }); }));
+    let resolveReRead: (payload: unknown) => void = () => {};
+    (getUserAction as jest.Mock)
+      .mockResolvedValueOnce(null) // mount
+      .mockReturnValueOnce(new Promise((resolve) => { resolveReRead = resolve; }));
+    const { rerender } = render(tree());
+    await waitFor(() => expect(screen.getByTestId('loading-status').textContent).toBe('Idle'));
+
+    fireEvent.click(screen.getByText('Logout')); // POST pending
+    pathname = '/produtos';
+    rerender(tree()); // a navigation starts a re-read under the post-bump generation
+    await waitFor(() => expect(getUserAction).toHaveBeenCalledTimes(2));
+    await act(async () => finishLogoutPost());
+    await act(async () => resolveReRead({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' }));
+
+    expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
+  });
+
+  it('a refreshUser() still in flight at logout does not sign the buyer back in', async () => {
+    let resolveRefresh: (payload: unknown) => void = () => {};
+    (getUserAction as jest.Mock)
+      .mockResolvedValueOnce({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' }) // mount
+      .mockReturnValueOnce(new Promise((resolve) => { resolveRefresh = resolve; }));
+    render(tree());
+    await waitFor(() => expect(screen.getByTestId('user-name').textContent).toBe('Bernardo'));
+
+    fireEvent.click(screen.getByText('Refresh'));
+    fireEvent.click(screen.getByText('Logout'));
+    await waitFor(() => expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out'));
+    await act(async () => resolveRefresh({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' }));
+
+    expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
+  });
+
+  it('a slow mount read that lands mid-login does not end the login\'s loading state', async () => {
+    const axios = (jest.requireMock('axios') as { default: { post: jest.Mock } }).default;
+    let finishLoginPost: () => void = () => {};
+    axios.post.mockReturnValueOnce(new Promise((resolve) => { finishLoginPost = () => resolve({ data: {} }); }));
+    let resolveMount: (payload: unknown) => void = () => {};
+    (getUserAction as jest.Mock)
+      .mockReturnValueOnce(new Promise((resolve) => { resolveMount = resolve; }))
+      .mockResolvedValueOnce({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' });
+    render(tree());
+
+    fireEvent.click(screen.getByText('Login'));
+    await act(async () => resolveMount(null));
+    expect(screen.getByTestId('loading-status').textContent).toBe('Loading');
+
+    await act(async () => finishLoginPost());
+    await waitFor(() => expect(screen.getByTestId('user-name').textContent).toBe('Bernardo'));
+    expect(screen.getByTestId('loading-status').textContent).toBe('Idle');
   });
 
   it('does not re-read the session on navigation while signed in', async () => {

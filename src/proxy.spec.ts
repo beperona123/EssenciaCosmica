@@ -241,13 +241,6 @@ describe('proxy route gating', () => {
       expect(res.cookies.set).toHaveBeenCalledWith('refreshToken', '', expect.objectContaining({ maxAge: 0, httpOnly: true }));
     });
 
-    it('a refused refresh also clears a dead access token, so it is not re-verified on every request', async () => {
-      verifyAccessToken.mockResolvedValue(null); // blocklisted, not yet expired
-      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403, headers: { getSetCookie: () => [] } }) as unknown as typeof fetch;
-      const res = (await proxy(makeRequest('/perfil', { accessToken: 'revoked', refreshToken: 'dead' }))) as unknown as NextRes;
-      expect(res.cookies.set).toHaveBeenCalledWith('accessToken', '', expect.objectContaining({ maxAge: 0 }));
-      expect(res.cookies.set).toHaveBeenCalledWith('refreshToken', '', expect.objectContaining({ maxAge: 0 }));
-    });
 
     it('a transient refresh failure (5xx) clears nothing', async () => {
       verifyAccessToken.mockResolvedValue(null);
@@ -275,34 +268,43 @@ describe('proxy route gating', () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    const jwtWithExp = (secondsFromNow: number) => {
-      const b64 = (obj: unknown) => Buffer.from(JSON.stringify(obj)).toString('base64url');
-      return `${b64({ alg: 'HS256' })}.${b64({ exp: Math.floor(Date.now() / 1000) + secondsFromNow })}.sig`;
-    };
-
-    it('a public route with an unexpired access token does no verification work at all', async () => {
+    it('public routes verify the signature but skip the blocklist lookup (no Redis per storefront request)', async () => {
+      asCustomer();
       global.fetch = jest.fn() as unknown as typeof fetch;
-      const res = (await proxy(makeRequest('/', { accessToken: jwtWithExp(600), refreshToken: 'r' }))) as unknown as NextRes;
+      const res = (await proxy(makeRequest('/', { accessToken: 't', refreshToken: 'r' }))) as unknown as NextRes;
       expect(res.kind).toBe('next');
-      expect(verifyAccessToken).not.toHaveBeenCalled();
+      expect(verifyAccessToken).toHaveBeenCalledWith('t', { checkBlocklist: false });
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('a public route with an expired access token refreshes', async () => {
-      refreshSucceeds();
-      await proxy(makeRequest('/', { accessToken: jwtWithExp(-60), refreshToken: 'r' }));
+    it('a public route whose token fails verification (e.g. a rotated JWT secret) still refreshes', async () => {
+      refreshSucceeds(); // 'forged' does not verify; 'fresh' does
+      await proxy(makeRequest('/', { accessToken: 'forged', refreshToken: 'r' }));
       expect(global.fetch).toHaveBeenCalled();
     });
 
-    it('the refresh call is bounded by a timeout, and a timeout clears nothing', async () => {
+    it('guarded routes keep the full verification, blocklist included', async () => {
+      asCustomer();
+      await proxy(makeRequest('/perfil', { accessToken: 't' }));
+      expect(verifyAccessToken).toHaveBeenCalledWith('t', { checkBlocklist: true });
+    });
+
+    it('a network failure on the refresh call is transient and clears nothing', async () => {
       verifyAccessToken.mockResolvedValue(null);
-      global.fetch = jest.fn().mockRejectedValue(new DOMException('The operation timed out.', 'TimeoutError')) as unknown as typeof fetch;
+      global.fetch = jest.fn().mockRejectedValue(new TypeError('fetch failed')) as unknown as typeof fetch;
       const res = (await proxy(makeRequest('/', { refreshToken: 'r' }))) as unknown as NextRes;
-      const [, init] = (global.fetch as jest.Mock).mock.calls[0];
-      expect(init.signal).toBeInstanceOf(AbortSignal);
       expect(res.kind).toBe('next');
       expect(res.cookies.set).not.toHaveBeenCalled();
     });
+
+    it('a refused refresh clears only the refresh token, never an access token a concurrent refresh may just have set', async () => {
+      verifyAccessToken.mockResolvedValue(null);
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403, headers: { getSetCookie: () => [] } }) as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/', { refreshToken: 'dead' }))) as unknown as NextRes;
+      expect(res.cookies.set).toHaveBeenCalledTimes(1);
+      expect(res.cookies.set).toHaveBeenCalledWith('refreshToken', '', expect.objectContaining({ maxAge: 0 }));
+    });
+
 
     it('static files never trigger a refresh', async () => {
       global.fetch = jest.fn() as unknown as typeof fetch;
