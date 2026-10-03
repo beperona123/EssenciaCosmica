@@ -91,3 +91,53 @@ describe('AuthProvider', () => {
     });
   });
 });
+
+// `session-state-consistency` D6: the proxy can refresh the session on any
+// navigation; a provider that believes the visitor is signed out re-reads it.
+describe('AuthProvider — re-reads the session after navigation while signed out', () => {
+  const navigation = jest.requireMock('next/navigation') as { usePathname: () => string };
+  const originalUsePathname = navigation.usePathname;
+  let pathname = '/';
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    pathname = '/';
+    navigation.usePathname = () => pathname;
+  });
+  afterAll(() => {
+    navigation.usePathname = originalUsePathname;
+  });
+
+  const tree = () => (
+    <AuthProvider>
+      <TestComponent />
+    </AuthProvider>
+  );
+
+  it('picks up a session the proxy refreshed during the navigation', async () => {
+    (getUserAction as jest.Mock)
+      .mockResolvedValueOnce(null) // mount: the access token had expired
+      .mockResolvedValueOnce({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' });
+    const { rerender } = render(tree());
+    await waitFor(() => expect(screen.getByTestId('loading-status').textContent).toBe('Idle'));
+    expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
+
+    pathname = '/produtos';
+    rerender(tree());
+
+    await waitFor(() => expect(screen.getByTestId('user-name').textContent).toBe('Bernardo'));
+    expect(getUserAction).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not re-read the session on navigation while signed in', async () => {
+    (getUserAction as jest.Mock).mockResolvedValue({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' });
+    const { rerender } = render(tree());
+    await waitFor(() => expect(screen.getByTestId('user-name').textContent).toBe('Bernardo'));
+
+    pathname = '/produtos';
+    rerender(tree());
+
+    await waitFor(() => expect(screen.getByTestId('auth-status').textContent).toBe('Logged In'));
+    expect(getUserAction).toHaveBeenCalledTimes(1);
+  });
+});

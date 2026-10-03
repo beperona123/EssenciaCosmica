@@ -12,6 +12,10 @@ import { db } from '@/prisma/db';
 import { RateLimiter } from '@/lib/rateLimiter';
 import { OTP_TTL_SECONDS } from './otpConfig';
 
+/** How long a just-rotated refresh token is still honoured (design D4). */
+const REFRESH_GRACE_SECONDS = 30;
+const REFRESH_GRACE_PREFIX = 'auth:refresh_grace:';
+
 export class AuthService {
   /**
    * Shared "profile complete" definition: cpf, phone, AND at least one Address
@@ -395,12 +399,34 @@ export class AuthService {
     return this.login(email, password, ip);
   }
 
-  static async refreshSession(refreshTokenInput: string, ip?: string): Promise<{ accessToken: string, refreshToken: string }> {
+  /**
+   * Exchanges a refresh token for a fresh access token, rotating the refresh
+   * token (`session-state-consistency` D4). Rotation is a compare-and-swap on
+   * the presented hash, so of several parallel refreshes with one token exactly
+   * one rotates. The others — and any refresh presenting a token rotated away
+   * no more than `REFRESH_GRACE_SECONDS` ago — get an access token only, no
+   * `refreshToken`, so the browser keeps the token the winner issued.
+   */
+  static async refreshSession(refreshTokenInput: string, ip?: string): Promise<{ accessToken: string, refreshToken?: string }> {
     const refreshTokenHash = this.hashValue(refreshTokenInput);
-    const session = await db.orm.public.Session
+    const graceKey = `${REFRESH_GRACE_PREFIX}${refreshTokenHash}`;
+
+    let isGrace = false;
+    let session = await db.orm.public.Session
       .where({ refreshTokenHash })
       .include('user')
       .first();
+
+    if (!session) {
+      const graceSessionId = await redis.get(graceKey);
+      if (graceSessionId) {
+        session = await db.orm.public.Session
+          .where({ id: graceSessionId })
+          .include('user')
+          .first();
+        isGrace = true;
+      }
+    }
 
     if (!session || !session.user) {
       throw new AuthorizationError('INVALID_SESSION');
@@ -431,15 +457,25 @@ export class AuthService {
       isProfileComplete,
     };
     const newAccessToken = await signAccessToken(jwtPayload);
+
+    if (isGrace) return { accessToken: newAccessToken };
+
     const rawRefreshToken = crypto.randomBytes(32).toString('hex');
     const newRefreshTokenHash = this.hashValue(rawRefreshToken);
 
-    await db.orm.public.Session
-      .where({ id: session.id })
+    // Written before the swap so a request presenting this token right after the
+    // rotation always finds it; harmless if the swap below loses.
+    await redis.set(graceKey, session.id, 'EX', REFRESH_GRACE_SECONDS);
+
+    const rotated = await db.orm.public.Session
+      .where({ id: session.id, refreshTokenHash })
       .update({
         refreshTokenHash: newRefreshTokenHash,
         ipAddress: ip ?? session.ipAddress,
       });
+
+    // A concurrent refresh already rotated this token: take the grace path.
+    if (!rotated) return { accessToken: newAccessToken };
 
     return { accessToken: newAccessToken, refreshToken: rawRefreshToken };
   }

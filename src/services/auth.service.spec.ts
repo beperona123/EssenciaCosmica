@@ -373,6 +373,99 @@ describe('AuthService', () => {
       const payload = decodeJwt(result.accessToken);
       expect(payload.isProfileComplete).toBe(true);
     });
+
+    // `session-state-consistency` D4: atomic rotation + 30 s reuse grace window.
+    describe('concurrent-refresh grace window', () => {
+      const liveSession = () => ({
+        id: 's1',
+        userId: 'u1',
+        refreshTokenHash: AuthService.hashValue('presented-token'),
+        ipAddress: '127.0.0.1',
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        user: { id: 'u1', role: 'CUSTOMER', name: 'Ana Silva', authProvider: 'LOCAL' },
+      });
+      const sessionLookup = (row: unknown) =>
+        makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(row) }) });
+
+      // `clearAllMocks` keeps unconsumed `mockReturnValueOnce` queues; drain them so one
+      // test's leftovers can't leak into the next.
+      beforeEach(() => {
+        mockedDb.orm.public.Session.where.mockReset();
+        mockedDb.orm.public.Session.where.mockReturnValue(makeSessionWhere());
+        (redis.get as jest.Mock).mockReset();
+      });
+
+      it('rotates with a compare-and-swap on the presented hash and records the old hash in the grace key', async () => {
+        const update = jest.fn().mockResolvedValue({ id: 's1' });
+        mockedDb.orm.public.Session.where
+          .mockReturnValueOnce(sessionLookup(liveSession()))
+          .mockReturnValueOnce({ update });
+
+        const result = await AuthService.refreshSession('presented-token');
+
+        expect(result.refreshToken).toEqual(expect.any(String));
+        expect(mockedDb.orm.public.Session.where).toHaveBeenLastCalledWith({
+          id: 's1',
+          refreshTokenHash: AuthService.hashValue('presented-token'),
+        });
+        expect(update).toHaveBeenCalledWith(
+          expect.objectContaining({ refreshTokenHash: AuthService.hashValue(result.refreshToken!) }),
+        );
+        expect(redis.set).toHaveBeenCalledWith(
+          `auth:refresh_grace:${AuthService.hashValue('presented-token')}`,
+          's1',
+          'EX',
+          30,
+        );
+      });
+
+      it('returns an access token only when a concurrent refresh won the rotation (CAS miss)', async () => {
+        mockedDb.orm.public.Session.where
+          .mockReturnValueOnce(sessionLookup(liveSession()))
+          .mockReturnValueOnce({ update: jest.fn().mockResolvedValue(null) });
+
+        const result = await AuthService.refreshSession('presented-token');
+
+        expect(decodeJwt(result.accessToken).userId).toBe('u1');
+        expect(result.refreshToken).toBeUndefined();
+      });
+
+      it('honours a just-rotated token found only in the grace key, without rotating again', async () => {
+        const update = jest.fn();
+        (redis.get as jest.Mock).mockResolvedValueOnce('s1');
+        mockedDb.orm.public.Session.where
+          .mockReturnValueOnce(sessionLookup(null)) // hash no longer on the row
+          .mockReturnValueOnce(sessionLookup({ ...liveSession(), refreshTokenHash: 'winner-hash' }))
+          .mockReturnValue({ update });
+
+        const result = await AuthService.refreshSession('presented-token');
+
+        expect(redis.get).toHaveBeenCalledWith(`auth:refresh_grace:${AuthService.hashValue('presented-token')}`);
+        expect(mockedDb.orm.public.Session.where).toHaveBeenNthCalledWith(2, { id: 's1' });
+        expect(decodeJwt(result.accessToken).userId).toBe('u1');
+        expect(result.refreshToken).toBeUndefined();
+        expect(update).not.toHaveBeenCalled();
+      });
+
+      it('refuses a rotated-away token once the grace key has expired', async () => {
+        (redis.get as jest.Mock).mockResolvedValueOnce(null);
+        mockedDb.orm.public.Session.where.mockReturnValueOnce(sessionLookup(null));
+
+        await expect(AuthService.refreshSession('presented-token')).rejects.toThrow(AuthorizationError);
+      });
+
+      it('refuses a grace-window token whose session has since expired, and deletes the session', async () => {
+        const del = jest.fn().mockResolvedValue({});
+        (redis.get as jest.Mock).mockResolvedValueOnce('s1');
+        mockedDb.orm.public.Session.where
+          .mockReturnValueOnce(sessionLookup(null))
+          .mockReturnValueOnce(sessionLookup({ ...liveSession(), expiresAt: new Date(Date.now() - 1000) }))
+          .mockReturnValueOnce({ delete: del });
+
+        await expect(AuthService.refreshSession('presented-token')).rejects.toThrow(AuthorizationError);
+        expect(del).toHaveBeenCalled();
+      });
+    });
   });
 
   // ── logout ────────────────────────────────────────────────────────────────────

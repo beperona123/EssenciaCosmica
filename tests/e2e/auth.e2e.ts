@@ -351,6 +351,72 @@ test.describe('Authentication Flows', () => {
     });
   });
 
+  // `session-state-consistency`: a returning buyer whose 15-minute access token
+  // expired (only the 7-day refresh token is left) is signed in on any page,
+  // and the header never disagrees with the server.
+  test.describe('Returning buyer with only a refresh token', () => {
+    async function registerAndGetCookies(request: import('@playwright/test').APIRequestContext, email: string) {
+      await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+      const res = await request.post('/api/auth/register', {
+        data: {
+          registerToken: 'mock-token', email, password: 'StrongPass123!', name: 'Retorno Buyer',
+          phone: '(11) 99999-9999', cpf: generateValidCPF(),
+          address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' },
+        },
+      });
+      expect(res.ok()).toBeTruthy();
+      return res.headersArray()
+        .filter(h => h.name.toLowerCase() === 'set-cookie')
+        .map(h => {
+          const [name, value] = h.value.split(';')[0].split('=');
+          return { name, value, domain: 'localhost', path: '/', httpOnly: true, secure: h.value.includes('Secure') };
+        });
+    }
+
+    test('is signed in on the home page on first load', async ({ page, request }) => {
+      const cookies = await registerAndGetCookies(request, `returning-home-${Date.now()}@test.com`);
+      await page.context().addCookies(cookies.filter(c => c.name === 'refreshToken'));
+
+      await page.goto('/');
+
+      await expect(page.getByTestId('profile-menu-trigger')).toHaveAttribute('aria-label', 'Retorno');
+      const jar = await page.context().cookies();
+      expect(jar.find(c => c.name === 'accessToken')).toBeDefined();
+    });
+
+    test('a guest-looking header catches up when "Login" bounces back home', async ({ page, request }) => {
+      const cookies = await registerAndGetCookies(request, `returning-login-${Date.now()}@test.com`);
+
+      // The page renders as a guest, then a live refresh token appears (e.g. the
+      // buyer signed in from another tab) without this tab re-reading the session.
+      await page.goto('/');
+      const trigger = page.getByTestId('profile-menu-trigger');
+      await expect(trigger).toHaveAttribute('aria-label', 'Minha conta');
+      await page.context().addCookies(cookies.filter(c => c.name === 'refreshToken'));
+
+      await trigger.click();
+      const loginLink = page.locator('a[href="/login"]').first();
+      await expect(loginLink).toBeVisible();
+      await loginLink.click();
+
+      // The proxy refreshes the session and sends the buyer home; the header follows.
+      await expect(trigger).toHaveAttribute('aria-label', 'Retorno');
+      await expect(page).toHaveURL(/\/$/);
+    });
+
+    test('a dead refresh token is cleared and the visitor is a guest', async ({ page }) => {
+      await page.context().addCookies([
+        { name: 'refreshToken', value: 'not-a-real-token', domain: 'localhost', path: '/', httpOnly: true, secure: false },
+      ]);
+
+      await page.goto('/');
+
+      await expect(page.getByTestId('profile-menu-trigger')).toHaveAttribute('aria-label', 'Minha conta');
+      const jar = await page.context().cookies();
+      expect(jar.find(c => c.name === 'refreshToken')).toBeUndefined();
+    });
+  });
+
   test.describe('Password Reset Flow', () => {
     test('Should return HTTP 429 when spamming reset OTP request', async ({ page, request }) => {
       await page.goto('/recuperar-senha');

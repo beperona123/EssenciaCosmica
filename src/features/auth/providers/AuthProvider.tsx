@@ -1,6 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { apiErrorMessage } from '@/lib/httpError';
 
 interface User {
@@ -29,19 +30,40 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+type SessionPayload = Awaited<ReturnType<typeof import('@/actions/authActions').getUserAction>>;
+
+const readSession = async (): Promise<SessionPayload> => {
+  const { getUserAction } = await import('@/actions/authActions');
+  return getUserAction();
+};
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const refreshUser = async () => {
-    const { getUserAction } = await import('@/actions/authActions');
-    const payload = await getUserAction();
+  const applySession = useCallback((payload: SessionPayload) => {
     if (payload && typeof payload.userId === 'string') {
       setUser({ id: payload.userId, firstName: payload.firstName || 'User', email: '', authProvider: payload.authProvider, isProfileComplete: payload.isProfileComplete });
     } else {
       setUser(null);
     }
-  };
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    applySession(await readSession());
+  }, [applySession]);
+
+  // `session-state-consistency` D6: the proxy silently refreshes an expired
+  // session on any navigation, so a provider that believes the visitor is
+  // signed out re-reads it whenever the pathname changes. (A navigation that
+  // lands back on the same URL is covered by `TransitionProvider`.)
+  const pathname = usePathname();
+  const lastPathnameRef = useRef(pathname);
+  useEffect(() => {
+    if (pathname === lastPathnameRef.current) return;
+    lastPathnameRef.current = pathname;
+    if (!user && !isLoading) readSession().then(applySession);
+  }, [pathname, user, isLoading, applySession]);
 
   useEffect(() => {
     import('@/actions/authActions').then(({ getUserAction }) => {
@@ -95,3 +117,6 @@ export const useAuth = () => {
   }
   return context;
 };
+
+/** Like `useAuth`, but `undefined` outside an `AuthProvider` instead of throwing. */
+export const useOptionalAuth = () => useContext(AuthContext);

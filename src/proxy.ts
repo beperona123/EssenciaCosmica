@@ -4,6 +4,7 @@ import { verifyAccessToken } from '@/lib/auth/jwt';
 import { getClientIp } from '@/lib/getClientIp';
 import { isAllowedAdminIp } from '@/lib/adminIpAllowlist';
 import { isRemotePreviewEnabled, verifyRemotePreviewToken } from '@/lib/remote-preview-gate';
+import { sessionCookieOptions } from '@/lib/auth/sessionCookie';
 
 const REMOTE_PREVIEW_PATH = '/remote-preview';
 
@@ -19,8 +20,8 @@ const GUEST_ONLY_ROUTES = ['/login', '/cadastro'];
 
 /**
  * Rotates the session through `/api/auth/refresh` with the request's cookies.
- * Returns the new access token's payload (null if it doesn't verify) and the
- * Set-Cookie headers to forward, or null when the refresh was refused.
+ * `refused` is true only when the server rejected the refresh token itself
+ * (401/403) — a dead session — as opposed to a transient failure.
  */
 async function silentRefresh(request: NextRequest) {
   const refreshUrl = new URL('/api/auth/refresh', request.url);
@@ -28,14 +29,65 @@ async function silentRefresh(request: NextRequest) {
     method: 'POST',
     headers: { Cookie: request.headers.get('cookie') || '' }
   });
-  if (!refreshRes.ok) return null;
+  if (!refreshRes.ok) {
+    return { refused: refreshRes.status === 401 || refreshRes.status === 403 };
+  }
 
   const setCookies = refreshRes.headers.getSetCookie();
   const newAccessCookie = setCookies.find(c => c.startsWith('accessToken='));
-  if (!newAccessCookie) return null;
+  if (!newAccessCookie) return { refused: false };
 
   const newToken = newAccessCookie.split(';')[0].split('=')[1];
-  return { payload: await verifyAccessToken(newToken), setCookies };
+  return { refused: false, payload: await verifyAccessToken(newToken), setCookies };
+}
+
+/**
+ * Resolves the request's session once, before any route branching
+ * (`session-state-consistency` D1): a valid access token or, when it is missing
+ * or invalid and a refresh token is present, a silent refresh. This runs for
+ * every matched request (pages, RSC navigations, Server Actions), so a
+ * returning buyer is signed in on any route, not only on guarded ones.
+ *
+ * A successful refresh is also written onto `request.cookies`, which rewrites
+ * the request's `Cookie` header; the responses below forward it upstream so the
+ * page and any Server Action in this same request already see the new session (D2).
+ */
+async function resolveSession(request: NextRequest) {
+  const token = request.cookies.get('accessToken')?.value;
+  const payload = token ? await verifyAccessToken(token) : null;
+  if (payload) return { payload };
+
+  if (!request.cookies.get('refreshToken')?.value) return { payload: null };
+
+  try {
+    const refreshed = await silentRefresh(request);
+    if (!refreshed.setCookies) return { payload: null, refused: refreshed.refused };
+
+    for (const cookie of refreshed.setCookies) {
+      const pair = cookie.split(';')[0];
+      const eq = pair.indexOf('=');
+      request.cookies.set(pair.slice(0, eq), pair.slice(eq + 1));
+    }
+    return { payload: refreshed.payload, setCookies: refreshed.setCookies };
+  } catch (error) {
+    console.error('Failed to refresh token in proxy:', error);
+    return { payload: null };
+  }
+}
+
+type ResolvedSession = Awaited<ReturnType<typeof resolveSession>>;
+
+/**
+ * Applies the session outcome to an outgoing response: forwards fresh cookies
+ * to the browser, or clears a refresh token the server refused (D5) so later
+ * requests stop retrying it.
+ */
+function withSession<T extends NextResponse>(response: T, session: ResolvedSession): T {
+  session.setCookies?.forEach(cookie => response.headers.append('Set-Cookie', cookie));
+  if (session.refused) {
+    response.cookies.set('refreshToken', '', sessionCookieOptions(0));
+  }
+  return response;
 }
 
 export async function proxy(request: NextRequest) {
@@ -70,87 +122,37 @@ export async function proxy(request: NextRequest) {
     return new NextResponse('Not Found', { status: 404 });
   }
 
+  const session = await resolveSession(request);
+  const { payload } = session;
+  // Passes the request on, carrying any refreshed cookies upstream (D2).
+  const next = () => withSession(NextResponse.next({ request: { headers: request.headers } }), session);
+  const redirect = (to: string | URL) => withSession(NextResponse.redirect(new URL(to, request.url)), session);
+  const notFound = () => withSession(new NextResponse('Not Found', { status: 404 }), session);
+
   // A live session — even one whose 15-minute access token just expired — is
   // sent home rather than shown the login or sign-up page.
   if (GUEST_ONLY_ROUTES.includes(pathname)) {
-    const token = request.cookies.get('accessToken')?.value;
-    if (token && (await verifyAccessToken(token))) {
-      return NextResponse.redirect(new URL('/', request.url));
-    }
-    if (request.cookies.get('refreshToken')?.value) {
-      try {
-        const refreshed = await silentRefresh(request);
-        if (refreshed?.payload) {
-          const response = NextResponse.redirect(new URL('/', request.url));
-          refreshed.setCookies.forEach(cookie => response.headers.append('Set-Cookie', cookie));
-          return response;
-        }
-      } catch (error) {
-        console.error('Failed to refresh token in middleware:', error);
-      }
-    }
-    return NextResponse.next();
+    return payload ? redirect('/') : next();
   }
 
   if (!isProtectedRoute && !isAdminRoute && !isDevToolRoute) {
-    return NextResponse.next();
+    return next();
   }
 
-  // Se for a página de login do admin, tentamos verificar o token. Se não tiver, deixa passar.
+  // The admin login page is open to everyone; an admin session skips it.
   if (isAdminLogin) {
-    const token = request.cookies.get('accessToken')?.value;
-    if (!token) return NextResponse.next();
-
-    // Se tiver token, vamos validar para ver se redireciona pro admin
-    let payload = null;
-    try {
-      payload = await verifyAccessToken(token);
-    } catch {
-      return NextResponse.next();
-    }
-
-    if (payload?.role === 'ADMIN') {
-      return NextResponse.redirect(new URL('/admin', request.url));
-    }
-    return NextResponse.next();
+    return payload?.role === 'ADMIN' ? redirect('/admin') : next();
   }
-
-  const token = request.cookies.get('accessToken')?.value;
-  let payload = token ? await verifyAccessToken(token) : null;
 
   if (!payload) {
-    const refreshToken = request.cookies.get('refreshToken')?.value;
-
-    if (refreshToken) {
-      try {
-        const refreshed = await silentRefresh(request);
-        if (refreshed) {
-          payload = refreshed.payload;
-          const response = NextResponse.next();
-          refreshed.setCookies.forEach(cookie => response.headers.append('Set-Cookie', cookie));
-
-          if (requiresAdmin && payload?.role !== 'ADMIN') {
-            return new NextResponse('Not Found', { status: 404 });
-          }
-          return response;
-        }
-      } catch (error) {
-        console.error('Failed to refresh token in middleware:', error);
-      }
-    }
-
     // Dev-tool routes never advertise a login page — a non-authenticated hit is a 404.
-    if (isDevToolRoute) {
-      return new NextResponse('Not Found', { status: 404 });
-    }
-    if (isAdminRoute) {
-      return NextResponse.redirect(new URL('/admin/login', request.url));
-    }
-    return NextResponse.redirect(new URL('/login', request.url));
+    if (isDevToolRoute) return notFound();
+    if (isAdminRoute) return redirect('/admin/login');
+    return redirect('/login');
   }
 
   if (requiresAdmin && payload.role !== 'ADMIN') {
-    return new NextResponse('Not Found', { status: 404 });
+    return notFound();
   }
 
   // `/carrinho` is gated server-side on the token's profile-complete flag (see
@@ -161,10 +163,10 @@ export async function proxy(request: NextRequest) {
     // (complete-profile-page-redesign D3).
     const url = new URL('/completar-perfil', request.url);
     url.searchParams.set('returnTo', pathname + (request.nextUrl.search ?? ''));
-    return NextResponse.redirect(url);
+    return redirect(url);
   }
 
-  return NextResponse.next();
+  return next();
 }
 
 export const config = {
