@@ -5,7 +5,7 @@ import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEm
 import { hashPassword, comparePassword } from '@/lib/auth/password';
 import { signAccessToken, JwtPayload } from '@/lib/auth/jwt';
 import { decodeJwt } from 'jose';
-import { AuthenticationError, AuthorizationError, ConflictError, NotFoundError } from '@/lib/errors';
+import { AuthenticationError, AuthorizationError, ConflictError, InfrastructureError, NotFoundError } from '@/lib/errors';
 
 import { db } from '@/prisma/db';
 
@@ -529,30 +529,43 @@ export class AuthService {
    * a later nor an in-flight refresh can bring the session back.
    */
   static async logout(accessToken?: string, refreshToken?: string): Promise<void> {
-    if (accessToken) {
-      const payload = decodeJwtOrNull(accessToken);
-      if (payload?.jti && payload.exp) {
-        const expiresInSeconds = payload.exp - Math.floor(Date.now() / 1000);
-        if (expiresInSeconds > 0) {
-          // Not guarded: a failed blocklist write must surface (the route still
-          // clears the cookies) rather than report a clean logout.
-          await redis.set(`blocklist:jti:${payload.jti}`, 'blocked', 'EX', expiresInSeconds);
-        }
-      }
+    // Independent steps, both always attempted: a Redis failure on the
+    // blocklist must not skip revoking the session, and vice versa. A failure
+    // still surfaces (the route clears the cookies regardless).
+    const results = await Promise.allSettled([
+      this.blocklistAccessToken(accessToken),
+      this.revokeRefreshSession(refreshToken),
+    ]);
+    const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (failure) {
+      const cause = failure.reason instanceof Error ? failure.reason.message : String(failure.reason);
+      throw new InfrastructureError(`Falha ao encerrar a sessão: ${cause}`);
     }
+  }
 
-    if (refreshToken) {
-      const refreshTokenHash = this.hashValue(refreshToken);
-      const graceKey = `${REFRESH_GRACE_PREFIX}${refreshTokenHash}`;
-      const deleted = await db.orm.public.Session.where({ refreshTokenHash }).deleteAndCount();
-      if (deleted === 0) {
-        const graceSessionId = await redis.get(graceKey);
-        if (graceSessionId) {
-          await db.orm.public.Session.where({ id: graceSessionId }).deleteAndCount();
-        }
-      }
-      await redis.del(graceKey);
+  private static async blocklistAccessToken(accessToken?: string): Promise<void> {
+    if (!accessToken) return;
+    const payload = decodeJwtOrNull(accessToken);
+    if (!payload?.jti || !payload.exp) return;
+    const expiresInSeconds = payload.exp - Math.floor(Date.now() / 1000);
+    if (expiresInSeconds > 0) {
+      await redis.set(`blocklist:jti:${payload.jti}`, 'blocked', 'EX', expiresInSeconds);
     }
+  }
+
+  /** Deletes the session the refresh token belongs to (via its grace key if just rotated). */
+  private static async revokeRefreshSession(refreshToken?: string): Promise<void> {
+    if (!refreshToken) return;
+    const refreshTokenHash = this.hashValue(refreshToken);
+    const graceKey = `${REFRESH_GRACE_PREFIX}${refreshTokenHash}`;
+    const deleted = await db.orm.public.Session.where({ refreshTokenHash }).deleteAndCount();
+    if (deleted === 0) {
+      const graceSessionId = await redis.get(graceKey);
+      if (graceSessionId) {
+        await db.orm.public.Session.where({ id: graceSessionId }).deleteAndCount();
+      }
+    }
+    await redis.del(graceKey);
   }
 
   static async googleLoginOrRegister(email: string, name: string): Promise<{ accessToken: string, refreshToken: string, isNewUser: boolean, isProfileComplete: boolean }> {

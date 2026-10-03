@@ -283,6 +283,12 @@ describe('proxy route gating', () => {
       expect(global.fetch).toHaveBeenCalled();
     });
 
+    it('the token a refresh just minted is verified without a blocklist lookup', async () => {
+      refreshSucceeds();
+      await proxy(makeRequest('/', { refreshToken: 'r' }));
+      expect(verifyAccessToken).toHaveBeenCalledWith('fresh', { checkBlocklist: false });
+    });
+
     it('guarded routes keep the full verification, blocklist included', async () => {
       asCustomer();
       await proxy(makeRequest('/perfil', { accessToken: 't' }));

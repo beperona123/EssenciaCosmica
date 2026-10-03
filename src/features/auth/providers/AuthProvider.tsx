@@ -87,12 +87,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // session on any navigation, so a signed-out provider re-reads it. One read
   // in flight at a time, shared by both triggers (the pathname change below and
   // `TransitionProvider`'s settle).
-  const syncInFlightRef = useRef<Promise<void> | null>(null);
+  // Keyed by generation: a read made stale by a login/logout is never reused.
+  const syncInFlightRef = useRef<{ generation: number; promise: Promise<void> } | null>(null);
   const syncSession = useCallback(() => {
-    syncInFlightRef.current ??= readSessionInBackground().then(() => {
-      syncInFlightRef.current = null;
-    });
-    return syncInFlightRef.current;
+    const generation = sessionGenerationRef.current;
+    if (syncInFlightRef.current?.generation !== generation) {
+      const promise = readSessionInBackground().then(() => {
+        if (syncInFlightRef.current?.promise === promise) syncInFlightRef.current = null;
+      });
+      syncInFlightRef.current = { generation, promise };
+    }
+    return syncInFlightRef.current!.promise;
   }, [readSessionInBackground]);
 
   const pathname = usePathname();
@@ -113,12 +118,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const isAuthenticated = !!user;
 
   const login = async (email: string, pass: string) => {
-    sessionGenerationRef.current += 1;
+    const generation = ++sessionGenerationRef.current;
     setIsLoading(true);
     try {
       const { default: axios } = await import('axios');
       await axios.post('/api/auth/login', { email, password: pass });
-      applySession(await readSession(), email);
+      const payload = await readSession();
+      // Dropped if a logout (or another login) happened while this was in flight.
+      if (generation === sessionGenerationRef.current && payload && typeof payload.userId === 'string') {
+        applySession(payload, email);
+      }
     } catch (error) {
       setIsLoading(false);
       throw new Error(apiErrorMessage(error, 'Erro no login'));
@@ -136,6 +145,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // flight could still have seen them.
     sessionGenerationRef.current += 1;
     setUser(null);
+    // A mount read this logout made stale no longer ends loading itself.
+    setIsLoading(false);
   };
 
   return (

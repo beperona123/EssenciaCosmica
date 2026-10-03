@@ -49,7 +49,8 @@ async function silentRefresh(request: NextRequest) {
   if (!newAccessCookie) return { refused: false };
 
   const newToken = newAccessCookie.split(';')[0].split('=')[1];
-  return { refused: false, payload: await verifyAccessToken(newToken), setCookies };
+  // Just minted: its jti can't be on the blocklist yet, so skip the Redis lookup.
+  return { refused: false, payload: await verifyAccessToken(newToken, { checkBlocklist: false }), setCookies };
 }
 
 /**

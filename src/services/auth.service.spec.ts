@@ -506,11 +506,16 @@ describe('AuthService', () => {
       );
     });
 
-    it('propagates a failed blocklist write instead of reporting a clean logout', async () => {
+    it('a failed blocklist write still revokes the session, then surfaces as an InfrastructureError', async () => {
       const { signAccessToken } = await import('@/lib/auth/jwt');
+      const { InfrastructureError } = await import('@/lib/errors');
       const accessToken = await signAccessToken({ userId: 'u1', role: 'CUSTOMER', firstName: 'Test', authProvider: 'LOCAL' });
       (redis.set as jest.Mock).mockRejectedValueOnce(new Error('ECONNREFUSED'));
-      await expect(AuthService.logout(accessToken)).rejects.toThrow('ECONNREFUSED');
+      const deleteAndCount = jest.fn().mockResolvedValue(1);
+      mockedDb.orm.public.Session.where.mockReturnValueOnce({ deleteAndCount });
+
+      await expect(AuthService.logout(accessToken, 'rt')).rejects.toBeInstanceOf(InfrastructureError);
+      expect(deleteAndCount).toHaveBeenCalled();
     });
 
     // `session-state-consistency` D7: logout revokes the refresh session too.

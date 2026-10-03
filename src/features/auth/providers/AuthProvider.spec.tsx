@@ -250,6 +250,58 @@ describe('AuthProvider — re-reads the session after navigation while signed ou
     expect(screen.getByTestId('loading-status').textContent).toBe('Idle');
   });
 
+  it('a logout during the slow mount read still ends loading', async () => {
+    let resolveMount: (payload: unknown) => void = () => {};
+    (getUserAction as jest.Mock).mockReturnValueOnce(new Promise((resolve) => { resolveMount = resolve; }));
+    render(tree());
+
+    fireEvent.click(screen.getByText('Logout'));
+    await act(async () => resolveMount({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' }));
+
+    await waitFor(() => expect(screen.getByTestId('loading-status').textContent).toBe('Idle'));
+    expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
+  });
+
+  it("a login's own read is discarded if the buyer logged out while it was in flight", async () => {
+    let resolveLoginRead: (payload: unknown) => void = () => {};
+    (getUserAction as jest.Mock)
+      .mockResolvedValueOnce(null) // mount
+      .mockReturnValueOnce(new Promise((resolve) => { resolveLoginRead = resolve; }));
+    render(tree());
+    await waitFor(() => expect(screen.getByTestId('loading-status').textContent).toBe('Idle'));
+
+    fireEvent.click(screen.getByText('Login'));
+    await waitFor(() => expect(getUserAction).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByText('Logout'));
+    await act(async () => {});
+    await act(async () => resolveLoginRead({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' }));
+
+    expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
+  });
+
+  it('a navigation after a logout starts a fresh re-read rather than reusing a stale in-flight one', async () => {
+    let resolveStale: (payload: unknown) => void = () => {};
+    (getUserAction as jest.Mock)
+      .mockResolvedValueOnce(null) // mount
+      .mockReturnValueOnce(new Promise((resolve) => { resolveStale = resolve; })) // re-read #1, stale after logout
+      .mockResolvedValueOnce({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' }); // re-read #2
+    const { rerender } = render(tree());
+    await waitFor(() => expect(screen.getByTestId('loading-status').textContent).toBe('Idle'));
+
+    pathname = '/produtos';
+    rerender(tree());
+    await waitFor(() => expect(getUserAction).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByText('Logout'));
+    await act(async () => {});
+
+    pathname = '/login';
+    rerender(tree());
+
+    await waitFor(() => expect(getUserAction).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.getByTestId('user-name').textContent).toBe('Bernardo'));
+    await act(async () => resolveStale(null));
+  });
+
   it('does not re-read the session on navigation while signed in', async () => {
     (getUserAction as jest.Mock).mockResolvedValue({ userId: 'u1', firstName: 'Bernardo', role: 'CUSTOMER' });
     const { rerender } = render(tree());
