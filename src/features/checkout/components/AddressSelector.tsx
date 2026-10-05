@@ -142,12 +142,12 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
   };
 
   if (isLoading) {
-    return <div className="h-24 rounded-[var(--radius)] bg-surface border border-outline animate-pulse" />;
+    return <div className="h-24 rounded-[var(--radius)] bg-transparent border border-outline animate-pulse" />;
   }
 
   if (loadError) {
     return (
-      <div className="flex flex-col gap-4 border border-outline rounded-[var(--radius)] p-4 bg-surface">
+      <div className="flex flex-col gap-4 border border-outline rounded-[var(--radius)] p-4 bg-transparent">
         <Typography variant="body" color="light-bg">
           Não foi possível carregar seus endereços.
         </Typography>
@@ -160,7 +160,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
 
   if (addresses.length === 0) {
     return (
-      <div className="flex flex-col gap-4 border border-outline rounded-[var(--radius)] p-4 bg-surface">
+      <div className="flex flex-col gap-4 border border-outline rounded-[var(--radius)] p-4 bg-transparent">
         <Typography variant="body" color="light-bg">
           Você ainda não tem um endereço cadastrado.
         </Typography>

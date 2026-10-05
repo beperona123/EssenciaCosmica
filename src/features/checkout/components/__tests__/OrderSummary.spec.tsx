@@ -3,9 +3,36 @@ import React from 'react';
 import axios from 'axios';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { OrderSummary } from '../OrderSummary';
+import { ShippingOptions } from '../ShippingOptions';
+import { useOrderQuote } from '../../hooks/useOrderQuote';
 import { useCartStore } from '@/store/useCartStore';
+import { useCartReservations } from '../../hooks/useCartReservations';
 
 jest.mock('@/store/useCartStore');
+jest.mock('../../hooks/useCartReservations');
+
+const RESERVED = { status: 'reserved', secondsLeft: 600, ttlSeconds: 900, reserveAgain: jest.fn() };
+
+beforeEach(() => {
+  (useCartReservations as jest.Mock).mockReturnValue(RESERVED);
+});
+
+/** The cart page wiring: one quote state shared by the Entrega section and the summary. */
+function Checkout(props: { onFinish?: () => void; onOrderPlaced?: (id: string) => void; isAuthenticated?: boolean }) {
+  const isAuthenticated = props.isAuthenticated ?? true;
+  const quote = useOrderQuote(isAuthenticated);
+  return (
+    <>
+      {isAuthenticated && <ShippingOptions quote={quote} />}
+      <OrderSummary
+        quote={quote}
+        onFinish={props.onFinish ?? jest.fn()}
+        onOrderPlaced={props.onOrderPlaced ?? jest.fn()}
+        isAuthenticated={isAuthenticated}
+      />
+    </>
+  );
+}
 
 const CART = {
   items: [{ productId: 'p1', name: 'Óleo', category: 'Óleo', image: '/img.jpg', price: 100, quantity: 1 }],
@@ -63,7 +90,7 @@ describe('OrderSummary — coupon application', () => {
         : { applied: [], discount: 0 },
     );
 
-    render(<OrderSummary onFinish={jest.fn()} onOrderPlaced={jest.fn()} isAuthenticated />);
+    render(<Checkout />);
 
     await waitFor(() => expect(screen.getByText('R$ 100,00')).toBeInTheDocument());
 
@@ -85,7 +112,7 @@ describe('OrderSummary — coupon application', () => {
       return new Promise(() => {}); // coupon attempt never resolves
     });
 
-    render(<OrderSummary onFinish={jest.fn()} onOrderPlaced={jest.fn()} isAuthenticated />);
+    render(<Checkout />);
     await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
     (axios.post as jest.Mock).mockClear();
 
@@ -102,7 +129,7 @@ describe('OrderSummary — coupon application', () => {
   it('rejects an invalid coupon and leaves the breakdown unchanged', async () => {
     mockQuoteFetch(() => ({ applied: [], discount: 0 }));
 
-    render(<OrderSummary onFinish={jest.fn()} onOrderPlaced={jest.fn()} isAuthenticated />);
+    render(<Checkout />);
     await waitFor(() => expect(screen.getByText('R$ 100,00')).toBeInTheDocument());
 
     fireEvent.change(screen.getByPlaceholderText('Cupom de desconto'), { target: { value: 'INVALIDO' } });
@@ -126,10 +153,10 @@ describe('OrderSummary — shipping service selection', () => {
   it('renders a radio option per quoted service and defaults to the first', async () => {
     mockQuoteFetch(() => ({ applied: [], discount: 0, shippingOptions: [PAC_OPTION, SEDEX_OPTION] }));
 
-    render(<OrderSummary onFinish={jest.fn()} onOrderPlaced={jest.fn()} isAuthenticated />);
+    render(<Checkout />);
 
-    await waitFor(() => expect(screen.getByText(/Correios — PAC/)).toBeInTheDocument());
-    expect(screen.getByText(/Correios — SEDEX/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Correios PAC/ })).toBeInTheDocument());
+    expect(screen.getByRole('radio', { name: /Correios SEDEX/ })).toBeInTheDocument();
     // PAC (10) is the default selection, so the total is 100 + 10.
     expect(screen.getByText('R$ 110,00')).toBeInTheDocument();
   });
@@ -142,35 +169,64 @@ describe('OrderSummary — shipping service selection', () => {
       shippingServiceId: body.shippingServiceId,
     }));
 
-    render(<OrderSummary onFinish={jest.fn()} onOrderPlaced={jest.fn()} isAuthenticated />);
+    render(<Checkout />);
     await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('radio', { name: /Correios — SEDEX/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Correios SEDEX/ }));
 
     await waitFor(() => expect(screen.getByText('R$ 125,00')).toBeInTheDocument());
   });
 
-  it('shows the estimated-freight note when the quoted option is the flat fallback', async () => {
+  it('shows a single option as a line, without a radio, with its final price', async () => {
+    mockQuoteFetch(() => ({ applied: [], discount: 0, shippingOptions: [PAC_OPTION] }));
+
+    render(<Checkout />);
+
+    await waitFor(() => expect(screen.getByText('Correios PAC')).toBeInTheDocument());
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.getByText('Chega em 4 a 6 dias úteis. Esse é o valor final do frete.')).toBeInTheDocument();
+    // Summary freight line carries the same price.
+    expect(screen.getAllByText('R$ 10,00').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('shows the per-state fallback as a final price, never as an estimate', async () => {
     mockQuoteFetch(() => ({
       applied: [],
       discount: 0,
-      shippingOptions: [{ serviceId: 0, name: 'Frete padrão', carrier: null, price: 20, deliveryDays: null, deliveryRangeMin: null, deliveryRangeMax: null, estimated: true }],
+      shippingOptions: [{ serviceId: 0, name: 'Entrega padrão', carrier: null, price: 20, deliveryDays: null, deliveryRangeMin: null, deliveryRangeMax: null, estimated: true }],
       shippingEstimated: true,
     }));
 
-    render(<OrderSummary onFinish={jest.fn()} onOrderPlaced={jest.fn()} isAuthenticated />);
+    render(<Checkout />);
 
-    await waitFor(() => expect(screen.getByText('Frete estimado — o valor pode mudar')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Entrega padrão')).toBeInTheDocument());
+    expect(screen.getByText('Prazo confirmado quando o pedido for despachado. Esse é o valor final do frete.')).toBeInTheDocument();
+    expect(screen.queryByText(/estimad/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/pode mudar/i)).not.toBeInTheDocument();
+  });
+
+  it('shows zero freight as "Grátis" in the option and the summary line', async () => {
+    mockQuoteFetch(() => ({
+      applied: [],
+      discount: 0,
+      shippingOptions: [{ serviceId: 0, name: 'Entrega padrão', carrier: null, price: 0, deliveryDays: null, deliveryRangeMin: null, deliveryRangeMax: null, estimated: true }],
+      shippingEstimated: true,
+    }));
+
+    render(<Checkout />);
+
+    await waitFor(() => expect(screen.getAllByText('Grátis')).toHaveLength(2));
+    expect(screen.queryByText('R$ 0,00')).not.toBeInTheDocument();
   });
 
   it('sends the selected shippingServiceId when placing the order', async () => {
     mockQuoteFetch(() => ({ applied: [], discount: 0, shippingOptions: [PAC_OPTION, SEDEX_OPTION] }));
     const onOrderPlaced = jest.fn();
 
-    render(<OrderSummary onFinish={jest.fn()} onOrderPlaced={onOrderPlaced} isAuthenticated />);
+    render(<Checkout onOrderPlaced={onOrderPlaced} />);
     await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('radio', { name: /Correios — SEDEX/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Correios SEDEX/ }));
     await waitFor(() => expect(screen.getByText('R$ 125,00')).toBeInTheDocument());
 
     (axios.post as jest.Mock).mockImplementation((url: string) => {
@@ -182,5 +238,49 @@ describe('OrderSummary — shipping service selection', () => {
 
     await waitFor(() => expect(onOrderPlaced).toHaveBeenCalledWith('order-1'));
     expect(axios.post).toHaveBeenCalledWith('/api/orders', expect.objectContaining({ shippingServiceId: 2 }));
+  });
+});
+
+describe('OrderSummary — reservation ring and pay gating', () => {
+  beforeEach(() => {
+    (useCartStore as unknown as jest.Mock).mockReturnValue(CART);
+    mockQuoteFetch(() => ({ applied: [], discount: 0 }));
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('shows the reservation ring below the pay button', async () => {
+    render(<Checkout />);
+    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
+
+    const pay = screen.getByRole('button', { name: 'Realizar Pagamento' });
+    const ring = screen.getByTestId('reservation-ring');
+    expect(pay.compareDocumentPosition(ring) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('Seus itens estão reservados')).toBeInTheDocument();
+    expect(pay).not.toBeDisabled();
+  });
+
+  it('disables paying while the cart is unreserved, and offers to reserve again', async () => {
+    const reserveAgain = jest.fn().mockResolvedValue(undefined);
+    (useCartReservations as jest.Mock).mockReturnValue({ status: 'unreserved', secondsLeft: 0, ttlSeconds: 900, reserveAgain });
+
+    render(<Checkout />);
+    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
+
+    expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
+    expect(screen.getByText('Sua reserva acabou')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reservar novamente' }));
+    expect(reserveAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses a transparent bordered section', async () => {
+    const { container } = render(<Checkout />);
+    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
+    const summary = screen.getByText('Resumo do Pedido').closest('div.border');
+    expect(summary).toHaveClass('bg-transparent');
+    expect(screen.getByText('Entrega').closest('section')).toHaveClass('bg-transparent');
+    expect(container.innerHTML).not.toContain('bg-surface ');
   });
 });

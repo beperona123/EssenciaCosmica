@@ -80,7 +80,7 @@ async function flatFallback(
     options: [
       {
         serviceId: 0,
-        name: 'Frete padrão',
+        name: 'Entrega padrão',
         carrier: null,
         price,
         deliveryDays: null,

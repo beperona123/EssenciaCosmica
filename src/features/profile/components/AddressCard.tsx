@@ -16,7 +16,7 @@ export function AddressCard({ address, onEdit, onDelete }: AddressCardProps) {
   return (
     <div
       className={cn(
-        "relative flex flex-col p-4 lg:p-6 gap-1 border border-outline bg-surface rounded-xl group transition-all h-full min-h-[220px]",
+        "relative flex flex-col p-4 lg:p-6 gap-1 border border-outline bg-transparent rounded-xl group transition-all h-full min-h-[220px]",
         "hover:bg-black/5"
       )}
     >

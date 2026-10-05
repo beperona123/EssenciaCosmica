@@ -94,6 +94,32 @@ describe('CartItemList', () => {
     expect(mockReserve).toHaveBeenCalledTimes(1);
   });
 
+  it('flags a line that lost stock after re-reserving, on its own row, with a one-tap fix', async () => {
+    setCart(3);
+    (useCartReservations as jest.Mock).mockReturnValue({
+      reserve: mockReserve,
+      shortfalls: [{ batchId: 'b1', productId: '1', requested: 3, granted: 2, short: 1 }],
+    });
+    mockReserve.mockResolvedValue({ batchId: 'b1', granted: 2, requested: 2, expiresAt: 'x', shortfall: 0 });
+    jest.useFakeTimers();
+    render(<CartItemList />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Só restam 2 unidades deste lote.');
+    fireEvent.click(screen.getByRole('button', { name: 'Ajustar para 2' }));
+
+    await waitFor(() => expect(mockReserve).toHaveBeenCalledWith({ productId: '1', quantity: 2 }));
+    expect(await screen.findByText('2')).toBeInTheDocument();
+    jest.advanceTimersByTime(300);
+    expect(mockUpdateQuantity).toHaveBeenCalledWith('1', 2);
+    jest.useRealTimers();
+  });
+
+  it('uses a transparent bordered section', () => {
+    const { container } = render(<CartItemList />);
+    expect(container.firstElementChild).toHaveClass('bg-transparent');
+    expect(container.firstElementChild).not.toHaveClass('bg-surface');
+  });
+
   it('caps the stepper and shows "Apenas N unidades disponíveis" on a clamped grant', async () => {
     mockReserve.mockResolvedValue({ batchId: 'b1', granted: 2, requested: 3, expiresAt: 'x', shortfall: 1 });
     render(<CartItemList />);

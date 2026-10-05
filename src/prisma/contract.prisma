@@ -106,6 +106,8 @@ namespace public {
     cancelledAt         TimestampString(3)?
     postedAt            TimestampString(3)?
     pixChargeId         String?
+    pixBrCode           String?
+    pixBrCodeBase64     String?
     paymentExpiresAt    TimestampString(3)?
     shippingQuoteId     String?
     freightEstimated    Boolean               @default(false)

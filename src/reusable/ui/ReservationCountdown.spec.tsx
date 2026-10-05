@@ -24,7 +24,7 @@ describe('ReservationCountdown', () => {
 
   it('shows a mm:ss countdown when a hold is live', () => {
     render(<ReservationCountdown secondsLeft={125} />);
-    expect(screen.getByTestId('reservation-countdown')).toHaveTextContent('Reservado por 02:05');
+    expect(screen.getByTestId('reservation-countdown')).toHaveTextContent('Seus itens estão reservados por 02:05');
   });
 
   it('shows 00:00 at the zero state rather than disappearing', () => {

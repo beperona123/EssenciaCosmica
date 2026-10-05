@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Typography } from '@/reusable/ui/typography';
 import { Trash2 } from 'lucide-react';
+import { Button } from '@/reusable/ui/button';
 import { useCartStore, CartItem } from '@/store/useCartStore';
 import { useCartReservations } from '../hooks/useCartReservations';
 import { capToGrant } from '../lib/reservationCap';
@@ -21,7 +22,8 @@ interface CartItemRowProps {
 
 function CartItemRow({ item }: CartItemRowProps) {
   const { updateQuantity, removeItem } = useCartStore();
-  const { reserve } = useCartReservations();
+  const { reserve, shortfalls } = useCartReservations();
+  const shortfall = shortfalls?.find((s) => s.productId === item.productId);
   const { pending: isReserving, run: runReserve } = useAsyncGuard();
   const [localQuantity, setLocalQuantity] = useState(item.quantity);
   const [capMessage, setCapMessage] = useState<string | null>(null);
@@ -75,6 +77,21 @@ function CartItemRow({ item }: CartItemRowProps) {
       }
     });
 
+  // After "Reservar novamente", a line the batch can no longer cover in full
+  // is flagged here and can be trimmed to what was granted in one tap.
+  const handleAdjustToGranted = () =>
+    runReserve(async () => {
+      if (!shortfall) return;
+      const granted = Math.max(1, shortfall.granted);
+      try {
+        await reserve({ productId: item.productId, quantity: granted });
+        setCapMessage(null);
+        setLocalQuantity(granted);
+      } catch {
+        setCapMessage('Não foi possível reservar o estoque. Tente novamente.');
+      }
+    });
+
   const handleRemove = () => {
     releaseHold();
     removeItem(item.productId);
@@ -116,6 +133,20 @@ function CartItemRow({ item }: CartItemRowProps) {
             <span className="w-4 lg:w-8 text-center text-black font-body text-xs lg:text-base">{localQuantity}</span>
             <button aria-label="+" onClick={handleIncrease} disabled={isReserving} className="px-1.5 lg:px-3 py-0.5 lg:py-1 text-black hover:text-secondary cursor-pointer transition-colors disabled:opacity-30 disabled:cursor-not-allowed">+</button>
           </div>
+          {shortfall && !capMessage && (
+            <div role="alert" className="flex flex-col items-center gap-1">
+              <Typography as="span" variant="body" color="inherit" className="text-error !text-[10px] lg:!text-xs text-center">
+                {shortfall.granted === 1
+                  ? 'Só resta 1 unidade deste lote.'
+                  : `Só restam ${shortfall.granted} unidades deste lote.`}
+              </Typography>
+              {shortfall.granted > 0 && (
+                <Button type="button" variant="subtleHighlight" size="sm" onClick={handleAdjustToGranted} disabled={isReserving}>
+                  Ajustar para {shortfall.granted}
+                </Button>
+              )}
+            </div>
+          )}
           {capMessage && (
             <Typography
               as="span"
@@ -144,7 +175,7 @@ export function CartItemList() {
   const { items } = useCartStore();
 
   return (
-    <div className="flex flex-col bg-surface rounded-[var(--radius)] border border-outline p-4 lg:p-6 overflow-hidden w-full">
+    <div className="flex flex-col bg-transparent rounded-[var(--radius)] border border-outline p-4 lg:p-6 overflow-hidden w-full">
       <Typography variant="h2" color="light-bg" className="pr-4">
         Itens
       </Typography>

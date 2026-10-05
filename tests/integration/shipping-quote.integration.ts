@@ -82,7 +82,7 @@ describe('POST /api/shipping/quote (DB integration)', () => {
     const body = await res.json();
     expect(body.data.estimated).toBe(true);
     expect(body.data.options).toEqual([
-      expect.objectContaining({ serviceId: 0, name: 'Frete padrão', price: 18.5, estimated: true }),
+      expect.objectContaining({ serviceId: 0, name: 'Entrega padrão', price: 18.5, estimated: true }),
     ]);
   });
 

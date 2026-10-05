@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import axios from 'axios';
+import { create } from 'zustand';
 import { errorStatus } from '@/lib/httpError';
 import { useCartStore } from '@/store/useCartStore';
 
@@ -11,16 +12,18 @@ import { useCartStore } from '@/store/useCartStore';
  *
  * Contract: `openspec/specs/cart-stock-reservation/spec.md`.
  *
- * - `GET`s on mount and on window focus.
- * - `reserve(...)` `PUT`s a single line (add / stepper / remove) and returns
- *   the grant so the caller can cap the stored cart quantity.
- * - Ticks `secondsLeft` down locally once per second from `soonestExpiresAt`;
- *   when it reaches zero it re-`PUT`s every current cart line and refreshes
- *   `shortfalls` (reset when everything is still available, populated when a
- *   line can no longer be granted in full).
+ * One shared store for every consumer (checkout, item list, header
+ * dropdown, product page), so there is one countdown, one `GET` on mount and
+ * on window focus, and one expiry. When the countdown reaches zero nothing is
+ * re-reserved automatically: `status` becomes `unreserved` and the checkout
+ * asks the buyer whether to `reserveAgain()`.
  */
 
 const ENDPOINT = '/api/cart/reservations';
+const DEFAULT_TTL_SECONDS = 900;
+
+/** The last stretch of a hold, shown with the warning colour. */
+export const ENDING_THRESHOLD_SECONDS = 120;
 
 export interface ReservationHold {
   batchId: string;
@@ -53,7 +56,17 @@ export interface Shortfall {
 interface HoldsResponse {
   holds: ReservationHold[];
   soonestExpiresAt: string | null;
+  ttlSeconds?: number;
 }
+
+/**
+ * - `idle`: the cart is empty.
+ * - `loading`: holds not read yet.
+ * - `reserved` / `ending`: live holds, more / at most `ENDING_THRESHOLD_SECONDS` left.
+ * - `unreserved`: items in the cart but no live hold (expired, or never reserved).
+ * - `unavailable`: the reservation store could not be reached.
+ */
+export type ReservationStatus = 'idle' | 'loading' | 'reserved' | 'ending' | 'unreserved' | 'unavailable';
 
 function secondsUntil(iso: string | null): number | null {
   if (!iso) return null;
@@ -61,170 +74,213 @@ function secondsUntil(iso: string | null): number | null {
   return ms <= 0 ? 0 : Math.ceil(ms / 1000);
 }
 
-export function useCartReservations() {
-  const items = useCartStore((s) => s.items);
+interface ReservationState {
+  loaded: boolean;
+  holds: ReservationHold[];
+  soonestExpiresAt: string | null;
+  secondsLeft: number | null;
+  ttlSeconds: number;
+  shortfalls: Shortfall[];
+  storeUnavailable: boolean;
+}
 
-  const [holds, setHolds] = useState<ReservationHold[]>([]);
-  const [soonestExpiresAt, setSoonestExpiresAt] = useState<string | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
-  const [shortfalls, setShortfalls] = useState<Shortfall[]>([]);
-  const [storeUnavailable, setStoreUnavailable] = useState(false);
+const INITIAL: ReservationState = {
+  loaded: false,
+  holds: [],
+  soonestExpiresAt: null,
+  secondsLeft: null,
+  ttlSeconds: DEFAULT_TTL_SECONDS,
+  shortfalls: [],
+  storeUnavailable: false,
+};
 
-  const revalidatingRef = useRef(false);
-  const expiryHandledRef = useRef<string | null>(null);
-  // Keep the latest cart lines reachable from async callbacks without re-arming
-  // the interval each time the cart changes.
-  const itemsRef = useRef(items);
-  useEffect(() => {
-    itemsRef.current = items;
-  }, [items]);
+const useReservationStore = create<ReservationState>(() => ({ ...INITIAL }));
 
-  // Only ever called from async code (never an effect body), so the setState
-  // calls here run in a microtask — safe.
-  const applyHolds = useCallback((data: HoldsResponse) => {
-    setHolds(data.holds ?? []);
-    setSoonestExpiresAt(data.soonestExpiresAt ?? null);
-    setSecondsLeft(secondsUntil(data.soonestExpiresAt ?? null));
-  }, []);
+/** Test helper: back to the initial, unloaded state. */
+export function resetCartReservations(): void {
+  stopTicker();
+  useReservationStore.setState({ ...INITIAL });
+}
 
-  const fetchHolds = useCallback(async () => {
+function applyHolds(data: HoldsResponse): void {
+  useReservationStore.setState((prev) => ({
+    loaded: true,
+    holds: data.holds ?? [],
+    soonestExpiresAt: data.soonestExpiresAt ?? null,
+    secondsLeft: secondsUntil(data.soonestExpiresAt ?? null),
+    ttlSeconds: data.ttlSeconds ?? prev.ttlSeconds,
+  }));
+  syncTicker();
+}
+
+async function fetchHolds(): Promise<void> {
+  try {
+    const res = await axios.get<HoldsResponse>(ENDPOINT);
+    useReservationStore.setState({ storeUnavailable: false });
+    applyHolds(res.data);
+  } catch {
+    useReservationStore.setState({ storeUnavailable: true });
+    applyHolds({ holds: [], soonestExpiresAt: null });
+  }
+}
+
+function hasLiveHolds(state: ReservationState): boolean {
+  return state.holds.length > 0 && (state.secondsLeft ?? 0) > 0;
+}
+
+/** PUTs every cart line (except `exceptProductId`) and replaces the recorded shortfalls. */
+async function reserveAgain(exceptProductId?: string): Promise<void> {
+  const lines = useCartStore.getState().items.filter((line) => line.productId !== exceptProductId);
+  const next: Shortfall[] = [];
+  for (const line of lines) {
     try {
-      const res = await axios.get<HoldsResponse>(ENDPOINT);
-      setStoreUnavailable(false);
-      applyHolds(res.data);
+      const res = await axios.put<ReserveResult>(ENDPOINT, { productId: line.productId, quantity: line.quantity });
+      useReservationStore.setState({ storeUnavailable: false });
+      if (res.data.shortfall > 0) {
+        next.push({
+          batchId: res.data.batchId,
+          productId: line.productId,
+          requested: res.data.requested,
+          granted: res.data.granted,
+          short: res.data.shortfall,
+        });
+      }
     } catch {
-      setStoreUnavailable(true);
-      applyHolds({ holds: [], soonestExpiresAt: null });
+      useReservationStore.setState({ storeUnavailable: true });
     }
-  }, [applyHolds]);
+  }
+  useReservationStore.setState((prev) => ({
+    shortfalls: exceptProductId
+      ? [...prev.shortfalls.filter((s) => s.productId === exceptProductId), ...next]
+      : next,
+  }));
+  await fetchHolds();
+}
 
-  const reserve = useCallback(
-    async (input: ReserveInput): Promise<ReserveResult> => {
-      let result: ReserveResult;
-      try {
-        const res = await axios.put<ReserveResult>(ENDPOINT, input);
-        result = res.data;
-      } catch (e) {
-        setStoreUnavailable(true);
-        const err = new Error('reservation-unavailable') as Error & { status?: number };
-        err.status = errorStatus(e);
-        throw err;
-      }
-      setStoreUnavailable(false);
+async function reserve(input: ReserveInput): Promise<ReserveResult> {
+  const wasUnreserved =
+    useReservationStore.getState().loaded &&
+    !hasLiveHolds(useReservationStore.getState()) &&
+    input.quantity > 0;
 
-      setShortfalls((prev) => {
-        const rest = prev.filter((s) => s.batchId !== result.batchId);
-        if (result.shortfall > 0) {
-          rest.push({
-            batchId: result.batchId,
-            productId: input.productId,
-            requested: result.requested,
-            granted: result.granted,
-            short: result.shortfall,
-          });
-        }
-        return rest;
+  let result: ReserveResult;
+  try {
+    const res = await axios.put<ReserveResult>(ENDPOINT, input);
+    result = res.data;
+  } catch (e) {
+    useReservationStore.setState({ storeUnavailable: true });
+    const err = new Error('reservation-unavailable') as Error & { status?: number };
+    err.status = errorStatus(e);
+    throw err;
+  }
+  useReservationStore.setState((prev) => {
+    const rest = prev.shortfalls.filter((s) => s.batchId !== result.batchId);
+    if (result.shortfall > 0) {
+      rest.push({
+        batchId: result.batchId,
+        productId: input.productId,
+        requested: result.requested,
+        granted: result.granted,
+        short: result.shortfall,
       });
-
-      await fetchHolds();
-      return result;
-    },
-    [fetchHolds],
-  );
-
-  const revalidateAll = useCallback(async () => {
-    if (revalidatingRef.current) return;
-    revalidatingRef.current = true;
-    try {
-      const lines = itemsRef.current;
-      const next: Shortfall[] = [];
-      for (const line of lines) {
-        try {
-          const res = await axios.put<ReserveResult>(ENDPOINT, {
-            productId: line.productId,
-            quantity: line.quantity,
-          });
-          setStoreUnavailable(false);
-          const result = res.data;
-          if (result.shortfall > 0) {
-            next.push({
-              batchId: result.batchId,
-              productId: line.productId,
-              requested: result.requested,
-              granted: result.granted,
-              short: result.shortfall,
-            });
-          }
-        } catch {
-          setStoreUnavailable(true);
-        }
-      }
-      setShortfalls(next);
-      await fetchHolds();
-    } finally {
-      revalidatingRef.current = false;
     }
-  }, [fetchHolds]);
+    return { storeUnavailable: false, shortfalls: rest };
+  });
 
-  // GET on mount + window focus.
-  useEffect(() => {
-    const run = () => {
-      void fetchHolds();
-    };
-    run();
-    window.addEventListener('focus', run);
-    return () => window.removeEventListener('focus', run);
-  }, [fetchHolds]);
+  // A PUT only refreshes holds that are still alive, so when the whole cart
+  // had lapsed, re-reserve its other lines too (this line was just PUT).
+  if (wasUnreserved && input.productId) {
+    await reserveAgain(input.productId);
+  } else {
+    await fetchHolds();
+  }
+  return result;
+}
 
-  // Local 1s countdown. setState happens inside the interval callback, not the
-  // effect body, so it does not cascade renders synchronously.
-  useEffect(() => {
-    if (!soonestExpiresAt) return;
-    const id = setInterval(() => {
-      setSecondsLeft(secondsUntil(soonestExpiresAt));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [soonestExpiresAt]);
+// --- one shared 1s tick and focus listener while anything is subscribed ---
 
-  // When the countdown crosses zero, re-reserve every current cart line once.
-  useEffect(() => {
-    if (secondsLeft !== 0 || !soonestExpiresAt) return;
-    if (expiryHandledRef.current === soonestExpiresAt) return;
-    expiryHandledRef.current = soonestExpiresAt;
-    void revalidateAll();
-  }, [secondsLeft, soonestExpiresAt, revalidateAll]);
+let subscribers = 0;
+let tickId: ReturnType<typeof setInterval> | null = null;
 
-  const grantedFor = useCallback(
-    (batchId: string): number | null => {
-      const hold = holds.find((h) => h.batchId === batchId);
-      return hold ? hold.quantity : null;
-    },
-    [holds],
-  );
+function tick(): void {
+  const { soonestExpiresAt } = useReservationStore.getState();
+  useReservationStore.setState({ secondsLeft: secondsUntil(soonestExpiresAt) });
+}
 
-  return useMemo(
-    () => ({
-      holds,
-      soonestExpiresAt,
-      secondsLeft,
-      shortfalls,
-      storeUnavailable,
-      hasHolds: holds.length > 0,
-      grantedFor,
+function stopTicker(): void {
+  if (tickId) clearInterval(tickId);
+  tickId = null;
+}
+
+function syncTicker(): void {
+  const { soonestExpiresAt } = useReservationStore.getState();
+  stopTicker();
+  if (subscribers > 0 && soonestExpiresAt) tickId = setInterval(tick, 1000);
+}
+
+function onFocus(): void {
+  void fetchHolds();
+}
+
+function subscribe(): () => void {
+  subscribers += 1;
+  if (subscribers === 1) {
+    window.addEventListener('focus', onFocus);
+    void fetchHolds();
+  }
+  return () => {
+    subscribers -= 1;
+    if (subscribers === 0) {
+      window.removeEventListener('focus', onFocus);
+      stopTicker();
+    }
+  };
+}
+
+export function reservationStatus(input: {
+  itemCount: number;
+  loaded: boolean;
+  storeUnavailable: boolean;
+  holdCount: number;
+  secondsLeft: number | null;
+}): ReservationStatus {
+  if (input.itemCount === 0) return 'idle';
+  if (!input.loaded) return 'loading';
+  if (input.storeUnavailable) return 'unavailable';
+  if (input.holdCount > 0 && (input.secondsLeft ?? 0) > 0) {
+    return (input.secondsLeft ?? 0) <= ENDING_THRESHOLD_SECONDS ? 'ending' : 'reserved';
+  }
+  return 'unreserved';
+}
+
+export function useCartReservations() {
+  const state = useReservationStore();
+  const itemCount = useCartStore((s) => s.items.length);
+
+  useEffect(() => subscribe(), []);
+
+  return useMemo(() => {
+    const status = reservationStatus({
+      itemCount,
+      loaded: state.loaded,
+      storeUnavailable: state.storeUnavailable,
+      holdCount: state.holds.length,
+      secondsLeft: state.secondsLeft,
+    });
+    return {
+      holds: state.holds,
+      soonestExpiresAt: state.soonestExpiresAt,
+      secondsLeft: state.secondsLeft,
+      ttlSeconds: state.ttlSeconds,
+      shortfalls: state.shortfalls,
+      storeUnavailable: state.storeUnavailable,
+      hasHolds: state.holds.length > 0,
+      status,
+      grantedFor: (batchId: string): number | null =>
+        state.holds.find((h) => h.batchId === batchId)?.quantity ?? null,
       reserve,
+      reserveAgain: () => reserveAgain(),
       refresh: fetchHolds,
-      revalidateAll,
-    }),
-    [
-      holds,
-      soonestExpiresAt,
-      secondsLeft,
-      shortfalls,
-      storeUnavailable,
-      grantedFor,
-      reserve,
-      fetchHolds,
-      revalidateAll,
-    ],
-  );
+    };
+  }, [state, itemCount]);
 }

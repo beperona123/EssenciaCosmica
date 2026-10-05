@@ -169,34 +169,135 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
     expect(new Date(order!.paymentExpiresAt!).toISOString()).toBe(FUTURE_1);
   });
 
-  it('overwrites the stored charge id and deadline when a replacement charge is generated', async () => {
+  it('requests a 15-minute (900 s) expiry when PIX_EXPIRES_IN_SECONDS is unset', async () => {
+    const original = process.env.PIX_EXPIRES_IN_SECONDS;
+    delete process.env.PIX_EXPIRES_IN_SECONDS;
+    try {
+      const { userId, token } = await customer();
+      const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '110.00');
+      mockAbacatePayResponse({
+        id: 'pix_ttl', status: 'PENDING', brCode: 'code', brCodeBase64: 'data:...', expiresAt: FUTURE_1, devMode: true,
+      });
+
+      await createPix(token, orderId);
+
+      expect(JSON.parse(fetchCalls[0].init.body as string).data.expiresIn).toBe(900);
+    } finally {
+      if (original === undefined) delete process.env.PIX_EXPIRES_IN_SECONDS;
+      else process.env.PIX_EXPIRES_IN_SECONDS = original;
+    }
+  });
+
+  it('passes a valid PIX_EXPIRES_IN_SECONDS override through', async () => {
+    const original = process.env.PIX_EXPIRES_IN_SECONDS;
+    process.env.PIX_EXPIRES_IN_SECONDS = '60';
+    try {
+      const { userId, token } = await customer();
+      const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '110.00');
+      mockAbacatePayResponse({
+        id: 'pix_ttl2', status: 'PENDING', brCode: 'code', brCodeBase64: 'data:...', expiresAt: FUTURE_1, devMode: true,
+      });
+
+      await createPix(token, orderId);
+
+      expect(JSON.parse(fetchCalls[0].init.body as string).data.expiresIn).toBe(60);
+    } finally {
+      if (original === undefined) delete process.env.PIX_EXPIRES_IN_SECONDS;
+      else process.env.PIX_EXPIRES_IN_SECONDS = original;
+    }
+  });
+
+  it('stores the payment code with the charge', async () => {
     const { userId, token } = await customer();
     const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '110.00');
-
     mockAbacatePayResponse({
-      id: 'pix_1',
-      status: 'PENDING',
-      brCode: 'code',
-      brCodeBase64: 'data:...',
-      expiresAt: FUTURE_1,
-      devMode: true,
+      id: 'pix_code', status: 'PENDING', brCode: 'code-123', brCodeBase64: 'data:image/png;base64,QR', expiresAt: FUTURE_1, devMode: true,
     });
+
     await createPix(token, orderId);
 
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.pixBrCode).toBe('code-123');
+    expect(order?.pixBrCodeBase64).toBe('data:image/png;base64,QR');
+  });
+
+  it('reopening returns the same stored charge without calling AbacatePay or moving the deadline', async () => {
+    const { userId, token } = await customer();
+    const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '110.00');
     mockAbacatePayResponse({
-      id: 'pix_2',
-      status: 'PENDING',
-      brCode: 'code2',
-      brCodeBase64: 'data:...',
-      expiresAt: FUTURE_2,
-      devMode: true,
+      id: 'pix_1', status: 'PENDING', brCode: 'code', brCodeBase64: 'data:image/png;base64,QR', expiresAt: FUTURE_1, devMode: true,
+    });
+    const first = await (await createPix(token, orderId)).json();
+
+    mockAbacatePayResponse({
+      id: 'pix_2', status: 'PENDING', brCode: 'code2', brCodeBase64: 'data:...', expiresAt: FUTURE_2, devMode: true,
     });
     const res = await createPix(token, orderId);
-    expect(res.status).toBe(201);
+
+    expect(res.status).toBe(200);
+    expect(fetchCalls).toHaveLength(0);
+    const body = await res.json();
+    expect(body.data).toMatchObject({
+      id: 'pix_1',
+      brCode: 'code',
+      brCodeBase64: 'data:image/png;base64,QR',
+      status: 'PENDING',
+    });
+    expect(new Date(body.data.expiresAt).toISOString()).toBe(new Date(first.data.expiresAt).toISOString());
 
     const order = await db.orm.public.Order.where({ id: orderId }).first();
-    expect(order?.pixChargeId).toBe('pix_2');
-    expect(new Date(order!.paymentExpiresAt!).toISOString()).toBe(FUTURE_2);
+    expect(order?.pixChargeId).toBe('pix_1');
+    expect(new Date(order!.paymentExpiresAt!).toISOString()).toBe(FUTURE_1);
+  });
+
+  it('two concurrent first requests store one charge and both return it', async () => {
+    const { userId, token } = await customer();
+    const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '110.00');
+    let n = 0;
+    fetchCalls = [];
+    global.fetch = (async (url: string, init: RequestInit) => {
+      fetchCalls.push({ url, init });
+      n += 1;
+      const id = `pix_race_${n}`;
+      return {
+        ok: true,
+        json: async () => ({
+          success: true,
+          error: null,
+          data: { id, status: 'PENDING', brCode: `code_${id}`, brCodeBase64: 'data:...', expiresAt: FUTURE_1, devMode: true },
+        }),
+      } as Response;
+    }) as typeof fetch;
+
+    const [a, b] = await Promise.all([createPix(token, orderId), createPix(token, orderId)]);
+    const [bodyA, bodyB] = await Promise.all([a.json(), b.json()]);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(bodyA.data.id).toBe(order?.pixChargeId);
+    expect(bodyB.data.id).toBe(order?.pixChargeId);
+    expect(bodyA.data.brCode).toBe(order?.pixBrCode);
+    expect(bodyB.data.brCode).toBe(order?.pixBrCode);
+  });
+
+  it('refuses to issue a new charge once the stored deadline has passed', async () => {
+    const { userId, token } = await customer();
+    const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '110.00');
+    const past = new Date(Date.now() - 60_000).toISOString();
+    await db.orm.public.Order.where({ id: orderId }).update({
+      pixChargeId: 'pix_old',
+      pixBrCode: 'code_old',
+      pixBrCodeBase64: 'data:...',
+      paymentExpiresAt: past,
+    });
+    // Expiry reconciliation asks AbacatePay for the charge status; it is still unpaid.
+    mockAbacatePayResponse({ id: 'pix_old', status: 'EXPIRED', expiresAt: past });
+
+    const res = await createPix(token, orderId);
+
+    expect(res.status).toBe(409);
+    expect(fetchCalls.some((c) => c.url.includes('/transparents/create'))).toBe(false);
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.pixChargeId).toBe('pix_old');
   });
 
   it('rejects charging an order that already moved past AWAITING_PAYMENT', async () => {

@@ -23,7 +23,9 @@ const typographyVariants = cva(
         navLink: "font-body font-light text-lg lg:text-2xl transition-colors tracking-widest cursor-pointer text-shadow-md/60 hover:text-shadow-[0_0_12px_var(--color-surface)]",
         sidebarMenuHeader: "text-left tracking-wide text-xl md:text-xl font-medium",
         sidebarMenuLink: "text-sm",
-        profileSectionTitle: "font-headline text-2xl lg:text-3xl font-medium tracking-wide"
+        profileSectionTitle: "font-headline text-2xl lg:text-3xl font-medium tracking-wide",
+        amount: "font-body font-medium text-2xl lg:text-3xl tabular-nums",
+        timer: "font-body text-sm lg:text-base tabular-nums"
       },
       color: {
         default: "text-on-surface",

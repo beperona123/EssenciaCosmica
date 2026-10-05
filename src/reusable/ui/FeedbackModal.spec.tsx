@@ -4,6 +4,21 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FeedbackModal } from './FeedbackModal';
 
 describe('<FeedbackModal />', () => {
+  describe('readability on the white card', () => {
+    it('renders children in ink at full opacity, not the dark-surface cream colour', () => {
+      render(
+        <FeedbackModal isOpen onClose={jest.fn()} title="Pagamento Pix">
+          <p>Aguardando o pagamento…</p>
+        </FeedbackModal>,
+      );
+
+      const wrapper = screen.getByText('Aguardando o pagamento…').parentElement!;
+      expect(wrapper.className).not.toContain('text-on-surface');
+      expect(wrapper.className).not.toMatch(/\bopacity-\d+/);
+      expect(wrapper).toHaveClass('text-[color:var(--color-text-on-image-light)]');
+    });
+  });
+
   describe('dismiss is never consent', () => {
     it('Esc on a proceed-only dialog closes without confirming', () => {
       const onConfirm = jest.fn();

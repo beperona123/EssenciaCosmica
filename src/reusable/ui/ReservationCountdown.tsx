@@ -5,7 +5,7 @@ import { Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
- * "Reservado por mm:ss" — a live countdown to the soonest hold expiry.
+ * "Seus itens estão reservados por mm:ss" — a live countdown to the soonest hold expiry.
  *
  * Presentational only: pass `secondsLeft` from `useCartReservations`. Renders
  * nothing when `secondsLeft` is `null` (the cart has no live holds), so it can
@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 export interface ReservationCountdownProps {
   secondsLeft: number | null;
   className?: string;
-  /** Screen-reader / prefix label. Defaults to pt-BR "Reservado por". */
+  /** Screen-reader / prefix label. Defaults to pt-BR "Seus itens estão reservados por". */
   label?: string;
 }
 
@@ -31,7 +31,7 @@ export function formatMmSs(totalSeconds: number): string {
 export function ReservationCountdown({
   secondsLeft,
   className,
-  label = 'Reservado por',
+  label = 'Seus itens estão reservados por',
 }: ReservationCountdownProps) {
   if (secondsLeft === null) return null;
 

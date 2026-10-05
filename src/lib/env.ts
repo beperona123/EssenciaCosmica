@@ -64,7 +64,25 @@ const storeConfigFallbacks = {
   SUPERFRETE_CONTACT_EMAIL: z.preprocess(blankAsUnset, z.email('e-mail inválido').optional()),
 };
 
-const S3_ENDPOINT_DEV_ONLY = 'permitido apenas em APP_ENV=dev (S3 local)';
+/** Pix charge lifetime: 15 minutes unless overridden (pix-payment-expiry "15 minutes by default"). */
+export const PIX_DEFAULT_EXPIRES_IN_SECONDS = 900;
+const PIX_MAX_EXPIRES_IN_SECONDS = 3600;
+
+const pixExpiry = {
+  PIX_EXPIRES_IN_SECONDS: z.preprocess(
+    blankAsUnset,
+    z
+      .string()
+      .regex(/^\d+$/, `número inteiro de segundos, entre 1 e ${PIX_MAX_EXPIRES_IN_SECONDS}`)
+      .refine(
+        (value) => Number(value) >= 1 && Number(value) <= PIX_MAX_EXPIRES_IN_SECONDS,
+        `número inteiro de segundos, entre 1 e ${PIX_MAX_EXPIRES_IN_SECONDS}`,
+      )
+      .optional(),
+  ),
+};
+
+const S3_ENDPOINT_DEV_ONLY ='permitido apenas em APP_ENV=dev (S3 local)';
 const API_BASE_NOT_IN_PRODUCTION = 'não permitido em produção; o endpoint vem do APP_ENV';
 
 /** Outside production the SuperFrete override may point anywhere but the paid host. */
@@ -81,6 +99,7 @@ const tierSchemas = {
     APP_ENV: z.literal('dev'),
     ...core,
     ...storeConfigFallbacks,
+    ...pixExpiry,
     ...providers,
     // Optional until `local-dev-webhook-tunneling` lands.
     ABACATEPAY_WEBHOOK_SECRET: optional,
@@ -93,6 +112,7 @@ const tierSchemas = {
     APP_ENV: z.literal('test'),
     ...core,
     ...storeConfigFallbacks,
+    ...pixExpiry,
     S3_ENDPOINT: forbidden(S3_ENDPOINT_DEV_ONLY),
     SUPERFRETE_API_BASE: sandboxSuperFreteApiBase,
     DADOSJAH_API_BASE: optional,
@@ -101,6 +121,7 @@ const tierSchemas = {
     APP_ENV: z.literal('staging'),
     ...core,
     ...storeConfigFallbacks,
+    ...pixExpiry,
     ...providers,
     ...webhookSecrets,
     S3_ENDPOINT: forbidden(S3_ENDPOINT_DEV_ONLY),
@@ -111,6 +132,7 @@ const tierSchemas = {
     APP_ENV: z.literal('production'),
     ...core,
     ...storeConfigFallbacks,
+    ...pixExpiry,
     ...providers,
     ...webhookSecrets,
     S3_ENDPOINT: forbidden(S3_ENDPOINT_DEV_ONLY),
@@ -181,6 +203,15 @@ export function isSandboxTier(): boolean {
  */
 export function isMockEnabled(name: `MOCK_${string}`): boolean {
   return process.env.APP_ENV === 'test' && blankAsUnset(process.env[name]) !== undefined;
+}
+
+/**
+ * Seconds a new Pix charge stays payable. The value was validated at boot
+ * (`parseEnv`); an unset or blank setting means the 15-minute default.
+ */
+export function pixExpiresInSeconds(): number {
+  const raw = blankAsUnset(process.env.PIX_EXPIRES_IN_SECONDS);
+  return typeof raw === 'string' ? Number.parseInt(raw, 10) : PIX_DEFAULT_EXPIRES_IN_SECONDS;
 }
 
 /** The fixed OTP `MOCK_OTP` substitutes for a generated one — test tier only. */

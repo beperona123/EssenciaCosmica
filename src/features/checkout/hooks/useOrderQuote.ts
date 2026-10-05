@@ -1,0 +1,134 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import axios from 'axios';
+import { useCartStore } from '@/store/useCartStore';
+import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
+import { appToast } from '@/lib/toast';
+import type { ShippingOption } from '../lib/freight';
+
+export interface QuotedPromotion {
+  promotionId: string | null;
+  code: string | null;
+  name: string;
+  appliedAmount: number;
+}
+
+export interface Quote {
+  subtotal: number;
+  shipping: number;
+  shippingServiceId: number;
+  shippingOptions: ShippingOption[];
+  shippingEstimated: boolean;
+  applied: QuotedPromotion[];
+  discount: number;
+  total: number;
+}
+
+/**
+ * The checkout's server quote (`POST /api/orders/quote`): subtotal, freight
+ * options, coupons and total. Shared by the Entrega section and the order
+ * summary so both show the same selection.
+ */
+export function useOrderQuote(isAuthenticated: boolean) {
+  const { items, selectedAddressId } = useCartStore();
+  const [couponCodes, setCouponCodes] = useState<string[]>([]);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
+  const [isQuoting, setIsQuoting] = useState(false);
+  const { pending: isApplyingCoupon, run: runApplyCoupon } = useAsyncGuard();
+  const requestSeq = useRef(0);
+
+  const canQuote = isAuthenticated && !!selectedAddressId && items.length > 0;
+
+  const fetchQuote = useCallback(
+    async (codes: string[], shippingServiceId?: number): Promise<Quote | null> => {
+      if (!canQuote) return null;
+      const seq = ++requestSeq.current;
+      setIsQuoting(true);
+      try {
+        const res = await axios.post('/api/orders/quote', {
+          addressId: selectedAddressId,
+          couponCodes: codes,
+          lines: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+          shippingServiceId,
+        });
+        if (seq !== requestSeq.current) return null; // superseded by a newer request
+        return res.data.data as Quote;
+      } catch {
+        return null;
+      } finally {
+        if (seq === requestSeq.current) setIsQuoting(false);
+      }
+    },
+    [canQuote, selectedAddressId, items],
+  );
+
+  useEffect(() => {
+    if (!canQuote) {
+      // Resetting derived state when the inputs stop being quotable is an
+      // approved effect use (synchronizing with props, not with an event).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setQuote(null);
+      setSelectedServiceId(null);
+      return;
+    }
+    fetchQuote(couponCodes, selectedServiceId ?? undefined).then((q) => {
+      if (!q) return;
+      setQuote(q);
+      setSelectedServiceId(q.shippingServiceId);
+    });
+    // couponCodes/selectedServiceId are intentionally excluded — coupon and
+    // shipping-selection handlers each manage their own quote round-trip.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canQuote, selectedAddressId, items]);
+
+  // Single-fire: a second activation before the quote request resolves is a
+  // no-op, so one click / Enter = one `/api/orders/quote`. Resolves `true` when applied.
+  const applyCoupon = (rawCode: string) =>
+    runApplyCoupon(async () => {
+      const code = rawCode.trim();
+      if (!code) return false;
+      if (couponCodes.some((c) => c.toLowerCase() === code.toLowerCase())) {
+        appToast.warning('Este cupom já foi aplicado.');
+        return false;
+      }
+      if (!canQuote) {
+        appToast.error('Selecione um endereço de entrega para aplicar um cupom.');
+        return false;
+      }
+
+      const trialCodes = [...couponCodes, code];
+      const trial = await fetchQuote(trialCodes, selectedServiceId ?? undefined);
+      const wasApplied = trial?.applied.some((p) => p.code?.toLowerCase() === code.toLowerCase());
+
+      if (!trial || !wasApplied) {
+        appToast.error('Cupom inválido ou expirado.');
+        return false;
+      }
+
+      setCouponCodes(trialCodes);
+      setQuote(trial);
+      setSelectedServiceId(trial.shippingServiceId);
+      appToast.success('Cupom aplicado com sucesso!');
+      return true;
+    });
+
+  const selectShipping = async (serviceId: number) => {
+    setSelectedServiceId(serviceId);
+    const updated = await fetchQuote(couponCodes, serviceId);
+    if (updated) setQuote(updated);
+  };
+
+  return {
+    quote,
+    couponCodes,
+    selectedServiceId,
+    isQuoting,
+    isApplyingCoupon,
+    applyCoupon,
+    selectShipping,
+  };
+}
+
+export type OrderQuoteState = ReturnType<typeof useOrderQuote>;
