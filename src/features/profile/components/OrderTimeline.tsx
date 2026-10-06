@@ -31,7 +31,7 @@ const steps = ORDER_LIFECYCLE_STATUSES.map((status) => ({
 export function OrderTimeline({ status, timelineDates, replacedByOrderId, onViewReplacement }: OrderTimelineProps) {
   if (status === 'CANCELLED') {
     return (
-      <div className="w-full py-6 flex items-center justify-center gap-4 text-red-600 bg-red-50/50 rounded-xl border border-red-100">
+      <div className="w-full py-6 flex items-center justify-center gap-4 text-red-800 bg-red-50/50 rounded-xl border border-red-100">
         <XCircle className="w-12 h-12" />
         <div className="flex flex-col">
           <Typography variant="h3">Pedido cancelado</Typography>
@@ -42,7 +42,7 @@ export function OrderTimeline({ status, timelineDates, replacedByOrderId, onView
 
   if (status === 'REPLACED') {
     return (
-      <div className="w-full py-6 flex items-center justify-center gap-4 text-red-600 bg-red-50/50 rounded-xl border border-red-100">
+      <div className="w-full py-6 flex items-center justify-center gap-4 text-red-800 bg-red-50/50 rounded-xl border border-red-100">
         <RefreshCcw className="w-12 h-12" />
         <div className="flex flex-col">
           <Typography variant="h3">

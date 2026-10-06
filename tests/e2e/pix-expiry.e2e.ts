@@ -119,13 +119,13 @@ test.describe('PIX payment expiry — auto-cancel', () => {
     const batchAfterOrder = await db.orm.public.Batch.where({ id: batchId }).first();
     expect(batchAfterOrder?.availableQuantity).toBe(48); // 2 held by the order
 
-    await page.goto(`/pedido/${order.id}`);
-    await page.getByRole('button', { name: 'Realizar Pagamento' }).click();
+    // The order page shows the payment inline — no extra click to open it.
+    await page.goto(`/perfil/pedidos/${order.id}`);
 
     // Charge created (MOCK_ABACATEPAY, 5s TTL from the webServer env) —
     // wait for the QR/code panel before the countdown starts ticking down.
     await expect(page.getByRole('button', { name: 'Copiar código Pix' })).toBeVisible();
-    await expect(page.getByText('Pedido aguardando pagamento')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pedido aguardando pagamento' })).toBeVisible();
 
     // The mm:ss countdown itself renders and ticks down in a real browser
     // (not just under jest's fake timers — see PixModal.spec.tsx for that).
@@ -143,10 +143,9 @@ test.describe('PIX payment expiry — auto-cancel', () => {
 
     // The client-side countdown reaches zero, triggers the authoritative
     // read, and the server-side reconcile cancels the order.
-    const modal = page.getByTestId('feedback-modal');
-    await expect(modal.getByRole('heading', { name: 'O tempo para pagar acabou' })).toBeVisible({ timeout: 15000 });
-    await expect(modal.getByText('O pedido foi cancelado. Seus itens continuam no carrinho.')).toBeVisible();
-    await modal.getByRole('button', { name: 'Fazer novo pedido' }).click();
+    await expect(page.getByRole('heading', { name: 'O tempo para pagar acabou' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('O pedido foi cancelado. Seus itens continuam no carrinho.')).toBeVisible();
+    await page.getByRole('button', { name: 'Fazer novo pedido' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
 
     // Direct confirmation the order itself was actually cancelled server-side
@@ -155,15 +154,14 @@ test.describe('PIX payment expiry — auto-cancel', () => {
     expect(cancelledOrder?.status).toBe('CANCELLED');
     expect(cancelledOrder?.cancellationReason).toBe('O pagamento do pedido não foi confirmado');
 
-    // A fresh load of the confirmation page reflects the same resolved state.
-    await page.goto(`/pedido/${order.id}`);
-    await expect(page.getByRole('heading', { name: 'O pagamento expirou' })).toBeVisible();
+    // A fresh load of the order page reflects the same resolved state.
+    await page.goto(`/perfil/pedidos/${order.id}`);
+    await expect(page.getByRole('heading', { name: 'Pedido cancelado' })).toBeVisible();
     await expect(page.getByText('O pagamento do pedido não foi confirmado')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Realizar Pagamento' })).not.toBeVisible();
+    await expect(page.getByAltText('QR Code Pix')).toHaveCount(0);
 
-    // Profile — the order list shows it cancelled too.
-    await page.goto('/perfil');
-    await page.getByRole('button', { name: 'Meus Pedidos' }).click();
+    // The order list shows it cancelled too.
+    await page.goto('/perfil/pedidos');
     await expect(page.getByText(`Pedido ${order.id}`)).toBeVisible();
     await expect(page.getByText('Cancelado')).toBeVisible();
 
@@ -192,21 +190,16 @@ test.describe('PIX payment expiry — auto-cancel', () => {
       paymentExpiresAt: deadline,
     });
 
-    await page.goto(`/pedido/${order.id}`);
-    await page.getByRole('button', { name: 'Realizar Pagamento' }).click();
-    const modal = page.getByTestId('feedback-modal');
-    await expect(modal.getByText('Pedido aguardando pagamento')).toBeVisible();
-    await expect(modal.getByAltText('QR Code Pix')).toHaveAttribute('src', storedQr);
-    await expect(modal.getByText(/Expira em (09|10):\d{2}/)).toBeVisible();
+    await page.goto(`/perfil/pedidos/${order.id}`);
+    await expect(page.getByRole('heading', { name: 'Pedido aguardando pagamento' })).toBeVisible();
+    await expect(page.getByAltText('QR Code Pix')).toHaveAttribute('src', storedQr);
+    await expect(page.getByText(/Expira em (09|10):\d{2}/)).toBeVisible();
+    // Honest about until when the code is valid.
+    await expect(page.getByText(/O código vale até \d{2}:\d{2}\. Depois disso, o pedido é cancelado\./)).toBeVisible();
 
-    // Leave, honestly told until when the code is valid, then reopen.
-    await modal.getByRole('button', { name: 'Fechar e pagar depois' }).click();
-    await expect(modal.getByText(/O código vale até \d{2}:\d{2}\./)).toBeVisible();
-    await modal.getByRole('button', { name: 'Fechar', exact: true }).click();
-    await expect(modal).toBeHidden();
-
-    await page.getByRole('button', { name: 'Realizar Pagamento' }).click();
-    await expect(modal.getByAltText('QR Code Pix')).toHaveAttribute('src', storedQr);
+    // Coming back later shows the same code.
+    await page.reload();
+    await expect(page.getByAltText('QR Code Pix')).toHaveAttribute('src', storedQr);
 
     const after = await db.orm.public.Order.where({ id: order.id }).first();
     expect(after?.pixChargeId).toBe(`pix_stored_${RUN}`);

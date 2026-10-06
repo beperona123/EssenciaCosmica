@@ -37,7 +37,7 @@ export function OrdersSection({
   if (orders.length === 0) {
     return (
       <div className="w-full flex flex-col items-center justify-center py-12">
-        <Typography variant="body" className="text-black/50">
+        <Typography variant="body" color="light-bg">
           Você ainda não possui pedidos.
         </Typography>
       </div>
@@ -103,7 +103,7 @@ export function OrdersSection({
 
       {onPageChange && onLimitChange && total > 0 && (
         <div className="flex items-center justify-between pt-2 flex-wrap gap-3">
-          <Typography as="span" variant="body" className="text-sm text-black/60">
+          <Typography as="span" variant="body" color="light-bg" className="text-sm">
             {`${total} pedido${total !== 1 ? 's' : ''}`}
           </Typography>
           <ListPagination

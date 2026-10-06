@@ -12,7 +12,7 @@ const buttonVariants = cva(
       variant: {
         default: "bg-[image:var(--button-gradient)] shadow-[var(--button-shadow)] text-[color:var(--button-text-color)] hover:opacity-90",
         destructive:
-          "bg-red-400 text-white hover:bg-red-500",
+          "bg-error text-white hover:bg-error/90",
         success: "bg-success text-white hover:bg-success/90",
         outline:
           "border border-primary transition-colors duration-400 hover:bg-primary hover:text-white bg-white/5",

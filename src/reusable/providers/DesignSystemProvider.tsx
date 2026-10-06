@@ -54,7 +54,8 @@ export const DEFAULT_DESIGN_CONFIG: DesignConfig = {
     surfaceContainer: "#261E1A",
     onSurface: "#F0DFD8",
     outline: "#8A919C",
-    primary: "#167FCC",
+    // #167FCC darkened just enough for white button text to meet WCAG AA (4.95:1; storefront-accessibility).
+    primary: "#1474BB",
     primaryContainer: "#3C95E4",
     secondary: "#9342B3",
     secondaryContainer: "#721F93",
@@ -86,7 +87,7 @@ export const DEFAULT_DESIGN_CONFIG: DesignConfig = {
     pageMargin: "5vw",
   },
   components: {
-    buttonGradient: "linear-gradient(to right, #167FCC, #3C95E4)",
+    buttonGradient: "linear-gradient(to right, #1474BB, #3C95E4)",
     buttonShadow: "0 0 20px rgba(22, 127, 204, 0.3)",
     buttonTextColor: "#FFFFFF",
     navbarHoverColor: "#9342B3",

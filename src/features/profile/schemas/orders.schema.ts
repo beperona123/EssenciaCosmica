@@ -10,13 +10,15 @@ export const orderStatusEnum = z.enum(ORDER_STATUSES);
  * Semantic colour per stage.
  */
 export const ORDER_STATUS_TEXT_COLOR: Record<OrderStatus, string> = {
-  AWAITING_PAYMENT: 'text-amber-600',
-  PAYMENT_APPROVED: 'text-blue-600',
-  SEPARATING: 'text-blue-600',
-  SHIPPED: 'text-blue-600',
-  DELIVERED: 'text-green-600',
-  CANCELLED: 'text-red-600',
-  REPLACED: 'text-red-600',
+  // The -800/-900 shades: the -600 ones fell to about 2:1 on the light page surface
+  // (WCAG AA needs 4.5:1; storefront-accessibility).
+  AWAITING_PAYMENT: 'text-amber-900',
+  PAYMENT_APPROVED: 'text-blue-800',
+  SEPARATING: 'text-blue-800',
+  SHIPPED: 'text-blue-800',
+  DELIVERED: 'text-green-800',
+  CANCELLED: 'text-red-800',
+  REPLACED: 'text-red-800',
 };
 
 /** `OrderData.date` is `YYYY-MM-DD`; render it pt-BR (`DD/MM/YYYY`) everywhere. */

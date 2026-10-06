@@ -27,6 +27,6 @@ describe('SecuritySection', () => {
 
     expect(screen.getByText('Alterar senha?')).toBeInTheDocument();
     expect(screen.getByText('Esta ação não pode ser desfeita.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Confirmar' }).className).toMatch(/red/);
+    expect(screen.getByRole('button', { name: 'Confirmar' }).className).toMatch(/bg-error/);
   });
 });

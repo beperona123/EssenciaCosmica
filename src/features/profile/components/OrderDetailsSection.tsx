@@ -106,7 +106,7 @@ export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onVie
                         <Image src={product.image} alt={product.name} fill className="object-cover rounded-md bg-black/10" unoptimized />
                       ) : (
                         <div className="w-full h-full rounded-md bg-black/10 flex items-center justify-center">
-                          <Typography variant="body" className="text-xs text-black/40">Sem foto</Typography>
+                          <Typography variant="body" color="light-bg" className="text-xs">Sem foto</Typography>
                         </div>
                       )}
                     </div>
@@ -169,7 +169,7 @@ export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onVie
               <Typography variant="body" className="text-sm">R$ {order.shippingValue.toFixed(2).replace('.', ',')}</Typography>
             </div>
             {order.promotions.map((promo) => (
-              <div key={promo.id} className="flex justify-between text-green-600">
+              <div key={promo.id} className="flex justify-between text-green-800">
                 <Typography variant="body" className="text-sm">
                   {promo.code ? `Cupom ${promo.name}` : `Desconto ${promo.name}`}
                 </Typography>
@@ -191,7 +191,7 @@ export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onVie
             
             {order.status === 'CANCELLED' && order.cancellationReason && (
               <div className="pt-4 mt-2 border-t border-outline/20 flex flex-col">
-                <Typography variant="body" className="font-bold text-red-600 mb-1">Razão do Cancelamento</Typography>
+                <Typography variant="body" className="font-bold text-red-800 mb-1">Razão do Cancelamento</Typography>
                 <Typography variant="body" className="text-sm opacity-80">{order.cancellationReason}</Typography>
               </div>
             )}

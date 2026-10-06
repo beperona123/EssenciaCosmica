@@ -92,7 +92,7 @@ test.describe('CEP autofill on /completar-perfil', () => {
 test.describe('CEP autofill in the /perfil address book', () => {
   async function openNewAddress(page: Page) {
     await page.goto('/perfil');
-    await page.getByRole('button', { name: 'Endereços' }).click();
+    await page.getByRole('link', { name: 'Endereços' }).click();
     await page.getByRole('button', { name: 'Adicionar endereço' }).click();
     await expect(page.getByRole('heading', { name: 'Adicionar endereço' })).toBeVisible();
   }
