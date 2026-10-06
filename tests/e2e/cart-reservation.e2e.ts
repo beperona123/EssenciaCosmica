@@ -140,14 +140,81 @@ test.describe('Cart stock reservation', () => {
 
     await page.goto('/carrinho');
     await expect(page.getByText(PRODUCT_NAME).first()).toBeVisible();
-    const countdown = page.getByTestId('reservation-countdown').first();
-    await expect(countdown).toBeVisible();
-    await expect(countdown).toHaveText(/Reservado por \d{2}:\d{2}/);
+    // Borderless ring at the bottom of the order summary.
+    const ring = page.getByTestId('reservation-ring');
+    await expect(ring).toBeVisible();
+    await expect(ring.getByText('Seus itens estão reservados')).toBeVisible();
+    await expect(page.getByTestId('reservation-ring-time')).toHaveText(/^\d{1,2}:\d{2}$/);
+    await expect(page.getByText('Reservar novamente?')).not.toBeVisible();
 
-    // Same countdown in the header mini-cart (home is not auth-gated).
+    // Freight is shown as the final price, never as an estimate.
+    await expect(page.getByText(/Esse é o valor final do frete\./).first()).toBeVisible();
+    await expect(page.getByText(/estimad/i)).toHaveCount(0);
+    await expect(page.getByText(/pode mudar/i)).toHaveCount(0);
+
+    // Text countdown in the header mini-cart (home is not auth-gated).
     await page.goto('/');
     await page.getByTestId('header-cart-trigger').click();
-    await expect(page.getByTestId('reservation-countdown').first()).toBeVisible();
+    await expect(page.getByTestId('reservation-countdown').first()).toHaveText(/Seus itens estão reservados por \d{2}:\d{2}/);
+  });
+
+  test('a cart without a live hold asks "Reservar novamente?"; paying waits for the answer', async ({ page }) => {
+    const email = `resv-e2e-again-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+    await registerCustomer(page, email);
+    const { productId } = await seedBatch(50);
+
+    // Items in the cart, but no hold (as after a return visit).
+    await page.addInitScript(
+      ([key, value]) => window.localStorage.setItem(key as string, value as string),
+      ['cart-storage', cartStorage(productId, 2)],
+    );
+    await page.goto('/carrinho');
+
+    const dialog = page.getByTestId('feedback-modal');
+    await expect(dialog.getByText('Reservar novamente?')).toBeVisible();
+    await expect(dialog.getByText(/Como trabalhamos com lotes de quantidade limitada/)).toBeVisible();
+
+    // "Agora não": paying stays blocked, with the reason and the action beside it.
+    await dialog.getByRole('button', { name: 'Agora não' }).click();
+    await expect(dialog).toBeHidden();
+    const pay = page.getByRole('button', { name: 'Realizar Pagamento' });
+    await expect(pay).toBeDisabled();
+    await expect(page.getByText('Sua reserva acabou')).toBeVisible();
+
+    // Reserving from the summary re-enables paying.
+    await page.getByTestId('reservation-ring').getByRole('button', { name: 'Reservar novamente' }).click();
+    await expect(page.getByTestId('reservation-ring').getByText('Seus itens estão reservados')).toBeVisible();
+    await expect(pay).toBeEnabled({ timeout: 10000 });
+  });
+
+  test('when the hold lapses server-side, the checkout asks again instead of re-reserving silently', async ({ page }) => {
+    const email = `resv-e2e-lapse-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+    await registerCustomer(page, email);
+    const { productId, batchId } = await seedBatch(50);
+
+    const res = await page.request.put('/api/cart/reservations', { data: { batchId, quantity: 1 } });
+    await page.context().addCookies(cookiesFrom(res));
+    const cartToken = cookiesFrom(res).find((c) => c.name === 'cartToken')!.value;
+    await page.addInitScript(
+      ([key, value]) => window.localStorage.setItem(key as string, value as string),
+      ['cart-storage', cartStorage(productId, 1)],
+    );
+
+    await page.goto('/carrinho');
+    await expect(page.getByTestId('reservation-ring').getByText('Seus itens estão reservados')).toBeVisible();
+
+    // The hold expires (its Redis keys vanish), then the tab regains focus.
+    await redis.del(`resv:hold:${batchId}:${cartToken}`, `resv:cart:${cartToken}`);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+    await expect(page.getByTestId('feedback-modal').getByText('Reservar novamente?')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
+    expect(await redis.exists(`resv:hold:${batchId}:${cartToken}`)).toBe(0);
+
+    await page.getByTestId('feedback-modal').getByRole('button', { name: 'Reservar novamente' }).click();
+    await expect(page.getByTestId('feedback-modal')).toBeHidden();
+    await expect(page.getByTestId('reservation-ring').getByText('Seus itens estão reservados')).toBeVisible();
+    expect(await redis.exists(`resv:hold:${batchId}:${cartToken}`)).toBe(1);
   });
 
   test("one cart's hold reduces another cart's available-to-promise", async ({ browser }) => {

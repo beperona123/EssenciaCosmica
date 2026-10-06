@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { PUT as reservationsPUT, GET as reservationsGET } from '@/app/api/cart/reservations/route';
-import { CART_TOKEN_COOKIE } from '@/lib/constants/cart-reservation';
+import { CART_RESERVATION_TTL_SECONDS, CART_TOKEN_COOKIE } from '@/lib/constants/cart-reservation';
 import { testCategoryId } from './fixtures/category';
 
 async function seedBatch(availableQuantity = 10): Promise<{ productId: string; batchId: string }> {
@@ -131,7 +131,16 @@ describe('GET /api/cart/reservations', () => {
   it('returns the empty shape when no cartToken cookie is present', async () => {
     const res = await get();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ holds: [], soonestExpiresAt: null });
+    expect(await res.json()).toEqual({ holds: [], soonestExpiresAt: null, ttlSeconds: CART_RESERVATION_TTL_SECONDS });
+  });
+
+  it('reports the hold TTL so the checkout copy can name it', async () => {
+    const { batchId } = await seedBatch(10);
+    const token = crypto.randomUUID();
+    await put({ batchId, quantity: 1 }, token);
+
+    const json = await (await get(token)).json();
+    expect(json.ttlSeconds).toBe(CART_RESERVATION_TTL_SECONDS);
   });
 
   it('returns the cart’s holds and the soonest expiry', async () => {

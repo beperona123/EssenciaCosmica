@@ -146,7 +146,7 @@ describe('ShippingQuoteService.quoteForCart', () => {
 
     expect(result.estimated).toBe(true);
     expect(result.reason).toBe('NO_FIT');
-    expect(result.options[0]).toMatchObject({ serviceId: 0, name: 'Frete padrão', price: 25, estimated: true });
+    expect(result.options[0]).toMatchObject({ serviceId: 0, name: 'Entrega padrão', price: 25, estimated: true });
     expect(mockCalculate).not.toHaveBeenCalled();
   });
 
@@ -244,7 +244,7 @@ describe('ShippingQuoteService.lockForOrder', () => {
 
   it('inserts a ShippingQuote row with source FLAT_RULE_FALLBACK and isEstimated true for a fallback quote', async () => {
     const quote: QuoteForCartResult = {
-      options: [{ serviceId: 0, name: 'Frete padrão', carrier: null, price: 25, deliveryDays: null, deliveryRangeMin: null, deliveryRangeMax: null, estimated: true }],
+      options: [{ serviceId: 0, name: 'Entrega padrão', carrier: null, price: 25, deliveryDays: null, deliveryRangeMin: null, deliveryRangeMax: null, estimated: true }],
       estimated: true,
       reason: 'NO_FIT',
       fromCep: '01310100',

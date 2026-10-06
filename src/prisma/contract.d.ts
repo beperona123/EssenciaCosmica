@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'b6cdff1f8026ad75ab42bf54f3c082443d3aeccaa50c0d12f661c55cfb4ea812'>;
+  StorageHashBase<'aeae9196641fd2af0e654ab816282985988a6903762dd5dd9e07a34bfed1e269'>;
 export type ExecutionHash =
   ExecutionHashBase<'acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9'>;
 export type ProfileHash =
@@ -365,6 +365,8 @@ export type FieldOutputTypes = {
       readonly cancelledAt: TimestampString<3> | null;
       readonly postedAt: TimestampString<3> | null;
       readonly pixChargeId: CodecTypes['pg/text@1']['output'] | null;
+      readonly pixBrCode: CodecTypes['pg/text@1']['output'] | null;
+      readonly pixBrCodeBase64: CodecTypes['pg/text@1']['output'] | null;
       readonly paymentExpiresAt: TimestampString<3> | null;
       readonly shippingQuoteId: CodecTypes['pg/text@1']['output'] | null;
       readonly freightEstimated: CodecTypes['pg/bool@1']['output'];
@@ -820,6 +822,8 @@ export type FieldInputTypes = {
       readonly cancelledAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly postedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly pixChargeId: CodecTypes['pg/text@1']['input'] | null;
+      readonly pixBrCode: CodecTypes['pg/text@1']['input'] | null;
+      readonly pixBrCodeBase64: CodecTypes['pg/text@1']['input'] | null;
       readonly paymentExpiresAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly shippingQuoteId: CodecTypes['pg/text@1']['input'] | null;
       readonly freightEstimated: CodecTypes['pg/bool@1']['input'];
@@ -1266,6 +1270,8 @@ export type StorageColumnTypes = {
       readonly manualHandlingRequired: CodecTypes['pg/bool@1']['output'];
       readonly paidViaRecreation: CodecTypes['pg/bool@1']['output'];
       readonly paymentExpiresAt: TimestampString<3> | null;
+      readonly pixBrCode: CodecTypes['pg/text@1']['output'] | null;
+      readonly pixBrCodeBase64: CodecTypes['pg/text@1']['output'] | null;
       readonly pixChargeId: CodecTypes['pg/text@1']['output'] | null;
       readonly postedAt: TimestampString<3> | null;
       readonly recreatedFromOrderId: CodecTypes['pg/text@1']['output'] | null;
@@ -1721,6 +1727,8 @@ export type StorageColumnInputTypes = {
       readonly manualHandlingRequired: CodecTypes['pg/bool@1']['input'];
       readonly paidViaRecreation: CodecTypes['pg/bool@1']['input'];
       readonly paymentExpiresAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly pixBrCode: CodecTypes['pg/text@1']['input'] | null;
+      readonly pixBrCodeBase64: CodecTypes['pg/text@1']['input'] | null;
       readonly pixChargeId: CodecTypes['pg/text@1']['input'] | null;
       readonly postedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly recreatedFromOrderId: CodecTypes['pg/text@1']['input'] | null;
@@ -2691,6 +2699,16 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
                 readonly pixChargeId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly pixBrCode: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly pixBrCodeBase64: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
@@ -5684,6 +5702,14 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly pixBrCode: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly pixBrCodeBase64: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly paymentExpiresAt: {
                 readonly nullable: true;
                 readonly type: {
@@ -5901,6 +5927,8 @@ type ContractBase = Omit<
                 readonly cancelledAt: { readonly column: 'cancelledAt' };
                 readonly postedAt: { readonly column: 'postedAt' };
                 readonly pixChargeId: { readonly column: 'pixChargeId' };
+                readonly pixBrCode: { readonly column: 'pixBrCode' };
+                readonly pixBrCodeBase64: { readonly column: 'pixBrCodeBase64' };
                 readonly paymentExpiresAt: { readonly column: 'paymentExpiresAt' };
                 readonly shippingQuoteId: { readonly column: 'shippingQuoteId' };
                 readonly freightEstimated: { readonly column: 'freightEstimated' };

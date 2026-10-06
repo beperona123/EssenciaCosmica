@@ -69,4 +69,16 @@ describe('AddressSelector', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
     await waitFor(() => expect(screen.getByText(/Rua Real, 10/)).toBeInTheDocument());
   });
+
+  it('keeps its bordered sections transparent', async () => {
+    mockGetAddresses.mockResolvedValueOnce({ data: [ADDRESS_ROW] });
+    render(<AddressSelector />);
+    const street = await screen.findByText(/Rua Real, 10/);
+    expect(street.closest('div.border')).toHaveClass('bg-transparent');
+
+    mockGetAddresses.mockResolvedValueOnce({ data: [] });
+    const { container } = render(<AddressSelector />);
+    await screen.findByText('Você ainda não tem um endereço cadastrado.');
+    expect(container.querySelector('div.border')).toHaveClass('bg-transparent');
+  });
 });

@@ -142,12 +142,12 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
   };
 
   if (isLoading) {
-    return <div className="h-24 rounded-[var(--radius)] bg-surface border border-outline animate-pulse" />;
+    return <div className="h-24 rounded-[var(--radius)] bg-transparent border border-outline animate-pulse" />;
   }
 
   if (loadError) {
     return (
-      <div className="flex flex-col gap-4 border border-outline rounded-[var(--radius)] p-4 bg-surface">
+      <div className="flex flex-col gap-4 border border-outline rounded-[var(--radius)] p-4 bg-transparent">
         <Typography variant="body" color="light-bg">
           Não foi possível carregar seus endereços.
         </Typography>
@@ -160,7 +160,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
 
   if (addresses.length === 0) {
     return (
-      <div className="flex flex-col gap-4 border border-outline rounded-[var(--radius)] p-4 bg-surface">
+      <div className="flex flex-col gap-4 border border-outline rounded-[var(--radius)] p-4 bg-transparent">
         <Typography variant="body" color="light-bg">
           Você ainda não tem um endereço cadastrado.
         </Typography>
@@ -184,7 +184,8 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
   return (
     <div className="flex flex-col gap-4">
       <Select value={selectedId} onValueChange={handleSelect}>
-        <SelectTrigger className="w-full bg-surface border-outline focus:ring-1 focus:ring-black/20 hover:bg-black/5 transition-colors h-auto min-h-10 py-2 [&>span]:line-clamp-none">
+        {/* Same look as the profile's "Adicionar endereço" tile (AddressesSection). */}
+        <SelectTrigger className="w-full bg-transparent border border-dashed border-black/30 rounded-xl hover:bg-black/5 hover:border-black/50 focus:ring-1 focus:ring-black/20 transition-all cursor-pointer h-auto min-h-12 py-3 px-4 [&>span]:line-clamp-none">
           <span className="text-black/80 text-left whitespace-normal break-words leading-tight w-full">Selecionar outro endereço ou adicionar um novo</span>
         </SelectTrigger>
         <SelectContent className="bg-surface border-outline">

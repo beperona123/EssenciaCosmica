@@ -1,0 +1,86 @@
+[
+  {
+    "id": "column.public.Order.pixBrCode",
+    "label": "Add column \"pixBrCode\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "pixBrCode",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"pixBrCode\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "pixBrCode"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"pixBrCode\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"pixBrCode\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"pixBrCode\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "pixBrCode"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.pixBrCodeBase64",
+    "label": "Add column \"pixBrCodeBase64\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "pixBrCodeBase64",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"pixBrCodeBase64\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "pixBrCodeBase64"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"pixBrCodeBase64\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"pixBrCodeBase64\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"pixBrCodeBase64\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "pixBrCodeBase64"
+        ]
+      }
+    ]
+  }
+]

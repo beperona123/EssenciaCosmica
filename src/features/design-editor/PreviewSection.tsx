@@ -12,6 +12,7 @@ import { Separator } from "@/reusable/ui/separator";
 import { Slider } from "@/reusable/ui/slider";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/reusable/ui/table";
 import { Toggle } from "@/reusable/ui/toggle";
+import { ReservationRing } from "@/reusable/ui/ReservationRing";
 import { toast } from "sonner";
 import { Toaster } from "@/reusable/ui/sonner";
 import { Bold, Italic, Underline } from "lucide-react";
@@ -91,6 +92,12 @@ export function PreviewSection() {
             <strong> Bold text </strong> and <em>italic text</em> are supported.
           </Typography>
           <Typography variant="label" as="span" className="block mt-4">Label / Eyebrow Text</Typography>
+          <div className="mt-4 flex flex-col gap-1">
+            <Typography variant="amount" as="span">R$ 187,40</Typography>
+            <Typography variant="timer" as="span">Expira em 11:42</Typography>
+            <ReservationRing status="reserved" secondsLeft={768} ttlSeconds={900} className="mt-2" />
+            <ReservationRing status="ending" secondsLeft={105} ttlSeconds={900} />
+          </div>
           <div className="mt-4 p-4 border border-outline/30 rounded">
             <Typography variant="footerLink" as="span" className="block mb-2 opacity-50 text-xs">Exemplo de Link do Rodapé:</Typography>
             <a href="#" className="hover:underline">

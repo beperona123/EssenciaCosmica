@@ -124,7 +124,8 @@ test.describe('PIX payment expiry — auto-cancel', () => {
 
     // Charge created (MOCK_ABACATEPAY, 5s TTL from the webServer env) —
     // wait for the QR/code panel before the countdown starts ticking down.
-    await expect(page.getByRole('button', { name: /copiar/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copiar código Pix' })).toBeVisible();
+    await expect(page.getByText('Pedido aguardando pagamento')).toBeVisible();
 
     // The mm:ss countdown itself renders and ticks down in a real browser
     // (not just under jest's fake timers — see PixModal.spec.tsx for that).
@@ -142,8 +143,11 @@ test.describe('PIX payment expiry — auto-cancel', () => {
 
     // The client-side countdown reaches zero, triggers the authoritative
     // read, and the server-side reconcile cancels the order.
-    await expect(page.getByText('O pagamento expirou')).toBeVisible({ timeout: 15000 });
-    await page.getByRole('button', { name: 'Fechar' }).click();
+    const modal = page.getByTestId('feedback-modal');
+    await expect(modal.getByRole('heading', { name: 'O tempo para pagar acabou' })).toBeVisible({ timeout: 15000 });
+    await expect(modal.getByText('O pedido foi cancelado. Seus itens continuam no carrinho.')).toBeVisible();
+    await modal.getByRole('button', { name: 'Fazer novo pedido' }).click();
+    await expect(page).toHaveURL(/\/carrinho$/);
 
     // Direct confirmation the order itself was actually cancelled server-side
     // — not inferred from UI copy or the stock side-effect checked below.
@@ -166,5 +170,46 @@ test.describe('PIX payment expiry — auto-cancel', () => {
     // Stock released back to the batch.
     const batchAfterCancel = await db.orm.public.Batch.where({ id: batchId }).first();
     expect(batchAfterCancel?.availableQuantity).toBe(50);
+  });
+
+  test('reopening an unpaid order shows the same stored charge; no new charge, no new deadline', async ({ page }) => {
+    const email = `pix-reopen-e2e-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+    const { userId } = await registerCustomer(page, email);
+    const addressId = await seedAddress(userId);
+    const { productId } = await seedProduct();
+    const orderRes = await page.request.post('/api/orders', {
+      data: { addressId, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 },
+    });
+    const { data: order } = await orderRes.json();
+
+    // A charge already issued for this order, still valid for 10 minutes.
+    const deadline = new Date(Date.now() + 10 * 60_000).toISOString();
+    const storedQr = 'data:image/png;base64,c3RvcmVkLXFy';
+    await db.orm.public.Order.where({ id: order.id }).update({
+      pixChargeId: `pix_stored_${RUN}`,
+      pixBrCode: `stored-code-${RUN}`,
+      pixBrCodeBase64: storedQr,
+      paymentExpiresAt: deadline,
+    });
+
+    await page.goto(`/pedido/${order.id}`);
+    await page.getByRole('button', { name: 'Realizar Pagamento' }).click();
+    const modal = page.getByTestId('feedback-modal');
+    await expect(modal.getByText('Pedido aguardando pagamento')).toBeVisible();
+    await expect(modal.getByAltText('QR Code Pix')).toHaveAttribute('src', storedQr);
+    await expect(modal.getByText(/Expira em (09|10):\d{2}/)).toBeVisible();
+
+    // Leave, honestly told until when the code is valid, then reopen.
+    await modal.getByRole('button', { name: 'Fechar e pagar depois' }).click();
+    await expect(modal.getByText(/O código vale até \d{2}:\d{2}\./)).toBeVisible();
+    await modal.getByRole('button', { name: 'Fechar', exact: true }).click();
+    await expect(modal).toBeHidden();
+
+    await page.getByRole('button', { name: 'Realizar Pagamento' }).click();
+    await expect(modal.getByAltText('QR Code Pix')).toHaveAttribute('src', storedQr);
+
+    const after = await db.orm.public.Order.where({ id: order.id }).first();
+    expect(after?.pixChargeId).toBe(`pix_stored_${RUN}`);
+    expect(new Date(after!.paymentExpiresAt!).toISOString()).toBe(deadline);
   });
 });

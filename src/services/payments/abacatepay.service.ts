@@ -48,6 +48,13 @@ function apiKey(): string {
 }
 
 /** The raw `data` payload of a successful call — validated by the caller against its contract. */
+/**
+ * Upper bound for one AbacatePay call. Charge creation runs while the order
+ * row is locked (`PixChargeService`), so a hung provider must fail fast
+ * instead of holding the lock and a pool connection.
+ */
+const REQUEST_TIMEOUT_MS = 10_000;
+
 async function request(path: string, init: RequestInit): Promise<unknown> {
   const key = apiKey(); // throws InfrastructureError — must not be caught below as a network failure
 
@@ -55,6 +62,7 @@ async function request(path: string, init: RequestInit): Promise<unknown> {
   try {
     res = await fetch(`${API_BASE}${path}`, {
       ...init,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: {
         Authorization: `Bearer ${key}`,
         'Content-Type': 'application/json',

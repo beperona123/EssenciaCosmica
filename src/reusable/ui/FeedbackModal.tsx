@@ -136,7 +136,7 @@ export function FeedbackModal({
             data-type={type}
           >
             <RoughCard
-              className="flex flex-col items-center justify-center px-6 py-12 text-center text-on-surface lg:px-8 lg:py-18"
+              className="flex flex-col items-center justify-center px-6 py-12 text-center text-[color:var(--color-text-on-image-light)] lg:px-8 lg:py-18"
               noiseScale={10}
               noiseFrequency={0.1}
               backgroundContent={
@@ -179,7 +179,7 @@ export function FeedbackModal({
                 {title}
               </Typography>
 
-              <div className="text-on-surface opacity-80 mb-4 w-full">
+              <div className="text-[color:var(--color-text-on-image-light)] mb-4 w-full">
                 {message && (
                   typeof message === 'string' ? (
                     <Typography variant="body">{message}</Typography>

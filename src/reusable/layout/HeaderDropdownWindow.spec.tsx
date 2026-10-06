@@ -36,14 +36,29 @@ beforeEach(() => {
 
 describe('HeaderDropdownWindow mini-cart countdown', () => {
   it('shows the reservation countdown when the cart has live holds', () => {
-    (useCartReservations as jest.Mock).mockReturnValue({ secondsLeft: 240, hasHolds: true });
+    (useCartReservations as jest.Mock).mockReturnValue({ secondsLeft: 240, hasHolds: true, status: 'reserved' });
     render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
-    expect(screen.getByTestId('reservation-countdown')).toHaveTextContent('Reservado por 04:00');
+    expect(screen.getByTestId('reservation-countdown')).toHaveTextContent('Seus itens estão reservados por 04:00');
   });
 
-  it('renders no countdown when there are no holds', () => {
-    (useCartReservations as jest.Mock).mockReturnValue({ secondsLeft: null, hasHolds: false });
+  it('says the reservation ended and links to the cart when items have no live hold', () => {
+    const reserve = jest.fn();
+    const reserveAgain = jest.fn();
+    (useCartReservations as jest.Mock).mockReturnValue({
+      secondsLeft: 0, hasHolds: false, status: 'unreserved', reserve, reserveAgain,
+    });
     render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
     expect(screen.queryByTestId('reservation-countdown')).not.toBeInTheDocument();
+    expect(screen.getByText(/Sua reserva acabou/)).toBeInTheDocument();
+    expect(screen.getByText(/Reserve de novo no carrinho/)).toBeInTheDocument();
+    expect(reserve).not.toHaveBeenCalled();
+    expect(reserveAgain).not.toHaveBeenCalled();
+  });
+
+  it('renders no countdown while the holds are still loading', () => {
+    (useCartReservations as jest.Mock).mockReturnValue({ secondsLeft: null, hasHolds: false, status: 'loading' });
+    render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
+    expect(screen.queryByTestId('reservation-countdown')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sua reserva acabou/)).not.toBeInTheDocument();
   });
 });

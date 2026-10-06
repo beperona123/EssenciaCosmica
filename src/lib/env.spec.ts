@@ -1,5 +1,5 @@
 import { InfrastructureError } from './errors';
-import { APP_TIERS, getTier, isMockEnabled, isSandboxTier, mockOtp, parseEnv } from './env';
+import { APP_TIERS, getTier, isMockEnabled, isSandboxTier, mockOtp, parseEnv, pixExpiresInSeconds } from './env';
 
 /** A complete, valid set of provider settings every non-test tier requires. */
 const PROVIDERS = {
@@ -248,5 +248,36 @@ describe('getTier / isSandboxTier', () => {
   it('getTier() fails closed on an invalid tier', () => {
     setEnv('APP_ENV', 'prod');
     expect(() => getTier()).toThrow(InfrastructureError);
+  });
+});
+
+describe('parseEnv — PIX_EXPIRES_IN_SECONDS (pix-payment-expiry "15 minutes by default")', () => {
+  it.each(['0', '-1', '1.5', '3601', 'abc'])('rejects %s, naming the setting', (value) => {
+    const source = { ...FULL, APP_ENV: 'dev', PIX_EXPIRES_IN_SECONDS: value };
+    expect(messageOf(() => parseEnv(source))).toContain('PIX_EXPIRES_IN_SECONDS');
+  });
+
+  it.each(['dev', 'test', 'staging', 'production'])('%s accepts a valid override and an unset value', (tier) => {
+    expect(() => parseEnv({ ...FULL, APP_ENV: tier, PIX_EXPIRES_IN_SECONDS: '60' })).not.toThrow();
+    expect(() => parseEnv({ ...FULL, APP_ENV: tier })).not.toThrow();
+  });
+});
+
+describe('pixExpiresInSeconds', () => {
+  const ORIGINAL = { ...process.env };
+  afterEach(() => {
+    process.env = { ...ORIGINAL };
+  });
+
+  it('defaults to 900 seconds (15 minutes) when unset or blank', () => {
+    delete process.env.PIX_EXPIRES_IN_SECONDS;
+    expect(pixExpiresInSeconds()).toBe(900);
+    process.env.PIX_EXPIRES_IN_SECONDS = '';
+    expect(pixExpiresInSeconds()).toBe(900);
+  });
+
+  it('uses a valid override', () => {
+    process.env.PIX_EXPIRES_IN_SECONDS = '60';
+    expect(pixExpiresInSeconds()).toBe(60);
   });
 });

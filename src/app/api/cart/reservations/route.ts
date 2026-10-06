@@ -7,6 +7,7 @@ import { verifyAccessToken } from '@/lib/auth/jwt';
 import { resolveSellableBatch } from '@/services/orders/resolveBatch';
 import { ReservationService } from '@/services/cart/reservation.service';
 import {
+  CART_RESERVATION_TTL_SECONDS,
   CART_TOKEN_COOKIE,
   CART_TOKEN_COOKIE_MAX_AGE_SECONDS,
 } from '@/lib/constants/cart-reservation';
@@ -83,7 +84,9 @@ export const PUT = apiHandler(async (req: NextRequest) => {
 
 export const GET = apiHandler(async (req: NextRequest) => {
   const existingToken = req.cookies.get(CART_TOKEN_COOKIE)?.value;
-  const empty = { holds: [], soonestExpiresAt: null };
+  // `ttlSeconds` lets the checkout name the hold length in its copy.
+  const ttlSeconds = CART_RESERVATION_TTL_SECONDS;
+  const empty = { holds: [], soonestExpiresAt: null, ttlSeconds };
 
   if (!existingToken) {
     return NextResponse.json(empty, { status: 200 });
@@ -91,7 +94,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
 
   try {
     const result = await ReservationService.listHolds(existingToken);
-    return NextResponse.json(result, { status: 200 });
+    return NextResponse.json({ ...result, ttlSeconds }, { status: 200 });
   } catch (err) {
     // Fail closed: never show a stale countdown when the store is unreachable.
     if (err instanceof ServiceUnavailableError) {

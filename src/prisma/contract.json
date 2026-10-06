@@ -1132,6 +1132,20 @@
                   }
                 }
               },
+              "pixBrCode": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "pixBrCodeBase64": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "pixChargeId": {
                 "nullable": true,
                 "type": {
@@ -1471,6 +1485,12 @@
                 },
                 "paymentExpiresAt": {
                   "column": "paymentExpiresAt"
+                },
+                "pixBrCode": {
+                  "column": "pixBrCode"
+                },
+                "pixBrCodeBase64": {
+                  "column": "pixBrCodeBase64"
                 },
                 "pixChargeId": {
                   "column": "pixChargeId"
@@ -5906,6 +5926,16 @@
                     "precision": 3
                   }
                 },
+                "pixBrCode": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
+                "pixBrCodeBase64": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
                 "pixChargeId": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -8804,7 +8834,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "b6cdff1f8026ad75ab42bf54f3c082443d3aeccaa50c0d12f661c55cfb4ea812"
+    "storageHash": "aeae9196641fd2af0e654ab816282985988a6903762dd5dd9e07a34bfed1e269"
   },
   "execution": {
     "executionHash": "acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9",
