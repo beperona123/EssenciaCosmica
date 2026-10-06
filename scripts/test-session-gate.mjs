@@ -47,7 +47,7 @@ async function connect() {
   if (!url) return null;
   const admin = new URL(url);
   admin.pathname = '/postgres';
-  const client = new pg.Client({ connectionString: admin.toString() });
+  const client = new pg.Client({ connectionString: admin.toString(), connectionTimeoutMillis: 5_000 });
   // A dropped connection mid-run only frees the slot early; never take the test run down with it.
   client.on('error', (err) => console.warn(`[test-session-gate] conexão perdida (${err.message}); vaga liberada.`));
   try {
@@ -93,9 +93,11 @@ async function acquire(client) {
 
 function run(env) {
   const child = spawn(command, args, { stdio: 'inherit', env, shell: false });
-  for (const signal of ['SIGINT', 'SIGTERM']) {
-    process.on(signal, () => child.kill(signal));
-  }
+  // Ctrl-C already reaches the child from the terminal (same process group);
+  // forwarding it too would make Playwright/Jest treat it as a second, forced quit.
+  // Stay alive until the child exits so its exit code comes through.
+  process.on('SIGINT', () => {});
+  process.on('SIGTERM', () => child.kill('SIGTERM'));
   return new Promise((resolve) => {
     child.on('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)));
     child.on('error', (err) => {
@@ -106,15 +108,21 @@ function run(env) {
 }
 
 const env = { ...process.env };
-const client = process.env.CI ? null : await connect();
+let client = process.env.CI ? null : await connect();
 if (client) {
-  await acquire(client);
-  const others = (await heldSlots(client)) - 1;
-  if (others > 0 && !env.PLAYWRIGHT_WORKERS) {
-    env.PLAYWRIGHT_WORKERS = '1';
-    console.log(`[test-session-gate] ${others} outra(s) sessão(ões) testando; e2e com 1 worker.`);
+  try {
+    await acquire(client);
+    const others = (await heldSlots(client)) - 1;
+    if (others > 0 && !env.PLAYWRIGHT_WORKERS) {
+      env.PLAYWRIGHT_WORKERS = '1';
+      console.log(`[test-session-gate] ${others} outra(s) sessão(ões) testando; e2e com 1 worker.`);
+    }
+  } catch (err) {
+    console.warn(`[test-session-gate] falha no Postgres (${err.message}); rodando sem limite de sessões.`);
+    await client.end().catch(() => {});
+    client = null;
   }
 }
 const code = await run(env);
-await client?.end();
+await client?.end().catch(() => {});
 process.exit(code);
