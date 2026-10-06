@@ -1,4 +1,4 @@
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import dotenv from 'dotenv';
 import { db } from '../../src/prisma/db';
 import { closeRawSql, executeRawUnsafe } from './raw-sql';
@@ -8,8 +8,10 @@ async function globalSetup() {
 
   console.log('Running global setup for E2E tests...');
   
-  // Ensure the database schema is updated
-  execSync('npx prisma db update --confirm testdb', {
+  // Ensure the database schema is updated. The confirm token is the database's own
+  // name: `testdb` in the main checkout, `testdb_<slug>` in a worktree.
+  const databaseName = new URL(process.env.DATABASE_URL!).pathname.slice(1);
+  execFileSync('npx', ['prisma', 'db', 'update', '--confirm', databaseName], {
     stdio: 'inherit',
     env: {
       ...process.env,
