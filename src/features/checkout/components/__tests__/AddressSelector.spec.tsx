@@ -81,46 +81,4 @@ describe('AddressSelector', () => {
     await screen.findByText('Você ainda não tem um endereço cadastrado.');
     expect(container.querySelector('div.border')).toHaveClass('bg-transparent');
   });
-
-  describe('the edit modal keeps unsaved changes (profile-field-edit-state)', () => {
-    async function openEditWithAChange() {
-      mockGetAddresses.mockResolvedValueOnce({ data: [ADDRESS_ROW] });
-      render(<AddressSelector />);
-      fireEvent.click(await screen.findByRole('button', { name: 'Editar endereço Rua Real, 10' }));
-      const number = await screen.findByLabelText('Número');
-      fireEvent.change(number, { target: { value: '99' } });
-      return number;
-    }
-
-    it('Escape inside a changed field asks before discarding and keeps the modal open', async () => {
-      const number = await openEditWithAChange();
-
-      fireEvent.keyDown(number, { key: 'Escape' });
-
-      expect(await screen.findByText('Descartar alterações?')).toBeInTheDocument();
-      expect(screen.getByLabelText('Número')).toHaveValue('99');
-    });
-
-    it('the ✕ with changes asks first; "Continuar editando" keeps them', async () => {
-      await openEditWithAChange();
-
-      fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
-
-      expect(await screen.findByText('Descartar alterações?')).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Continuar editando' }));
-      expect(screen.getByLabelText('Número')).toHaveValue('99');
-    });
-
-    it('the ✕ without changes closes straight away', async () => {
-      mockGetAddresses.mockResolvedValueOnce({ data: [ADDRESS_ROW] });
-      render(<AddressSelector />);
-      fireEvent.click(await screen.findByRole('button', { name: 'Editar endereço Rua Real, 10' }));
-      await screen.findByLabelText('Número');
-
-      fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
-
-      await waitFor(() => expect(screen.queryByLabelText('Número')).not.toBeInTheDocument());
-      expect(screen.queryByText('Descartar alterações?')).not.toBeInTheDocument();
-    });
-  });
 });

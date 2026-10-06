@@ -107,10 +107,9 @@ test.describe('Complete Profile Flow', () => {
     // /completar-perfil, never by way of / first, and announce the new account.
     await signInWithMockGoogle(page, email);
     await expect(page).toHaveURL(/\/completar-perfil/);
-    // On this page the "account created" notice is inline on the card, not a modal.
-    await expect(page.getByTestId('auth-outcome-inline')).toContainText('Conta criada com o Google, Google');
-    await expect(page.getByTestId('feedback-modal')).toBeHidden();
+    // No "account created" notice: the card opens straight on the form.
     await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
+    await expect(page.getByTestId('feedback-modal')).toBeHidden();
 
     // 2. Complete the profile form.
     const cpfDigits = generateValidCPF().replace(/\D/g, '');

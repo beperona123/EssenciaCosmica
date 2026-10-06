@@ -3,9 +3,8 @@
 import React, { Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
-import { Typography } from '@/reusable/ui/typography';
 
-type Notice = { type: 'success' | 'error' | 'info'; title: string; message: string };
+type Notice = { type: 'error' | 'info'; title: string; message: string };
 
 const GOOGLE_FAILED: Notice = {
   type: 'error',
@@ -14,16 +13,10 @@ const GOOGLE_FAILED: Notice = {
 };
 
 /**
- * pt-BR copy for each outcome of the Google round trip, keyed by the code the
- * callback puts on the landing URL as `auth=` (notices) or `error=` (failures)
- * — `google-sign-in-feedback` D3.
+ * pt-BR copy for each failed or cancelled Google round trip, keyed by the code
+ * the callback puts on the landing URL as `error=` — `google-sign-in-feedback` D3.
  */
 export const AUTH_OUTCOME_COPY: Record<string, Notice> = {
-  google_registered: {
-    type: 'success',
-    title: 'Conta criada com o Google',
-    message: 'Para comprar, complete seu cadastro com CPF, telefone e endereço de entrega.',
-  },
   OAUTH_CONFLICT: {
     type: 'error',
     title: 'Este e-mail já tem uma conta com senha',
@@ -45,16 +38,9 @@ export const AUTH_OUTCOME_COPY: Record<string, Notice> = {
   INTERNAL_ERROR: GOOGLE_FAILED,
 };
 
-const OUTCOME_PARAMS = ['auth', 'error'] as const;
+const OUTCOME_PARAMS = ['error'] as const;
 
-interface AuthOutcomeNoticeProps {
-  /** Render as a line on the page (above a form) instead of a modal. */
-  inline?: boolean;
-  /** First name to greet with, inline only. */
-  name?: string;
-}
-
-function OutcomeNotice({ inline, name }: AuthOutcomeNoticeProps) {
+function OutcomeNotice() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -79,15 +65,6 @@ function OutcomeNotice({ inline, name }: AuthOutcomeNoticeProps) {
   }, [param, pathname, searchParams]);
 
   if (!notice) return null;
-  if (inline) {
-    return (
-      <div role="status" data-testid="auth-outcome-inline" className="w-full">
-        <Typography variant="body" color="dark-bg" className="text-center font-medium">
-          {notice.title}{name ? `, ${name}` : ''}.
-        </Typography>
-      </div>
-    );
-  }
   return (
     <FeedbackModal
       isOpen
@@ -101,11 +78,11 @@ function OutcomeNotice({ inline, name }: AuthOutcomeNoticeProps) {
 }
 
 /** Shows the outcome of a Google round trip once, on the page it lands on. */
-export function AuthOutcomeNotice(props: AuthOutcomeNoticeProps) {
+export function AuthOutcomeNotice() {
   // `useSearchParams` needs a Suspense boundary on statically rendered pages.
   return (
     <Suspense fallback={null}>
-      <OutcomeNotice {...props} />
+      <OutcomeNotice />
     </Suspense>
   );
 }

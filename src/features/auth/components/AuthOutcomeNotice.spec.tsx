@@ -26,7 +26,6 @@ describe('AuthOutcomeNotice (google-sign-in-feedback D3)', () => {
   afterEach(() => replaceState.mockRestore());
 
   it.each([
-    ['auth=google_registered', 'Conta criada com o Google'],
     ['error=OAUTH_CONFLICT', 'Este e-mail já tem uma conta com senha'],
     ['error=GOOGLE_CANCELLED', 'Login com o Google cancelado'],
     ['error=GOOGLE_STATE_MISMATCH', 'Não foi possível confirmar o login com o Google'],
@@ -40,10 +39,16 @@ describe('AuthOutcomeNotice (google-sign-in-feedback D3)', () => {
   });
 
   it('removes the code from the URL once shown, so a reload does not repeat it', async () => {
-    renderWith('auth=google_registered&keep=1');
+    renderWith('error=GOOGLE_CANCELLED&keep=1');
     // history.replaceState, not router.replace: Next keeps useSearchParams in sync with it,
     // and router.replace to the same path is ignored during hydration.
     await waitFor(() => expect(replaceState).toHaveBeenCalledWith(window.history.state, '', '/login?keep=1'));
+  });
+
+  it('has no "account created" notice (removed at the owner\'s request)', () => {
+    expect(Object.hasOwn(AUTH_OUTCOME_COPY, 'google_registered')).toBe(false);
+    renderWith('auth=google_registered');
+    expect(screen.queryByTestId('feedback-modal')).not.toBeInTheDocument();
   });
 
   it('renders nothing for an unknown or absent code', () => {
@@ -56,13 +61,6 @@ describe('AuthOutcomeNotice (google-sign-in-feedback D3)', () => {
     expect(replaceState).not.toHaveBeenCalled();
   });
 
-  it('inline, it greets the buyer by name on the page instead of opening a modal (complete-profile-page-redesign)', async () => {
-    mockSearch = 'auth=google_registered';
-    render(<AuthOutcomeNotice inline name="Ana" />);
-    expect(await screen.findByTestId('auth-outcome-inline')).toHaveTextContent('Conta criada com o Google, Ana.');
-    expect(screen.queryByTestId('feedback-modal')).not.toBeInTheDocument();
-    await waitFor(() => expect(replaceState).toHaveBeenCalledWith(window.history.state, '', '/login'));
-  });
 
   it('every message says what to do next', () => {
     for (const copy of Object.values(AUTH_OUTCOME_COPY)) {

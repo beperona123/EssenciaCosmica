@@ -207,11 +207,11 @@ describe('GET /api/auth/google/callback — state and outcome feedback (google-s
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it('a new account lands on /completar-perfil announced as created', async () => {
+  it('a new account lands on /completar-perfil with no notice', async () => {
     mockGoogleLoginOrRegister.mockResolvedValue({ accessToken: 'at', refreshToken: 'rt', isNewUser: true, isProfileComplete: false });
     const location = await locationOf(makeRequest());
     expect(location.pathname).toBe('/completar-perfil');
-    expect(location.searchParams.get('auth')).toBe('google_registered');
+    expect(location.search).toBe('');
   });
 
   it('a returning incomplete profile lands on /completar-perfil with no notice', async () => {
