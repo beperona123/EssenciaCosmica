@@ -132,6 +132,7 @@ function hasLiveHolds(state: ReservationState): boolean {
 async function reserveAgain(exceptProductId?: string): Promise<void> {
   const lines = useCartStore.getState().items.filter((line) => line.productId !== exceptProductId);
   const next: Shortfall[] = [];
+  let putFailed = false;
   for (const line of lines) {
     try {
       const res = await axios.put<ReserveResult>(ENDPOINT, { productId: line.productId, quantity: line.quantity });
@@ -146,7 +147,7 @@ async function reserveAgain(exceptProductId?: string): Promise<void> {
         });
       }
     } catch {
-      useReservationStore.setState({ storeUnavailable: true });
+      putFailed = true;
     }
   }
   useReservationStore.setState((prev) => ({
@@ -155,6 +156,9 @@ async function reserveAgain(exceptProductId?: string): Promise<void> {
       : next,
   }));
   await fetchHolds();
+  // A readable store does not mean every line was reserved: keep offering
+  // "Tentar novamente" rather than reporting the cart as merely unreserved.
+  if (putFailed) useReservationStore.setState({ storeUnavailable: true });
 }
 
 async function reserve(input: ReserveInput): Promise<ReserveResult> {
@@ -203,8 +207,11 @@ let subscribers = 0;
 let tickId: ReturnType<typeof setInterval> | null = null;
 
 function tick(): void {
-  const { soonestExpiresAt } = useReservationStore.getState();
-  useReservationStore.setState({ secondsLeft: secondsUntil(soonestExpiresAt) });
+  const { soonestExpiresAt, secondsLeft } = useReservationStore.getState();
+  const next = secondsUntil(soonestExpiresAt);
+  // Only re-render consumers when the shown second changes, and stop at zero.
+  if (next !== secondsLeft) useReservationStore.setState({ secondsLeft: next });
+  if (next === 0) stopTicker();
 }
 
 function stopTicker(): void {

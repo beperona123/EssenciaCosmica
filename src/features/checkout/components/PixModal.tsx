@@ -16,6 +16,10 @@ interface PixCharge {
   brCodeBase64: string;
   devMode: boolean;
   expiresAt: string;
+  /** Order total in BRL. */
+  amount?: number;
+  /** Lifetime the charge was issued with; the bar's full width. */
+  expiresInSeconds?: number;
 }
 
 /** `mm:ss`, floored, never negative. */
@@ -63,7 +67,6 @@ const PAID_STATUSES = ['PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED',
 
 export function PixModal({ orderId, mode = 'new', onClose, onNewOrder, onConfirmed }: PixModalProps) {
   const [charge, setCharge] = useState<PixCharge | null>(null);
-  const [total, setTotal] = useState<number | null>(null);
   const [isLoadingCharge, setIsLoadingCharge] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -102,7 +105,6 @@ export function PixModal({ orderId, mode = 'new', onClose, onNewOrder, onConfirm
       // approved effect use (synchronizing with props, not with an event).
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setCharge(null);
-      setTotal(null);
       confirmedRef.current = false;
       expiredCheckRef.current = false;
       setIsExpired(false);
@@ -122,15 +124,6 @@ export function PixModal({ orderId, mode = 'new', onClose, onNewOrder, onConfirm
         onClose();
       })
       .finally(() => setIsLoadingCharge(false));
-    // The amount being paid comes from the order itself.
-    axios.get(`/api/orders/${orderId}`)
-      .then((res) => {
-        const value = Number(res.data?.data?.total);
-        if (Number.isFinite(value)) setTotal(value);
-      })
-      .catch(() => {
-        // The amount is informative; the poll below still drives the flow.
-      });
     // Only the order identity should re-trigger the charge request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
@@ -172,9 +165,10 @@ export function PixModal({ orderId, mode = 'new', onClose, onNewOrder, onConfirm
   useEffect(() => {
     if (!orderId || !charge || confirmedRef.current) return;
     const deadline = new Date(charge.expiresAt).getTime();
-    const initial = Math.max(1, deadline - Date.now());
-    // Capture the countdown's starting duration once, for the bar's fraction.
-    setTotalMs((prev) => prev ?? initial);
+    // The bar's full width is the charge's lifetime, so a reopened charge
+    // shows how much of it is already gone; fall back to the time left.
+    const lifetime = charge.expiresInSeconds ? charge.expiresInSeconds * 1000 : Math.max(1, deadline - Date.now());
+    setTotalMs((prev) => prev ?? lifetime);
 
     const tick = () => {
       const remaining = deadline - Date.now();
@@ -271,8 +265,8 @@ export function PixModal({ orderId, mode = 'new', onClose, onNewOrder, onConfirm
   } else {
     body = (
       <div className="flex flex-col items-center gap-3 w-full">
-        {total !== null && (
-          <Typography variant="amount" as="p" color="light-bg" className="mb-1">{formatPrice(total)}</Typography>
+        {charge.amount != null && (
+          <Typography variant="amount" as="p" color="light-bg" className="mb-1">{formatPrice(charge.amount)}</Typography>
         )}
 
         <div className={cn(qrSize, 'aspect-square bg-white')}>
@@ -346,8 +340,24 @@ export function PixModal({ orderId, mode = 'new', onClose, onNewOrder, onConfirm
     );
   }
 
+  // Escape / backdrop: never a silent exit. While paying it asks first (the
+  // "Fechar e pagar depois" step); once expired it means "Fazer novo pedido";
+  // during the confirmation moment it does nothing.
+  const handleDismiss = () => {
+    if (isConfirmed) return;
+    if (isExpired) {
+      (onNewOrder ?? onClose)();
+      return;
+    }
+    if (charge) {
+      setIsLeaving(true);
+      return;
+    }
+    onClose();
+  };
+
   return (
-    <FeedbackModal isOpen={isOpen} onClose={onClose} title={title} hideCloseButton type="custom">
+    <FeedbackModal isOpen={isOpen} onClose={handleDismiss} title={title} hideCloseButton type="custom">
       <div className="flex flex-col items-center justify-center mt-2 w-full">{body}</div>
     </FeedbackModal>
   );

@@ -24,21 +24,24 @@ export function shippingOptionLabel(option: Pick<ShippingOption, 'carrier' | 'na
   return option.carrier ? `${option.carrier} ${option.name}` : option.name;
 }
 
+/** "5 a 8 dias úteis", or null when the option has no estimate. */
+export function deliveryWindow(option: ShippingOption): string | null {
+  if (option.deliveryRangeMin != null && option.deliveryRangeMax != null) {
+    return option.deliveryRangeMin === option.deliveryRangeMax
+      ? `${option.deliveryRangeMin} dias úteis`
+      : `${option.deliveryRangeMin} a ${option.deliveryRangeMax} dias úteis`;
+  }
+  if (option.deliveryDays != null) return `${option.deliveryDays} dias úteis`;
+  return null;
+}
+
 /**
  * When it arrives, plus the reminder that the price is final
  * (`checkout-shipping-quote` "The buyer chooses a service at its final price").
  * The per-state fallback has no estimate: its date is confirmed at dispatch.
  */
 export function shippingOptionDetail(option: ShippingOption): string {
-  let when: string;
-  if (option.deliveryRangeMin != null && option.deliveryRangeMax != null) {
-    when = option.deliveryRangeMin === option.deliveryRangeMax
-      ? `Chega em ${option.deliveryRangeMin} dias úteis.`
-      : `Chega em ${option.deliveryRangeMin} a ${option.deliveryRangeMax} dias úteis.`;
-  } else if (option.deliveryDays != null) {
-    when = `Chega em ${option.deliveryDays} dias úteis.`;
-  } else {
-    when = 'Prazo confirmado quando o pedido for despachado.';
-  }
+  const range = deliveryWindow(option);
+  const when = range ? `Chega em ${range}.` : 'Prazo confirmado quando o pedido for despachado.';
   return `${when} Esse é o valor final do frete.`;
 }

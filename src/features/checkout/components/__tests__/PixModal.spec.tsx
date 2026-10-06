@@ -25,12 +25,17 @@ const CHARGE = {
   brCodeBase64: 'data:image/png;base64,AAAA',
   devMode: false,
   expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+  amount: 187.4,
+  expiresInSeconds: 3600,
 };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // Drop any unconsumed mockResolvedValueOnce queue from the previous test.
+  mockPost.mockReset();
+  mockGet.mockReset();
   mockPost.mockResolvedValue({ data: { data: CHARGE } });
-  mockGet.mockResolvedValue({ data: { data: { status: 'AWAITING_PAYMENT', total: '187.40' } } });
+  mockGet.mockResolvedValue({ data: { data: { status: 'AWAITING_PAYMENT' } } });
 });
 
 afterEach(() => {
@@ -86,7 +91,7 @@ describe('PixModal', () => {
   it('in the last 2 minutes only the bar turns to the warning colour', async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
-    mockPost.mockResolvedValue({ data: { data: { ...CHARGE, expiresAt: '2030-01-01T00:03:00.000Z' } } });
+    mockPost.mockResolvedValue({ data: { data: { ...CHARGE, expiresAt: '2030-01-01T00:03:00.000Z', expiresInSeconds: 900 } } });
 
     render(<PixModal orderId="order-1" mode="new" onClose={jest.fn()} onConfirmed={jest.fn()} />);
     await act(async () => { await Promise.resolve(); });
@@ -130,9 +135,7 @@ describe('PixModal', () => {
 
   it('once expired, a reopened order no longer says it is awaiting payment', async () => {
     jest.useFakeTimers();
-    mockGet
-      .mockResolvedValueOnce({ data: { data: { status: 'AWAITING_PAYMENT', total: '187.40' } } })
-      .mockResolvedValueOnce({ data: { data: { status: 'CANCELLED' } } });
+    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED' } } });
 
     render(<PixModal orderId="order-1" mode="resume" onClose={jest.fn()} onConfirmed={jest.fn()} />);
     await act(async () => { await Promise.resolve(); });
@@ -144,10 +147,75 @@ describe('PixModal', () => {
     expect(screen.getByText('Pagamento Pix')).toBeInTheDocument();
   });
 
+  it('takes the amount from the charge, without an extra order read on open', async () => {
+    render(<PixModal orderId="order-1" mode="new" onClose={jest.fn()} onConfirmed={jest.fn()} />);
+    await waitFor(() => expect(screen.getByText('R$ 187,40')).toBeInTheDocument());
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('a reopened charge sizes its bar against the full lifetime, not the time left', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+    mockPost.mockResolvedValue({ data: { data: { ...CHARGE, expiresAt: '2030-01-01T00:03:00.000Z', expiresInSeconds: 900 } } });
+
+    render(<PixModal orderId="order-1" mode="resume" onClose={jest.fn()} onConfirmed={jest.fn()} />);
+    await act(async () => { await Promise.resolve(); });
+
+    const value = Number(screen.getByRole('progressbar').getAttribute('aria-valuenow'));
+    expect(value).toBeGreaterThanOrEqual(19);
+    expect(value).toBeLessThanOrEqual(21);
+  });
+
+  it('Escape or a backdrop click asks first, like "Fechar e pagar depois", instead of leaving', async () => {
+    const onClose = jest.fn();
+    render(<PixModal orderId="order-1" mode="new" onClose={onClose} onConfirmed={jest.fn()} />);
+    await screen.findByRole('button', { name: 'Copiar código Pix' });
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText(/O código vale até \d{2}:\d{2}\./)).toBeInTheDocument();
+  });
+
+  it('dismissing the expired screen starts a new order, never the cancelled order page', async () => {
+    jest.useFakeTimers();
+    const onClose = jest.fn();
+    const onNewOrder = jest.fn();
+    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED' } } });
+
+    render(<PixModal orderId="order-1" mode="new" onClose={onClose} onNewOrder={onNewOrder} onConfirmed={jest.fn()} />);
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { jest.advanceTimersByTime(4_000); });
+    await waitFor(() => expect(screen.getByText('O tempo para pagar acabou')).toBeInTheDocument());
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(onNewOrder).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('ignores dismissal during the "Pagamento confirmado" moment', async () => {
+    jest.useFakeTimers();
+    const onClose = jest.fn();
+    const onConfirmed = jest.fn();
+    mockGet.mockResolvedValue({ data: { data: { status: 'PAYMENT_APPROVED' } } });
+
+    render(<PixModal orderId="order-1" mode="new" onClose={onClose} onConfirmed={onConfirmed} />);
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { jest.advanceTimersByTime(4000); });
+    await screen.findByText('Pagamento confirmado');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await act(async () => { jest.advanceTimersByTime(1200); });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onConfirmed).toHaveBeenCalledTimes(1);
+  });
+
   it('shows "Pagamento confirmado" before leaving for the order', async () => {
     jest.useFakeTimers();
     const onConfirmed = jest.fn();
-    mockGet.mockResolvedValue({ data: { data: { status: 'PAYMENT_APPROVED', total: '187.40' } } });
+    mockGet.mockResolvedValue({ data: { data: { status: 'PAYMENT_APPROVED' } } });
 
     render(<PixModal orderId="order-1" mode="new" onClose={jest.fn()} onConfirmed={onConfirmed} />);
     await act(async () => { await Promise.resolve(); });
@@ -163,7 +231,6 @@ describe('PixModal', () => {
     jest.useFakeTimers();
     const onConfirmed = jest.fn();
     mockGet
-      .mockResolvedValueOnce({ data: { data: { status: 'AWAITING_PAYMENT', total: '187.40' } } }) // read on open
       .mockResolvedValueOnce({ data: { data: { status: 'AWAITING_PAYMENT' } } })
       .mockResolvedValueOnce({ data: { data: { status: 'PAYMENT_APPROVED' } } });
 
@@ -225,7 +292,7 @@ describe('PixModal', () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
     mockPost.mockResolvedValue({
-      data: { data: { ...CHARGE, expiresAt: '2030-01-01T00:00:10.000Z' } }, // 10s out
+      data: { data: { ...CHARGE, expiresAt: '2030-01-01T00:00:10.000Z', expiresInSeconds: 10 } }, // 10s out
     });
 
     render(<PixModal orderId="order-1" mode="new" onClose={jest.fn()} onConfirmed={jest.fn()} />);
@@ -247,20 +314,18 @@ describe('PixModal', () => {
     mockPost.mockResolvedValue({
       data: { data: { ...CHARGE, expiresAt: '2030-01-01T00:00:03.000Z' } }, // 3s out
     });
-    mockGet
-      .mockResolvedValueOnce({ data: { data: { status: 'AWAITING_PAYMENT', total: '187.40' } } }) // read on open
-      .mockResolvedValue({ data: { data: { status: 'CANCELLED' } } });
+    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED' } } });
     const onNewOrder = jest.fn();
 
     render(<PixModal orderId="order-1" mode="new" onClose={jest.fn()} onNewOrder={onNewOrder} onConfirmed={onConfirmed} />);
     await act(async () => { await Promise.resolve(); });
 
-    // 3s < the 4s poll interval, so besides the read on open the only GET is
-    // the countdown-triggered authoritative read, not the regular poll.
+    // 3s < the 4s poll interval, so the only GET is the countdown-triggered
+    // authoritative read, not the regular poll.
     await act(async () => { jest.advanceTimersByTime(3_000); });
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
-    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(mockGet).toHaveBeenCalledTimes(1);
     expect(mockGet).toHaveBeenLastCalledWith('/api/orders/order-1');
     expect(await screen.findByRole('heading', { name: 'O tempo para pagar acabou' })).toBeInTheDocument();
     expect(screen.getByText('O pedido foi cancelado. Seus itens continuam no carrinho.')).toBeInTheDocument();
@@ -273,9 +338,7 @@ describe('PixModal', () => {
   it('a poll tick observing CANCELLED stops the poll and shows the expired state', async () => {
     jest.useFakeTimers();
     const onConfirmed = jest.fn();
-    mockGet
-      .mockResolvedValueOnce({ data: { data: { status: 'AWAITING_PAYMENT', total: '187.40' } } }) // read on open
-      .mockResolvedValueOnce({ data: { data: { status: 'CANCELLED' } } });
+    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED' } } });
 
     render(<PixModal orderId="order-1" mode="new" onClose={jest.fn()} onConfirmed={onConfirmed} />);
     await act(async () => { await Promise.resolve(); });

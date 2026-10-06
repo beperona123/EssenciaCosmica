@@ -136,13 +136,19 @@ function CartItemRow({ item }: CartItemRowProps) {
           {shortfall && !capMessage && (
             <div role="alert" className="flex flex-col items-center gap-1">
               <Typography as="span" variant="body" color="inherit" className="text-error !text-[10px] lg:!text-xs text-center">
-                {shortfall.granted === 1
-                  ? 'Só resta 1 unidade deste lote.'
-                  : `Só restam ${shortfall.granted} unidades deste lote.`}
+                {shortfall.granted === 0
+                  ? 'Este lote esgotou.'
+                  : shortfall.granted === 1
+                    ? 'Só resta 1 unidade deste lote.'
+                    : `Só restam ${shortfall.granted} unidades deste lote.`}
               </Typography>
-              {shortfall.granted > 0 && (
+              {shortfall.granted > 0 ? (
                 <Button type="button" variant="subtleHighlight" size="sm" onClick={handleAdjustToGranted} disabled={isReserving}>
                   Ajustar para {shortfall.granted}
+                </Button>
+              ) : (
+                <Button type="button" variant="subtleHighlight" size="sm" onClick={handleRemove} disabled={isReserving}>
+                  Remover item
                 </Button>
               )}
             </div>

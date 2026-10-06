@@ -53,6 +53,30 @@ describe('AbacatePayService', () => {
     expect(body.data.externalId).toBe('order-1');
   });
 
+  it('bounds every provider call with a timeout signal, so a hung AbacatePay cannot hold the order lock', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        error: null,
+        data: { id: 'pix_1', status: 'PENDING', brCode: 'code', brCodeBase64: 'data:...', expiresAt: '2026-01-01', devMode: true },
+      }),
+    });
+
+    await AbacatePayService.createPixCharge({ amount: 1000, externalId: 'order-1' });
+
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('reports a timed-out call as an external service failure', async () => {
+    (global.fetch as jest.Mock).mockRejectedValue(new DOMException('The operation timed out.', 'TimeoutError'));
+
+    await expect(
+      AbacatePayService.createPixCharge({ amount: 1000, externalId: 'order-1' }),
+    ).rejects.toThrow(ExternalServiceError);
+  });
+
   it('checks a charge status via GET with the id as a query param', async () => {
     (global.fetch as jest.Mock).mockResolvedValue({
       ok: true,

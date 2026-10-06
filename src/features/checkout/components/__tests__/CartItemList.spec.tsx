@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { CartItemList } from '../CartItemList';
 import { useCartStore } from '@/store/useCartStore';
 import { useCartReservations } from '../../hooks/useCartReservations';
@@ -112,6 +112,22 @@ describe('CartItemList', () => {
     jest.advanceTimersByTime(300);
     expect(mockUpdateQuantity).toHaveBeenCalledWith('1', 2);
     jest.useRealTimers();
+  });
+
+  it('a line whose batch sold out says so and offers to remove it', () => {
+    (useCartReservations as jest.Mock).mockReturnValue({
+      reserve: mockReserve,
+      shortfalls: [{ batchId: 'b1', productId: '1', requested: 2, granted: 0, short: 2 }],
+    });
+    render(<CartItemList />);
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Este lote esgotou.');
+    expect(alert).not.toHaveTextContent('Só restam');
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Remover item' }));
+    expect(mockReserve).toHaveBeenCalledWith({ productId: '1', quantity: 0 });
+    expect(mockRemoveItem).toHaveBeenCalledWith('1');
   });
 
   it('uses a transparent bordered section', () => {

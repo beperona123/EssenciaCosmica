@@ -92,12 +92,15 @@ export function ReservationRing({
               )}
             />
           </svg>
-          <span
+          <Typography
+            as="span"
+            variant="timer"
+            color="light-bg"
             data-testid="reservation-ring-time"
-            className="absolute inset-0 flex items-center justify-center font-body text-sm font-medium tabular-nums text-[color:var(--color-text-on-image-light)]"
+            className="absolute inset-0 flex items-center justify-center font-medium"
           >
             {formatRingTime(left)}
-          </span>
+          </Typography>
         </div>
         <div className="flex min-w-0 flex-col">
           <Typography

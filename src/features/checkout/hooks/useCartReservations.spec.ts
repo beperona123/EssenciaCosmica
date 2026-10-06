@@ -214,6 +214,43 @@ describe('useCartReservations', () => {
     expect(mockPut).not.toHaveBeenCalledWith(ENDPOINT, { productId: 'p1', quantity: 1 });
   });
 
+  it('reserveAgain() stays unavailable when a PUT failed, even if the holds GET succeeds', async () => {
+    useCartStore.setState({ items: [LINE('p1', 1)] });
+    mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
+    mockPut.mockReturnValue(httpError(503));
+
+    const { result } = renderHook(() => useCartReservations());
+    await waitFor(() => expect(result.current.status).toBe('unreserved'));
+
+    await act(async () => {
+      await result.current.reserveAgain();
+    });
+
+    expect(result.current.storeUnavailable).toBe(true);
+    expect(result.current.status).toBe('unavailable');
+  });
+
+  it('stops re-rendering once the countdown reaches zero', async () => {
+    useCartStore.setState({ items: [LINE('p1', 1)] });
+    const expiresAt = new Date(Date.now() + 900).toISOString();
+    mockGet.mockReturnValue(
+      ok({ holds: [{ batchId: 'b1', quantity: 1, expiresAt }], soonestExpiresAt: expiresAt, ttlSeconds: 900 }),
+    );
+
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useCartReservations();
+    });
+    await waitFor(() => expect(result.current.status).toBe('unreserved'), { timeout: 3000 });
+
+    const settled = renders;
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 2200));
+    });
+    expect(renders).toBe(settled);
+  });
+
   it('shares one state across consumers: a single GET on mount', async () => {
     mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
 

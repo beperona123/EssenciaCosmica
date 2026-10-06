@@ -5,7 +5,7 @@ import { Button } from '@/reusable/ui/button';
 import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
 import { useCartStore } from '@/store/useCartStore';
 import { appToast } from '@/lib/toast';
-import { formatFreight, shippingOptionLabel, type ShippingOption } from '../lib/freight';
+import { deliveryWindow, formatFreight, shippingOptionLabel, type ShippingOption } from '../lib/freight';
 
 /** "01310-100" for display. */
 const formatCep = (cep: string) => `${cep.slice(0, 5)}-${cep.slice(5)}`;
@@ -13,13 +13,8 @@ const formatCep = (cep: string) => `${cep.slice(0, 5)}-${cep.slice(5)}`;
 /** "Correios PAC, chega em 5 a 8 dias úteis." (or just the name when there is no estimate). */
 function previewDetail(option: ShippingOption): string {
   const label = shippingOptionLabel(option);
-  if (option.deliveryRangeMin != null && option.deliveryRangeMax != null) {
-    return option.deliveryRangeMin === option.deliveryRangeMax
-      ? `${label}, chega em ${option.deliveryRangeMin} dias úteis.`
-      : `${label}, chega em ${option.deliveryRangeMin} a ${option.deliveryRangeMax} dias úteis.`;
-  }
-  if (option.deliveryDays != null) return `${label}, chega em ${option.deliveryDays} dias úteis.`;
-  return `${label}.`;
+  const range = deliveryWindow(option);
+  return range ? `${label}, chega em ${range}.` : `${label}.`;
 }
 
 export function ShippingCalculator() {

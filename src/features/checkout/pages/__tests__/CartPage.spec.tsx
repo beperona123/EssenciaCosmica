@@ -87,12 +87,35 @@ describe('CartPage — reservation expiry dialog', () => {
 
   it('confirming reserves the cart again and closes the dialog', async () => {
     reservations('unreserved');
-    render(<CartPage />);
+    reserveAgain.mockImplementationOnce(async () => reservations('reserved'));
+    const { rerender } = render(<CartPage />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Reservar novamente' }));
+    await waitFor(() => expect(reserveAgain).toHaveBeenCalledTimes(1));
+    rerender(<CartPage />);
 
+    await waitFor(() => expect(screen.queryByText('Reservar novamente?')).not.toBeInTheDocument());
+  });
+
+  it('after a confirm, the next lapse asks again even if it jumps straight to unreserved', async () => {
+    reservations('unreserved');
+    const view = render(<CartPage />);
+    // As in the app: the store update re-renders the page as "reserved"
+    // before the awaited confirm handler resumes.
+    reserveAgain.mockImplementationOnce(async () => {
+      reservations('reserved');
+      act(() => view.rerender(<CartPage />));
+    });
+    const { rerender } = view;
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reservar novamente' }));
     await waitFor(() => expect(reserveAgain).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByText('Reservar novamente?')).not.toBeInTheDocument());
+
+    // e.g. the laptop slept through the whole "ending" window.
+    reservations('unreserved');
+    rerender(<CartPage />);
+    expect(await screen.findByText('Reservar novamente?')).toBeInTheDocument();
   });
 
   it('"Agora não" closes the dialog without reserving and does not reopen it while still unreserved', async () => {

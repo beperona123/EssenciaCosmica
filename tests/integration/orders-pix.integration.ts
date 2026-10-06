@@ -155,6 +155,9 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.data.id).toBe('pix_1');
+    // The modal shows the amount and sizes its bar from the charge's lifetime.
+    expect(body.data.amount).toBe(110);
+    expect(body.data.expiresInSeconds).toBe(Number(process.env.PIX_EXPIRES_IN_SECONDS || 900));
 
     expect(fetchCalls).toHaveLength(1);
     expect(fetchCalls[0].url).toBe('https://api.abacatepay.com/v2/transparents/create');
@@ -244,6 +247,8 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
       status: 'PENDING',
     });
     expect(new Date(body.data.expiresAt).toISOString()).toBe(new Date(first.data.expiresAt).toISOString());
+    expect(body.data.amount).toBe(110);
+    expect(body.data.expiresInSeconds).toBe(Number(process.env.PIX_EXPIRES_IN_SECONDS || 900));
 
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     expect(order?.pixChargeId).toBe('pix_1');

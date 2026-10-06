@@ -5,8 +5,16 @@ import { INITIAL_ORDER_STATUS } from '@/lib/constants/order-status';
 import { OrderService } from '@/services/orders/order.service';
 import { AbacatePayService, type PixCharge } from './abacatepay.service';
 
+/** The charge as the payment screen needs it: the amount and the charge's full lifetime too. */
+export type PixChargeView = PixCharge & {
+  /** Order total in BRL. */
+  amount: number;
+  /** Lifetime the charge was issued with, so a reopened screen can size its bar correctly. */
+  expiresInSeconds: number;
+};
+
 export interface PixChargeResult {
-  charge: PixCharge;
+  charge: PixChargeView;
   /** `true` when this call created the charge; `false` when it returned the stored one. */
   created: boolean;
 }
@@ -30,6 +38,9 @@ export class PixChargeService {
     if (order.status !== INITIAL_ORDER_STATUS) {
       throw new ConflictError('Este pedido não está mais aguardando pagamento.', 'ORDER_NOT_AWAITING_PAYMENT');
     }
+
+    const amount = Number(order.total);
+    const expiresInSeconds = pixExpiresInSeconds();
 
     return db.transaction(async (tx) => {
       const lock = db.raw.sql`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
@@ -60,15 +71,17 @@ export class PixChargeService {
             brCodeBase64: current.pixBrCodeBase64,
             expiresAt: expiresAt.toISOString(),
             devMode: isSandboxTier(),
+            amount,
+            expiresInSeconds,
           },
         };
       }
 
       const charge = await AbacatePayService.createPixCharge({
-        amount: Math.round(Number(order.total) * 100),
+        amount: Math.round(amount * 100),
         externalId: order.id,
         description: OrderService.buildPixDescription(order.orderItems),
-        expiresIn: pixExpiresInSeconds(),
+        expiresIn: expiresInSeconds,
       });
 
       // Persist the deadline so PaymentExpiryService can resolve the order
@@ -80,7 +93,7 @@ export class PixChargeService {
         paymentExpiresAt: charge.expiresAt,
       });
 
-      return { created: true, charge };
+      return { created: true, charge: { ...charge, amount, expiresInSeconds } };
     });
   }
 }

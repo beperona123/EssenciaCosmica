@@ -119,10 +119,9 @@ export function CartPage() {
         onClose={() => setExpiryDismissed(true)}
         onCancel={() => setExpiryDismissed(true)}
         cancelText="Agora não"
-        onConfirm={async () => {
-          await reserveAgain();
-          setExpiryDismissed(true);
-        }}
+        // No dismissal flag here: once the cart is reserved the dialog closes
+        // because the status changed, and the next lapse must ask again.
+        onConfirm={() => reserveAgain()}
         confirmText="Reservar novamente"
         title="Reservar novamente?"
         message={`Como trabalhamos com lotes de quantidade limitada, seus itens ficam reservados por ${ttlMinutes} minutos e voltam ao estoque quando o tempo acaba.`}
