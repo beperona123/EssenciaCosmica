@@ -389,7 +389,13 @@ test.describe('Authentication Flows', () => {
 
       // The page renders as a guest, then a live refresh token appears (e.g. the
       // buyer signed in from another tab) without this tab re-reading the session.
+      // "Minha conta" also shows while the mount-time session read is in flight; adding
+      // the cookie before it returns lets that read pick it up (seen under load).
+      const mountSessionRead = page.waitForResponse(
+        r => r.request().method() === 'POST' && !!r.request().headers()['next-action'],
+      );
       await page.goto('/');
+      await mountSessionRead;
       const trigger = page.getByTestId('profile-menu-trigger');
       await expect(trigger).toHaveAttribute('aria-label', 'Minha conta');
       await page.context().addCookies(cookies.filter(c => c.name === 'refreshToken'));

@@ -78,7 +78,9 @@ async function seedOrderWithoutProductDims(): Promise<string> {
   const userId = crypto.randomUUID();
   await db.orm.public.User.create({
     id: userId,
-    email: `buyer-packreview-e2e-${RUN}@test.com`,
+    // Per call, not just per RUN: both tests in this file seed a buyer, and with one
+    // worker they share the module (and RUN).
+    email: `buyer-packreview-e2e-${RUN}-${userId.slice(0, 8)}@test.com`,
     name: 'Cliente Revisão E2E',
     role: 'CUSTOMER',
     updatedAt: new Date(),
