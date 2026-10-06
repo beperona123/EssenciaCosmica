@@ -369,11 +369,18 @@ describe('POST /api/orders (DB integration)', () => {
       place(buyerB.token, { ...body, addressId: buyerB.addressId }),
     ]);
 
+    // Two valid outcomes, depending on timing: both priced the promotion
+    // before either committed (one wins, the other gets 409), or the second
+    // was priced after the first committed and simply placed without the
+    // exhausted automatic promotion (201, no discount). Either way the limit
+    // holds: exactly one order carries the discount and one redemption exists.
     const statuses = [resA.status, resB.status].sort();
-    // Exactly one succeeds; the other is rejected as a conflict (limit reached).
-    expect(statuses).toEqual([201, 409]);
+    expect([[201, 409], [201, 201]]).toContainEqual(statuses);
 
     const redemptions = await db.orm.public.PromotionRedemption.where({ promotionId }).all();
     expect(redemptions).toHaveLength(1);
+
+    const discounted = (await db.orm.public.Order.all()).filter((o) => Number(o.discount) > 0);
+    expect(discounted).toHaveLength(1);
   });
 });

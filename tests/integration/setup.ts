@@ -12,11 +12,25 @@ beforeEach(async () => {
   // AdminTask is the one exception — its orderId/shipmentId/fiscalDocumentId
   // are plain nullable columns, not FKs (by design, so a task can outlive
   // its linked entity), so it never cascades and must be truncated directly.
-  await db.runtime().execute(
-    db.raw.sql`TRUNCATE TABLE "Session", "Address", "OrderItem", "AdminTask", "Order", "Promotion", "User", "StoreConfig", "ShippingRule" CASCADE`
-      .affectedCount()
-      .build(),
-  );
+  // A previous test's fire-and-forget work (e.g. the cancellation email, which
+  // still reads the order) can hold row locks while this runs; Postgres then
+  // aborts one side with "deadlock detected". That is test-harness noise, so
+  // retry the truncate a few times instead of failing the next test.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await db.runtime().execute(
+        db.raw.sql`TRUNCATE TABLE "Session", "Address", "OrderItem", "AdminTask", "Order", "Promotion", "User", "StoreConfig", "ShippingRule" CASCADE`
+          .affectedCount()
+          .build(),
+      );
+      break;
+    } catch (err) {
+      const cause = (err as { cause?: unknown }).cause;
+      const isDeadlock = /deadlock detected/.test(String(err)) || /deadlock detected/.test(String(cause));
+      if (!isDeadlock || attempt >= 5) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
+    }
+  }
 
   // Flush redis so OTP keys and Rate limits are reset
   await redis.flushdb();
