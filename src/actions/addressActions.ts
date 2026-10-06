@@ -4,7 +4,12 @@ import { AddressService, CreateAddressDTO } from '@/services/address.service';
 import { getUserAction } from './authActions';
 import { revalidatePath } from 'next/cache';
 import { addressSchema, updateAddressSchema } from '@/schemas/address.schema';
-import { ValidationError } from '@/lib/errors';
+import { RateLimitError, ValidationError } from '@/lib/errors';
+import { headers } from 'next/headers';
+import { z } from 'zod';
+import { getClientIp } from '@/lib/getClientIp';
+import { RateLimiter } from '@/lib/rateLimiter';
+import { CepService, type CepAddress } from '@/services/address/cep.service';
 
 export async function getUserAddressesAction() {
   try {
@@ -72,4 +77,41 @@ export async function deleteAddressAction(id: string) {
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+const lookupCepSchema = z.string().regex(/^\d{5}-?\d{3}$/);
+
+export type LookupCepResult =
+  | { status: 'found'; address: CepAddress }
+  | { status: 'not_found' }
+  | { status: 'unavailable' }
+  | { status: 'rate_limited' }
+  | { status: 'invalid' };
+
+/**
+ * Looks a CEP up for an address form (`address-cep-autofill` D1–D2). No sign-in
+ * needed — sign-up uses it — so it's rate-limited per client IP instead.
+ */
+export async function lookupCepAction(cep: string): Promise<LookupCepResult> {
+  if (!lookupCepSchema.safeParse(cep).success) return { status: 'invalid' };
+
+  try {
+    await RateLimiter.check({
+      prefix: 'cep_lookup',
+      ip: getClientIp({ headers: await headers() }),
+      ipLimit: 60,
+      // The IP comes from a header a script can vary, so a store-wide cap
+      // keeps the providers from throttling the server's own IP.
+      identifier: 'all',
+      identifierLimit: 300,
+      windowSeconds: 60,
+    });
+  } catch (error) {
+    if (error instanceof RateLimitError) return { status: 'rate_limited' };
+    throw error;
+  }
+
+  const result = await CepService.lookup(cep);
+  if (result.ok) return { status: 'found', address: result.value };
+  return { status: result.error.kind === 'NOT_FOUND' ? 'not_found' : 'unavailable' };
 }

@@ -27,6 +27,7 @@ import { LoginForm } from "@/features/auth/components/LoginForm";
 import { AuthLayout } from "@/features/auth/components/AuthLayout";
 import { GoogleSignInButton } from "@/features/auth/components/GoogleSignInButton";
 import { ProfileDetailsFields } from "@/features/profile/components/ProfileDetailsFields";
+import { EditableSectionPreview } from "./EditableSectionPreview";
 import { Form } from "@/reusable/ui/form";
 import { useForm } from "react-hook-form";
 
@@ -247,6 +248,11 @@ export function PreviewSection() {
                 </AuthLayout>
               </div>
             </div>
+          </div>
+
+          <div className="space-y-4 md:col-span-2">
+            <h3 className="font-headline text-xl mb-4 text-center">Editable Section (view / edit)</h3>
+            <EditableSectionPreview />
           </div>
         </div>
       </section>

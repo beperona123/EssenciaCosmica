@@ -50,6 +50,12 @@ jest.mock('@/prisma/db', () => ({
   },
 }));
 
+const mockAssertMatchesCep = jest.fn();
+jest.mock('@/services/address.service', () => ({
+  AddressService: { assertMatchesCep: (...args: unknown[]) => mockAssertMatchesCep(...args) },
+}));
+
+import { ValidationError } from '@/lib/errors';
 import { completeProfileAction } from './profileActions';
 
 // The masked shape the /completar-perfil form submits.
@@ -128,5 +134,20 @@ describe('completeProfileAction', () => {
 
     expect(mockUpdatePersonalData).toHaveBeenCalledWith('u1', { phone: VALID_DATA.phone });
     expect(mockCreateOrUpdateMainAddress).toHaveBeenCalledWith('u1', expect.objectContaining({ cep: VALID_DATA.address.cep }));
+  });
+
+  it('checks the address against its CEP before writing anything (address-cep-autofill)', async () => {
+    mockAssertMatchesCep.mockRejectedValueOnce(new ValidationError('O estado não corresponde ao CEP.'));
+
+    const result = await completeProfileAction(VALID_DATA);
+
+    expect(result).toEqual({ error: 'O estado não corresponde ao CEP.' });
+    expect(mockAssertMatchesCep).toHaveBeenCalledWith(
+      expect.objectContaining({ cep: '01000-000', city: 'São Paulo', state: 'SP' }),
+    );
+    expect(mockUpdatePersonalData).not.toHaveBeenCalled();
+    expect(mockUserWhere).not.toHaveBeenCalled();
+    expect(mockCreateOrUpdateMainAddress).not.toHaveBeenCalled();
+    expect(mockCookieStore.set).not.toHaveBeenCalled();
   });
 });

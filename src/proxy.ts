@@ -5,6 +5,7 @@ import { getClientIp } from '@/lib/getClientIp';
 import { isAllowedAdminIp } from '@/lib/adminIpAllowlist';
 import { isRemotePreviewEnabled, verifyRemotePreviewToken } from '@/lib/remote-preview-gate';
 import { sessionCookieOptions } from '@/lib/auth/sessionCookie';
+import { safeReturnTo } from '@/features/profile/lib/returnTo';
 
 const REMOTE_PREVIEW_PATH = '/remote-preview';
 
@@ -109,6 +110,31 @@ function withSession<T extends NextResponse>(response: T, session: ResolvedSessi
   return response;
 }
 
+/**
+ * Where a route gated on the token's profile-complete flag sends the buyer, or
+ * null to let them through. It runs after `resolveSession`, so it sees a
+ * refreshed session as well as a valid one:
+ * - `/carrinho` with an incomplete profile goes to `/completar-perfil`, with
+ *   `returnTo` bringing the buyer back once the profile is saved
+ *   (complete-profile-page-redesign D3). An address-only gap blocks it too
+ *   (see "Route protection"). `/perfil` keeps its own client-side check.
+ * - `/completar-perfil` with a complete profile has nothing to fill
+ *   (`profile-field-edit-state` D7): a same-origin `returnTo`, else `/perfil`.
+ */
+function profileGateDestination(request: NextRequest, payload: { isProfileComplete?: boolean }): URL | string | null {
+  const { pathname } = request.nextUrl;
+  if (pathname.startsWith('/carrinho') && payload.isProfileComplete === false) {
+    const url = new URL('/completar-perfil', request.url);
+    url.searchParams.set('returnTo', pathname + (request.nextUrl.search ?? ''));
+    return url;
+  }
+  if (pathname === '/completar-perfil' && payload.isProfileComplete === true) {
+    const destination = safeReturnTo(request.nextUrl.searchParams?.get('returnTo'));
+    return destination === '/' ? '/perfil' : destination;
+  }
+  return null;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -187,18 +213,8 @@ export async function proxy(request: NextRequest) {
     return notFound();
   }
 
-  // `/carrinho` is gated server-side on the token's profile-complete flag (see
-  // "Route protection" — an address-only gap still blocks the cart, same as
-  // missing cpf/phone). `/perfil` keeps its own client-side check instead.
-  if (pathname.startsWith('/carrinho') && payload.isProfileComplete === false) {
-    // `returnTo` brings the buyer back to the cart once the profile is saved
-    // (complete-profile-page-redesign D3).
-    const url = new URL('/completar-perfil', request.url);
-    url.searchParams.set('returnTo', pathname + (request.nextUrl.search ?? ''));
-    return redirect(url);
-  }
-
-  return next();
+  const gated = profileGateDestination(request, payload);
+  return gated ? redirect(gated) : next();
 }
 
 export const config = {

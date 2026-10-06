@@ -124,6 +124,7 @@ jest.mock('@/actions/addressActions', () => ({
   createAddressAction: jest.fn().mockResolvedValue({ success: true }),
   updateAddressAction: jest.fn().mockResolvedValue({ success: true }),
   deleteAddressAction: jest.fn().mockResolvedValue({ success: true }),
+  lookupCepAction: jest.fn().mockResolvedValue({ status: 'unavailable' }),
 }));
 
 jest.mock('next/navigation', () => ({

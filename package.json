@@ -33,6 +33,7 @@
     "superfrete:live-check": "tsx scripts/superfrete-live-check.ts",
     "brevo:live-check": "tsx scripts/brevo-live-check.ts",
     "google-oauth:live-check": "tsx scripts/google-oauth-live-check.ts",
+    "cep:live-check": "tsx scripts/cep-live-check.ts",
     "live-check:all": "tsx scripts/live-check-all.ts",
     "prepare": "husky"
   },

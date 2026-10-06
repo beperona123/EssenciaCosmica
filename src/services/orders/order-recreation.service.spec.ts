@@ -58,6 +58,12 @@ jest.mock('./fulfilmentOrchestrator', () => ({
   FulfilmentOrchestrator: { onPaymentApproved: (...args: unknown[]) => mockOnPaymentApproved(...args) },
 }));
 
+// The CEP check reaches Redis (its lookup cache); it has its own specs.
+const mockAssertMatchesCep = jest.fn().mockResolvedValue(undefined);
+jest.mock('@/services/address.service', () => ({
+  AddressService: { assertMatchesCep: (...args: unknown[]) => mockAssertMatchesCep(...args) },
+}));
+
 import { db } from '@/prisma/db';
 import { OrderRecreationService } from './order-recreation.service';
 
@@ -307,6 +313,7 @@ describe('OrderRecreationService.recreate', () => {
     };
 
     await OrderRecreationService.recreate('order-1', { actorUserId: 'admin-1', correctedAddress });
+    expect(mockAssertMatchesCep).toHaveBeenCalledWith(correctedAddress);
 
     expect(mockQuoteForCart).toHaveBeenCalledWith(expect.objectContaining({ toCep: '20040020', toState: 'RJ' }));
     expect(mockLockForOrder).toHaveBeenCalledWith(expect.any(String), 1, expect.anything(), mockTx);

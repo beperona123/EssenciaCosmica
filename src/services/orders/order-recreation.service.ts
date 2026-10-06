@@ -6,6 +6,7 @@ import { ShipmentService } from '@/services/shipping/shipment.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import { FulfilmentOrchestrator } from './fulfilmentOrchestrator';
+import { AddressService } from '@/services/address.service';
 
 const ELIGIBLE_PARENT_STATUSES = ['PAYMENT_APPROVED', 'SEPARATING', 'CANCELLED'];
 
@@ -80,6 +81,9 @@ export class OrderRecreationService {
    * Contract: `specs/order-recreation/spec.md`.
    */
   static async recreate(parentId: string, input: RecreateOrderInput): Promise<RecreateOrderResult> {
+    // Outside the transaction: a network lookup has no place inside SERIALIZABLE.
+    if (input.correctedAddress) await AddressService.assertMatchesCep(input.correctedAddress);
+
     const { newId, parentStatus } = await db.transaction(async (tx) => {
       await tx.execute(db.raw.sql`SET TRANSACTION ISOLATION LEVEL SERIALIZABLE`.affectedCount().build());
 

@@ -10,16 +10,7 @@ import { Input } from '@/reusable/ui/input';
 import { TableCell, TableRow } from '@/reusable/ui/table';
 import { Typography } from '@/reusable/ui/typography';
 import { appToast } from '@/lib/toast';
-
-const STATE_NAMES: Record<string, string> = {
-  AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia',
-  CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás',
-  MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais',
-  PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí',
-  RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul',
-  RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo',
-  SE: 'Sergipe', TO: 'Tocantins',
-};
+import { stateName } from '@/lib/constants/brazilian-states';
 
 interface ShippingRule {
   id: string;
@@ -139,7 +130,7 @@ export default function ShippingPage() {
               </TableCell>
               <TableCell>
                 <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
-                  {STATE_NAMES[rule.state] ?? rule.state}
+                  {stateName(rule.state)}
                 </Typography>
               </TableCell>
               <TableCell>

@@ -14,10 +14,10 @@ import { Form } from '@/reusable/ui/form';
 import { completeProfileAction } from '@/actions/profileActions';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { AuthLayout } from '@/features/auth/components/AuthLayout';
-import { AuthOutcomeNotice } from '@/features/auth/components/AuthOutcomeNotice';
 import { ProfileDetailsFields } from '@/features/profile/components/ProfileDetailsFields';
 import { profileDetailsSchema, type ProfileDetailsValues } from '@/features/profile/schemas/profileDetails.schema';
 import { postSaveDestination } from '@/features/profile/lib/returnTo';
+import { useCepAutofill } from '@/features/address/hooks/useCepAutofill';
 import { useCartStore } from '@/store/useCartStore';
 
 /**
@@ -27,7 +27,7 @@ import { useCartStore } from '@/store/useCartStore';
  */
 export default function CompleteProfilePage() {
   const router = useRouter();
-  const { user, refreshUser } = useAuth();
+  const { refreshUser } = useAuth();
   const isCheckoutFlow = useCartStore((s) => s.isCheckoutFlow);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -46,7 +46,9 @@ export default function CompleteProfilePage() {
     },
   });
 
-  const onSubmit = async (data: ProfileDetailsValues) => {
+  const cepAutofill = useCepAutofill(form);
+
+  const onSubmit = cepAutofill.guardSubmit(async (data: ProfileDetailsValues) => {
     setIsLoading(true);
     const result = await completeProfileAction({
       cpf: data.cpf,
@@ -74,7 +76,7 @@ export default function CompleteProfilePage() {
     await refreshUser();
     toast.success('Cadastro completo.');
     router.push(postSaveDestination(new URLSearchParams(window.location.search).get('returnTo'), isCheckoutFlow));
-  };
+  });
 
   return (
     <>
@@ -83,7 +85,6 @@ export default function CompleteProfilePage() {
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="w-full max-w-2xl flex flex-col gap-8">
             <div className="flex flex-col items-center gap-3 text-center">
-              <AuthOutcomeNotice inline name={user?.firstName} />
               <Typography variant="h1" as="h1" color="dark-bg">
                 Complete seu cadastro
               </Typography>
@@ -92,7 +93,7 @@ export default function CompleteProfilePage() {
               </Typography>
             </div>
 
-            <ProfileDetailsFields />
+            <ProfileDetailsFields cepAutofill={cepAutofill} />
 
             <Button type="submit" variant="auth" size="auth" isLoading={isLoading}>
               Salvar e continuar

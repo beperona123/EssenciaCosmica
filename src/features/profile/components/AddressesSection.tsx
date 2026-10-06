@@ -8,6 +8,7 @@ import { AddressData } from '../schemas/profile.schema';
 import { AddressCard } from './AddressCard';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { AddressForm } from './AddressForm';
+import { useEditingGuard } from '@/reusable/ui/EditableSection';
 import { getUserAddressesAction, createAddressAction, updateAddressAction, deleteAddressAction } from '@/actions/addressActions';
 import type { CreateAddressDTO } from '@/services/address.service';
 
@@ -65,6 +66,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
   const origin = searchParams.get('origin');
   const [addresses, setAddresses] = useState<AddressData[]>(initialAddresses ?? []);
   const [viewState, setViewState] = useState<ViewState>('list');
+  const guard = useEditingGuard();
   const [editingAddress, setEditingAddress] = useState<AddressData | null>(null);
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
@@ -218,7 +220,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
       {viewState === 'list' ? (
         <>
           <div>
-            <Typography variant="h3" color="light-bg" className="mb-2">Endereços</Typography>
+            <Typography as="h2" variant="h3" color="light-bg" className="mb-2">Endereços</Typography>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
@@ -249,11 +251,11 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
       ) : (
         <>
           <div className="flex items-center gap-4 mb-6">
-            <button onClick={handleBack} className="p-2 -ml-2 hover:bg-black/5 rounded-full transition-colors cursor-pointer" aria-label="Voltar">
+            <button onClick={() => guard(handleBack)} className="p-2 -ml-2 hover:bg-black/5 rounded-full transition-colors cursor-pointer" aria-label="Voltar">
               <ArrowLeft className="w-6 h-6 text-black" />
             </button>
-            <Typography variant="h3" color="light-bg">
-              {viewState === 'add' ? 'Adicionar endereço' : 'Editar endereço'}
+            <Typography as="h2" variant="h3" color="light-bg">
+              {viewState === 'add' ? 'Adicionar endereço' : 'Editando endereço'}
             </Typography>
           </div>
 
@@ -275,6 +277,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
               onSubmit={onSubmit}
               viewState={viewState as 'add' | 'edit'}
               submitText={viewState === 'add' ? "Adicionar endereço" : "Salvar endereço"}
+              onCancel={handleBack}
             />
           </div>
         </>

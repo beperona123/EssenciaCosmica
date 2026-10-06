@@ -25,7 +25,7 @@ export function ProfileSidebar({
   const menuItems = [
     { id: 'personal_data', label: 'Dados pessoais' },
     { id: 'orders', label: 'Meus Pedidos' },
-    ...(authProvider !== 'GOOGLE' ? [{ id: 'security', label: 'Redefinir Senha' } as const] : []),
+    ...(authProvider !== 'GOOGLE' ? [{ id: 'security', label: 'Segurança' } as const] : []),
     { id: 'addresses', label: 'Endereços' },
   ] as const;
 

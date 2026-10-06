@@ -1,6 +1,11 @@
 import { redis } from '@/lib/redis';
 import { db } from '@/prisma/db';
 
+// CEP lookups answer from fixtures (`CepService`), never the real providers:
+// any CEP outside the fixture list is "unavailable", so saved addresses only
+// need to pass the format checks unless a test uses a fixture CEP on purpose.
+process.env.MOCK_CEP_LOOKUP = '1';
+
 // `jose` is redirected to tests/integration/__mocks__/jose.ts via the config's
 // moduleNameMapper (a round-tripping test double).
 

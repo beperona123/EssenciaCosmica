@@ -4,21 +4,15 @@ import { signInWithMockGoogle, startGoogleRoundTrip } from './google-oauth';
 
 /** `google-sign-in-feedback`: one button signs in or signs up, and says which happened. */
 test.describe('Continuar com o Google', () => {
-  test('a new email creates an account and is told so on /completar-perfil, once', async ({ page }) => {
+  test('a new email creates an account and lands on /completar-perfil with no notice', async ({ page }) => {
     const email = `google-signin-${Date.now()}-${crypto.randomUUID().slice(0, 6)}@test.com`;
 
     await signInWithMockGoogle(page, email);
 
     await expect(page).toHaveURL(/\/completar-perfil/);
-    // complete-profile-page-redesign shows this notice inline on the card.
-    await expect(page.getByTestId('auth-outcome-inline')).toContainText('Conta criada com o Google');
-    // The code is stripped from the URL, so a reload doesn't repeat the notice.
     await expect(page).not.toHaveURL(/auth=/);
-
-    await page.reload();
-    await expect(page).toHaveURL(/\/completar-perfil/);
     await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
-    await expect(page.getByTestId('auth-outcome-inline')).toHaveCount(0);
+    await expect(page.getByText('Conta criada com o Google')).toHaveCount(0);
   });
 
   test('/login and /cadastro offer the same button, with the account-creation note', async ({ page }) => {

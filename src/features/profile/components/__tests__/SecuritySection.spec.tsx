@@ -7,6 +7,11 @@ import { SecuritySection } from '../SecuritySection';
 const NEW_PASSWORD = 'Aa1@abcd';
 
 describe('SecuritySection', () => {
+  it('is headed "Segurança" (profile-field-edit-state D6)', () => {
+    render(<SecuritySection />);
+    expect(screen.getByRole('heading', { name: 'Segurança' })).toBeInTheDocument();
+  });
+
   it('frames the change-password confirmation as irreversible', async () => {
     const user = userEvent.setup();
     render(<SecuritySection />);

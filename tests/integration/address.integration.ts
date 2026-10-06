@@ -24,7 +24,7 @@ describe('AddressService Integration', () => {
   describe('createAddress', () => {
     it('should create an address and set as main if it is the first', async () => {
       const address = await AddressService.createAddress(userId, {
-        cep: '111', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
+        cep: '01001-000', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
       });
       expect(address.isMain).toBe(true);
     });
@@ -32,13 +32,13 @@ describe('AddressService Integration', () => {
     it('should not allow more than 6 addresses', async () => {
       for (let i = 0; i < 6; i++) {
         await AddressService.createAddress(userId, {
-          cep: '111', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
+          cep: '01001-000', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
         });
       }
 
       await expect(
         AddressService.createAddress(userId, {
-          cep: '111', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
+          cep: '01001-000', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
         })
       ).rejects.toThrow(ConflictError);
     });
@@ -47,7 +47,7 @@ describe('AddressService Integration', () => {
   describe('deleteAddress', () => {
     it('should not allow deleting the main address', async () => {
       const address = await AddressService.createAddress(userId, {
-        cep: '111', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
+        cep: '01001-000', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
       });
       
       await expect(AddressService.deleteAddress(userId, address.id)).rejects.toThrow(ConflictError);
@@ -55,11 +55,11 @@ describe('AddressService Integration', () => {
 
     it('should delete non-main address', async () => {
       await AddressService.createAddress(userId, {
-        cep: '111', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
+        cep: '01001-000', street: 'A', number: '1', district: 'B', city: 'C', state: 'D'
       });
       
       const secondAddress = await AddressService.createAddress(userId, {
-        cep: '222', street: 'E', number: '2', district: 'F', city: 'G', state: 'H', isMain: false
+        cep: '02002-000', street: 'E', number: '2', district: 'F', city: 'G', state: 'H', isMain: false
       });
       
       await AddressService.deleteAddress(userId, secondAddress.id);

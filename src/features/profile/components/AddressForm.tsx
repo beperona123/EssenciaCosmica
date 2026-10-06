@@ -1,31 +1,31 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Button } from '@/reusable/ui/button';
-import { Input } from '@/reusable/ui/input';
-import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
-import { Pencil } from 'lucide-react';
 import { addressSchema, AddressData } from '../schemas/profile.schema';
 import { appToast } from '@/lib/toast';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/reusable/ui/form';
+import { Form, FormField } from '@/reusable/ui/form';
+import { EditableSection } from '@/reusable/ui/EditableSection';
+import { EditableCepInput, EditableFieldItem, EditableInput, EditableStateSelect } from '@/reusable/ui/EditableField';
+import { useCepAutofill } from '@/features/address/hooks/useCepAutofill';
+import { CepStatus } from '@/features/address/components/CepStatus';
+import { CEP_LOCKED_CLASS, CEP_LOCKED_NOTE } from '@/features/address/components/cepLock';
 
 export interface AddressFormProps {
   initialData?: Partial<AddressData>;
   onSubmit: (data: AddressData) => Promise<void> | void;
   viewState: 'add' | 'edit';
   submitText?: string;
+  /** Leaves the form; asks first when there are unsaved changes. Omit to hide "Cancelar". */
+  onCancel?: () => void;
 }
 
-export function AddressForm({ initialData, onSubmit, viewState, submitText }: AddressFormProps) {
-  const [editingFields, setEditingFields] = useState<Set<keyof AddressData>>(new Set());
-
+/**
+ * Adding or editing an address is always the edit state
+ * (`profile-field-edit-state`): lifted fields, "alterado" marks, and a
+ * "Cancelar" that confirms before discarding changes. The address card list
+ * is the view state.
+ */
+export function AddressForm({ initialData, onSubmit, viewState, submitText, onCancel }: AddressFormProps) {
   const form = useForm<AddressData>({
     resolver: zodResolver(addressSchema),
     defaultValues: {
@@ -40,21 +40,19 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText }: Ad
     },
   });
 
-  const toggleEdit = (field: keyof AddressData) => {
-    setEditingFields(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(field)) {
-        newSet.delete(field);
-      } else {
-        newSet.add(field);
-      }
-      return newSet;
-    });
-  };
+  const cepAutofill = useCepAutofill(form, {
+    cep: 'zipCode',
+    street: 'street',
+    number: 'number',
+    neighborhood: 'neighborhood',
+    city: 'city',
+    state: 'state',
+  });
+  const isLocked = cepAutofill.isLocked;
 
   const defaultSubmitText = viewState === 'add' ? 'Adicionar endereço' : 'Salvar endereço';
 
-  const handleFormSubmit = async (data: AddressData) => {
+  const handleFormSubmit = cepAutofill.guardSubmit(async (data: AddressData) => {
     // Success feedback is the caller's job — it only fires once the real
     // create/update (and any confirmation step) has actually resolved.
     try {
@@ -62,203 +60,112 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText }: Ad
     } catch {
       appToast.error('Erro ao salvar endereço.');
     }
-  };
+  });
 
   return (
-    <Form {...form}>
-      <form onSubmit={form.handleSubmit(handleFormSubmit)} className="flex flex-col justify-center items-stretch gap-2 lg:gap-6 text-left">
-        <FormField
-          control={form.control}
-          name="zipCode"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel className="text-secondary">CEP</FormLabel>
-              <div className="relative">
-                <FormControl>
-                  <CepInput className="flex h-8 lg:h-10 w-full rounded-md border border-surface-container bg-transparent text-sm text-black px-3 py-2 lg:text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 text-xs md:text-sm" placeholder="CEP" disabled={viewState === 'edit' && !editingFields.has('zipCode')} {...field} />
-                </FormControl>
-                {viewState === 'edit' && (
-                  <button
-                    type="button"
-                    aria-label="Editar campo"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                    onClick={() => toggleEdit('zipCode')}
-                  >
-                    <Pencil className="text-secondary w-4 h-4" />
-                  </button>
-                )}
-              </div>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <FormField
-          control={form.control}
-          name="street"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel className="text-secondary">Rua / Avenida / Travessa</FormLabel>
-              <div className="relative">
-                <FormControl>
-                  <Input variant="onLightBG" placeholder="Sua rua" disabled={viewState === 'edit' && !editingFields.has('street')} {...field} />
-                </FormControl>
-                {viewState === 'edit' && (
-                  <button
-                    type="button"
-                    aria-label="Editar campo"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                    onClick={() => toggleEdit('street')}
-                  >
-                    <Pencil className="text-secondary w-4 h-4" />
-                  </button>
-                )}
-              </div>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-6">
+    <EditableSection
+      id="address-form"
+      title={viewState === 'add' ? 'Novo endereço' : 'Endereço'}
+      isEditing
+      onEditingChange={(isEditing) => {
+        if (!isEditing) onCancel?.();
+      }}
+      isDirty={form.formState.isDirty}
+      onDiscard={() => form.reset()}
+      showHeader={false}
+    >
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(handleFormSubmit)} className="flex flex-col justify-center items-stretch gap-4 lg:gap-6 text-left">
           <FormField
             control={form.control}
-            name="number"
+            name="zipCode"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-secondary">Número</FormLabel>
-                <div className="relative">
-                  <FormControl>
-                    <Input variant="onLightBG" placeholder="Número" disabled={viewState === 'edit' && !editingFields.has('number')} {...field} />
-                  </FormControl>
-                  {viewState === 'edit' && (
-                    <button
-                      type="button"
-                      aria-label="Editar campo"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                      onClick={() => toggleEdit('number')}
-                    >
-                      <Pencil className="text-secondary w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                <FormMessage />
-              </FormItem>
+              <EditableFieldItem label="CEP">
+                <EditableCepInput placeholder="00000-000" autoComplete="postal-code" {...field} />
+              </EditableFieldItem>
             )}
           />
+
           <FormField
             control={form.control}
-            name="complement"
+            name="street"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-secondary">Complemento (opcional)</FormLabel>
-                <div className="relative">
-                  <FormControl>
-                    <Input variant="onLightBG" placeholder="Apto, Bloco..." disabled={viewState === 'edit' && !editingFields.has('complement')} {...field} />
-                  </FormControl>
-                  {viewState === 'edit' && (
-                    <button
-                      type="button"
-                      aria-label="Editar campo"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                      onClick={() => toggleEdit('complement')}
-                    >
-                      <Pencil className="text-secondary w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                <FormMessage />
-              </FormItem>
+              <EditableFieldItem label="Rua / Avenida / Travessa">
+                <EditableInput placeholder="Sua rua" {...field} />
+              </EditableFieldItem>
             )}
           />
-        </div>
 
-        <FormField
-          control={form.control}
-          name="neighborhood"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel className="text-secondary">Bairro</FormLabel>
-              <div className="relative">
-                <FormControl>
-                  <Input variant="onLightBG" placeholder="Bairro" disabled={viewState === 'edit' && !editingFields.has('neighborhood')} {...field} />
-                </FormControl>
-                {viewState === 'edit' && (
-                  <button
-                    type="button"
-                    aria-label="Editar campo"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                    onClick={() => toggleEdit('neighborhood')}
-                  >
-                    <Pencil className="text-secondary w-4 h-4" />
-                  </button>
-                )}
-              </div>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+            <FormField
+              control={form.control}
+              name="number"
+              render={({ field }) => (
+                <EditableFieldItem label="Número">
+                  <EditableInput placeholder="Número" {...field} />
+                </EditableFieldItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="complement"
+              render={({ field }) => (
+                <EditableFieldItem label="Complemento (opcional)">
+                  <EditableInput placeholder="Apto, Bloco..." {...field} />
+                </EditableFieldItem>
+              )}
+            />
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-6">
           <FormField
             control={form.control}
-            name="city"
+            name="neighborhood"
             render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-secondary">Cidade</FormLabel>
-                <div className="relative">
-                  <FormControl>
-                    <Input variant="onLightBG" placeholder="Cidade" disabled={viewState === 'edit' && !editingFields.has('city')} {...field} />
-                  </FormControl>
-                  {viewState === 'edit' && (
-                    <button
-                      type="button"
-                      aria-label="Editar campo"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                      onClick={() => toggleEdit('city')}
-                    >
-                      <Pencil className="text-secondary w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                <FormMessage />
-              </FormItem>
+              <EditableFieldItem label="Bairro">
+                <EditableInput placeholder="Bairro" {...field} />
+              </EditableFieldItem>
             )}
           />
-          <FormField
-            control={form.control}
-            name="state"
-            render={({ field }) => (
-              <FormItem className="text-secondary">
-                <FormLabel>Estado</FormLabel>
-                <div className="relative">
-                  <FormControl>
-                    <Input variant="onLightBG" placeholder="Estado" maxLength={2} disabled={viewState === 'edit' && !editingFields.has('state')} {...field} />
-                  </FormControl>
-                  {viewState === 'edit' && (
-                    <button
-                      type="button"
-                      aria-label="Editar campo"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer opacity-50 hover:opacity-100"
-                      onClick={() => toggleEdit('state')}
-                    >
-                      <Pencil className="text-secondary w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                <FormMessage />
-              </FormItem>
-            )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+            <FormField
+              control={form.control}
+              name="city"
+              render={({ field }) => (
+                <EditableFieldItem label="Cidade" locked={isLocked} lockedNote={CEP_LOCKED_NOTE}>
+                  <EditableInput
+                    placeholder="Cidade"
+                    readOnly={isLocked}
+                    className={isLocked ? CEP_LOCKED_CLASS.light : undefined}
+                    {...field}
+                  />
+                </EditableFieldItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="state"
+              render={({ field }) => (
+                <EditableFieldItem label="Estado" locked={isLocked} lockedNote={CEP_LOCKED_NOTE}>
+                  <EditableStateSelect
+                    locked={isLocked}
+                    className={isLocked ? CEP_LOCKED_CLASS.light : undefined}
+                    {...field}
+                  />
+                </EditableFieldItem>
+              )}
+            />
+          </div>
+
+          <CepStatus cepAutofill={cepAutofill} className="text-umber -mt-2" />
+
+          <EditableSection.Actions
+            saveLabel={submitText || defaultSubmitText}
+            isSaving={form.formState.isSubmitting}
+            hideCancel={!onCancel}
           />
-        </div>
-
-
-        <div className="flex gap-4 pt-4 justify-center itens-center">
-          <Button type="submit" variant="auth" size="lg" isLoading={form.formState.isSubmitting}>
-            {submitText || defaultSubmitText}
-          </Button>
-        </div>
-
-      </form>
-    </Form>
+        </form>
+      </Form>
+    </EditableSection>
   );
 }

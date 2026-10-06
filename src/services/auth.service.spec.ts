@@ -1,6 +1,6 @@
 import { AuthService } from './auth.service';
 import { redis } from '@/lib/redis';
-import { AuthenticationError, AuthorizationError, ConflictError, ExternalServiceError, RateLimitError } from '@/lib/errors';
+import { AuthenticationError, AuthorizationError, ConflictError, ExternalServiceError, RateLimitError, ValidationError } from '@/lib/errors';
 import { decodeJwt } from 'jose';
 
 // ─── Infrastructure mocks ─────────────────────────────────────────────────────
@@ -45,6 +45,13 @@ jest.mock('@/prisma/db', () => ({
     },
     transaction: jest.fn(),
   },
+}));
+
+// The CEP check is AddressService's own concern (address.service.spec.ts);
+// here it only has to run before the registration token is consumed.
+const mockAssertMatchesCep = jest.fn();
+jest.mock('@/services/address.service', () => ({
+  AddressService: { assertMatchesCep: (...args: unknown[]) => mockAssertMatchesCep(...args) },
 }));
 
 jest.mock('@/lib/rateLimiter', () => ({
@@ -219,6 +226,15 @@ describe('AuthService', () => {
       const result = await AuthService.register(validData, 'some-token');
       expect(result.accessToken).toBeDefined();
       expect(result.refreshToken).toBeDefined();
+    });
+
+    it('checks the address against its CEP before consuming the token, so a fix can be retried', async () => {
+      (redis.get as jest.Mock).mockResolvedValue('new@test.com');
+      mockAssertMatchesCep.mockRejectedValueOnce(new ValidationError('O estado não corresponde ao CEP.'));
+
+      await expect(AuthService.register(validData, 'some-token')).rejects.toThrow('O estado não corresponde ao CEP.');
+      expect(mockAssertMatchesCep).toHaveBeenCalledWith(validData.address);
+      expect(redis.del).not.toHaveBeenCalledWith('register_token:some-token');
     });
   });
 

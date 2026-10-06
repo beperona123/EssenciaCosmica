@@ -65,6 +65,7 @@ export default defineConfig({
       PIX_EXPIRES_IN_SECONDS: '5',
       MOCK_SUPERFRETE: '1',
       MOCK_GOOGLE_AUTH: '1',
+      MOCK_CEP_LOOKUP: '1',
       MOCK_DADOSJAH: '1',
       MOCK_S3: '1',
       // Keeps this build/serve's `.next` output separate from `next dev`'s,

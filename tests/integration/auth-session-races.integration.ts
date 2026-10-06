@@ -63,7 +63,7 @@ async function registerBuyer() {
   await redis.set(`register_token:race-token`, email, 'EX', 1800);
   const { refreshToken } = await AuthService.register({
     email, password: 'password123', name: 'Race Buyer', phone: '11999999999',
-    address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' },
+    address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' },
   }, 'race-token');
   return refreshToken;
 }

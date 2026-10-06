@@ -101,12 +101,8 @@ export async function GET(req: NextRequest) {
     cookieStore.set('refreshToken', refreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
 
     // A brand-new account never has cpf/phone/address, so it always lands on
-    // /completar-perfil, told the account was just created (D3). A returning
-    // buyer gets no notice: the header shows their name.
-    if (isNewUser) {
-      return NextResponse.redirect(new URL('/completar-perfil?auth=google_registered', req.url));
-    }
-    if (!isProfileComplete) {
+    // /completar-perfil. Neither it nor a returning buyer gets a notice.
+    if (isNewUser || !isProfileComplete) {
       return NextResponse.redirect(new URL('/completar-perfil', req.url));
     }
     return NextResponse.redirect(new URL('/', req.url));

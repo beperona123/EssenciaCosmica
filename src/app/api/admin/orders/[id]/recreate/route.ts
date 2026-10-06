@@ -4,16 +4,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { ValidationError } from '@/lib/errors';
 import { OrderRecreationService } from '@/services/orders/order-recreation.service';
-
-const correctedAddressSchema = z.object({
-  cep: z.string().regex(/^\d{8}$/, 'CEP inválido'),
-  street: z.string().min(1, 'Rua é obrigatória'),
-  number: z.string().min(1, 'Número é obrigatório'),
-  complement: z.string().optional(),
-  district: z.string().min(1, 'Bairro é obrigatório'),
-  city: z.string().min(1, 'Cidade é obrigatória'),
-  state: z.string().length(2, 'UF inválida'),
-});
+import { correctedAddressSchema } from '@/schemas/address.schema';
 
 const recreateSchema = z.object({
   correctedAddress: correctedAddressSchema.optional(),

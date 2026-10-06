@@ -141,7 +141,7 @@ test.describe('Authentication Flows', () => {
       await page.fill('input[name="complement"]', 'Apto 1');
       await page.locator('input[name="cep"]').type('01001000', { delay: 10 });
       await page.fill('input[name="city"]', 'São Paulo');
-      await page.fill('input[name="state"]', 'SP');
+      await page.locator('select[name="state"]').selectOption('SP');
 
       await page.getByRole('button', { name: /continuar/i }).click();
 

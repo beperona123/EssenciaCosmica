@@ -11,6 +11,7 @@ import { db } from '@/prisma/db';
 
 import { RateLimiter } from '@/lib/rateLimiter';
 import { OTP_TTL_SECONDS } from './otpConfig';
+import { AddressService } from '@/services/address.service';
 
 /** How long a just-rotated refresh token is still honoured (design D4). */
 const REFRESH_GRACE_SECONDS = 30;
@@ -230,6 +231,9 @@ export class AuthService {
     if (!tokenEmail || tokenEmail.trim().toLowerCase() !== email) {
       throw new AuthorizationError('REGISTRATION_NOT_AUTHORIZED');
     }
+
+    // Before the token is consumed, so a buyer who fixes the address can retry.
+    await AddressService.assertMatchesCep(address);
 
     await redis.del(`register_token:${registerToken}`);
 
