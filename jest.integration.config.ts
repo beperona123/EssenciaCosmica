@@ -17,6 +17,7 @@ const config = {
     "^jose$": "<rootDir>/tests/integration/__mocks__/jose.ts",
     "^next/cache$": "<rootDir>/tests/integration/__mocks__/next-cache.ts"
   },
+  globalSetup: "<rootDir>/tests/integration/global-setup.ts",
   setupFilesAfterEnv: ["<rootDir>/tests/integration/setup.ts"],
   extensionsToTreatAsEsm: [".ts"],
 };

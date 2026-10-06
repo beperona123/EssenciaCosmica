@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+/**
+ * Caps how many sessions run test suites at once in this devcontainer
+ * (`worktree-test-isolation`). Every worktree has its own test database, Redis
+ * index and e2e port, but they all share the container's CPU/memory.
+ *
+ *   node scripts/test-session-gate.mjs <command> [...args]
+ *
+ * Takes one of MAX_SESSIONS Postgres advisory locks (on the `postgres` maintenance
+ * database, so every worktree sees the same set), waiting while all are held, then
+ * runs the command and exits with its code. The lock lives on this process's
+ * connection, so it is released however the process ends.
+ *
+ * When another session already holds a lock and PLAYWRIGHT_WORKERS isn't set, the
+ * command gets PLAYWRIGHT_WORKERS=1 (e2e's default is 3; Jest ignores it).
+ *
+ * Skipped (command runs directly) under CI, or when Postgres can't be reached —
+ * the gate must never be the reason tests can't run.
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import dotenv from 'dotenv';
+import pg from 'pg';
+
+const MAX_SESSIONS = 3;
+/** First key of the two-key advisory lock; the second is the slot index. */
+const LOCK_NAMESPACE = 7_340_002;
+const POLL_MS = 5_000;
+const WAIT_LOG_EVERY_MS = 30_000;
+
+const [command, ...args] = process.argv.slice(2);
+if (!command) {
+  console.error('[test-session-gate] usage: node scripts/test-session-gate.mjs <command> [...args]');
+  process.exit(2);
+}
+
+function databaseUrl() {
+  if (existsSync('.env.test')) {
+    const fromFile = dotenv.parse(readFileSync('.env.test')).DATABASE_URL;
+    if (fromFile) return fromFile;
+  }
+  return process.env.DATABASE_URL;
+}
+
+async function connect() {
+  const url = databaseUrl();
+  if (!url) return null;
+  const admin = new URL(url);
+  admin.pathname = '/postgres';
+  const client = new pg.Client({ connectionString: admin.toString(), connectionTimeoutMillis: 5_000 });
+  // A dropped connection mid-run only frees the slot early; never take the test run down with it.
+  client.on('error', (err) => console.warn(`[test-session-gate] conexão perdida (${err.message}); vaga liberada.`));
+  try {
+    await client.connect();
+    return client;
+  } catch (err) {
+    console.warn(`[test-session-gate] Postgres indisponível (${err.message}); rodando sem limite de sessões.`);
+    return null;
+  }
+}
+
+async function tryAcquire(client) {
+  for (let slot = 0; slot < MAX_SESSIONS; slot++) {
+    const { rows } = await client.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [LOCK_NAMESPACE, slot]);
+    if (rows[0].ok) return slot;
+  }
+  return null;
+}
+
+async function heldSlots(client) {
+  const { rows } = await client.query(
+    `SELECT count(*)::int AS n FROM pg_locks
+      WHERE locktype = 'advisory' AND granted AND classid = $1 AND objid < $2`,
+    [LOCK_NAMESPACE, MAX_SESSIONS],
+  );
+  return rows[0].n;
+}
+
+async function acquire(client) {
+  const startedAt = Date.now();
+  let lastLog = 0;
+  for (;;) {
+    const slot = await tryAcquire(client);
+    if (slot !== null) return slot;
+    if (Date.now() - lastLog >= WAIT_LOG_EVERY_MS) {
+      const waited = Math.round((Date.now() - startedAt) / 1000);
+      console.log(`[test-session-gate] ${MAX_SESSIONS} sessões já estão testando; aguardando a vez (${waited}s)…`);
+      lastLog = Date.now();
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+}
+
+function run(env) {
+  const child = spawn(command, args, { stdio: 'inherit', env, shell: false });
+  // Ctrl-C already reaches the child from the terminal (same process group);
+  // forwarding it too would make Playwright/Jest treat it as a second, forced quit.
+  // Stay alive until the child exits so its exit code comes through.
+  process.on('SIGINT', () => {});
+  process.on('SIGTERM', () => child.kill('SIGTERM'));
+  return new Promise((resolve) => {
+    child.on('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)));
+    child.on('error', (err) => {
+      console.error(`[test-session-gate] falha ao iniciar ${command}: ${err.message}`);
+      resolve(1);
+    });
+  });
+}
+
+const env = { ...process.env };
+let client = process.env.CI ? null : await connect();
+if (client) {
+  try {
+    await acquire(client);
+    const others = (await heldSlots(client)) - 1;
+    if (others > 0 && !env.PLAYWRIGHT_WORKERS) {
+      env.PLAYWRIGHT_WORKERS = '1';
+      console.log(`[test-session-gate] ${others} outra(s) sessão(ões) testando; e2e com 1 worker.`);
+    }
+  } catch (err) {
+    console.warn(`[test-session-gate] falha no Postgres (${err.message}); rodando sem limite de sessões.`);
+    await client.end().catch(() => {});
+    client = null;
+  }
+}
+const code = await run(env);
+await client?.end().catch(() => {});
+process.exit(code);

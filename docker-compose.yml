@@ -80,6 +80,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    # One logical DB per worktree test slot (`npm run worktree:test-env`); the default 16
+    # runs out with ~14 worktrees.
+    command: redis-server --databases 64
     ports:
       - "6379:6379"
     volumes:

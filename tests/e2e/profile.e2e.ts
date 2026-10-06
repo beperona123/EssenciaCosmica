@@ -119,7 +119,7 @@ test.describe('Profile sections — view and edit states', () => {
 
     await retypeMasked(phone, '11988887777');
     await expect(phone).toHaveValue('(11) 98888-7777');
-    await expect(section.getByText('alterado')).toBeVisible();
+    await expect(section.getByText('alterado', { exact: true })).toBeVisible();
 
     await section.getByRole('button', { name: 'Cancelar' }).click();
     const confirm = page.getByTestId('feedback-modal');
@@ -153,7 +153,7 @@ test.describe('Profile sections — view and edit states', () => {
     await expect(section).toHaveAttribute('data-editing', 'false');
     await expect(phone).toHaveValue('(11) 98888-7777');
     await expect(phone).toHaveAttribute('readonly', '');
-    await expect(section.getByText('alterado')).toHaveCount(0);
+    await expect(section.getByText('alterado', { exact: true })).toHaveCount(0);
 
     // Persisted, not just shown: a reload reads it back from the server.
     await page.reload();

@@ -6,6 +6,11 @@ import dotenv from 'dotenv';
 // so `npx playwright test` works without an external `dotenv -e .env.test` wrapper.
 dotenv.config({ path: fileURLToPath(new URL('.env.test', import.meta.url)), override: true });
 
+// Each worktree's `.env.test` sets its own E2E_PORT (`npm run worktree:test-env`), so
+// concurrent e2e runs in different worktrees don't fight over one port. Main checkout
+// and CI keep 3001.
+const port = process.env.E2E_PORT || '3001';
+
 export default defineConfig({
   testDir: './tests',
   testMatch: /.*\.(spec|e2e)\.ts/,
@@ -23,7 +28,7 @@ export default defineConfig({
   globalSetup: './tests/e2e/global-setup.ts',
   globalTeardown: './tests/e2e/global-teardown.ts',
   use: {
-    baseURL: 'http://localhost:3001',
+    baseURL: `http://localhost:${port}`,
     trace: 'on',
   },
   projects: [
@@ -33,8 +38,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'dotenv -e .env.test -- npm run build && PORT=3001 dotenv -e .env.test -- npm start',
-    url: 'http://localhost:3001',
+    command: `dotenv -e .env.test -- npm run build && PORT=${port} dotenv -e .env.test -- npm start`,
+    url: `http://localhost:${port}`,
     reuseExistingServer: false,
     timeout: 180000,
     // AbacatePay stays mocked (no real network call, see AbacatePayService)
