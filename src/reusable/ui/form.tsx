@@ -15,6 +15,7 @@ import {
 
 import { cn } from "@/lib/utils"
 import { Label } from "@/reusable/ui/label"
+import { Typography } from "@/reusable/ui/typography"
 
 const Form = FormProvider
 
@@ -213,13 +214,16 @@ const FormChangedMark = ({ className }: { className?: string }) => {
   }
 
   return (
-    <span
+    <Typography
+      as="span"
       id={formDescriptionId}
-      className={cn("inline-flex items-center gap-1.5 font-label text-xs text-umber", className)}
+      variant="label"
+      color="inherit"
+      className={cn("inline-flex items-center gap-1.5 text-xs normal-case tracking-normal text-umber", className)}
     >
       <span aria-hidden="true" className="size-1.5 rounded-full bg-secondary" />
       alterado
-    </span>
+    </Typography>
   )
 }
 

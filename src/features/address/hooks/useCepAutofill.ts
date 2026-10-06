@@ -70,6 +70,9 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
   // What the last lookup wrote into street/neighbourhood, so a later lookup
   // can replace its own values without wiping what the buyer typed.
   const autofilled = useRef<Record<string, string>>({});
+  // Whether the current "not found" came from a CEP the buyer entered — the
+  // only kind that blocks saving.
+  const notFoundBlocks = useRef(false);
 
   useEffect(() => {
     const n = fields.current;
@@ -95,9 +98,14 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
     const initial = form.getValues();
     const verifyOnly = isFirstRun && Boolean(initial[n.city]) && Boolean(initial[n.state]);
 
+    notFoundBlocks.current = false;
     void lookup(String(cep)).then((outcome) => {
       if (!outcome) return;
       if (outcome.status === 'not_found') {
+        // A saved CEP the providers no longer find doesn't block other edits:
+        // the server only re-checks a CEP, city or UF that changes.
+        if (verifyOnly) return;
+        notFoundBlocks.current = true;
         form.setError(n.cep as Path<T>, { type: 'cep', message: CEP_NOT_FOUND_MESSAGE });
         return;
       }
@@ -107,9 +115,12 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
       const { address } = outcome;
       if (verifyOnly) {
         const values = form.getValues();
+        const savedState = String(values[n.state] ?? '');
         const matches =
           normalizePlace(String(values[n.city] ?? '')) === normalizePlace(address.city) &&
-          String(values[n.state] ?? '').toUpperCase() === address.state;
+          savedState.toUpperCase() === address.state;
+        // An old form allowed "sp": lock on the list's "SP", never on a value it rejects.
+        if (matches && savedState !== address.state) set(n.state, address.state);
         setIsLocked(matches);
         return;
       }
@@ -137,7 +148,7 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
   // attempt, valid or not.
   const { submitCount } = form.formState;
   useEffect(() => {
-    if (submitCount > 0 && status === 'not_found') {
+    if (submitCount > 0 && status === 'not_found' && notFoundBlocks.current) {
       form.setError(fields.current.cep as Path<T>, { type: 'cep', message: CEP_NOT_FOUND_MESSAGE });
     }
   }, [submitCount, status, form]);
@@ -145,7 +156,7 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
   const guardSubmit = useCallback<CepAutofill['guardSubmit']>(
     (handler) =>
       (...args) => {
-        if (status === 'not_found') {
+        if (status === 'not_found' && notFoundBlocks.current) {
           form.setError(fields.current.cep as Path<T>, { type: 'cep', message: CEP_NOT_FOUND_MESSAGE });
           form.setFocus(fields.current.cep as Path<T>);
           return;

@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
+import { Typography } from '@/reusable/ui/typography';
 import type { CepAutofill } from '../hooks/useCepAutofill';
 
 /**
@@ -11,8 +12,15 @@ import type { CepAutofill } from '../hooks/useCepAutofill';
 export function CepStatus({ cepAutofill, className }: { cepAutofill?: CepAutofill; className?: string }) {
   const text = cepAutofill?.hint;
   return (
-    <p role="status" aria-live="polite" className={cn('text-xs lg:text-sm font-label min-h-[1em]', className)}>
+    <Typography
+      as="p"
+      role="status"
+      aria-live="polite"
+      variant="label"
+      color="inherit"
+      className={cn('text-xs lg:text-sm normal-case tracking-normal min-h-[1em]', className)}
+    >
       {text ?? ''}
-    </p>
+    </Typography>
   );
 }

@@ -64,10 +64,12 @@ export function CorrectedAddressFields({
     void lookup(value.cep).then((outcome) => {
       if (outcome?.status !== 'found') return;
       const { address } = outcome;
+      const current = latest.current.value;
       latest.current.onChange({
-        ...latest.current.value,
-        street: address.street,
-        district: address.neighborhood,
+        ...current,
+        // A CEP covering a whole city has no street or district: keep what the admin typed.
+        street: address.street || current.street,
+        district: address.neighborhood || current.district,
         city: address.city,
         state: address.state,
       });

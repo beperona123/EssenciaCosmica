@@ -200,5 +200,26 @@ describe('useCepAutofill', () => {
       expect(screen.getByTestId('locked')).toHaveTextContent('false');
       expect(values().city).toBe('Campinas');
     });
+
+    it('a saved CEP now answered "not found" does not block saving other changes', async () => {
+      // The server only re-checks a CEP that changes, so the form must not refuse it either.
+      lookup.mockResolvedValue({ status: 'not_found' });
+      const onValid = jest.fn();
+      render(<Harness onValid={onValid} defaults={{ ...EMPTY, cep: '01310-100', city: 'São Paulo', state: 'SP' }} />);
+      await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('not_found'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'salvar' }));
+
+      await waitFor(() => expect(onValid).toHaveBeenCalled());
+      expect(screen.getByTestId('cep-error')).toHaveTextContent('');
+    });
+
+    it('a saved lowercase UF is normalised to the CEP\'s, so the lock never holds a value the list rejects', async () => {
+      lookup.mockResolvedValue({ status: 'found', address: PAULISTA });
+      render(<Harness defaults={{ ...EMPTY, cep: '01310-100', city: 'São Paulo', state: 'sp' }} />);
+
+      await waitFor(() => expect(screen.getByTestId('locked')).toHaveTextContent('true'));
+      expect(values().state).toBe('SP');
+    });
   });
 });

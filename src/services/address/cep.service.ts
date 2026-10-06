@@ -42,7 +42,9 @@ async function readCache(cep: string): Promise<CachedAnswer | null> {
   try {
     const raw = await redis.get(cacheKey(cep));
     return raw ? (JSON.parse(raw) as CachedAnswer) : null;
-  } catch {
+  } catch (error) {
+    // The lookup still works without the cache; say so, or a dead cache goes unnoticed.
+    console.warn(`[CepService] cache read failed for ${cep}; looking it up:`, error);
     return null;
   }
 }
@@ -51,8 +53,9 @@ async function writeCache(cep: string, answer: CachedAnswer): Promise<void> {
   try {
     const ttl = answer.status === 'found' ? FOUND_TTL_SECONDS : NOT_FOUND_TTL_SECONDS;
     await redis.set(cacheKey(cep), JSON.stringify(answer), 'EX', ttl);
-  } catch {
-    // A cache miss next time is fine.
+  } catch (error) {
+    // A cache miss next time is fine, but not a silent one.
+    console.warn(`[CepService] cache write failed for ${cep}:`, error);
   }
 }
 

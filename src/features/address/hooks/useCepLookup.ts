@@ -33,7 +33,9 @@ export function useCepLookup() {
         : res.status === 'not_found' ? { status: 'not_found' }
         // rate_limited / invalid: the buyer can still fill it in by hand.
         : { status: 'unavailable' };
-    } catch {
+    } catch (error) {
+      // The buyer can still fill the address in by hand.
+      console.warn('[useCepLookup] lookup failed:', error);
       outcome = { status: 'unavailable' };
     }
 

@@ -36,12 +36,15 @@ async function fetchJson(url: string): Promise<{ status: number; body: unknown }
     let body: unknown = null;
     try {
       body = await res.json();
-    } catch {
+    } catch (error) {
+      // A non-JSON answer reads as "no address"; the status still counts.
+      console.warn(`[cepProviders] ${url} answered ${res.status} without JSON:`, error);
       body = null;
     }
     return { status: res.status, body };
-  } catch {
-    // Network error or timeout.
+  } catch (error) {
+    // Network error or timeout: the lookup moves on to the next provider.
+    console.warn(`[cepProviders] ${url} failed:`, error);
     return null;
   }
 }

@@ -57,7 +57,7 @@ export const StateSelect = React.forwardRef<HTMLSelectElement | HTMLInputElement
           </option>
           {BRAZILIAN_STATES.map(({ uf }) => (
             // Native option lists render on the OS's light surface.
-            <option key={uf} value={uf} className="text-black">
+            <option key={uf} value={uf} className="text-umber">
               {label(uf)}
             </option>
           ))}

@@ -65,7 +65,7 @@ describe('AuthService Integration (Database)', () => {
       password: 'password123',
       name: 'User One',
       phone: '11999999999',
-      address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+      address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
     };
     await AuthService.register(data, 'mock-token');
     
@@ -82,7 +82,7 @@ describe('AuthService Integration (Database)', () => {
       password: 'password123',
       name: 'Refresh Test User',
       phone: '11999999999',
-      address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+      address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
     };
     const { refreshToken } = await AuthService.register(data, 'mock-token');
     
@@ -105,7 +105,7 @@ describe('AuthService Integration (Database)', () => {
     await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
     const data = {
       email: testEmail, password: 'password123', name: 'Refresh Expired User', phone: '11999999999',
-      address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+      address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
     };
     const { refreshToken } = await AuthService.register(data, 'mock-token');
 
@@ -124,7 +124,7 @@ describe('AuthService Integration (Database)', () => {
     it('should reject registration if token is missing', async () => {
       const data = {
         email: 'hacker@test.com', password: 'password', name: 'Hacker', phone: '1199',
-        address: { cep: '123', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+        address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
       };
       await expect(AuthService.register(data, '')).rejects.toThrow(AuthorizationError);
     });
@@ -133,7 +133,7 @@ describe('AuthService Integration (Database)', () => {
       await redis.set('register_token:valid-token', 'victim@test.com', 'EX', 1800);
       const data = {
         email: 'hacker@test.com', password: 'password', name: 'Hacker', phone: '1199',
-        address: { cep: '123', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+        address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
       };
       await expect(AuthService.register(data, 'valid-token')).rejects.toThrow(AuthorizationError);
     });
@@ -142,7 +142,7 @@ describe('AuthService Integration (Database)', () => {
       await redis.set('register_token:single-use', testEmail, 'EX', 1800);
       const data = {
         email: testEmail, password: 'password', name: 'User', phone: '1199',
-        address: { cep: '123', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+        address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
       };
       await AuthService.register(data, 'single-use');
       const tokenExists = await redis.get('register_token:single-use');
@@ -161,7 +161,7 @@ describe('AuthService Integration (Database)', () => {
         password: 'oldPassword123',
         name: 'Reset Test User',
         phone: '11999999999',
-        address: { cep: '12345', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
+        address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
       };
       await AuthService.register(data, 'mock-token');
     });

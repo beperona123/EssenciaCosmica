@@ -52,6 +52,22 @@ describe('CorrectedAddressFields (admin order re-creation, address-cep-autofill)
     expect(lookup).toHaveBeenCalledWith('01310-100');
   });
 
+  it('a whole-city CEP keeps the street and district the admin typed', async () => {
+    lookup.mockResolvedValue({
+      status: 'found',
+      address: { cep: '78175000', street: '', neighborhood: '', city: 'Poconé', state: 'MT' },
+    });
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.type(screen.getByLabelText('Rua'), 'Rua das Flores');
+    await user.type(screen.getByLabelText('Bairro'), 'Centro');
+    await user.type(screen.getByLabelText('CEP'), '78175000');
+
+    await waitFor(() => expect(current().city).toBe('Poconé'));
+    expect(current()).toMatchObject({ street: 'Rua das Flores', district: 'Centro', state: 'MT' });
+  });
+
   it('a CEP that does not exist is flagged', async () => {
     lookup.mockResolvedValue({ status: 'not_found' });
     const user = userEvent.setup();

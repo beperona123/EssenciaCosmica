@@ -63,7 +63,7 @@ export function AddressCard({ address, onEdit, onDelete }: AddressCardProps) {
             data-testid={`address-card-${address.id}-pencil`}
             className="w-12 h-12 rounded-full bg-black/5 flex items-center justify-center transition-opacity opacity-35 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
           >
-            <Pencil aria-hidden="true" className="w-5 h-5 text-black/70" />
+            <Pencil aria-hidden="true" className="w-5 h-5 text-umber/70" />
           </span>
         </button>
 
