@@ -1,12 +1,8 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import axios from 'axios';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { OrdersSection } from '../components/OrdersSection';
 import { OrderData } from '../schemas/orders.schema';
-
-jest.mock('axios');
-const mockedAxios = axios as jest.Mocked<typeof axios>;
 
 const mockOrders: OrderData[] = [
   {
@@ -55,58 +51,8 @@ describe('OrdersSection', () => {
     openSpy.mockRestore();
   });
 
-  describe('"ver pedido" (REPLACED order) navigation', () => {
-    const replacedOrder: OrderData = {
-      ...mockOrders[0],
-      id: '#111',
-      status: 'REPLACED',
-      replacedByOrderId: 'order-not-on-this-page',
-    };
-
-    beforeEach(() => {
-      mockedAxios.get.mockReset();
-    });
-
-    it('fetches and shows the replacement order when it is not on the current page', async () => {
-      mockedAxios.get.mockResolvedValue({
-        data: {
-          data: {
-            id: 'order-not-on-this-page',
-            status: 'PAYMENT_APPROVED',
-            subtotal: 50,
-            shipping: 10,
-            total: 60,
-            createdAt: '2023-11-01T00:00:00Z',
-            orderItems: [],
-            promotions: [],
-          },
-        },
-      });
-
-      render(<OrdersSection orders={[replacedOrder]} />);
-      fireEvent.click(screen.getByRole('button', { name: /detalhes/i }));
-
-      fireEvent.click(screen.getByRole('button', { name: 'ver pedido #order-not-on-this-page' }));
-
-      expect(mockedAxios.get).toHaveBeenCalledWith('/api/orders/order-not-on-this-page');
-      await waitFor(() => expect(screen.getByText('Pedido order-not-on-this-page')).toBeInTheDocument());
-    });
-
-    it('switches to the replacement without a fetch when it is already on the current page', async () => {
-      const replacementOnPage: OrderData = {
-        ...mockOrders[0],
-        id: 'order-already-here',
-        status: 'PAYMENT_APPROVED',
-      };
-      const replacedWithLocalTarget: OrderData = { ...replacedOrder, replacedByOrderId: 'order-already-here' };
-
-      render(<OrdersSection orders={[replacedWithLocalTarget, replacementOnPage]} />);
-      fireEvent.click(screen.getAllByRole('button', { name: /detalhes/i })[0]);
-
-      fireEvent.click(screen.getByRole('button', { name: 'ver pedido #order-already-here' }));
-
-      expect(screen.getByText('Pedido order-already-here')).toBeInTheDocument();
-      expect(mockedAxios.get).not.toHaveBeenCalled();
-    });
+  it('opens each order at its own URL (profile "Each profile section has its own URL")', () => {
+    render(<OrdersSection orders={[{ ...mockOrders[0], id: 'order-abc' }]} />);
+    expect(screen.getByRole('link', { name: /detalhes/i })).toHaveAttribute('href', '/perfil/pedidos/order-abc');
   });
 });

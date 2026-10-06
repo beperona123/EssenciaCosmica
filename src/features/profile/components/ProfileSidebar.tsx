@@ -1,33 +1,45 @@
 "use client";
 
 import React from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Typography } from '@/reusable/ui/typography';
 import { cn } from '@/lib/utils';
 import { Button } from '@/reusable/ui/button';
 
-export type ProfileSection = 'personal_data' | 'orders' | 'security' | 'addresses';
+/** Each `/perfil` section's own URL (profile "Each profile section has its own URL"). */
+export const PROFILE_PATHS = {
+  personalData: '/perfil/dados',
+  orders: '/perfil/pedidos',
+  security: '/perfil/seguranca',
+  addresses: '/perfil/enderecos',
+} as const;
 
 interface ProfileSidebarProps {
   firstName: string;
-  currentSection: ProfileSection;
-  onSelectSection: (section: ProfileSection) => void;
+  /**
+   * Called instead of following a menu link, with its URL — so the host can
+   * run the unsaved-changes guard first. The links stay real `<a href>`s, so
+   * opening one in a new tab still works.
+   */
+  onNavigate: (href: string) => void;
   onLogoutClick: () => void;
   authProvider?: string;
 }
 
 export function ProfileSidebar({
   firstName,
-  currentSection,
-  onSelectSection,
+  onNavigate,
   onLogoutClick,
   authProvider
 }: ProfileSidebarProps) {
+  const pathname = usePathname();
   const menuItems = [
-    { id: 'personal_data', label: 'Dados pessoais' },
-    { id: 'orders', label: 'Meus Pedidos' },
-    ...(authProvider !== 'GOOGLE' ? [{ id: 'security', label: 'Segurança' } as const] : []),
-    { id: 'addresses', label: 'Endereços' },
-  ] as const;
+    { href: PROFILE_PATHS.personalData, label: 'Dados pessoais' },
+    { href: PROFILE_PATHS.orders, label: 'Meus Pedidos' },
+    ...(authProvider !== 'GOOGLE' ? [{ href: PROFILE_PATHS.security, label: 'Segurança' }] : []),
+    { href: PROFILE_PATHS.addresses, label: 'Endereços' },
+  ];
 
   return (
     <aside className="lg:w-[200px] 2xl:w-[350px] shrink-0 flex flex-col gap-4 px-4 2xl:px-8 pb-4 lg:py-12 border-b md:border-b-0 lg:border-r lg:border-outline/10">
@@ -39,11 +51,19 @@ export function ProfileSidebar({
 
       <nav className="flex flex-row lg:flex-col gap-2">
         {menuItems.map((item) => {
-          const isSelected = currentSection === item.id;
+          // An order page (`/perfil/pedidos/<id>`) belongs to "Meus Pedidos".
+          const isSelected = pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
-            <button
-              key={item.id}
-              onClick={() => onSelectSection(item.id)}
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isSelected ? 'page' : undefined}
+              onClick={(event) => {
+                // Modified clicks (new tab/window) keep the browser's default.
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                event.preventDefault();
+                onNavigate(item.href);
+              }}
               className={cn(
                 "px-3 py-3 rounded-lg transition-all w-fit lg:w-full text-center lg:text-left w-full cursor-pointer",
                 isSelected ? "bg-black/5" : "hover:bg-black/5"
@@ -52,7 +72,7 @@ export function ProfileSidebar({
               <Typography variant="sidebarMenuLink" color="light-bg">
                 {item.label}
               </Typography>
-            </button>
+            </Link>
           );
         })}
       </nav>

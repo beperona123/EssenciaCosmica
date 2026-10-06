@@ -160,7 +160,19 @@ describe('CartPage — Pix modal wiring', () => {
     act(() => {
       (pixProps.at(-1)!.onClose as () => void)();
     });
-    expect(push).toHaveBeenCalledWith('/pedido/order-1');
+    expect(push).toHaveBeenCalledWith('/perfil/pedidos/order-1');
+  });
+
+  it('a confirmed payment empties the cart and opens the order page', async () => {
+    reservations('reserved');
+    render(<CartPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'place' }));
+    await waitFor(() => expect(pixProps.at(-1)?.orderId).toBe('order-1'));
+
+    act(() => {
+      (pixProps.at(-1)!.onConfirmed as (id: string) => void)('order-1');
+    });
+    expect(push).toHaveBeenCalledWith('/perfil/pedidos/order-1');
   });
 
   it('shows the Entrega section in the left column for a signed-in buyer', () => {

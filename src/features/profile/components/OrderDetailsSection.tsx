@@ -1,5 +1,6 @@
 import React from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { OrderData, ORDER_STATUS_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDate } from '../schemas/orders.schema';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
@@ -15,19 +16,28 @@ import {
   TableRow,
 } from "@/reusable/ui/table";
 
+/** Every status at or after a confirmed payment. */
+const PAID_STATUSES: OrderData['status'][] = ['PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED', 'REPLACED'];
+
 interface OrderDetailsSectionProps {
   order: OrderData;
-  onBack: () => void;
+  /** Where the back arrow leads: the orders list, at the page the buyer came from. */
+  backHref?: string;
   /** Shows the order that replaced this one, when `order.status === 'REPLACED'`. */
   onViewReplacement?: () => void;
+  /** The order's payment state (inline Pix, confirmed, cancelled), shown under the header. */
+  payment?: React.ReactNode;
 }
 
-export function OrderDetailsSection({ order, onBack, onViewReplacement }: OrderDetailsSectionProps) {
+export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onViewReplacement, payment }: OrderDetailsSectionProps) {
+  const isPaid = PAID_STATUSES.includes(order.status);
   return (
     <div className="w-full flex flex-col gap-8 animate-in fade-in zoom-in-95 duration-300">
       <div className="flex items-center gap-4">
-        <Button variant="outline" size="icon" onClick={onBack} className="rounded-full">
-          <ChevronLeft className="w-5 h-5" />
+        <Button asChild variant="outline" size="icon" className="rounded-full">
+          <Link href={backHref} aria-label="Voltar para meus pedidos">
+            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+          </Link>
         </Button>
         <div className="flex flex-col">
           <Typography variant="label" className="opacity-70 mb-1">
@@ -41,6 +51,8 @@ export function OrderDetailsSection({ order, onBack, onViewReplacement }: OrderD
           </Typography>
         </div>
       </div>
+
+      {payment}
 
       {order.shippingCode && (
         <div className="w-full text-center">
@@ -168,7 +180,7 @@ export function OrderDetailsSection({ order, onBack, onViewReplacement }: OrderD
               <Typography variant="body" className="font-bold">Total</Typography>
               <div className="flex flex-col items-end">
                 <Typography variant="body" className="font-bold">R$ {order.total.toFixed(2).replace('.', ',')}</Typography>
-                {order.status !== 'CANCELLED' && order.status !== 'REPLACED' && (
+                {isPaid && order.status !== 'REPLACED' && (
                   <Typography variant="label">
                     Pago via PIX
                   </Typography>

@@ -1,0 +1,164 @@
+"use client";
+
+import React from 'react';
+import axios from 'axios';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { CheckCircle2, SearchX, XCircle } from 'lucide-react';
+import { errorStatus } from '@/lib/httpError';
+import { useAuth } from '@/features/auth/providers/AuthProvider';
+import { withReturnTo } from '@/features/auth/lib/loginReturnTo';
+import { PixPaymentPanel } from '@/features/checkout/components/PixPaymentPanel';
+import { Typography } from '@/reusable/ui/typography';
+import { Button } from '@/reusable/ui/button';
+import { OrderDetailsSection } from '../components/OrderDetailsSection';
+import { PROFILE_PATHS } from '../components/ProfileSidebar';
+import { mapApiOrder, ApiOrder } from '../data/mapApiOrder';
+import { OrderData } from '../schemas/orders.schema';
+
+const PAID_STATUSES: OrderData['status'][] = ['PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED', 'REPLACED'];
+
+type LoadState =
+  | { kind: 'loading' }
+  | { kind: 'loaded'; order: OrderData }
+  | { kind: 'notFound' }
+  | { kind: 'error' };
+
+/** A one-line outcome under the order header: icon, heading, one sentence, an optional action. */
+function PaymentOutcome({
+  tone,
+  title,
+  children,
+}: {
+  tone: 'success' | 'error';
+  title: string;
+  children?: React.ReactNode;
+}) {
+  const Icon = tone === 'success' ? CheckCircle2 : XCircle;
+  return (
+    <section className="w-full flex flex-col sm:flex-row items-start sm:items-center gap-4 border border-umber rounded-[var(--radius)] px-5 py-4">
+      <Icon className={tone === 'success' ? 'h-9 w-9 shrink-0 text-success' : 'h-9 w-9 shrink-0 text-error'} aria-hidden="true" />
+      <div className="flex flex-col gap-1 flex-1">
+        <Typography variant="h3" as="h2" color="light-bg">{title}</Typography>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * `/perfil/pedidos/<orderId>`: the order page (customer-order-lifecycle "The
+ * profile order detail is the order page"). An order awaiting payment shows
+ * its Pix payment inline; a paid one, the confirmation; a cancelled one, the
+ * way back to the cart. An unknown id and another account's order get the same
+ * not-found state — the API answers 404 for both (D5).
+ */
+export function ProfileOrderPage({ orderId }: { orderId: string }) {
+  const router = useRouter();
+  const { logout } = useAuth();
+  const [state, setState] = React.useState<LoadState>({ kind: 'loading' });
+  const here = `${PROFILE_PATHS.orders}/${orderId}`;
+
+  const load = React.useCallback(() => {
+    axios.get(`/api/orders/${orderId}`)
+      .then((res) => setState({ kind: 'loaded', order: mapApiOrder(res.data.data as ApiOrder) }))
+      .catch((err: unknown) => {
+        const status = errorStatus(err);
+        if (status === 401) {
+          router.push(withReturnTo('/login', here));
+        } else if (status === 404) {
+          setState({ kind: 'notFound' });
+        } else {
+          setState({ kind: 'error' });
+        }
+      });
+  }, [orderId, router, here]);
+
+  React.useEffect(() => {
+    // Data fetch; `load` only calls its own setter.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  const signInWithAnotherAccount = async () => {
+    await logout();
+    router.push(withReturnTo('/login', here));
+  };
+
+  if (state.kind === 'loading') {
+    return (
+      <Typography variant="body" color="light-bg" className="w-full text-center py-12">
+        Carregando pedido...
+      </Typography>
+    );
+  }
+
+  if (state.kind === 'error') {
+    return (
+      <div className="w-full flex flex-col items-center justify-center py-12 gap-4">
+        <Typography variant="body" color="light-bg">Não foi possível carregar este pedido.</Typography>
+        <Button variant="outline" onClick={load}>Tentar novamente</Button>
+      </div>
+    );
+  }
+
+  if (state.kind === 'notFound') {
+    return (
+      <section className="w-full max-w-[520px] mx-auto flex flex-col items-center text-center gap-4 py-12">
+        <SearchX className="h-12 w-12 text-umber" aria-hidden="true" />
+        <Typography variant="h2" as="h2" color="light-bg">Pedido não encontrado</Typography>
+        <Typography variant="body" color="light-bg">
+          Não há um pedido com este número na sua conta. Ele pode pertencer a outra conta: entre com ela para vê-lo.
+        </Typography>
+        <div className="flex flex-col sm:flex-row gap-3 pt-2">
+          <Button asChild variant="modal">
+            <Link href={PROFILE_PATHS.orders}>Ver meus pedidos</Link>
+          </Button>
+          <Button variant="outline" onClick={signInWithAnotherAccount}>Entrar com outra conta</Button>
+        </div>
+      </section>
+    );
+  }
+
+  const { order } = state;
+  let payment: React.ReactNode = null;
+  if (order.status === 'AWAITING_PAYMENT') {
+    payment = (
+      <PixPaymentPanel
+        orderId={order.id}
+        mode="resume"
+        variant="inline"
+        showDeadline
+        onConfirmed={load}
+        onNewOrder={() => router.push('/carrinho')}
+        onUnexpectedStatus={load}
+      />
+    );
+  } else if (PAID_STATUSES.includes(order.status) && order.status !== 'REPLACED') {
+    payment = (
+      <PaymentOutcome tone="success" title="Pagamento confirmado">
+        <Typography variant="body" color="light-bg" className="!text-sm">
+          Recebemos seu Pix. Acompanhe abaixo cada etapa do envio.
+        </Typography>
+      </PaymentOutcome>
+    );
+  } else if (order.status === 'CANCELLED') {
+    payment = (
+      // The reason itself is in the totals card ("Razão do Cancelamento").
+      <PaymentOutcome tone="error" title="Pedido cancelado">
+        <Typography variant="body" color="light-bg" className="!text-sm">Seus itens continuam no carrinho.</Typography>
+        <div className="pt-2">
+          <Button variant="outline" size="sm" onClick={() => router.push('/carrinho')}>Fazer novo pedido</Button>
+        </div>
+      </PaymentOutcome>
+    );
+  }
+
+  return (
+    <OrderDetailsSection
+      order={order}
+      payment={payment}
+      onViewReplacement={order.replacedByOrderId ? () => router.push(`${PROFILE_PATHS.orders}/${order.replacedByOrderId}`) : undefined}
+    />
+  );
+}

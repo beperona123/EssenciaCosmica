@@ -54,15 +54,15 @@ export function CartPage() {
 
   const handlePaymentConfirmed = (orderId: string) => {
     clearCart();
-    router.push(`/pedido/${orderId}`);
+    router.push(`/perfil/pedidos/${orderId}`);
   };
 
-  // "Fechar e pagar depois": the unpaid order lives on its own page, where the
-  // same Pix code can be reopened until its deadline.
+  // "Fechar e pagar depois" (or Escape): straight to the order page, which
+  // shows the same Pix code inline and states its deadline.
   const handlePayLater = () => {
     const orderId = pixOrderId;
     setPixOrderId(null);
-    if (orderId) router.push(`/pedido/${orderId}`);
+    if (orderId) router.push(`/perfil/pedidos/${orderId}`);
   };
 
   return (

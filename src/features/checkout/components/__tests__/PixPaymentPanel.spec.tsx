@@ -1,0 +1,69 @@
+import '@testing-library/jest-dom';
+import React from 'react';
+import axios from 'axios';
+import { render, screen, waitFor, act } from '@testing-library/react';
+import { PixPaymentPanel } from '../PixPaymentPanel';
+
+/**
+ * The inline Pix panel on the order page (`/perfil/pedidos/[id]`). The content
+ * it shares with the checkout modal (amount, QR, copy, countdown, polling,
+ * expiry) is covered through `PixModal.spec.tsx`; this spec covers what is
+ * specific to the order page (pix-payment-screen, profile-routes-and-order-payment D3).
+ */
+
+jest.mock('@/lib/toast', () => ({
+  appToast: { error: jest.fn(), info: jest.fn(), success: jest.fn(), warning: jest.fn() },
+}));
+
+const mockPost = axios.post as jest.Mock;
+const mockGet = axios.get as jest.Mock;
+
+const CHARGE = {
+  id: 'ch_1',
+  status: 'PENDING',
+  brCode: '00020126BR-CODE',
+  brCodeBase64: 'data:image/png;base64,AAAA',
+  devMode: false,
+  expiresAt: '2030-01-01T14:32:00.000Z',
+  amount: 187.4,
+  expiresInSeconds: 900,
+};
+
+beforeEach(() => {
+  mockPost.mockReset();
+  mockGet.mockReset();
+  mockPost.mockResolvedValue({ data: { data: CHARGE } });
+  mockGet.mockResolvedValue({ data: { data: { status: 'AWAITING_PAYMENT' } } });
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('PixPaymentPanel (inline, order page)', () => {
+  it('is titled "Pedido aguardando pagamento", states the deadline, and offers no "Fechar e pagar depois"', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2030-01-01T14:20:00.000Z'));
+    render(<PixPaymentPanel orderId="order-1" mode="resume" variant="inline" showDeadline onConfirmed={jest.fn()} onNewOrder={jest.fn()} />);
+    await act(async () => { await Promise.resolve(); });
+
+    expect(screen.getByRole('heading', { name: 'Pedido aguardando pagamento' })).toBeInTheDocument();
+    expect(screen.getByAltText('QR Code Pix')).toBeInTheDocument();
+    const clock = new Date(CHARGE.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    expect(screen.getByText(`O código vale até ${clock}. Depois disso, o pedido é cancelado.`)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Fechar e pagar depois' })).not.toBeInTheDocument();
+  });
+
+  it('hands a confirmed payment to the page right away, with no "Abrindo seu pedido…" moment', async () => {
+    jest.useFakeTimers();
+    const onConfirmed = jest.fn();
+    mockGet.mockResolvedValue({ data: { data: { status: 'PAYMENT_APPROVED' } } });
+    render(<PixPaymentPanel orderId="order-1" mode="resume" variant="inline" showDeadline onConfirmed={onConfirmed} onNewOrder={jest.fn()} />);
+    await act(async () => { await Promise.resolve(); });
+
+    await act(async () => { jest.advanceTimersByTime(4000); });
+
+    await waitFor(() => expect(onConfirmed).toHaveBeenCalledWith('order-1'));
+    expect(screen.queryByText('Abrindo seu pedido…')).not.toBeInTheDocument();
+  });
+});

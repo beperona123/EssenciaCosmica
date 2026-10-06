@@ -12,6 +12,21 @@ beforeAll(() => {
 });
 
 describe('<ListPagination />', () => {
+  it('draws dark text and borders, never the near-white on-surface colour or dimmed text (list-pagination "Pagination controls are legible")', () => {
+    const { container } = render(
+      <ListPagination page={2} totalPages={3} limit={20} onPageChange={jest.fn()} onLimitChange={jest.fn()} />
+    );
+    const html = container.innerHTML;
+    expect(html).not.toContain('text-on-surface');
+    // Text is never dimmed (disabled controls are exempt from contrast, WCAG 1.4.3).
+    for (const el of container.querySelectorAll('span, label, input')) {
+      expect(el.className).not.toMatch(/(^|\s)opacity-\d+/);
+      expect(el.className).not.toMatch(/(^|\s)text-umber\/\d+/);
+    }
+    expect(html).not.toContain('border-outline');
+    expect(screen.getByRole('button', { name: 'Próxima' }).className).toContain('border-umber');
+  });
+
   it('disables Anterior on page 1 and Próxima on the last page', () => {
     const { rerender } = render(
       <ListPagination page={1} totalPages={3} limit={20} onPageChange={jest.fn()} onLimitChange={jest.fn()} />

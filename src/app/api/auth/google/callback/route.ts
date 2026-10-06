@@ -5,7 +5,15 @@ import { ConflictError } from '@/lib/errors';
 import { isMockEnabled } from '@/lib/env';
 import { googleTokenResponseSchema, googleUserInfoSchema } from '@/lib/auth/google-oauth.schema';
 import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
-import { GOOGLE_STATE_COOKIE, GOOGLE_STATE_COOKIE_DELETE, isMatchingState } from '@/lib/auth/googleOAuthState';
+import {
+  GOOGLE_RETURN_TO_COOKIE,
+  GOOGLE_RETURN_TO_COOKIE_DELETE,
+  GOOGLE_STATE_COOKIE,
+  GOOGLE_STATE_COOKIE_DELETE,
+  isMatchingState,
+} from '@/lib/auth/googleOAuthState';
+import { safeReturnTo } from '@/features/profile/lib/returnTo';
+import { withReturnTo } from '@/features/auth/lib/loginReturnTo';
 
 /**
  * When set, the token/userinfo exchange below returns canned data (read off
@@ -30,6 +38,8 @@ export async function GET(req: NextRequest) {
   const cookieStore = await cookies();
   const storedState = cookieStore.get(GOOGLE_STATE_COOKIE)?.value;
   cookieStore.delete(GOOGLE_STATE_COOKIE_DELETE);
+  const returnTo = safeReturnTo(cookieStore.get(GOOGLE_RETURN_TO_COOKIE)?.value);
+  cookieStore.delete(GOOGLE_RETURN_TO_COOKIE_DELETE);
 
   if (searchParams.get('error') === 'access_denied') {
     return NextResponse.redirect(new URL('/login?error=GOOGLE_CANCELLED', req.url));
@@ -101,11 +111,12 @@ export async function GET(req: NextRequest) {
     cookieStore.set('refreshToken', refreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
 
     // A brand-new account never has cpf/phone/address, so it always lands on
-    // /completar-perfil. Neither it nor a returning buyer gets a notice.
+    // /completar-perfil. Neither it nor a returning buyer gets a notice. Both
+    // end up on the page that asked for the login, when there was one.
     if (isNewUser || !isProfileComplete) {
-      return NextResponse.redirect(new URL('/completar-perfil', req.url));
+      return NextResponse.redirect(new URL(withReturnTo('/completar-perfil', returnTo), req.url));
     }
-    return NextResponse.redirect(new URL('/', req.url));
+    return NextResponse.redirect(new URL(returnTo, req.url));
 
   } catch (error) {
     console.error('Google OAuth Error:', error);

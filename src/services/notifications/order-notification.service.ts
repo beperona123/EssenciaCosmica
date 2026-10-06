@@ -27,7 +27,7 @@ export function sectionHeading(label: string): string {
 
 /**
  * The order's line items as a minimal two-column table (name, qty × unit price) —
- * mirrors what OrderConfirmationPage.tsx (`src/features/checkout/pages/OrderConfirmationPage.tsx`)
+ * mirrors what the order page (`src/features/profile/components/OrderDetailsSection.tsx`)
  * shows on the order-status page, rebuilt as inline-styled HTML for email-client safety
  * (fully inline, not class-based — see brandColors.ts's doc comment for why).
  */
@@ -50,7 +50,7 @@ export function buildOrderItemsHtml(items: Array<Record<string, unknown>>): stri
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">${rows}</table>`;
 }
 
-/** Subtotal/shipping/discount/total breakdown — mirrors OrderConfirmationPage.tsx's summary block. Discount row only appears when there is one. */
+/** Subtotal/shipping/discount/total breakdown — mirrors the order page's totals block. Discount row only appears when there is one. */
 export function buildOrderSummaryHtml(order: Record<string, unknown>): string {
   const subtotal = Number(order.subtotal);
   const shipping = Number(order.shipping);
@@ -176,7 +176,7 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<void> {
 
   const unlaunched = items.filter((item) => (item.batch as Record<string, unknown> | null)?.status !== 'ACTIVE');
 
-  const link = `${baseUrl()}/pedido/${order.id}`;
+  const link = `${baseUrl()}/perfil/pedidos/${order.id}`;
   const greeting = `<p>Saudações, ${firstName(user.name as string)}.</p>`;
   const preSaleNotice = unlaunched.length > 0
     ? `<p>O(s) item(ns) a seguir está(ão) em pré-venda e seu envio só começará quando o produto for lançado: <strong>${unlaunched
@@ -203,7 +203,7 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<void> {
 export async function sendCancelledEmail(orderId: string, reason: string): Promise<void> {
   const order = await loadOrderWithUserAndItems(orderId);
   const user = order.user as Record<string, unknown>;
-  const link = `${baseUrl()}/pedido/${order.id}`;
+  const link = `${baseUrl()}/perfil/pedidos/${order.id}`;
 
   const contentHtml = `
     <p>Saudações, ${firstName(user.name as string)}.</p>
@@ -235,7 +235,7 @@ export async function sendNfeReadyEmail(orderId: string): Promise<void> {
     fiscalDocument.danfeUrl as string | null,
   );
 
-  const link = `${baseUrl()}/pedido/${order.id}`;
+  const link = `${baseUrl()}/perfil/pedidos/${order.id}`;
   const contentHtml = `
     <p>Saudações, ${firstName(user.name as string)}.</p>
     <p>A nota fiscal do seu pedido <strong>${formatOrderId(order.id as string)}</strong> está disponível.</p>
@@ -254,7 +254,7 @@ export async function sendShippedEmail(orderId: string): Promise<void> {
   const address = order.shippingAddress as Record<string, unknown> | null | undefined;
   const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
 
-  const link = `${baseUrl()}/pedido/${order.id}`;
+  const link = `${baseUrl()}/perfil/pedidos/${order.id}`;
   const contentHtml = `
     <p>Saudações, ${firstName(user.name as string)}.</p>
     <p>Seu pedido <strong>${formatOrderId(order.id as string)}</strong> foi enviado!</p>
@@ -273,7 +273,7 @@ export async function sendShippedEmail(orderId: string): Promise<void> {
 export async function sendDeliveredEmail(orderId: string): Promise<void> {
   const order = await loadOrderWithUserAndItems(orderId);
   const user = order.user as Record<string, unknown>;
-  const link = `${baseUrl()}/pedido/${order.id}`;
+  const link = `${baseUrl()}/perfil/pedidos/${order.id}`;
 
   const contentHtml = `
     <p>Saudações, ${firstName(user.name as string)}.</p>

@@ -23,15 +23,6 @@ export interface ListPaginationProps {
   onLimitChange: (limit: number) => void;
   /** Page-size choices offered in the select. */
   limitOptions?: number[];
-  /**
-   * Border/text color scheme: `outline` (default) matches
-   * `border-outline`/`text-on-surface`, used by most admin screens and every
-   * consumer-facing one; `umber` matches the near-black `umber` token some
-   * admin screens (orders, promotions) already use for borders/emphasis per
-   * their "Admin UI foundations" requirement. Pick whichever the rest of the
-   * host screen already uses.
-   */
-  tone?: 'outline' | 'umber';
   className?: string;
 }
 
@@ -39,7 +30,8 @@ const DEFAULT_LIMIT_OPTIONS = [10, 20, 50, 100];
 
 /**
  * Shared list-pagination control: previous/next, jump-to-a-specific-page, and
- * a page-size select. See `list-pagination` capability spec — every paginated
+ * a page-size select, in dark text and borders for the light surfaces it sits
+ * on. See `list-pagination` capability spec — every paginated
  * admin/buyer list in this app renders this instead of a bespoke prev/next
  * block, so navigation behaves identically everywhere.
  */
@@ -50,15 +42,16 @@ export function ListPagination({
   onPageChange,
   onLimitChange,
   limitOptions = DEFAULT_LIMIT_OPTIONS,
-  tone = 'outline',
   className,
 }: ListPaginationProps) {
   const [jumpValue, setJumpValue] = React.useState('');
   const jumpInputId = React.useId();
 
-  const borderCls = tone === 'umber' ? 'border-umber' : 'border-outline';
-  const textCls = tone === 'umber' ? 'text-umber' : 'text-on-surface';
-  const mutedTextCls = tone === 'umber' ? 'text-umber/70' : 'text-on-surface opacity-70';
+  // Every consumer draws this on a light surface (the storefront page, admin
+  // cards), so text and borders are the near-black `umber` at full strength:
+  // 4.5:1 text, 3:1 borders (list-pagination "Pagination controls are legible").
+  const borderCls = 'border-umber';
+  const textCls = 'text-umber';
 
   const commitJump = () => {
     const parsed = parseInt(jumpValue, 10);
@@ -102,7 +95,7 @@ export function ListPagination({
       </div>
 
       <div className="flex items-center gap-2">
-        <Typography asChild variant="label" color="light-bg" className={`text-xs normal-case tracking-normal ${mutedTextCls}`}>
+        <Typography asChild variant="label" color="light-bg" className={`text-xs normal-case tracking-normal ${textCls}`}>
           <label htmlFor={jumpInputId}>Ir para</label>
         </Typography>
         <Input
@@ -131,7 +124,7 @@ export function ListPagination({
       </div>
 
       <div className="flex items-center gap-2">
-        <Typography as="span" variant="label" color="light-bg" className={`text-xs normal-case tracking-normal ${mutedTextCls}`}>
+        <Typography as="span" variant="label" color="light-bg" className={`text-xs normal-case tracking-normal ${textCls}`}>
           Por página
         </Typography>
         <Select

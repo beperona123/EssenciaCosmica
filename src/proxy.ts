@@ -188,9 +188,10 @@ export async function proxy(request: NextRequest) {
   const notFound = () => withSession(new NextResponse('Not Found', { status: 404 }), session);
 
   // A live session — even one whose 15-minute access token just expired — is
-  // sent home rather than shown the login or sign-up page.
+  // sent on (its safe `returnTo`, else home) rather than shown the login or
+  // sign-up page.
   if (isGuestOnly) {
-    return payload ? redirect('/') : next();
+    return payload ? redirect(safeReturnTo(request.nextUrl.searchParams?.get('returnTo'))) : next();
   }
 
   if (!isProtectedRoute && !isAdminRoute && !isDevToolRoute) {
@@ -206,7 +207,11 @@ export async function proxy(request: NextRequest) {
     // Dev-tool routes never advertise a login page — a non-authenticated hit is a 404.
     if (isDevToolRoute) return notFound();
     if (isAdminRoute) return redirect('/admin/login');
-    return redirect('/login');
+    // Back to the page that asked for the login once it succeeds
+    // (auth "Login returns to the page that required it").
+    const login = new URL('/login', request.url);
+    login.searchParams.set('returnTo', pathname + (request.nextUrl.search ?? ''));
+    return redirect(login);
   }
 
   if (requiresAdmin && payload.role !== 'ADMIN') {

@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
-import axios from 'axios';
+import React from 'react';
+import Link from 'next/link';
 import { OrderData, ORDER_STATUS_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDate } from '../schemas/orders.schema';
-import { OrderDetailsSection } from './OrderDetailsSection';
-import { mapApiOrder, ApiOrder } from '../data/mapApiOrder';
+import { PROFILE_PATHS } from './ProfileSidebar';
 
 /** Support contact — configurable per environment, digits only (no `+`). */
 const SUPPORT_WHATSAPP = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '5511999999999';
@@ -30,37 +29,6 @@ export function OrdersSection({
   onPageChange,
   onLimitChange,
 }: OrdersSectionProps) {
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  /** A "ver pedido #<n>" target fetched on demand when it isn't on the current page of `orders`. */
-  const [linkedOrder, setLinkedOrder] = useState<OrderData | null>(null);
-
-  const selectedOrder = orders.find((o) => o.id === selectedOrderId) ?? linkedOrder;
-
-  /** Views an order by id — from the current page if already loaded, else fetched directly (a "substituído" link's target order may be on a different page or not paid yet). */
-  const viewOrder = (orderId: string) => {
-    const onPage = orders.find((o) => o.id === orderId);
-    if (onPage) {
-      setSelectedOrderId(orderId);
-      setLinkedOrder(null);
-      return;
-    }
-    setSelectedOrderId(null);
-    axios
-      .get(`/api/orders/${orderId}`)
-      .then((res) => setLinkedOrder(mapApiOrder(res.data.data as ApiOrder)))
-      .catch(() => {});
-  };
-
-  if (selectedOrder) {
-    return (
-      <OrderDetailsSection
-        order={selectedOrder}
-        onBack={() => { setSelectedOrderId(null); setLinkedOrder(null); }}
-        onViewReplacement={selectedOrder.replacedByOrderId ? () => viewOrder(selectedOrder.replacedByOrderId!) : undefined}
-      />
-    );
-  }
-
   const handleHelpClick = (orderId: string) => {
     const message = encodeURIComponent(`Olá, tive um problema com o meu pedido ${orderId}. Quero falar sobre ele.`);
     window.open(`https://wa.me/${SUPPORT_WHATSAPP}?text=${message}`, '_blank');
@@ -124,8 +92,8 @@ export function OrdersSection({
                 <Button variant="outline" onClick={() => handleHelpClick(order.id)} title="Ajuda">
                   Algum problema com o pedido?
                 </Button>
-                <Button variant="modal" className="flex-1 md:flex-none" onClick={() => setSelectedOrderId(order.id)}>
-                  Detalhes
+                <Button asChild variant="modal" className="flex-1 md:flex-none">
+                  <Link href={`${PROFILE_PATHS.orders}/${order.id}`}>Detalhes</Link>
                 </Button>
               </div>
             </div>

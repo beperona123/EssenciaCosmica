@@ -3,14 +3,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { apiHandler } from '@/lib/apiHandler';
 import { InfrastructureError } from '@/lib/errors';
-import { GOOGLE_STATE_COOKIE, googleStateCookieOptions } from '@/lib/auth/googleOAuthState';
+import { GOOGLE_RETURN_TO_COOKIE, GOOGLE_STATE_COOKIE, googleStateCookieOptions } from '@/lib/auth/googleOAuthState';
+import { safeReturnTo } from '@/features/profile/lib/returnTo';
 
 /**
  * Starts "Continuar com o Google" — one action that signs in, or creates the
  * account on first use (`google-sign-in-feedback` D1). A one-time `state`,
  * also stored in a short-lived cookie, binds the round trip to this browser
  * (D2, RFC 6749 §10.12). `prompt=select_account` shows Google's account
- * chooser instead of forcing the consent screen every time (D4).
+ * chooser instead of forcing the consent screen every time (D4). A
+ * `?returnTo=` is remembered for the callback (auth "Login returns to the page
+ * that required it").
  */
 export const GET = apiHandler(async (req: NextRequest) => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -34,6 +37,9 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const state = crypto.randomBytes(32).toString('base64url');
   const cookieStore = await cookies();
   cookieStore.set(GOOGLE_STATE_COOKIE, state, googleStateCookieOptions());
+  // Where to land after the callback; only a same-origin path is kept.
+  const returnTo = safeReturnTo(req.nextUrl?.searchParams.get('returnTo'));
+  if (returnTo !== '/') cookieStore.set(GOOGLE_RETURN_TO_COOKIE, returnTo, googleStateCookieOptions());
 
   const params = new URLSearchParams({
     client_id: clientId,

@@ -232,7 +232,6 @@ export default function OrdersListPage() {
             limit={limit}
             onPageChange={setPage}
             onLimitChange={(l) => { setLimit(l); setPage(1); }}
-            tone="umber"
           />
         </div>
       )}

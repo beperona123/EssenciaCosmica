@@ -103,22 +103,15 @@ describe('PixModal', () => {
     expect(screen.getByText('Pagamento Pix')).toBeInTheDocument();
   });
 
-  it('"Fechar e pagar depois" states the real deadline before closing', async () => {
+  it('"Fechar e pagar depois" leaves at once, with no confirmation step (the order page states the deadline)', async () => {
     const onClose = jest.fn();
     render(<PixModal orderId="order-1" mode="new" onClose={onClose} onConfirmed={jest.fn()} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Fechar e pagar depois' }));
 
-    expect(screen.getByText(/O código vale até \d{2}:\d{2}\./)).toBeInTheDocument();
-    expect(screen.getByText(/depois, o pedido é cancelado/)).toBeInTheDocument();
-    expect(screen.queryByText(/quando quiser/)).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Continuar pagando' }));
-    expect(screen.getByRole('button', { name: 'Fechar e pagar depois' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Fechar e pagar depois' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/O código vale até/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Continuar pagando' })).not.toBeInTheDocument();
   });
 
   it('when reopened ("resume"), is titled "Pedido aguardando pagamento" and counts down from the original deadline', async () => {
@@ -166,15 +159,15 @@ describe('PixModal', () => {
     expect(value).toBeLessThanOrEqual(21);
   });
 
-  it('Escape or a backdrop click asks first, like "Fechar e pagar depois", instead of leaving', async () => {
+  it('Escape or a backdrop click leaves at once, like "Fechar e pagar depois"', async () => {
     const onClose = jest.fn();
     render(<PixModal orderId="order-1" mode="new" onClose={onClose} onConfirmed={jest.fn()} />);
     await screen.findByRole('button', { name: 'Copiar código Pix' });
 
     fireEvent.keyDown(document, { key: 'Escape' });
 
-    expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByText(/O código vale até \d{2}:\d{2}\./)).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/O código vale até/)).not.toBeInTheDocument();
   });
 
   it('dismissing the expired screen starts a new order, never the cancelled order page', async () => {
