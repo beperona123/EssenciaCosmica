@@ -76,7 +76,6 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
 
   React.useEffect(() => {
     // Data fetch; `load` only calls its own setter.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 

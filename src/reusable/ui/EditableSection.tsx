@@ -240,6 +240,9 @@ function EditableSectionRoot({
 
   return (
     <EditableSectionContext.Provider value={contextValue}>
+      {/* Escape/Enter from any field inside bubble up to this one handler; the
+          fields themselves are the interactive elements. */}
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div
         ref={containerRef}
         data-testid={`editable-section-${id}`}

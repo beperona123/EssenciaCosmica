@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import axios from 'axios';
 import { apiErrorMessage } from '@/lib/httpError';
 import { Typography } from '@/reusable/ui/typography';
@@ -43,6 +43,7 @@ interface PackagingOverridesSectionProps {
 export function PackagingOverridesSection({ packagingOptionId, initialOverrides, products }: PackagingOverridesSectionProps) {
   const [overrides, setOverrides] = useState<Override[]>(initialOverrides);
   const [isAdding, setIsAdding] = useState(false);
+  const maxQuantityId = useId();
   const [newProductId, setNewProductId] = useState('');
   const [newFits, setNewFits] = useState(true);
   const [newMaxQuantity, setNewMaxQuantity] = useState('');
@@ -153,11 +154,12 @@ export function PackagingOverridesSection({ packagingOptionId, initialOverrides,
           {newFits && (
             <div className="flex items-center gap-2">
               <Typography asChild variant="label" color="light-bg" className="text-sm normal-case tracking-normal text-umber">
-                <label>Qtd. máxima por caixa:</label>
+                <label htmlFor={maxQuantityId}>Qtd. máxima por caixa:</label>
               </Typography>
               <Input
                 type="number"
                 min="1"
+                id={maxQuantityId}
                 placeholder="Sem limite"
                 aria-label="Quantidade máxima por caixa"
                 value={newMaxQuantity}

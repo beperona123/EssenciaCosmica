@@ -156,13 +156,24 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter }: He
 
   const closeModal = () => setModalState(prev => ({ ...prev, isOpen: false }));
 
+  // Escape closes the open menu — the keyboard counterpart of clicking outside it.
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   return (
     <>
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* Click Outside Overlay */}
+          {/* Click Outside Overlay — pointer-only; Escape is its keyboard counterpart (effect above). */}
           <div
+            aria-hidden="true"
             className="fixed inset-0 z-20 cursor-default"
             onClick={onClose}
             onMouseEnter={onOverlayEnter}
@@ -242,7 +253,8 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter }: He
                               Pedidos
                             </Typography>
                           </Link>
-                          <a
+                          <button
+                            type="button"
                             onClick={() => {
                               onClose();
                               setModalState({
@@ -259,10 +271,10 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter }: He
                             }}
                             className="hover:text-shadow-md/60 hover:text-shadow-[0_0_12px_var(--color-surface)] text-red-400 cursor-pointer transition-colors duration-300 w-fit flex flex-col justify-center items-end"
                           >
-                            <Typography variant="body" color="inherit" className="tracking-widest">
+                            <Typography variant="body" as="span" color="inherit" className="tracking-widest">
                               Sair
                             </Typography>
-                          </a>
+                          </button>
                         </div>
                       </div>
                     )}

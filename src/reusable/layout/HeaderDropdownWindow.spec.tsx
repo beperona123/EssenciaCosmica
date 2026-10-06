@@ -15,7 +15,7 @@ jest.mock('@/reusable/ui/RoughCard', () => ({
 }));
 jest.mock('@/reusable/ui/FeedbackModal', () => ({ FeedbackModal: () => null }));
 jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  TransitionLink: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
 }));
 jest.mock('framer-motion', () => {
   const Div = (props: React.ComponentPropsWithoutRef<'div'>) => <div {...props} />;

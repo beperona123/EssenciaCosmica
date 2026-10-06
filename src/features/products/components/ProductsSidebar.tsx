@@ -61,33 +61,39 @@ export function ProductsSidebar({ categories, selectedCategories, onSelectCatego
             transition={{ duration: 0.3 }}
             className="flex flex-col gap-2 overflow-hidden"
           >
-            <div
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={isAllSelected}
               onClick={handleAllCategories}
-              className="flex items-center gap-3 px-2 py-2 cursor-pointer transition-all w-fit"
+              className="flex items-center gap-3 px-2 py-2 cursor-pointer transition-all w-fit text-left"
             >
               <div className={`flex items-center justify-center w-6 h-6 rounded shrink-0 border border-black/10 ${isAllSelected ? 'bg-secondary-container' : 'bg-white'}`}>
                 {isAllSelected && <Check className="w-4 h-4 text-white" strokeWidth={3} />}
               </div>
-              <Typography variant="body" className="text-sm text-black">
+              <Typography variant="body" as="span" className="text-sm text-black">
                 Todas as categorias
               </Typography>
-            </div>
+            </button>
 
             {categories.map(category => {
               const isSelected = selectedCategories.includes(category);
               return (
-                <div
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isSelected}
                   key={category}
                   onClick={() => toggleCategory(category)}
-                  className="flex items-center gap-3 px-2 py-2 cursor-pointer transition-all w-fit"
+                  className="flex items-center gap-3 px-2 py-2 cursor-pointer transition-all w-fit text-left"
                 >
                   <div className={`flex items-center justify-center w-6 h-6 rounded shrink-0 border border-black/10 ${isSelected ? 'bg-secondary-container' : 'bg-white'}`}>
                     {isSelected && <Check className="w-4 h-4 text-white" strokeWidth={3} />}
                   </div>
-                  <Typography variant="body" className="text-sm text-black">
+                  <Typography variant="body" as="span" className="text-sm text-black">
                     {category}
                   </Typography>
-                </div>
+                </button>
               );
             })}
           </motion.div>

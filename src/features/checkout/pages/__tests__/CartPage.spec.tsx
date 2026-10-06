@@ -13,7 +13,7 @@ jest.mock('../../hooks/useOrderQuote', () => ({ useOrderQuote: () => ({ quote: n
 jest.mock('@/features/auth/providers/AuthProvider', () => ({ useAuth: () => ({ isAuthenticated: true }) }));
 jest.mock('@/reusable/layout/PublicHeader', () => ({ PublicHeader: () => null }));
 jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  TransitionLink: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
 }));
 jest.mock('../../components/CartItemList', () => ({ CartItemList: () => <div>itens</div> }));
 jest.mock('../../components/AddressSelector', () => ({ AddressSelector: () => <div>endereços</div> }));

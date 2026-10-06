@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import jsxA11y from "eslint-plugin-jsx-a11y";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -43,6 +44,14 @@ const eslintConfig = defineConfig([
     "src/types/tarotconfigs.d.ts",
     "src/reusable/three/**",
   ]),
+  // `storefront-accessibility` "Storefront code is linted for accessibility":
+  // jsx-a11y's recommended rules, as errors, on storefront and shared UI code.
+  // eslint-config-next already registers the plugin (with a handful of its rules
+  // as warnings), so only the rules are added here, not the plugin again.
+  {
+    files: ["src/features/**/*.{ts,tsx}", "src/reusable/**/*.{ts,tsx}", "src/app/(customer)/**/*.{ts,tsx}"],
+    rules: jsxA11y.flatConfigs.recommended.rules,
+  },
   // Recognize this codebase's existing `_`-prefixed convention for a deliberately
   // unused binding (a rest-destructure used only to exclude a property, or a
   // for-await-of loop variable used only for its iteration side effect) — narrow
