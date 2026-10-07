@@ -1,21 +1,25 @@
 #!/usr/bin/env bash
-# The `ci-passed` decision (openspec ci-docs-only-fast-path, design D4).
-# Env: RESULTS = toJSON(needs) of the `ci-passed` job; CODE = the `changes` job's `code` output.
+# The `ci-passed` decision (openspec ci-docs-only-fast-path design D4, e2e-ci-sharding).
+# Env: RESULTS = toJSON(needs) of the `ci-passed` job; CODE and E2E = the `changes` job's
+# `code` and `e2e` outputs.
 #
-# `changes` and `openspec` must always succeed. Every other job is a code check: it must
-# succeed when CODE is `true`, and must be `skipped` when CODE is `false` (docs-only PR).
-# Anything else — including a code check skipped on a code PR — fails the gate.
+# `changes` and `openspec` must always succeed. The e2e jobs (`build`, `e2e`) must succeed
+# when E2E is `true`, and must be `skipped` otherwise (docs-only PR, or a push to `main`
+# whose PR already ran e2e). Every other job is a code check: it must succeed when CODE is
+# `true`, and must be `skipped` when CODE is `false`. Anything else — including a check
+# skipped when it should have run — fails the gate.
 set -euo pipefail
 
 echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-echo "code: ${CODE:-<unset>}"
+echo "code: ${CODE:-<unset>}, e2e: ${E2E:-<unset>}"
 
-failed=$(echo "$RESULTS" | jq -r --arg code "${CODE:-}" '
+failed=$(echo "$RESULTS" | jq -r --arg code "${CODE:-}" --arg e2e "${E2E:-}" '
+  def expect_run(flag): if flag == "false" then .value.result != "skipped" else .value.result != "success" end;
   [ to_entries[]
     | select(
         if .key == "changes" or .key == "openspec" then .value.result != "success"
-        elif $code == "false" then .value.result != "skipped"
-        else .value.result != "success"
+        elif .key == "build" or .key == "e2e" then expect_run($e2e)
+        else expect_run($code)
         end)
     | "\(.key)=\(.value.result)" ]
   | join(", ")')
