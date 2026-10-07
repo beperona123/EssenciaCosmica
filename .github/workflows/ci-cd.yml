@@ -186,13 +186,184 @@ jobs:
       - name: Integration tests
         run: npm run test:integration
 
+  # ─── E2E: build once, run 4 isolated shards, merge their reports ──────────────────────
+
+  build:
+    name: Build for e2e
+    needs: [changes, lint-typecheck, unit-integration]
+    if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    # The build may read the database while prerendering, as it does locally.
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: pass
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd "pg_isready -U user -d testdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/provision-env-test
+        with:
+          env-test-file: ${{ secrets.ENV_TEST_FILE }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply migrations
+        run: npx dotenv -e .env.test -o -- npx prisma db migrate
+
+      - name: Build
+        # The same command and env as playwright.config.ts's webServer build — keep the
+        # two in sync. NEXT_DIST_DIR puts the output in `.next-e2e/`, where `npm start`
+        # looks for it.
+        run: npx dotenv -e .env.test -- npm run build
+        env:
+          APP_ENV: test
+          S3_ENDPOINT: ''
+          MOCK_ABACATEPAY: '1'
+          PIX_EXPIRES_IN_SECONDS: '5'
+          MOCK_SUPERFRETE: '1'
+          MOCK_GOOGLE_AUTH: '1'
+          MOCK_CEP_LOOKUP: '1'
+          MOCK_DADOSJAH: '1'
+          MOCK_S3: '1'
+          NEXT_DIST_DIR: .next-e2e
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-build
+          path: |
+            .next-e2e/
+            !.next-e2e/cache/
+          include-hidden-files: true
+          retention-days: 1
+
+  e2e:
+    name: E2E (shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
+    needs: [changes, build]
+    if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    # Each shard is its own runner with its own Postgres and Redis.
+    container: node:22-bookworm
+    strategy:
+      fail-fast: false
+      matrix:
+        shardIndex: [1, 2, 3, 4]
+        shardTotal: [4]
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: pass
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd "pg_isready -U user -d testdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/provision-env-test
+        with:
+          env-test-file: ${{ secrets.ENV_TEST_FILE }}
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Chromium
+        # `--with-deps` also installs the system libraries, which are not cached.
+        run: npx playwright install --with-deps chromium
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-build
+          path: .next-e2e
+
+      - name: Run e2e shard
+        # Playwright shards by whole file, so a file's serial tests stay together. The
+        # hang guard needs the `list` reporter's summary; `blob` feeds e2e-merge-report.
+        run: >-
+          node scripts/run-tests-with-hang-guard.mjs npx playwright test
+          --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --reporter=list,blob
+        env:
+          PLAYWRIGHT_SKIP_BUILD: '1'
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-${{ matrix.shardIndex }}
+          path: blob-report/
+          retention-days: 7
+
+  e2e-merge-report:
+    name: E2E report
+    # Informational: not in `ci-passed`'s `needs:`.
+    needs: e2e
+    if: always() && needs.e2e.result != 'skipped'
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+
+      - name: Merge shard reports
+        run: npx playwright merge-reports --reporter=html ./all-blob-reports
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: playwright-report/
+          retention-days: 14
+
   ci-passed:
     name: ci-passed
     # `always()` so this job still runs — and fails — when an upstream job fails or is
     # cancelled. Without it GitHub would skip it, and a skipped required check counts as
     # passing.
     if: always() && github.event_name != 'schedule' && github.event.pull_request.draft != true
-    needs: [changes, openspec, lint-typecheck, unit-integration]
+    needs: [changes, openspec, lint-typecheck, unit-integration, build, e2e]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

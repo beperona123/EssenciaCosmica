@@ -11,6 +11,14 @@ dotenv.config({ path: fileURLToPath(new URL('.env.test', import.meta.url)), over
 // and CI keep 3001.
 const port = process.env.E2E_PORT || '3001';
 
+// CI's e2e shards download one prebuilt `.next-e2e/` (the `build` job) and set
+// PLAYWRIGHT_SKIP_BUILD so the webServer only starts it. Unset, the server is built
+// and started exactly as before.
+const startCommand = `PORT=${port} dotenv -e .env.test -- npm start`;
+const webServerCommand = process.env.PLAYWRIGHT_SKIP_BUILD
+  ? startCommand
+  : `dotenv -e .env.test -- npm run build && ${startCommand}`;
+
 export default defineConfig({
   testDir: './tests',
   testMatch: /.*\.(spec|e2e)\.ts/,
@@ -38,7 +46,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `dotenv -e .env.test -- npm run build && PORT=${port} dotenv -e .env.test -- npm start`,
+    command: webServerCommand,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
     timeout: 180000,
