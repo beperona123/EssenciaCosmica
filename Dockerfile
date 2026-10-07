@@ -11,6 +11,22 @@ USER root
 # container runs as `node`, not root.
 RUN apt-get update && apt-get install -y git curl gh sox libsox-fmt-pulse sudo
 
+# AWS CLI v2, system-wide (/usr/local/bin/aws), for `aws login` and the AWS Agent
+# Toolkit (DEVENVIRONMENT.md, "AWS CLI access"). Baked into the image because a
+# hand install into ~/.local is lost on every rebuild. Debian's `awscli` package is
+# v1, which has neither `aws login` nor `aws configure agent-toolkit`. Profiles and
+# the login session live in the aws_config volume (docker-compose.yml), never here.
+RUN ARCH="$(uname -m)" \
+  && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${ARCH}.zip" -o /tmp/awscliv2.zip \
+  && unzip -q /tmp/awscliv2.zip -d /tmp \
+  && /tmp/aws/install \
+  && rm -rf /tmp/awscliv2.zip /tmp/aws \
+  && aws --version
+
+# uv/uvx: the AWS Agent Toolkit's MCP server runs through uvx. Copied from Astral's
+# official image rather than installed into ~/.local for the same rebuild reason.
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
 # Chromium's OS-level libraries only — NOT the browser binary. The app's pinned
 # @playwright/test version lives in the source volume, unavailable at build
 # time, so a build-time browser install can only track @latest — which then
@@ -33,10 +49,11 @@ RUN npm install -g @fission-ai/openspec@latest
 # `git config --global` run by hand inside a running container.
 RUN git config --system --add safe.directory '*'
 
-# Create node's home dirs with proper permissions. /home/node/.claude is a
-# named volume (docker-compose.yml) — creating it here, node-owned, means
-# Docker initializes a fresh volume with node ownership instead of root.
-RUN mkdir -p /home/node/app /home/node/.claude && chown -R node:node /home/node
+# Create node's home dirs with proper permissions. /home/node/.claude and
+# /home/node/.aws are named volumes (docker-compose.yml) — creating them here,
+# node-owned, means Docker initializes a fresh volume with node ownership
+# instead of root.
+RUN mkdir -p /home/node/app /home/node/.claude /home/node/.aws && chown -R node:node /home/node
 
 # Fixes ownership of bind mounts and named volumes (which Docker creates
 # root-owned by default, and which a root shell can still write root-owned

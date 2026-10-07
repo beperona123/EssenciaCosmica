@@ -25,6 +25,9 @@ services:
       # container runs as `node` (Dockerfile), so this is node's home, not
       # /root; CLAUDE_CONFIG_DIR below keeps all of Claude's state in here.
       - claude_config:/home/node/.claude
+      # AWS CLI profiles and the `aws login` session (short-lived credentials),
+      # kept across rebuilds the same way. The CLI itself is in the image.
+      - aws_config:/home/node/.aws
       # Playwright's Chromium, matched to the pinned @playwright/test by
       # entrypoint.sh on each start — a volume so it survives rebuilds.
       - playwright_browsers:/ms-playwright
@@ -141,6 +144,7 @@ volumes:
   node_modules:
   antigravity_data:
   claude_config:
+  aws_config:
   playwright_browsers:
   next_cache:
   e2e_next_cache:
