@@ -58,5 +58,10 @@ dist/
 # cloudflared binary downloaded on first `npm run dev:remote` run
 .cache/
 
+# AWS CLI config/credentials. The real ~/.aws lives outside the repo (aws_config
+# volume); this guards against a copy, or AWS_CONFIG_FILE /
+# AWS_SHARED_CREDENTIALS_FILE, ever landing inside it.
+.aws/
+
 # Claude Code runtime lock file (per-session process state, not project config)
 .claude/scheduled_tasks.lock
