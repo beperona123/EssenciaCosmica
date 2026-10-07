@@ -66,12 +66,63 @@ jobs:
 
   # ─── CI merge gate ─────────────────────────────────────────────────────────────────────
   # Every gating job skips the daily schedule (that run belongs to api-live-checks alone)
-  # and draft PRs. `ci-passed` is the only job configured as a required status check on
-  # `main` — add every new gating job to its `needs:`, or it won't block merging.
+  # and draft PRs. `ci-passed` aggregates the gate into one check (advisory: this private
+  # repo's GitHub plan has no branch protection) — add every new gating job to its
+  # `needs:`. Every gating job except `changes` and `openspec` is a code check: give it
+  # `needs: changes` and the `needs.changes.outputs.code == 'true'` condition, so docs-only
+  # PRs skip it (openspec ci-docs-only-fast-path).
+
+  changes:
+    name: Classify changed files
+    if: github.event_name != 'schedule' && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Only pull requests can take the docs-only fast path. Pushes to `main`, manual
+          # runs and any diff failure run the full gate.
+          if [ "$EVENT_NAME" = "pull_request" ] && files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA"); then
+            echo "$files"
+            result=$(printf '%s\n' "$files" | .github/scripts/classify-changes.sh)
+          else
+            result=code=true
+          fi
+          echo "$result"
+          echo "$result" >> "$GITHUB_OUTPUT"
+
+  openspec:
+    name: OpenSpec validation
+    if: github.event_name != 'schedule' && github.event.pull_request.draft != true
+    needs: changes
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        # Also installs the pinned OpenSpec CLI that `spec:check` runs (a devDependency).
+        run: npm ci
+
+      - name: OpenSpec validation
+        run: npm run spec:check
+        env:
+          OPENSPEC_TELEMETRY: '0'
 
   lint-typecheck:
-    name: Lint, typecheck, OpenSpec
-    if: github.event_name != 'schedule' && github.event.pull_request.draft != true
+    name: Lint and typecheck
+    needs: changes
+    if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container: node:22-bookworm
     steps:
@@ -80,24 +131,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install OpenSpec CLI
-        # Global in the devcontainer too (Dockerfile), not a project dependency.
-        run: npm install -g @fission-ai/openspec@1.13.1
-
       - name: Lint
         run: npm run lint -- --max-warnings 0
 
       - name: Typecheck
         run: npm run typecheck
 
-      - name: OpenSpec validation
-        run: npm run spec:check
-        env:
-          OPENSPEC_TELEMETRY: '0'
-
   unit-integration:
     name: Unit and integration tests
-    if: github.event_name != 'schedule' && github.event.pull_request.draft != true
+    needs: changes
+    if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # Running in a container puts the job on the services' network, so .env.test's
     # `db`/`redis` hostnames resolve to them as-is — no DATABASE_URL/REDIS_URL override
@@ -149,16 +192,15 @@ jobs:
     # cancelled. Without it GitHub would skip it, and a skipped required check counts as
     # passing.
     if: always() && github.event_name != 'schedule' && github.event.pull_request.draft != true
-    needs: [lint-typecheck, unit-integration]
+    needs: [changes, openspec, lint-typecheck, unit-integration]
     runs-on: ubuntu-latest
     steps:
-      - name: Require every gating job to succeed
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Require every gating job that should have run to succeed
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success") | .key] | join(", ")')
-          if [ -n "$failed" ]; then
-            echo "::error title=CI gate failed::Did not succeed: $failed"
-            exit 1
-          fi
+          CODE: ${{ needs.changes.outputs.code }}
+        run: .github/scripts/ci-passed.sh
