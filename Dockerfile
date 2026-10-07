@@ -40,7 +40,11 @@ RUN npx -y playwright@latest install-deps chromium \
   && mkdir -p /ms-playwright && chown node:node /ms-playwright
 
 # --- Install OpenSpec globally (spec-driven development framework) ---
-RUN npm install -g @fission-ai/openspec@latest
+# Pinned: a new CLI release can tighten `validate --strict` (1.14.1 started
+# failing requirements over 500 characters), so @latest let a rebuild break
+# `npm run spec:check`. Keep this in step with the exact `@fission-ai/openspec`
+# devDependency in package.json, which is what `npm run spec:check` runs.
+RUN npm install -g @fission-ai/openspec@1.14.0
 
 # Every uid in this container may operate on every repo path. Belt-and-braces
 # for the occasional root shell (`docker compose exec -u root ...`): without
