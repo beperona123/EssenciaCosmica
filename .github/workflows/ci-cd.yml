@@ -112,9 +112,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install dependencies
-        # Also installs the pinned OpenSpec CLI that `spec:check` runs (a devDependency).
-        run: npm ci
+      # Also installs the pinned OpenSpec CLI that `spec:check` runs (a devDependency).
+      # This job saves the node_modules cache: it runs on every event, docs-only PRs too.
+      - uses: ./.github/actions/install-deps
+        with:
+          save: 'true'
 
       - name: OpenSpec validation
         run: npm run spec:check
@@ -130,8 +132,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install dependencies
-        run: npm ci
+      - uses: ./.github/actions/install-deps
 
       - name: Lint
         run: npm run lint -- --max-warnings 0
@@ -174,8 +175,7 @@ jobs:
         with:
           env-test-file: ${{ secrets.ENV_TEST_FILE }}
 
-      - name: Install dependencies
-        run: npm ci
+      - uses: ./.github/actions/install-deps
 
       - name: Apply migrations
         # The committed migration history, applied to this job's empty Postgres — never
@@ -225,8 +225,7 @@ jobs:
         with:
           env-test-file: ${{ secrets.ENV_TEST_FILE }}
 
-      - name: Install dependencies
-        run: npm ci
+      - uses: ./.github/actions/install-deps
 
       - name: Apply migrations
         run: npx dotenv -e .env.test -o -- npx prisma db migrate
@@ -297,11 +296,9 @@ jobs:
         with:
           env-test-file: ${{ secrets.ENV_TEST_FILE }}
 
-      # No ~/.npm or browser cache: measured on PR #33, a warm cache didn't speed up
-      # `npm ci` (its time is unpacking 1,753 packages, not downloading) or the ~20s
-      # Chromium install, and saving them cost ~50s per shard on each lockfile change.
-      - name: Install dependencies
-        run: npm ci
+      # No browser cache: measured on PR #33, a warm cache saved nothing on the ~20s
+      # Chromium install.
+      - uses: ./.github/actions/install-deps
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
