@@ -24,6 +24,21 @@ failed=$(echo "$RESULTS" | jq -r --arg code "${CODE:-}" --arg e2e "${E2E:-}" '
     | "\(.key)=\(.value.result)" ]
   | join(", ")')
 
+# A results table on the run's Summary page (only inside GitHub Actions).
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  {
+    echo "## Verdict: $([ -n "$failed" ] && echo '❌ failed' || echo '✅ passed')"
+    echo
+    echo "| Job | Result |"
+    echo "|---|---|"
+    echo "$RESULTS" | jq -r 'to_entries[] | "| `\(.key)` | \(.value.result) |"'
+    if [ -n "$failed" ]; then
+      echo
+      echo "Did not succeed as expected: \`$failed\`"
+    fi
+  } >> "$GITHUB_STEP_SUMMARY"
+fi
+
 if [ -n "$failed" ]; then
   echo "::error title=CI gate failed::Did not succeed: $failed"
   exit 1
