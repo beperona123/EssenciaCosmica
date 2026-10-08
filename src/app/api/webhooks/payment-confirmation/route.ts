@@ -25,7 +25,8 @@ const payloadSchema = z.object({
   data: z.object({
     transparent: z
       .object({
-        externalId: z.string().min(1).nullable(),
+        // Checked after the event type, so an event we ignore never fails parsing over it.
+        externalId: z.string().nullish(),
       })
       .optional(),
   }),

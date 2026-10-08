@@ -201,6 +201,21 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
     expect(order?.status).toBe('AWAITING_PAYMENT');
   });
 
+  it.each([
+    ['omits externalId', undefined],
+    ['carries an empty externalId', ''],
+  ])('acknowledges but ignores an event whose transparent object %s', async (_label, externalId) => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    const event = abacatePayWebhookEvent(orderId, 'transparent.refunded');
+    const transparent: Record<string, unknown> = { ...event.data.transparent, externalId };
+    if (externalId === undefined) delete transparent.externalId;
+    const res = await call({ ...event, data: { ...event.data, transparent } }, SECRET);
+    expect(res.status).toBe(200);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('AWAITING_PAYMENT');
+  });
+
   it('approves payment on a verified transparent.completed event and records history', async () => {
     const orderId = await seedOrder('AWAITING_PAYMENT');
     await addFiscalPrereqs(orderId);
