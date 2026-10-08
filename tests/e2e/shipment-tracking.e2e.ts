@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
+import { abacatePayWebhookEvent } from '../abacatepayWebhookEvent';
 import type { APIResponse, Page } from '@playwright/test';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
@@ -233,11 +234,7 @@ test.describe('Shipment tracking webhooks', () => {
     const paymentWebhookRes = await page.request.post(
       `/api/webhooks/payment-confirmation?webhookSecret=${encodeURIComponent(process.env.ABACATEPAY_WEBHOOK_SECRET ?? 'test-abacatepay-webhook-secret')}`,
       {
-        data: {
-          id: `log_${crypto.randomUUID()}`,
-          event: 'transparent.completed',
-          data: { id: `pix_char_${crypto.randomUUID()}`, status: 'PAID', externalId: orderId },
-        },
+        data: abacatePayWebhookEvent(orderId),
       },
     );
     expect(paymentWebhookRes.status()).toBe(200);

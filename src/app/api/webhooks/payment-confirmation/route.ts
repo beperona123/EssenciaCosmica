@@ -13,11 +13,21 @@ import { FulfilmentOrchestrator } from '@/services/orders/fulfilmentOrchestrator
  */
 const CONFIRMING_EVENT = 'transparent.completed';
 
+/**
+ * The fields we read from AbacatePay's `apiVersion: 2` body: the order id is
+ * `data.transparent.externalId` (captured from a real dev-mode delivery,
+ * `tests/abacatepayWebhookEvent.ts`). `transparent` is optional because other
+ * event types carry other objects; they are acknowledged and ignored.
+ */
 const payloadSchema = z.object({
   id: z.string().min(1),
   event: z.string().min(1),
   data: z.object({
-    externalId: z.string().min(1).nullable(),
+    transparent: z
+      .object({
+        externalId: z.string().min(1).nullable(),
+      })
+      .optional(),
   }),
 });
 
@@ -63,11 +73,12 @@ export const POST = apiHandler(async (req: NextRequest) => {
   const parsed = payloadSchema.safeParse(json);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
-  if (parsed.data.event !== CONFIRMING_EVENT || !parsed.data.data.externalId) {
+  const externalId = parsed.data.data.transparent?.externalId;
+  if (parsed.data.event !== CONFIRMING_EVENT || !externalId) {
     return NextResponse.json({ ignored: true }, { status: 200 });
   }
 
-  const { order, changed } = await OrderService.confirmPayment(parsed.data.data.externalId);
+  const { order, changed } = await OrderService.confirmPayment(externalId);
 
   // Best-effort fulfilment pipeline (quote relock, shipment draft, NF-e
   // emission) — never blocks the webhook's 200; each step's own failure is

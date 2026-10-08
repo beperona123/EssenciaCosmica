@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
+import { abacatePayWebhookEvent } from '../abacatepayWebhookEvent';
 import type { Page } from '@playwright/test';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
@@ -195,11 +196,7 @@ test.describe('Shipment dispatch', () => {
     const webhookRes = await page.request.post(
       `/api/webhooks/payment-confirmation?webhookSecret=${encodeURIComponent(WEBHOOK_SECRET)}`,
       {
-        data: {
-          id: `log_${crypto.randomUUID()}`,
-          event: 'transparent.completed',
-          data: { id: `pix_char_${crypto.randomUUID()}`, status: 'PAID', externalId: orderId },
-        },
+        data: abacatePayWebhookEvent(orderId),
       },
     );
     expect(webhookRes.status()).toBe(200);

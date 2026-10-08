@@ -8,6 +8,7 @@ import { POST as webhookPOST } from '@/app/api/webhooks/payment-confirmation/rou
 import { PATCH as adminOrderPATCH } from '@/app/api/admin/orders/[id]/route';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
 import { testCategoryId } from './fixtures/category';
+import { abacatePayWebhookEvent } from '../abacatepayWebhookEvent';
 
 /** Waits for the fire-and-forget notification calls `OrderService.confirmPayment` starts (not awaited by the webhook response) to settle — each does a real DB round-trip — so `console.warn` assertions below aren't racing them. */
 async function flushBestEffortSends(): Promise<void> {
@@ -136,20 +137,6 @@ async function seedOrder(status: OrderStatus): Promise<string> {
   return id;
 }
 
-function abacatePayEvent(orderId: string, event = 'transparent.completed') {
-  return {
-    id: `log_${crypto.randomUUID()}`,
-    event,
-    apiVersion: 2,
-    devMode: true,
-    data: {
-      id: `pix_char_${crypto.randomUUID()}`,
-      status: 'PAID',
-      externalId: orderId,
-    },
-  };
-}
-
 function call(body: unknown, webhookSecret?: string) {
   const qs = webhookSecret !== undefined ? `?webhookSecret=${encodeURIComponent(webhookSecret)}` : '';
   return Promise.resolve(
@@ -173,7 +160,7 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
     delete process.env.ABACATEPAY_WEBHOOK_SECRET;
     const orderId = await seedOrder('AWAITING_PAYMENT');
 
-    const res = await call(abacatePayEvent(orderId), SECRET);
+    const res = await call(abacatePayWebhookEvent(orderId), SECRET);
     expect(res.status).toBe(500);
 
     const order = await db.orm.public.Order.where({ id: orderId }).first();
@@ -182,13 +169,13 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
 
   it('rejects a call with no webhookSecret query param', async () => {
     const orderId = await seedOrder('AWAITING_PAYMENT');
-    const res = await call(abacatePayEvent(orderId));
+    const res = await call(abacatePayWebhookEvent(orderId));
     expect(res.status).toBe(401);
   });
 
   it('rejects a call with the wrong webhookSecret', async () => {
     const orderId = await seedOrder('AWAITING_PAYMENT');
-    const res = await call(abacatePayEvent(orderId), 'wrong-secret');
+    const res = await call(abacatePayWebhookEvent(orderId), 'wrong-secret');
     expect(res.status).toBe(401);
 
     const order = await db.orm.public.Order.where({ id: orderId }).first();
@@ -197,7 +184,17 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
 
   it('acknowledges but ignores an event type it does not act on', async () => {
     const orderId = await seedOrder('AWAITING_PAYMENT');
-    const res = await call(abacatePayEvent(orderId, 'transparent.refunded'), SECRET);
+    const res = await call(abacatePayWebhookEvent(orderId, 'transparent.refunded'), SECRET);
+    expect(res.status).toBe(200);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('AWAITING_PAYMENT');
+  });
+
+  it('acknowledges but ignores a transparent.completed event that carries no externalId', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    const event = abacatePayWebhookEvent(orderId);
+    const res = await call({ ...event, data: { ...event.data, transparent: { ...event.data.transparent, externalId: null } } }, SECRET);
     expect(res.status).toBe(200);
 
     const order = await db.orm.public.Order.where({ id: orderId }).first();
@@ -208,7 +205,7 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
     const orderId = await seedOrder('AWAITING_PAYMENT');
     await addFiscalPrereqs(orderId);
 
-    const res = await call(abacatePayEvent(orderId), SECRET);
+    const res = await call(abacatePayWebhookEvent(orderId), SECRET);
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.data.status).toBe('PAYMENT_APPROVED');
@@ -230,7 +227,7 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
     let status = 0;
     let data: { status: string } | undefined;
     const { warn, error } = await captureConsole(async () => {
-      const res = await call(abacatePayEvent(orderId), SECRET);
+      const res = await call(abacatePayWebhookEvent(orderId), SECRET);
       status = res.status;
       data = (await res.json()).data;
       await flushBestEffortSends();
@@ -251,7 +248,7 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
     let status = 0;
     let data: { status: string } | undefined;
     const { warn, error } = await captureConsole(async () => {
-      const res = await call(abacatePayEvent(orderId), SECRET);
+      const res = await call(abacatePayWebhookEvent(orderId), SECRET);
       status = res.status;
       data = (await res.json()).data;
       await flushBestEffortSends();
@@ -270,7 +267,7 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
     // throw inside the orchestrator; each raises its own task, isolated.
     const orderId = await seedOrder('AWAITING_PAYMENT');
 
-    const res = await call(abacatePayEvent(orderId), SECRET);
+    const res = await call(abacatePayWebhookEvent(orderId), SECRET);
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.changed).toBe(true);
@@ -282,7 +279,7 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
 
   it('makes a duplicate confirmation event for the same order a no-op', async () => {
     const orderId = await seedOrder('AWAITING_PAYMENT');
-    const event = abacatePayEvent(orderId);
+    const event = abacatePayWebhookEvent(orderId);
 
     const first = await call(event, SECRET);
     expect(first.status).toBe(200);
@@ -299,7 +296,7 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
 
   it('makes a confirmation for an order already past AWAITING_PAYMENT a no-op', async () => {
     const orderId = await seedOrder('SEPARATING');
-    const res = await call(abacatePayEvent(orderId), SECRET);
+    const res = await call(abacatePayWebhookEvent(orderId), SECRET);
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.changed).toBe(false);
