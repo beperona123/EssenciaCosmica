@@ -32,7 +32,14 @@ export function postSaveDestination(returnTo: string | null | undefined, isCheck
   return isCheckoutFlow ? '/carrinho' : '/';
 }
 
-/** `path` carrying `destination` on as `returnTo`, unless it is just home (auth "Login returns to the page that required it"). */
-export function withReturnTo(path: string, destination: string): string {
-  return destination === '/' ? path : `${path}?returnTo=${encodeURIComponent(destination)}`;
+/**
+ * `path` with `params` and `destination` as `returnTo` in its query; `returnTo`
+ * is left out when it is just home (auth "Login returns to the page that
+ * required it").
+ */
+export function withReturnTo(path: string, destination: string, params: Record<string, string> = {}): string {
+  const query = new URLSearchParams(params);
+  if (destination !== '/') query.set('returnTo', destination);
+  const search = query.toString();
+  return search ? `${path}?${search}` : path;
 }

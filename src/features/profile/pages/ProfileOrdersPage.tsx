@@ -8,20 +8,19 @@ import { mapApiOrder, ApiOrder } from '../data/mapApiOrder';
 import { OrderData } from '../schemas/orders.schema';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
+import { DEFAULT_LIMIT_OPTIONS } from '@/reusable/ui/ListPagination';
 
 const DEFAULT_LIMIT = 20;
-/** The page sizes `ListPagination`'s selector offers (all within the API's max of 100). */
-const LIMIT_OPTIONS = [10, 20, 50, 100];
 
 function positiveInt(value: string | null, fallback: number): number {
   const parsed = Number.parseInt(value ?? '', 10);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-/** `?limit=` only when it is one of the offered sizes, so client and API page alike. */
+/** `?limit=` only when the selector offers it (all within the API's max of 100), so client and API page alike. */
 function pageSize(value: string | null): number {
   const parsed = positiveInt(value, DEFAULT_LIMIT);
-  return LIMIT_OPTIONS.includes(parsed) ? parsed : DEFAULT_LIMIT;
+  return DEFAULT_LIMIT_OPTIONS.includes(parsed) ? parsed : DEFAULT_LIMIT;
 }
 
 /**
@@ -39,7 +38,11 @@ export function ProfileOrdersPage() {
   const [orders, setOrders] = React.useState<OrderData[]>([]);
   const [total, setTotal] = React.useState(0);
   const [hasError, setHasError] = React.useState(false);
-  const [isLoading, setIsLoading] = React.useState(true);
+  // Only the first load replaces the list with "Carregando pedidos...": later
+  // page changes keep the list and its pagination (and keyboard focus) on screen.
+  const [hasLoaded, setHasLoaded] = React.useState(false);
+  // Only the latest request may update the list (a slower, older one is dropped).
+  const latestRequest = React.useRef(0);
 
   const goTo = React.useCallback((nextPage: number, nextLimit: number) => {
     const params = new URLSearchParams();
@@ -51,9 +54,10 @@ export function ProfileOrdersPage() {
 
   const loadOrders = React.useCallback(() => {
     setHasError(false);
-    setIsLoading(true);
+    const request = ++latestRequest.current;
     axios.get('/api/orders', { params: { page, limit } })
       .then((res) => {
+        if (request !== latestRequest.current) return;
         const nextTotal: number = res.data.total;
         const lastPage = Math.max(1, Math.ceil(nextTotal / limit));
         // A stale or bookmarked page past the end: go to the last one instead.
@@ -63,11 +67,10 @@ export function ProfileOrdersPage() {
         }
         setOrders((res.data.data as ApiOrder[]).map(mapApiOrder));
         setTotal(nextTotal);
-        setIsLoading(false);
+        setHasLoaded(true);
       })
       .catch(() => {
-        setHasError(true);
-        setIsLoading(false);
+        if (request === latestRequest.current) setHasError(true);
       });
   }, [page, limit, goTo]);
 
@@ -98,7 +101,7 @@ export function ProfileOrdersPage() {
       onPageChange={(next) => goTo(next, limit)}
       onLimitChange={(next) => goTo(1, next)}
       listQuery={searchParams.toString()}
-      isLoading={isLoading}
+      isLoading={!hasLoaded}
     />
   );
 }

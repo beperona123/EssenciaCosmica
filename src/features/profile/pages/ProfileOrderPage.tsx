@@ -62,10 +62,12 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
   // The deadline passed while the panel was on screen: it keeps its own
   // "O tempo para pagar acabou" state while the rest of the order refreshes.
   const [expiredInPlace, setExpiredInPlace] = React.useState(false);
-  const here = `${PROFILE_PATHS.orders}/${orderId}`;
-  // The list page the buyer came from (`?page=&limit=`), for the back arrow (D2).
+  // The list page the buyer came from (`?page=&limit=`) rides along every way
+  // back here or onward: the back arrow, a login return, a replacement order (D2).
   const listQuery = useSearchParams().toString();
-  const backHref = listQuery ? `${PROFILE_PATHS.orders}?${listQuery}` : PROFILE_PATHS.orders;
+  const withList = (path: string) => (listQuery ? `${path}?${listQuery}` : path);
+  const here = withList(`${PROFILE_PATHS.orders}/${orderId}`);
+  const backHref = withList(PROFILE_PATHS.orders);
 
   const load = React.useCallback(() => {
     axios.get(`/api/orders/${orderId}`)
@@ -155,8 +157,10 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
         showDeadline
         onConfirmed={load}
         onNewOrder={() => router.push('/carrinho')}
-        onExpired={() => {
-          setExpiredInPlace(true);
+        onExpired={(byDeadline) => {
+          // Only a passed deadline keeps the "O tempo para pagar acabou" screen;
+          // any other cancellation shows the "Pedido cancelado" outcome.
+          setExpiredInPlace(byDeadline);
           load();
         }}
         onChargeError={() => setChargeFailed(true)}
@@ -188,7 +192,7 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
       order={order}
       backHref={backHref}
       payment={payment}
-      onViewReplacement={order.replacedByOrderId ? () => router.push(`${PROFILE_PATHS.orders}/${order.replacedByOrderId}`) : undefined}
+      onViewReplacement={order.replacedByOrderId ? () => router.push(withList(`${PROFILE_PATHS.orders}/${order.replacedByOrderId}`)) : undefined}
     />
   );
 }

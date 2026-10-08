@@ -68,8 +68,11 @@ export interface PixPaymentPanelProps {
   onConfirmed: (orderId: string) => void;
   /** "Fazer novo pedido" on an expired charge. */
   onNewOrder: () => void;
-  /** The deadline passed and the order was cancelled (the order page refreshes itself). */
-  onExpired?: () => void;
+  /**
+   * The order was found cancelled (the order page refreshes itself);
+   * `byDeadline` tells a passed Pix deadline from any other cancellation.
+   */
+  onExpired?: (byDeadline: boolean) => void;
   /** The charge couldn't be fetched (already toasted). */
   onChargeError?: () => void;
   /** An order status this panel doesn't handle (neither awaiting, paid nor cancelled). */
@@ -111,12 +114,13 @@ export function PixPaymentPanel({
   const [remainingMs, setRemainingMs] = useState(0);
   const [totalMs, setTotalMs] = useState<number | null>(null);
   const confirmedRef = useRef(false);
+  const deadlinePassedRef = useRef(false);
   const expiredCheckRef = useRef(false);
 
   const phase: PixPanelPhase = isConfirmed ? 'confirmed' : isExpired ? 'expired' : charge ? 'awaiting' : 'loading';
   useEffect(() => {
     onPhaseChange?.(phase);
-    if (phase === 'expired') onExpired?.();
+    if (phase === 'expired') onExpired?.(deadlinePassedRef.current);
     // Report phase changes only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
@@ -164,6 +168,7 @@ export function PixPaymentPanel({
           if (SETTLED_STATUSES.includes(data.status)) {
             confirm(orderId);
           } else if (data.status === 'CANCELLED') {
+            if (Date.now() >= new Date(charge.expiresAt).getTime()) deadlinePassedRef.current = true;
             setIsExpired(true);
           } else {
             onUnexpectedStatus?.();
@@ -192,6 +197,7 @@ export function PixPaymentPanel({
     const tick = () => {
       const remaining = deadline - Date.now();
       setRemainingMs(remaining);
+      if (remaining <= 0) deadlinePassedRef.current = true;
       if (remaining <= 0 && !expiredCheckRef.current && !confirmedRef.current) {
         expiredCheckRef.current = true;
         axios.get(`/api/orders/${orderId}`)

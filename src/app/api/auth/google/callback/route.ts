@@ -41,8 +41,7 @@ export async function GET(req: NextRequest) {
   cookieStore.delete(GOOGLE_RETURN_TO_COOKIE_DELETE);
   // A failed or cancelled sign-in goes back to /login still carrying the
   // destination, so the next attempt (password or Google) lands there.
-  const loginError = (code: string, destination: string) =>
-    destination === '/' ? `/login?error=${code}` : `/login?error=${code}&returnTo=${encodeURIComponent(destination)}`;
+  const loginError = (code: string, destination: string) => withReturnTo('/login', destination, { error: code });
 
   if (searchParams.get('error') === 'access_denied') {
     return NextResponse.redirect(new URL(loginError('GOOGLE_CANCELLED', returnTo), req.url));

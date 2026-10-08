@@ -105,6 +105,19 @@ export const DEFAULT_DESIGN_CONFIG: DesignConfig = {
   }
 };
 
+/**
+ * A saved config over the defaults, one level deep: a config saved before a
+ * token existed (e.g. the `*OnSurface` colours) still gets that token's default.
+ */
+export function mergeDesignConfig(saved: PartialDesignConfig): DesignConfig {
+  return {
+    colors: { ...DEFAULT_DESIGN_CONFIG.colors, ...saved.colors },
+    typography: { ...DEFAULT_DESIGN_CONFIG.typography, ...saved.typography },
+    spacing: { ...DEFAULT_DESIGN_CONFIG.spacing, ...saved.spacing },
+    components: { ...DEFAULT_DESIGN_CONFIG.components, ...saved.components },
+  };
+}
+
 // `updateConfig` deep-merges each nested section (see its implementation below),
 // so a caller may supply just the keys it's changing within any section.
 export type PartialDesignConfig = {
@@ -149,7 +162,7 @@ export function DesignSystemProvider({
       try {
         const parsed = JSON.parse(saved);
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setConfig((prev) => ({ ...prev, ...parsed }));
+        setConfig(mergeDesignConfig(parsed));
       } catch (e) {
         console.error("Failed to parse design config", e);
       }
@@ -248,10 +261,10 @@ export function DesignSystemProvider({
           --color-warning-container: ${config.colors.warningContainer || "#FEF3C7"};
           --color-info: ${config.colors.info || "#2563EB"};
           --color-info-container: ${config.colors.infoContainer || "#DBEAFE"};
-          --color-success-on-surface: ${config.colors.successOnSurface || "#016630"};
-          --color-error-on-surface: ${config.colors.errorOnSurface || "#9F0712"};
-          --color-warning-on-surface: ${config.colors.warningOnSurface || "#7B3306"};
-          --color-info-on-surface: ${config.colors.infoOnSurface || "#193CB8"};
+          --color-success-on-surface: ${config.colors.successOnSurface};
+          --color-error-on-surface: ${config.colors.errorOnSurface};
+          --color-warning-on-surface: ${config.colors.warningOnSurface};
+          --color-info-on-surface: ${config.colors.infoOnSurface};
           
           --font-headline: "${config.typography.headlineFont}", serif;
           --font-body: "${config.typography.bodyFont}", sans-serif;

@@ -165,7 +165,7 @@ describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail i
     const mounts = panelProps.length;
 
     await act(async () => {
-      (panelProps.at(-1)!.onExpired as () => void)();
+      (panelProps.at(-1)!.onExpired as (byDeadline: boolean) => void)(true);
     });
     // The order itself reflects the cancellation (reason in the totals card)…
     expect(await screen.findByText('O pagamento do pedido não foi confirmado')).toBeInTheDocument();
@@ -184,6 +184,28 @@ describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail i
     expect(await screen.findByRole('link', { name: 'Voltar para meus pedidos' })).toHaveAttribute(
       'href',
       '/perfil/pedidos?page=3&limit=50',
+    );
+  });
+  it('an order cancelled for another reason before its deadline shows "Pedido cancelado", not the expired-charge screen', async () => {
+    mockGet
+      .mockResolvedValueOnce(order('AWAITING_PAYMENT'))
+      .mockResolvedValue(order('CANCELLED', { cancellationReason: 'Cancelado pela loja' }));
+    render(<ProfileOrderPage orderId="order-1" />);
+    await screen.findByTestId('pix-panel');
+
+    await act(async () => {
+      (panelProps.at(-1)!.onExpired as (byDeadline: boolean) => void)(false);
+    });
+    expect(await screen.findByRole('heading', { name: 'Pedido cancelado' })).toBeInTheDocument();
+    expect(screen.queryByTestId('pix-panel')).not.toBeInTheDocument();
+  });
+
+  it('a session that expired on this page returns to it with the list page kept', async () => {
+    mockSearch = 'page=3';
+    mockGet.mockRejectedValue({ response: { status: 401 } });
+    render(<ProfileOrderPage orderId="order-1" />);
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith(`/login?returnTo=${encodeURIComponent('/perfil/pedidos/order-1?page=3')}`),
     );
   });
 });

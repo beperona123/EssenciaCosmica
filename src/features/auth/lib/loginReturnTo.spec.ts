@@ -1,4 +1,4 @@
-import { loginReturnTo, withReturnTo } from './loginReturnTo';
+import { loginReturnTo } from './loginReturnTo';
 
 /** auth "Login returns to the page that required it". */
 describe('loginReturnTo', () => {
@@ -18,15 +18,5 @@ describe('loginReturnTo', () => {
     expect(loginReturnTo()).toBe('/');
     at(`?returnTo=${encodeURIComponent('https://evil.test/')}`);
     expect(loginReturnTo()).toBe('/');
-  });
-});
-
-describe('withReturnTo', () => {
-  it('appends a non-home destination, encoded', () => {
-    expect(withReturnTo('/cadastro', '/perfil/pedidos/order-1')).toBe(`/cadastro?returnTo=${encodeURIComponent('/perfil/pedidos/order-1')}`);
-  });
-
-  it('leaves the path alone for home', () => {
-    expect(withReturnTo('/cadastro', '/')).toBe('/cadastro');
   });
 });

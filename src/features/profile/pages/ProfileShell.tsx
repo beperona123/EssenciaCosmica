@@ -9,7 +9,7 @@ import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { EditingGuardProvider, useEditingGuard } from '@/reusable/ui/EditableSection';
-import { withReturnTo } from '@/features/auth/lib/loginReturnTo';
+import { withReturnTo } from '@/lib/auth/returnTo';
 
 /** The sidebar, with every way out of a section going through the unsaved-changes guard. */
 function GuardedProfileSidebar(props: React.ComponentProps<typeof ProfileSidebar>) {

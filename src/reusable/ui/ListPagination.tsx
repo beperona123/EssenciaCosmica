@@ -26,7 +26,8 @@ export interface ListPaginationProps {
   className?: string;
 }
 
-const DEFAULT_LIMIT_OPTIONS = [10, 20, 50, 100];
+/** The page sizes the selector offers by default. */
+export const DEFAULT_LIMIT_OPTIONS = [10, 20, 50, 100];
 
 /**
  * Shared list-pagination control: previous/next, jump-to-a-specific-page, and

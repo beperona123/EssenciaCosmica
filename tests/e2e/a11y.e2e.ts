@@ -52,6 +52,12 @@ async function expectNoViolations(page: Page, label: string) {
   expect.soft(summary, `axe violations on ${label}`).toEqual([]);
 }
 
+// Reduced motion: no entrance fades or per-second progress transitions for axe
+// to sample mid-way (the storefront honours it via `motion-reduce:` and framer-motion).
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+});
+
 test.afterAll(async () => {
   await db.orm.public.Product.where({ name: PRODUCT_NAME }).all().then(async (rows) => {
     for (const p of rows) await db.orm.public.Product.where({ id: p.id }).delete().catch(() => {});

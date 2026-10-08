@@ -1,7 +1,7 @@
 import { FcGoogle } from 'react-icons/fc';
 import { Button } from '@/reusable/ui/button';
 import { Typography } from '@/reusable/ui/typography';
-import { withReturnTo } from '../lib/loginReturnTo';
+import { withReturnTo } from '@/lib/auth/returnTo';
 
 /**
  * The single Google action on `/login` and `/cadastro`: it signs in, or creates

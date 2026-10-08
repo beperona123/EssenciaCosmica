@@ -1,4 +1,4 @@
-import { postSaveDestination, safeReturnTo } from './returnTo';
+import { postSaveDestination, safeReturnTo, withReturnTo } from './returnTo';
 
 describe('safeReturnTo (complete-profile-page-redesign D3)', () => {
   it.each(['/carrinho', '/perfil?x=1', '/produtos/abc'])('keeps the same-origin path %s', (path) => {
@@ -36,5 +36,22 @@ describe('postSaveDestination', () => {
   it('otherwise goes home', () => {
     expect(postSaveDestination(null, false)).toBe('/');
     expect(postSaveDestination('//evil.com', false)).toBe('/');
+  });
+});
+
+describe('withReturnTo', () => {
+  it('appends a non-home destination, encoded', () => {
+    expect(withReturnTo('/login', '/perfil/pedidos/x?page=2')).toBe(`/login?returnTo=${encodeURIComponent('/perfil/pedidos/x?page=2')}`);
+  });
+
+  it('leaves home out', () => {
+    expect(withReturnTo('/login', '/')).toBe('/login');
+  });
+
+  it('adds other query params alongside it', () => {
+    expect(withReturnTo('/login', '/perfil/pedidos/x', { error: 'GOOGLE_CANCELLED' })).toBe(
+      `/login?error=GOOGLE_CANCELLED&returnTo=${encodeURIComponent('/perfil/pedidos/x')}`,
+    );
+    expect(withReturnTo('/login', '/', { error: 'NO_CODE' })).toBe('/login?error=NO_CODE');
   });
 });

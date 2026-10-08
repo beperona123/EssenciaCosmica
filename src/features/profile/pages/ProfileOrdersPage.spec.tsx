@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom';
 import React from 'react';
 import axios from 'axios';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 
 const mockReplace = jest.fn();
 const mockRouter = { push: jest.fn(), replace: mockReplace, prefetch: jest.fn() };
@@ -48,5 +48,32 @@ describe('ProfileOrdersPage', () => {
     render(<ProfileOrdersPage />);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/perfil/pedidos?page=2'));
     expect(screen.queryByText('Você ainda não possui pedidos.')).not.toBeInTheDocument();
+  });
+  it('keeps the list and its pagination on screen while the next page loads', async () => {
+    mockGet.mockResolvedValueOnce({ data: { data: [apiOrder('a')], total: 30 } });
+    const { rerender } = render(<ProfileOrdersPage />);
+    expect(await screen.findByText('Pedido a')).toBeInTheDocument();
+
+    mockGet.mockReturnValueOnce(new Promise(() => {}));
+    mockSearch = 'page=2';
+    rerender(<ProfileOrdersPage />);
+    expect(screen.getByText('Pedido a')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeInTheDocument();
+    expect(screen.queryByText('Carregando pedidos...')).not.toBeInTheDocument();
+  });
+
+  it('ignores a response for a page the buyer already left', async () => {
+    let resolveOld: (v: unknown) => void = () => {};
+    mockGet.mockReturnValueOnce(new Promise((r) => { resolveOld = r; }));
+    const { rerender } = render(<ProfileOrdersPage />);
+
+    mockGet.mockResolvedValueOnce({ data: { data: [apiOrder('new')], total: 30 } });
+    mockSearch = 'page=2';
+    rerender(<ProfileOrdersPage />);
+    expect(await screen.findByText('Pedido new')).toBeInTheDocument();
+
+    await act(async () => { resolveOld({ data: { data: [apiOrder('old')], total: 30 } }); });
+    expect(screen.queryByText('Pedido old')).not.toBeInTheDocument();
+    expect(screen.getByText('Pedido new')).toBeInTheDocument();
   });
 });
