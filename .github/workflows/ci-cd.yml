@@ -5,6 +5,10 @@ on:
     # Daily, 09:00 UTC (~06:00 America/Sao_Paulo) — a human-friendly time to review overnight
     # results, not a load-sensitive cadence.
     - cron: '0 9 * * *'
+    # Weekly, Mondays 06:00 UTC: the full e2e suite as a safety net for gaps in
+    # tests/e2e/e2e-map.json (openspec e2e-affected-selection). Only `changes`, `build`,
+    # `e2e` and the report run on it.
+    - cron: '0 6 * * 1'
   workflow_dispatch: {}
   # The CI merge gate (openspec e2e-ci-sharding). `ready_for_review` starts the gate for a
   # PR that was opened as a draft.
@@ -33,7 +37,7 @@ jobs:
   # it has no ordering dependency on them in either direction.
   api-live-checks:
     name: Scheduled · Live external APIs
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 9 * * *') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     container: node:22-bookworm
     steps:
@@ -75,11 +79,14 @@ jobs:
 
   changes:
     name: '0 · Plan: what needs to run'
-    if: github.event_name != 'schedule' && github.event.pull_request.draft != true
+    if: (github.event_name != 'schedule' || github.event.schedule == '0 6 * * 1') && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.classify.outputs.code }}
-      e2e: ${{ steps.classify.outputs.code == 'true' && github.event_name != 'push' }}
+      e2e: ${{ steps.classify.outputs.code == 'true' && github.event_name != 'push' && steps.select.outputs.e2e_mode != 'none' }}
+      e2e_mode: ${{ steps.select.outputs.e2e_mode }}
+      e2e_files: ${{ steps.select.outputs.e2e_files }}
+      e2e_shards: ${{ steps.select.outputs.e2e_shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,11 +110,31 @@ jobs:
           echo "$result"
           echo "$result" >> "$GITHUB_OUTPUT"
 
+      - name: Select e2e specs
+        id: select
+        # tests/e2e/e2e-map.json decides which specs this PR needs (openspec
+        # e2e-affected-selection). Anything but a pull request, or any doubt, is `full`.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA") || files=""
+          else
+            files=""
+          fi
+          selection=$(printf '%s\n' "$files" | node .github/scripts/select-e2e.mjs)
+          echo "$selection"
+          echo "$selection" >> "$GITHUB_OUTPUT"
+
       - name: Explain the plan
         # Shown on the run's Summary page, so a skipped stage never looks like an error.
         env:
           EVENT_NAME: ${{ github.event_name }}
           CODE: ${{ steps.classify.outputs.code }}
+          E2E_MODE: ${{ steps.select.outputs.e2e_mode }}
+          E2E_FILES: ${{ steps.select.outputs.e2e_files }}
         run: |
           {
             echo "## What this run checks"
@@ -118,6 +145,16 @@ jobs:
               echo "Push to \`main\`: stages 0–1 run. E2E (stages 2–3) is skipped on purpose; this commit's PR already ran it."
             else
               echo "Code changed: every stage runs (0 · plan, 1 · specs, lint, unit/integration and build, 2 · e2e, 3 · report)."
+            fi
+            if [ "$CODE" = "true" ] && [ "$EVENT_NAME" != "push" ]; then
+              echo
+              case "$E2E_MODE" in
+                full) echo "**E2E:** full suite (a shared or unmapped file changed, or this isn't a PR)." ;;
+                none) echo "**E2E:** skipped. No changed file maps to an e2e flow (\`tests/e2e/e2e-map.json\`)." ;;
+                selected)
+                  echo "**E2E:** only the specs mapped from this PR's changes (\`tests/e2e/e2e-map.json\`):"
+                  for f in $E2E_FILES; do echo "- \`$f\`"; done ;;
+              esac
             fi
             echo
             echo "The **✅ Verdict** check is the one to read: green means everything that should run passed."
@@ -215,7 +252,7 @@ jobs:
   build:
     name: 1 · Build app (for e2e)
     needs: changes
-    if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.e2e == 'true'
+    if: (github.event_name != 'schedule' || github.event.schedule == '0 6 * * 1') && github.event.pull_request.draft != true && needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     container: node:22-bookworm
     # The build may read the database while prerendering, as it does locally.
@@ -277,19 +314,19 @@ jobs:
           retention-days: 1
 
   e2e:
-    name: 2 · E2E tests (part ${{ matrix.shardIndex }} of ${{ matrix.shardTotal }})
+    name: 2 · E2E tests (part ${{ matrix.shardIndex }} of ${{ strategy.job-total }})
     needs: [changes, build]
-    if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.e2e == 'true'
+    if: (github.event_name != 'schedule' || github.event.schedule == '0 6 * * 1') && github.event.pull_request.draft != true && needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     # Each shard is its own runner with its own Postgres and Redis.
     container: node:22-bookworm
     strategy:
       fail-fast: false
       matrix:
-        # 2, not 4: each shard pays ~3.5 min of fixed setup for ~2 min of tests at 4 shards
-        # (measured on PR #33), so 4 shards mostly bought setup minutes.
-        shardIndex: [1, 2]
-        shardTotal: [2]
+        # 1 runner for a selection of up to 12 specs, 2 for more or for the full suite
+        # (select-e2e.mjs). At 4 shards, PR #33 measured ~3.5 min of setup per runner
+        # against ~2 min of tests.
+        shardIndex: ${{ fromJSON(needs.changes.outputs.e2e_shards) }}
     services:
       db:
         image: postgres:16-alpine
@@ -331,11 +368,14 @@ jobs:
       - name: Run e2e shard
         # Playwright shards by whole file, so a file's serial tests stay together. The
         # hang guard needs the `list` reporter's summary; `blob` feeds e2e-merge-report.
+        # E2E_FILES is empty for the full suite. It is word-split on purpose (one spec per
+        # word) and never pasted into the script text.
         run: >-
-          node scripts/run-tests-with-hang-guard.mjs npx playwright test
-          --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --reporter=list,blob
+          node scripts/run-tests-with-hang-guard.mjs npx playwright test $E2E_FILES
+          --shard=${{ matrix.shardIndex }}/${{ strategy.job-total }} --reporter=list,blob
         env:
           PLAYWRIGHT_SKIP_BUILD: '1'
+          E2E_FILES: ${{ needs.changes.outputs.e2e_files }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}

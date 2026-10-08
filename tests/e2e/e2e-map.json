@@ -1,0 +1,422 @@
+{
+  "$comment": "Which e2e specs a PR runs (openspec e2e-affected-selection; read by .github/scripts/select-e2e.mjs). Per changed file: a changed spec runs itself; `global` runs everything; `ignore` adds nothing; `areas` add their tests; anything else runs everything. An area lists every flow that USES it, not just its own screen. Guarded by .github/scripts/e2e-map.spec.ts.",
+  "global": [
+    "src/lib/**",
+    "src/prisma/**",
+    "src/reusable/**",
+    "src/hooks/**",
+    "src/types/**",
+    "src/utils/**",
+    "src/config/**",
+    "src/proxy.ts",
+    "src/instrumentation.ts",
+    "src/instrumentation-node.ts",
+    "src/app/layout.tsx",
+    "src/app/globals.css",
+    "src/app/favicon.ico",
+    "src/app/(customer)/template.tsx",
+    "public/**",
+    "package.json",
+    "package-lock.json",
+    "next.config.ts",
+    "playwright.config.ts",
+    "tsconfig.json",
+    "tests/e2e/*.ts",
+    "tests/e2e/e2e-map.json",
+    ".github/**",
+    "scripts/**",
+    "migrations/**",
+    "prisma.config.ts",
+    "postcss.config.mjs",
+    "components.json"
+  ],
+  "ignore": [
+    "**/*.spec.ts",
+    "**/*.spec.tsx",
+    "**/__tests__/**",
+    "tests/integration/**",
+    "openspec/**",
+    "docs/**",
+    "**/*.md",
+    ".agents/**",
+    ".claude/**",
+    ".husky/**",
+    ".devcontainer/**",
+    "Dockerfile",
+    "docker-compose.yml",
+    "jest.config.ts",
+    "jest.setup.ts",
+    "eslint.config.mjs",
+    "src/services/tarot/**",
+    "src/app/tarot/**",
+    "src/app/tarotconfig/**",
+    "src/app/api/tarot/**",
+    ".cursor/**",
+    ".devin/**",
+    ".vscode/**",
+    "Refs/**",
+    "debug-screenshots/**",
+    "jest.integration.config.ts",
+    "init-test-db.sql",
+    "entrypoint.sh",
+    "fix-permissions.sh",
+    "antigravity_key.pub",
+    ".gitignore",
+    ".gitattributes",
+    ".dockerignore",
+    ".env.example",
+    "scripts/*-live-check.ts",
+    "scripts/live-check-all.ts",
+    "scripts/check-admin-ui-text.ts",
+    "scripts/create-admin.ts",
+    "scripts/delete-user.ts",
+    "scripts/dev-remote.ts",
+    "scripts/gltf-tools/**",
+    "scripts/worktree-*.ts",
+    "scripts/lib/worktree*.ts",
+    "public/tarot/**",
+    "public/test-mask.html",
+    "public/images/email-*",
+    "scripts/generate-email-*.ts",
+    "scripts/lib/substituteDesignTokens.ts"
+  ],
+  "areas": {
+    "admin-shell": {
+      "paths": [
+        "src/app/admin/(dashboard)/layout.tsx",
+        "src/app/admin/login/**",
+        "src/app/api/admin/auth/**",
+        "src/features/admin/lib/**",
+        "src/features/admin/components/AdminPageHeader.tsx",
+        "src/features/admin/components/AdminSidebar.tsx",
+        "src/features/admin/components/AdminTable.tsx",
+        "src/features/admin/components/ConfirmDialog.tsx",
+        "src/features/admin/components/StatusBadge.tsx"
+      ],
+      "tests": [
+        "tests/e2e/admin-auth.e2e.ts",
+        "tests/e2e/admin-batches.e2e.ts",
+        "tests/e2e/admin-categories.e2e.ts",
+        "tests/e2e/admin-config.e2e.ts",
+        "tests/e2e/admin-customers.e2e.ts",
+        "tests/e2e/admin-layout.e2e.ts",
+        "tests/e2e/admin-nfe.e2e.ts",
+        "tests/e2e/admin-orders.e2e.ts",
+        "tests/e2e/admin-packaging.e2e.ts",
+        "tests/e2e/admin-product-media.e2e.ts",
+        "tests/e2e/admin-products-crud.e2e.ts",
+        "tests/e2e/admin-promotions.e2e.ts",
+        "tests/e2e/admin-shipping.e2e.ts",
+        "tests/e2e/admin-tasks.e2e.ts",
+        "tests/e2e/dev-tool-gating.e2e.ts",
+        "tests/e2e/nfe-emission.e2e.ts",
+        "tests/e2e/order-recreation.e2e.ts",
+        "tests/e2e/page-transition.e2e.ts",
+        "tests/e2e/shipment-dispatch.e2e.ts",
+        "tests/e2e/shipment-packaging-review.e2e.ts",
+        "tests/e2e/shipment-tracking.e2e.ts"
+      ]
+    },
+    "admin-dashboard": {
+      "paths": [
+        "src/app/admin/(dashboard)/page.tsx",
+        "src/app/admin/(dashboard)/tarefas/**",
+        "src/app/api/admin/dashboard/**",
+        "src/app/api/admin/tasks/**",
+        "src/services/admin/**"
+      ],
+      "tests": [
+        "tests/e2e/admin-layout.e2e.ts",
+        "tests/e2e/admin-tasks.e2e.ts",
+        "tests/e2e/page-transition.e2e.ts"
+      ]
+    },
+    "batches": {
+      "paths": [
+        "src/app/admin/(dashboard)/batches/**",
+        "src/app/api/admin/batches/**",
+        "src/app/api/cron/batch-launch-sweep/**",
+        "src/services/batches/**",
+        "src/features/admin/components/BatchForm.tsx"
+      ],
+      "tests": [
+        "tests/e2e/admin-batches.e2e.ts",
+        "tests/e2e/storefront-presale.e2e.ts",
+        "tests/e2e/cart-reservation.e2e.ts",
+        "tests/e2e/orders.e2e.ts"
+      ]
+    },
+    "catalog": {
+      "paths": [
+        "src/app/admin/(dashboard)/categories/**",
+        "src/app/admin/(dashboard)/products/**",
+        "src/app/api/admin/categories/**",
+        "src/app/api/admin/products/**",
+        "src/app/api/products/**",
+        "src/services/products/**",
+        "src/features/admin/hooks/**",
+        "src/features/admin/schemas/category.schema.ts",
+        "src/features/admin/schemas/product.schema.ts",
+        "src/features/admin/components/ActiveCategoryGuard.tsx",
+        "src/features/admin/components/CategoryForm.tsx",
+        "src/features/admin/components/ProductForm.tsx",
+        "src/features/admin/components/ProductMediaSection.tsx"
+      ],
+      "tests": [
+        "tests/e2e/admin-categories.e2e.ts",
+        "tests/e2e/admin-products-crud.e2e.ts",
+        "tests/e2e/admin-product-media.e2e.ts",
+        "tests/e2e/storefront-presale.e2e.ts",
+        "tests/e2e/cart-reservation.e2e.ts",
+        "tests/e2e/orders.e2e.ts"
+      ]
+    },
+    "storage": {
+      "paths": [
+        "src/services/storage/**"
+      ],
+      "tests": [
+        "tests/e2e/admin-product-media.e2e.ts",
+        "tests/e2e/admin-nfe.e2e.ts",
+        "tests/e2e/nfe-emission.e2e.ts"
+      ]
+    },
+    "store-config": {
+      "paths": [
+        "src/app/admin/(dashboard)/config/**",
+        "src/app/api/admin/config/**",
+        "src/services/config/**",
+        "src/features/config/**",
+        "src/features/admin/components/StoreConfigForm.tsx"
+      ],
+      "tests": [
+        "tests/e2e/admin-config.e2e.ts",
+        "tests/e2e/legal-pages.e2e.ts",
+        "tests/e2e/orders.e2e.ts",
+        "tests/e2e/nfe-emission.e2e.ts",
+        "tests/e2e/shipment-dispatch.e2e.ts"
+      ]
+    },
+    "customers": {
+      "paths": [
+        "src/app/admin/(dashboard)/users/**",
+        "src/app/api/admin/users/**"
+      ],
+      "tests": [
+        "tests/e2e/admin-customers.e2e.ts"
+      ]
+    },
+    "fiscal": {
+      "paths": [
+        "src/app/admin/(dashboard)/nfe/**",
+        "src/app/api/admin/nfe/**",
+        "src/app/api/cron/nfe-reconcile/**",
+        "src/services/fiscal/**"
+      ],
+      "tests": [
+        "tests/e2e/admin-nfe.e2e.ts",
+        "tests/e2e/nfe-emission.e2e.ts"
+      ]
+    },
+    "packaging": {
+      "paths": [
+        "src/app/admin/(dashboard)/packaging/**",
+        "src/app/api/admin/packaging/**",
+        "src/features/admin/components/PackagingForm.tsx",
+        "src/features/admin/components/PackagingOverridesSection.tsx"
+      ],
+      "tests": [
+        "tests/e2e/admin-packaging.e2e.ts",
+        "tests/e2e/shipment-packaging-review.e2e.ts",
+        "tests/e2e/shipment-dispatch.e2e.ts"
+      ]
+    },
+    "promotions": {
+      "paths": [
+        "src/app/admin/(dashboard)/promotions/**",
+        "src/app/api/admin/promotions/**",
+        "src/services/promotions/**",
+        "src/features/admin/components/PromotionForm.tsx",
+        "src/features/admin/components/OrderPromotionBreakdown.tsx"
+      ],
+      "tests": [
+        "tests/e2e/admin-promotions.e2e.ts",
+        "tests/e2e/admin-orders.e2e.ts",
+        "tests/e2e/orders.e2e.ts",
+        "tests/e2e/cart-reservation.e2e.ts",
+        "tests/e2e/storefront-presale.e2e.ts"
+      ]
+    },
+    "shipping": {
+      "paths": [
+        "src/app/admin/(dashboard)/shipping/**",
+        "src/app/api/admin/shipping/**",
+        "src/app/api/admin/shipments/**",
+        "src/app/api/shipping/**",
+        "src/app/api/webhooks/superfrete/**",
+        "src/app/api/cron/shipment-reconcile/**",
+        "src/services/shipping/**",
+        "src/features/admin/schemas/shipping.schema.ts",
+        "src/features/admin/components/ShipmentEnvioCard.tsx",
+        "src/features/admin/components/CorrectedAddressFields.tsx"
+      ],
+      "tests": [
+        "tests/e2e/admin-shipping.e2e.ts",
+        "tests/e2e/admin-packaging.e2e.ts",
+        "tests/e2e/admin-orders.e2e.ts",
+        "tests/e2e/shipment-dispatch.e2e.ts",
+        "tests/e2e/shipment-packaging-review.e2e.ts",
+        "tests/e2e/shipment-tracking.e2e.ts",
+        "tests/e2e/orders.e2e.ts",
+        "tests/e2e/cart-reservation.e2e.ts"
+      ]
+    },
+    "admin-orders": {
+      "paths": [
+        "src/app/admin/(dashboard)/orders/**",
+        "src/app/api/admin/orders/**"
+      ],
+      "tests": [
+        "tests/e2e/admin-orders.e2e.ts",
+        "tests/e2e/nfe-emission.e2e.ts",
+        "tests/e2e/order-recreation.e2e.ts",
+        "tests/e2e/shipment-dispatch.e2e.ts",
+        "tests/e2e/shipment-packaging-review.e2e.ts",
+        "tests/e2e/shipment-tracking.e2e.ts"
+      ]
+    },
+    "orders-checkout": {
+      "paths": [
+        "src/services/orders/**",
+        "src/services/payments/**",
+        "src/services/cart/**",
+        "src/services/notifications/**",
+        "src/app/api/orders/**",
+        "src/app/api/cart/**",
+        "src/app/api/webhooks/payment-confirmation/**",
+        "src/features/checkout/**",
+        "src/store/useCartStore.ts",
+        "src/app/(customer)/carrinho/**",
+        "src/app/(customer)/pedido/**"
+      ],
+      "tests": [
+        "tests/e2e/orders.e2e.ts",
+        "tests/e2e/pix-expiry.e2e.ts",
+        "tests/e2e/cart-reservation.e2e.ts",
+        "tests/e2e/complete-profile.e2e.ts",
+        "tests/e2e/storefront-presale.e2e.ts",
+        "tests/e2e/admin-orders.e2e.ts",
+        "tests/e2e/nfe-emission.e2e.ts",
+        "tests/e2e/order-recreation.e2e.ts",
+        "tests/e2e/shipment-dispatch.e2e.ts",
+        "tests/e2e/shipment-packaging-review.e2e.ts",
+        "tests/e2e/shipment-tracking.e2e.ts"
+      ]
+    },
+    "email": {
+      "paths": [
+        "src/services/email/**",
+        "src/services/email.service.ts"
+      ],
+      "tests": [
+        "tests/e2e/auth.e2e.ts",
+        "tests/e2e/admin-auth.e2e.ts",
+        "tests/e2e/profile.e2e.ts",
+        "tests/e2e/orders.e2e.ts",
+        "tests/e2e/shipment-tracking.e2e.ts"
+      ]
+    },
+    "auth": {
+      "paths": [
+        "src/services/auth.service.ts",
+        "src/services/otpConfig.ts",
+        "src/features/auth/**",
+        "src/app/api/auth/**",
+        "src/actions/authActions.ts",
+        "src/schemas/auth.schema.ts",
+        "src/store/useRegisterStore.ts",
+        "src/app/(customer)/cadastro/**",
+        "src/app/(customer)/login/**",
+        "src/app/(customer)/recuperar-senha/**"
+      ],
+      "tests": [
+        "tests/e2e/auth.e2e.ts",
+        "tests/e2e/google-auth.e2e.ts",
+        "tests/e2e/google-sign-in.e2e.ts",
+        "tests/e2e/complete-profile.e2e.ts",
+        "tests/e2e/admin-auth.e2e.ts",
+        "tests/e2e/dev-tool-gating.e2e.ts",
+        "tests/e2e/profile.e2e.ts"
+      ]
+    },
+    "profile-address": {
+      "paths": [
+        "src/services/profile.service.ts",
+        "src/services/address.service.ts",
+        "src/services/address/**",
+        "src/features/profile/**",
+        "src/features/address/**",
+        "src/actions/profileActions.ts",
+        "src/actions/addressActions.ts",
+        "src/schemas/address.schema.ts",
+        "src/schemas/profile.schema.ts",
+        "src/app/(customer)/perfil/**",
+        "src/app/(customer)/completar-perfil/**"
+      ],
+      "tests": [
+        "tests/e2e/profile.e2e.ts",
+        "tests/e2e/address-cep.e2e.ts",
+        "tests/e2e/complete-profile.e2e.ts",
+        "tests/e2e/orders.e2e.ts"
+      ]
+    },
+    "consent": {
+      "paths": [
+        "src/services/consent/**",
+        "src/features/consent/**",
+        "src/actions/consent/**"
+      ],
+      "tests": [
+        "tests/e2e/cookie-consent.e2e.ts"
+      ]
+    },
+    "storefront": {
+      "paths": [
+        "src/features/products/**",
+        "src/features/home/**",
+        "src/features/discovery/**",
+        "src/app/(customer)/page.tsx",
+        "src/app/(customer)/produtos/**"
+      ],
+      "tests": [
+        "tests/e2e/storefront-presale.e2e.ts",
+        "tests/e2e/cart-reservation.e2e.ts",
+        "tests/e2e/cookie-consent.e2e.ts",
+        "tests/e2e/page-transition.e2e.ts",
+        "tests/e2e/a11y.e2e.ts"
+      ]
+    },
+    "legal-pages": {
+      "paths": [
+        "src/app/(customer)/privacidade/**",
+        "src/app/(customer)/termos/**",
+        "src/app/(customer)/trocas-e-envio/**"
+      ],
+      "tests": [
+        "tests/e2e/legal-pages.e2e.ts",
+        "tests/e2e/a11y.e2e.ts"
+      ]
+    },
+    "dev-tools": {
+      "paths": [
+        "src/app/design-editor/**",
+        "src/features/design-editor/**",
+        "src/app/remote-preview/**",
+        "src/app/api/remote-preview/**"
+      ],
+      "tests": [
+        "tests/e2e/dev-tool-gating.e2e.ts"
+      ]
+    }
+  }
+}
