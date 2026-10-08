@@ -65,3 +65,6 @@ dist/
 
 # Claude Code runtime lock file (per-session process state, not project config)
 .claude/scheduled_tasks.lock
+# Personal per-checkout permission approvals (project config is .claude/settings.json).
+# Ignored so it doesn't count as "uncommitted work" for `npm run worktree:prune-merged`.
+.claude/settings.local.json
