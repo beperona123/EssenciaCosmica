@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     container: node:22-bookworm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install dependencies
         run: npm ci
@@ -70,7 +70,8 @@ jobs:
   # repo's GitHub plan has no branch protection) — add every new gating job to its
   # `needs:`. Every gating job except `changes` and `openspec` is a code check: give it
   # `needs: changes` and the `needs.changes.outputs.code == 'true'` condition, so docs-only
-  # PRs skip it (openspec ci-docs-only-fast-path).
+  # PRs skip it (openspec ci-docs-only-fast-path). The e2e jobs use `outputs.e2e` instead:
+  # also false on a push to `main`, whose PR already ran e2e (openspec e2e-ci-sharding).
 
   changes:
     name: Classify changed files
@@ -78,8 +79,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.classify.outputs.code }}
+      e2e: ${{ steps.classify.outputs.code == 'true' && github.event_name != 'push' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -108,11 +110,13 @@ jobs:
     runs-on: ubuntu-latest
     container: node:22-bookworm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install dependencies
-        # Also installs the pinned OpenSpec CLI that `spec:check` runs (a devDependency).
-        run: npm ci
+      # Also installs the pinned OpenSpec CLI that `spec:check` runs (a devDependency).
+      # This job saves the node_modules cache: it runs on every event, docs-only PRs too.
+      - uses: ./.github/actions/install-deps
+        with:
+          save: 'true'
 
       - name: OpenSpec validation
         run: npm run spec:check
@@ -126,10 +130,9 @@ jobs:
     runs-on: ubuntu-latest
     container: node:22-bookworm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install dependencies
-        run: npm ci
+      - uses: ./.github/actions/install-deps
 
       - name: Lint
         run: npm run lint -- --max-warnings 0
@@ -166,14 +169,13 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/provision-env-test
         with:
           env-test-file: ${{ secrets.ENV_TEST_FILE }}
 
-      - name: Install dependencies
-        run: npm ci
+      - uses: ./.github/actions/install-deps
 
       - name: Apply migrations
         # The committed migration history, applied to this job's empty Postgres — never
@@ -186,16 +188,190 @@ jobs:
       - name: Integration tests
         run: npm run test:integration
 
+  # ─── E2E: build once, run 2 isolated shards, merge their reports ──────────────────────
+  # Only on PRs and manual runs (`outputs.e2e`). The build doesn't wait for lint or
+  # unit/integration: running alongside them takes ~6 min off the gate's wall clock.
+
+  build:
+    name: Build for e2e
+    needs: changes
+    if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    # The build may read the database while prerendering, as it does locally.
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: pass
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd "pg_isready -U user -d testdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/provision-env-test
+        with:
+          env-test-file: ${{ secrets.ENV_TEST_FILE }}
+
+      - uses: ./.github/actions/install-deps
+
+      - name: Apply migrations
+        run: npx dotenv -e .env.test -o -- npx prisma db migrate
+
+      - name: Build
+        # The same command and env as playwright.config.ts's webServer build — keep the
+        # two in sync. NEXT_DIST_DIR puts the output in `.next-e2e/`, where `npm start`
+        # looks for it.
+        run: npx dotenv -e .env.test -- npm run build
+        env:
+          APP_ENV: test
+          S3_ENDPOINT: ''
+          MOCK_ABACATEPAY: '1'
+          PIX_EXPIRES_IN_SECONDS: '5'
+          MOCK_SUPERFRETE: '1'
+          MOCK_GOOGLE_AUTH: '1'
+          MOCK_CEP_LOOKUP: '1'
+          MOCK_DADOSJAH: '1'
+          MOCK_S3: '1'
+          NEXT_DIST_DIR: .next-e2e
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-build
+          path: |
+            .next-e2e/
+            !.next-e2e/cache/
+          include-hidden-files: true
+          retention-days: 1
+
+  e2e:
+    name: E2E (shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
+    needs: [changes, build]
+    if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    # Each shard is its own runner with its own Postgres and Redis.
+    container: node:22-bookworm
+    strategy:
+      fail-fast: false
+      matrix:
+        # 2, not 4: each shard pays ~3.5 min of fixed setup for ~2 min of tests at 4 shards
+        # (measured on PR #33), so 4 shards mostly bought setup minutes.
+        shardIndex: [1, 2]
+        shardTotal: [2]
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: pass
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd "pg_isready -U user -d testdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/provision-env-test
+        with:
+          env-test-file: ${{ secrets.ENV_TEST_FILE }}
+
+      # No browser cache: measured on PR #33, a warm cache saved nothing on the ~20s
+      # Chromium install.
+      - uses: ./.github/actions/install-deps
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: e2e-build
+          path: .next-e2e
+
+      - name: Run e2e shard
+        # Playwright shards by whole file, so a file's serial tests stay together. The
+        # hang guard needs the `list` reporter's summary; `blob` feeds e2e-merge-report.
+        run: >-
+          node scripts/run-tests-with-hang-guard.mjs npx playwright test
+          --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --reporter=list,blob
+        env:
+          PLAYWRIGHT_SKIP_BUILD: '1'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-${{ matrix.shardIndex }}
+          path: blob-report/
+          retention-days: 7
+
+  e2e-merge-report:
+    name: E2E report
+    # Informational: not in `ci-passed`'s `needs:`.
+    needs: e2e
+    if: always() && needs.e2e.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: package-lock.json
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+
+      - name: Merge shard reports
+        # Only the Playwright CLI, at the lockfile's exact version (blob reports are
+        # version-specific), instead of a full `npm ci` (~90s). Guarded: no shard may have
+        # uploaded a report (e.g. every shard failed before running tests).
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          if [ -d all-blob-reports ] && [ -n "$(ls -A all-blob-reports)" ]; then
+            npx -y "playwright@$version" merge-reports --reporter=html ./all-blob-reports
+          else
+            echo "No blob reports found, skipping merge"
+            mkdir -p playwright-report
+            echo '<html><body><p>No e2e results: no shard uploaded a report.</p></body></html>' > playwright-report/index.html
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: playwright-report/
+          retention-days: 14
+
   ci-passed:
     name: ci-passed
     # `always()` so this job still runs — and fails — when an upstream job fails or is
     # cancelled. Without it GitHub would skip it, and a skipped required check counts as
     # passing.
     if: always() && github.event_name != 'schedule' && github.event.pull_request.draft != true
-    needs: [changes, openspec, lint-typecheck, unit-integration]
+    needs: [changes, openspec, lint-typecheck, unit-integration, build, e2e]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/scripts
 
@@ -203,4 +379,5 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
           CODE: ${{ needs.changes.outputs.code }}
+          E2E: ${{ needs.changes.outputs.e2e }}
         run: .github/scripts/ci-passed.sh

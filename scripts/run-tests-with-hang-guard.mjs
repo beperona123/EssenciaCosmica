@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Wraps a Jest invocation and bounds how long the process may run *after*
- * Jest reports its own test-run summary. Guards a specific failure mode:
+ * Wraps a Jest or Playwright invocation and bounds how long the process may
+ * run *after* it reports its own test-run summary. Guards a specific failure mode:
  * every test can report passed while the process still refuses to exit
  * because something (an unmocked real Redis/Postgres connection, most
  * recently) left a handle open — a plain `jest` call then hangs forever with
@@ -12,8 +12,12 @@
  * like a clean pass. This wrapper still fails loudly and non-zero when a
  * hang is detected — it just bounds how long "loudly" takes to arrive.
  *
- * Usage (see package.json's `test:unit` / `test:integration`):
+ * Usage (see package.json's `test:unit` / `test:integration`, and the e2e shard
+ * jobs in .github/workflows/ci-cd.yml):
  *   node scripts/run-tests-with-hang-guard.mjs <command> [...args]
+ * Playwright must run with a reporter that prints a summary (`list`, `line` or
+ * `dot`, e.g. `--reporter=list,blob`); `blob` or `html` alone print none, so the
+ * guard would never arm.
  *
  * See openspec/specs/test-suite-integrity/spec.md and
  * openspec/changes/test-suite-hang-hardening/design.md D3.
@@ -30,10 +34,14 @@ const QUIET_MS = 1_000;
 // time (unit ~25s, integration on the order of tens of seconds), so it never
 // fires on a healthy run, but short enough that a hang is caught within one
 // sitting instead of discovered an hour later.
-const HANG_GUARD_MS = 3 * 60 * 1000;
+// HANG_GUARD_MS overrides it for this script's own spec only.
+const HANG_GUARD_MS = Number(process.env.HANG_GUARD_MS) || 3 * 60 * 1000;
 const GRACE_KILL_MS = 5_000;
 
-const SUMMARY_RE = /^Test Suites:\s*\d+/m;
+// Jest: `Test Suites: 3 passed, 3 total`. Playwright's list/line/dot reporters:
+// `  85 passed (4.0m)`, `  2 failed`, `  1 flaky`… (per-test lines start with a
+// status glyph or index, never a bare count).
+const SUMMARY_RE = /^Test Suites:\s*\d+|^ {2}\d+ (?:passed|failed|flaky|skipped|interrupted|did not run)\b/m;
 
 const [command, ...args] = process.argv.slice(2);
 if (!command) {
@@ -66,7 +74,8 @@ function onChunk(stream, chunk) {
   stream.write(chunk);
   if (settled) return;
 
-  if (!sawSummary && SUMMARY_RE.test(chunk.toString())) {
+  // Strip ANSI colors first: Playwright colors the counts when FORCE_COLOR is set.
+  if (!sawSummary && SUMMARY_RE.test(chunk.toString().replace(/\x1b\[[0-9;]*m/g, ''))) {
     sawSummary = true;
   }
   if (sawSummary) {
