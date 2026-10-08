@@ -1,4 +1,4 @@
-name: CI/CD
+name: PR checks
 
 on:
   schedule:
@@ -32,7 +32,7 @@ jobs:
   # whichever other jobs land in this same file (e.g. `e2e-ci-sharding`'s build/test jobs) —
   # it has no ordering dependency on them in either direction.
   api-live-checks:
-    name: API live checks (external providers)
+    name: Scheduled · Live external APIs
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     container: node:22-bookworm
@@ -74,7 +74,7 @@ jobs:
   # also false on a push to `main`, whose PR already ran e2e (openspec e2e-ci-sharding).
 
   changes:
-    name: Classify changed files
+    name: '0 · Plan: what needs to run'
     if: github.event_name != 'schedule' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     outputs:
@@ -103,8 +103,28 @@ jobs:
           echo "$result"
           echo "$result" >> "$GITHUB_OUTPUT"
 
+      - name: Explain the plan
+        # Shown on the run's Summary page, so a skipped stage never looks like an error.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CODE: ${{ steps.classify.outputs.code }}
+        run: |
+          {
+            echo "## What this run checks"
+            if [ "$CODE" = "false" ]; then
+              echo "Only documentation or specs changed (\`openspec/\`, \`docs/\`, \`*.md\`), so only **1 · OpenSpec specs** runs."
+              echo "Lint, tests, build and e2e are skipped on purpose."
+            elif [ "$EVENT_NAME" = "push" ]; then
+              echo "Push to \`main\`: stages 0–1 run. E2E (stages 2–3) is skipped on purpose; this commit's PR already ran it."
+            else
+              echo "Code changed: every stage runs (0 · plan, 1 · specs, lint, unit/integration and build, 2 · e2e, 3 · report)."
+            fi
+            echo
+            echo "The **✅ Verdict** check is the one to read: green means everything that should run passed."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   openspec:
-    name: OpenSpec validation
+    name: 1 · OpenSpec specs
     if: github.event_name != 'schedule' && github.event.pull_request.draft != true
     needs: changes
     runs-on: ubuntu-latest
@@ -124,7 +144,7 @@ jobs:
           OPENSPEC_TELEMETRY: '0'
 
   lint-typecheck:
-    name: Lint and typecheck
+    name: 1 · Lint & types
     needs: changes
     if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -141,7 +161,7 @@ jobs:
         run: npm run typecheck
 
   unit-integration:
-    name: Unit and integration tests
+    name: 1 · Unit & integration tests
     needs: changes
     if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -193,7 +213,7 @@ jobs:
   # unit/integration: running alongside them takes ~6 min off the gate's wall clock.
 
   build:
-    name: Build for e2e
+    name: 1 · Build app (for e2e)
     needs: changes
     if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
@@ -257,7 +277,7 @@ jobs:
           retention-days: 1
 
   e2e:
-    name: E2E (shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
+    name: 2 · E2E tests (part ${{ matrix.shardIndex }} of ${{ matrix.shardTotal }})
     needs: [changes, build]
     if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
@@ -325,7 +345,7 @@ jobs:
           retention-days: 7
 
   e2e-merge-report:
-    name: E2E report
+    name: 3 · E2E report (info only)
     # Informational: not in `ci-passed`'s `needs:`.
     needs: e2e
     if: always() && needs.e2e.result != 'skipped'
@@ -363,7 +383,7 @@ jobs:
           retention-days: 14
 
   ci-passed:
-    name: ci-passed
+    name: '✅ Verdict: all required checks'
     # `always()` so this job still runs — and fails — when an upstream job fails or is
     # cancelled. Without it GitHub would skip it, and a skipped required check counts as
     # passing.
