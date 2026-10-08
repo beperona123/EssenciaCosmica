@@ -3,8 +3,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { apiHandler } from '@/lib/apiHandler';
 import { InfrastructureError } from '@/lib/errors';
-import { GOOGLE_RETURN_TO_COOKIE, GOOGLE_STATE_COOKIE, googleStateCookieOptions } from '@/lib/auth/googleOAuthState';
-import { safeReturnTo } from '@/features/profile/lib/returnTo';
+import {
+  GOOGLE_RETURN_TO_COOKIE,
+  GOOGLE_RETURN_TO_COOKIE_DELETE,
+  GOOGLE_STATE_COOKIE,
+  googleStateCookieOptions,
+} from '@/lib/auth/googleOAuthState';
+import { safeReturnTo } from '@/lib/auth/returnTo';
 
 /**
  * Starts "Continuar com o Google" — one action that signs in, or creates the
@@ -39,7 +44,9 @@ export const GET = apiHandler(async (req: NextRequest) => {
   cookieStore.set(GOOGLE_STATE_COOKIE, state, googleStateCookieOptions());
   // Where to land after the callback; only a same-origin path is kept.
   const returnTo = safeReturnTo(req.nextUrl?.searchParams.get('returnTo'));
+  // Always overwritten or cleared, so an abandoned earlier attempt's value never lingers.
   if (returnTo !== '/') cookieStore.set(GOOGLE_RETURN_TO_COOKIE, returnTo, googleStateCookieOptions());
+  else cookieStore.delete(GOOGLE_RETURN_TO_COOKIE_DELETE);
 
   const params = new URLSearchParams({
     client_id: clientId,

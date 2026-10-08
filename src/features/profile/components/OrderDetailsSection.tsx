@@ -1,6 +1,7 @@
 import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 import { OrderData, ORDER_STATUS_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDate } from '../schemas/orders.schema';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
@@ -16,9 +17,6 @@ import {
   TableRow,
 } from "@/reusable/ui/table";
 
-/** Every status at or after a confirmed payment. */
-const PAID_STATUSES: OrderData['status'][] = ['PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED', 'REPLACED'];
-
 interface OrderDetailsSectionProps {
   order: OrderData;
   /** Where the back arrow leads: the orders list, at the page the buyer came from. */
@@ -30,7 +28,7 @@ interface OrderDetailsSectionProps {
 }
 
 export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onViewReplacement, payment }: OrderDetailsSectionProps) {
-  const isPaid = PAID_STATUSES.includes(order.status);
+  const isPaid = PAID_ORDER_STATUSES.includes(order.status);
   return (
     <div className="w-full flex flex-col gap-8 animate-in fade-in zoom-in-95 duration-300">
       <div className="flex items-center gap-4">
@@ -169,7 +167,7 @@ export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onVie
               <Typography variant="body" className="text-sm">R$ {order.shippingValue.toFixed(2).replace('.', ',')}</Typography>
             </div>
             {order.promotions.map((promo) => (
-              <div key={promo.id} className="flex justify-between text-green-800">
+              <div key={promo.id} className="flex justify-between text-success-on-surface">
                 <Typography variant="body" className="text-sm">
                   {promo.code ? `Cupom ${promo.name}` : `Desconto ${promo.name}`}
                 </Typography>
@@ -180,7 +178,7 @@ export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onVie
               <Typography variant="body" className="font-bold">Total</Typography>
               <div className="flex flex-col items-end">
                 <Typography variant="body" className="font-bold">R$ {order.total.toFixed(2).replace('.', ',')}</Typography>
-                {isPaid && order.status !== 'REPLACED' && (
+                {isPaid && (
                   <Typography variant="label">
                     Pago via PIX
                   </Typography>
@@ -191,7 +189,7 @@ export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onVie
             
             {order.status === 'CANCELLED' && order.cancellationReason && (
               <div className="pt-4 mt-2 border-t border-outline/20 flex flex-col">
-                <Typography variant="body" className="font-bold text-red-800 mb-1">Razão do Cancelamento</Typography>
+                <Typography variant="body" className="font-bold text-error-on-surface mb-1">Razão do Cancelamento</Typography>
                 <Typography variant="body" className="text-sm opacity-80">{order.cancellationReason}</Typography>
               </div>
             )}

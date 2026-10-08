@@ -18,6 +18,10 @@ interface OrdersSectionProps {
   total?: number;
   onPageChange?: (page: number) => void;
   onLimitChange?: (limit: number) => void;
+  /** The list's own query (`page=&limit=`), carried into each order link so its back arrow returns here. */
+  listQuery?: string;
+  /** Still fetching: say so, rather than "no orders yet". */
+  isLoading?: boolean;
 }
 
 export function OrdersSection({
@@ -28,11 +32,21 @@ export function OrdersSection({
   total = orders.length,
   onPageChange,
   onLimitChange,
+  listQuery = '',
+  isLoading = false,
 }: OrdersSectionProps) {
   const handleHelpClick = (orderId: string) => {
     const message = encodeURIComponent(`Olá, tive um problema com o meu pedido ${orderId}. Quero falar sobre ele.`);
     window.open(`https://wa.me/${SUPPORT_WHATSAPP}?text=${message}`, '_blank');
   };
+
+  if (isLoading) {
+    return (
+      <div className="w-full flex flex-col items-center justify-center py-12">
+        <Typography variant="body" color="light-bg">Carregando pedidos...</Typography>
+      </div>
+    );
+  }
 
   if (orders.length === 0) {
     return (
@@ -93,7 +107,7 @@ export function OrdersSection({
                   Algum problema com o pedido?
                 </Button>
                 <Button asChild variant="modal" className="flex-1 md:flex-none">
-                  <Link href={`${PROFILE_PATHS.orders}/${order.id}`}>Detalhes</Link>
+                  <Link href={`${PROFILE_PATHS.orders}/${order.id}${listQuery ? `?${listQuery}` : ''}`}>Detalhes</Link>
                 </Button>
               </div>
             </div>

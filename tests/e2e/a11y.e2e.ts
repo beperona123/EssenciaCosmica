@@ -26,6 +26,15 @@ async function settle(page: Page, landmark: ReturnType<Page['getByText']>) {
       return opacity;
     }))
     .toBe(1);
+  // …and for every finite entrance animation (framer-motion runs on WAAPI) to finish, so axe
+  // never samples a colour mid-fade. Infinite loops (spinners, pulses) are ignored.
+  await expect
+    .poll(() => page.evaluate(() =>
+      document.getAnimations().filter((a) =>
+        a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity),
+      ).length,
+    ))
+    .toBe(0);
 }
 
 /** Soft, so one run reports every page's violations; each node names its element and, for contrast, the colours. */

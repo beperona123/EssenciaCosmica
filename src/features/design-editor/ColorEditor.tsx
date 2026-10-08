@@ -97,6 +97,10 @@ export function ColorEditor() {
           <ColorInput label="Warning Container" configKey="warningContainer" config={config} onChange={handleColorChange} />
           <ColorInput label="Info" configKey="info" config={config} onChange={handleColorChange} />
           <ColorInput label="Info Container" configKey="infoContainer" config={config} onChange={handleColorChange} />
+          <ColorInput label="Success on Surface (text)" configKey="successOnSurface" config={config} onChange={handleColorChange} />
+          <ColorInput label="Error on Surface (text)" configKey="errorOnSurface" config={config} onChange={handleColorChange} />
+          <ColorInput label="Warning on Surface (text)" configKey="warningOnSurface" config={config} onChange={handleColorChange} />
+          <ColorInput label="Info on Surface (text)" configKey="infoOnSurface" config={config} onChange={handleColorChange} />
         </AccordionContent>
       </AccordionItem>
     </Accordion>

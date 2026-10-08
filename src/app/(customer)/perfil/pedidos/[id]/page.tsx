@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { Metadata } from 'next';
 import { ProfileOrderPage } from '@/features/profile/pages/ProfileOrderPage';
 
@@ -8,5 +9,10 @@ export const metadata: Metadata = {
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <ProfileOrderPage key={id} orderId={id} />;
+  return (
+    // The back arrow reads the list's page from the URL's query.
+    <Suspense>
+      <ProfileOrderPage key={id} orderId={id} />
+    </Suspense>
+  );
 }

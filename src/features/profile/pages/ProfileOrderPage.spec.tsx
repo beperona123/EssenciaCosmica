@@ -6,8 +6,10 @@ import { render, screen, waitFor, act, fireEvent } from '@testing-library/react'
 const mockPush = jest.fn();
 // Stable, like Next's own router (the page's fetch depends on it).
 const mockRouter = { push: mockPush, replace: jest.fn(), prefetch: jest.fn() };
+let mockSearch = '';
 jest.mock('next/navigation', () => ({
   useRouter: () => mockRouter,
+  useSearchParams: () => new URLSearchParams(mockSearch),
 }));
 const mockLogout = jest.fn().mockResolvedValue(undefined);
 jest.mock('@/features/auth/providers/AuthProvider', () => ({
@@ -50,6 +52,7 @@ beforeEach(() => {
   mockPush.mockClear();
   mockLogout.mockClear();
   panelProps.length = 0;
+  mockSearch = '';
 });
 
 describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail is the order page")', () => {
@@ -135,5 +138,52 @@ describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail i
 
     fireEvent.click(await screen.findByRole('button', { name: 'ver pedido #order-2' }));
     expect(mockPush).toHaveBeenCalledWith('/perfil/pedidos/order-2');
+  });
+  it('a failed charge request offers a retry instead of a spinner that never ends', async () => {
+    mockGet.mockResolvedValue(order('AWAITING_PAYMENT'));
+    render(<ProfileOrderPage orderId="order-1" />);
+    await screen.findByTestId('pix-panel');
+    const mounts = panelProps.length;
+
+    act(() => {
+      (panelProps.at(-1)!.onChargeError as () => void)();
+    });
+    expect(await screen.findByText('Não foi possível gerar o código Pix.')).toBeInTheDocument();
+    expect(screen.queryByTestId('pix-panel')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByTestId('pix-panel')).toBeInTheDocument();
+    expect(panelProps.length).toBeGreaterThan(mounts);
+  });
+
+  it('when the charge expires on the page, its expired screen stays and the rest of the order refreshes to cancelled', async () => {
+    mockGet
+      .mockResolvedValueOnce(order('AWAITING_PAYMENT'))
+      .mockResolvedValue(order('CANCELLED', { cancellationReason: 'O pagamento do pedido não foi confirmado' }));
+    render(<ProfileOrderPage orderId="order-1" />);
+    await screen.findByTestId('pix-panel');
+    const mounts = panelProps.length;
+
+    await act(async () => {
+      (panelProps.at(-1)!.onExpired as () => void)();
+    });
+    // The order itself reflects the cancellation (reason in the totals card)…
+    expect(await screen.findByText('O pagamento do pedido não foi confirmado')).toBeInTheDocument();
+    // …while the panel, not a second block, keeps showing "O tempo para pagar acabou" (pix-payment-screen "Charge expired").
+    expect(screen.getByTestId('pix-panel')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Pedido cancelado' })).not.toBeInTheDocument();
+    expect(panelProps.at(-1)!.orderId).toBe('order-1');
+    expect(panelProps.length).toBeGreaterThan(mounts); // re-rendered, same key: not remounted
+  });
+
+  it('the back arrow returns to the list page the buyer came from (D2)', async () => {
+    mockSearch = 'page=3&limit=50';
+    mockGet.mockResolvedValue(order('SHIPPED'));
+    render(<ProfileOrderPage orderId="order-1" />);
+
+    expect(await screen.findByRole('link', { name: 'Voltar para meus pedidos' })).toHaveAttribute(
+      'href',
+      '/perfil/pedidos?page=3&limit=50',
+    );
   });
 });

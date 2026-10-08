@@ -7,6 +7,7 @@ import { Button } from '@/reusable/ui/button';
 import { Loader2, Copy, Check, XCircle } from 'lucide-react';
 import { appToast } from '@/lib/toast';
 import { formatPrice } from '../lib/freight';
+import { PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 
 interface PixCharge {
   id: string;
@@ -67,6 +68,8 @@ export interface PixPaymentPanelProps {
   onConfirmed: (orderId: string) => void;
   /** "Fazer novo pedido" on an expired charge. */
   onNewOrder: () => void;
+  /** The deadline passed and the order was cancelled (the order page refreshes itself). */
+  onExpired?: () => void;
   /** The charge couldn't be fetched (already toasted). */
   onChargeError?: () => void;
   /** An order status this panel doesn't handle (neither awaiting, paid nor cancelled). */
@@ -79,7 +82,8 @@ export interface PixPaymentPanelProps {
 const POLL_INTERVAL_MS = 4000;
 const ENDING_THRESHOLD_MS = 120_000;
 const CONFIRMED_MOMENT_MS = 1000;
-const PAID_STATUSES = ['PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED', 'REPLACED'];
+/** Paid, or paid and since replaced: either way the charge is settled. */
+const SETTLED_STATUSES: readonly string[] = [...PAID_ORDER_STATUSES, 'REPLACED'];
 
 /**
  * The Pix payment for one order: amount, QR code, copy, countdown, polling
@@ -93,6 +97,7 @@ export function PixPaymentPanel({
   showDeadline = false,
   onConfirmed,
   onNewOrder,
+  onExpired,
   onChargeError,
   onUnexpectedStatus,
   onPhaseChange,
@@ -111,6 +116,7 @@ export function PixPaymentPanel({
   const phase: PixPanelPhase = isConfirmed ? 'confirmed' : isExpired ? 'expired' : charge ? 'awaiting' : 'loading';
   useEffect(() => {
     onPhaseChange?.(phase);
+    if (phase === 'expired') onExpired?.();
     // Report phase changes only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
@@ -155,7 +161,7 @@ export function PixPaymentPanel({
         // server-side by PaymentExpiryService) shows the expired state.
         if (data.status && data.status !== 'AWAITING_PAYMENT') {
           clearInterval(interval);
-          if (PAID_STATUSES.includes(data.status)) {
+          if (SETTLED_STATUSES.includes(data.status)) {
             confirm(orderId);
           } else if (data.status === 'CANCELLED') {
             setIsExpired(true);
@@ -193,7 +199,7 @@ export function PixPaymentPanel({
             const status = res.data?.data?.status;
             if (status === 'CANCELLED') {
               setIsExpired(true);
-            } else if (PAID_STATUSES.includes(status)) {
+            } else if (SETTLED_STATUSES.includes(status)) {
               confirm(orderId);
             }
           })

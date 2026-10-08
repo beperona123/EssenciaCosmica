@@ -5,7 +5,7 @@ import { getClientIp } from '@/lib/getClientIp';
 import { isAllowedAdminIp } from '@/lib/adminIpAllowlist';
 import { isRemotePreviewEnabled, verifyRemotePreviewToken } from '@/lib/remote-preview-gate';
 import { sessionCookieOptions } from '@/lib/auth/sessionCookie';
-import { safeReturnTo } from '@/features/profile/lib/returnTo';
+import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
 
 const REMOTE_PREVIEW_PATH = '/remote-preview';
 
@@ -209,9 +209,7 @@ export async function proxy(request: NextRequest) {
     if (isAdminRoute) return redirect('/admin/login');
     // Back to the page that asked for the login once it succeeds
     // (auth "Login returns to the page that required it").
-    const login = new URL('/login', request.url);
-    login.searchParams.set('returnTo', pathname + (request.nextUrl.search ?? ''));
-    return redirect(login);
+    return redirect(withReturnTo('/login', pathname + (request.nextUrl.search ?? '')));
   }
 
   if (requiresAdmin && payload.role !== 'ADMIN') {

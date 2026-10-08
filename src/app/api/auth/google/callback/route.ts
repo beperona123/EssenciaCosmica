@@ -12,8 +12,7 @@ import {
   GOOGLE_STATE_COOKIE_DELETE,
   isMatchingState,
 } from '@/lib/auth/googleOAuthState';
-import { safeReturnTo } from '@/features/profile/lib/returnTo';
-import { withReturnTo } from '@/features/auth/lib/loginReturnTo';
+import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
 
 /**
  * When set, the token/userinfo exchange below returns canned data (read off
@@ -40,15 +39,19 @@ export async function GET(req: NextRequest) {
   cookieStore.delete(GOOGLE_STATE_COOKIE_DELETE);
   const returnTo = safeReturnTo(cookieStore.get(GOOGLE_RETURN_TO_COOKIE)?.value);
   cookieStore.delete(GOOGLE_RETURN_TO_COOKIE_DELETE);
+  // A failed or cancelled sign-in goes back to /login still carrying the
+  // destination, so the next attempt (password or Google) lands there.
+  const loginError = (code: string, destination: string) =>
+    destination === '/' ? `/login?error=${code}` : `/login?error=${code}&returnTo=${encodeURIComponent(destination)}`;
 
   if (searchParams.get('error') === 'access_denied') {
-    return NextResponse.redirect(new URL('/login?error=GOOGLE_CANCELLED', req.url));
+    return NextResponse.redirect(new URL(loginError('GOOGLE_CANCELLED', returnTo), req.url));
   }
   if (!isMatchingState(searchParams.get('state'), storedState)) {
-    return NextResponse.redirect(new URL('/login?error=GOOGLE_STATE_MISMATCH', req.url));
+    return NextResponse.redirect(new URL(loginError('GOOGLE_STATE_MISMATCH', returnTo), req.url));
   }
   if (!code) {
-    return NextResponse.redirect(new URL('/login?error=NO_CODE', req.url));
+    return NextResponse.redirect(new URL(loginError('NO_CODE', returnTo), req.url));
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -81,7 +84,7 @@ export async function GET(req: NextRequest) {
 
       if (!tokenResponse.ok || !token.success) {
         console.error('Google Token Error:', tokenData);
-        return NextResponse.redirect(new URL('/login?error=GOOGLE_AUTH_FAILED', req.url));
+        return NextResponse.redirect(new URL(loginError('GOOGLE_AUTH_FAILED', returnTo), req.url));
       }
 
       const userResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
@@ -89,7 +92,7 @@ export async function GET(req: NextRequest) {
       });
 
       if (!userResponse.ok) {
-        return NextResponse.redirect(new URL('/login?error=GOOGLE_USER_FETCH_FAILED', req.url));
+        return NextResponse.redirect(new URL(loginError('GOOGLE_USER_FETCH_FAILED', returnTo), req.url));
       }
       rawUserInfo = await userResponse.json();
     }
@@ -98,7 +101,7 @@ export async function GET(req: NextRequest) {
     const userInfo = googleUserInfoSchema.safeParse(rawUserInfo);
     if (!userInfo.success) {
       console.error('Google userinfo fora do contrato esperado:', userInfo.error.issues.map((i) => i.path.join('.')));
-      return NextResponse.redirect(new URL('/login?error=GOOGLE_USER_FETCH_FAILED', req.url));
+      return NextResponse.redirect(new URL(loginError('GOOGLE_USER_FETCH_FAILED', returnTo), req.url));
     }
     const userData = userInfo.data;
 
@@ -121,8 +124,8 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     console.error('Google OAuth Error:', error);
     if (error instanceof ConflictError && error.code === 'OAUTH_CONFLICT') {
-      return NextResponse.redirect(new URL('/login?error=OAUTH_CONFLICT', req.url));
+      return NextResponse.redirect(new URL(loginError('OAUTH_CONFLICT', returnTo), req.url));
     }
-    return NextResponse.redirect(new URL('/login?error=INTERNAL_ERROR', req.url));
+    return NextResponse.redirect(new URL(loginError('INTERNAL_ERROR', returnTo), req.url));
   }
 }

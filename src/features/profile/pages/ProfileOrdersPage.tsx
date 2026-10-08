@@ -10,10 +10,18 @@ import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 
 const DEFAULT_LIMIT = 20;
+/** The page sizes `ListPagination`'s selector offers (all within the API's max of 100). */
+const LIMIT_OPTIONS = [10, 20, 50, 100];
 
 function positiveInt(value: string | null, fallback: number): number {
   const parsed = Number.parseInt(value ?? '', 10);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/** `?limit=` only when it is one of the offered sizes, so client and API page alike. */
+function pageSize(value: string | null): number {
+  const parsed = positiveInt(value, DEFAULT_LIMIT);
+  return LIMIT_OPTIONS.includes(parsed) ? parsed : DEFAULT_LIMIT;
 }
 
 /**
@@ -26,35 +34,48 @@ export function ProfileOrdersPage() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const page = positiveInt(searchParams.get('page'), 1);
-  const limit = positiveInt(searchParams.get('limit'), DEFAULT_LIMIT);
+  const limit = pageSize(searchParams.get('limit'));
 
   const [orders, setOrders] = React.useState<OrderData[]>([]);
   const [total, setTotal] = React.useState(0);
   const [hasError, setHasError] = React.useState(false);
+  const [isLoading, setIsLoading] = React.useState(true);
+
+  const goTo = React.useCallback((nextPage: number, nextLimit: number) => {
+    const params = new URLSearchParams();
+    if (nextPage !== 1) params.set('page', String(nextPage));
+    if (nextLimit !== DEFAULT_LIMIT) params.set('limit', String(nextLimit));
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname);
+  }, [router, pathname]);
 
   const loadOrders = React.useCallback(() => {
     setHasError(false);
+    setIsLoading(true);
     axios.get('/api/orders', { params: { page, limit } })
       .then((res) => {
+        const nextTotal: number = res.data.total;
+        const lastPage = Math.max(1, Math.ceil(nextTotal / limit));
+        // A stale or bookmarked page past the end: go to the last one instead.
+        if (page > lastPage) {
+          goTo(lastPage, limit);
+          return;
+        }
         setOrders((res.data.data as ApiOrder[]).map(mapApiOrder));
-        setTotal(res.data.total);
+        setTotal(nextTotal);
+        setIsLoading(false);
       })
-      .catch(() => setHasError(true));
-  }, [page, limit]);
+      .catch(() => {
+        setHasError(true);
+        setIsLoading(false);
+      });
+  }, [page, limit, goTo]);
 
   React.useEffect(() => {
     // Data fetch; `loadOrders` only calls its own setters.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadOrders();
   }, [loadOrders]);
-
-  const goTo = (nextPage: number, nextLimit: number) => {
-    const params = new URLSearchParams();
-    if (nextPage !== 1) params.set('page', String(nextPage));
-    if (nextLimit !== DEFAULT_LIMIT) params.set('limit', String(nextLimit));
-    const query = params.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname);
-  };
 
   if (hasError) {
     return (
@@ -76,6 +97,8 @@ export function ProfileOrdersPage() {
       total={total}
       onPageChange={(next) => goTo(next, limit)}
       onLimitChange={(next) => goTo(1, next)}
+      listQuery={searchParams.toString()}
+      isLoading={isLoading}
     />
   );
 }

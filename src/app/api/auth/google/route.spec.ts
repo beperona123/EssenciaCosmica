@@ -83,6 +83,11 @@ describe('GET /api/auth/google', () => {
     expect(mockCookieStore.set).not.toHaveBeenCalledWith('googleOAuthReturnTo', expect.anything(), expect.anything());
   });
 
+  it('a start without a returnTo clears one left by an abandoned earlier attempt', async () => {
+    await start();
+    expect(mockCookieStore.delete).toHaveBeenCalledWith({ name: 'googleOAuthReturnTo', path: '/api/auth/google' });
+  });
+
   it('uses a new state on every start', async () => {
     const first = (await start()).url.searchParams.get('state');
     const second = (await start()).url.searchParams.get('state');

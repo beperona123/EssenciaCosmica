@@ -3,11 +3,12 @@
 import React from 'react';
 import axios from 'axios';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { CheckCircle2, SearchX, XCircle } from 'lucide-react';
 import { errorStatus } from '@/lib/httpError';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
-import { withReturnTo } from '@/features/auth/lib/loginReturnTo';
+import { withReturnTo } from '@/lib/auth/returnTo';
+import { PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 import { PixPaymentPanel } from '@/features/checkout/components/PixPaymentPanel';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
@@ -15,8 +16,6 @@ import { OrderDetailsSection } from '../components/OrderDetailsSection';
 import { PROFILE_PATHS } from '../components/ProfileSidebar';
 import { mapApiOrder, ApiOrder } from '../data/mapApiOrder';
 import { OrderData } from '../schemas/orders.schema';
-
-const PAID_STATUSES: OrderData['status'][] = ['PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED', 'REPLACED'];
 
 type LoadState =
   | { kind: 'loading' }
@@ -57,7 +56,16 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
   const router = useRouter();
   const { logout } = useAuth();
   const [state, setState] = React.useState<LoadState>({ kind: 'loading' });
+  // A failed charge request shows a retry; each retry mounts a fresh panel.
+  const [chargeFailed, setChargeFailed] = React.useState(false);
+  const [panelKey, setPanelKey] = React.useState(0);
+  // The deadline passed while the panel was on screen: it keeps its own
+  // "O tempo para pagar acabou" state while the rest of the order refreshes.
+  const [expiredInPlace, setExpiredInPlace] = React.useState(false);
   const here = `${PROFILE_PATHS.orders}/${orderId}`;
+  // The list page the buyer came from (`?page=&limit=`), for the back arrow (D2).
+  const listQuery = useSearchParams().toString();
+  const backHref = listQuery ? `${PROFILE_PATHS.orders}?${listQuery}` : PROFILE_PATHS.orders;
 
   const load = React.useCallback(() => {
     axios.get(`/api/orders/${orderId}`)
@@ -121,19 +129,41 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
 
   const { order } = state;
   let payment: React.ReactNode = null;
-  if (order.status === 'AWAITING_PAYMENT') {
+  if (order.status === 'AWAITING_PAYMENT' && chargeFailed) {
+    payment = (
+      <section className="w-full flex flex-col items-center gap-3 border border-umber rounded-[var(--radius)] px-5 py-6 text-center">
+        <Typography variant="body" color="light-bg">Não foi possível gerar o código Pix.</Typography>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setChargeFailed(false);
+            setPanelKey((k) => k + 1);
+            load();
+          }}
+        >
+          Tentar novamente
+        </Button>
+      </section>
+    );
+  } else if (order.status === 'AWAITING_PAYMENT' || (order.status === 'CANCELLED' && expiredInPlace)) {
     payment = (
       <PixPaymentPanel
+        key={panelKey}
         orderId={order.id}
         mode="resume"
         variant="inline"
         showDeadline
         onConfirmed={load}
         onNewOrder={() => router.push('/carrinho')}
+        onExpired={() => {
+          setExpiredInPlace(true);
+          load();
+        }}
+        onChargeError={() => setChargeFailed(true)}
         onUnexpectedStatus={load}
       />
     );
-  } else if (PAID_STATUSES.includes(order.status) && order.status !== 'REPLACED') {
+  } else if (PAID_ORDER_STATUSES.includes(order.status)) {
     payment = (
       <PaymentOutcome tone="success" title="Pagamento confirmado">
         <Typography variant="body" color="light-bg" className="!text-sm">
@@ -156,6 +186,7 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
   return (
     <OrderDetailsSection
       order={order}
+      backHref={backHref}
       payment={payment}
       onViewReplacement={order.replacedByOrderId ? () => router.push(`${PROFILE_PATHS.orders}/${order.replacedByOrderId}`) : undefined}
     />

@@ -29,6 +29,11 @@ export type DesignConfig = {
     warningContainer: string;
     info: string;
     infoContainer: string;
+    /** Status text drawn straight on the light `surface` (AA, 4.5:1): order statuses, discounts, reasons. */
+    successOnSurface: string;
+    errorOnSurface: string;
+    warningOnSurface: string;
+    infoOnSurface: string;
   };
   typography: {
     headlineFont: string;
@@ -76,6 +81,11 @@ export const DEFAULT_DESIGN_CONFIG: DesignConfig = {
     warningContainer: "#FEF3C7",
     info: "#2563EB",
     infoContainer: "#DBEAFE",
+    // The plain status colours fall to about 2-3:1 as text on `surface`; these meet AA (storefront-accessibility).
+    successOnSurface: "#016630",
+    errorOnSurface: "#9F0712",
+    warningOnSurface: "#7B3306",
+    infoOnSurface: "#193CB8",
   },
   typography: {
     headlineFont: "Cinzel Decorative",
@@ -238,6 +248,10 @@ export function DesignSystemProvider({
           --color-warning-container: ${config.colors.warningContainer || "#FEF3C7"};
           --color-info: ${config.colors.info || "#2563EB"};
           --color-info-container: ${config.colors.infoContainer || "#DBEAFE"};
+          --color-success-on-surface: ${config.colors.successOnSurface || "#016630"};
+          --color-error-on-surface: ${config.colors.errorOnSurface || "#9F0712"};
+          --color-warning-on-surface: ${config.colors.warningOnSurface || "#7B3306"};
+          --color-info-on-surface: ${config.colors.infoOnSurface || "#193CB8"};
           
           --font-headline: "${config.typography.headlineFont}", serif;
           --font-body: "${config.typography.bodyFont}", sans-serif;

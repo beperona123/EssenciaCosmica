@@ -66,4 +66,15 @@ describe('PixPaymentPanel (inline, order page)', () => {
     await waitFor(() => expect(onConfirmed).toHaveBeenCalledWith('order-1'));
     expect(screen.queryByText('Abrindo seu pedido…')).not.toBeInTheDocument();
   });
+  it('tells the page when the charge expired and the order was cancelled', async () => {
+    jest.useFakeTimers();
+    const onExpired = jest.fn();
+    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED' } } });
+    render(<PixPaymentPanel orderId="order-1" mode="resume" variant="inline" showDeadline onConfirmed={jest.fn()} onNewOrder={jest.fn()} onExpired={onExpired} />);
+    await act(async () => { await Promise.resolve(); });
+
+    await act(async () => { jest.advanceTimersByTime(4000); });
+
+    await waitFor(() => expect(onExpired).toHaveBeenCalledTimes(1));
+  });
 });

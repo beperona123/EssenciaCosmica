@@ -26,13 +26,13 @@ describe('OrdersSection', () => {
     expect(screen.getByText('Pedido #999')).toBeInTheDocument();
   });
 
-  it('colours the status label semantically (awaiting = amber, delivered = green)', () => {
+  it('colours the status label with the on-surface status tokens (awaiting = warning, delivered = success)', () => {
     const { rerender } = render(<OrdersSection orders={mockOrders} />);
-    expect(screen.getByText('Aguardando Pagamento').className).toMatch(/amber/);
-    expect(screen.getByText('Aguardando Pagamento').className).toMatch(/amber/);
+    expect(screen.getByText('Aguardando Pagamento').className).toMatch(/warning-on-surface/);
+    expect(screen.getByText('Aguardando Pagamento').className).toMatch(/warning-on-surface/);
 
     rerender(<OrdersSection orders={[{ ...mockOrders[0], status: 'DELIVERED' }]} />);
-    expect(screen.getByText('Entregue').className).toMatch(/green/);
+    expect(screen.getByText('Entregue').className).toMatch(/success-on-surface/);
   });
 
   it('formats the order date as DD/MM/YYYY', () => {
@@ -54,5 +54,9 @@ describe('OrdersSection', () => {
   it('opens each order at its own URL (profile "Each profile section has its own URL")', () => {
     render(<OrdersSection orders={[{ ...mockOrders[0], id: 'order-abc' }]} />);
     expect(screen.getByRole('link', { name: /detalhes/i })).toHaveAttribute('href', '/perfil/pedidos/order-abc');
+  });
+  it('carries the list page into the order link, so coming back keeps it', () => {
+    render(<OrdersSection orders={[{ ...mockOrders[0], id: 'order-abc' }]} listQuery="page=3&limit=50" />);
+    expect(screen.getByRole('link', { name: /detalhes/i })).toHaveAttribute('href', '/perfil/pedidos/order-abc?page=3&limit=50');
   });
 });

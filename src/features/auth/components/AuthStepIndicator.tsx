@@ -32,7 +32,7 @@ export function AuthStepIndicator({ steps, currentStep }: AuthStepIndicatorProps
           >
             <Typography 
               variant="label" 
-              className={`text-[0.65rem] md:text-xs tracking-wider transition-colors duration-300 ${isActive || isCompleted ? 'text-umber font-semibold' : 'text-gray-700'}`}
+              className={`text-[0.65rem] md:text-xs tracking-wider transition-colors duration-300 ${isActive || isCompleted ? 'text-umber font-semibold' : 'text-umber'}`}
             >
               {step.title}
             </Typography>

@@ -259,6 +259,14 @@ describe('GET /api/auth/google/callback — state and outcome feedback (google-s
       expect(location.searchParams.get('returnTo')).toBe('/perfil/pedidos/order-1');
     });
 
+    it('a failed or cancelled sign-in keeps the destination on the login page it returns to', async () => {
+      holdStateCookie(STATE, '/perfil/pedidos/order-1');
+      const location = await locationOf(makeRequest(null, { error: 'access_denied', state: STATE }));
+      expect(location.pathname).toBe('/login');
+      expect(location.searchParams.get('error')).toBe('GOOGLE_CANCELLED');
+      expect(location.searchParams.get('returnTo')).toBe('/perfil/pedidos/order-1');
+    });
+
     it('a foreign value in the cookie is ignored', async () => {
       holdStateCookie(STATE, '//evil.test/');
       mockGoogleLoginOrRegister.mockResolvedValue({ accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: true });
