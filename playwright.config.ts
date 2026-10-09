@@ -37,7 +37,9 @@ export default defineConfig({
   globalTeardown: './tests/e2e/global-teardown.ts',
   use: {
     baseURL: `http://localhost:${port}`,
-    trace: 'on',
+    // CI keeps traces only for failed tests: a trace for every test made each full run
+    // upload ~1.5 GB of reports, and the private free plan's artifact storage is ~0.5 GB.
+    trace: process.env.CI ? 'retain-on-failure' : 'on',
   },
   projects: [
     {
