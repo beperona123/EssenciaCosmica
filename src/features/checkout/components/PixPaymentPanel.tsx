@@ -7,7 +7,7 @@ import { Button } from '@/reusable/ui/button';
 import { Loader2, Copy, Check, XCircle } from 'lucide-react';
 import { appToast } from '@/lib/toast';
 import { formatPrice } from '../lib/freight';
-import { PAID_ORDER_STATUSES, PIX_EXPIRY_CANCELLATION_REASON } from '@/lib/constants/order-status';
+import { PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 
 interface PixCharge {
   id: string;
@@ -68,11 +68,11 @@ export interface PixPaymentPanelProps {
   onConfirmed: (orderId: string) => void;
   /** "Fazer novo pedido" on an expired charge. */
   onNewOrder: () => void;
-  /** The order was cancelled because its Pix deadline passed (the order page refreshes itself). */
+  /** The Pix deadline passed and the order was cancelled (the order page refreshes itself). */
   onExpired?: () => void;
   /** The charge couldn't be fetched (already toasted). */
   onChargeError?: () => void;
-  /** A status this panel doesn't handle: neither awaiting, paid, nor cancelled by the Pix deadline. */
+  /** An order status this panel doesn't handle (neither awaiting, paid nor cancelled). */
   onUnexpectedStatus?: () => void;
   onPhaseChange?: (phase: PixPanelPhase) => void;
   /** Extra actions under the waiting line, while awaiting (the modal's "Fechar e pagar depois"). */
@@ -83,12 +83,12 @@ const POLL_INTERVAL_MS = 4000;
 const ENDING_THRESHOLD_MS = 120_000;
 const CONFIRMED_MOMENT_MS = 1000;
 /**
- * Cancelled because the Pix deadline passed — told by the reason the server
- * recorded, not by the device clock. Any other cancellation (e.g. by the store)
- * is not an expired charge.
+ * An order awaiting payment can only be cancelled by `PaymentExpiryService` at
+ * its Pix deadline (`orderStatusMachine`: AWAITING_PAYMENT -> CANCELLED is
+ * `system`-only), so CANCELLED here always means the charge expired.
  */
-function isExpiryCancellation(order: { status?: string; cancellationReason?: string | null } | undefined): boolean {
-  return order?.status === 'CANCELLED' && order.cancellationReason === PIX_EXPIRY_CANCELLATION_REASON;
+function cancelledAtDeadline(order: { status?: string } | undefined): boolean {
+  return order?.status === 'CANCELLED';
 }
 
 /** Paid, or paid and since replaced: either way the charge is settled. */
@@ -172,7 +172,7 @@ export function PixPaymentPanel({
           clearInterval(interval);
           if (SETTLED_STATUSES.includes(data.status)) {
             confirm(orderId);
-          } else if (isExpiryCancellation(data)) {
+          } else if (cancelledAtDeadline(data)) {
             setIsExpired(true);
           } else {
             onUnexpectedStatus?.();
@@ -206,12 +206,10 @@ export function PixPaymentPanel({
         axios.get(`/api/orders/${orderId}`)
           .then((res) => {
             const data = res.data?.data;
-            if (isExpiryCancellation(data)) {
+            if (cancelledAtDeadline(data)) {
               setIsExpired(true);
             } else if (SETTLED_STATUSES.includes(data?.status)) {
               confirm(orderId);
-            } else if (data?.status && data.status !== 'AWAITING_PAYMENT') {
-              onUnexpectedStatus?.();
             }
           })
           .catch(() => {

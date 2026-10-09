@@ -78,35 +78,16 @@ describe('PixPaymentPanel (inline, order page)', () => {
 
     await waitFor(() => expect(onExpired).toHaveBeenCalledTimes(1));
   });
-  it('a cancellation for any other reason hands straight back to the page, never showing "O tempo para pagar acabou"', async () => {
+  it('an awaiting order found cancelled is an expired charge, whatever reason text it carries', async () => {
     jest.useFakeTimers();
     const onExpired = jest.fn();
-    const onUnexpectedStatus = jest.fn();
-    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED', cancellationReason: 'Cancelado pela loja' } } });
-    render(<PixPaymentPanel orderId="order-1" mode="resume" variant="inline" showDeadline onConfirmed={jest.fn()} onNewOrder={jest.fn()} onExpired={onExpired} onUnexpectedStatus={onUnexpectedStatus} />);
+    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED', cancellationReason: null } } });
+    render(<PixPaymentPanel orderId="order-1" mode="resume" variant="inline" showDeadline onConfirmed={jest.fn()} onNewOrder={jest.fn()} onExpired={onExpired} />);
     await act(async () => { await Promise.resolve(); });
 
     await act(async () => { jest.advanceTimersByTime(4000); });
 
-    await waitFor(() => expect(onUnexpectedStatus).toHaveBeenCalledTimes(1));
-    expect(onExpired).not.toHaveBeenCalled();
-    expect(screen.queryByText('O tempo para pagar acabou')).not.toBeInTheDocument();
-  });
-
-  it('a store cancellation found by the at-deadline read is not treated as an expired charge either', async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date('2030-01-01T14:31:58.000Z'));
-    const onExpired = jest.fn();
-    const onUnexpectedStatus = jest.fn();
-    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED', cancellationReason: 'Cancelado pela loja' } } });
-    render(<PixPaymentPanel orderId="order-1" mode="resume" variant="inline" showDeadline onConfirmed={jest.fn()} onNewOrder={jest.fn()} onExpired={onExpired} onUnexpectedStatus={onUnexpectedStatus} />);
-    await act(async () => { await Promise.resolve(); });
-
-    await act(async () => { jest.advanceTimersByTime(3000); }); // past expiresAt (14:32:00), before the 4s poll
-    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-
-    await waitFor(() => expect(onUnexpectedStatus).toHaveBeenCalled());
-    expect(onExpired).not.toHaveBeenCalled();
-    expect(screen.queryByText('O tempo para pagar acabou')).not.toBeInTheDocument();
+    await waitFor(() => expect(onExpired).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('O tempo para pagar acabou')).toBeInTheDocument();
   });
 });

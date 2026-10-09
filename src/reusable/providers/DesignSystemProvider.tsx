@@ -109,22 +109,32 @@ export const DEFAULT_DESIGN_CONFIG: DesignConfig = {
  * A saved config over the defaults, one level deep: a config saved before a
  * token existed (e.g. the `*OnSurface` colours) still gets that token's default.
  */
-export function mergeDesignConfig(saved: unknown): DesignConfig {
+export function mergeDesignConfig(saved: unknown, base: DesignConfig = DEFAULT_DESIGN_CONFIG): DesignConfig {
   // Anything that isn't a config object (`null`, a number) counts as nothing saved.
-  const config = (saved && typeof saved === 'object' ? saved : {}) as PartialDesignConfig;
+  const config = isPlainObject(saved) ? saved : {};
   return {
-    colors: withDefaults(DEFAULT_DESIGN_CONFIG.colors, config.colors),
-    typography: withDefaults(DEFAULT_DESIGN_CONFIG.typography, config.typography),
-    spacing: withDefaults(DEFAULT_DESIGN_CONFIG.spacing, config.spacing),
-    components: withDefaults(DEFAULT_DESIGN_CONFIG.components, config.components),
+    colors: withDefaults(base.colors, config.colors),
+    typography: withDefaults(base.typography, config.typography),
+    spacing: withDefaults(base.spacing, config.spacing),
+    components: withDefaults(base.components, config.components),
   };
 }
 
-/** `values` over `defaults`, skipping blanks: a value cleared to '' keeps the default, not an empty CSS variable. */
-function withDefaults<T extends object>(defaults: T, values: Partial<T> | undefined): T {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * `values` over `defaults`, keeping only non-blank strings for known keys: a
+ * value cleared to '' (or not a string) keeps the default, never an empty or
+ * `[object Object]` CSS variable.
+ */
+function withDefaults<T extends object>(defaults: T, values: unknown): T {
   const out = { ...defaults } as Record<string, unknown>;
-  for (const [key, value] of Object.entries(values ?? {})) {
-    if (value !== '' && value !== null && value !== undefined) out[key] = value;
+  if (!isPlainObject(values)) return out as T;
+  for (const key of Object.keys(defaults)) {
+    const value = values[key];
+    if (typeof value === 'string' && value.trim() !== '') out[key] = value;
   }
   return out as T;
 }
@@ -183,14 +193,8 @@ export function DesignSystemProvider({
 
   const updateConfig = (newConfig: PartialDesignConfig) => {
     setConfig((prev) => {
-      const updated = {
-        ...prev,
-        ...newConfig,
-        colors: { ...prev.colors, ...(newConfig.colors || {}) },
-        typography: { ...prev.typography, ...(newConfig.typography || {}) },
-        spacing: { ...prev.spacing, ...(newConfig.spacing || {}) },
-        components: { ...(prev.components || DEFAULT_DESIGN_CONFIG.components), ...(newConfig.components || {}) },
-      };
+      // Same normalization as a load: blanks and non-objects keep what was there.
+      const updated = mergeDesignConfig(newConfig, prev);
       localStorage.setItem("essencia-design-config", JSON.stringify(updated));
       return updated;
     });
@@ -272,10 +276,10 @@ export function DesignSystemProvider({
           --color-warning-container: ${config.colors.warningContainer || "#FEF3C7"};
           --color-info: ${config.colors.info || "#2563EB"};
           --color-info-container: ${config.colors.infoContainer || "#DBEAFE"};
-          --color-success-on-surface: ${config.colors.successOnSurface || "#016630"};
-          --color-error-on-surface: ${config.colors.errorOnSurface || "#9F0712"};
-          --color-warning-on-surface: ${config.colors.warningOnSurface || "#7B3306"};
-          --color-info-on-surface: ${config.colors.infoOnSurface || "#193CB8"};
+          --color-success-on-surface: ${config.colors.successOnSurface};
+          --color-error-on-surface: ${config.colors.errorOnSurface};
+          --color-warning-on-surface: ${config.colors.warningOnSurface};
+          --color-info-on-surface: ${config.colors.infoOnSurface};
           
           --font-headline: "${config.typography.headlineFont}", serif;
           --font-body: "${config.typography.bodyFont}", sans-serif;

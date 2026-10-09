@@ -17,4 +17,16 @@ describe('mergeDesignConfig', () => {
   it('keeps a token default when the saved value was cleared to an empty string', () => {
     expect(mergeDesignConfig({ colors: { errorOnSurface: '' } }).colors.errorOnSurface).toBe(DEFAULT_DESIGN_CONFIG.colors.errorOnSurface);
   });
+  it('ignores sections that are not objects and values that are not strings', () => {
+    const merged = mergeDesignConfig({ colors: 'red', typography: { headlineFont: {} }, spacing: ['x'] });
+    expect(merged).toEqual(DEFAULT_DESIGN_CONFIG);
+    expect(Object.keys(merged.colors)).toEqual(Object.keys(DEFAULT_DESIGN_CONFIG.colors));
+  });
+
+  it('merges an editor update onto the current config, keeping a cleared field as it was', () => {
+    const current = mergeDesignConfig({ colors: { primary: '#123456' } });
+    const updated = mergeDesignConfig({ colors: { primary: '', surface: '#ffffff' } }, current);
+    expect(updated.colors.primary).toBe('#123456');
+    expect(updated.colors.surface).toBe('#ffffff');
+  });
 });

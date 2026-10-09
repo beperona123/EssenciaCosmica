@@ -23,6 +23,14 @@ function pageSize(value: string | null): number {
   return DEFAULT_LIMIT_OPTIONS.includes(parsed) ? parsed : DEFAULT_LIMIT;
 }
 
+/** The list's own query for a page and size, defaults left out (`page=2&limit=50`). */
+function listQueryFor(page: number, limit: number): string {
+  const params = new URLSearchParams();
+  if (page !== 1) params.set('page', String(page));
+  if (limit !== DEFAULT_LIMIT) params.set('limit', String(limit));
+  return params.toString();
+}
+
 /**
  * `/perfil/pedidos`: the buyer's orders, a page at a time. The page and page
  * size live in the URL (`?page=&limit=`), so returning from an order keeps the
@@ -46,15 +54,11 @@ export function ProfileOrdersPage() {
   // The query of the page actually on screen, so each row links back to it
   // (not to a page still loading).
   const [shownQuery, setShownQuery] = React.useState('');
-  const currentQuery = searchParams.toString();
   // Only the latest request may update the list (a slower, older one is dropped).
   const latestRequest = React.useRef(0);
 
   const goTo = React.useCallback((nextPage: number, nextLimit: number) => {
-    const params = new URLSearchParams();
-    if (nextPage !== 1) params.set('page', String(nextPage));
-    if (nextLimit !== DEFAULT_LIMIT) params.set('limit', String(nextLimit));
-    const query = params.toString();
+    const query = listQueryFor(nextPage, nextLimit);
     router.replace(query ? `${pathname}?${query}` : pathname);
   }, [router, pathname]);
 
@@ -74,7 +78,7 @@ export function ProfileOrdersPage() {
         }
         setOrders((res.data.data as ApiOrder[]).map(mapApiOrder));
         setTotal(nextTotal);
-        setShownQuery(currentQuery);
+        setShownQuery(listQueryFor(page, limit));
         setHasLoaded(true);
         setIsFetching(false);
       })
@@ -83,7 +87,7 @@ export function ProfileOrdersPage() {
         setHasError(true);
         setIsFetching(false);
       });
-  }, [page, limit, goTo, currentQuery]);
+  }, [page, limit, goTo]);
 
   React.useEffect(() => {
     // Data fetch; `loadOrders` only calls its own setters.

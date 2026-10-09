@@ -186,20 +186,6 @@ describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail i
       '/perfil/pedidos?page=3&limit=50',
     );
   });
-  it('an order cancelled for another reason while the page is open shows "Pedido cancelado"', async () => {
-    mockGet
-      .mockResolvedValueOnce(order('AWAITING_PAYMENT'))
-      .mockResolvedValue(order('CANCELLED', { cancellationReason: 'Cancelado pela loja' }));
-    render(<ProfileOrderPage orderId="order-1" />);
-    await screen.findByTestId('pix-panel');
-
-    await act(async () => {
-      (panelProps.at(-1)!.onUnexpectedStatus as () => void)();
-    });
-    expect(await screen.findByRole('heading', { name: 'Pedido cancelado' })).toBeInTheDocument();
-    expect(screen.queryByTestId('pix-panel')).not.toBeInTheDocument();
-  });
-
   it('a session that expired on this page returns to it with the list page kept', async () => {
     mockSearch = 'page=3';
     mockGet.mockRejectedValue({ response: { status: 401 } });
