@@ -382,7 +382,9 @@ jobs:
         with:
           name: blob-report-${{ matrix.shardIndex }}
           path: blob-report/
-          retention-days: 7
+          # Only e2e-merge-report reads it, minutes later. The private free plan's artifact
+          # storage is ~0.5 GB, so nothing is kept longer than it's needed.
+          retention-days: 1
 
   e2e-merge-report:
     name: 3 · E2E report (info only)
@@ -420,7 +422,7 @@ jobs:
         with:
           name: e2e-report
           path: playwright-report/
-          retention-days: 14
+          retention-days: 3
 
   ci-passed:
     name: '✅ Verdict: all required checks'
