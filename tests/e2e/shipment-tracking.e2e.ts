@@ -292,9 +292,9 @@ test.describe('Shipment tracking webhooks', () => {
     // The buyer sees the tracking code and a rastreio link in their profile.
     await signInBuyer(page, buyerEmail);
     await page.goto('/perfil');
-    await page.getByRole('button', { name: 'Meus Pedidos' }).click();
+    await page.getByRole('link', { name: 'Meus Pedidos' }).click();
     await expect(page.getByText('Enviado')).toBeVisible();
-    await page.getByRole('button', { name: 'Detalhes' }).click();
+    await page.getByRole('link', { name: 'Detalhes' }).click();
     await expect(page.getByText(trackingCode)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Rastrear pedido' })).toBeVisible();
 

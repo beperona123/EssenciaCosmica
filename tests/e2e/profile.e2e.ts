@@ -74,7 +74,7 @@ test.describe('Profile Page Access Control', () => {
 
     // Go to profile and click security tab
     await page.goto('/perfil');
-    await page.getByRole('button', { name: 'Segurança' }).click();
+    await page.getByRole('link', { name: 'Segurança' }).click();
     await expect(page.getByRole('heading', { name: 'Segurança' })).toBeVisible();
 
     // Fill wrong current password

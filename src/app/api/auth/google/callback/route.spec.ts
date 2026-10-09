@@ -54,8 +54,12 @@ function makeRequest(code: string | null = 'auth-code-123', extra: Record<string
 }
 
 /** The browser that started the round trip holds this state cookie (google-sign-in-feedback D2). */
-function holdStateCookie(value: string | null = STATE) {
-  mockCookieStore.get.mockImplementation((name: string) => (name === 'googleOAuthState' && value ? { value } : undefined));
+function holdStateCookie(value: string | null = STATE, returnTo: string | null = null) {
+  mockCookieStore.get.mockImplementation((name: string) => {
+    if (name === 'googleOAuthState' && value) return { value };
+    if (name === 'googleOAuthReturnTo' && returnTo) return { value: returnTo };
+    return undefined;
+  });
 }
 
 describe('GET /api/auth/google/callback', () => {
@@ -228,14 +232,47 @@ describe('GET /api/auth/google/callback — state and outcome feedback (google-s
     expect(location.search).toBe('');
   });
 
-  it('the state cookie is deleted whatever the outcome', async () => {
+  it('the state and returnTo cookies are deleted whatever the outcome', async () => {
     mockGoogleLoginOrRegister.mockResolvedValue({ accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: true });
     await GET(makeRequest());
     await GET(makeRequest('auth-code-123', { state: 'forged' }));
     await GET(makeRequest(null, { error: 'access_denied', state: STATE }));
-    expect(mockCookieStore.delete).toHaveBeenCalledTimes(3);
-    for (const call of mockCookieStore.delete.mock.calls) {
-      expect(call[0]).toMatchObject({ name: 'googleOAuthState', path: '/api/auth/google' });
-    }
+    const deleted = mockCookieStore.delete.mock.calls.map((call) => call[0]);
+    expect(deleted.filter((c) => c.name === 'googleOAuthState')).toHaveLength(3);
+    expect(deleted.filter((c) => c.name === 'googleOAuthReturnTo')).toHaveLength(3);
+    for (const cookie of deleted) expect(cookie).toMatchObject({ path: '/api/auth/google' });
+  });
+
+  describe('returnTo (auth "Login returns to the page that required it")', () => {
+    it('a complete profile lands on the page that asked for the login', async () => {
+      holdStateCookie(STATE, '/perfil/pedidos/order-1');
+      mockGoogleLoginOrRegister.mockResolvedValue({ accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: true });
+      const location = await locationOf(makeRequest());
+      expect(location.pathname).toBe('/perfil/pedidos/order-1');
+    });
+
+    it('an incomplete profile goes through /completar-perfil, carrying the destination on', async () => {
+      holdStateCookie(STATE, '/perfil/pedidos/order-1');
+      mockGoogleLoginOrRegister.mockResolvedValue({ accessToken: 'at', refreshToken: 'rt', isNewUser: true, isProfileComplete: false });
+      const location = await locationOf(makeRequest());
+      expect(location.pathname).toBe('/completar-perfil');
+      expect(location.searchParams.get('returnTo')).toBe('/perfil/pedidos/order-1');
+    });
+
+    it('a failed or cancelled sign-in keeps the destination on the login page it returns to', async () => {
+      holdStateCookie(STATE, '/perfil/pedidos/order-1');
+      const location = await locationOf(makeRequest(null, { error: 'access_denied', state: STATE }));
+      expect(location.pathname).toBe('/login');
+      expect(location.searchParams.get('error')).toBe('GOOGLE_CANCELLED');
+      expect(location.searchParams.get('returnTo')).toBe('/perfil/pedidos/order-1');
+    });
+
+    it('a foreign value in the cookie is ignored', async () => {
+      holdStateCookie(STATE, '//evil.test/');
+      mockGoogleLoginOrRegister.mockResolvedValue({ accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: true });
+      const location = await locationOf(makeRequest());
+      expect(location.origin).toBe('http://localhost');
+      expect(location.pathname).toBe('/');
+    });
   });
 });

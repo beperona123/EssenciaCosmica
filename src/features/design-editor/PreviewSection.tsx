@@ -101,7 +101,7 @@ export function PreviewSection() {
           </div>
           <div className="mt-4 p-4 border border-outline/30 rounded">
             <Typography variant="footerLink" as="span" className="block mb-2 opacity-50 text-xs">Exemplo de Link do Rodapé:</Typography>
-            <a href="#" className="hover:underline">
+            <a href="/privacidade" className="hover:underline">
               <Typography variant="footerLink" as="span">Política de Privacidade</Typography>
             </a>
           </div>

@@ -157,7 +157,6 @@ export default function BatchesListPage() {
             limit={limit}
             onPageChange={setPage}
             onLimitChange={(l) => { setLimit(l); setPage(1); }}
-            tone="umber"
           />
         </div>
       )}

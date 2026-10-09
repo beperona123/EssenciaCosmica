@@ -122,6 +122,14 @@ describe('proxy route gating', () => {
       },
     );
 
+    it('carries the requested path and query to /login as returnTo (auth "Login returns to the page that required it")', async () => {
+      const res = (await proxy(makeRequest('/perfil/pedidos/order-1?y=1'))) as unknown as { kind: string; url: string };
+      expect(res.kind).toBe('redirect');
+      const url = new URL(res.url);
+      expect(url.pathname).toBe('/login');
+      expect(url.searchParams.get('returnTo')).toBe('/perfil/pedidos/order-1?y=1');
+    });
+
     it('/completar-perfil with a session is allowed', async () => {
       asCustomer();
       const res = (await proxy(makeRequest('/completar-perfil', { accessToken: 't' }))) as unknown as { kind: string };
@@ -154,6 +162,20 @@ describe('proxy route gating', () => {
       asCustomer();
       const res = (await proxy(makeRequest(path, { accessToken: 't' }))) as unknown as { kind: string; url: string };
       expect(res.kind).toBe('redirect');
+      expect(new URL(res.url).pathname).toBe('/');
+    });
+
+    it.each(['/login', '/cadastro'])('%s with a valid session honours a same-origin returnTo', async (path) => {
+      asCustomer();
+      const res = (await proxy(makeRequest(`${path}?returnTo=%2Fperfil%2Fpedidos%2Forder-1`, { accessToken: 't' }))) as unknown as { kind: string; url: string };
+      expect(res.kind).toBe('redirect');
+      expect(new URL(res.url).pathname).toBe('/perfil/pedidos/order-1');
+    });
+
+    it('/login with a valid session ignores a foreign returnTo and goes home', async () => {
+      asCustomer();
+      const res = (await proxy(makeRequest('/login?returnTo=%2F%2Fevil.test%2F', { accessToken: 't' }))) as unknown as { kind: string; url: string };
+      expect(new URL(res.url).origin).toBe('https://example.com');
       expect(new URL(res.url).pathname).toBe('/');
     });
 

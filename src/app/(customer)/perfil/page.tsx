@@ -1,11 +1,6 @@
-import { ProfilePage } from '@/features/profile/pages/ProfilePage';
-import { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = {
-  title: 'Meu Perfil | Essência Cósmica',
-  description: 'Gerencie seus dados pessoais, endereços e segurança.',
-};
-
+/** `/perfil` opens on "Dados pessoais" (profile "Each profile section has its own URL"). */
 export default function Page() {
-  return <ProfilePage />;
+  redirect('/perfil/dados');
 }

@@ -1,5 +1,7 @@
 import React from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
+import { PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 import { OrderData, ORDER_STATUS_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDate } from '../schemas/orders.schema';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
@@ -17,17 +19,23 @@ import {
 
 interface OrderDetailsSectionProps {
   order: OrderData;
-  onBack: () => void;
+  /** Where the back arrow leads: the orders list, at the page the buyer came from. */
+  backHref?: string;
   /** Shows the order that replaced this one, when `order.status === 'REPLACED'`. */
   onViewReplacement?: () => void;
+  /** The order's payment state (inline Pix, confirmed, cancelled), shown under the header. */
+  payment?: React.ReactNode;
 }
 
-export function OrderDetailsSection({ order, onBack, onViewReplacement }: OrderDetailsSectionProps) {
+export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onViewReplacement, payment }: OrderDetailsSectionProps) {
+  const isPaid = PAID_ORDER_STATUSES.includes(order.status);
   return (
     <div className="w-full flex flex-col gap-8 animate-in fade-in zoom-in-95 duration-300">
       <div className="flex items-center gap-4">
-        <Button variant="outline" size="icon" onClick={onBack} className="rounded-full">
-          <ChevronLeft className="w-5 h-5" />
+        <Button asChild variant="outline" size="icon" className="rounded-full">
+          <Link href={backHref} aria-label="Voltar para meus pedidos">
+            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+          </Link>
         </Button>
         <div className="flex flex-col">
           <Typography variant="label" className="opacity-70 mb-1">
@@ -41,6 +49,8 @@ export function OrderDetailsSection({ order, onBack, onViewReplacement }: OrderD
           </Typography>
         </div>
       </div>
+
+      {payment}
 
       {order.shippingCode && (
         <div className="w-full text-center">
@@ -94,7 +104,7 @@ export function OrderDetailsSection({ order, onBack, onViewReplacement }: OrderD
                         <Image src={product.image} alt={product.name} fill className="object-cover rounded-md bg-black/10" unoptimized />
                       ) : (
                         <div className="w-full h-full rounded-md bg-black/10 flex items-center justify-center">
-                          <Typography variant="body" className="text-xs text-black/40">Sem foto</Typography>
+                          <Typography variant="body" color="light-bg" className="text-xs">Sem foto</Typography>
                         </div>
                       )}
                     </div>
@@ -157,7 +167,7 @@ export function OrderDetailsSection({ order, onBack, onViewReplacement }: OrderD
               <Typography variant="body" className="text-sm">R$ {order.shippingValue.toFixed(2).replace('.', ',')}</Typography>
             </div>
             {order.promotions.map((promo) => (
-              <div key={promo.id} className="flex justify-between text-green-600">
+              <div key={promo.id} className="flex justify-between text-success-on-surface">
                 <Typography variant="body" className="text-sm">
                   {promo.code ? `Cupom ${promo.name}` : `Desconto ${promo.name}`}
                 </Typography>
@@ -168,7 +178,7 @@ export function OrderDetailsSection({ order, onBack, onViewReplacement }: OrderD
               <Typography variant="body" className="font-bold">Total</Typography>
               <div className="flex flex-col items-end">
                 <Typography variant="body" className="font-bold">R$ {order.total.toFixed(2).replace('.', ',')}</Typography>
-                {order.status !== 'CANCELLED' && order.status !== 'REPLACED' && (
+                {isPaid && (
                   <Typography variant="label">
                     Pago via PIX
                   </Typography>
@@ -179,7 +189,7 @@ export function OrderDetailsSection({ order, onBack, onViewReplacement }: OrderD
             
             {order.status === 'CANCELLED' && order.cancellationReason && (
               <div className="pt-4 mt-2 border-t border-outline/20 flex flex-col">
-                <Typography variant="body" className="font-bold text-red-600 mb-1">Razão do Cancelamento</Typography>
+                <Typography variant="body" className="font-bold text-error-on-surface mb-1">Razão do Cancelamento</Typography>
                 <Typography variant="body" className="text-sm opacity-80">{order.cancellationReason}</Typography>
               </div>
             )}

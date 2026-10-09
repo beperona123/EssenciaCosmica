@@ -7,6 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowLeft } from 'lucide-react';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { loginReturnTo } from '../lib/loginReturnTo';
 import { ProfileDetailsFields } from '@/features/profile/components/ProfileDetailsFields';
 import { useCepAutofill } from '@/features/address/hooks/useCepAutofill';
 import { useAuthLayout } from './AuthLayout';
@@ -64,6 +65,13 @@ interface StepProps {
 function EmailForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
   const isCheckoutFlow = useCartStore((s) => s.isCheckoutFlow);
   const { email: savedEmail, updateState } = useRegisterStore();
+  // The page that sent the visitor to sign in rides along a Google sign-up too.
+  const [returnTo, setReturnTo] = React.useState('/');
+  React.useEffect(() => {
+    // `window.location` isn't available during prerender.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setReturnTo(loginReturnTo());
+  }, []);
   const form = useForm({
     defaultValues: { email: savedEmail || '' },
     resolver: zodResolver(z.object({ email: z.string().email('E-mail inválido') })),
@@ -110,7 +118,7 @@ function EmailForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
           {isCheckoutFlow && <Typography variant='body' color='dark-bg' className='text-center'>É necessário ter uma conta para finalizar sua compra</Typography>}
         </div>
 
-        <GoogleSignInButton />
+        <GoogleSignInButton returnTo={returnTo} />
 
         <div className="flex items-center w-full gap-4 opacity-50 py-2">
           <div className="flex-1 h-px bg-white" />
@@ -411,7 +419,7 @@ function PasswordForm({ setModalState, closeModal }: StepProps) {
       onConfirm: () => {
         clearState();
         closeModal();
-        window.location.href = '/';
+        window.location.href = loginReturnTo();
       }
     });
   };

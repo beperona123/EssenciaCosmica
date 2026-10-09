@@ -13,7 +13,7 @@ jest.mock('../../hooks/useOrderQuote', () => ({ useOrderQuote: () => ({ quote: n
 jest.mock('@/features/auth/providers/AuthProvider', () => ({ useAuth: () => ({ isAuthenticated: true }) }));
 jest.mock('@/reusable/layout/PublicHeader', () => ({ PublicHeader: () => null }));
 jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  TransitionLink: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
 }));
 jest.mock('../../components/CartItemList', () => ({ CartItemList: () => <div>itens</div> }));
 jest.mock('../../components/AddressSelector', () => ({ AddressSelector: () => <div>endereços</div> }));
@@ -160,7 +160,19 @@ describe('CartPage — Pix modal wiring', () => {
     act(() => {
       (pixProps.at(-1)!.onClose as () => void)();
     });
-    expect(push).toHaveBeenCalledWith('/pedido/order-1');
+    expect(push).toHaveBeenCalledWith('/perfil/pedidos/order-1');
+  });
+
+  it('a confirmed payment empties the cart and opens the order page', async () => {
+    reservations('reserved');
+    render(<CartPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'place' }));
+    await waitFor(() => expect(pixProps.at(-1)?.orderId).toBe('order-1'));
+
+    act(() => {
+      (pixProps.at(-1)!.onConfirmed as (id: string) => void)('order-1');
+    });
+    expect(push).toHaveBeenCalledWith('/perfil/pedidos/order-1');
   });
 
   it('shows the Entrega section in the left column for a signed-in buyer', () => {

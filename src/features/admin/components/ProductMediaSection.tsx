@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import axios from 'axios';
 import { apiErrorMessage } from '@/lib/httpError';
 import { Typography } from '@/reusable/ui/typography';
@@ -39,6 +39,8 @@ interface ProductMediaSectionProps {
 export function ProductMediaSection({ productId, initialMedia }: ProductMediaSectionProps) {
   const [media, setMedia] = useState<ProductMedia[]>(initialMedia);
   const [isAdding, setIsAdding] = useState(false);
+  const newOrderId = useId();
+  const editOrderId = useId();
   const [newUrl, setNewUrl] = useState('');
   const [newType, setNewType] = useState<MediaType>('CATALOG_PHOTO');
   const [newOrder, setNewOrder] = useState('1');
@@ -184,8 +186,9 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
             </Select>
           </div>
           <div className="flex items-center gap-2">
-            <Typography asChild variant="label" color="light-bg" className="text-sm normal-case tracking-normal text-umber"><label>Ordem:</label></Typography>
+            <Typography asChild variant="label" color="light-bg" className="text-sm normal-case tracking-normal text-umber"><label htmlFor={newOrderId}>Ordem:</label></Typography>
             <Input
+              id={newOrderId}
               type="number"
               min="1"
               aria-label="Ordem da nova mídia"
@@ -239,8 +242,8 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
                     </SelectContent>
                   </Select>
                   <div className="flex items-center gap-2">
-                    <Typography asChild variant="label" color="light-bg" className="text-xs normal-case tracking-normal text-umber"><label>Ordem:</label></Typography>
-                    <Input type="number" min="1" aria-label="Ordem" value={editOrder} onChange={(e) => setEditOrder(e.target.value)} className="w-16 text-umber border-umber" />
+                    <Typography asChild variant="label" color="light-bg" className="text-xs normal-case tracking-normal text-umber"><label htmlFor={editOrderId}>Ordem:</label></Typography>
+                    <Input id={editOrderId} type="number" min="1" aria-label="Ordem" value={editOrder} onChange={(e) => setEditOrder(e.target.value)} className="w-16 text-umber border-umber" />
                   </div>
                   <div className="flex gap-1">
                     <Button variant="success" size="sm" aria-label="Salvar edição" onClick={() => handleEditSave(m.id)}>

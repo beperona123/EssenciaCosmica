@@ -30,7 +30,6 @@ describe('OrderDetailsSection', () => {
           ],
           total: 95,
         }}
-        onBack={jest.fn()}
       />,
     );
 
@@ -42,12 +41,12 @@ describe('OrderDetailsSection', () => {
   });
 
   it('shows no discount lines for an order with no promotions', () => {
-    render(<OrderDetailsSection order={baseOrder} onBack={jest.fn()} />);
+    render(<OrderDetailsSection order={baseOrder} />);
     expect(screen.queryByText(/Cupom|Desconto/)).not.toBeInTheDocument();
   });
 
   it('omits the address block when the order has none', () => {
-    render(<OrderDetailsSection order={baseOrder} onBack={jest.fn()} />);
+    render(<OrderDetailsSection order={baseOrder} />);
     expect(screen.queryByText('Endereço de Entrega')).not.toBeInTheDocument();
   });
 
@@ -55,7 +54,6 @@ describe('OrderDetailsSection', () => {
     render(
       <OrderDetailsSection
         order={{ ...baseOrder, status: 'SHIPPED', shippingCode: 'SF123456789BR', trackingUrl: 'https://superfrete.com/rastreio/SF123456789BR' }}
-        onBack={jest.fn()}
       />,
     );
 
@@ -65,7 +63,7 @@ describe('OrderDetailsSection', () => {
   });
 
   it('shows no tracking code before dispatch (shipment still DRAFT, no tracking code yet)', () => {
-    render(<OrderDetailsSection order={{ ...baseOrder, status: 'AWAITING_PAYMENT' }} onBack={jest.fn()} />);
+    render(<OrderDetailsSection order={{ ...baseOrder, status: 'AWAITING_PAYMENT' }} />);
     expect(screen.queryByText(/Rastreamento/)).not.toBeInTheDocument();
   });
 
@@ -74,11 +72,21 @@ describe('OrderDetailsSection', () => {
     render(
       <OrderDetailsSection
         order={{ ...baseOrder, status: 'REPLACED', replacedByOrderId: 'order-new-1' }}
-        onBack={jest.fn()}
         onViewReplacement={onViewReplacement}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'ver pedido #order-new-1' }));
     expect(onViewReplacement).toHaveBeenCalledTimes(1);
+  });
+  it('links back to the orders list it belongs to', () => {
+    render(<OrderDetailsSection order={baseOrder} />);
+    expect(screen.getByRole('link', { name: 'Voltar para meus pedidos' })).toHaveAttribute('href', '/perfil/pedidos');
+  });
+
+  it('says "Pago via PIX" only once the order is paid', () => {
+    const { rerender } = render(<OrderDetailsSection order={{ ...baseOrder, status: 'AWAITING_PAYMENT' }} />);
+    expect(screen.queryByText('Pago via PIX')).not.toBeInTheDocument();
+    rerender(<OrderDetailsSection order={{ ...baseOrder, status: 'PAYMENT_APPROVED' }} />);
+    expect(screen.getByText('Pago via PIX')).toBeInTheDocument();
   });
 });

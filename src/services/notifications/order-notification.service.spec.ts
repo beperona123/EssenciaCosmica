@@ -127,8 +127,8 @@ describe('OrderNotificationService', () => {
       const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
       expect(body.htmlContent).toContain('order-1');
       expect(body.htmlContent).toContain('#order-1');
-      expect(body.htmlContent).toContain('/pedido/order-1');
-      expect(body.htmlContent).not.toContain('/pedido/#order-1');
+      expect(body.htmlContent).toContain('/perfil/pedidos/order-1');
+      expect(body.htmlContent).not.toContain('/perfil/pedidos/#order-1');
       expect(body.htmlContent).toContain('Saudações, Cliente');
       expect(body.htmlContent).not.toContain('pré-venda');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
@@ -211,7 +211,7 @@ describe('OrderNotificationService', () => {
       const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
       expect(body.to).toEqual([{ email: 'cliente@example.com' }]);
       expect(body.htmlContent).toContain('Cliente desistiu da compra.');
-      expect(body.htmlContent).toContain('/pedido/order-1');
+      expect(body.htmlContent).toContain('/perfil/pedidos/order-1');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });
@@ -317,7 +317,7 @@ describe('OrderNotificationService', () => {
 
       const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
       expect(body.htmlContent).toContain('SF123456');
-      expect(body.htmlContent).toContain('/pedido/order-1');
+      expect(body.htmlContent).toContain('/perfil/pedidos/order-1');
       expect(body.htmlContent).not.toContain('carrier.example.com');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
@@ -354,7 +354,7 @@ describe('OrderNotificationService', () => {
 
       const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
       expect(body.to).toEqual([{ email: 'cliente@example.com' }]);
-      expect(body.htmlContent).toContain('/pedido/order-1');
+      expect(body.htmlContent).toContain('/perfil/pedidos/order-1');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });

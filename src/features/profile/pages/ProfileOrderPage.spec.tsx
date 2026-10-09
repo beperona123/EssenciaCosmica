@@ -1,0 +1,211 @@
+import '@testing-library/jest-dom';
+import React from 'react';
+import axios from 'axios';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
+
+const mockPush = jest.fn();
+// Stable, like Next's own router (the page's fetch depends on it).
+const mockRouter = { push: mockPush, replace: jest.fn(), prefetch: jest.fn() };
+let mockSearch = '';
+jest.mock('next/navigation', () => ({
+  useRouter: () => mockRouter,
+  useSearchParams: () => new URLSearchParams(mockSearch),
+}));
+const mockLogout = jest.fn().mockResolvedValue(undefined);
+jest.mock('@/features/auth/providers/AuthProvider', () => ({
+  useAuth: () => ({ logout: mockLogout }),
+}));
+const panelProps: Array<Record<string, unknown>> = [];
+jest.mock('@/features/checkout/components/PixPaymentPanel', () => ({
+  PixPaymentPanel: (props: Record<string, unknown>) => {
+    panelProps.push(props);
+    return <div data-testid="pix-panel" />;
+  },
+}));
+
+import { ProfileOrderPage } from './ProfileOrderPage';
+
+const mockGet = axios.get as jest.Mock;
+
+function order(status: string, extra: Record<string, unknown> = {}) {
+  return {
+    data: {
+      data: {
+        id: 'order-1',
+        status,
+        subtotal: 100,
+        shipping: 10,
+        discount: 0,
+        total: 110,
+        orderItems: [],
+        promotions: [],
+        createdAt: new Date().toISOString(),
+        cancellationReason: null,
+        ...extra,
+      },
+    },
+  };
+}
+
+beforeEach(() => {
+  mockGet.mockReset();
+  mockPush.mockClear();
+  mockLogout.mockClear();
+  panelProps.length = 0;
+  mockSearch = '';
+});
+
+describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail is the order page")', () => {
+  it('shows the Pix payment inline for an order awaiting payment, and refreshes the order once it is paid', async () => {
+    mockGet
+      .mockResolvedValueOnce(order('AWAITING_PAYMENT'))
+      .mockResolvedValue(order('PAYMENT_APPROVED'));
+    render(<ProfileOrderPage orderId="order-1" />);
+
+    expect(await screen.findByTestId('pix-panel')).toBeInTheDocument();
+    expect(panelProps.at(-1)).toMatchObject({ orderId: 'order-1', mode: 'resume', showDeadline: true });
+
+    await act(async () => {
+      (panelProps.at(-1)!.onConfirmed as () => void)();
+    });
+    expect(await screen.findByText('Pagamento confirmado')).toBeInTheDocument();
+    expect(screen.queryByTestId('pix-panel')).not.toBeInTheDocument();
+  });
+
+  it('a new order after the charge expired goes back to the cart', async () => {
+    mockGet.mockResolvedValue(order('AWAITING_PAYMENT'));
+    render(<ProfileOrderPage orderId="order-1" />);
+    await screen.findByTestId('pix-panel');
+
+    act(() => {
+      (panelProps.at(-1)!.onNewOrder as () => void)();
+    });
+    expect(mockPush).toHaveBeenCalledWith('/carrinho');
+  });
+
+  it('shows the confirmed state for a paid order, with no Pix panel', async () => {
+    mockGet.mockResolvedValue(order('SHIPPED'));
+    render(<ProfileOrderPage orderId="order-1" />);
+
+    expect(await screen.findByText('Pagamento confirmado')).toBeInTheDocument();
+    expect(screen.queryByTestId('pix-panel')).not.toBeInTheDocument();
+  });
+
+  it('shows the reason and "Fazer novo pedido" for a cancelled order', async () => {
+    mockGet.mockResolvedValue(order('CANCELLED', { cancellationReason: 'O pagamento do pedido não foi confirmado' }));
+    render(<ProfileOrderPage orderId="order-1" />);
+
+    expect(await screen.findByText('O pagamento do pedido não foi confirmado')).toBeInTheDocument();
+    expect(screen.queryByTestId('pix-panel')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fazer novo pedido' }));
+    expect(mockPush).toHaveBeenCalledWith('/carrinho');
+  });
+
+  it('shows one not-found state for an unknown or another account’s order', async () => {
+    mockGet.mockRejectedValue({ response: { status: 404 } });
+    render(<ProfileOrderPage orderId="order-1" />);
+
+    expect(await screen.findByText('Pedido não encontrado')).toBeInTheDocument();
+    expect(screen.getByText(/pode pertencer a outra conta/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver meus pedidos' })).toHaveAttribute('href', '/perfil/pedidos');
+    expect(screen.queryByText('Subtotal')).not.toBeInTheDocument();
+  });
+
+  it('"Entrar com outra conta" signs out and returns to this order after the next login', async () => {
+    mockGet.mockRejectedValue({ response: { status: 404 } });
+    render(<ProfileOrderPage orderId="order-1" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Entrar com outra conta' }));
+
+    await waitFor(() => expect(mockLogout).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith(`/login?returnTo=${encodeURIComponent('/perfil/pedidos/order-1')}`),
+    );
+  });
+
+  it('sends a signed-out visitor to login, returning to this order', async () => {
+    mockGet.mockRejectedValue({ response: { status: 401 } });
+    render(<ProfileOrderPage orderId="order-1" />);
+
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith(`/login?returnTo=${encodeURIComponent('/perfil/pedidos/order-1')}`),
+    );
+  });
+
+  it('opens the replacement order at its own URL', async () => {
+    mockGet.mockResolvedValue(order('REPLACED', { replacedByOrderId: 'order-2' }));
+    render(<ProfileOrderPage orderId="order-1" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'ver pedido #order-2' }));
+    expect(mockPush).toHaveBeenCalledWith('/perfil/pedidos/order-2');
+  });
+  it('a failed charge request offers a retry instead of a spinner that never ends', async () => {
+    mockGet.mockResolvedValue(order('AWAITING_PAYMENT'));
+    render(<ProfileOrderPage orderId="order-1" />);
+    await screen.findByTestId('pix-panel');
+    const mounts = panelProps.length;
+
+    act(() => {
+      (panelProps.at(-1)!.onChargeError as () => void)();
+    });
+    expect(await screen.findByText('Não foi possível gerar o código Pix.')).toBeInTheDocument();
+    expect(screen.queryByTestId('pix-panel')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByTestId('pix-panel')).toBeInTheDocument();
+    expect(panelProps.length).toBeGreaterThan(mounts);
+  });
+
+  it('when the charge expires on the page, its expired screen stays and the rest of the order refreshes to cancelled', async () => {
+    mockGet
+      .mockResolvedValueOnce(order('AWAITING_PAYMENT'))
+      .mockResolvedValue(order('CANCELLED', { cancellationReason: 'O pagamento do pedido não foi confirmado' }));
+    render(<ProfileOrderPage orderId="order-1" />);
+    await screen.findByTestId('pix-panel');
+    const mounts = panelProps.length;
+
+    await act(async () => {
+      (panelProps.at(-1)!.onExpired as () => void)();
+    });
+    // The order itself reflects the cancellation (reason in the totals card)…
+    expect(await screen.findByText('O pagamento do pedido não foi confirmado')).toBeInTheDocument();
+    // …while the panel, not a second block, keeps showing "O tempo para pagar acabou" (pix-payment-screen "Charge expired").
+    expect(screen.getByTestId('pix-panel')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Pedido cancelado' })).not.toBeInTheDocument();
+    expect(panelProps.at(-1)!.orderId).toBe('order-1');
+    expect(panelProps.length).toBeGreaterThan(mounts); // re-rendered, same key: not remounted
+  });
+
+  it('the back arrow returns to the list page the buyer came from (D2)', async () => {
+    mockSearch = 'page=3&limit=50';
+    mockGet.mockResolvedValue(order('SHIPPED'));
+    render(<ProfileOrderPage orderId="order-1" />);
+
+    expect(await screen.findByRole('link', { name: 'Voltar para meus pedidos' })).toHaveAttribute(
+      'href',
+      '/perfil/pedidos?page=3&limit=50',
+    );
+  });
+  it('an order paid and then cancelled by the store while the page is open shows "Pedido cancelado"', async () => {
+    mockGet
+      .mockResolvedValueOnce(order('AWAITING_PAYMENT'))
+      .mockResolvedValue(order('CANCELLED', { cancellationReason: 'Cancelado pela loja' }));
+    render(<ProfileOrderPage orderId="order-1" />);
+    await screen.findByTestId('pix-panel');
+
+    await act(async () => {
+      (panelProps.at(-1)!.onUnexpectedStatus as () => void)();
+    });
+    expect(await screen.findByRole('heading', { name: 'Pedido cancelado' })).toBeInTheDocument();
+    expect(screen.queryByTestId('pix-panel')).not.toBeInTheDocument();
+  });
+
+  it('a session that expired on this page returns to it with the list page kept', async () => {
+    mockSearch = 'page=3';
+    mockGet.mockRejectedValue({ response: { status: 401 } });
+    render(<ProfileOrderPage orderId="order-1" />);
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith(`/login?returnTo=${encodeURIComponent('/perfil/pedidos/order-1?page=3')}`),
+    );
+  });
+});

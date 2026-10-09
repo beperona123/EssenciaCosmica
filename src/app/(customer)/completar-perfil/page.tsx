@@ -16,7 +16,7 @@ import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { AuthLayout } from '@/features/auth/components/AuthLayout';
 import { ProfileDetailsFields } from '@/features/profile/components/ProfileDetailsFields';
 import { profileDetailsSchema, type ProfileDetailsValues } from '@/features/profile/schemas/profileDetails.schema';
-import { postSaveDestination } from '@/features/profile/lib/returnTo';
+import { postSaveDestination } from '@/lib/auth/returnTo';
 import { useCepAutofill } from '@/features/address/hooks/useCepAutofill';
 import { useCartStore } from '@/store/useCartStore';
 

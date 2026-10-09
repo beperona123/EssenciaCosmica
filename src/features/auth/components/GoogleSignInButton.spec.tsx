@@ -9,6 +9,14 @@ describe('GoogleSignInButton (google-sign-in-feedback D1)', () => {
     expect(link).toHaveAttribute('href', '/api/auth/google');
   });
 
+  it('carries the page that asked for the login through the Google round trip', () => {
+    render(<GoogleSignInButton returnTo="/perfil/pedidos/order-1" />);
+    expect(screen.getByRole('link', { name: /continuar com o google/i })).toHaveAttribute(
+      'href',
+      `/api/auth/google?returnTo=${encodeURIComponent('/perfil/pedidos/order-1')}`,
+    );
+  });
+
   it('says an account is created when the visitor has none', () => {
     render(<GoogleSignInButton />);
     expect(screen.getByText('Se ainda não tiver conta, ela será criada com seu e-mail do Google.')).toBeInTheDocument();

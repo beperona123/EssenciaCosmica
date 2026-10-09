@@ -25,7 +25,7 @@ export interface PixChargeResult {
  *
  * The first request for an order creates the charge and stores its id,
  * deadline and payment code on the order. Every later request, including a
- * buyer reopening payment from `/pedido/[id]`, gets that same charge back, so
+ * buyer reopening payment from `/perfil/pedidos/[id]`, gets that same charge back, so
  * the QR code and the deadline never change. The order row is locked while
  * the charge is created, so concurrent first requests produce a single
  * provider charge.

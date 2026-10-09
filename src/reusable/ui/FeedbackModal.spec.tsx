@@ -104,7 +104,7 @@ describe('<FeedbackModal />', () => {
       );
 
       expect(screen.getByText('Esta ação não pode ser desfeita.')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Deletar' }).className).toMatch(/red/);
+      expect(screen.getByRole('button', { name: 'Deletar' }).className).toMatch(/bg-error/);
     });
 
     it('a benign confirm dialog has no warning line and a neutral confirm button', () => {
@@ -120,7 +120,7 @@ describe('<FeedbackModal />', () => {
       );
 
       expect(screen.queryByText('Esta ação não pode ser desfeita.')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Confirmar' }).className).not.toMatch(/red/);
+      expect(screen.getByRole('button', { name: 'Confirmar' }).className).not.toMatch(/bg-error/);
     });
   });
 

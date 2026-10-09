@@ -30,16 +30,17 @@ jest.mock('next/server', () => {
 
 import { GET } from './route';
 
-function makeRequest(host = 'localhost:3000') {
+function makeRequest(host = 'localhost:3000', search = '') {
   return {
-    url: `http://${host}/api/auth/google`,
+    url: `http://${host}/api/auth/google${search}`,
+    nextUrl: new URL(`http://${host}/api/auth/google${search}`),
     method: 'GET',
     headers: { get: (name: string) => (name === 'host' ? host : null) },
   } as unknown as Parameters<typeof GET>[0];
 }
 
-async function start(host?: string) {
-  const res = (await GET(makeRequest(host), { params: Promise.resolve({}) })) as unknown as { status: number; location: string };
+async function start(host?: string, search?: string) {
+  const res = (await GET(makeRequest(host, search), { params: Promise.resolve({}) })) as unknown as { status: number; location: string };
   return { res, url: new URL(res.location) };
 }
 
@@ -65,6 +66,26 @@ describe('GET /api/auth/google', () => {
       state,
       expect.objectContaining({ httpOnly: true, sameSite: 'lax', maxAge: 10 * 60, path: '/api/auth/google' }),
     );
+  });
+
+  it('remembers a same-origin returnTo next to the state, for the callback (auth "Login returns to the page that required it")', async () => {
+    await start(undefined, '?returnTo=%2Fperfil%2Fpedidos%2Forder-1');
+    expect(mockCookieStore.set).toHaveBeenCalledWith(
+      'googleOAuthReturnTo',
+      '/perfil/pedidos/order-1',
+      expect.objectContaining({ httpOnly: true, sameSite: 'lax', path: '/api/auth/google' }),
+    );
+  });
+
+  it('stores no returnTo for a foreign or missing value', async () => {
+    await start(undefined, '?returnTo=%2F%2Fevil.test');
+    await start();
+    expect(mockCookieStore.set).not.toHaveBeenCalledWith('googleOAuthReturnTo', expect.anything(), expect.anything());
+  });
+
+  it('a start without a returnTo clears one left by an abandoned earlier attempt', async () => {
+    await start();
+    expect(mockCookieStore.delete).toHaveBeenCalledWith({ name: 'googleOAuthReturnTo', path: '/api/auth/google' });
   });
 
   it('uses a new state on every start', async () => {

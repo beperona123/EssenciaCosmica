@@ -250,7 +250,7 @@ test.describe('Order recreation', () => {
     // --- The buyer sees the "substituído" link on the parent, and it opens the new order ---
     await signInBuyer(page, buyerEmail);
     await page.goto('/perfil');
-    await page.getByRole('button', { name: 'Meus Pedidos' }).click();
+    await page.getByRole('link', { name: 'Meus Pedidos' }).click();
 
     // Both the parent (now REPLACED) and its recreated child belong to this
     // buyer, so scope to the parent's own row card before clicking its
@@ -258,7 +258,7 @@ test.describe('Order recreation', () => {
     const orderRows = page.locator('div.bg-surface.border-outline');
     const parentRow = orderRows.filter({ hasText: `Pedido ${parentId}` });
     await expect(parentRow).toHaveCount(1);
-    await parentRow.getByRole('button', { name: 'Detalhes' }).click();
+    await parentRow.getByRole('link', { name: 'Detalhes' }).click();
     await expect(page.getByText('Pedido substituído')).toBeVisible();
 
     const viewReplacementLink = page.getByRole('button', { name: `ver pedido #${newOrderId}` });

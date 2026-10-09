@@ -74,7 +74,7 @@ describe('AddressesSection', () => {
     expect(screen.getByText('Deletar endereço?')).toBeInTheDocument();
     expect(screen.getByText('Esta ação não pode ser desfeita.')).toBeInTheDocument();
     // The confirm button carries the destructive treatment.
-    expect(screen.getByRole('button', { name: 'Deletar' }).className).toMatch(/red/);
+    expect(screen.getByRole('button', { name: 'Deletar' }).className).toMatch(/bg-error/);
   });
 
   it('editing an address shows the editing heading, and Cancelar returns to the list', async () => {

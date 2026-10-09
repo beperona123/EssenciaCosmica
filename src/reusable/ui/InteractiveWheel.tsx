@@ -205,11 +205,13 @@ export function InteractiveWheel({
     <div className="pt-10 md:pt-12 lg:pt-24 relative w-full max-w-full mx-auto overflow-hidden">
       <div className="absolute inset-0 z-0 flex pointer-events-auto">
         {/* Left Click Zone */}
-        <div
+        <button
+          type="button"
+          aria-label="Item anterior"
           className="w-1/2 h-full relative group cursor-pointer"
           onClick={handlePrev}
         >
-          <svg className="absolute inset-0 w-full h-full opacity-0 group-hover:opacity-100 transition-opacity duration-500">
+          <svg aria-hidden="true" className="absolute inset-0 w-full h-full opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-500">
             <defs>
               <linearGradient id="grad-left" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="#3C95E4" stopOpacity="1" />
@@ -226,14 +228,16 @@ export function InteractiveWheel({
             </defs>
             <rect width="100%" height="100%" fill="url(#grad-left)" mask="url(#mask-left)" />
           </svg>
-        </div>
+        </button>
 
         {/* Right Click Zone */}
-        <div
+        <button
+          type="button"
+          aria-label="Próximo item"
           className="w-1/2 h-full relative group cursor-pointer"
           onClick={handleNext}
         >
-          <svg className="absolute inset-0 w-full h-full opacity-0 group-hover:opacity-100 transition-opacity duration-500">
+          <svg aria-hidden="true" className="absolute inset-0 w-full h-full opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-500">
             <defs>
               <linearGradient id="grad-right" x1="1" y1="0" x2="0" y2="0">
                 <stop offset="0%" stopColor="#3C95E4" stopOpacity="1" />
@@ -250,7 +254,7 @@ export function InteractiveWheel({
             </defs>
             <rect width="100%" height="100%" fill="url(#grad-right)" mask="url(#mask-right)" />
           </svg>
-        </div>
+        </button>
       </div>
       {/* Adiciona CSS personalizado para a animação de fade lento que desaparece completamente por um tempo */}
       <style>{`

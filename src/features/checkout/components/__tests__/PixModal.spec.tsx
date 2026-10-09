@@ -3,6 +3,7 @@ import React from 'react';
 import axios from 'axios';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import { PixModal } from '../PixModal';
+import { PIX_EXPIRY_CANCELLATION_REASON as EXPIRY_REASON } from '@/lib/constants/order-status';
 
 const toastError = jest.fn();
 const toastInfo = jest.fn();
@@ -103,22 +104,15 @@ describe('PixModal', () => {
     expect(screen.getByText('Pagamento Pix')).toBeInTheDocument();
   });
 
-  it('"Fechar e pagar depois" states the real deadline before closing', async () => {
+  it('"Fechar e pagar depois" leaves at once, with no confirmation step (the order page states the deadline)', async () => {
     const onClose = jest.fn();
     render(<PixModal orderId="order-1" mode="new" onClose={onClose} onConfirmed={jest.fn()} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Fechar e pagar depois' }));
 
-    expect(screen.getByText(/O código vale até \d{2}:\d{2}\./)).toBeInTheDocument();
-    expect(screen.getByText(/depois, o pedido é cancelado/)).toBeInTheDocument();
-    expect(screen.queryByText(/quando quiser/)).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Continuar pagando' }));
-    expect(screen.getByRole('button', { name: 'Fechar e pagar depois' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Fechar e pagar depois' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/O código vale até/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Continuar pagando' })).not.toBeInTheDocument();
   });
 
   it('when reopened ("resume"), is titled "Pedido aguardando pagamento" and counts down from the original deadline', async () => {
@@ -135,7 +129,7 @@ describe('PixModal', () => {
 
   it('once expired, a reopened order no longer says it is awaiting payment', async () => {
     jest.useFakeTimers();
-    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED' } } });
+    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED', cancellationReason: EXPIRY_REASON } } });
 
     render(<PixModal orderId="order-1" mode="resume" onClose={jest.fn()} onConfirmed={jest.fn()} />);
     await act(async () => { await Promise.resolve(); });
@@ -166,22 +160,22 @@ describe('PixModal', () => {
     expect(value).toBeLessThanOrEqual(21);
   });
 
-  it('Escape or a backdrop click asks first, like "Fechar e pagar depois", instead of leaving', async () => {
+  it('Escape or a backdrop click leaves at once, like "Fechar e pagar depois"', async () => {
     const onClose = jest.fn();
     render(<PixModal orderId="order-1" mode="new" onClose={onClose} onConfirmed={jest.fn()} />);
     await screen.findByRole('button', { name: 'Copiar código Pix' });
 
     fireEvent.keyDown(document, { key: 'Escape' });
 
-    expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByText(/O código vale até \d{2}:\d{2}\./)).toBeInTheDocument();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/O código vale até/)).not.toBeInTheDocument();
   });
 
   it('dismissing the expired screen starts a new order, never the cancelled order page', async () => {
     jest.useFakeTimers();
     const onClose = jest.fn();
     const onNewOrder = jest.fn();
-    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED' } } });
+    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED', cancellationReason: EXPIRY_REASON } } });
 
     render(<PixModal orderId="order-1" mode="new" onClose={onClose} onNewOrder={onNewOrder} onConfirmed={jest.fn()} />);
     await act(async () => { await Promise.resolve(); });
@@ -314,7 +308,7 @@ describe('PixModal', () => {
     mockPost.mockResolvedValue({
       data: { data: { ...CHARGE, expiresAt: '2030-01-01T00:00:03.000Z' } }, // 3s out
     });
-    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED' } } });
+    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED', cancellationReason: EXPIRY_REASON } } });
     const onNewOrder = jest.fn();
 
     render(<PixModal orderId="order-1" mode="new" onClose={jest.fn()} onNewOrder={onNewOrder} onConfirmed={onConfirmed} />);
@@ -338,7 +332,7 @@ describe('PixModal', () => {
   it('a poll tick observing CANCELLED stops the poll and shows the expired state', async () => {
     jest.useFakeTimers();
     const onConfirmed = jest.fn();
-    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED' } } });
+    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED', cancellationReason: EXPIRY_REASON } } });
 
     render(<PixModal orderId="order-1" mode="new" onClose={jest.fn()} onConfirmed={onConfirmed} />);
     await act(async () => { await Promise.resolve(); });
