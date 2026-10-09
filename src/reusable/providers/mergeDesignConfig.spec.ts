@@ -23,10 +23,17 @@ describe('mergeDesignConfig', () => {
     expect(Object.keys(merged.colors)).toEqual(Object.keys(DEFAULT_DESIGN_CONFIG.colors));
   });
 
-  it('merges an editor update onto the current config, keeping a cleared field as it was', () => {
+  it('merges onto a given base config', () => {
     const current = mergeDesignConfig({ colors: { primary: '#123456' } });
-    const updated = mergeDesignConfig({ colors: { primary: '', surface: '#ffffff' } }, current);
+    const updated = mergeDesignConfig({ colors: { surface: '#ffffff' } }, current);
     expect(updated.colors.primary).toBe('#123456');
     expect(updated.colors.surface).toBe('#ffffff');
+  });
+  it('an editor update may clear a field (keepBlank), so it can be retyped', () => {
+    const current = mergeDesignConfig({});
+    const updated = mergeDesignConfig({ typography: { headlineFont: '' } }, current, { keepBlank: true });
+    expect(updated.typography.headlineFont).toBe('');
+    // …and rendering falls back to the default for it.
+    expect(mergeDesignConfig(updated).typography.headlineFont).toBe(DEFAULT_DESIGN_CONFIG.typography.headlineFont);
   });
 });

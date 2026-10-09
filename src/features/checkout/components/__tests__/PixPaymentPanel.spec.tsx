@@ -78,7 +78,7 @@ describe('PixPaymentPanel (inline, order page)', () => {
 
     await waitFor(() => expect(onExpired).toHaveBeenCalledTimes(1));
   });
-  it('an awaiting order found cancelled is an expired charge, whatever reason text it carries', async () => {
+  it('a cancellation with no recorded reason (legacy row) is treated as an expired charge', async () => {
     jest.useFakeTimers();
     const onExpired = jest.fn();
     mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED', cancellationReason: null } } });
@@ -89,5 +89,24 @@ describe('PixPaymentPanel (inline, order page)', () => {
 
     await waitFor(() => expect(onExpired).toHaveBeenCalledTimes(1));
     expect(screen.getByText('O tempo para pagar acabou')).toBeInTheDocument();
+  });
+  it('an order paid and then cancelled by the store is not an expired charge, and is handed back once', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2030-01-01T14:31:58.000Z'));
+    const onExpired = jest.fn();
+    const onUnexpectedStatus = jest.fn();
+    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED', cancellationReason: 'Cancelado pela loja' } } });
+    render(<PixPaymentPanel orderId="order-1" mode="resume" variant="inline" showDeadline onConfirmed={jest.fn()} onNewOrder={jest.fn()} onExpired={onExpired} onUnexpectedStatus={onUnexpectedStatus} />);
+    await act(async () => { await Promise.resolve(); });
+
+    // Past the deadline (14:32:00): the at-deadline read sees it, then the 4s poll sees it again.
+    await act(async () => { jest.advanceTimersByTime(3000); });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { jest.advanceTimersByTime(4000); });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    expect(onUnexpectedStatus).toHaveBeenCalledTimes(1);
+    expect(onExpired).not.toHaveBeenCalled();
+    expect(screen.queryByText('O tempo para pagar acabou')).not.toBeInTheDocument();
   });
 });

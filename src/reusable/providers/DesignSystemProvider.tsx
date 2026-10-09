@@ -109,14 +109,18 @@ export const DEFAULT_DESIGN_CONFIG: DesignConfig = {
  * A saved config over the defaults, one level deep: a config saved before a
  * token existed (e.g. the `*OnSurface` colours) still gets that token's default.
  */
-export function mergeDesignConfig(saved: unknown, base: DesignConfig = DEFAULT_DESIGN_CONFIG): DesignConfig {
+export function mergeDesignConfig(
+  saved: unknown,
+  base: DesignConfig = DEFAULT_DESIGN_CONFIG,
+  { keepBlank = false }: { keepBlank?: boolean } = {},
+): DesignConfig {
   // Anything that isn't a config object (`null`, a number) counts as nothing saved.
   const config = isPlainObject(saved) ? saved : {};
   return {
-    colors: withDefaults(base.colors, config.colors),
-    typography: withDefaults(base.typography, config.typography),
-    spacing: withDefaults(base.spacing, config.spacing),
-    components: withDefaults(base.components, config.components),
+    colors: withDefaults(base.colors, config.colors, keepBlank),
+    typography: withDefaults(base.typography, config.typography, keepBlank),
+    spacing: withDefaults(base.spacing, config.spacing, keepBlank),
+    components: withDefaults(base.components, config.components, keepBlank),
   };
 }
 
@@ -125,16 +129,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * `values` over `defaults`, keeping only non-blank strings for known keys: a
- * value cleared to '' (or not a string) keeps the default, never an empty or
- * `[object Object]` CSS variable.
+ * `values` over `defaults`, for known keys and string values only (never an
+ * `[object Object]` CSS variable). A blank string keeps the default, except
+ * for an editor update (`keepBlank`), where a field must be clearable while
+ * typing; the CSS still falls back to the default for it (see `cssValues`).
  */
-function withDefaults<T extends object>(defaults: T, values: unknown): T {
+function withDefaults<T extends object>(defaults: T, values: unknown, keepBlank = false): T {
   const out = { ...defaults } as Record<string, unknown>;
   if (!isPlainObject(values)) return out as T;
   for (const key of Object.keys(defaults)) {
     const value = values[key];
-    if (typeof value === 'string' && value.trim() !== '') out[key] = value;
+    if (typeof value === 'string' && (keepBlank || value.trim() !== '')) out[key] = value;
   }
   return out as T;
 }
@@ -193,8 +198,8 @@ export function DesignSystemProvider({
 
   const updateConfig = (newConfig: PartialDesignConfig) => {
     setConfig((prev) => {
-      // Same normalization as a load: blanks and non-objects keep what was there.
-      const updated = mergeDesignConfig(newConfig, prev);
+      // Known keys and strings only; a field cleared while typing stays empty.
+      const updated = mergeDesignConfig(newConfig, prev, { keepBlank: true });
       localStorage.setItem("essencia-design-config", JSON.stringify(updated));
       return updated;
     });
@@ -242,57 +247,60 @@ export function DesignSystemProvider({
     config.typography.labelFont,
   ]);
 
+  const css = mergeDesignConfig(config);
+
   return (
     <DesignSystemContext.Provider
       value={{ config, updateConfig, resetConfig, exportConfig, importConfig }}
     >
       {fontUrl && <link href={fontUrl} rel="stylesheet" />}
       <style
+        // Blank values (a field cleared in the editor) fall back to the defaults here, in one place.
         dangerouslySetInnerHTML={{
           __html: `
         :root {
-          --color-surface: ${config.colors.surface};
-          --color-surface-container: ${config.colors.surfaceContainer};
-          --color-on-surface: ${config.colors.onSurface};
-          --color-outline: ${config.colors.outline};
-          --color-primary: ${config.colors.primary};
-          --color-primary-container: ${config.colors.primaryContainer};
-          --color-secondary: ${config.colors.secondary};
-          --color-secondary-container: ${config.colors.secondaryContainer};
-          --color-tertiary: ${config.colors.tertiary};
-          --color-tertiary-container: ${config.colors.tertiaryContainer};
-          --color-umber: ${config.colors.umber};
-          --color-starlight: ${config.colors.starlight};
-          --color-pure-white: ${config.colors.pureWhite};
-          --color-void-black: ${config.colors.voidBlack};
-          --color-text-on-image-light: ${config.colors.textOnImageLight || "#000000"};
-          --color-text-on-image-dark: ${config.colors.textOnImageDark || "#FFFFFF"};
-          --color-logo-color: ${config.colors.logoColor || "#FFFFFF"};
-          --color-success: ${config.colors.success || "#16A34A"};
-          --color-success-container: ${config.colors.successContainer || "#DCFCE7"};
-          --color-error: ${config.colors.error || "#DC2626"};
-          --color-error-container: ${config.colors.errorContainer || "#FEE2E2"};
-          --color-warning: ${config.colors.warning || "#D97706"};
-          --color-warning-container: ${config.colors.warningContainer || "#FEF3C7"};
-          --color-info: ${config.colors.info || "#2563EB"};
-          --color-info-container: ${config.colors.infoContainer || "#DBEAFE"};
-          --color-success-on-surface: ${config.colors.successOnSurface};
-          --color-error-on-surface: ${config.colors.errorOnSurface};
-          --color-warning-on-surface: ${config.colors.warningOnSurface};
-          --color-info-on-surface: ${config.colors.infoOnSurface};
+          --color-surface: ${css.colors.surface};
+          --color-surface-container: ${css.colors.surfaceContainer};
+          --color-on-surface: ${css.colors.onSurface};
+          --color-outline: ${css.colors.outline};
+          --color-primary: ${css.colors.primary};
+          --color-primary-container: ${css.colors.primaryContainer};
+          --color-secondary: ${css.colors.secondary};
+          --color-secondary-container: ${css.colors.secondaryContainer};
+          --color-tertiary: ${css.colors.tertiary};
+          --color-tertiary-container: ${css.colors.tertiaryContainer};
+          --color-umber: ${css.colors.umber};
+          --color-starlight: ${css.colors.starlight};
+          --color-pure-white: ${css.colors.pureWhite};
+          --color-void-black: ${css.colors.voidBlack};
+          --color-text-on-image-light: ${css.colors.textOnImageLight};
+          --color-text-on-image-dark: ${css.colors.textOnImageDark};
+          --color-logo-color: ${css.colors.logoColor};
+          --color-success: ${css.colors.success};
+          --color-success-container: ${css.colors.successContainer};
+          --color-error: ${css.colors.error};
+          --color-error-container: ${css.colors.errorContainer};
+          --color-warning: ${css.colors.warning};
+          --color-warning-container: ${css.colors.warningContainer};
+          --color-info: ${css.colors.info};
+          --color-info-container: ${css.colors.infoContainer};
+          --color-success-on-surface: ${css.colors.successOnSurface};
+          --color-error-on-surface: ${css.colors.errorOnSurface};
+          --color-warning-on-surface: ${css.colors.warningOnSurface};
+          --color-info-on-surface: ${css.colors.infoOnSurface};
           
-          --font-headline: "${config.typography.headlineFont}", serif;
-          --font-body: "${config.typography.bodyFont}", sans-serif;
-          --font-label: "${config.typography.labelFont}", sans-serif;
+          --font-headline: "${css.typography.headlineFont}", serif;
+          --font-body: "${css.typography.bodyFont}", sans-serif;
+          --font-label: "${css.typography.labelFont}", sans-serif;
           
-          --radius: ${config.spacing.radius};
-          --page-margin: ${config.spacing.pageMargin};
+          --radius: ${css.spacing.radius};
+          --page-margin: ${css.spacing.pageMargin};
 
-          --button-gradient: ${config.components?.buttonGradient || DEFAULT_DESIGN_CONFIG.components.buttonGradient};
-          --button-shadow: ${config.components?.buttonShadow || DEFAULT_DESIGN_CONFIG.components.buttonShadow};
-          --button-text-color: ${config.components?.buttonTextColor || DEFAULT_DESIGN_CONFIG.components.buttonTextColor};
-          --navbar-hover-color: ${config.components?.navbarHoverColor || DEFAULT_DESIGN_CONFIG.components.navbarHoverColor};
-          --navbar-transition-duration: ${config.components?.navbarTransitionDuration || DEFAULT_DESIGN_CONFIG.components.navbarTransitionDuration};
+          --button-gradient: ${css.components.buttonGradient};
+          --button-shadow: ${css.components.buttonShadow};
+          --button-text-color: ${css.components.buttonTextColor};
+          --navbar-hover-color: ${css.components.navbarHoverColor};
+          --navbar-transition-duration: ${css.components.navbarTransitionDuration};
         }
       `,
         }}
