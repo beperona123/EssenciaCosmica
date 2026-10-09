@@ -36,4 +36,9 @@ describe('mergeDesignConfig', () => {
     // …and rendering falls back to the default for it.
     expect(mergeDesignConfig(updated).typography.headlineFont).toBe(DEFAULT_DESIGN_CONFIG.typography.headlineFont);
   });
+  it('a whitespace-only font name keeps the default (never a broken Google Fonts family)', () => {
+    expect(mergeDesignConfig({ typography: { headlineFont: '   ' } }).typography.headlineFont).toBe(
+      DEFAULT_DESIGN_CONFIG.typography.headlineFont,
+    );
+  });
 });

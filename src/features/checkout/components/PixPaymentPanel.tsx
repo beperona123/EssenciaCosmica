@@ -83,16 +83,13 @@ const POLL_INTERVAL_MS = 4000;
 const ENDING_THRESHOLD_MS = 120_000;
 const CONFIRMED_MOMENT_MS = 1000;
 /**
- * Cancelled because the Pix deadline passed: `PaymentExpiryService` records
- * `PIX_EXPIRY_CANCELLATION_REASON` (a legacy row may have no reason). Any other
- * cancellation — the order was paid and the store then cancelled it between two
- * polls — is not an expired charge, and goes to `onUnexpectedStatus`.
+ * Cancelled because the Pix deadline passed: `PaymentExpiryService` always
+ * records `PIX_EXPIRY_CANCELLATION_REASON`. Any other cancellation — the order
+ * was paid and the store then cancelled it between two polls — is not an
+ * expired charge, and goes to `onUnexpectedStatus`.
  */
 function cancelledAtDeadline(order: { status?: string; cancellationReason?: string | null } | undefined): boolean {
-  return (
-    order?.status === 'CANCELLED' &&
-    (order.cancellationReason == null || order.cancellationReason === PIX_EXPIRY_CANCELLATION_REASON)
-  );
+  return order?.status === 'CANCELLED' && order.cancellationReason === PIX_EXPIRY_CANCELLATION_REASON;
 }
 
 /** Paid, or paid and since replaced: either way the charge is settled. */
@@ -151,8 +148,9 @@ export function PixPaymentPanel({
 
   // Paid statuses confirm; a cancellation at the deadline shows the expired
   // state; anything else is handed back to the host. Only the first call acts.
-  const handleFinalStatus = (data: { status?: string; cancellationReason?: string | null }) => {
-    if (settledRef.current) return;
+  const handleFinalStatus = (data: { status?: string; cancellationReason?: string | null } | undefined) => {
+    // Still awaiting (or unreadable): nothing is final yet, so keep polling.
+    if (!data?.status || data.status === 'AWAITING_PAYMENT' || settledRef.current) return;
     settledRef.current = true;
     if (SETTLED_STATUSES.includes(data.status ?? '')) {
       confirm(orderId);
@@ -191,10 +189,8 @@ export function PixPaymentPanel({
         const res = await axios.get(`/api/orders/${orderId}`);
         const { data } = res.data;
         // Any status other than AWAITING_PAYMENT is final here (handleFinalStatus).
-        if (data.status && data.status !== 'AWAITING_PAYMENT') {
-          clearInterval(interval);
-          handleFinalStatus(data);
-        }
+        handleFinalStatus(data);
+        if (settledRef.current) clearInterval(interval);
       } catch {
         // transient — the next tick retries
       }
@@ -222,8 +218,7 @@ export function PixPaymentPanel({
         expiredCheckRef.current = true;
         axios.get(`/api/orders/${orderId}`)
           .then((res) => {
-            const data = res.data?.data;
-            if (data?.status && data.status !== 'AWAITING_PAYMENT') handleFinalStatus(data);
+            handleFinalStatus(res.data?.data);
           })
           .catch(() => {
             // transient — the regular poll retries

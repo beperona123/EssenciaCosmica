@@ -78,18 +78,6 @@ describe('PixPaymentPanel (inline, order page)', () => {
 
     await waitFor(() => expect(onExpired).toHaveBeenCalledTimes(1));
   });
-  it('a cancellation with no recorded reason (legacy row) is treated as an expired charge', async () => {
-    jest.useFakeTimers();
-    const onExpired = jest.fn();
-    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED', cancellationReason: null } } });
-    render(<PixPaymentPanel orderId="order-1" mode="resume" variant="inline" showDeadline onConfirmed={jest.fn()} onNewOrder={jest.fn()} onExpired={onExpired} />);
-    await act(async () => { await Promise.resolve(); });
-
-    await act(async () => { jest.advanceTimersByTime(4000); });
-
-    await waitFor(() => expect(onExpired).toHaveBeenCalledTimes(1));
-    expect(screen.getByText('O tempo para pagar acabou')).toBeInTheDocument();
-  });
   it('an order paid and then cancelled by the store is not an expired charge, and is handed back once', async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2030-01-01T14:31:58.000Z'));

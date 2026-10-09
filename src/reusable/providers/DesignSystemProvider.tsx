@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 export type DesignConfig = {
   colors: {
@@ -132,7 +132,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * `values` over `defaults`, for known keys and string values only (never an
  * `[object Object]` CSS variable). A blank string keeps the default, except
  * for an editor update (`keepBlank`), where a field must be clearable while
- * typing; the CSS still falls back to the default for it (see `cssValues`).
+ * typing; rendering still falls back to the default for it (the provider's `css`).
  */
 function withDefaults<T extends object>(defaults: T, values: unknown, keepBlank = false): T {
   const out = { ...defaults } as Record<string, unknown>;
@@ -225,7 +225,10 @@ export function DesignSystemProvider({
   const importConfig = (jsonString: string) => {
     try {
       const parsed = JSON.parse(jsonString);
-      updateConfig(parsed);
+      // An imported file is normalized like a load (blanks keep the defaults), not like a keystroke.
+      const imported = mergeDesignConfig(parsed);
+      localStorage.setItem("essencia-design-config", JSON.stringify(imported));
+      setConfig(imported);
     } catch (e) {
       console.error("Failed to import config", e);
       throw e;
@@ -241,13 +244,14 @@ export function DesignSystemProvider({
     return `https://fonts.googleapis.com/css2?${families}&display=swap`;
   };
 
+  // What the page renders: the config with blank fields (cleared in the
+  // editor) back on their defaults. Fonts and CSS variables both read it.
+  const css = useMemo(() => mergeDesignConfig(config), [config]);
   const fontUrl = buildGoogleFontUrl([
-    config.typography.headlineFont,
-    config.typography.bodyFont,
-    config.typography.labelFont,
+    css.typography.headlineFont,
+    css.typography.bodyFont,
+    css.typography.labelFont,
   ]);
-
-  const css = mergeDesignConfig(config);
 
   return (
     <DesignSystemContext.Provider
