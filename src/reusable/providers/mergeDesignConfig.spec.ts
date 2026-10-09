@@ -9,4 +9,12 @@ describe('mergeDesignConfig', () => {
     expect(merged.colors.successOnSurface).toBe(DEFAULT_DESIGN_CONFIG.colors.successOnSurface);
     expect(merged.typography).toEqual(DEFAULT_DESIGN_CONFIG.typography);
   });
+  it('treats a stored value that is not a config object as no saved config', () => {
+    expect(mergeDesignConfig(null)).toEqual(DEFAULT_DESIGN_CONFIG);
+    expect(mergeDesignConfig(42)).toEqual(DEFAULT_DESIGN_CONFIG);
+  });
+
+  it('keeps a token default when the saved value was cleared to an empty string', () => {
+    expect(mergeDesignConfig({ colors: { errorOnSurface: '' } }).colors.errorOnSurface).toBe(DEFAULT_DESIGN_CONFIG.colors.errorOnSurface);
+  });
 });

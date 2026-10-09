@@ -3,6 +3,7 @@ import React from 'react';
 import axios from 'axios';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { PixPaymentPanel } from '../PixPaymentPanel';
+import { PIX_EXPIRY_CANCELLATION_REASON as EXPIRY_REASON } from '@/lib/constants/order-status';
 
 /**
  * The inline Pix panel on the order page (`/perfil/pedidos/[id]`). The content
@@ -69,12 +70,43 @@ describe('PixPaymentPanel (inline, order page)', () => {
   it('tells the page when the charge expired and the order was cancelled', async () => {
     jest.useFakeTimers();
     const onExpired = jest.fn();
-    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED' } } });
+    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED', cancellationReason: EXPIRY_REASON } } });
     render(<PixPaymentPanel orderId="order-1" mode="resume" variant="inline" showDeadline onConfirmed={jest.fn()} onNewOrder={jest.fn()} onExpired={onExpired} />);
     await act(async () => { await Promise.resolve(); });
 
     await act(async () => { jest.advanceTimersByTime(4000); });
 
     await waitFor(() => expect(onExpired).toHaveBeenCalledTimes(1));
+  });
+  it('a cancellation for any other reason hands straight back to the page, never showing "O tempo para pagar acabou"', async () => {
+    jest.useFakeTimers();
+    const onExpired = jest.fn();
+    const onUnexpectedStatus = jest.fn();
+    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED', cancellationReason: 'Cancelado pela loja' } } });
+    render(<PixPaymentPanel orderId="order-1" mode="resume" variant="inline" showDeadline onConfirmed={jest.fn()} onNewOrder={jest.fn()} onExpired={onExpired} onUnexpectedStatus={onUnexpectedStatus} />);
+    await act(async () => { await Promise.resolve(); });
+
+    await act(async () => { jest.advanceTimersByTime(4000); });
+
+    await waitFor(() => expect(onUnexpectedStatus).toHaveBeenCalledTimes(1));
+    expect(onExpired).not.toHaveBeenCalled();
+    expect(screen.queryByText('O tempo para pagar acabou')).not.toBeInTheDocument();
+  });
+
+  it('a store cancellation found by the at-deadline read is not treated as an expired charge either', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2030-01-01T14:31:58.000Z'));
+    const onExpired = jest.fn();
+    const onUnexpectedStatus = jest.fn();
+    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED', cancellationReason: 'Cancelado pela loja' } } });
+    render(<PixPaymentPanel orderId="order-1" mode="resume" variant="inline" showDeadline onConfirmed={jest.fn()} onNewOrder={jest.fn()} onExpired={onExpired} onUnexpectedStatus={onUnexpectedStatus} />);
+    await act(async () => { await Promise.resolve(); });
+
+    await act(async () => { jest.advanceTimersByTime(3000); }); // past expiresAt (14:32:00), before the 4s poll
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    await waitFor(() => expect(onUnexpectedStatus).toHaveBeenCalled());
+    expect(onExpired).not.toHaveBeenCalled();
+    expect(screen.queryByText('O tempo para pagar acabou')).not.toBeInTheDocument();
   });
 });

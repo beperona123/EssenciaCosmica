@@ -109,13 +109,24 @@ export const DEFAULT_DESIGN_CONFIG: DesignConfig = {
  * A saved config over the defaults, one level deep: a config saved before a
  * token existed (e.g. the `*OnSurface` colours) still gets that token's default.
  */
-export function mergeDesignConfig(saved: PartialDesignConfig): DesignConfig {
+export function mergeDesignConfig(saved: unknown): DesignConfig {
+  // Anything that isn't a config object (`null`, a number) counts as nothing saved.
+  const config = (saved && typeof saved === 'object' ? saved : {}) as PartialDesignConfig;
   return {
-    colors: { ...DEFAULT_DESIGN_CONFIG.colors, ...saved.colors },
-    typography: { ...DEFAULT_DESIGN_CONFIG.typography, ...saved.typography },
-    spacing: { ...DEFAULT_DESIGN_CONFIG.spacing, ...saved.spacing },
-    components: { ...DEFAULT_DESIGN_CONFIG.components, ...saved.components },
+    colors: withDefaults(DEFAULT_DESIGN_CONFIG.colors, config.colors),
+    typography: withDefaults(DEFAULT_DESIGN_CONFIG.typography, config.typography),
+    spacing: withDefaults(DEFAULT_DESIGN_CONFIG.spacing, config.spacing),
+    components: withDefaults(DEFAULT_DESIGN_CONFIG.components, config.components),
   };
+}
+
+/** `values` over `defaults`, skipping blanks: a value cleared to '' keeps the default, not an empty CSS variable. */
+function withDefaults<T extends object>(defaults: T, values: Partial<T> | undefined): T {
+  const out = { ...defaults } as Record<string, unknown>;
+  for (const [key, value] of Object.entries(values ?? {})) {
+    if (value !== '' && value !== null && value !== undefined) out[key] = value;
+  }
+  return out as T;
 }
 
 // `updateConfig` deep-merges each nested section (see its implementation below),
@@ -261,10 +272,10 @@ export function DesignSystemProvider({
           --color-warning-container: ${config.colors.warningContainer || "#FEF3C7"};
           --color-info: ${config.colors.info || "#2563EB"};
           --color-info-container: ${config.colors.infoContainer || "#DBEAFE"};
-          --color-success-on-surface: ${config.colors.successOnSurface};
-          --color-error-on-surface: ${config.colors.errorOnSurface};
-          --color-warning-on-surface: ${config.colors.warningOnSurface};
-          --color-info-on-surface: ${config.colors.infoOnSurface};
+          --color-success-on-surface: ${config.colors.successOnSurface || "#016630"};
+          --color-error-on-surface: ${config.colors.errorOnSurface || "#9F0712"};
+          --color-warning-on-surface: ${config.colors.warningOnSurface || "#7B3306"};
+          --color-info-on-surface: ${config.colors.infoOnSurface || "#193CB8"};
           
           --font-headline: "${config.typography.headlineFont}", serif;
           --font-body: "${config.typography.bodyFont}", sans-serif;

@@ -157,10 +157,10 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
         showDeadline
         onConfirmed={load}
         onNewOrder={() => router.push('/carrinho')}
-        onExpired={(byDeadline) => {
-          // Only a passed deadline keeps the "O tempo para pagar acabou" screen;
-          // any other cancellation shows the "Pedido cancelado" outcome.
-          setExpiredInPlace(byDeadline);
+        onExpired={() => {
+          // The panel keeps its "O tempo para pagar acabou" screen; any other
+          // cancellation comes through onUnexpectedStatus and shows "Pedido cancelado".
+          setExpiredInPlace(true);
           load();
         }}
         onChargeError={() => setChargeFailed(true)}

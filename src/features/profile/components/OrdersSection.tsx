@@ -20,8 +20,10 @@ interface OrdersSectionProps {
   onLimitChange?: (limit: number) => void;
   /** The list's own query (`page=&limit=`), carried into each order link so its back arrow returns here. */
   listQuery?: string;
-  /** Still fetching: say so, rather than "no orders yet". */
+  /** The first page hasn't arrived yet: say so, rather than "no orders yet". */
   isLoading?: boolean;
+  /** Another page is loading: the list stays on screen, marked busy. */
+  isFetching?: boolean;
 }
 
 export function OrdersSection({
@@ -34,6 +36,7 @@ export function OrdersSection({
   onLimitChange,
   listQuery = '',
   isLoading = false,
+  isFetching = false,
 }: OrdersSectionProps) {
   const handleHelpClick = (orderId: string) => {
     const message = encodeURIComponent(`Olá, tive um problema com o meu pedido ${orderId}. Quero falar sobre ele.`);
@@ -62,7 +65,11 @@ export function OrdersSection({
     <div className="w-full flex flex-col gap-6 animate-in fade-in duration-300">
       <Typography variant="h3" className="mb-2">Meus Pedidos</Typography>
 
-      <div className="flex flex-col gap-4">
+      <div
+        data-testid="orders-list"
+        aria-busy={isFetching}
+        className={`flex flex-col gap-4 transition-opacity motion-reduce:transition-none ${isFetching ? 'opacity-60' : ''}`}
+      >
         {orders.map((order) => (
           <div key={order.id} className="flex flex-col md:flex-row rounded-xl px-6 py-10 gap-4 bg-surface border-outline border rounded-[var(--radius)] items-center justify-between">
             {/* Left Column: ID and Status */}

@@ -7,7 +7,7 @@ import { Button } from '@/reusable/ui/button';
 import { Loader2, Copy, Check, XCircle } from 'lucide-react';
 import { appToast } from '@/lib/toast';
 import { formatPrice } from '../lib/freight';
-import { PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
+import { PAID_ORDER_STATUSES, PIX_EXPIRY_CANCELLATION_REASON } from '@/lib/constants/order-status';
 
 interface PixCharge {
   id: string;
@@ -68,14 +68,11 @@ export interface PixPaymentPanelProps {
   onConfirmed: (orderId: string) => void;
   /** "Fazer novo pedido" on an expired charge. */
   onNewOrder: () => void;
-  /**
-   * The order was found cancelled (the order page refreshes itself);
-   * `byDeadline` tells a passed Pix deadline from any other cancellation.
-   */
-  onExpired?: (byDeadline: boolean) => void;
+  /** The order was cancelled because its Pix deadline passed (the order page refreshes itself). */
+  onExpired?: () => void;
   /** The charge couldn't be fetched (already toasted). */
   onChargeError?: () => void;
-  /** An order status this panel doesn't handle (neither awaiting, paid nor cancelled). */
+  /** A status this panel doesn't handle: neither awaiting, paid, nor cancelled by the Pix deadline. */
   onUnexpectedStatus?: () => void;
   onPhaseChange?: (phase: PixPanelPhase) => void;
   /** Extra actions under the waiting line, while awaiting (the modal's "Fechar e pagar depois"). */
@@ -85,6 +82,15 @@ export interface PixPaymentPanelProps {
 const POLL_INTERVAL_MS = 4000;
 const ENDING_THRESHOLD_MS = 120_000;
 const CONFIRMED_MOMENT_MS = 1000;
+/**
+ * Cancelled because the Pix deadline passed — told by the reason the server
+ * recorded, not by the device clock. Any other cancellation (e.g. by the store)
+ * is not an expired charge.
+ */
+function isExpiryCancellation(order: { status?: string; cancellationReason?: string | null } | undefined): boolean {
+  return order?.status === 'CANCELLED' && order.cancellationReason === PIX_EXPIRY_CANCELLATION_REASON;
+}
+
 /** Paid, or paid and since replaced: either way the charge is settled. */
 const SETTLED_STATUSES: readonly string[] = [...PAID_ORDER_STATUSES, 'REPLACED'];
 
@@ -114,13 +120,12 @@ export function PixPaymentPanel({
   const [remainingMs, setRemainingMs] = useState(0);
   const [totalMs, setTotalMs] = useState<number | null>(null);
   const confirmedRef = useRef(false);
-  const deadlinePassedRef = useRef(false);
   const expiredCheckRef = useRef(false);
 
   const phase: PixPanelPhase = isConfirmed ? 'confirmed' : isExpired ? 'expired' : charge ? 'awaiting' : 'loading';
   useEffect(() => {
     onPhaseChange?.(phase);
-    if (phase === 'expired') onExpired?.(deadlinePassedRef.current);
+    if (phase === 'expired') onExpired?.();
     // Report phase changes only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
@@ -167,8 +172,7 @@ export function PixPaymentPanel({
           clearInterval(interval);
           if (SETTLED_STATUSES.includes(data.status)) {
             confirm(orderId);
-          } else if (data.status === 'CANCELLED') {
-            if (Date.now() >= new Date(charge.expiresAt).getTime()) deadlinePassedRef.current = true;
+          } else if (isExpiryCancellation(data)) {
             setIsExpired(true);
           } else {
             onUnexpectedStatus?.();
@@ -197,16 +201,17 @@ export function PixPaymentPanel({
     const tick = () => {
       const remaining = deadline - Date.now();
       setRemainingMs(remaining);
-      if (remaining <= 0) deadlinePassedRef.current = true;
       if (remaining <= 0 && !expiredCheckRef.current && !confirmedRef.current) {
         expiredCheckRef.current = true;
         axios.get(`/api/orders/${orderId}`)
           .then((res) => {
-            const status = res.data?.data?.status;
-            if (status === 'CANCELLED') {
+            const data = res.data?.data;
+            if (isExpiryCancellation(data)) {
               setIsExpired(true);
-            } else if (SETTLED_STATUSES.includes(status)) {
+            } else if (SETTLED_STATUSES.includes(data?.status)) {
               confirm(orderId);
+            } else if (data?.status && data.status !== 'AWAITING_PAYMENT') {
+              onUnexpectedStatus?.();
             }
           })
           .catch(() => {

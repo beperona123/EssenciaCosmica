@@ -41,6 +41,12 @@ export function ProfileOrdersPage() {
   // Only the first load replaces the list with "Carregando pedidos...": later
   // page changes keep the list and its pagination (and keyboard focus) on screen.
   const [hasLoaded, setHasLoaded] = React.useState(false);
+  // A later page is on its way: the list stays, marked busy.
+  const [isFetching, setIsFetching] = React.useState(true);
+  // The query of the page actually on screen, so each row links back to it
+  // (not to a page still loading).
+  const [shownQuery, setShownQuery] = React.useState('');
+  const currentQuery = searchParams.toString();
   // Only the latest request may update the list (a slower, older one is dropped).
   const latestRequest = React.useRef(0);
 
@@ -54,6 +60,7 @@ export function ProfileOrdersPage() {
 
   const loadOrders = React.useCallback(() => {
     setHasError(false);
+    setIsFetching(true);
     const request = ++latestRequest.current;
     axios.get('/api/orders', { params: { page, limit } })
       .then((res) => {
@@ -67,12 +74,16 @@ export function ProfileOrdersPage() {
         }
         setOrders((res.data.data as ApiOrder[]).map(mapApiOrder));
         setTotal(nextTotal);
+        setShownQuery(currentQuery);
         setHasLoaded(true);
+        setIsFetching(false);
       })
       .catch(() => {
-        if (request === latestRequest.current) setHasError(true);
+        if (request !== latestRequest.current) return;
+        setHasError(true);
+        setIsFetching(false);
       });
-  }, [page, limit, goTo]);
+  }, [page, limit, goTo, currentQuery]);
 
   React.useEffect(() => {
     // Data fetch; `loadOrders` only calls its own setters.
@@ -100,8 +111,9 @@ export function ProfileOrdersPage() {
       total={total}
       onPageChange={(next) => goTo(next, limit)}
       onLimitChange={(next) => goTo(1, next)}
-      listQuery={searchParams.toString()}
+      listQuery={shownQuery}
       isLoading={!hasLoaded}
+      isFetching={isFetching}
     />
   );
 }

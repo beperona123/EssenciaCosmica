@@ -3,6 +3,7 @@ import React from 'react';
 import axios from 'axios';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import { PixModal } from '../PixModal';
+import { PIX_EXPIRY_CANCELLATION_REASON as EXPIRY_REASON } from '@/lib/constants/order-status';
 
 const toastError = jest.fn();
 const toastInfo = jest.fn();
@@ -128,7 +129,7 @@ describe('PixModal', () => {
 
   it('once expired, a reopened order no longer says it is awaiting payment', async () => {
     jest.useFakeTimers();
-    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED' } } });
+    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED', cancellationReason: EXPIRY_REASON } } });
 
     render(<PixModal orderId="order-1" mode="resume" onClose={jest.fn()} onConfirmed={jest.fn()} />);
     await act(async () => { await Promise.resolve(); });
@@ -174,7 +175,7 @@ describe('PixModal', () => {
     jest.useFakeTimers();
     const onClose = jest.fn();
     const onNewOrder = jest.fn();
-    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED' } } });
+    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED', cancellationReason: EXPIRY_REASON } } });
 
     render(<PixModal orderId="order-1" mode="new" onClose={onClose} onNewOrder={onNewOrder} onConfirmed={jest.fn()} />);
     await act(async () => { await Promise.resolve(); });
@@ -307,7 +308,7 @@ describe('PixModal', () => {
     mockPost.mockResolvedValue({
       data: { data: { ...CHARGE, expiresAt: '2030-01-01T00:00:03.000Z' } }, // 3s out
     });
-    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED' } } });
+    mockGet.mockResolvedValue({ data: { data: { status: 'CANCELLED', cancellationReason: EXPIRY_REASON } } });
     const onNewOrder = jest.fn();
 
     render(<PixModal orderId="order-1" mode="new" onClose={jest.fn()} onNewOrder={onNewOrder} onConfirmed={onConfirmed} />);
@@ -331,7 +332,7 @@ describe('PixModal', () => {
   it('a poll tick observing CANCELLED stops the poll and shows the expired state', async () => {
     jest.useFakeTimers();
     const onConfirmed = jest.fn();
-    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED' } } });
+    mockGet.mockResolvedValueOnce({ data: { data: { status: 'CANCELLED', cancellationReason: EXPIRY_REASON } } });
 
     render(<PixModal orderId="order-1" mode="new" onClose={jest.fn()} onConfirmed={onConfirmed} />);
     await act(async () => { await Promise.resolve(); });

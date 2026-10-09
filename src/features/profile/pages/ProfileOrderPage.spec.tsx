@@ -165,7 +165,7 @@ describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail i
     const mounts = panelProps.length;
 
     await act(async () => {
-      (panelProps.at(-1)!.onExpired as (byDeadline: boolean) => void)(true);
+      (panelProps.at(-1)!.onExpired as () => void)();
     });
     // The order itself reflects the cancellation (reason in the totals card)…
     expect(await screen.findByText('O pagamento do pedido não foi confirmado')).toBeInTheDocument();
@@ -186,7 +186,7 @@ describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail i
       '/perfil/pedidos?page=3&limit=50',
     );
   });
-  it('an order cancelled for another reason before its deadline shows "Pedido cancelado", not the expired-charge screen', async () => {
+  it('an order cancelled for another reason while the page is open shows "Pedido cancelado"', async () => {
     mockGet
       .mockResolvedValueOnce(order('AWAITING_PAYMENT'))
       .mockResolvedValue(order('CANCELLED', { cancellationReason: 'Cancelado pela loja' }));
@@ -194,7 +194,7 @@ describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail i
     await screen.findByTestId('pix-panel');
 
     await act(async () => {
-      (panelProps.at(-1)!.onExpired as (byDeadline: boolean) => void)(false);
+      (panelProps.at(-1)!.onUnexpectedStatus as () => void)();
     });
     expect(await screen.findByRole('heading', { name: 'Pedido cancelado' })).toBeInTheDocument();
     expect(screen.queryByTestId('pix-panel')).not.toBeInTheDocument();

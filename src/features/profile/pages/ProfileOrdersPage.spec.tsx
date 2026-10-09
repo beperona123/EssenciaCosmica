@@ -60,6 +60,9 @@ describe('ProfileOrdersPage', () => {
     expect(screen.getByText('Pedido a')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Próxima' })).toBeInTheDocument();
     expect(screen.queryByText('Carregando pedidos...')).not.toBeInTheDocument();
+    // …marked busy, and the rows still link back to the page they belong to.
+    expect(screen.getByTestId('orders-list')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('link', { name: /detalhes/i })).toHaveAttribute('href', '/perfil/pedidos/a');
   });
 
   it('ignores a response for a page the buyer already left', async () => {
