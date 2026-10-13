@@ -24,7 +24,8 @@ const buttonVariants = cva(
         modal: "bg-black/70 hover:bg-black text-white cursor-pointer",
         main: "bg-primary shadow-[var(--button-shadow)] text-[color:var(--button-text-color)] font-light hover:scale-101  transition-all duration-400 hover:shadow-[0_20px_40px_rgba(255,255,255,0.2)] cursor-pointer  ease-in-out",
         header: "bg-secondary text-pure-white hover:bg-fuchsia-600  cursor-pointer text-sm font-label tracking-widest uppercase",
-        disabled: "bg-gray-400 font-light text-gray-300 !cursor-default",
+        // Design-system tokens with WCAG AA contrast (the old gray-300 on gray-400 failed it).
+        disabled: "bg-surface-container font-light text-on-surface !cursor-default",
         integration: "text-black w-full bg-gray-200 transition-colors flex items-center justify-center gap-3 tracking-wide hover:bg-white",
         headerDropdown: "transition-colors font-thin bg-gray-200 duration-600 tex-black hover:text-secondary-container hover:bg-white",
         subtleHighlight: "bg-secondary-container/70 hover:bg-secondary-container text-white cursor-pointer"
