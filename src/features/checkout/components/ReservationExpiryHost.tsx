@@ -5,7 +5,7 @@ import axios from 'axios';
 import { useRouter } from 'next/navigation';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { Typography } from '@/reusable/ui/typography';
-import { useCartStore } from '@/store/useCartStore';
+import { useCartStore, type PendingOrder } from '@/store/useCartStore';
 import { useCartReservations, type ReserveAgainChange } from '../hooks/useCartReservations';
 import { useIsPixScreenOpen } from '../hooks/usePixScreen';
 
@@ -15,6 +15,13 @@ const PENDING_ORDER_GRACE_MS = 2 * 60_000;
 const PENDING_ORDER_FALLBACK_MS = 60 * 60_000;
 /** Re-read the pending order this long after its deadline, while a page stays open. */
 const DEADLINE_RECHECK_DELAY_MS = 3_000;
+
+/** The Pix deadline, or the fallback window while the charge isn't known. */
+function pendingOrderDeadline(order: PendingOrder): number {
+  return order.expiresAt
+    ? new Date(order.expiresAt).getTime()
+    : new Date(order.placedAt).getTime() + PENDING_ORDER_FALLBACK_MS;
+}
 
 function changeLine(change: ReserveAgainChange): string {
   return change.granted === 0
@@ -43,6 +50,9 @@ export function ReservationExpiryHost() {
   const clearCart = useCartStore((s) => s.clearCart);
   const isPixScreenOpen = useIsPixScreenOpen();
   const [hasFailed, setHasFailed] = useState(false);
+  // The failure belongs to that one attempt: once the cart is reserved (or
+  // emptied) by any path, a later store outage must not reopen the dialog.
+  if (hasFailed && status !== 'unreserved' && status !== 'unavailable') setHasFailed(false);
 
   // A failed "Reservar novamente" marks the store unavailable: keep the dialog
   // up with the retry message instead of letting that status close it.
@@ -64,25 +74,26 @@ export function ReservationExpiryHost() {
   // --- pending order (design D2) ---
 
   const pendingOrderId = pendingOrder?.id ?? null;
-  const pendingDeadline = pendingOrder
-    ? pendingOrder.expiresAt
-      ? new Date(pendingOrder.expiresAt).getTime()
-      : new Date(pendingOrder.placedAt).getTime() + PENDING_ORDER_FALLBACK_MS
-    : null;
+  const pendingDeadline = pendingOrder ? pendingOrderDeadline(pendingOrder) : null;
 
   const checkPendingOrder = useCallback(async () => {
     const current = useCartStore.getState().pendingOrder;
     if (!current) return;
+    const isPastGrace = Date.now() > pendingOrderDeadline(current) + PENDING_ORDER_GRACE_MS;
     try {
       const res = await axios.get(`/api/orders/${current.id}`);
-      useCartStore.getState().resolvePendingOrder(current.id, res.data.data.status);
+      const status: string = res.data.data.status;
+      useCartStore.getState().resolvePendingOrder(current.id, status);
+      // No Pix charge was ever issued (its deadline is unknown), so the order
+      // is never cancelled for it; once the fallback window has passed, the
+      // cart stops waiting on it.
+      if (status === 'AWAITING_PAYMENT' && current.expiresAt === null && isPastGrace) {
+        useCartStore.getState().clearPendingOrder();
+      }
     } catch {
       // Unreadable (e.g. signed out): past its Pix deadline the order can't
       // still be awaiting payment, so let the cart go then.
-      const deadline = current.expiresAt
-        ? new Date(current.expiresAt).getTime()
-        : new Date(current.placedAt).getTime() + PENDING_ORDER_FALLBACK_MS;
-      if (Date.now() > deadline + PENDING_ORDER_GRACE_MS) useCartStore.getState().clearPendingOrder();
+      if (isPastGrace) useCartStore.getState().clearPendingOrder();
     }
   }, []);
 
@@ -91,11 +102,17 @@ export function ReservationExpiryHost() {
     void checkPendingOrder();
   }, [pendingOrderId, checkPendingOrder]);
 
+  // While a page stays open: re-read just after the deadline (the usual
+  // cancellation), and again once the grace period is over (an unreadable
+  // order is let go only then).
   useEffect(() => {
     if (!pendingOrderId || pendingDeadline === null) return;
-    const delay = Math.max(0, pendingDeadline - Date.now()) + DEADLINE_RECHECK_DELAY_MS;
-    const id = setTimeout(() => void checkPendingOrder(), delay);
-    return () => clearTimeout(id);
+    const untilDeadline = Math.max(0, pendingDeadline - Date.now());
+    const ids = [
+      untilDeadline + DEADLINE_RECHECK_DELAY_MS,
+      untilDeadline + PENDING_ORDER_GRACE_MS + DEADLINE_RECHECK_DELAY_MS,
+    ].map((delay) => setTimeout(() => void checkPendingOrder(), delay));
+    return () => ids.forEach(clearTimeout);
   }, [pendingOrderId, pendingDeadline, checkPendingOrder]);
 
   // The order took the stock while it was pending; once it lets the cart go,

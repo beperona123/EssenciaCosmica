@@ -218,8 +218,9 @@ async function reserve(input: ReserveInput): Promise<ReserveResult> {
   useReservationStore.setState({ storeUnavailable: false });
 
   // A PUT only refreshes holds that are still alive, so when the whole cart
-  // had lapsed, re-reserve its other lines too (this line was just PUT); their
-  // outcome is published for the expiry host, never applied silently.
+  // had lapsed, re-reserve its other lines too (this line was just PUT). Those
+  // lines are adjusted right away, and the outcome is published so the expiry
+  // host reports every change.
   if (wasUnreserved && input.productId) {
     await reserveAgain(input.productId);
   } else {

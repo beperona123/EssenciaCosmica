@@ -150,6 +150,24 @@ describe('<ReservationExpiryHost />', () => {
     });
   });
 
+  describe('a failure only keeps its own dialog open', () => {
+    it('once the cart is reserved again, a later store outage does not reopen the expiry dialog', async () => {
+      reserveAgain.mockResolvedValue({ kind: 'failed' });
+      reservations('unreserved');
+      const { rerender } = render(<ReservationExpiryHost />);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Reservar novamente' }));
+      });
+
+      reservations('reserved');
+      rerender(<ReservationExpiryHost />);
+      reservations('unavailable');
+      rerender(<ReservationExpiryHost />);
+
+      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+    });
+  });
+
   describe('outcome dialogs', () => {
     it('partial: lists each change and says the rest is reserved', () => {
       reservations('reserved', {
@@ -235,6 +253,39 @@ describe('<ReservationExpiryHost />', () => {
 
       expect(useCartStore.getState().pendingOrder?.id).toBe('ord-1');
       expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+    });
+
+    it('a page left open re-reads after the grace period and lets an unreadable order go', async () => {
+      jest.useFakeTimers();
+      try {
+        mockGet.mockRejectedValue({ response: { status: 401 } });
+        useCartStore.setState({
+          pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 1_000).toISOString() },
+        });
+        reservations('unreserved');
+        render(<ReservationExpiryHost />);
+
+        // The first read at the deadline still falls inside the grace period.
+        await act(async () => { await jest.advanceTimersByTimeAsync(5_000); });
+        expect(useCartStore.getState().pendingOrder?.id).toBe('ord-1');
+
+        await act(async () => { await jest.advanceTimersByTimeAsync(3 * 60_000); });
+        expect(useCartStore.getState().pendingOrder).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('an order still awaiting payment with no Pix charge after the fallback window lets the cart go', async () => {
+      mockGet.mockResolvedValue({ data: { data: { id: 'ord-1', status: 'AWAITING_PAYMENT' } } });
+      useCartStore.setState({
+        pendingOrder: { id: 'ord-1', placedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), expiresAt: null },
+      });
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+
+      await waitFor(() => expect(useCartStore.getState().pendingOrder).toBeNull());
+      expect(useCartStore.getState().items).toHaveLength(1);
     });
 
     it('a failed read past the deadline plus grace clears the marker', async () => {
