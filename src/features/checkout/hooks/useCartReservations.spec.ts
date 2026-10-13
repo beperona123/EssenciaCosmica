@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import axios from 'axios';
-import { useCartReservations, resetCartReservations, ENDING_THRESHOLD_SECONDS } from './useCartReservations';
+import { useCartReservations, resetCartReservations, ENDING_THRESHOLD_SECONDS, type ReserveAgainOutcome } from './useCartReservations';
 import { useCartStore } from '@/store/useCartStore';
 
 // `axios` is mocked globally in jest.setup.ts.
@@ -68,24 +68,6 @@ describe('useCartReservations', () => {
 
     expect(grant).toMatchObject({ batchId: 'b1', granted: 2, shortfall: 0 });
     expect(mockPut).toHaveBeenCalledWith(ENDPOINT, { productId: 'p1', quantity: 2 });
-  });
-
-  it('records a shortfall when a grant is clamped', async () => {
-    mockGet.mockReturnValue(
-      ok({ holds: [{ batchId: 'b1', quantity: 1, expiresAt: 'x' }], soonestExpiresAt: 'x' }),
-    );
-    mockPut.mockReturnValueOnce(
-      ok({ batchId: 'b1', granted: 1, requested: 3, expiresAt: 'x', shortfall: 2 }),
-    );
-
-    const { result } = renderHook(() => useCartReservations());
-    await act(async () => {
-      await result.current.reserve({ productId: 'p1', quantity: 3 });
-    });
-
-    expect(result.current.shortfalls).toEqual([
-      expect.objectContaining({ batchId: 'b1', productId: 'p1', short: 2 }),
-    ]);
   });
 
   it('marks the store unavailable and rethrows with the status when a PUT fails', async () => {
@@ -163,35 +145,160 @@ describe('useCartReservations', () => {
     expect(result.current.status).toBe('idle');
   });
 
-  it('reserveAgain() PUTs every cart line once and records shortfalls', async () => {
-    useCartStore.setState({ items: [LINE('p1', 2), LINE('p2', 5)] });
+  describe('reserveAgain() outcome', () => {
     const expiresAt = new Date(Date.now() + 900_000).toISOString();
-    mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
-    mockPut.mockImplementation((_url, body) =>
-      ok(
-        body.productId === 'p2'
-          ? { batchId: 'b2', granted: 3, requested: 5, expiresAt, shortfall: 2 }
-          : { batchId: 'b1', granted: 2, requested: 2, expiresAt, shortfall: 0 },
-      ),
-    );
+    const grant = (granted: Record<string, number>) => (_url: string, body: { productId: string; quantity: number }) =>
+      ok({
+        batchId: `b-${body.productId}`,
+        granted: Math.min(granted[body.productId] ?? body.quantity, body.quantity),
+        requested: body.quantity,
+        expiresAt: granted[body.productId] === 0 ? null : expiresAt,
+        shortfall: Math.max(0, body.quantity - (granted[body.productId] ?? body.quantity)),
+      });
 
-    const { result } = renderHook(() => useCartReservations());
-    await waitFor(() => expect(result.current.status).toBe('unreserved'));
+    async function mountUnreserved() {
+      mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
+      const hook = renderHook(() => useCartReservations());
+      await waitFor(() => expect(hook.result.current.status).toBe('unreserved'));
+      return hook;
+    }
 
-    mockGet.mockReturnValue(
-      ok({ holds: [{ batchId: 'b1', quantity: 2, expiresAt }, { batchId: 'b2', quantity: 3, expiresAt }], soonestExpiresAt: expiresAt, ttlSeconds: 900 }),
-    );
-    await act(async () => {
-      await result.current.reserveAgain();
+    it('full: PUTs every cart line once and leaves the cart alone', async () => {
+      useCartStore.setState({ items: [LINE('p1', 2), LINE('p2', 5)] });
+      mockPut.mockImplementation(grant({}));
+      const { result } = await mountUnreserved();
+      mockGet.mockReturnValue(
+        ok({ holds: [{ batchId: 'b-p1', quantity: 2, expiresAt }, { batchId: 'b-p2', quantity: 5, expiresAt }], soonestExpiresAt: expiresAt, ttlSeconds: 900 }),
+      );
+
+      let outcome!: ReserveAgainOutcome;
+      await act(async () => {
+        outcome = await result.current.reserveAgain();
+      });
+
+      expect(outcome).toEqual({ kind: 'full' });
+      expect(mockPut).toHaveBeenCalledTimes(2);
+      expect(mockPut).toHaveBeenCalledWith(ENDPOINT, { productId: 'p1', quantity: 2 });
+      expect(mockPut).toHaveBeenCalledWith(ENDPOINT, { productId: 'p2', quantity: 5 });
+      expect(useCartStore.getState().items.map((i) => i.quantity)).toEqual([2, 5]);
+      expect(result.current.status).toBe('reserved');
+      expect(result.current.lastOutcome).toBeNull();
     });
 
-    expect(mockPut).toHaveBeenCalledTimes(2);
-    expect(mockPut).toHaveBeenCalledWith(ENDPOINT, { productId: 'p1', quantity: 2 });
-    expect(mockPut).toHaveBeenCalledWith(ENDPOINT, { productId: 'p2', quantity: 5 });
-    expect(result.current.shortfalls).toEqual([
-      expect.objectContaining({ productId: 'p2', short: 2, granted: 3 }),
-    ]);
-    expect(result.current.status).toBe('reserved');
+    it('partial: lowers short lines, removes zero-granted ones, and publishes the changes', async () => {
+      useCartStore.setState({ items: [LINE('p1', 3), LINE('p2', 1), LINE('p3', 1)] });
+      mockPut.mockImplementation(grant({ p1: 1, p2: 0 }));
+      const { result } = await mountUnreserved();
+
+      let outcome!: ReserveAgainOutcome;
+      await act(async () => {
+        outcome = await result.current.reserveAgain();
+      });
+
+      const expected = {
+        kind: 'partial',
+        changes: [
+          { productId: 'p1', name: 'p1', wanted: 3, granted: 1 },
+          { productId: 'p2', name: 'p2', wanted: 1, granted: 0 },
+        ],
+      };
+      expect(outcome).toEqual(expected);
+      expect(useCartStore.getState().items.map((i) => [i.productId, i.quantity])).toEqual([['p1', 1], ['p3', 1]]);
+      expect(result.current.lastOutcome).toEqual(expected);
+    });
+
+    it('soldOut: nothing granted on any line empties the cart', async () => {
+      useCartStore.setState({ items: [LINE('p1', 2), LINE('p2', 1)] });
+      mockPut.mockImplementation(grant({ p1: 0, p2: 0 }));
+      const { result } = await mountUnreserved();
+
+      let outcome!: ReserveAgainOutcome;
+      await act(async () => {
+        outcome = await result.current.reserveAgain();
+      });
+
+      expect(outcome).toEqual({ kind: 'soldOut' });
+      expect(useCartStore.getState().items).toEqual([]);
+      expect(result.current.lastOutcome).toEqual({ kind: 'soldOut' });
+    });
+
+    it('failed: any PUT error leaves the cart unchanged and claims no stock was lost', async () => {
+      useCartStore.setState({ items: [LINE('p1', 3), LINE('p2', 1)] });
+      mockPut.mockImplementation((_url, body) =>
+        body.productId === 'p2' ? httpError(503) : grant({ p1: 1 })(_url, body),
+      );
+      const { result } = await mountUnreserved();
+
+      let outcome!: ReserveAgainOutcome;
+      await act(async () => {
+        outcome = await result.current.reserveAgain();
+      });
+
+      expect(outcome).toEqual({ kind: 'failed' });
+      expect(useCartStore.getState().items.map((i) => [i.productId, i.quantity])).toEqual([['p1', 3], ['p2', 1]]);
+      expect(result.current.lastOutcome).toBeNull();
+      expect(result.current.storeUnavailable).toBe(true);
+    });
+
+    it('an empty cart is a no-op', async () => {
+      mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
+      const { result } = renderHook(() => useCartReservations());
+
+      let outcome!: ReserveAgainOutcome;
+      await act(async () => {
+        outcome = await result.current.reserveAgain();
+      });
+
+      expect(outcome).toEqual({ kind: 'full' });
+      expect(mockPut).not.toHaveBeenCalled();
+    });
+
+    it("adding to an expired cart publishes the other lines' outcome instead of adjusting silently", async () => {
+      useCartStore.setState({ items: [LINE('p1', 1), LINE('p2', 3)] });
+      mockPut.mockImplementation(grant({ p2: 2 }));
+      const { result } = await mountUnreserved();
+
+      await act(async () => {
+        await result.current.reserve({ productId: 'p1', quantity: 2 });
+      });
+
+      expect(mockPut).toHaveBeenCalledWith(ENDPOINT, { productId: 'p2', quantity: 3 });
+      expect(useCartStore.getState().items.find((i) => i.productId === 'p2')?.quantity).toBe(2);
+      expect(result.current.lastOutcome).toEqual({
+        kind: 'partial',
+        changes: [{ productId: 'p2', name: 'p2', wanted: 3, granted: 2 }],
+      });
+    });
+
+    it('adding to an expired cart whose other lines all sold out reports them removed, not the whole cart sold out', async () => {
+      useCartStore.setState({ items: [LINE('p1', 1), LINE('p2', 3)] });
+      mockPut.mockImplementation(grant({ p2: 0 }));
+      const { result } = await mountUnreserved();
+
+      await act(async () => {
+        await result.current.reserve({ productId: 'p1', quantity: 2 });
+      });
+
+      expect(useCartStore.getState().items.map((i) => i.productId)).toEqual(['p1']);
+      expect(result.current.lastOutcome).toEqual({
+        kind: 'partial',
+        changes: [{ productId: 'p2', name: 'p2', wanted: 3, granted: 0 }],
+      });
+    });
+
+    it('dismissOutcome() clears the published outcome', async () => {
+      useCartStore.setState({ items: [LINE('p1', 2)] });
+      mockPut.mockImplementation(grant({ p1: 0 }));
+      const { result } = await mountUnreserved();
+      await act(async () => {
+        await result.current.reserveAgain();
+      });
+      expect(result.current.lastOutcome).not.toBeNull();
+
+      act(() => result.current.dismissOutcome());
+
+      expect(result.current.lastOutcome).toBeNull();
+    });
   });
 
   it('reserving one line while unreserved also re-reserves the other lines', async () => {

@@ -12,11 +12,13 @@ import { useCartStore } from '@/store/useCartStore';
  *
  * Contract: `openspec/specs/cart-stock-reservation/spec.md`.
  *
- * One shared store for every consumer (checkout, item list, header
- * dropdown, product page), so there is one countdown, one `GET` on mount and
- * on window focus, and one expiry. When the countdown reaches zero nothing is
- * re-reserved automatically: `status` becomes `unreserved` and the checkout
- * asks the buyer whether to `reserveAgain()`.
+ * One shared store for every consumer (the storefront-wide
+ * `ReservationExpiryHost`, checkout, header dropdown, product page), so there
+ * is one countdown, one `GET` on mount and on window focus, and one expiry.
+ * When the countdown reaches zero nothing is re-reserved automatically:
+ * `status` becomes `unreserved` and the host asks the buyer whether to
+ * `reserveAgain()`. A partial or sold-out result is published as
+ * `lastOutcome`, which the host reports in a dialog.
  */
 
 const ENDPOINT = '/api/cart/reservations';
@@ -45,13 +47,26 @@ export interface ReserveResult {
   shortfall: number;
 }
 
-export interface Shortfall {
-  batchId: string;
-  productId?: string;
-  requested: number;
+/** A cart line reserving again could not hold in full (`granted` 0: removed). */
+export interface ReserveAgainChange {
+  productId: string;
+  name: string;
+  wanted: number;
   granted: number;
-  short: number;
 }
+
+/**
+ * What reserving again did to the cart (design D4). The cart is already
+ * adjusted when it resolves; `failed` (any PUT errored) changed nothing.
+ */
+export type ReserveAgainOutcome =
+  | { kind: 'full' }
+  | { kind: 'partial'; changes: ReserveAgainChange[] }
+  | { kind: 'soldOut' }
+  | { kind: 'failed' };
+
+/** An outcome the buyer must be told about. */
+export type ReportedOutcome = Extract<ReserveAgainOutcome, { kind: 'partial' | 'soldOut' }>;
 
 interface HoldsResponse {
   holds: ReservationHold[];
@@ -80,7 +95,7 @@ interface ReservationState {
   soonestExpiresAt: string | null;
   secondsLeft: number | null;
   ttlSeconds: number;
-  shortfalls: Shortfall[];
+  lastOutcome: ReportedOutcome | null;
   storeUnavailable: boolean;
 }
 
@@ -90,7 +105,7 @@ const INITIAL: ReservationState = {
   soonestExpiresAt: null,
   secondsLeft: null,
   ttlSeconds: DEFAULT_TTL_SECONDS,
-  shortfalls: [],
+  lastOutcome: null,
   storeUnavailable: false,
 };
 
@@ -128,37 +143,60 @@ function hasLiveHolds(state: ReservationState): boolean {
   return state.holds.length > 0 && (state.secondsLeft ?? 0) > 0;
 }
 
-/** PUTs every cart line (except `exceptProductId`) and replaces the recorded shortfalls. */
-async function reserveAgain(exceptProductId?: string): Promise<void> {
+/**
+ * PUTs every cart line (except `exceptProductId`, just reserved by `reserve`)
+ * at its cart quantity, then adjusts the cart to what was granted: short
+ * lines lowered, zero-granted lines removed, the whole cart emptied when
+ * nothing at all was granted. Any PUT failing leaves the cart untouched
+ * (fails closed). A partial or sold-out result is also published as
+ * `lastOutcome`, so the dialog shows whichever page triggered it.
+ */
+async function reserveAgain(exceptProductId?: string): Promise<ReserveAgainOutcome> {
   const lines = useCartStore.getState().items.filter((line) => line.productId !== exceptProductId);
-  const next: Shortfall[] = [];
+  if (lines.length === 0) return { kind: 'full' };
+
+  const changes: ReserveAgainChange[] = [];
   let putFailed = false;
   for (const line of lines) {
     try {
       const res = await axios.put<ReserveResult>(ENDPOINT, { productId: line.productId, quantity: line.quantity });
-      useReservationStore.setState({ storeUnavailable: false });
-      if (res.data.shortfall > 0) {
-        next.push({
-          batchId: res.data.batchId,
-          productId: line.productId,
-          requested: res.data.requested,
-          granted: res.data.granted,
-          short: res.data.shortfall,
-        });
+      if (res.data.granted < line.quantity) {
+        changes.push({ productId: line.productId, name: line.name, wanted: line.quantity, granted: res.data.granted });
       }
     } catch {
       putFailed = true;
     }
   }
-  useReservationStore.setState((prev) => ({
-    shortfalls: exceptProductId
-      ? [...prev.shortfalls.filter((s) => s.productId === exceptProductId), ...next]
-      : next,
-  }));
+
+  let outcome: ReserveAgainOutcome;
+  if (putFailed) {
+    outcome = { kind: 'failed' };
+  } else if (changes.length === 0) {
+    outcome = { kind: 'full' };
+  } else if (!exceptProductId && changes.length === lines.length && changes.every((c) => c.granted === 0)) {
+    useCartStore.getState().clearCart();
+    outcome = { kind: 'soldOut' };
+  } else {
+    const cart = useCartStore.getState();
+    for (const change of changes) {
+      if (change.granted === 0) cart.removeItem(change.productId);
+      else cart.updateQuantity(change.productId, change.granted);
+    }
+    outcome = { kind: 'partial', changes };
+  }
+
   await fetchHolds();
-  // A readable store does not mean every line was reserved: keep offering
-  // "Tentar novamente" rather than reporting the cart as merely unreserved.
+  // A readable store does not mean every line was reserved: keep the cart
+  // reported as unavailable rather than merely unreserved.
   if (putFailed) useReservationStore.setState({ storeUnavailable: true });
+  if (outcome.kind === 'partial' || outcome.kind === 'soldOut') {
+    useReservationStore.setState({ lastOutcome: outcome });
+  }
+  return outcome;
+}
+
+function dismissOutcome(): void {
+  useReservationStore.setState({ lastOutcome: null });
 }
 
 async function reserve(input: ReserveInput): Promise<ReserveResult> {
@@ -177,22 +215,11 @@ async function reserve(input: ReserveInput): Promise<ReserveResult> {
     err.status = errorStatus(e);
     throw err;
   }
-  useReservationStore.setState((prev) => {
-    const rest = prev.shortfalls.filter((s) => s.batchId !== result.batchId);
-    if (result.shortfall > 0) {
-      rest.push({
-        batchId: result.batchId,
-        productId: input.productId,
-        requested: result.requested,
-        granted: result.granted,
-        short: result.shortfall,
-      });
-    }
-    return { storeUnavailable: false, shortfalls: rest };
-  });
+  useReservationStore.setState({ storeUnavailable: false });
 
   // A PUT only refreshes holds that are still alive, so when the whole cart
-  // had lapsed, re-reserve its other lines too (this line was just PUT).
+  // had lapsed, re-reserve its other lines too (this line was just PUT); their
+  // outcome is published for the expiry host, never applied silently.
   if (wasUnreserved && input.productId) {
     await reserveAgain(input.productId);
   } else {
@@ -279,7 +306,7 @@ export function useCartReservations() {
       soonestExpiresAt: state.soonestExpiresAt,
       secondsLeft: state.secondsLeft,
       ttlSeconds: state.ttlSeconds,
-      shortfalls: state.shortfalls,
+      lastOutcome: state.lastOutcome,
       storeUnavailable: state.storeUnavailable,
       hasHolds: state.holds.length > 0,
       status,
@@ -287,6 +314,7 @@ export function useCartReservations() {
         state.holds.find((h) => h.batchId === batchId)?.quantity ?? null,
       reserve,
       reserveAgain: () => reserveAgain(),
+      dismissOutcome,
       refresh: fetchHolds,
     };
   }, [state, itemCount]);

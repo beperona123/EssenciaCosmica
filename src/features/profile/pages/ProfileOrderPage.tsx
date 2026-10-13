@@ -10,6 +10,7 @@ import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { withReturnTo } from '@/lib/auth/returnTo';
 import { PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 import { PixPaymentPanel } from '@/features/checkout/components/PixPaymentPanel';
+import { useCartStore } from '@/store/useCartStore';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { OrderDetailsSection } from '../components/OrderDetailsSection';
@@ -71,7 +72,12 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
 
   const load = React.useCallback(() => {
     axios.get(`/api/orders/${orderId}`)
-      .then((res) => setState({ kind: 'loaded', order: mapApiOrder(res.data.data as ApiOrder) }))
+      .then((res) => {
+        const apiOrder = res.data.data as ApiOrder;
+        // If the cart is waiting on this order: paid empties it, cancelled hands it back.
+        useCartStore.getState().resolvePendingOrder(apiOrder.id, apiOrder.status);
+        setState({ kind: 'loaded', order: mapApiOrder(apiOrder) });
+      })
       .catch((err: unknown) => {
         const status = errorStatus(err);
         if (status === 401) {

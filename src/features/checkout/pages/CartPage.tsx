@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
-import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { CartItemList } from '../components/CartItemList';
 import { ShippingCalculator } from '../components/ShippingCalculator';
 import { ShippingOptions } from '../components/ShippingOptions';
@@ -19,27 +18,12 @@ import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { useRouter } from 'next/navigation';
 
 export function CartPage() {
-  const { items, setIsCheckoutFlow, clearCart } = useCartStore();
+  const { items, setIsCheckoutFlow, clearCart, setPendingOrder, clearPendingOrder } = useCartStore();
   const { isAuthenticated } = useAuth();
-  const { status, ttlSeconds, reserveAgain } = useCartReservations();
+  const { refresh } = useCartReservations();
   const quote = useOrderQuote(isAuthenticated);
   const router = useRouter();
   const [pixOrderId, setPixOrderId] = useState<string | null>(null);
-
-  // "Reservar novamente?" opens each time the cart becomes unreserved (the
-  // hold ran out, or the cart arrived without one). "Agora não" keeps it
-  // closed until the next time that happens. Tracking the previous status
-  // during render resets the dismissal without an effect.
-  const [expiryDismissed, setExpiryDismissed] = useState(false);
-  const [lastStatus, setLastStatus] = useState(status);
-  if (status !== lastStatus) {
-    setLastStatus(status);
-    if (status !== 'unreserved') setExpiryDismissed(false);
-  }
-  // Placing an order releases the cart's holds while the items stay in the
-  // cart until payment, so never ask while a Pix payment is open.
-  const isExpiryDialogOpen = status === 'unreserved' && !expiryDismissed && pixOrderId === null && items.length > 0;
-  const ttlMinutes = Math.max(1, Math.round(ttlSeconds / 60));
 
   const isEmpty = items.length === 0;
 
@@ -48,8 +32,19 @@ export function CartPage() {
     router.push('/cadastro');
   };
 
+  // The order released the cart's holds; its items stay in the cart, owned by
+  // the order until it is paid or cancelled, so no expiry dialog asks about them.
   const handleOrderPlaced = (orderId: string) => {
+    setPendingOrder(orderId);
     setPixOrderId(orderId);
+    void refresh();
+  };
+
+  // "Fazer novo pedido" on an expired charge: the order was cancelled at its
+  // deadline and the cart is the buyer's again.
+  const handleNewOrder = () => {
+    clearPendingOrder();
+    setPixOrderId(null);
   };
 
   const handlePaymentConfirmed = (orderId: string) => {
@@ -114,25 +109,11 @@ export function CartPage() {
         )}
       </div>
 
-      <FeedbackModal
-        isOpen={isExpiryDialogOpen}
-        onClose={() => setExpiryDismissed(true)}
-        onCancel={() => setExpiryDismissed(true)}
-        cancelText="Agora não"
-        // No dismissal flag here: once the cart is reserved the dialog closes
-        // because the status changed, and the next lapse must ask again.
-        onConfirm={() => reserveAgain()}
-        confirmText="Reservar novamente"
-        title="Reservar novamente?"
-        message={`Como trabalhamos com lotes de quantidade limitada, seus itens ficam reservados por ${ttlMinutes} minutos e voltam ao estoque quando o tempo acaba.`}
-        type="info"
-      />
-
       <PixModal
         orderId={pixOrderId}
         mode="new"
         onClose={handlePayLater}
-        onNewOrder={() => setPixOrderId(null)}
+        onNewOrder={handleNewOrder}
         onConfirmed={handlePaymentConfirmed}
       />
     </main>

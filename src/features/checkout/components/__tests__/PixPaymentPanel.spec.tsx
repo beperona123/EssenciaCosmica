@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom';
 import React from 'react';
 import axios from 'axios';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, renderHook, screen, waitFor, act } from '@testing-library/react';
 import { PixPaymentPanel } from '../PixPaymentPanel';
 import { PIX_EXPIRY_CANCELLATION_REASON as EXPIRY_REASON } from '@/lib/constants/order-status';
+import { useCartStore } from '@/store/useCartStore';
+import { useIsPixScreenOpen } from '../../hooks/usePixScreen';
 
 /**
  * The inline Pix panel on the order page (`/perfil/pedidos/[id]`). The content
@@ -96,5 +98,25 @@ describe('PixPaymentPanel (inline, order page)', () => {
     expect(onUnexpectedStatus).toHaveBeenCalledTimes(1);
     expect(onExpired).not.toHaveBeenCalled();
     expect(screen.queryByText('O tempo para pagar acabou')).not.toBeInTheDocument();
+  });
+});
+
+describe('PixPaymentPanel — the cart waiting on this order (cart-stock-reservation)', () => {
+  it("records the charge's deadline on the cart's pending order", async () => {
+    useCartStore.setState({ pendingOrder: { id: 'order-1', placedAt: new Date().toISOString(), expiresAt: null } });
+    render(<PixPaymentPanel orderId="order-1" onConfirmed={jest.fn()} onNewOrder={jest.fn()} />);
+
+    await waitFor(() => expect(useCartStore.getState().pendingOrder?.expiresAt).toBe(CHARGE.expiresAt));
+  });
+
+  it('counts as an open Pix screen while mounted', () => {
+    const open = renderHook(() => useIsPixScreenOpen());
+    const { unmount } = render(<PixPaymentPanel orderId="order-1" onConfirmed={jest.fn()} onNewOrder={jest.fn()} />);
+    open.rerender();
+    expect(open.result.current).toBe(true);
+
+    unmount();
+    open.rerender();
+    expect(open.result.current).toBe(false);
   });
 });

@@ -24,6 +24,7 @@ jest.mock('@/features/checkout/components/PixPaymentPanel', () => ({
 }));
 
 import { ProfileOrderPage } from './ProfileOrderPage';
+import { useCartStore } from '@/store/useCartStore';
 
 const mockGet = axios.get as jest.Mock;
 
@@ -207,5 +208,28 @@ describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail i
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith(`/login?returnTo=${encodeURIComponent('/perfil/pedidos/order-1?page=3')}`),
     );
+  });
+});
+
+describe('ProfileOrderPage — the cart waiting on this order (cart-stock-reservation)', () => {
+  const LINE = { productId: 'p1', name: 'Óleo', category: 'c', image: 'i', price: 10, quantity: 1 };
+  const pending = { id: 'order-1', placedAt: new Date().toISOString(), expiresAt: null };
+
+  it('a paid order empties the cart', async () => {
+    useCartStore.setState({ items: [LINE], pendingOrder: pending });
+    mockGet.mockResolvedValue(order('PAYMENT_APPROVED'));
+    render(<ProfileOrderPage orderId="order-1" />);
+
+    await waitFor(() => expect(useCartStore.getState().items).toEqual([]));
+    expect(useCartStore.getState().pendingOrder).toBeNull();
+  });
+
+  it('a cancelled order hands the cart back with its items', async () => {
+    useCartStore.setState({ items: [LINE], pendingOrder: pending });
+    mockGet.mockResolvedValue(order('CANCELLED'));
+    render(<ProfileOrderPage orderId="order-1" />);
+
+    await waitFor(() => expect(useCartStore.getState().pendingOrder).toBeNull());
+    expect(useCartStore.getState().items).toHaveLength(1);
   });
 });

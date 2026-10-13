@@ -39,10 +39,14 @@ jest.mock('framer-motion', () => {
   };
 });
 
-const reserveAgain = jest.fn().mockResolvedValue(undefined);
+const reserveAgain = jest.fn().mockResolvedValue({ kind: 'full' });
+const refresh = jest.fn().mockResolvedValue(undefined);
+const setPendingOrder = jest.fn();
+const clearPendingOrder = jest.fn();
+const clearCart = jest.fn();
 
 function reservations(status: string) {
-  (useCartReservations as jest.Mock).mockReturnValue({ status, secondsLeft: status === 'reserved' ? 600 : 0, ttlSeconds: 900, reserveAgain });
+  (useCartReservations as jest.Mock).mockReturnValue({ status, secondsLeft: status === 'reserved' ? 600 : 0, ttlSeconds: 900, reserveAgain, refresh });
 }
 
 beforeEach(() => {
@@ -51,95 +55,19 @@ beforeEach(() => {
   (useCartStore as unknown as jest.Mock).mockReturnValue({
     items: [{ productId: 'p1', name: 'Óleo', category: 'c', image: '/i.jpg', price: 100, quantity: 1 }],
     setIsCheckoutFlow: jest.fn(),
-    clearCart: jest.fn(),
+    clearCart,
+    setPendingOrder,
+    clearPendingOrder,
   });
 });
 
-describe('CartPage — reservation expiry dialog', () => {
-  it('does not show the old reservation bar at the top', () => {
-    reservations('reserved');
+describe('CartPage — reservation expiry', () => {
+  it('has no expiry dialog of its own: the storefront-wide host resolves it', () => {
+    reservations('unreserved');
     render(<CartPage />);
     expect(screen.queryByTestId('reservation-bar')).not.toBeInTheDocument();
-    expect(screen.queryByText('Reservar novamente?')).not.toBeInTheDocument();
-  });
-
-  it('asks "Reservar novamente?" with the one-sentence reason when the hold runs out', async () => {
-    reservations('ending');
-    const { rerender } = render(<CartPage />);
-
-    reservations('unreserved');
-    rerender(<CartPage />);
-
-    expect(await screen.findByText('Reservar novamente?')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Como trabalhamos com lotes de quantidade limitada, seus itens ficam reservados por 15 minutos e voltam ao estoque quando o tempo acaba.',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.queryByTestId('feedback-modal')).not.toBeInTheDocument();
     expect(reserveAgain).not.toHaveBeenCalled();
-  });
-
-  it('asks the same question when the cart arrives with no live holds', async () => {
-    reservations('unreserved');
-    render(<CartPage />);
-    expect(await screen.findByText('Reservar novamente?')).toBeInTheDocument();
-  });
-
-  it('confirming reserves the cart again and closes the dialog', async () => {
-    reservations('unreserved');
-    reserveAgain.mockImplementationOnce(async () => reservations('reserved'));
-    const { rerender } = render(<CartPage />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Reservar novamente' }));
-    await waitFor(() => expect(reserveAgain).toHaveBeenCalledTimes(1));
-    rerender(<CartPage />);
-
-    await waitFor(() => expect(screen.queryByText('Reservar novamente?')).not.toBeInTheDocument());
-  });
-
-  it('after a confirm, the next lapse asks again even if it jumps straight to unreserved', async () => {
-    reservations('unreserved');
-    const view = render(<CartPage />);
-    // As in the app: the store update re-renders the page as "reserved"
-    // before the awaited confirm handler resumes.
-    reserveAgain.mockImplementationOnce(async () => {
-      reservations('reserved');
-      act(() => view.rerender(<CartPage />));
-    });
-    const { rerender } = view;
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Reservar novamente' }));
-    await waitFor(() => expect(reserveAgain).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByText('Reservar novamente?')).not.toBeInTheDocument());
-
-    // e.g. the laptop slept through the whole "ending" window.
-    reservations('unreserved');
-    rerender(<CartPage />);
-    expect(await screen.findByText('Reservar novamente?')).toBeInTheDocument();
-  });
-
-  it('"Agora não" closes the dialog without reserving and does not reopen it while still unreserved', async () => {
-    reservations('unreserved');
-    const { rerender } = render(<CartPage />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Agora não' }));
-    await waitFor(() => expect(screen.queryByText('Reservar novamente?')).not.toBeInTheDocument());
-
-    rerender(<CartPage />);
-    expect(screen.queryByText('Reservar novamente?')).not.toBeInTheDocument();
-    expect(reserveAgain).not.toHaveBeenCalled();
-  });
-
-  it('never asks while a Pix payment is open (placing the order releases the holds)', async () => {
-    reservations('reserved');
-    const { rerender } = render(<CartPage />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'place' }));
-    expect(await screen.findByTestId('pix-modal')).toBeInTheDocument();
-
-    reservations('unreserved');
-    rerender(<CartPage />);
-    expect(screen.queryByText('Reservar novamente?')).not.toBeInTheDocument();
   });
 });
 
@@ -149,6 +77,28 @@ describe('CartPage — Pix modal wiring', () => {
     render(<CartPage />);
     fireEvent.click(screen.getByRole('button', { name: 'place' }));
     await waitFor(() => expect(pixProps.at(-1)).toMatchObject({ orderId: 'order-1', mode: 'new' }));
+  });
+
+  it('marks the cart as belonging to the new order and re-reads the released holds', async () => {
+    reservations('reserved');
+    render(<CartPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'place' }));
+
+    expect(setPendingOrder).toHaveBeenCalledWith('order-1');
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('"Fazer novo pedido" on an expired charge hands the cart back to the buyer', async () => {
+    reservations('reserved');
+    render(<CartPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'place' }));
+    await waitFor(() => expect(pixProps.at(-1)?.orderId).toBe('order-1'));
+
+    act(() => {
+      (pixProps.at(-1)!.onNewOrder as () => void)();
+    });
+    expect(clearPendingOrder).toHaveBeenCalled();
+    expect(pixProps.at(-1)?.orderId).toBeNull();
   });
 
   it('closing to pay later goes to the order page, where payment can be reopened', async () => {
@@ -172,6 +122,7 @@ describe('CartPage — Pix modal wiring', () => {
     act(() => {
       (pixProps.at(-1)!.onConfirmed as (id: string) => void)('order-1');
     });
+    expect(clearCart).toHaveBeenCalled();
     expect(push).toHaveBeenCalledWith('/perfil/pedidos/order-1');
   });
 

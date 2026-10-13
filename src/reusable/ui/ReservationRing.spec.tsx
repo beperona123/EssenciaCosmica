@@ -24,7 +24,7 @@ describe('ReservationRing', () => {
     // Negative offset: the start of the arc moves clockwise from 12 o'clock.
     expect(arcOffset()).toBeCloseTo(-RING_CIRCUMFERENCE / 2);
 
-    rerender(<ReservationRing status="unreserved" secondsLeft={0} ttlSeconds={900} />);
+    rerender(<ReservationRing status="ending" secondsLeft={0} ttlSeconds={900} />);
     expect(arcOffset()).toBeCloseTo(-RING_CIRCUMFERENCE);
   });
 
@@ -38,16 +38,11 @@ describe('ReservationRing', () => {
     expect(screen.getByText('Seus itens estão reservados')).toBeInTheDocument();
   });
 
-  it('when unreserved, reads "Sua reserva acabou" and offers to reserve again', () => {
-    const onReserveAgain = jest.fn();
-    render(<ReservationRing status="unreserved" secondsLeft={0} ttlSeconds={900} onReserveAgain={onReserveAgain} />);
-
-    expect(screen.getByText('Sua reserva acabou')).toBeInTheDocument();
-    expect(screen.getByText('Reserve de novo para pagar.')).toBeInTheDocument();
-    expect(screen.getByTestId('reservation-ring-time')).toHaveTextContent('0:00');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Reservar novamente' }));
-    expect(onReserveAgain).toHaveBeenCalledTimes(1);
+  it('renders nothing once the reservation ended: the expiry dialog resolves it', () => {
+    const { container } = render(
+      <ReservationRing status="unreserved" secondsLeft={0} ttlSeconds={900} onReserveAgain={jest.fn()} />,
+    );
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('when the reservation store is unavailable, says so and offers a retry', () => {

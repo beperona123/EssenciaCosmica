@@ -262,17 +262,17 @@ describe('OrderSummary — reservation ring and pay gating', () => {
     expect(pay).not.toBeDisabled();
   });
 
-  it('disables paying while the cart is unreserved, and offers to reserve again', async () => {
-    const reserveAgain = jest.fn().mockResolvedValue(undefined);
+  it('disables paying while the cart is unreserved, leaving the choice to the expiry dialog', async () => {
+    const reserveAgain = jest.fn().mockResolvedValue({ kind: 'full' });
     (useCartReservations as jest.Mock).mockReturnValue({ status: 'unreserved', secondsLeft: 0, ttlSeconds: 900, reserveAgain });
 
     render(<Checkout />);
     await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
 
     expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
-    expect(screen.getByText('Sua reserva acabou')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Reservar novamente' }));
-    expect(reserveAgain).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Sua reserva acabou')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reservar novamente' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('reservation-ring')).not.toBeInTheDocument();
   });
 
   it('uses a transparent bordered section', async () => {

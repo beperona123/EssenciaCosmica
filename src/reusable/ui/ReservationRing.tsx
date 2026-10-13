@@ -45,25 +45,16 @@ export function ReservationRing({
   isReserving = false,
   className,
 }: ReservationRingProps) {
-  if (status === 'idle' || status === 'loading') return null;
+  // An ended reservation is resolved by the storefront-wide expiry dialog, not here.
+  if (status === 'idle' || status === 'loading' || status === 'unreserved') return null;
 
   const isLive = status === 'reserved' || status === 'ending';
   const left = isLive ? Math.max(0, secondsLeft ?? 0) : 0;
   const fraction = ttlSeconds > 0 ? Math.min(1, left / ttlSeconds) : 0;
   const dashOffset = -RING_CIRCUMFERENCE * (1 - fraction);
 
-  let title: string;
-  let detail: string;
-  if (isLive) {
-    title = 'Seus itens estão reservados';
-    detail = 'Finalize o pagamento antes do tempo acabar.';
-  } else if (status === 'unavailable') {
-    title = 'Não foi possível confirmar a reserva do seu carrinho.';
-    detail = 'Tente novamente em instantes.';
-  } else {
-    title = 'Sua reserva acabou';
-    detail = 'Reserve de novo para pagar.';
-  }
+  const title = isLive ? 'Seus itens estão reservados' : 'Não foi possível confirmar a reserva do seu carrinho.';
+  const detail = isLive ? 'Finalize o pagamento antes do tempo acabar.' : 'Tente novamente em instantes.';
 
   return (
     <div data-testid="reservation-ring" className={cn('flex flex-col gap-3', className)}>
@@ -124,7 +115,7 @@ export function ReservationRing({
           isLoading={isReserving}
           className="self-start"
         >
-          {status === 'unavailable' ? 'Tentar novamente' : 'Reservar novamente'}
+          Tentar novamente
         </Button>
       )}
     </div>
