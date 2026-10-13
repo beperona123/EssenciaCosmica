@@ -105,7 +105,7 @@ function cartStorage(productId: string, quantity: number, pendingOrder: { id: st
           quantity,
         },
       ],
-      ...(pendingOrder ? { pendingOrder: { ...pendingOrder, placedAt: new Date().toISOString(), expiresAt: null } } : {}),
+      ...(pendingOrder ? { pendingOrder: { ...pendingOrder, placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId, quantity }] } } : {}),
     },
     version: 0,
   });
@@ -285,6 +285,10 @@ test.describe('Cart stock reservation', () => {
     expect((await orderRead).status()).toBe(200);
     await expect(page.getByTestId('header-cart-trigger')).toBeVisible();
     await expect(page.getByText(EXPIRY_TITLE)).toHaveCount(0);
+
+    // Its Pix charge was never issued, so nothing would ever cancel it: don't
+    // leave an unpaid order behind for the admin specs sharing this database.
+    await db.orm.public.Order.where({ id: order.id }).update({ status: 'CANCELLED', cancelledAt: new Date().toISOString() });
   });
 
   test('"Fechar e pagar depois", then the order is cancelled at its deadline: "Fazer novo pedido" asks to reserve again', async ({ page }) => {

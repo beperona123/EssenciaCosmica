@@ -10,6 +10,9 @@ import { useCartReservations } from '../../hooks/useCartReservations';
 
 jest.mock('@/store/useCartStore');
 jest.mock('../../hooks/useCartReservations');
+jest.mock('@/reusable/ui/TransitionLink', () => ({
+  TransitionLink: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+}));
 
 const RESERVED = { status: 'reserved', secondsLeft: 600, ttlSeconds: 900, reserveAgain: jest.fn() };
 
@@ -272,6 +275,22 @@ describe('OrderSummary — reservation ring and pay gating', () => {
     expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
     expect(screen.queryByText('Sua reserva acabou')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reservar novamente' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('reservation-ring')).not.toBeInTheDocument();
+  });
+
+  it('while the cart belongs to an order awaiting payment, says so and links to that order', async () => {
+    (useCartStore as unknown as jest.Mock).mockReturnValue({
+      ...CART,
+      pendingOrder: { id: 'ord-9', placedAt: new Date().toISOString(), expiresAt: null, lines: [] },
+    });
+    (useCartReservations as jest.Mock).mockReturnValue({ status: 'unreserved', secondsLeft: 0, ttlSeconds: 900, reserveAgain: jest.fn() });
+
+    render(<Checkout />);
+    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
+
+    expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
+    expect(screen.getByText('Você tem um pedido aguardando pagamento')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver pedido' })).toHaveAttribute('href', '/perfil/pedidos/ord-9');
     expect(screen.queryByTestId('reservation-ring')).not.toBeInTheDocument();
   });
 

@@ -86,7 +86,8 @@ test.describe('Admin Layout & Dashboard', () => {
     await expect(toShip).toHaveAttribute('href', /\/admin\/orders\?status=PAYMENT_APPROVED/);
 
     await expect(page.getByText(/em produção/i)).toBeVisible();
-    await expect(page.getByText(/aguardando pagamento/i)).toBeVisible();
+    // The card's link; an awaiting order elsewhere on the dashboard carries the same label.
+    await expect(page.getByRole('link', { name: /aguardando pagamento/i })).toBeVisible();
   });
 
   test('zone 2 shows the sales chart and a working calendar range picker', async ({ page }) => {

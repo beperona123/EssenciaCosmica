@@ -16,12 +16,13 @@ export interface CartItem {
  * (cart-stock-reservation "Placing an order releases that cart's holds").
  * While it is set the cart's items belong to that order, so no expiry dialog
  * asks to reserve them again. `expiresAt` is the Pix deadline, known once the
- * charge is issued.
+ * charge is issued; `lines` is what was ordered, so paying removes only that.
  */
 export interface PendingOrder {
   id: string;
   placedAt: string;
   expiresAt: string | null;
+  lines: Array<{ productId: string; quantity: number }>;
 }
 
 /** Paid, or paid and since replaced: the order took the cart for good. */
@@ -44,11 +45,15 @@ interface CartState {
   setCheckoutShippingCost: (cost: number | null) => void;
   setIsCheckoutFlow: (isFlow: boolean) => void;
   setSelectedAddressId: (id: string | null) => void;
+  /** The cart's current lines were just ordered as `orderId`. */
   setPendingOrder: (orderId: string) => void;
   /** Records the Pix deadline, only for the order the cart is waiting on. */
   notePendingOrderDeadline: (orderId: string, expiresAt: string) => void;
   clearPendingOrder: () => void;
-  /** Applies a read of the pending order: paid empties the cart, cancelled releases it. */
+  /**
+   * Applies a read of the pending order: paid removes the ordered quantities
+   * (items added since stay), cancelled hands the cart back as it is.
+   */
   resolvePendingOrder: (orderId: string, status: string) => void;
 }
 
@@ -97,7 +102,14 @@ export const useCartStore = create<CartState>()(
       setSelectedAddressId: (id) => set({ selectedAddressId: id }),
 
       setPendingOrder: (orderId) =>
-        set({ pendingOrder: { id: orderId, placedAt: new Date().toISOString(), expiresAt: null } }),
+        set((state) => ({
+          pendingOrder: {
+            id: orderId,
+            placedAt: new Date().toISOString(),
+            expiresAt: null,
+            lines: state.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+          },
+        })),
 
       notePendingOrderDeadline: (orderId, expiresAt) => {
         const { pendingOrder } = get();
@@ -107,9 +119,19 @@ export const useCartStore = create<CartState>()(
       clearPendingOrder: () => set({ pendingOrder: null }),
 
       resolvePendingOrder: (orderId, status) => {
-        if (get().pendingOrder?.id !== orderId) return;
-        if (SETTLED_ORDER_STATUSES.includes(status)) set({ items: [], pendingOrder: null });
-        else if (status === 'CANCELLED') set({ pendingOrder: null });
+        const { pendingOrder, items } = get();
+        if (pendingOrder?.id !== orderId) return;
+        if (SETTLED_ORDER_STATUSES.includes(status)) {
+          const ordered = new Map(pendingOrder.lines.map((l) => [l.productId, l.quantity]));
+          set({
+            items: items
+              .map((i) => ({ ...i, quantity: i.quantity - (ordered.get(i.productId) ?? 0) }))
+              .filter((i) => i.quantity > 0),
+            pendingOrder: null,
+          });
+        } else if (status === 'CANCELLED') {
+          set({ pendingOrder: null });
+        }
       },
     }),
     {

@@ -90,7 +90,7 @@ describe('<ReservationExpiryHost />', () => {
 
     it('stays closed while the cart belongs to an order awaiting payment', () => {
       mockGet.mockReturnValue(new Promise(() => {}));
-      useCartStore.setState({ pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null } });
+      useCartStore.setState({ pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId: 'p1', quantity: 2 }] } });
       reservations('unreserved');
       render(<ReservationExpiryHost />);
 
@@ -205,7 +205,7 @@ describe('<ReservationExpiryHost />', () => {
   });
 
   describe('pending-order check', () => {
-    const pending = () => ({ id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null });
+    const pending = () => ({ id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId: 'p1', quantity: 2 }] });
 
     it('reads the order on load and empties the cart once it is paid', async () => {
       mockGet.mockResolvedValue({ data: { data: { id: 'ord-1', status: 'PAYMENT_APPROVED' } } });
@@ -245,7 +245,7 @@ describe('<ReservationExpiryHost />', () => {
     it('a failed read keeps the marker until its deadline plus grace', async () => {
       mockGet.mockRejectedValue({ response: { status: 401 } });
       useCartStore.setState({
-        pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60_000).toISOString() },
+        pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60_000).toISOString(), lines: [] },
       });
       reservations('unreserved');
       render(<ReservationExpiryHost />);
@@ -260,7 +260,7 @@ describe('<ReservationExpiryHost />', () => {
       try {
         mockGet.mockRejectedValue({ response: { status: 401 } });
         useCartStore.setState({
-          pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 1_000).toISOString() },
+          pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 1_000).toISOString(), lines: [] },
         });
         reservations('unreserved');
         render(<ReservationExpiryHost />);
@@ -279,7 +279,7 @@ describe('<ReservationExpiryHost />', () => {
     it('an order still awaiting payment with no Pix charge after the fallback window lets the cart go', async () => {
       mockGet.mockResolvedValue({ data: { data: { id: 'ord-1', status: 'AWAITING_PAYMENT' } } });
       useCartStore.setState({
-        pendingOrder: { id: 'ord-1', placedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), expiresAt: null },
+        pendingOrder: { id: 'ord-1', placedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), expiresAt: null, lines: [] },
       });
       reservations('unreserved');
       render(<ReservationExpiryHost />);
@@ -291,7 +291,7 @@ describe('<ReservationExpiryHost />', () => {
     it('a failed read past the deadline plus grace clears the marker', async () => {
       mockGet.mockRejectedValue({ response: { status: 401 } });
       useCartStore.setState({
-        pendingOrder: { id: 'ord-1', placedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), expiresAt: new Date(Date.now() - 3600_000).toISOString() },
+        pendingOrder: { id: 'ord-1', placedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), expiresAt: new Date(Date.now() - 3600_000).toISOString(), lines: [] },
       });
       reservations('unreserved');
       render(<ReservationExpiryHost />);

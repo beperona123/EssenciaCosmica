@@ -103,7 +103,7 @@ describe('PixPaymentPanel (inline, order page)', () => {
 
 describe('PixPaymentPanel — the cart waiting on this order (cart-stock-reservation)', () => {
   it("records the charge's deadline on the cart's pending order", async () => {
-    useCartStore.setState({ pendingOrder: { id: 'order-1', placedAt: new Date().toISOString(), expiresAt: null } });
+    useCartStore.setState({ pendingOrder: { id: 'order-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [] } });
     render(<PixPaymentPanel orderId="order-1" onConfirmed={jest.fn()} onNewOrder={jest.fn()} />);
 
     await waitFor(() => expect(useCartStore.getState().pendingOrder?.expiresAt).toBe(CHARGE.expiresAt));

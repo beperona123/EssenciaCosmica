@@ -170,6 +170,25 @@ describe('useCartStore', () => {
       },
     );
 
+    it('snapshots the ordered lines when the order is placed', () => {
+      useCartStore.getState().addItem({ ...ITEM, quantity: 2 });
+      useCartStore.getState().setPendingOrder('ord-1');
+
+      expect(useCartStore.getState().pendingOrder?.lines).toEqual([{ productId: '1', quantity: 2 }]);
+    });
+
+    it('a paid order removes only its own quantities, keeping items added while it was pending', () => {
+      useCartStore.getState().addItem({ ...ITEM, quantity: 2 });
+      useCartStore.getState().setPendingOrder('ord-1');
+      useCartStore.getState().addItem({ ...ITEM, productId: '2' });
+      useCartStore.getState().addItem({ ...ITEM, quantity: 1 });
+
+      useCartStore.getState().resolvePendingOrder('ord-1', 'PAYMENT_APPROVED');
+
+      expect(useCartStore.getState().items.map((i) => [i.productId, i.quantity])).toEqual([['1', 1], ['2', 1]]);
+      expect(useCartStore.getState().pendingOrder).toBeNull();
+    });
+
     it('resolvePendingOrder with CANCELLED keeps the items and clears the marker', () => {
       useCartStore.getState().addItem(ITEM);
       useCartStore.getState().setPendingOrder('ord-1');

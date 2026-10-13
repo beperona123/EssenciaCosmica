@@ -5,6 +5,7 @@ import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { Input } from '@/reusable/ui/input';
 import { ReservationRing } from '@/reusable/ui/ReservationRing';
+import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { useCartStore } from '@/store/useCartStore';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { appToast } from '@/lib/toast';
@@ -20,7 +21,7 @@ interface OrderSummaryProps {
 }
 
 export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAuthenticated }: OrderSummaryProps) {
-  const { items, checkoutShippingCost, selectedAddressId } = useCartStore();
+  const { items, checkoutShippingCost, selectedAddressId, pendingOrder } = useCartStore();
   const { status, secondsLeft, ttlSeconds, reserveAgain } = useCartReservations();
   const { pending: isReserving, run: runReserveAgain } = useAsyncGuard();
   const { quote, couponCodes, selectedServiceId, isQuoting, isApplyingCoupon, applyCoupon } = quoteState;
@@ -161,13 +162,26 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
             {isAuthenticated ? 'Realizar Pagamento' : 'Crie sua conta para finalizar a compra'}
           </Button>
         </div>
-        <ReservationRing
-          status={status}
-          secondsLeft={secondsLeft}
-          ttlSeconds={ttlSeconds}
-          onReserveAgain={() => void runReserveAgain(reserveAgain)}
-          isReserving={isReserving}
-        />
+        {pendingOrder && status === 'unreserved' ? (
+          // The items belong to that order until it is paid or cancelled, so no
+          // expiry dialog asks about them; say why paying is off, and where to go.
+          <div className="flex flex-col items-center gap-1 text-center">
+            <Typography variant="body" color="light-bg" className="!text-sm font-medium">
+              Você tem um pedido aguardando pagamento
+            </Typography>
+            <Link href={`/perfil/pedidos/${pendingOrder.id}`} className="underline underline-offset-2">
+              <Typography as="span" variant="body" color="light-bg" className="!text-sm">Ver pedido</Typography>
+            </Link>
+          </div>
+        ) : (
+          <ReservationRing
+            status={status}
+            secondsLeft={secondsLeft}
+            ttlSeconds={ttlSeconds}
+            onReserveAgain={() => void runReserveAgain(reserveAgain)}
+            isReserving={isReserving}
+          />
+        )}
       </div>
     </div>
   );
