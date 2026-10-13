@@ -1,0 +1,316 @@
+import '@testing-library/jest-dom';
+import React from 'react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import axios from 'axios';
+import { ReservationExpiryHost } from '../ReservationExpiryHost';
+import { useCartStore } from '@/store/useCartStore';
+import { useCartReservations, type ReserveAgainOutcome } from '../../hooks/useCartReservations';
+import { registerPixScreen } from '../../hooks/usePixScreen';
+
+const push = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+jest.mock('../../hooks/useCartReservations');
+jest.mock('framer-motion', () => {
+  const Div = (props: React.ComponentPropsWithoutRef<'div'>) => <div {...props} />;
+  return {
+    AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    motion: new Proxy({}, { get: () => Div }),
+  };
+});
+
+// `axios` is mocked globally in jest.setup.ts.
+const mockGet = axios.get as jest.Mock;
+
+const LINE = { productId: 'p1', name: 'Óleo Lua', category: 'c', image: 'i', price: 10, quantity: 2 };
+
+const reserveAgain = jest.fn<Promise<ReserveAgainOutcome>, []>();
+const dismissOutcome = jest.fn();
+
+function reservations(status: string, lastOutcome: ReserveAgainOutcome | null = null) {
+  (useCartReservations as jest.Mock).mockReturnValue({
+    status,
+    ttlSeconds: 900,
+    reserveAgain,
+    lastOutcome,
+    dismissOutcome,
+    refresh,
+  });
+}
+const refresh = jest.fn().mockResolvedValue(undefined);
+
+const EXPIRY_TITLE = 'O tempo da sua reserva acabou';
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockGet.mockReset();
+  useCartStore.setState({ items: [LINE], pendingOrder: null });
+  reserveAgain.mockResolvedValue({ kind: 'full' });
+});
+
+describe('<ReservationExpiryHost />', () => {
+  describe('expiry dialog', () => {
+    it('opens for items + no live holds + no pending order, with the D6 copy', () => {
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+
+      expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument();
+      expect(
+        screen.getByText('Seus itens ficaram reservados por 15 minutos e voltaram ao estoque. Quer reservá-los de novo?'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reservar novamente' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Esvaziar carrinho' })).toBeInTheDocument();
+    });
+
+    it('says "1 minuto" for a one-minute reservation', () => {
+      (useCartReservations as jest.Mock).mockReturnValue({
+        status: 'unreserved', ttlSeconds: 60, reserveAgain, lastOutcome: null, dismissOutcome, refresh,
+      });
+      render(<ReservationExpiryHost />);
+
+      expect(screen.getByText(/reservados por 1 minuto e voltaram/)).toBeInTheDocument();
+    });
+
+    it('cannot be dismissed: no close button, Escape and overlay clicks keep it open', () => {
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+
+      expect(screen.queryByLabelText('Fechar')).not.toBeInTheDocument();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      fireEvent.click(document.querySelector('.fixed.inset-0 > .absolute.inset-0')!);
+
+      expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument();
+    });
+
+    it.each(['reserved', 'ending', 'loading', 'unavailable', 'idle'])('stays closed while %s', (status) => {
+      reservations(status);
+      render(<ReservationExpiryHost />);
+
+      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+    });
+
+    it('stays closed while the cart belongs to an order awaiting payment', () => {
+      mockGet.mockReturnValue(new Promise(() => {}));
+      useCartStore.setState({ pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId: 'p1', quantity: 2 }] } });
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+
+      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+    });
+
+    it('stays closed while a Pix payment screen is open', () => {
+      reservations('unreserved');
+      let release!: () => void;
+      act(() => {
+        release = registerPixScreen();
+      });
+      render(<ReservationExpiryHost />);
+      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+
+      act(() => release());
+      expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument();
+    });
+
+    it('"Esvaziar carrinho" empties the cart without a reservation request', () => {
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Esvaziar carrinho' }));
+
+      expect(useCartStore.getState().items).toEqual([]);
+      expect(reserveAgain).not.toHaveBeenCalled();
+    });
+
+    it('"Reservar novamente" calls reserveAgain and disables both buttons while in flight', async () => {
+      let resolve!: (o: ReserveAgainOutcome) => void;
+      reserveAgain.mockReturnValue(new Promise((r) => { resolve = r; }));
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reservar novamente' }));
+
+      expect(reserveAgain).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Esvaziar carrinho' })).toBeDisabled());
+      await act(async () => resolve({ kind: 'full' }));
+    });
+
+    it('failed: keeps the expiry dialog open with the inline retry message', async () => {
+      reserveAgain.mockResolvedValue({ kind: 'failed' });
+      reservations('unreserved');
+      const { rerender } = render(<ReservationExpiryHost />);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Reservar novamente' }));
+      });
+      // A failed PUT marks the store unavailable; the dialog must not close because of it.
+      reservations('unavailable');
+      rerender(<ReservationExpiryHost />);
+
+      expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument();
+      expect(screen.getByText('Não foi possível reservar agora. Tente novamente.')).toBeInTheDocument();
+    });
+  });
+
+  describe('a failure only keeps its own dialog open', () => {
+    it('once the cart is reserved again, a later store outage does not reopen the expiry dialog', async () => {
+      reserveAgain.mockResolvedValue({ kind: 'failed' });
+      reservations('unreserved');
+      const { rerender } = render(<ReservationExpiryHost />);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Reservar novamente' }));
+      });
+
+      reservations('reserved');
+      rerender(<ReservationExpiryHost />);
+      reservations('unavailable');
+      rerender(<ReservationExpiryHost />);
+
+      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('outcome dialogs', () => {
+    it('partial: lists each change and says the rest is reserved', () => {
+      reservations('reserved', {
+        kind: 'partial',
+        changes: [
+          { productId: 'p1', name: 'Óleo Lua', wanted: 3, granted: 1 },
+          { productId: 'p2', name: 'Óleo Sol', wanted: 1, granted: 0 },
+        ],
+      });
+      render(<ReservationExpiryHost />);
+
+      expect(screen.getByText('Alguns itens não estão mais disponíveis')).toBeInTheDocument();
+      expect(screen.getByText('Óleo Lua: você queria 3, restam 1')).toBeInTheDocument();
+      expect(screen.getByText('Óleo Sol: esgotado, removido do carrinho')).toBeInTheDocument();
+      expect(screen.getByText('Reservamos o que ainda estava disponível.')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+      expect(dismissOutcome).toHaveBeenCalled();
+    });
+
+    it('soldOut: "Voltar para a loja" leads home', () => {
+      useCartStore.setState({ items: [] });
+      reservations('idle', { kind: 'soldOut' });
+      render(<ReservationExpiryHost />);
+
+      expect(screen.getByText('Que pena, os produtos esgotaram')).toBeInTheDocument();
+      expect(
+        screen.getByText('Todos os itens do seu carrinho foram reservados ou comprados por outras pessoas.'),
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Voltar para a loja' }));
+      expect(dismissOutcome).toHaveBeenCalled();
+      expect(push).toHaveBeenCalledWith('/');
+    });
+  });
+
+  describe('pending-order check', () => {
+    const pending = () => ({ id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId: 'p1', quantity: 2 }] });
+
+    it('reads the order on load and empties the cart once it is paid', async () => {
+      mockGet.mockResolvedValue({ data: { data: { id: 'ord-1', status: 'PAYMENT_APPROVED' } } });
+      useCartStore.setState({ pendingOrder: pending() });
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+
+      await waitFor(() => expect(useCartStore.getState().items).toEqual([]));
+      expect(mockGet).toHaveBeenCalledWith('/api/orders/ord-1');
+    });
+
+    it('a cancelled order clears the marker and the expiry dialog opens', async () => {
+      mockGet.mockResolvedValue({ data: { data: { id: 'ord-1', status: 'CANCELLED' } } });
+      useCartStore.setState({ pendingOrder: pending() });
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+
+      await waitFor(() => expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument());
+      expect(useCartStore.getState().items).toHaveLength(1);
+    });
+
+    it('re-reads on focus', async () => {
+      mockGet.mockResolvedValue({ data: { data: { id: 'ord-1', status: 'AWAITING_PAYMENT' } } });
+      useCartStore.setState({ pendingOrder: pending() });
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+      await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+
+      mockGet.mockResolvedValue({ data: { data: { id: 'ord-1', status: 'PAYMENT_APPROVED' } } });
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+      });
+
+      await waitFor(() => expect(useCartStore.getState().items).toEqual([]));
+    });
+
+    it('a failed read keeps the marker until its deadline plus grace', async () => {
+      mockGet.mockRejectedValue({ response: { status: 401 } });
+      useCartStore.setState({
+        pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60_000).toISOString(), lines: [] },
+      });
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+      await waitFor(() => expect(mockGet).toHaveBeenCalled());
+
+      expect(useCartStore.getState().pendingOrder?.id).toBe('ord-1');
+      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+    });
+
+    it('a page left open re-reads after the grace period and lets an unreadable order go', async () => {
+      jest.useFakeTimers();
+      try {
+        mockGet.mockRejectedValue({ response: { status: 401 } });
+        useCartStore.setState({
+          pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 1_000).toISOString(), lines: [] },
+        });
+        reservations('unreserved');
+        render(<ReservationExpiryHost />);
+
+        // The first read at the deadline still falls inside the grace period.
+        await act(async () => { await jest.advanceTimersByTimeAsync(5_000); });
+        expect(useCartStore.getState().pendingOrder?.id).toBe('ord-1');
+
+        await act(async () => { await jest.advanceTimersByTimeAsync(3 * 60_000); });
+        expect(useCartStore.getState().pendingOrder).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('an order still awaiting payment with no Pix charge after the fallback window lets the cart go', async () => {
+      mockGet.mockResolvedValue({ data: { data: { id: 'ord-1', status: 'AWAITING_PAYMENT' } } });
+      useCartStore.setState({
+        pendingOrder: { id: 'ord-1', placedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), expiresAt: null, lines: [] },
+      });
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+
+      await waitFor(() => expect(useCartStore.getState().pendingOrder).toBeNull());
+      expect(useCartStore.getState().items).toHaveLength(1);
+    });
+
+    it("trusts the server's Pix deadline: a charge issued elsewhere keeps the order pending past the fallback window", async () => {
+      const serverDeadline = new Date(Date.now() + 10 * 60_000).toISOString();
+      mockGet.mockResolvedValue({ data: { data: { id: 'ord-1', status: 'AWAITING_PAYMENT', paymentExpiresAt: serverDeadline } } });
+      useCartStore.setState({
+        pendingOrder: { id: 'ord-1', placedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), expiresAt: null, lines: [] },
+      });
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+
+      await waitFor(() => expect(useCartStore.getState().pendingOrder?.expiresAt).toBe(serverDeadline));
+      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+    });
+
+    it('a failed read past the deadline plus grace clears the marker', async () => {
+      mockGet.mockRejectedValue({ response: { status: 401 } });
+      useCartStore.setState({
+        pendingOrder: { id: 'ord-1', placedAt: new Date(Date.now() - 3 * 3600_000).toISOString(), expiresAt: new Date(Date.now() - 3600_000).toISOString(), lines: [] },
+      });
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+
+      await waitFor(() => expect(useCartStore.getState().pendingOrder).toBeNull());
+      expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument();
+    });
+  });
+});

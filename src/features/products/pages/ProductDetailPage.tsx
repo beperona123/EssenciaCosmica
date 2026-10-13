@@ -281,11 +281,12 @@ function ProductDetailView({ product }: { product: StorefrontProductDetail }) {
 
                     {product.pricing.isDiscounted && (
                       <div className='flex flex-col justify-end items-start'>
-                        <Typography variant="label" className="text-green-700  text-xs 2xl:text-base font-bold">
+                        <Typography variant="label" className="text-green-800  text-xs 2xl:text-base font-bold">
                           {product.pricing.discountPercentage}% OFF
                         </Typography>
 
-                        <Typography variant="body" className="line-through text-sm 2xl:text-lg opacity-50">
+                        {/* The strike-through marks the old price; dimming it with opacity failed WCAG contrast. */}
+                        <Typography variant="body" className="line-through text-sm 2xl:text-lg text-umber">
                           R$ {formatPrice(product.pricing.basePrice)}
                         </Typography>
                       </div>

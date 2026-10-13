@@ -89,6 +89,22 @@ describe('<FeedbackModal />', () => {
     });
   });
 
+  describe('dismissible={false}', () => {
+    it('has no close button and ignores Escape and an overlay click', () => {
+      const onClose = jest.fn();
+      render(
+        <FeedbackModal isOpen dismissible={false} onClose={onClose} onConfirm={jest.fn()} title="Escolha" />,
+      );
+
+      expect(screen.queryByLabelText('Fechar')).not.toBeInTheDocument();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      const backdrop = document.querySelector('.fixed.inset-0 > .absolute.inset-0');
+      fireEvent.click(backdrop!);
+
+      expect(onClose).not.toHaveBeenCalled();
+    });
+  });
+
   describe('destructive framing', () => {
     it('shows the irreversible-warning line and a destructive confirm button', () => {
       render(

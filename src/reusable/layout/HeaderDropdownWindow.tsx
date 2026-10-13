@@ -18,6 +18,13 @@ export type MenuType = 'none' | 'auth' | 'cart';
 function CartDropdownItem({ item }: { item: CartItem }) {
   const { updateQuantity, removeItem } = useCartStore();
   const [localQuantity, setLocalQuantity] = React.useState(item.quantity);
+  // Reserving again may lower the line in the store; follow it, or the
+  // debounced write below would put the old quantity back.
+  const [storedQuantity, setStoredQuantity] = React.useState(item.quantity);
+  if (item.quantity !== storedQuantity) {
+    setStoredQuantity(item.quantity);
+    setLocalQuantity(item.quantity);
+  }
   const debounceRef = React.useRef<NodeJS.Timeout | null>(null);
 
   const formatPrice = (price: number) =>
@@ -102,12 +109,11 @@ function CartDropdown({ onClose }: { onClose: () => void }) {
     <div className="w-full flex flex-col justify-center items-center gap-4">
       <Typography variant="h3" color="dark-bg">Meu Carrinho</Typography>
       {isReserved && <ReservationCountdown secondsLeft={secondsLeft} />}
+      {/* The storefront-wide expiry dialog resolves it; nothing is re-reserved from here. */}
       {status === 'unreserved' && (
-        <Link href="/carrinho" onClick={onClose} className="text-center">
-          <Typography as="span" variant="body" color="dark-bg" className="!text-sm">
-            Sua reserva acabou. <span className="underline underline-offset-2">Reserve de novo no carrinho.</span>
-          </Typography>
-        </Link>
+        <Typography variant="body" color="dark-bg" className="!text-sm text-center">
+          O tempo da sua reserva acabou
+        </Typography>
       )}
       <div className="flex flex-col gap-2 justify-center items-center lg:min-w-[600px] w-full">
         {items.map(item => (

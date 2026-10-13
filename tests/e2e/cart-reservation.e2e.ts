@@ -92,7 +92,7 @@ async function seedBatch(availableQuantity: number): Promise<{ productId: string
   return { productId, batchId };
 }
 
-function cartStorage(productId: string, quantity: number) {
+function cartStorage(productId: string, quantity: number, pendingOrder: { id: string } | null = null) {
   return JSON.stringify({
     state: {
       items: [
@@ -105,10 +105,46 @@ function cartStorage(productId: string, quantity: number) {
           quantity,
         },
       ],
+      ...(pendingOrder ? { pendingOrder: { ...pendingOrder, placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId, quantity }] } } : {}),
     },
     version: 0,
   });
 }
+
+/** Seeds the persisted cart before the first page load only; later reloads keep what the app stored. */
+async function seedCart(page: Page, value: string): Promise<void> {
+  await page.addInitScript(
+    ([key, v]) => {
+      if (window.localStorage.getItem(key as string) === null) window.localStorage.setItem(key as string, v as string);
+    },
+    ['cart-storage', value],
+  );
+}
+
+async function persistedCart(page: Page): Promise<{ items: Array<{ productId: string; quantity: number }>; pendingOrder?: { id: string } | null }> {
+  return page.evaluate(() => JSON.parse(window.localStorage.getItem('cart-storage') ?? '{"state":{"items":[]}}').state);
+}
+
+/** Holds `quantity` of the batch for this page's cart and carries the cartToken cookie into the browser. */
+async function holdFor(page: Page, batchId: string, quantity: number): Promise<string> {
+  const res = await page.request.put('/api/cart/reservations', { data: { batchId, quantity } });
+  expect(res.status()).toBe(200);
+  const cookies = cookiesFrom(res);
+  await page.context().addCookies(cookies);
+  return cookies.find((c) => c.name === 'cartToken')!.value;
+}
+
+/** Makes one live hold run out in `seconds` (the server TTL itself stays 15 minutes for every other test). */
+async function shortenHold(batchId: string, cartToken: string, seconds: number): Promise<void> {
+  const batchKey = `resv:batch:${batchId}`;
+  const value = await redis.hget(batchKey, cartToken);
+  const [qty, , userId = ''] = value!.split(':');
+  await redis.hset(batchKey, cartToken, `${qty}:${Math.floor(Date.now() / 1000) + seconds}:${userId}`);
+  await redis.expire(`resv:hold:${batchId}:${cartToken}`, seconds);
+  await redis.expire(`resv:cart:${cartToken}`, seconds);
+}
+
+const EXPIRY_TITLE = 'O tempo da sua reserva acabou';
 
 test.afterAll(async () => {
   const rows = await db.orm.public.Product.where({ name: PRODUCT_NAME }).all();
@@ -133,10 +169,7 @@ test.describe('Cart stock reservation', () => {
     await page.context().addCookies(cookiesFrom(res));
 
     // Seed the client cart so the non-empty branch (and the hook's lines) render.
-    await page.addInitScript(
-      ([key, value]) => window.localStorage.setItem(key as string, value as string),
-      ['cart-storage', cartStorage(productId, 2)],
-    );
+    await seedCart(page, cartStorage(productId, 2));
 
     await page.goto('/carrinho');
     await expect(page.getByText(PRODUCT_NAME).first()).toBeVisible();
@@ -145,7 +178,7 @@ test.describe('Cart stock reservation', () => {
     await expect(ring).toBeVisible();
     await expect(ring.getByText('Seus itens estão reservados')).toBeVisible();
     await expect(page.getByTestId('reservation-ring-time')).toHaveText(/^\d{1,2}:\d{2}$/);
-    await expect(page.getByText('Reservar novamente?')).not.toBeVisible();
+    await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
 
     // Freight is shown as the final price, never as an estimate.
     await expect(page.getByText(/Esse é o valor final do frete\./).first()).toBeVisible();
@@ -158,47 +191,144 @@ test.describe('Cart stock reservation', () => {
     await expect(page.getByTestId('reservation-countdown').first()).toHaveText(/Seus itens estão reservados por \d{2}:\d{2}/);
   });
 
-  test('a cart without a live hold asks "Reservar novamente?"; paying waits for the answer', async ({ page }) => {
-    const email = `resv-e2e-again-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
-    await registerCustomer(page, email);
-    const { productId } = await seedBatch(50);
+  test('expiry on the home page opens a dialog that survives reload and Escape until the cart is emptied', async ({ page }) => {
+    const { productId, batchId } = await seedBatch(50);
+    const cartToken = await holdFor(page, batchId, 2);
+    await shortenHold(batchId, cartToken, 4);
+    await seedCart(page, cartStorage(productId, 2));
 
-    // Items in the cart, but no hold (as after a return visit).
-    await page.addInitScript(
-      ([key, value]) => window.localStorage.setItem(key as string, value as string),
-      ['cart-storage', cartStorage(productId, 2)],
-    );
-    await page.goto('/carrinho');
-
+    await page.goto('/');
     const dialog = page.getByTestId('feedback-modal');
-    await expect(dialog.getByText('Reservar novamente?')).toBeVisible();
-    await expect(dialog.getByText(/Como trabalhamos com lotes de quantidade limitada/)).toBeVisible();
+    await expect(dialog.getByText(EXPIRY_TITLE)).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByText(/ficaram reservados por 15 minutos e voltaram ao estoque/)).toBeVisible();
 
-    // "Agora não": paying stays blocked, with the reason and the action beside it.
-    await dialog.getByRole('button', { name: 'Agora não' }).click();
-    await expect(dialog).toBeHidden();
-    const pay = page.getByRole('button', { name: 'Realizar Pagamento' });
-    await expect(pay).toBeDisabled();
-    await expect(page.getByText('Sua reserva acabou')).toBeVisible();
+    // Not dismissable: no close button, Escape does nothing.
+    await expect(dialog.getByRole('button', { name: 'Fechar' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog.getByText(EXPIRY_TITLE)).toBeVisible();
 
-    // Reserving from the summary re-enables paying.
-    await page.getByTestId('reservation-ring').getByRole('button', { name: 'Reservar novamente' }).click();
-    await expect(page.getByTestId('reservation-ring').getByText('Seus itens estão reservados')).toBeVisible();
-    await expect(pay).toBeEnabled({ timeout: 10000 });
+    // A return visit with the same expired cart asks again.
+    await page.reload();
+    await expect(page.getByTestId('feedback-modal').getByText(EXPIRY_TITLE)).toBeVisible();
+
+    await page.getByTestId('feedback-modal').getByRole('button', { name: 'Esvaziar carrinho' }).click();
+    await expect(page.getByTestId('feedback-modal')).toBeHidden();
+    expect((await persistedCart(page)).items).toEqual([]);
+
+    await page.reload();
+    await page.getByTestId('header-cart-trigger').click();
+    await expect(page.getByText('Seu carrinho está vazio')).toBeVisible();
+    await expect(page.getByText(EXPIRY_TITLE)).toHaveCount(0);
   });
 
-  test('when the hold lapses server-side, the checkout asks again instead of re-reserving silently', async ({ page }) => {
+  test('reserving again with part of the stock gone lowers the line and lists the change', async ({ page, browser }) => {
+    const { productId, batchId } = await seedBatch(5);
+    const other = await browser.newContext();
+    try {
+      // Another cart takes 4 of the 5 units while this cart's hold is gone.
+      const taken = await other.request.put('/api/cart/reservations', { data: { batchId, quantity: 4 } });
+      expect((await taken.json()).granted).toBe(4);
+      await seedCart(page, cartStorage(productId, 3));
+
+      await page.goto('/');
+      const dialog = page.getByTestId('feedback-modal');
+      await dialog.getByRole('button', { name: 'Reservar novamente' }).click();
+
+      await expect(dialog.getByText('Alguns itens não estão mais disponíveis')).toBeVisible();
+      await expect(dialog.getByText(`${PRODUCT_NAME}: você queria 3, restam 1`)).toBeVisible();
+      await expect(dialog.getByText('Reservamos o que ainda estava disponível.')).toBeVisible();
+      expect((await persistedCart(page)).items.map((i) => i.quantity)).toEqual([1]);
+
+      await dialog.getByRole('button', { name: 'Continuar' }).click();
+      await expect(page.getByTestId('feedback-modal')).toBeHidden();
+    } finally {
+      await other.close();
+    }
+  });
+
+  test('reserving again with everything sold out empties the cart and leads back to the store', async ({ page, browser }) => {
+    const { productId, batchId } = await seedBatch(2);
+    const other = await browser.newContext();
+    try {
+      await other.request.put('/api/cart/reservations', { data: { batchId, quantity: 2 } });
+      await seedCart(page, cartStorage(productId, 1));
+
+      await page.goto('/carrinho');
+      const dialog = page.getByTestId('feedback-modal');
+      await dialog.getByRole('button', { name: 'Reservar novamente' }).click();
+
+      await expect(dialog.getByText('Que pena, os produtos esgotaram')).toBeVisible();
+      expect((await persistedCart(page)).items).toEqual([]);
+      await dialog.getByRole('button', { name: 'Voltar para a loja' }).click();
+      await expect(page).toHaveURL(/\/$/);
+    } finally {
+      await other.close();
+    }
+  });
+
+  test('an order awaiting payment suppresses the expiry dialog on every page', async ({ page }) => {
+    const email = `resv-e2e-pending-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+    await registerCustomer(page, email);
+    const { productId } = await seedBatch(50);
+    const user = await db.orm.public.User.where({ email }).first();
+    const address = await db.orm.public.Address.where({ userId: user!.id }).first();
+    const orderRes = await page.request.post('/api/orders', {
+      data: { addressId: address!.id, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 },
+    });
+    expect(orderRes.status()).toBe(201);
+    const { data: order } = await orderRes.json();
+
+    try {
+      // Items, no holds (the order took the stock), and the order still unpaid.
+      await seedCart(page, cartStorage(productId, 1, { id: order.id }));
+      const orderRead = page.waitForResponse((r) => r.url().endsWith(`/api/orders/${order.id}`));
+      await page.goto('/');
+      expect((await orderRead).status()).toBe(200);
+      await expect(page.getByTestId('header-cart-trigger')).toBeVisible();
+      await expect(page.getByText(EXPIRY_TITLE)).toHaveCount(0);
+    } finally {
+      // Its Pix charge was never issued, so nothing would ever cancel it: don't
+      // leave an unpaid order behind for the admin specs sharing this database.
+      await db.orm.public.Order.where({ id: order.id }).update({ status: 'CANCELLED', cancelledAt: new Date().toISOString() });
+    }
+  });
+
+  test('"Fechar e pagar depois", then the order is cancelled at its deadline: "Fazer novo pedido" asks to reserve again', async ({ page }) => {
+    const email = `resv-e2e-paylater-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+    await registerCustomer(page, email);
+    const { productId, batchId } = await seedBatch(50);
+    await holdFor(page, batchId, 1);
+    await seedCart(page, cartStorage(productId, 1));
+
+    await page.goto('/carrinho');
+    const pay = page.getByRole('button', { name: 'Realizar Pagamento' });
+    await expect(pay).toBeEnabled({ timeout: 15000 });
+    await pay.click();
+    await page.getByRole('button', { name: 'Fechar e pagar depois' }).click();
+
+    // The order page, with the cart marked as belonging to the unpaid order:
+    // no expiry dialog although the cart has items and no holds.
+    await expect(page).toHaveURL(/\/perfil\/pedidos\/[^/]+$/);
+    const orderId = page.url().split('/').pop()!;
+    expect((await persistedCart(page)).pendingOrder?.id).toBe(orderId);
+    await expect(page.getByText(EXPIRY_TITLE)).toHaveCount(0);
+
+    // MOCK_ABACATEPAY's 5s deadline passes and the order is cancelled.
+    const newOrder = page.getByRole('button', { name: 'Fazer novo pedido' }).first();
+    await expect(newOrder).toBeVisible({ timeout: 20000 });
+    await newOrder.click();
+
+    await expect(page).toHaveURL(/\/carrinho$/);
+    await expect(page.getByTestId('feedback-modal').getByText(EXPIRY_TITLE)).toBeVisible();
+    expect((await persistedCart(page)).items).toHaveLength(1);
+  });
+
+  test('when the hold lapses server-side, focus brings the expiry dialog instead of re-reserving silently', async ({ page }) => {
     const email = `resv-e2e-lapse-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
     await registerCustomer(page, email);
     const { productId, batchId } = await seedBatch(50);
-
-    const res = await page.request.put('/api/cart/reservations', { data: { batchId, quantity: 1 } });
-    await page.context().addCookies(cookiesFrom(res));
-    const cartToken = cookiesFrom(res).find((c) => c.name === 'cartToken')!.value;
-    await page.addInitScript(
-      ([key, value]) => window.localStorage.setItem(key as string, value as string),
-      ['cart-storage', cartStorage(productId, 1)],
-    );
+    const cartToken = await holdFor(page, batchId, 1);
+    await seedCart(page, cartStorage(productId, 1));
 
     await page.goto('/carrinho');
     await expect(page.getByTestId('reservation-ring').getByText('Seus itens estão reservados')).toBeVisible();
@@ -207,13 +337,15 @@ test.describe('Cart stock reservation', () => {
     await redis.del(`resv:hold:${batchId}:${cartToken}`, `resv:cart:${cartToken}`);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 
-    await expect(page.getByTestId('feedback-modal').getByText('Reservar novamente?')).toBeVisible();
+    const dialog = page.getByTestId('feedback-modal');
+    await expect(dialog.getByText(EXPIRY_TITLE)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
     expect(await redis.exists(`resv:hold:${batchId}:${cartToken}`)).toBe(0);
 
-    await page.getByTestId('feedback-modal').getByRole('button', { name: 'Reservar novamente' }).click();
+    await dialog.getByRole('button', { name: 'Reservar novamente' }).click();
     await expect(page.getByTestId('feedback-modal')).toBeHidden();
     await expect(page.getByTestId('reservation-ring').getByText('Seus itens estão reservados')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Realizar Pagamento' })).toBeEnabled({ timeout: 10000 });
     expect(await redis.exists(`resv:hold:${batchId}:${cartToken}`)).toBe(1);
   });
 

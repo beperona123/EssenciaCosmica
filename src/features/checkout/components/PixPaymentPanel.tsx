@@ -8,6 +8,8 @@ import { Loader2, Copy, Check, XCircle } from 'lucide-react';
 import { appToast } from '@/lib/toast';
 import { formatPrice } from '../lib/freight';
 import { PAID_ORDER_STATUSES, PIX_EXPIRY_CANCELLATION_REASON } from '@/lib/constants/order-status';
+import { useCartStore } from '@/store/useCartStore';
+import { registerPixScreen } from '../hooks/usePixScreen';
 
 interface PixCharge {
   id: string;
@@ -161,11 +163,19 @@ export function PixPaymentPanel({
     }
   };
 
+  // No expiry dialog over a Pix screen (cart-stock-reservation).
+  useEffect(() => registerPixScreen(), []);
+
   // Get the order's Pix charge once: the first call creates it, a reopened
   // order gets the same stored charge back.
   useEffect(() => {
     axios.post(`/api/orders/${orderId}/pix`)
-      .then((res) => setCharge(res.data.data))
+      .then((res) => {
+        const loaded: PixCharge = res.data.data;
+        setCharge(loaded);
+        // The cart waiting on this order learns when it can stop waiting.
+        useCartStore.getState().notePendingOrderDeadline(orderId, loaded.expiresAt);
+      })
       .catch((err: unknown) => {
         appToast.error(apiErrorMessage(err, 'Erro ao gerar código Pix.'));
         onChargeError?.();

@@ -15,6 +15,7 @@
     "src/app/globals.css",
     "src/app/favicon.ico",
     "src/app/(customer)/template.tsx",
+    "src/app/(customer)/layout.tsx",
     "public/**",
     "package.json",
     "package-lock.json",

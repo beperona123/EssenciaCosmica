@@ -10,6 +10,9 @@ import { useCartReservations } from '../../hooks/useCartReservations';
 
 jest.mock('@/store/useCartStore');
 jest.mock('../../hooks/useCartReservations');
+jest.mock('@/reusable/ui/TransitionLink', () => ({
+  TransitionLink: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+}));
 
 const RESERVED = { status: 'reserved', secondsLeft: 600, ttlSeconds: 900, reserveAgain: jest.fn() };
 
@@ -18,7 +21,7 @@ beforeEach(() => {
 });
 
 /** The cart page wiring: one quote state shared by the Entrega section and the summary. */
-function Checkout(props: { onFinish?: () => void; onOrderPlaced?: (id: string) => void; isAuthenticated?: boolean }) {
+function Checkout(props: { onFinish?: () => void; onOrderPlaced?: (id: string, lines: Array<{ productId: string; quantity: number }>) => void; isAuthenticated?: boolean }) {
   const isAuthenticated = props.isAuthenticated ?? true;
   const quote = useOrderQuote(isAuthenticated);
   return (
@@ -236,7 +239,8 @@ describe('OrderSummary — shipping service selection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Realizar Pagamento' }));
 
-    await waitFor(() => expect(onOrderPlaced).toHaveBeenCalledWith('order-1'));
+    // The submitted lines ride along: they, not the cart at reply time, are what was ordered.
+    await waitFor(() => expect(onOrderPlaced).toHaveBeenCalledWith('order-1', [{ productId: 'p1', quantity: 1 }]));
     expect(axios.post).toHaveBeenCalledWith('/api/orders', expect.objectContaining({ shippingServiceId: 2 }));
   });
 });
@@ -262,17 +266,47 @@ describe('OrderSummary — reservation ring and pay gating', () => {
     expect(pay).not.toBeDisabled();
   });
 
-  it('disables paying while the cart is unreserved, and offers to reserve again', async () => {
-    const reserveAgain = jest.fn().mockResolvedValue(undefined);
+  it('disables paying while the cart is unreserved, leaving the choice to the expiry dialog', async () => {
+    const reserveAgain = jest.fn().mockResolvedValue({ kind: 'full' });
     (useCartReservations as jest.Mock).mockReturnValue({ status: 'unreserved', secondsLeft: 0, ttlSeconds: 900, reserveAgain });
 
     render(<Checkout />);
     await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
 
     expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
-    expect(screen.getByText('Sua reserva acabou')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Reservar novamente' }));
-    expect(reserveAgain).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Sua reserva acabou')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reservar novamente' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('reservation-ring')).not.toBeInTheDocument();
+  });
+
+  it('while the cart belongs to an order awaiting payment, says so and links to that order', async () => {
+    (useCartStore as unknown as jest.Mock).mockReturnValue({
+      ...CART,
+      pendingOrder: { id: 'ord-9', placedAt: new Date().toISOString(), expiresAt: null, lines: [] },
+    });
+    (useCartReservations as jest.Mock).mockReturnValue({ status: 'unreserved', secondsLeft: 0, ttlSeconds: 900, reserveAgain: jest.fn() });
+
+    render(<Checkout />);
+    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
+
+    expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
+    expect(screen.getByText('Você tem um pedido aguardando pagamento')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver pedido' })).toHaveAttribute('href', '/perfil/pedidos/ord-9');
+    expect(screen.queryByTestId('reservation-ring')).not.toBeInTheDocument();
+  });
+
+  it('keeps paying off while an order awaits payment, even with live holds on items added since', async () => {
+    (useCartStore as unknown as jest.Mock).mockReturnValue({
+      ...CART,
+      pendingOrder: { id: 'ord-9', placedAt: new Date().toISOString(), expiresAt: null, lines: [] },
+    });
+    (useCartReservations as jest.Mock).mockReturnValue({ status: 'reserved', secondsLeft: 600, ttlSeconds: 900, reserveAgain: jest.fn() });
+
+    render(<Checkout />);
+    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
+
+    expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
+    expect(screen.getByText('Você tem um pedido aguardando pagamento')).toBeInTheDocument();
   });
 
   it('uses a transparent bordered section', async () => {

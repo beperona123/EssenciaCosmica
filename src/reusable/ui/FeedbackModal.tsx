@@ -22,6 +22,12 @@ interface FeedbackModalProps {
   className?: string;
   hideCloseButton?: boolean;
   /**
+   * `false`: the buyer must pick one of the dialog's actions — no close
+   * button, and Escape / backdrop clicks are ignored (`onClose` is never
+   * called by the modal itself).
+   */
+  dismissible?: boolean;
+  /**
    * Marks the confirm action as destructive / irreversible: the confirm button
    * takes the error treatment and an "esta ação não pode ser desfeita" line is
    * shown. Benign confirmations (save, add) leave this unset and render a
@@ -43,6 +49,7 @@ export function FeedbackModal({
   cancelText = 'Cancelar',
   className,
   hideCloseButton = false,
+  dismissible = true,
   destructive = false,
   type = 'info',
 }: FeedbackModalProps) {
@@ -57,15 +64,15 @@ export function FeedbackModal({
   }, []);
 
   const hasCancel = !!onCancel;
-  const effectiveHideCloseButton = hideCloseButton || hasCancel;
+  const effectiveHideCloseButton = hideCloseButton || hasCancel || !dismissible;
 
   // Esc / backdrop / the ✕ button only ever *dismiss* the dialog — they never
   // stand in for the confirm action. A confirmation dialog (one with onCancel)
   // ignores them entirely; the user must pick a button.
   const handleDismiss = useCallback(() => {
-    if (hasCancel) return;
+    if (hasCancel || !dismissible) return;
     onClose();
-  }, [hasCancel, onClose]);
+  }, [hasCancel, dismissible, onClose]);
 
   const handleConfirm = useCallback(() => {
     if (isConfirming || !onConfirm) return;
