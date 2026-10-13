@@ -286,6 +286,23 @@ describe('useCartReservations', () => {
       });
     });
 
+    it("adding while an order awaits payment does not re-reserve the order's lines", async () => {
+      useCartStore.setState({
+        items: [LINE('p1', 2)],
+        pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId: 'p1', quantity: 2 }] },
+      });
+      mockPut.mockImplementation(grant({}));
+      const { result } = await mountUnreserved();
+
+      await act(async () => {
+        await result.current.reserve({ productId: 'p2', quantity: 1 });
+      });
+
+      expect(mockPut).toHaveBeenCalledTimes(1);
+      expect(mockPut).toHaveBeenCalledWith(ENDPOINT, { productId: 'p2', quantity: 1 });
+      useCartStore.setState({ pendingOrder: null });
+    });
+
     it('dismissOutcome() clears the published outcome', async () => {
       useCartStore.setState({ items: [LINE('p1', 2)] });
       mockPut.mockImplementation(grant({ p1: 0 }));

@@ -45,8 +45,8 @@ interface CartState {
   setCheckoutShippingCost: (cost: number | null) => void;
   setIsCheckoutFlow: (isFlow: boolean) => void;
   setSelectedAddressId: (id: string | null) => void;
-  /** The cart's current lines were just ordered as `orderId`. */
-  setPendingOrder: (orderId: string) => void;
+  /** `lines` (as submitted) were just ordered as `orderId`. */
+  setPendingOrder: (orderId: string, lines: PendingOrder['lines']) => void;
   /** Records the Pix deadline, only for the order the cart is waiting on. */
   notePendingOrderDeadline: (orderId: string, expiresAt: string) => void;
   clearPendingOrder: () => void;
@@ -101,15 +101,8 @@ export const useCartStore = create<CartState>()(
 
       setSelectedAddressId: (id) => set({ selectedAddressId: id }),
 
-      setPendingOrder: (orderId) =>
-        set((state) => ({
-          pendingOrder: {
-            id: orderId,
-            placedAt: new Date().toISOString(),
-            expiresAt: null,
-            lines: state.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
-          },
-        })),
+      setPendingOrder: (orderId, lines) =>
+        set({ pendingOrder: { id: orderId, placedAt: new Date().toISOString(), expiresAt: null, lines } }),
 
       notePendingOrderDeadline: (orderId, expiresAt) => {
         const { pendingOrder } = get();

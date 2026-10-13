@@ -288,6 +288,19 @@ describe('<ReservationExpiryHost />', () => {
       expect(useCartStore.getState().items).toHaveLength(1);
     });
 
+    it("trusts the server's Pix deadline: a charge issued elsewhere keeps the order pending past the fallback window", async () => {
+      const serverDeadline = new Date(Date.now() + 10 * 60_000).toISOString();
+      mockGet.mockResolvedValue({ data: { data: { id: 'ord-1', status: 'AWAITING_PAYMENT', paymentExpiresAt: serverDeadline } } });
+      useCartStore.setState({
+        pendingOrder: { id: 'ord-1', placedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), expiresAt: null, lines: [] },
+      });
+      reservations('unreserved');
+      render(<ReservationExpiryHost />);
+
+      await waitFor(() => expect(useCartStore.getState().pendingOrder?.expiresAt).toBe(serverDeadline));
+      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+    });
+
     it('a failed read past the deadline plus grace clears the marker', async () => {
       mockGet.mockRejectedValue({ response: { status: 401 } });
       useCartStore.setState({

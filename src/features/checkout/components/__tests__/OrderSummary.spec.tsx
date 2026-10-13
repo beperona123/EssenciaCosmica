@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 
 /** The cart page wiring: one quote state shared by the Entrega section and the summary. */
-function Checkout(props: { onFinish?: () => void; onOrderPlaced?: (id: string) => void; isAuthenticated?: boolean }) {
+function Checkout(props: { onFinish?: () => void; onOrderPlaced?: (id: string, lines: Array<{ productId: string; quantity: number }>) => void; isAuthenticated?: boolean }) {
   const isAuthenticated = props.isAuthenticated ?? true;
   const quote = useOrderQuote(isAuthenticated);
   return (
@@ -239,7 +239,8 @@ describe('OrderSummary — shipping service selection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Realizar Pagamento' }));
 
-    await waitFor(() => expect(onOrderPlaced).toHaveBeenCalledWith('order-1'));
+    // The submitted lines ride along: they, not the cart at reply time, are what was ordered.
+    await waitFor(() => expect(onOrderPlaced).toHaveBeenCalledWith('order-1', [{ productId: 'p1', quantity: 1 }]));
     expect(axios.post).toHaveBeenCalledWith('/api/orders', expect.objectContaining({ shippingServiceId: 2 }));
   });
 });
@@ -292,6 +293,20 @@ describe('OrderSummary — reservation ring and pay gating', () => {
     expect(screen.getByText('Você tem um pedido aguardando pagamento')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ver pedido' })).toHaveAttribute('href', '/perfil/pedidos/ord-9');
     expect(screen.queryByTestId('reservation-ring')).not.toBeInTheDocument();
+  });
+
+  it('keeps paying off while an order awaits payment, even with live holds on items added since', async () => {
+    (useCartStore as unknown as jest.Mock).mockReturnValue({
+      ...CART,
+      pendingOrder: { id: 'ord-9', placedAt: new Date().toISOString(), expiresAt: null, lines: [] },
+    });
+    (useCartReservations as jest.Mock).mockReturnValue({ status: 'reserved', secondsLeft: 600, ttlSeconds: 900, reserveAgain: jest.fn() });
+
+    render(<Checkout />);
+    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
+
+    expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
+    expect(screen.getByText('Você tem um pedido aguardando pagamento')).toBeInTheDocument();
   });
 
   it('uses a transparent bordered section', async () => {

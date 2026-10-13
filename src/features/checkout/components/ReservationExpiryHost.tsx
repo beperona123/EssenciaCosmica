@@ -82,12 +82,14 @@ export function ReservationExpiryHost() {
     const isPastGrace = Date.now() > pendingOrderDeadline(current) + PENDING_ORDER_GRACE_MS;
     try {
       const res = await axios.get(`/api/orders/${current.id}`);
-      const status: string = res.data.data.status;
+      const { status, paymentExpiresAt } = res.data.data as { status: string; paymentExpiresAt?: string | null };
+      // The server knows the Pix deadline even when the charge was issued
+      // elsewhere (another tab or device): adopt it.
+      if (paymentExpiresAt) useCartStore.getState().notePendingOrderDeadline(current.id, paymentExpiresAt);
       useCartStore.getState().resolvePendingOrder(current.id, status);
-      // No Pix charge was ever issued (its deadline is unknown), so the order
-      // is never cancelled for it; once the fallback window has passed, the
-      // cart stops waiting on it.
-      if (status === 'AWAITING_PAYMENT' && current.expiresAt === null && isPastGrace) {
+      // No Pix charge was ever issued, so nothing will ever cancel the order;
+      // once the fallback window has passed, the cart stops waiting on it.
+      if (status === 'AWAITING_PAYMENT' && !paymentExpiresAt && current.expiresAt === null && isPastGrace) {
         useCartStore.getState().clearPendingOrder();
       }
     } catch {

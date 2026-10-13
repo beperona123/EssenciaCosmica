@@ -200,7 +200,10 @@ function dismissOutcome(): void {
 }
 
 async function reserve(input: ReserveInput): Promise<ReserveResult> {
+  // While an order awaits payment, the cart's other lines are that order's:
+  // its stock is already taken, so they are never re-reserved from here.
   const wasUnreserved =
+    useCartStore.getState().pendingOrder === null &&
     useReservationStore.getState().loaded &&
     !hasLiveHolds(useReservationStore.getState()) &&
     input.quantity > 0;

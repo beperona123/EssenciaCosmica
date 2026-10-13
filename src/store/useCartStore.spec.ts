@@ -110,6 +110,12 @@ describe('useCartStore', () => {
   });
   describe('pendingOrder (an order awaiting payment owns the cart)', () => {
     const ITEM = { productId: '1', name: 'P', category: 'C', image: 'i', price: 10, quantity: 1 };
+    /** Orders the cart's current lines, as checkout submits them. */
+    const place = () =>
+      useCartStore.getState().setPendingOrder(
+        'ord-1',
+        useCartStore.getState().items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+      );
 
     it('a persisted state without it reads as no pending order', async () => {
       window.localStorage.setItem('cart-storage', JSON.stringify({ state: { items: [ITEM] }, version: 0 }));
@@ -121,7 +127,7 @@ describe('useCartStore', () => {
 
     it('is set on order creation and persisted', () => {
       useCartStore.getState().addItem(ITEM);
-      useCartStore.getState().setPendingOrder('ord-1');
+      place();
 
       expect(useCartStore.getState().pendingOrder).toMatchObject({ id: 'ord-1', expiresAt: null });
       const persisted = JSON.parse(window.localStorage.getItem('cart-storage')!);
@@ -129,7 +135,7 @@ describe('useCartStore', () => {
     });
 
     it('records the Pix deadline for its own order only', () => {
-      useCartStore.getState().setPendingOrder('ord-1');
+      place();
       useCartStore.getState().notePendingOrderDeadline('other', '2030-01-01T00:00:00.000Z');
       expect(useCartStore.getState().pendingOrder?.expiresAt).toBeNull();
 
@@ -139,7 +145,7 @@ describe('useCartStore', () => {
 
     it('clearCart() empties the cart and clears it', () => {
       useCartStore.getState().addItem(ITEM);
-      useCartStore.getState().setPendingOrder('ord-1');
+      place();
 
       useCartStore.getState().clearCart();
 
@@ -149,7 +155,7 @@ describe('useCartStore', () => {
 
     it('an explicit cancel clears it and keeps the items', () => {
       useCartStore.getState().addItem(ITEM);
-      useCartStore.getState().setPendingOrder('ord-1');
+      place();
 
       useCartStore.getState().clearPendingOrder();
 
@@ -161,7 +167,7 @@ describe('useCartStore', () => {
       'resolvePendingOrder with %s empties the cart',
       (status) => {
         useCartStore.getState().addItem(ITEM);
-        useCartStore.getState().setPendingOrder('ord-1');
+        place();
 
         useCartStore.getState().resolvePendingOrder('ord-1', status);
 
@@ -170,16 +176,16 @@ describe('useCartStore', () => {
       },
     );
 
-    it('snapshots the ordered lines when the order is placed', () => {
-      useCartStore.getState().addItem({ ...ITEM, quantity: 2 });
-      useCartStore.getState().setPendingOrder('ord-1');
+    it('records the lines that were submitted, not whatever the cart holds by the time the order returns', () => {
+      useCartStore.getState().addItem({ ...ITEM, quantity: 3 });
+      useCartStore.getState().setPendingOrder('ord-1', [{ productId: '1', quantity: 2 }]);
 
       expect(useCartStore.getState().pendingOrder?.lines).toEqual([{ productId: '1', quantity: 2 }]);
     });
 
     it('a paid order removes only its own quantities, keeping items added while it was pending', () => {
       useCartStore.getState().addItem({ ...ITEM, quantity: 2 });
-      useCartStore.getState().setPendingOrder('ord-1');
+      place();
       useCartStore.getState().addItem({ ...ITEM, productId: '2' });
       useCartStore.getState().addItem({ ...ITEM, quantity: 1 });
 
@@ -191,7 +197,7 @@ describe('useCartStore', () => {
 
     it('resolvePendingOrder with CANCELLED keeps the items and clears the marker', () => {
       useCartStore.getState().addItem(ITEM);
-      useCartStore.getState().setPendingOrder('ord-1');
+      place();
 
       useCartStore.getState().resolvePendingOrder('ord-1', 'CANCELLED');
 
@@ -201,7 +207,7 @@ describe('useCartStore', () => {
 
     it('resolvePendingOrder ignores another order and AWAITING_PAYMENT', () => {
       useCartStore.getState().addItem(ITEM);
-      useCartStore.getState().setPendingOrder('ord-1');
+      place();
 
       useCartStore.getState().resolvePendingOrder('ord-2', 'PAYMENT_APPROVED');
       useCartStore.getState().resolvePendingOrder('ord-1', 'AWAITING_PAYMENT');

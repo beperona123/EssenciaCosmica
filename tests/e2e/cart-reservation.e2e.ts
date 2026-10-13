@@ -278,17 +278,19 @@ test.describe('Cart stock reservation', () => {
     expect(orderRes.status()).toBe(201);
     const { data: order } = await orderRes.json();
 
-    // Items, no holds (the order took the stock), and the order still unpaid.
-    await seedCart(page, cartStorage(productId, 1, { id: order.id }));
-    const orderRead = page.waitForResponse((r) => r.url().endsWith(`/api/orders/${order.id}`));
-    await page.goto('/');
-    expect((await orderRead).status()).toBe(200);
-    await expect(page.getByTestId('header-cart-trigger')).toBeVisible();
-    await expect(page.getByText(EXPIRY_TITLE)).toHaveCount(0);
-
-    // Its Pix charge was never issued, so nothing would ever cancel it: don't
-    // leave an unpaid order behind for the admin specs sharing this database.
-    await db.orm.public.Order.where({ id: order.id }).update({ status: 'CANCELLED', cancelledAt: new Date().toISOString() });
+    try {
+      // Items, no holds (the order took the stock), and the order still unpaid.
+      await seedCart(page, cartStorage(productId, 1, { id: order.id }));
+      const orderRead = page.waitForResponse((r) => r.url().endsWith(`/api/orders/${order.id}`));
+      await page.goto('/');
+      expect((await orderRead).status()).toBe(200);
+      await expect(page.getByTestId('header-cart-trigger')).toBeVisible();
+      await expect(page.getByText(EXPIRY_TITLE)).toHaveCount(0);
+    } finally {
+      // Its Pix charge was never issued, so nothing would ever cancel it: don't
+      // leave an unpaid order behind for the admin specs sharing this database.
+      await db.orm.public.Order.where({ id: order.id }).update({ status: 'CANCELLED', cancelledAt: new Date().toISOString() });
+    }
   });
 
   test('"Fechar e pagar depois", then the order is cancelled at its deadline: "Fazer novo pedido" asks to reserve again', async ({ page }) => {

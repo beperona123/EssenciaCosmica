@@ -6,7 +6,7 @@ import { Button } from '@/reusable/ui/button';
 import { Input } from '@/reusable/ui/input';
 import { ReservationRing } from '@/reusable/ui/ReservationRing';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
-import { useCartStore } from '@/store/useCartStore';
+import { useCartStore, type PendingOrder } from '@/store/useCartStore';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { appToast } from '@/lib/toast';
 import { useCartReservations } from '../hooks/useCartReservations';
@@ -16,7 +16,8 @@ import { formatFreight, formatPrice } from '../lib/freight';
 interface OrderSummaryProps {
   quote: OrderQuoteState;
   onFinish: () => void;
-  onOrderPlaced: (orderId: string) => void;
+  /** The new order's id and the lines submitted for it. */
+  onOrderPlaced: (orderId: string, lines: PendingOrder['lines']) => void;
   isAuthenticated: boolean;
 }
 
@@ -31,6 +32,8 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
   const [isPlacing, setIsPlacing] = useState(false);
 
   const isUnreserved = status === 'unreserved' || status === 'unavailable';
+  // The cart's items belong to an unpaid order: paying again would order them twice.
+  const isAwaitingOrder = Boolean(pendingOrder);
 
   const handleApplyCoupon = async () => {
     if (await applyCoupon(coupon)) setCoupon('');
@@ -46,14 +49,15 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
       return;
     }
     setIsPlacing(true);
+    const lines = items.map((i) => ({ productId: i.productId, quantity: i.quantity }));
     try {
       const res = await axios.post('/api/orders', {
         addressId: selectedAddressId,
         couponCodes,
-        lines: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+        lines,
         shippingServiceId: selectedServiceId ?? quote?.shippingServiceId,
       });
-      onOrderPlaced(res.data.data.id);
+      onOrderPlaced(res.data.data.id, lines);
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao criar pedido.'));
     } finally {
@@ -156,13 +160,13 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
             onClick={handlePlaceOrder}
             variant="main"
             size="lg"
-            disabled={isPlacing || (isAuthenticated && (!selectedAddressId || items.length === 0 || isUnreserved))}
+            disabled={isPlacing || (isAuthenticated && (!selectedAddressId || items.length === 0 || isUnreserved || isAwaitingOrder))}
             isLoading={isPlacing}
           >
             {isAuthenticated ? 'Realizar Pagamento' : 'Crie sua conta para finalizar a compra'}
           </Button>
         </div>
-        {pendingOrder && status === 'unreserved' ? (
+        {pendingOrder ? (
           // The items belong to that order until it is paid or cancelled, so no
           // expiry dialog asks about them; say why paying is off, and where to go.
           <div className="flex flex-col items-center gap-1 text-center">

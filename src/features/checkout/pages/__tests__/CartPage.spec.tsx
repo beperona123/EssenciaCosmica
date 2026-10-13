@@ -20,8 +20,8 @@ jest.mock('../../components/AddressSelector', () => ({ AddressSelector: () => <d
 jest.mock('../../components/ShippingOptions', () => ({ ShippingOptions: () => <div>entrega</div> }));
 jest.mock('../../components/ShippingCalculator', () => ({ ShippingCalculator: () => null }));
 jest.mock('../../components/OrderSummary', () => ({
-  OrderSummary: ({ onOrderPlaced }: { onOrderPlaced: (id: string) => void }) => (
-    <button type="button" onClick={() => onOrderPlaced('order-1')}>place</button>
+  OrderSummary: ({ onOrderPlaced }: { onOrderPlaced: (id: string, lines: Array<{ productId: string; quantity: number }>) => void }) => (
+    <button type="button" onClick={() => onOrderPlaced('order-1', [{ productId: 'p1', quantity: 1 }])}>place</button>
   ),
 }));
 const pixProps: Array<Record<string, unknown>> = [];
@@ -44,6 +44,7 @@ const refresh = jest.fn().mockResolvedValue(undefined);
 const setPendingOrder = jest.fn();
 const clearPendingOrder = jest.fn();
 const clearCart = jest.fn();
+const resolvePendingOrder = jest.fn();
 
 function reservations(status: string) {
   (useCartReservations as jest.Mock).mockReturnValue({ status, secondsLeft: status === 'reserved' ? 600 : 0, ttlSeconds: 900, reserveAgain, refresh });
@@ -56,6 +57,7 @@ beforeEach(() => {
     items: [{ productId: 'p1', name: 'Óleo', category: 'c', image: '/i.jpg', price: 100, quantity: 1 }],
     setIsCheckoutFlow: jest.fn(),
     clearCart,
+    resolvePendingOrder,
     setPendingOrder,
     clearPendingOrder,
   });
@@ -84,7 +86,7 @@ describe('CartPage — Pix modal wiring', () => {
     render(<CartPage />);
     fireEvent.click(screen.getByRole('button', { name: 'place' }));
 
-    expect(setPendingOrder).toHaveBeenCalledWith('order-1');
+    expect(setPendingOrder).toHaveBeenCalledWith('order-1', [{ productId: 'p1', quantity: 1 }]);
     expect(refresh).toHaveBeenCalled();
   });
 
@@ -113,7 +115,7 @@ describe('CartPage — Pix modal wiring', () => {
     expect(push).toHaveBeenCalledWith('/perfil/pedidos/order-1');
   });
 
-  it('a confirmed payment empties the cart and opens the order page', async () => {
+  it('a confirmed payment removes the ordered lines and opens the order page', async () => {
     reservations('reserved');
     render(<CartPage />);
     fireEvent.click(screen.getByRole('button', { name: 'place' }));
@@ -122,7 +124,8 @@ describe('CartPage — Pix modal wiring', () => {
     act(() => {
       (pixProps.at(-1)!.onConfirmed as (id: string) => void)('order-1');
     });
-    expect(clearCart).toHaveBeenCalled();
+    expect(resolvePendingOrder).toHaveBeenCalledWith('order-1', 'PAYMENT_APPROVED');
+    expect(clearCart).not.toHaveBeenCalled();
     expect(push).toHaveBeenCalledWith('/perfil/pedidos/order-1');
   });
 

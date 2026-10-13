@@ -12,13 +12,13 @@ import { PixModal } from '../components/PixModal';
 import { AddressSelector } from '../components/AddressSelector';
 import { useCartReservations } from '../hooks/useCartReservations';
 import { useOrderQuote } from '../hooks/useOrderQuote';
-import { useCartStore } from '@/store/useCartStore';
+import { useCartStore, type PendingOrder } from '@/store/useCartStore';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { useRouter } from 'next/navigation';
 
 export function CartPage() {
-  const { items, setIsCheckoutFlow, clearCart, setPendingOrder, clearPendingOrder } = useCartStore();
+  const { items, setIsCheckoutFlow, setPendingOrder, clearPendingOrder, resolvePendingOrder } = useCartStore();
   const { isAuthenticated } = useAuth();
   const { refresh } = useCartReservations();
   const quote = useOrderQuote(isAuthenticated);
@@ -34,8 +34,8 @@ export function CartPage() {
 
   // The order released the cart's holds; its items stay in the cart, owned by
   // the order until it is paid or cancelled, so no expiry dialog asks about them.
-  const handleOrderPlaced = (orderId: string) => {
-    setPendingOrder(orderId);
+  const handleOrderPlaced = (orderId: string, lines: PendingOrder['lines']) => {
+    setPendingOrder(orderId, lines);
     setPixOrderId(orderId);
     void refresh();
   };
@@ -48,7 +48,8 @@ export function CartPage() {
   };
 
   const handlePaymentConfirmed = (orderId: string) => {
-    clearCart();
+    // Removes the ordered lines; anything added meanwhile in another tab stays.
+    resolvePendingOrder(orderId, 'PAYMENT_APPROVED');
     router.push(`/perfil/pedidos/${orderId}`);
   };
 
