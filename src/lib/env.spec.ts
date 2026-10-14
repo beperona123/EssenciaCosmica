@@ -61,14 +61,16 @@ describe('parseEnv — the environment tier', () => {
 });
 
 describe('parseEnv — per-tier required settings', () => {
-  it.each(['ABACATEPAY_WEBHOOK_SECRET', 'SUPERFRETE_WEBHOOK_SECRET'])(
-    'staging requires the webhook secret %s',
-    (name) => {
-      const source: Record<string, string> = { ...FULL, APP_ENV: 'staging' };
-      delete source[name];
-      expect(messageOf(() => parseEnv(source))).toContain(name);
-    },
-  );
+  it.each([
+    ['staging', 'ABACATEPAY_WEBHOOK_SECRET'],
+    ['staging', 'SUPERFRETE_WEBHOOK_SECRET'],
+    ['dev', 'ABACATEPAY_WEBHOOK_SECRET'],
+    ['dev', 'SUPERFRETE_WEBHOOK_SECRET'],
+  ])('%s requires the webhook secret %s', (tier, name) => {
+    const source: Record<string, string> = { ...FULL, APP_ENV: tier };
+    delete source[name];
+    expect(messageOf(() => parseEnv(source))).toContain(name);
+  });
 
   it('production requires every webhook secret', () => {
     const source: Record<string, string> = { ...FULL, APP_ENV: 'production', SUPERFRETE_WEBHOOK_SECRET: '' };
@@ -81,10 +83,6 @@ describe('parseEnv — per-tier required settings', () => {
       delete source[name];
       expect(messageOf(() => parseEnv(source))).toContain(name);
     }
-  });
-
-  it('dev treats webhook secrets as optional until its tunnels are set up', () => {
-    expect(parseEnv({ ...PROVIDERS, APP_ENV: 'dev' }).APP_ENV).toBe('dev');
   });
 
   it('names every missing setting at once', () => {

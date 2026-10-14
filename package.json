@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "dev:remote": "tsx scripts/dev-remote.ts",
+    "dev:webhooks": "tsx scripts/dev-webhooks.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -32,6 +33,7 @@
     "nfe:live-check": "tsx scripts/nfe-live-check.ts",
     "abacatepay:live-check": "tsx scripts/abacatepay-live-check.ts",
     "superfrete:live-check": "tsx scripts/superfrete-live-check.ts",
+    "superfrete:register-webhook": "tsx scripts/register-superfrete-webhook.ts",
     "brevo:live-check": "tsx scripts/brevo-live-check.ts",
     "google-oauth:live-check": "tsx scripts/google-oauth-live-check.ts",
     "cep:live-check": "tsx scripts/cep-live-check.ts",

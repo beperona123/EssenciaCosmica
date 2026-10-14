@@ -287,7 +287,7 @@ describe('SuperFreteService', () => {
       expect(user.balance).toBeGreaterThan(0);
       expect(user.limits.shipmentsAvailable).toBeGreaterThan(0);
 
-      const webhook = await SuperFreteService.registerWebhook('https://example.com/webhooks/superfrete', ['order.posted']);
+      const webhook = await SuperFreteService.registerWebhook('https://example.com/webhooks/superfrete', ['order.posted'], 'Loja');
       expect(webhook.ok).toBe(true);
 
       expect(global.fetch).not.toHaveBeenCalled();
@@ -498,21 +498,30 @@ describe('SuperFreteService', () => {
   });
 
   describe('registerWebhook', () => {
-    it('sends the url and events', async () => {
+    it('sends the webhook app name, url and events (SuperFrete requires the name)', async () => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({}) });
 
       const [url, init] = await captureFetchCall(() =>
-        SuperFreteService.registerWebhook('https://example.com/webhooks/superfrete', ['order.posted']),
+        SuperFreteService.registerWebhook('https://example.com/webhooks/superfrete', ['order.posted'], 'Loja (dev)'),
       );
       expect(url).toBe('https://sandbox.superfrete.com/api/v0/webhook');
-      expect(JSON.parse(init.body)).toEqual({ url: 'https://example.com/webhooks/superfrete', events: ['order.posted'] });
+      expect(JSON.parse(init.body)).toEqual({
+        name: 'Loja (dev)',
+        url: 'https://example.com/webhooks/superfrete',
+        events: ['order.posted'],
+      });
 
-      const result = await SuperFreteService.registerWebhook('https://example.com/webhooks/superfrete', ['order.posted']);
+      const result = await SuperFreteService.registerWebhook('https://example.com/webhooks/superfrete', ['order.posted'], 'Loja (dev)');
       expect(result.ok).toBe(true);
     });
 
+    it('throws ValidationError for a blank name, without calling fetch', async () => {
+      await expect(SuperFreteService.registerWebhook('https://example.com/wh', ['order.posted'], ' ')).rejects.toThrow(ValidationError);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
     it('throws ValidationError for a non-https URL, without calling fetch', async () => {
-      await expect(SuperFreteService.registerWebhook('http://example.com', ['order.posted'])).rejects.toThrow(ValidationError);
+      await expect(SuperFreteService.registerWebhook('http://example.com', ['order.posted'], 'Loja')).rejects.toThrow(ValidationError);
       expect(global.fetch).not.toHaveBeenCalled();
     });
   });
@@ -595,7 +604,7 @@ describe('SuperFreteService — response contract (environment-tiers D5)', () =>
       await expect(SuperFreteService.listOrders({})).resolves.toEqual([]);
       await expect(SuperFreteService.cancelOrder(cart.orderId, 'Motivo de teste para cancelar.')).resolves.toMatchObject({ ok: true });
       await expect(SuperFreteService.getUser()).resolves.toMatchObject({ balance: 999.99 });
-      await expect(SuperFreteService.registerWebhook('https://example.com/wh', ['order.posted'])).resolves.toMatchObject({ ok: true });
+      await expect(SuperFreteService.registerWebhook('https://example.com/wh', ['order.posted'], 'Loja')).resolves.toMatchObject({ ok: true });
       expect(global.fetch).not.toHaveBeenCalled();
     } finally {
       delete process.env.MOCK_SUPERFRETE;

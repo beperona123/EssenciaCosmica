@@ -509,10 +509,14 @@ export class SuperFreteService {
     };
   }
 
-  /** Registers this store's tracking-webhook URL with SuperFrete — a one-time operator step (see `DEVENVIRONMENT.md`). */
-  static async registerWebhook(url: string, events: string[]): Promise<SuperFreteWebhookResult> {
-    if (isMocked()) return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, { url, events }) };
+  /**
+   * Registers this store's tracking-webhook URL with SuperFrete as a named webhook app (`name`
+   * is required by `POST /webhook`) — a one-time operator step (see `DEVENVIRONMENT.md`).
+   */
+  static async registerWebhook(url: string, events: string[], name: string): Promise<SuperFreteWebhookResult> {
+    if (isMocked()) return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, { name, url, events }) };
 
+    requireNonEmptyString(name, 'Nome do webhook é obrigatório.');
     if (!/^https:\/\//.test(url)) {
       throw new ValidationError('URL do webhook deve usar HTTPS.');
     }
@@ -520,7 +524,7 @@ export class SuperFreteService {
       throw new ValidationError('É necessário informar ao menos um evento.');
     }
 
-    const body = await callApi('POST', '/webhook', { url, events });
+    const body = await callApi('POST', '/webhook', { name, url, events });
     return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, body) };
   }
 }
