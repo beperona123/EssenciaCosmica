@@ -7,7 +7,8 @@ import { FulfilmentOrchestrator } from '@/services/orders/fulfilmentOrchestrator
 
 /**
  * Manual re-run of the post-payment-approval pipeline (quote relock,
- * shipment draft, NF-e emission) — for an order whose automatic run
+ * shipment draft; the NF-e is requested on separation or by "Emitir NF-e",
+ * see nfe-at-dispatch) — for an order whose automatic run
  * failed a step and left an `AdminTask` behind. Best-effort: never throws,
  * see design D4.
  */
