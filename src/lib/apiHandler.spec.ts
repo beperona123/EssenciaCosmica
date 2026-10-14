@@ -80,6 +80,20 @@ describe('apiHandler error disclosure', () => {
     expect(loggedText(errorSpy)).toContain('/api/test');
   });
 
+  it('logs the path without its query string, so secrets passed there never reach the log', async () => {
+    const handler = apiHandler(async () => {
+      throw new ExternalServiceError('Falha ao contatar a Dados Jah.');
+    });
+    const withSecret = { method: 'GET', url: 'http://localhost/api/cron/nfe-reconcile?secret=S3CR3T' } as unknown as Parameters<
+      typeof handler
+    >[0];
+
+    await handler(withSecret);
+
+    expect(loggedText(errorSpy)).toContain('GET /api/cron/nfe-reconcile');
+    expect(loggedText(errorSpy)).not.toContain('S3CR3T');
+  });
+
   it('logs the cause of a server-side failure', async () => {
     await respond(new ExternalServiceError('Falha ao contatar a SuperFrete.', { cause: new Error(`fetch ${MARKER}`) }));
     expect(loggedText(errorSpy)).toContain(MARKER);

@@ -4,7 +4,8 @@ import { AddressService, CreateAddressDTO } from '@/services/address.service';
 import { getUserAction } from './authActions';
 import { revalidatePath } from 'next/cache';
 import { addressSchema, updateAddressSchema } from '@/schemas/address.schema';
-import { AuthenticationError, RateLimitError, ValidationError } from '@/lib/errors';
+import { AuthenticationError, RateLimitError } from '@/lib/errors';
+import { validationErrorFromZod } from '@/lib/zodValidationError';
 import { toActionError } from '@/lib/actionError';
 import { headers } from 'next/headers';
 import { z } from 'zod';
@@ -31,8 +32,7 @@ export async function createAddressAction(data: CreateAddressDTO) {
 
     const parseResult = addressSchema.safeParse(data);
     if (!parseResult.success) {
-      const errorMessages = parseResult.error.issues.map((e) => e.message).join(', ');
-      throw new ValidationError(errorMessages);
+      throw validationErrorFromZod(parseResult.error);
     }
     const validatedData = parseResult.data;
 
@@ -52,8 +52,7 @@ export async function updateAddressAction(id: string, data: Partial<CreateAddres
 
     const parseResult = updateAddressSchema.safeParse(data);
     if (!parseResult.success) {
-      const errorMessages = parseResult.error.issues.map((e) => e.message).join(', ');
-      throw new ValidationError(errorMessages);
+      throw validationErrorFromZod(parseResult.error);
     }
     const validatedData = parseResult.data;
 

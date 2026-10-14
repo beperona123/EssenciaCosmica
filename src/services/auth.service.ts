@@ -98,6 +98,19 @@ export class AuthService {
     return crypto.createHash('sha256').update(value).digest('hex');
   }
 
+  /**
+   * Stores, where a real code would go and with the same TTL, the hash of a
+   * random value no code can match. A path that emails no code (existing
+   * account at sign-up; unknown or Google email at reset) then verifies
+   * exactly like one that did — `OTP_INVALID` while it lives, `OTP_EXPIRED`
+   * after — so verification can't reveal the account either (auth
+   * "Verification does not reveal the account").
+   */
+  private static async storeDecoyCode(key: string): Promise<void> {
+    await redis.del(key);
+    await redis.set(key, this.hashValue(crypto.randomBytes(32).toString('hex')), 'EX', OTP_TTL_SECONDS);
+  }
+
   static async requestRegisterOTP(email: string, ip: string): Promise<void> {
     email = email.trim().toLowerCase();
     await RateLimiter.check({
@@ -111,6 +124,7 @@ export class AuthService {
 
     const existingUser = await db.orm.public.User.where({ email }).first();
     if (existingUser) {
+      await this.storeDecoyCode(`otp:register:${this.hashValue(email)}`);
       await deliverRegistrationEmail(() =>
         existingUser.authProvider === 'GOOGLE'
           ? sendGoogleAccountNoticeEmail(email)
@@ -193,9 +207,13 @@ export class AuthService {
     // tells whether the email has an account (auth "Password recovery
     // without account disclosure").
     const user = await db.orm.public.User.first({ email });
-    if (!user) return;
+    if (!user) {
+      await this.storeDecoyCode(`otp:reset:${this.hashValue(email)}`);
+      return;
+    }
 
     if (user.authProvider === 'GOOGLE') {
+      await this.storeDecoyCode(`otp:reset:${this.hashValue(email)}`);
       await this.deliverResetEmail(() => sendGoogleAccountNoticeEmail(email));
       return;
     }
@@ -217,11 +235,13 @@ export class AuthService {
    * An unknown email sends nothing and can't fail, so a failed send for a
    * known one is logged and swallowed rather than told apart
    * (`user-safe-error-messages` D4). The screen offers "Gerar novamente".
+   * Only delivery failures: anything else is a bug and surfaces.
    */
   private static async deliverResetEmail(send: () => Promise<unknown>): Promise<void> {
     try {
       await send();
     } catch (error) {
+      if (!(error instanceof ExternalServiceError)) throw error;
       logServerError('Auth', 'requestPasswordReset', error);
     }
   }

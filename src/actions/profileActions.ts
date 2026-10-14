@@ -4,7 +4,8 @@ import { ProfileService } from '@/services/profile.service';
 import { AuthService } from '@/services/auth.service';
 import { AddressService } from '@/services/address.service';
 import { getUserAction } from './authActions';
-import { AuthenticationError, ValidationError } from '@/lib/errors';
+import { AuthenticationError } from '@/lib/errors';
+import { validationErrorFromZod } from '@/lib/zodValidationError';
 import { toActionError } from '@/lib/actionError';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
@@ -56,8 +57,7 @@ export async function updatePersonalDataAction(data: { name: string; phone: stri
     // Validações com Zod
     const parseResult = updatePersonalDataSchema.safeParse(data);
     if (!parseResult.success) {
-      const errorMessages = parseResult.error.issues.map((e) => e.message).join(', ');
-      throw new ValidationError(errorMessages);
+      throw validationErrorFromZod(parseResult.error);
     }
     const validatedData = parseResult.data;
 
@@ -82,8 +82,7 @@ export async function changePasswordAction(oldPassword: string, newPassword: str
 
     const parseResult = changePasswordSchema.safeParse({ oldPassword, newPassword });
     if (!parseResult.success) {
-      const errorMessages = parseResult.error.issues.map((e) => e.message).join(', ');
-      throw new ValidationError(errorMessages);
+      throw validationErrorFromZod(parseResult.error);
     }
     const validatedData = parseResult.data;
 
@@ -106,7 +105,7 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
     // data the form would refuse (complete-profile-page-redesign D2).
     const parsed = profileDetailsSchema.safeParse({ cpf: data?.cpf, phone: data?.phone, ...data?.address });
     if (!parsed.success) {
-      throw new ValidationError(parsed.error.issues.map((issue) => issue.message).join(', '));
+      throw validationErrorFromZod(parsed.error);
     }
     const details = parsed.data;
 

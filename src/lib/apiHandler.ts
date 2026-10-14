@@ -12,6 +12,19 @@ import { logServerError, toClientError } from './errors';
 type RouteHandler = (req: NextRequest, context?: any) => Promise<NextResponse> | NextResponse;
 
 /**
+ * The request's path, without its query string: cron and webhook routes take
+ * their secret there, so it must never reach the log. Never throws — it runs
+ * inside the error handler.
+ */
+function pathOf(req: NextRequest): string {
+  try {
+    return new URL(req.url).pathname;
+  } catch {
+    return '(unknown path)';
+  }
+}
+
+/**
  * Wraps an API route handler to catch and format ApplicationErrors and unhandled exceptions.
  */
 export function apiHandler(handler: RouteHandler): RouteHandler {
@@ -23,7 +36,7 @@ export function apiHandler(handler: RouteHandler): RouteHandler {
       // Only the user-facing fields leave; a server-side failure's internal
       // message goes to the log (`user-safe-error-messages` D2).
       const { status, body, isServerSide } = toClientError(error);
-      if (isServerSide) logServerError('API Error', `${req.method} ${req.url}`, error);
+      if (isServerSide) logServerError('API Error', `${req.method} ${pathOf(req)}`, error);
       return NextResponse.json(body, { status });
     }
   };

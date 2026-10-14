@@ -104,7 +104,7 @@ describe('auth error disclosure (routes + DB + Redis)', () => {
   });
 
   describe('POST /api/auth/reset-otp', () => {
-    it('an unknown email gets the same 200 a known one does, and no code is stored', async () => {
+    it('an unknown email gets the same 200 a known one does, and no usable code is stored', async () => {
       await seedLocalUser();
 
       const unknown = await call(resetOtpPOST, post('/api/auth/reset-otp', { email: 'nobody@test.com' }));
@@ -112,7 +112,10 @@ describe('auth error disclosure (routes + DB + Redis)', () => {
 
       expect(unknown).toEqual({ status: 200, body: { success: true } });
       expect(known).toEqual(unknown);
-      expect(await redis.get(`otp:reset:${AuthService.hashValue('nobody@test.com')}`)).toBeNull();
+      // Only a decoy: not the hash of the code this env emails (MOCK_OTP).
+      const stored = await redis.get(`otp:reset:${AuthService.hashValue('nobody@test.com')}`);
+      expect(stored).not.toBeNull();
+      expect(stored).not.toBe(AuthService.hashValue(process.env.MOCK_OTP ?? '123456'));
     });
 
     it('a known email whose code cannot be delivered still gets the same 200', async () => {
@@ -125,6 +128,34 @@ describe('auth error disclosure (routes + DB + Redis)', () => {
 
       expect(res).toEqual({ status: 200, body: { success: true } });
       expect(logged).toContain('requestPasswordReset');
+    });
+  });
+
+  // auth "Verification does not reveal the account": a wrong guess right after
+  // requesting a code answers the same whether or not a real code was sent.
+  describe('verifying a guessed code right after requesting one', () => {
+    it('sign-up: an existing account and a new email answer the same', async () => {
+      await seedLocalUser();
+      await call(registerOtpPOST, post('/api/auth/register-otp', { email: EXISTING_EMAIL }));
+      await call(registerOtpPOST, post('/api/auth/register-otp', { email: NEW_EMAIL }));
+
+      const existing = await call(verifyOtpPOST, post('/api/auth/verify-otp', { email: EXISTING_EMAIL, code: '000000' }));
+      const fresh = await call(verifyOtpPOST, post('/api/auth/verify-otp', { email: NEW_EMAIL, code: '000000' }));
+
+      expect(existing).toEqual({ status: 401, body: { error: 'Código incorreto. Confira e tente novamente.', code: 'OTP_INVALID' } });
+      expect(fresh).toEqual(existing);
+    });
+
+    it('recovery: an unknown email and a known one answer the same', async () => {
+      await seedLocalUser();
+      await call(resetOtpPOST, post('/api/auth/reset-otp', { email: 'nobody@test.com' }));
+      await call(resetOtpPOST, post('/api/auth/reset-otp', { email: EXISTING_EMAIL }));
+
+      const unknown = await call(resetVerifyPOST, post('/api/auth/reset-verify', { email: 'nobody@test.com', code: '000000' }));
+      const known = await call(resetVerifyPOST, post('/api/auth/reset-verify', { email: EXISTING_EMAIL, code: '000000' }));
+
+      expect(unknown).toEqual({ status: 401, body: { error: 'Código incorreto. Confira e tente novamente.', code: 'OTP_INVALID' } });
+      expect(known).toEqual(unknown);
     });
   });
 
@@ -156,12 +187,13 @@ describe('auth error disclosure (routes + DB + Redis)', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.code).toBe('VALIDATION_ERROR');
-      expect(res.body.error).toBe('Dados inválidos.');
       const fields = (res.body.details as { fields: Record<string, string[]> }).fields;
       expect(Object.keys(fields).length).toBeGreaterThan(0);
       for (const messages of Object.values(fields)) {
         expect(messages.every((message) => typeof message === 'string' && message.length > 0)).toBe(true);
       }
+      // The summary is one field's own copy (the form still says what to fix), never a join.
+      expect(Object.values(fields).flat()).toContain(res.body.error);
     });
   });
 });

@@ -84,6 +84,17 @@ async function caught(promise: Promise<unknown>): Promise<ApplicationError> {
   throw new Error('expected a rejection');
 }
 
+/**
+ * A decoy code hash was stored where a real one would be, with the same TTL,
+ * and no code was ever emailed — so verification answers exactly as for a
+ * real code (auth "Verification does not reveal the account").
+ */
+async function expectDecoyCode(prefix: 'register' | 'reset') {
+  const { sendOTPEmail } = await import('./email.service');
+  expect(redis.set).toHaveBeenCalledWith(expect.stringContaining(`otp:${prefix}:`), expect.stringMatching(/^[0-9a-f]{64}$/), 'EX', 900);
+  expect(sendOTPEmail).not.toHaveBeenCalled();
+}
+
 /** A pt-BR sentence, never an internal identifier. */
 const PT_BR_COPY = /^(?![A-Z_]+$)\S.*\.$/;
 
@@ -150,7 +161,7 @@ describe('AuthService', () => {
       mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ authProvider: 'GOOGLE' }) });
       await AuthService.requestOTP('google@test.com', '127.0.0.1');
       expect(sendGoogleAccountNoticeEmail).toHaveBeenCalledWith('google@test.com');
-      expect(redis.set).not.toHaveBeenCalled();
+      await expectDecoyCode('register');
     });
 
     it('sends notice email and returns early for LOCAL accounts', async () => {
@@ -158,7 +169,7 @@ describe('AuthService', () => {
       mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ authProvider: 'LOCAL' }) });
       await AuthService.requestOTP('existing@test.com', '127.0.0.1');
       expect(sendExistingAccountNoticeEmail).toHaveBeenCalledWith('existing@test.com');
-      expect(redis.set).not.toHaveBeenCalled();
+      await expectDecoyCode('register');
     });
 
     it('deletes stale OTP, stores new OTP hash in redis, and sends email', async () => {
@@ -212,25 +223,25 @@ describe('AuthService', () => {
 
   // auth "Password recovery without account disclosure".
   describe('requestPasswordReset', () => {
-    it('resolves for an unknown email without storing a code or sending anything', async () => {
+    it('resolves for an unknown email without storing a usable code or sending anything', async () => {
       const { sendOTPEmail, sendGoogleAccountNoticeEmail } = await import('./email.service');
       mockedDb.orm.public.User.first.mockResolvedValueOnce(null);
 
       await expect(AuthService.requestPasswordReset('nobody@test.com', '127.0.0.1')).resolves.toBeUndefined();
 
-      expect(redis.set).not.toHaveBeenCalled();
+      await expectDecoyCode('reset');
       expect(sendOTPEmail).not.toHaveBeenCalled();
       expect(sendGoogleAccountNoticeEmail).not.toHaveBeenCalled();
     });
 
-    it('resolves for a Google account after sending the notice, storing no code', async () => {
+    it('resolves for a Google account after sending the notice, storing no usable code', async () => {
       const { sendGoogleAccountNoticeEmail } = await import('./email.service');
       mockedDb.orm.public.User.first.mockResolvedValueOnce({ authProvider: 'GOOGLE' });
 
       await expect(AuthService.requestPasswordReset('google@test.com', '127.0.0.1')).resolves.toBeUndefined();
 
       expect(sendGoogleAccountNoticeEmail).toHaveBeenCalledWith('google@test.com');
-      expect(redis.set).not.toHaveBeenCalled();
+      await expectDecoyCode('reset');
     });
 
     it('stores a hashed code and emails it for a local account', async () => {
@@ -256,6 +267,14 @@ describe('AuthService', () => {
 
       expect(errorSpy.mock.calls.flat().some((arg) => String(arg).includes('SECRET_SUBJECT'))).toBe(true);
       errorSpy.mockRestore();
+    });
+
+    it('only swallows delivery failures: a bug while building the email still surfaces', async () => {
+      const { sendOTPEmail } = await import('./email.service');
+      (sendOTPEmail as jest.Mock).mockRejectedValueOnce(new TypeError('template variable missing'));
+      mockedDb.orm.public.User.first.mockResolvedValueOnce({ authProvider: 'LOCAL' });
+
+      await expect(AuthService.requestPasswordReset('known@test.com', '127.0.0.1')).rejects.toThrow(TypeError);
     });
 
     it('still throws RateLimitError when the request limit is exceeded', async () => {
