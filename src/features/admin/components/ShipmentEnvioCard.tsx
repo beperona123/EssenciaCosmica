@@ -8,7 +8,6 @@ import { NewTabLink } from '@/reusable/ui/NewTabLink';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/reusable/ui/select';
 import { Typography } from '@/reusable/ui/typography';
 import { appToast } from '@/lib/toast';
-import { dispatchBlockedCopy } from '@/features/admin/lib/dispatchBlockedCopy';
 
 export interface ShipmentPackageView {
   id: string;
@@ -167,7 +166,7 @@ export function ShipmentEnvioCard({ orderId, shipment, blockedReason, onShipment
         appToast.success('Envio despachado com sucesso.');
         onShipmentChange({ ...shipment, status: 'LABEL_PURCHASED', trackingCode: result.trackingCode ?? shipment.trackingCode });
       } else {
-        appToast.error(dispatchBlockedCopy(result?.error));
+        appToast.error(`Despacho bloqueado: ${result?.error ?? 'motivo desconhecido'}.`);
       }
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao despachar envio.'));
