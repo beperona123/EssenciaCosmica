@@ -5,28 +5,31 @@ interface OtpCopyEntry {
   title: string;
   previewText: string;
   introText: string;
+  /** What to do if the reader did not ask for this code. */
+  securityText: string;
 }
 
+/** Access-code emails: direct, no ritual language, no emoji (docs/brand-voice.md §6–7). */
 export const OTP_COPY: Record<OtpPurpose, OtpCopyEntry> = {
   register: {
-    subject: 'Código de Acesso - Criação de Conta',
-    title: 'Criação de Conta',
-    previewText: 'Use o código abaixo para confirmar a criação da sua conta.',
-    introText:
-      'Recebemos uma solicitação para criar sua conta na Essência Cósmica. Utilize o código abaixo para confirmar seu cadastro:',
+    subject: 'Seu código para criar a conta',
+    title: 'Criar conta',
+    previewText: 'Use este código para confirmar a criação da sua conta.',
+    introText: 'Recebemos um pedido para criar sua conta na Essência Cósmica com este e-mail. Digite o código abaixo para confirmar:',
+    securityText: 'Se você não pediu este código, pode ignorar este e-mail. Nenhuma conta é criada sem ele.',
   },
   'password-reset': {
-    subject: 'Código de Acesso - Redefinição de Senha',
-    title: 'Redefinição de Senha',
-    previewText: 'Use o código abaixo para redefinir sua senha.',
-    introText:
-      'Recebemos uma solicitação para redefinir a senha da sua conta. Utilize o código abaixo para continuar:',
+    subject: 'Seu código para redefinir a senha',
+    title: 'Redefinir senha',
+    previewText: 'Use este código para redefinir sua senha.',
+    introText: 'Recebemos um pedido para redefinir a senha da sua conta. Digite o código abaixo para continuar:',
+    securityText: 'Se você não pediu este código, pode ignorar este e-mail. Sua senha continua a mesma.',
   },
   'admin-mfa': {
-    subject: 'Código de Acesso - Login Administrativo',
-    title: 'Verificação de Login',
-    previewText: 'Use o código abaixo para confirmar o login administrativo.',
-    introText:
-      'Detectamos uma tentativa de login administrativo em sua conta. Utilize o código abaixo para confirmar sua identidade:',
+    subject: 'Seu código de login administrativo',
+    title: 'Login administrativo',
+    previewText: 'Use este código para confirmar o login administrativo.',
+    introText: 'Para entrar no painel administrativo, digite o código abaixo:',
+    securityText: 'Se não foi você que tentou entrar, alguém sabe a sua senha: troque a senha de administrador agora. Sem este código, ninguém entra no painel.',
   },
 };

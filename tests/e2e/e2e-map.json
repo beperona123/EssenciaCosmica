@@ -37,6 +37,7 @@
     "**/__tests__/**",
     "tests/integration/**",
     "openspec/**",
+    "src/lib/brandVoice/**",
     "docs/**",
     "**/*.md",
     ".agents/**",

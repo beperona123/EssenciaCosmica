@@ -2,18 +2,10 @@ import { db } from '@/prisma/db';
 import { NotFoundError } from '@/lib/errors';
 import { publicAppUrl } from '@/lib/env';
 import { sendTransactionalEmail } from '@/services/email/sendTransactionalEmail';
+import { escapeHtml } from '@/services/email/renderEmail';
 import { EMAIL_COLORS } from '@/services/email/brandColors';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
 import { S3Service } from '@/services/storage/s3.service';
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 const brl = (n: number): string =>
   Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -109,9 +101,35 @@ function formatOrderId(id: string): string {
   return `#${id}`;
 }
 
-/** First given name, for a personal greeting ("Saudações, Juliana") rather than a full legal name. */
+/** First given name, for a personal greeting rather than a full legal name. */
 function firstName(fullName: string): string {
   return fullName.trim().split(/\s+/)[0];
+}
+
+/**
+ * Opening line of every buyer order email (docs/brand-voice.md §8): "merry meet" in Portuguese,
+ * except bad news, which opens directly.
+ */
+function greeting(fullName: string, kind: 'default' | 'bad-news' = 'default'): string {
+  const name = escapeHtml(firstName(fullName));
+  return kind === 'bad-news'
+    ? `<p>${name}, infelizmente temos uma má notícia.</p>`
+    : `<p>Feliz encontro, ${name}.</p>`;
+}
+
+/** Product name for display, with the same fallback the item list uses. */
+function productName(item: Record<string, unknown>): string {
+  return ((item.product as Record<string, unknown> | null | undefined)?.name as string | undefined) ?? 'Produto';
+}
+
+/** Tells the buyer which items wait for their batch to launch; empty when none do. */
+function preSaleNotice(unlaunched: Array<Record<string, unknown>>): string {
+  if (unlaunched.length === 0) return '';
+  const names = unlaunched.map((item) => escapeHtml(productName(item))).join(', ');
+  const sentence = unlaunched.length === 1
+    ? 'Este item está em pré-venda e será enviado quando for lançado'
+    : 'Estes itens estão em pré-venda e serão enviados quando forem lançados';
+  return `<p>${sentence}: <strong>${names}</strong>.</p>`;
 }
 
 async function loadOrderWithUserAndItems(orderId: string) {
@@ -150,17 +168,11 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<void> {
   const unlaunched = items.filter((item) => (item.batch as Record<string, unknown> | null)?.status !== 'ACTIVE');
 
   const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
-  const greeting = `<p>Saudações, ${firstName(user.name as string)}.</p>`;
-  const preSaleNotice = unlaunched.length > 0
-    ? `<p>O(s) item(ns) a seguir está(ão) em pré-venda e seu envio só começará quando o produto for lançado: <strong>${unlaunched
-        .map((item) => escapeHtml((item.product as Record<string, unknown> | null)?.name as string))
-        .join(', ')}</strong>.</p>`
-    : '';
-
   const contentHtml = `
-    ${greeting}
-    <p>Seu pedido <strong>${formatOrderId(order.id as string)}</strong> foi confirmado! Recebemos seu pagamento e seu pedido já está sendo preparado para envio.</p>
-    ${preSaleNotice}
+    ${greeting(user.name as string)}
+    <p>Recebemos o seu pagamento, e o pedido <strong>${formatOrderId(order.id as string)}</strong> já está sendo preparado. Embalamos tudo à mão, com carinho.</p>
+    ${preSaleNotice(unlaunched)}
+    <p>Enquanto ele não chega, pense na intenção que você quer levar para o seu primeiro ritual.</p>
     ${sectionHeading('Itens do pedido')}
     ${buildOrderItemsHtml(items)}
     ${buildOrderSummaryHtml(order)}
@@ -168,7 +180,7 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<void> {
     <p><a href="${link}">Ver detalhes do pedido</a></p>
   `;
 
-  await sendEmail(user.email as string, 'Pedido confirmado', 'Pedido Confirmado', contentHtml);
+  await sendEmail(user.email as string, 'Seu pedido foi confirmado 🌙', 'Pedido confirmado', contentHtml);
 }
 
 /** Sends the buyer a cancellation email — see spec "Cancelled email". */
@@ -178,13 +190,14 @@ export async function sendCancelledEmail(orderId: string, reason: string): Promi
   const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
 
   const contentHtml = `
-    <p>Saudações, ${firstName(user.name as string)}.</p>
-    <p>Seu pedido <strong>${formatOrderId(order.id as string)}</strong> foi cancelado.</p>
-    <p>Motivo: ${reason}</p>
+    ${greeting(user.name as string, 'bad-news')}
+    <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> foi cancelado.</p>
+    <p>Motivo: ${escapeHtml(reason)}</p>
+    <p>Se tiver qualquer dúvida, fale com a gente pelos canais abaixo. Quando quiser voltar, estaremos aqui.</p>
     <p><a href="${link}">Ver detalhes do pedido</a></p>
   `;
 
-  await sendEmail(user.email as string, 'Pedido cancelado', 'Pedido Cancelado', contentHtml);
+  await sendEmail(user.email as string, 'Seu pedido foi cancelado', 'Pedido cancelado', contentHtml);
 }
 
 /**
@@ -209,13 +222,13 @@ export async function sendNfeReadyEmail(orderId: string): Promise<void> {
 
   const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
   const contentHtml = `
-    <p>Saudações, ${firstName(user.name as string)}.</p>
-    <p>A nota fiscal do seu pedido <strong>${formatOrderId(order.id as string)}</strong> está disponível.</p>
-    ${danfeUrl ? `<p><a href="${danfeUrl}">Ver Nota Fiscal</a></p>` : ''}
+    ${greeting(user.name as string)}
+    <p>A nota fiscal do pedido <strong>${formatOrderId(order.id as string)}</strong> está disponível.</p>
+    ${danfeUrl ? `<p><a href="${danfeUrl}">Ver nota fiscal</a></p>` : ''}
     <p><a href="${link}">Ver detalhes do pedido</a></p>
   `;
 
-  await sendEmail(user.email as string, 'Nota fiscal disponível', 'Nota Fiscal Disponível', contentHtml);
+  await sendEmail(user.email as string, 'A nota fiscal do seu pedido está disponível', 'Nota fiscal disponível', contentHtml);
 }
 
 /** Sends the buyer a shipped email with the tracking code — links to the order-detail page, not the carrier's raw tracking URL. */
@@ -228,16 +241,17 @@ export async function sendShippedEmail(orderId: string): Promise<void> {
 
   const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
   const contentHtml = `
-    <p>Saudações, ${firstName(user.name as string)}.</p>
-    <p>Seu pedido <strong>${formatOrderId(order.id as string)}</strong> foi enviado!</p>
-    ${shipment?.trackingCode ? `<p>Código de rastreio: <strong>${shipment.trackingCode}</strong></p>` : ''}
+    ${greeting(user.name as string)}
+    <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> saiu daqui e está a caminho.</p>
+    ${shipment?.trackingCode ? `<p>Código de rastreio: <strong>${escapeHtml(shipment.trackingCode)}</strong></p>` : ''}
+    <p>Enquanto ele viaja, escolha um canto tranquilo da casa para o seu ritual.</p>
     ${sectionHeading('Itens do pedido')}
     ${buildOrderItemsHtml(items)}
     ${address ? sectionHeading('Entrega') + buildAddressHtml(address) : ''}
-    <p><a href="${link}">Acompanhar Entrega</a></p>
+    <p><a href="${link}">Acompanhar entrega</a></p>
   `;
 
-  await sendEmail(user.email as string, 'Pedido enviado', 'Pedido Enviado', contentHtml);
+  await sendEmail(user.email as string, 'Seu pedido está a caminho 🌿', 'Pedido enviado', contentHtml);
 }
 
 /** Sends the buyer a plain delivery confirmation. */
@@ -247,12 +261,14 @@ export async function sendDeliveredEmail(orderId: string): Promise<void> {
   const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
 
   const contentHtml = `
-    <p>Saudações, ${firstName(user.name as string)}.</p>
-    <p>Seu pedido <strong>${formatOrderId(order.id as string)}</strong> foi entregue!</p>
+    ${greeting(user.name as string)}
+    <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> chegou.</p>
+    ${sectionHeading('Para o primeiro ritual')}
+    <p>Escolha um momento calmo e pense no que você quer chamar para perto. Use o blend como indica o rótulo e respire fundo três vezes. A matéria vem da natureza; a intenção é sua.</p>
     <p><a href="${link}">Ver detalhes do pedido</a></p>
   `;
 
-  await sendEmail(user.email as string, 'Pedido entregue', 'Pedido Entregue', contentHtml);
+  await sendEmail(user.email as string, 'Seu pedido chegou ✨', 'Pedido entregue', contentHtml);
 }
 
 /**
@@ -275,7 +291,7 @@ export async function sendAdminOrderConfirmedEmail(orderId: string): Promise<voi
     <p><a href="${link}">Ver pedido no admin</a></p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pagamento confirmado — Pedido ${formatOrderId(order.id as string)}`, 'Pagamento Confirmado', contentHtml);
+  await sendEmail(config.adminNotificationEmail, `Pagamento confirmado no pedido ${formatOrderId(order.id as string)}`, 'Pagamento confirmado', contentHtml);
 }
 
 /** Sends the store admin a shipped notification — skips silently when `StoreConfig.adminNotificationEmail` is unset. */
@@ -289,11 +305,11 @@ export async function sendAdminOrderShippedEmail(orderId: string): Promise<void>
 
   const contentHtml = `
     <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> foi enviado.</p>
-    ${shipment?.trackingCode ? `<p>Código de rastreio: <strong>${shipment.trackingCode}</strong></p>` : ''}
+    ${shipment?.trackingCode ? `<p>Código de rastreio: <strong>${escapeHtml(shipment.trackingCode)}</strong></p>` : ''}
     <p><a href="${link}">Ver pedido no admin</a></p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pedido enviado — Pedido ${formatOrderId(order.id as string)}`, 'Pedido Enviado', contentHtml);
+  await sendEmail(config.adminNotificationEmail, `Pedido ${formatOrderId(order.id as string)} enviado`, 'Pedido enviado', contentHtml);
 }
 
 /** Sends the store admin a delivered notification (the parcel arrived at its destination) — skips silently when `StoreConfig.adminNotificationEmail` is unset. */
@@ -309,7 +325,7 @@ export async function sendAdminOrderDeliveredEmail(orderId: string): Promise<voi
     <p><a href="${link}">Ver pedido no admin</a></p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pedido entregue — Pedido ${formatOrderId(order.id as string)}`, 'Pedido Entregue', contentHtml);
+  await sendEmail(config.adminNotificationEmail, `Pedido ${formatOrderId(order.id as string)} entregue`, 'Pedido entregue', contentHtml);
 }
 
 /** Every order email goes through the shared transactional sender (images, footer, transport). */
