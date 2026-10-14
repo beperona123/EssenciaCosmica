@@ -56,7 +56,7 @@ export function resetNotAuthorizedError(): AuthorizationError {
  * account — and can't reveal the account (`user-safe-error-messages` D4).
  * The subject and provider detail stay in the logged message.
  */
-async function deliverRegistrationEmail(send: () => Promise<void>): Promise<void> {
+async function deliverRegistrationEmail(send: () => Promise<unknown>): Promise<void> {
   try {
     await send();
   } catch (cause) {
@@ -218,7 +218,7 @@ export class AuthService {
    * known one is logged and swallowed rather than told apart
    * (`user-safe-error-messages` D4). The screen offers "Gerar novamente".
    */
-  private static async deliverResetEmail(send: () => Promise<void>): Promise<void> {
+  private static async deliverResetEmail(send: () => Promise<unknown>): Promise<void> {
     try {
       await send();
     } catch (error) {

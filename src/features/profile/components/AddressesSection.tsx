@@ -134,7 +134,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
         
         if (!address.id) return;
         const res = await deleteAddressAction(address.id);
-        if (res.error) {
+        if ('error' in res) {
           setModalState({
             isOpen: true,
             title: 'Erro',

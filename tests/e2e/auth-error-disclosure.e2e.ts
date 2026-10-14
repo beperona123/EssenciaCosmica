@@ -1,5 +1,6 @@
 import { test, expect, CONSENT_COOKIE } from './fixtures';
 import { redis } from '../../src/lib/redis';
+import { generateValidCPF } from './buyer-fixtures';
 
 /**
  * `user-safe-error-messages` — sign-up and password recovery never reveal
@@ -28,6 +29,7 @@ test.describe('Auth error disclosure', () => {
         password: PASSWORD,
         name: 'Conta Existente',
         phone: '(11) 99999-9999',
+        cpf: generateValidCPF(),
         address: { cep: '01001-000', street: 'Praça da Sé', number: '1', district: 'Sé', city: 'São Paulo', state: 'SP' },
       },
     });
