@@ -19,6 +19,7 @@ import {
   sendOrderConfirmedEmail,
   sendCancelledEmail,
   sendAdminOrderConfirmedEmail,
+  sendShippedEmail,
 } from '@/services/notifications/order-notification.service';
 import type { CreateOrderInput, CreatedOrder, OwnedAddress, PriceCartInput, PriceCartResult, PricedLine } from './orders.types';
 
@@ -659,6 +660,13 @@ export class OrderService {
 
     if (fromStatus === 'PAYMENT_APPROVED' && toStatus === 'SEPARATING') {
       await this.emitNfeOnSeparation(orderId);
+    }
+    // However the order reaches SHIPPED, the buyer is told — with the nota
+    // fiscal (`order-lifecycle-notifications` "Shipped email with tracking").
+    if (toStatus === 'SHIPPED') {
+      sendShippedEmail(orderId).catch((err) => {
+        console.error(`[order.service] sendShippedEmail failed for order ${orderId}:`, err);
+      });
     }
 
     return { order, changed };

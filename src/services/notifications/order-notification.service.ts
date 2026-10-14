@@ -5,7 +5,6 @@ import { sendTransactionalEmail } from '@/services/email/sendTransactionalEmail'
 import { escapeHtml } from '@/services/email/renderEmail';
 import { EMAIL_COLORS } from '@/services/email/brandColors';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
-import { S3Service } from '@/services/storage/s3.service';
 
 const brl = (n: number): string =>
   Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -142,16 +141,6 @@ async function loadOrderWithUserAndItems(orderId: string) {
   return order as Record<string, unknown>;
 }
 
-/** Signed URL for a stored object, falling back to a provider-hosted URL (or `null`) — same resolution the admin NF-e panel uses (`src/app/api/admin/orders/[id]/route.ts`). */
-async function safeSignedUrl(key: string | null | undefined, fallback: string | null | undefined): Promise<string | null> {
-  if (!key) return fallback ?? null;
-  try {
-    return await S3Service.getSignedUrl(key);
-  } catch {
-    return fallback ?? null;
-  }
-}
-
 /**
  * Sends the buyer an order-confirmed email once `PAYMENT_APPROVED` — normal
  * variant, or a pre-sale variant naming any item whose linked `Batch` isn't
@@ -199,23 +188,19 @@ export async function sendCancelledEmail(orderId: string, reason: string): Promi
   await sendEmail(user.email as string, 'Seu pedido foi cancelado', 'Pedido cancelado', contentHtml);
 }
 
-/**
- * DANFE URL of the order's active `AUTHORIZED` fiscal document, resolved the
- * same way the admin NF-e panel resolves it (signed S3 URL, falling back to
- * the stored provider URL) — or `null` when there is none.
- */
-async function authorizedDanfeUrl(orderId: string): Promise<string | null> {
+/** Whether the order's active fiscal document is `AUTHORIZED`. */
+async function hasAuthorizedNfe(orderId: string): Promise<boolean> {
   const docs = await db.orm.public.FiscalDocument.where({ orderId }).all();
-  const fiscalDocument = pickActiveFiscalDocument(docs as unknown as Record<string, unknown>[]);
-  if (fiscalDocument?.status !== 'AUTHORIZED') return null;
-  return safeSignedUrl(fiscalDocument.danfeS3Key as string | null, fiscalDocument.danfeUrl as string | null);
+  return pickActiveFiscalDocument(docs as unknown as Record<string, unknown>[])?.status === 'AUTHORIZED';
 }
 
 /**
  * Sends the buyer a shipped email with the tracking code and, when the
- * order's NF-e is authorized, a link to its DANFE — the nota fiscal travels
- * with the shipment (`nfe-at-dispatch` D4). Links to the order-detail page,
- * not the carrier's raw tracking URL.
+ * order's NF-e is authorized, a "Ver nota fiscal" link — the nota fiscal
+ * travels with the shipment (`nfe-at-dispatch` D4). Both links go to the
+ * order-detail page, never to the carrier's raw tracking URL or a signed
+ * DANFE URL: a presigned link would expire in the inbox, while the page signs
+ * a fresh one on every view.
  */
 export async function sendShippedEmail(orderId: string): Promise<void> {
   const order = await loadOrderWithUserAndItems(orderId);
@@ -223,14 +208,14 @@ export async function sendShippedEmail(orderId: string): Promise<void> {
   const items = (order.orderItems ?? []) as Array<Record<string, unknown>>;
   const address = order.shippingAddress as Record<string, unknown> | null | undefined;
   const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
-  const danfeUrl = await authorizedDanfeUrl(orderId);
+  const withNfe = await hasAuthorizedNfe(orderId);
 
   const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
   const contentHtml = `
     ${greeting(user.name as string)}
     <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> saiu daqui e está a caminho.</p>
     ${shipment?.trackingCode ? `<p>Código de rastreio: <strong>${escapeHtml(shipment.trackingCode)}</strong></p>` : ''}
-    ${danfeUrl ? `<p>A nota fiscal segue junto: <a href="${escapeHtml(danfeUrl)}">Ver nota fiscal</a></p>` : ''}
+    ${withNfe ? `<p>A nota fiscal segue junto: <a href="${link}">Ver nota fiscal</a></p>` : ''}
     <p>Enquanto ele viaja, escolha um canto tranquilo da casa para o seu ritual.</p>
     ${sectionHeading('Itens do pedido')}
     ${buildOrderItemsHtml(items)}

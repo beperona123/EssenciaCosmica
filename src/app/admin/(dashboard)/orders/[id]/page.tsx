@@ -185,6 +185,11 @@ export default function OrderDetailPage() {
         : null
       );
       appToast.success('Status atualizado com sucesso.');
+      // A status change can have side effects on the rest of the page (entering
+      // SEPARATING requests the NF-e): reload the order so the cards show them.
+      axios.get(`/api/admin/orders/${id}`)
+        .then((detail) => setOrder(detail.data.data))
+        .catch(() => {});
       setNewStatus('');
       setCancelReason('');
       setConfirmStatus(false);

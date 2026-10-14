@@ -434,7 +434,8 @@ export class FiscalService {
     if (!key) return fallback;
     try {
       return await S3Service.getSignedUrl(key);
-    } catch {
+    } catch (err) {
+      console.error(`[fiscal.service] DANFE signing failed for order ${orderId}; using the provider URL:`, err);
       return fallback;
     }
   }

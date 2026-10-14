@@ -64,10 +64,12 @@ jest.mock('@/services/payments/abacatepay.mock', () => ({
 const mockSendOrderConfirmedEmail = jest.fn();
 const mockSendCancelledEmail = jest.fn();
 const mockSendAdminOrderConfirmedEmail = jest.fn();
+const mockSendShippedEmail = jest.fn();
 jest.mock('@/services/notifications/order-notification.service', () => ({
   sendOrderConfirmedEmail: (...args: unknown[]) => mockSendOrderConfirmedEmail(...args),
   sendCancelledEmail: (...args: unknown[]) => mockSendCancelledEmail(...args),
   sendAdminOrderConfirmedEmail: (...args: unknown[]) => mockSendAdminOrderConfirmedEmail(...args),
+  sendShippedEmail: (...args: unknown[]) => mockSendShippedEmail(...args),
 }));
 
 import { resolveSellableBatch } from './resolveBatch';
@@ -283,6 +285,36 @@ describe('OrderService.advanceStatus', () => {
     await expect(
       OrderService.advanceStatus('order-1', 'SEPARATING', { actorUserId: 'admin-1' })
     ).rejects.toThrow(ConflictError);
+  });
+
+  describe('shipped email on an admin move to SHIPPED', () => {
+    beforeEach(() => {
+      mockSendShippedEmail.mockReset().mockResolvedValue(undefined);
+      mockTx.orm.public.Order.where.mockReturnValue({
+        first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'SEPARATING' }),
+      });
+    });
+
+    it('emails the buyer (with the nota fiscal) once the order is SHIPPED, like a carrier event does', async () => {
+      await OrderService.advanceStatus('order-1', 'SHIPPED', { actorUserId: 'admin-1' });
+      expect(mockSendShippedEmail).toHaveBeenCalledWith('order-1');
+    });
+
+    it('a failing send never undoes the transition', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      mockSendShippedEmail.mockRejectedValue(new Error('brevo down'));
+
+      const result = await OrderService.advanceStatus('order-1', 'SHIPPED', { actorUserId: 'admin-1' });
+
+      expect(result.changed).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      (console.error as jest.Mock).mockRestore();
+    });
+
+    it('sends nothing on other transitions (e.g. SEPARATING → DELIVERED)', async () => {
+      await OrderService.advanceStatus('order-1', 'DELIVERED', { actorUserId: 'admin-1' });
+      expect(mockSendShippedEmail).not.toHaveBeenCalled();
+    });
   });
 
   describe('NF-e emission on entry to SEPARATING', () => {
