@@ -4,46 +4,27 @@
   </mj-head>
 
   <mj-body background-color="{{color.surfaceContainer}}" width="600px">
-    <mj-include path="./_partials/header.mjml" />
+    <mj-include path="./_partials/card-top.mjml" />
 
-    <!-- Padding here is derived from ROUGHCARD_GEOMETRY in scripts/generate-email-assets.ts
-         (roughcardRenderPadding(600) at build time) — it must stay in sync with that
-         script's card/margin geometry so text never sits over the torn edge. -->
-    <mj-section background-color="{{color.surfaceContainer}}"
-      background-url="{{baseUrl}}/images/email-roughcard-bg-{{cardSize}}.png"
-      background-repeat="no-repeat" background-size="600px auto" background-position="top center"
-      padding="71px 77px 71px">
-      <mj-column>
+    <mj-section background-color="{{color.surfaceContainer}}" padding="0 20px">
+      <mj-column background-color="{{color.secondaryContainer}}" padding="4px 36px 12px">
+        <mj-image src="{{logoSrc}}" alt="Essência Cósmica" width="132px" align="left" padding="0 0 28px" />
         <mj-text css-class="email-heading" mj-class="title">{{title}}</mj-text>
 
         <mj-text css-class="card-content" mj-class="body-text">
           {{introText}}
         </mj-text>
 
-        <mj-spacer height="10px" />
-
-        <!-- OTP digit cells: each digit gets its own background per the design requirement
-             that the code be "individually highlighted, each with their own background".
-             Kept as a hand-written mj-table (not a separate mj-include partial) so the
-             whole card stays a single mj-section — required for the background texture
-             image to get Outlook VML support (mj-wrapper backgrounds do not). Each cell
-             carries its own box-shadow glow inline (not just in mj-style) so it survives
-             clients that strip <style> blocks. -->
-        <mj-table align="center" width="auto" cellpadding="0" cellspacing="0" padding="0 0 22px">
-          <tr>
-            <td style="width:50px;height:62px;background-color:{{color.umber}};color:{{color.starlight}};font-family:'Geist','Courier New',monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:32px;line-height:62px;text-align:center;border-radius:8px;box-shadow:0 0 16px {{color.primary}}80,inset 0 0 0 1px {{color.starlight}}40;">{{code1}}</td>
-            <td style="width:9px;">&nbsp;</td>
-            <td style="width:50px;height:62px;background-color:{{color.umber}};color:{{color.starlight}};font-family:'Geist','Courier New',monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:32px;line-height:62px;text-align:center;border-radius:8px;box-shadow:0 0 16px {{color.primary}}80,inset 0 0 0 1px {{color.starlight}}40;">{{code2}}</td>
-            <td style="width:9px;">&nbsp;</td>
-            <td style="width:50px;height:62px;background-color:{{color.umber}};color:{{color.starlight}};font-family:'Geist','Courier New',monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:32px;line-height:62px;text-align:center;border-radius:8px;box-shadow:0 0 16px {{color.primary}}80,inset 0 0 0 1px {{color.starlight}}40;">{{code3}}</td>
-            <td style="width:9px;">&nbsp;</td>
-            <td style="width:50px;height:62px;background-color:{{color.umber}};color:{{color.starlight}};font-family:'Geist','Courier New',monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:32px;line-height:62px;text-align:center;border-radius:8px;box-shadow:0 0 16px {{color.primary}}80,inset 0 0 0 1px {{color.starlight}}40;">{{code4}}</td>
-            <td style="width:9px;">&nbsp;</td>
-            <td style="width:50px;height:62px;background-color:{{color.umber}};color:{{color.starlight}};font-family:'Geist','Courier New',monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:32px;line-height:62px;text-align:center;border-radius:8px;box-shadow:0 0 16px {{color.primary}}80,inset 0 0 0 1px {{color.starlight}}40;">{{code5}}</td>
-            <td style="width:9px;">&nbsp;</td>
-            <td style="width:50px;height:62px;background-color:{{color.umber}};color:{{color.starlight}};font-family:'Geist','Courier New',monospace;font-variant-numeric:tabular-nums;font-weight:700;font-size:32px;line-height:62px;text-align:center;border-radius:8px;box-shadow:0 0 16px {{color.primary}}80,inset 0 0 0 1px {{color.starlight}}40;">{{code6}}</td>
-          </tr>
-        </mj-table>
+        <!-- The code is ONE text node in ONE element (transactional-email-presentation "copy-safe
+             code"): selecting it copies exactly the six digits. Spacing comes from letter-spacing,
+             never from separate cells or whitespace, and user-select:all selects the whole code on
+             a single click/tap where the client supports it. No copy button: mail clients run no
+             script, and a link carrying the code would leak it. -->
+        <mj-text padding="4px 0 20px">
+          <div style="background-color:{{color.umber}};border-radius:8px;padding:18px 8px;text-align:center;">
+            <span class="otp-code" style="display:inline-block;padding-left:10px;font-family:'Courier New',Courier,monospace;font-size:40px;line-height:48px;font-weight:700;letter-spacing:10px;color:{{color.pureWhite}};-webkit-user-select:all;user-select:all;">{{code}}</span>
+          </div>
+        </mj-text>
 
         <mj-text css-class="card-content" mj-class="note-text">
           O código tem validade de <strong>{{validityMinutes}} minutos</strong>.
@@ -54,6 +35,7 @@
       </mj-column>
     </mj-section>
 
+    <mj-include path="./_partials/card-bottom.mjml" />
     <mj-include path="./_partials/footer.mjml" />
   </mj-body>
 </mjml>

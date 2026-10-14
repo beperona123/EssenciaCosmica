@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { apiHandler } from '@/lib/apiHandler';
 import { InfrastructureError } from '@/lib/errors';
+import { publicAppUrl } from '@/lib/env';
 import {
   GOOGLE_RETURN_TO_COOKIE,
   GOOGLE_RETURN_TO_COOKIE_DELETE,
@@ -28,16 +29,13 @@ export const GET = apiHandler(async (req: NextRequest) => {
 
   // Google returns to the configured app host, so the state cookie must be set
   // there too: a visitor on another host (www vs apex) is sent there first.
-  // Only when an app URL is configured — dev and test serve on whatever port.
-  const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL;
-  if (configuredAppUrl) {
-    const appUrl = new URL(configuredAppUrl);
-    const requestHost = req.headers.get('x-forwarded-host') ?? req.headers.get('host');
-    if (requestHost && requestHost !== appUrl.host) {
-      return NextResponse.redirect(new URL('/api/auth/google', appUrl.origin));
-    }
+  const configuredAppUrl = publicAppUrl();
+  const appUrl = new URL(configuredAppUrl);
+  const requestHost = req.headers.get('x-forwarded-host') ?? req.headers.get('host');
+  if (requestHost && requestHost !== appUrl.host) {
+    return NextResponse.redirect(new URL('/api/auth/google', appUrl.origin));
   }
-  const redirectUri = `${configuredAppUrl || 'http://localhost:3000'}/api/auth/google/callback`;
+  const redirectUri = `${configuredAppUrl}/api/auth/google/callback`;
 
   const state = crypto.randomBytes(32).toString('base64url');
   const cookieStore = await cookies();

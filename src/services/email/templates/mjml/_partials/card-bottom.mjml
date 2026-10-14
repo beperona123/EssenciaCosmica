@@ -1,0 +1,10 @@
+<mjml>
+  <mj-body>
+    <!-- The card's torn bottom edge — counterpart of card-top.mjml. -->
+    <mj-section background-color="{{color.surfaceContainer}}" padding="0 20px">
+      <mj-column>
+        <mj-image src="{{cardBottomSrc}}" alt="" width="560px" height="24px" padding="0" />
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

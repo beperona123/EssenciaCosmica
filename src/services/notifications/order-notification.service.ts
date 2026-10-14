@@ -1,9 +1,7 @@
 import { db } from '@/prisma/db';
 import { NotFoundError } from '@/lib/errors';
-import { LAYOUT_GENERIC_HTML } from '@/services/email/templates/compiled/layout-generic.template';
-import { renderTemplate } from '@/services/email/renderEmail';
-import { sendBrevoEmail } from '@/services/email/brevoSender';
-import type { CardSize } from '@/services/email/cardSizes';
+import { publicAppUrl } from '@/lib/env';
+import { sendTransactionalEmail } from '@/services/email/sendTransactionalEmail';
 import { EMAIL_COLORS } from '@/services/email/brandColors';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
 import { S3Service } from '@/services/storage/s3.service';
@@ -90,27 +88,6 @@ export function buildAddressHtml(address: Record<string, unknown>): string {
 }
 
 /**
- * Card-size selection for order emails that now carry a variable-length item list.
- * `itemCount` is the number of distinct `OrderItem` rows (one per SKU/batch line).
- * `hasSummary` distinguishes order-confirmed (items + price summary + delivery
- * address — the heaviest combination) from order-shipped (items + address only).
- *
- * The two variants get different cutovers into "xtall", not the same raw SKU count:
- * measured directly (scripts/measure-order-cards.ts, a throwaway Puppeteer harness —
- * renders the real compiled template with real content and compares the content
- * box's height against each PNG's rendered height), order-confirmed's summary+address
- * overhead means even a "tall" card comfortably fits at most ~4 items before
- * overflowing, while order-shipped's lighter content (no summary) holds up to 8 —
- * matching the >8 rule as originally suggested, but only for the variant it actually
- * fits.
- */
-export function pickOrderCardSize(itemCount: number, hasSummary: boolean): CardSize {
-  if (hasSummary) return itemCount > 4 ? 'xtall' : 'tall';
-  if (itemCount > 8) return 'xtall';
-  return itemCount <= 1 ? 'medium' : 'tall';
-}
-
-/**
  * The newest non-superseded, non-`CANCELLED` fiscal document for an order —
  * mirrors `FiscalService`'s own `pickActive` (`src/services/fiscal/fiscal.service.ts`).
  * Reimplemented locally rather than imported: `FiscalService.reconcile` is
@@ -125,10 +102,6 @@ function pickActiveFiscalDocument(
   return candidates.reduce((latest, d) =>
     new Date(d.createdAt as string).getTime() > new Date(latest.createdAt as string).getTime() ? d : latest,
   );
-}
-
-function baseUrl(): string {
-  return process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
 }
 
 /** Displayed order-id format everywhere it's shown to a person — never used on a URL segment (a leading `#` there would be a fragment, not part of the path). */
@@ -176,7 +149,7 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<void> {
 
   const unlaunched = items.filter((item) => (item.batch as Record<string, unknown> | null)?.status !== 'ACTIVE');
 
-  const link = `${baseUrl()}/perfil/pedidos/${order.id}`;
+  const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
   const greeting = `<p>Saudações, ${firstName(user.name as string)}.</p>`;
   const preSaleNotice = unlaunched.length > 0
     ? `<p>O(s) item(ns) a seguir está(ão) em pré-venda e seu envio só começará quando o produto for lançado: <strong>${unlaunched
@@ -195,15 +168,14 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<void> {
     <p><a href="${link}">Ver detalhes do pedido</a></p>
   `;
 
-  const cardSize = pickOrderCardSize(items.length, true);
-  await sendEmail(user.email as string, 'Pedido confirmado', 'Pedido Confirmado', contentHtml, cardSize);
+  await sendEmail(user.email as string, 'Pedido confirmado', 'Pedido Confirmado', contentHtml);
 }
 
 /** Sends the buyer a cancellation email — see spec "Cancelled email". */
 export async function sendCancelledEmail(orderId: string, reason: string): Promise<void> {
   const order = await loadOrderWithUserAndItems(orderId);
   const user = order.user as Record<string, unknown>;
-  const link = `${baseUrl()}/perfil/pedidos/${order.id}`;
+  const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
 
   const contentHtml = `
     <p>Saudações, ${firstName(user.name as string)}.</p>
@@ -212,7 +184,7 @@ export async function sendCancelledEmail(orderId: string, reason: string): Promi
     <p><a href="${link}">Ver detalhes do pedido</a></p>
   `;
 
-  await sendEmail(user.email as string, 'Pedido cancelado', 'Pedido Cancelado', contentHtml, 'small');
+  await sendEmail(user.email as string, 'Pedido cancelado', 'Pedido Cancelado', contentHtml);
 }
 
 /**
@@ -235,7 +207,7 @@ export async function sendNfeReadyEmail(orderId: string): Promise<void> {
     fiscalDocument.danfeUrl as string | null,
   );
 
-  const link = `${baseUrl()}/perfil/pedidos/${order.id}`;
+  const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
   const contentHtml = `
     <p>Saudações, ${firstName(user.name as string)}.</p>
     <p>A nota fiscal do seu pedido <strong>${formatOrderId(order.id as string)}</strong> está disponível.</p>
@@ -243,7 +215,7 @@ export async function sendNfeReadyEmail(orderId: string): Promise<void> {
     <p><a href="${link}">Ver detalhes do pedido</a></p>
   `;
 
-  await sendEmail(user.email as string, 'Nota fiscal disponível', 'Nota Fiscal Disponível', contentHtml, 'small');
+  await sendEmail(user.email as string, 'Nota fiscal disponível', 'Nota Fiscal Disponível', contentHtml);
 }
 
 /** Sends the buyer a shipped email with the tracking code — links to the order-detail page, not the carrier's raw tracking URL. */
@@ -254,7 +226,7 @@ export async function sendShippedEmail(orderId: string): Promise<void> {
   const address = order.shippingAddress as Record<string, unknown> | null | undefined;
   const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
 
-  const link = `${baseUrl()}/perfil/pedidos/${order.id}`;
+  const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
   const contentHtml = `
     <p>Saudações, ${firstName(user.name as string)}.</p>
     <p>Seu pedido <strong>${formatOrderId(order.id as string)}</strong> foi enviado!</p>
@@ -265,15 +237,14 @@ export async function sendShippedEmail(orderId: string): Promise<void> {
     <p><a href="${link}">Acompanhar Entrega</a></p>
   `;
 
-  const cardSize = pickOrderCardSize(items.length, false);
-  await sendEmail(user.email as string, 'Pedido enviado', 'Pedido Enviado', contentHtml, cardSize);
+  await sendEmail(user.email as string, 'Pedido enviado', 'Pedido Enviado', contentHtml);
 }
 
 /** Sends the buyer a plain delivery confirmation. */
 export async function sendDeliveredEmail(orderId: string): Promise<void> {
   const order = await loadOrderWithUserAndItems(orderId);
   const user = order.user as Record<string, unknown>;
-  const link = `${baseUrl()}/perfil/pedidos/${order.id}`;
+  const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
 
   const contentHtml = `
     <p>Saudações, ${firstName(user.name as string)}.</p>
@@ -281,7 +252,7 @@ export async function sendDeliveredEmail(orderId: string): Promise<void> {
     <p><a href="${link}">Ver detalhes do pedido</a></p>
   `;
 
-  await sendEmail(user.email as string, 'Pedido entregue', 'Pedido Entregue', contentHtml, 'small');
+  await sendEmail(user.email as string, 'Pedido entregue', 'Pedido Entregue', contentHtml);
 }
 
 /**
@@ -295,7 +266,7 @@ export async function sendAdminOrderConfirmedEmail(orderId: string): Promise<voi
 
   const order = await loadOrderWithUserAndItems(orderId);
   const user = order.user as Record<string, unknown>;
-  const link = `${baseUrl()}/admin/orders/${order.id}`;
+  const link = `${publicAppUrl()}/admin/orders/${order.id}`;
 
   const contentHtml = `
     <p>Pagamento confirmado para o pedido <strong>${formatOrderId(order.id as string)}</strong>.</p>
@@ -304,7 +275,7 @@ export async function sendAdminOrderConfirmedEmail(orderId: string): Promise<voi
     <p><a href="${link}">Ver pedido no admin</a></p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pagamento confirmado — Pedido ${formatOrderId(order.id as string)}`, 'Pagamento Confirmado', contentHtml, 'medium');
+  await sendEmail(config.adminNotificationEmail, `Pagamento confirmado — Pedido ${formatOrderId(order.id as string)}`, 'Pagamento Confirmado', contentHtml);
 }
 
 /** Sends the store admin a shipped notification — skips silently when `StoreConfig.adminNotificationEmail` is unset. */
@@ -314,7 +285,7 @@ export async function sendAdminOrderShippedEmail(orderId: string): Promise<void>
 
   const order = await loadOrderWithUserAndItems(orderId);
   const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
-  const link = `${baseUrl()}/admin/orders/${order.id}`;
+  const link = `${publicAppUrl()}/admin/orders/${order.id}`;
 
   const contentHtml = `
     <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> foi enviado.</p>
@@ -322,7 +293,7 @@ export async function sendAdminOrderShippedEmail(orderId: string): Promise<void>
     <p><a href="${link}">Ver pedido no admin</a></p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pedido enviado — Pedido ${formatOrderId(order.id as string)}`, 'Pedido Enviado', contentHtml, 'small');
+  await sendEmail(config.adminNotificationEmail, `Pedido enviado — Pedido ${formatOrderId(order.id as string)}`, 'Pedido Enviado', contentHtml);
 }
 
 /** Sends the store admin a delivered notification (the parcel arrived at its destination) — skips silently when `StoreConfig.adminNotificationEmail` is unset. */
@@ -331,29 +302,23 @@ export async function sendAdminOrderDeliveredEmail(orderId: string): Promise<voi
   if (!config.adminNotificationEmail) return;
 
   const order = await loadOrderWithUserAndItems(orderId);
-  const link = `${baseUrl()}/admin/orders/${order.id}`;
+  const link = `${publicAppUrl()}/admin/orders/${order.id}`;
 
   const contentHtml = `
     <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> foi entregue ao destino.</p>
     <p><a href="${link}">Ver pedido no admin</a></p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pedido entregue — Pedido ${formatOrderId(order.id as string)}`, 'Pedido Entregue', contentHtml, 'small');
+  await sendEmail(config.adminNotificationEmail, `Pedido entregue — Pedido ${formatOrderId(order.id as string)}`, 'Pedido Entregue', contentHtml);
 }
 
-/** Same Brevo call `email.service.ts` makes for every other transactional email in this project — see design D1. */
-async function sendEmail(to: string, subject: string, title: string, contentHtml: string, cardSize: CardSize): Promise<void> {
-  const htmlContent = renderTemplate(
-    LAYOUT_GENERIC_HTML,
-    {
-      baseUrl: baseUrl(),
-      cardSize,
-      title,
-      previewText: title,
-      content: contentHtml,
-    },
-    { raw: ['content'] },
-  );
-
-  await sendBrevoEmail({ to, subject, htmlContent });
+/** Every order email goes through the shared transactional sender (images, footer, transport). */
+async function sendEmail(to: string, subject: string, title: string, contentHtml: string): Promise<void> {
+  await sendTransactionalEmail({
+    to,
+    subject,
+    template: 'generic',
+    vars: { title, previewText: title, content: contentHtml },
+    raw: ['content'],
+  });
 }

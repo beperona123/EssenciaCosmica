@@ -1,0 +1,11 @@
+<mjml>
+  <mj-body>
+    <!-- The card's torn top edge: a 560px strip (scripts/generate-email-assets.ts, STRIP_GEOMETRY)
+         sitting directly on the card body below, which uses the same 20px side gutters. -->
+    <mj-section background-color="{{color.surfaceContainer}}" padding="32px 20px 0">
+      <mj-column>
+        <mj-image src="{{cardTopSrc}}" alt="" width="560px" height="24px" padding="0" />
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

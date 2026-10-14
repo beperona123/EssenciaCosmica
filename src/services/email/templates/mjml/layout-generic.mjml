@@ -4,16 +4,13 @@
   </mj-head>
 
   <mj-body background-color="{{color.surfaceContainer}}" width="600px">
-    <mj-include path="./_partials/header.mjml" />
+    <mj-include path="./_partials/card-top.mjml" />
 
-    <!-- Padding here is derived from ROUGHCARD_GEOMETRY in scripts/generate-email-assets.ts
-         (roughcardRenderPadding(600) at build time) — it must stay in sync with that
-         script's card/margin geometry so text never sits over the torn edge. -->
-    <mj-section background-color="{{color.surfaceContainer}}"
-      background-url="{{baseUrl}}/images/email-roughcard-bg-{{cardSize}}.png"
-      background-repeat="no-repeat" background-size="600px auto" background-position="top center"
-      padding="71px 77px 71px">
-      <mj-column>
+    <!-- Card body: same 560px width and color as the torn strips above and below it, and
+         as tall as its content — the card can never be outgrown. -->
+    <mj-section background-color="{{color.surfaceContainer}}" padding="0 20px">
+      <mj-column background-color="{{color.secondaryContainer}}" padding="4px 36px 12px">
+        <mj-image src="{{logoSrc}}" alt="Essência Cósmica" width="132px" align="left" padding="0 0 28px" />
         <mj-text css-class="email-heading" mj-class="title">{{title}}</mj-text>
         <mj-text css-class="card-content" mj-class="body-text">
           {{content}}
@@ -21,6 +18,7 @@
       </mj-column>
     </mj-section>
 
+    <mj-include path="./_partials/card-bottom.mjml" />
     <mj-include path="./_partials/footer.mjml" />
   </mj-body>
 </mjml>

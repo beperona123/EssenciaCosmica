@@ -103,6 +103,21 @@ describe('GET /api/auth/google/callback', () => {
     expect(mockCookieStore.set).toHaveBeenCalledWith('accessToken', 'at', expect.objectContaining({ httpOnly: true, sameSite: 'lax' }));
     expect(mockCookieStore.set).toHaveBeenCalledWith('refreshToken', 'rt', expect.objectContaining({ httpOnly: true, sameSite: 'lax' }));
   });
+
+  it('exchanges the code with the redirect_uri built from the configured public app URL', async () => {
+    const original = process.env.NEXT_PUBLIC_APP_URL;
+    process.env.NEXT_PUBLIC_APP_URL = 'https://essencia.example';
+    mockGoogleLoginOrRegister.mockResolvedValue({
+      accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: true,
+    });
+    try {
+      await GET(makeRequest());
+    } finally {
+      process.env.NEXT_PUBLIC_APP_URL = original;
+    }
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+    expect((init.body as URLSearchParams).get('redirect_uri')).toBe('https://essencia.example/api/auth/google/callback');
+  });
 });
 
 describe('GET /api/auth/google/callback — response contract (environment-tiers D5)', () => {

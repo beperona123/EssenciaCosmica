@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { ConflictError, InfrastructureError, NotFoundError, ValidationError } from '@/lib/errors';
+import { publicAppUrl } from '@/lib/env';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { CORREIOS_BOUNDS } from './correiosBounds';
 import { flattenItems, solve, toCorreiosBounds } from './packing.service';
@@ -508,7 +509,7 @@ export class ShipmentService {
       invoiceKey: fiscalDocument.chave,
       invoiceNumber: fiscalDocument.numero ?? undefined,
       tag: order.id as string,
-      tagUrl: `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/admin/orders/${order.id}`,
+      tagUrl: `${publicAppUrl()}/admin/orders/${order.id}`,
     });
 
     const [checkoutResult] = await SuperFreteService.checkout([cart.orderId]);

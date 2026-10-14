@@ -91,6 +91,18 @@ function storeConfigFixture(overrides: Record<string, unknown> = {}) {
   return { adminNotificationEmail: null, ...overrides };
 }
 
+/** transactional-email-presentation "The card grows with the email's content". */
+function expectInsideCard(html: string, texts: string[]): void {
+  const top = html.indexOf('email-card-top.png');
+  const bottom = html.indexOf('email-card-bottom.png');
+  expect(top).toBeGreaterThan(-1);
+  for (const text of texts) {
+    const at = html.indexOf(text);
+    expect(at).toBeGreaterThan(top);
+    expect(at).toBeLessThan(bottom);
+  }
+}
+
 describe('OrderNotificationService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -145,17 +157,15 @@ describe('OrderNotificationService', () => {
       expect(body.htmlContent).toContain('Total');
       expect(body.htmlContent).toContain('Avenida Paulista');
       expect(body.htmlContent).toContain('São Paulo');
-      expect(body.htmlContent).toContain('bg-tall.png');
     });
 
-    it('uses the xtall card background once the order has more than 8 distinct items', async () => {
+    it('keeps a long order inside the card, between its torn top and bottom edges', async () => {
       mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture({ orderItems: makeItems(9) })));
 
       await sendOrderConfirmedEmail('order-1');
 
-      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
-      expect(body.htmlContent).toContain('bg-xtall.png');
-      expect(body.htmlContent).toContain('Produto 9');
+      const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+      expectInsideCard(html, ['Produto 1', 'Produto 9', 'Total', 'Avenida Paulista']);
     });
 
     it('sends the pre-sale variant naming the item when at least one item batch is not ACTIVE', async () => {
@@ -332,17 +342,16 @@ describe('OrderNotificationService', () => {
       expect(body.htmlContent).toContain('Óleo Essencial');
       expect(body.htmlContent).toContain('Avenida Paulista');
       expect(body.htmlContent).not.toContain('Subtotal');
-      expect(body.htmlContent).toContain('bg-medium.png');
     });
 
-    it('uses the xtall card background once the shipment has more than 8 distinct items', async () => {
+    it('keeps a long shipment inside the card, between its torn top and bottom edges', async () => {
       mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture({ orderItems: makeItems(9) })));
       mockDb.orm.public.Shipment.where.mockReturnValue(ormChain({ trackingCode: 'SF123456' }));
 
       await sendShippedEmail('order-1');
 
-      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
-      expect(body.htmlContent).toContain('bg-xtall.png');
+      const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+      expectInsideCard(html, ['Produto 1', 'Produto 9', 'Avenida Paulista']);
     });
   });
 

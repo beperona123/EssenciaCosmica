@@ -8,11 +8,12 @@
 
     <mj-attributes>
       <mj-all font-family="Geist, Arial, sans-serif" />
-      <mj-class name="title" font-family="Cinzel Decorative, Georgia, serif" font-size="34px" line-height="40px" font-weight="700" color="{{color.pureWhite}}" align="center" padding="4px 8px 22px" />
-      <mj-class name="body-text" font-size="17px" line-height="28px" color="{{color.onSurface}}" align="left" padding="0 6px 14px" />
-      <mj-class name="note-text" font-size="12.5px" line-height="20px" color="{{color.onSurface}}" align="left" padding="0 10px 4px" />
-      <mj-class name="footer-text" font-size="11px" line-height="17px" color="{{color.outline}}" align="center" padding="2px 24px" />
-      <mj-class name="signoff" font-family="Cinzel Decorative, Georgia, serif" font-style="italic" font-size="14px" line-height="22px" color="{{color.starlight}}" align="center" padding="4px 24px 10px" />
+      <mj-class name="title" font-family="Cinzel Decorative, Georgia, serif" font-size="30px" line-height="38px" font-weight="700" color="{{color.pureWhite}}" align="left" padding="0 0 16px" />
+      <mj-class name="body-text" font-size="16px" line-height="26px" color="{{color.onSurface}}" align="left" padding="0 0 16px" />
+      <mj-class name="note-text" font-size="13px" line-height="20px" color="{{color.onSurface}}" align="left" padding="0 0 8px" />
+      <mj-class name="signoff" font-family="Cinzel Decorative, Georgia, serif" font-style="italic" font-size="14px" line-height="22px" color="{{color.starlight}}" align="left" padding="0 16px 14px" />
+      <mj-class name="footer-links" font-size="13px" line-height="20px" color="{{color.starlight}}" align="left" padding="0 16px 14px" />
+      <mj-class name="footer-text" font-size="11px" line-height="17px" color="{{color.outline}}" align="left" padding="2px 16px" />
     </mj-attributes>
 
     <mj-html-attributes>

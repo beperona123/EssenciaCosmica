@@ -1,11 +1,12 @@
 import { InfrastructureError } from './errors';
-import { APP_TIERS, getTier, isMockEnabled, isSandboxTier, mockOtp, parseEnv, pixExpiresInSeconds } from './env';
+import { APP_TIERS, getTier, isMockEnabled, isSandboxTier, mockOtp, parseEnv, pixExpiresInSeconds, publicAppUrl } from './env';
 
 /** A complete, valid set of provider settings every non-test tier requires. */
 const PROVIDERS = {
   DATABASE_URL: 'postgresql://u:p@db:5432/x',
   REDIS_URL: 'redis://redis:6379',
   JWT_SECRET: 'jwt-secret',
+  NEXT_PUBLIC_APP_URL: 'https://essencia.example',
   ABACATEPAY_API_KEY: 'abc_dev_key',
   SUPERFRETE_TOKEN: 'sf-token',
   DADOSJAH_EMAIL: 'fiscal@example.com',
@@ -15,6 +16,8 @@ const PROVIDERS = {
   AWS_ACCESS_KEY_ID: 'key-id',
   AWS_SECRET_ACCESS_KEY: 'secret',
   BREVO_API_KEY: 'brevo',
+  BREVO_SMTP_USER: 'smtp-user@smtp-brevo.com',
+  BREVO_SMTP_KEY: 'smtp-key',
   GOOGLE_CLIENT_ID: 'google-id',
   GOOGLE_CLIENT_SECRET: 'google-secret',
   CRON_SECRET: 'cron',
@@ -104,8 +107,55 @@ describe('parseEnv — per-tier required settings', () => {
   });
 
   it('test only requires the core settings', () => {
-    const { DATABASE_URL, REDIS_URL, JWT_SECRET } = PROVIDERS;
-    expect(parseEnv({ DATABASE_URL, REDIS_URL, JWT_SECRET, APP_ENV: 'test' }).APP_ENV).toBe('test');
+    const { DATABASE_URL, REDIS_URL, JWT_SECRET, NEXT_PUBLIC_APP_URL } = PROVIDERS;
+    expect(parseEnv({ DATABASE_URL, REDIS_URL, JWT_SECRET, NEXT_PUBLIC_APP_URL, APP_ENV: 'test' }).APP_ENV).toBe('test');
+  });
+});
+
+describe('parseEnv — the public app URL is required in every tier', () => {
+  it.each(APP_TIERS)('%s stops startup without NEXT_PUBLIC_APP_URL, naming it', (tier) => {
+    const source: Record<string, string> = { ...FULL, APP_ENV: tier };
+    delete source.NEXT_PUBLIC_APP_URL;
+    expect(messageOf(() => parseEnv(source))).toContain('NEXT_PUBLIC_APP_URL');
+    expect(messageOf(() => parseEnv({ ...source, NEXT_PUBLIC_APP_URL: '  ' }))).toContain('NEXT_PUBLIC_APP_URL');
+  });
+
+  it.each(APP_TIERS)('%s rejects a value that is not a URL', (tier) => {
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: tier, NEXT_PUBLIC_APP_URL: 'essencia.example' }))).toContain(
+      'NEXT_PUBLIC_APP_URL',
+    );
+  });
+
+  it.each(['staging', 'production'])('%s rejects a localhost or non-https value', (tier) => {
+    for (const value of ['http://localhost:3000', 'https://localhost', 'https://127.0.0.1:3000', 'http://essencia.example']) {
+      expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: tier, NEXT_PUBLIC_APP_URL: value }))).toContain(
+        'NEXT_PUBLIC_APP_URL',
+      );
+    }
+  });
+
+  it.each(['dev', 'test'])('%s accepts a local value', (tier) => {
+    expect(parseEnv({ ...FULL, APP_ENV: tier, NEXT_PUBLIC_APP_URL: 'http://localhost:3000' }).APP_ENV).toBe(tier);
+  });
+});
+
+describe('publicAppUrl', () => {
+  const ORIGINAL = process.env.NEXT_PUBLIC_APP_URL;
+  afterEach(() => {
+    if (ORIGINAL === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+    else process.env.NEXT_PUBLIC_APP_URL = ORIGINAL;
+  });
+
+  it('returns the configured URL without a trailing slash', () => {
+    process.env.NEXT_PUBLIC_APP_URL = 'https://essencia.example/';
+    expect(publicAppUrl()).toBe('https://essencia.example');
+  });
+
+  it('fails closed instead of guessing localhost when unset or blank', () => {
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    expect(() => publicAppUrl()).toThrow(InfrastructureError);
+    process.env.NEXT_PUBLIC_APP_URL = ' ';
+    expect(() => publicAppUrl()).toThrow(/NEXT_PUBLIC_APP_URL/);
   });
 });
 

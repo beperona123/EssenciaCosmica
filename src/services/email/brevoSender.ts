@@ -6,7 +6,7 @@ import { brevoSendResultSchema, type BrevoSendResult } from './brevo.schema';
 /** Brevo's `POST /v3/smtp/email` response body — carries the `messageId` a live-check polls for. */
 export type { BrevoSendResult } from './brevo.schema';
 
-const SENDER = { email: 'essenciacosmicacontato@gmail.com', name: 'Essência Cósmica' };
+export const EMAIL_SENDER = { email: 'essenciacosmicacontato@gmail.com', name: 'Essência Cósmica' } as const;
 
 export async function sendBrevoEmail(params: {
   to: string;
@@ -30,7 +30,7 @@ export async function sendBrevoEmail(params: {
         'api-key': apiKey,
       },
       body: JSON.stringify({
-        sender: SENDER,
+        sender: EMAIL_SENDER,
         to: [{ email: params.to }],
         subject: params.subject,
         htmlContent: params.htmlContent,

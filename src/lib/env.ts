@@ -23,11 +23,31 @@ const tierSchema = z.preprocess(
   z.enum(APP_TIERS, { error: `obrigatório; valores aceitos: ${APP_TIERS.join(', ')}` }),
 );
 
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '0.0.0.0']);
+
+/** Absolute http(s) URL — every absolute link and email asset URL is built from it. */
+const appUrl = z.preprocess(
+  blankAsUnset,
+  z.url({ protocol: /^https?$/, error: 'obrigatório; URL absoluta (ex: https://essenciacosmica.com.br)' }),
+);
+
+/** Staging and production send real email: their URL must be reachable from the internet. */
+const publicAppUrlSetting = appUrl.refine((value) => {
+  // Zod still runs the refinement after a failed URL check; that failure is already reported.
+  if (!URL.canParse(value)) return true;
+  const url = new URL(value);
+  return url.protocol === 'https:' && !LOCAL_HOSTNAMES.has(url.hostname);
+}, 'precisa ser uma URL https pública, não localhost');
+
 const core = {
   DATABASE_URL: required,
   REDIS_URL: required,
   JWT_SECRET: required,
+  NEXT_PUBLIC_APP_URL: appUrl,
 };
+
+/** Staging/production override of `core` (environment-tiers "The public app URL is required in every tier"). */
+const publicCore = { ...core, NEXT_PUBLIC_APP_URL: publicAppUrlSetting };
 
 /** Every provider credential plus the cron secret — required in dev, staging and production. */
 const providers = {
@@ -40,6 +60,8 @@ const providers = {
   AWS_ACCESS_KEY_ID: required,
   AWS_SECRET_ACCESS_KEY: required,
   BREVO_API_KEY: required,
+  BREVO_SMTP_USER: required,
+  BREVO_SMTP_KEY: required,
   GOOGLE_CLIENT_ID: required,
   GOOGLE_CLIENT_SECRET: required,
   CRON_SECRET: required,
@@ -119,7 +141,7 @@ const tierSchemas = {
   }),
   staging: z.object({
     APP_ENV: z.literal('staging'),
-    ...core,
+    ...publicCore,
     ...storeConfigFallbacks,
     ...pixExpiry,
     ...providers,
@@ -130,7 +152,7 @@ const tierSchemas = {
   }),
   production: z.object({
     APP_ENV: z.literal('production'),
-    ...core,
+    ...publicCore,
     ...storeConfigFallbacks,
     ...pixExpiry,
     ...providers,
@@ -188,6 +210,17 @@ export function getTier(): AppTier {
   const tier = tierSchema.safeParse(process.env.APP_ENV);
   if (!tier.success) fail([`APP_ENV: ${tier.error.issues[0]?.message ?? 'inválido'}`]);
   return tier.data;
+}
+
+/**
+ * The public app URL every absolute link and email asset URL is built from,
+ * without a trailing slash. Fails closed — never guesses `localhost`, which
+ * an email recipient's client can't reach.
+ */
+export function publicAppUrl(): string {
+  const value = blankAsUnset(process.env.NEXT_PUBLIC_APP_URL);
+  if (typeof value !== 'string') fail(['NEXT_PUBLIC_APP_URL: obrigatório']);
+  return value.trim().replace(/\/+$/, '');
 }
 
 /** True in every tier that must only ever reach zero-cost provider sandboxes. */

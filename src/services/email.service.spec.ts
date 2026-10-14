@@ -1,5 +1,9 @@
 import { ExternalServiceError } from '@/lib/errors';
 
+jest.mock('@/services/config/store-config.service', () => ({
+  get: async () => ({ cnpj: '', razaoSocial: '', instagramUrl: null, whatsappUrl: null, tiktokUrl: null, contactEmail: null }),
+}));
+
 const originalFetch = global.fetch;
 const originalApiKey = process.env.BREVO_API_KEY;
 const originalMockOtp = process.env.MOCK_OTP;
@@ -77,14 +81,33 @@ describe('email.service', () => {
       expect(body.htmlContent).not.toContain('redefinir a senha');
     });
 
-    it('renders each OTP digit into its own cell, and leaves no unresolved template tokens', async () => {
+    it('renders the code as one contiguous, select-all string (copying yields exactly the six digits)', async () => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
       await sendOTPEmail('user@test.com', '482913', 'register');
-      const body = lastRequestBody();
-      for (const digit of '482913') {
-        expect(body.htmlContent).toContain(`>${digit}<`);
-      }
-      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
+      const html = lastRequestBody().htmlContent;
+
+      const codeElements = [...html.matchAll(/<span class="otp-code"([^>]*)>([^<]*)<\/span>/g)];
+      expect(codeElements).toHaveLength(1);
+      const [, attributes, text] = codeElements[0];
+      expect(text).toBe('482913');
+      expect(attributes).toContain('user-select:all');
+      // No digit of the code is split from the next by markup or whitespace anywhere in the email.
+      expect(html).not.toMatch(/4\s*<[^>]+>\s*8\s*<[^>]+>\s*2/);
+      expect(html).not.toMatch(/\{\{\w+\}\}/);
+    });
+
+    it('has no copy button and no link carrying the code', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendOTPEmail('user@test.com', '482913', 'register');
+      const html = lastRequestBody().htmlContent;
+
+      expect(html).not.toMatch(/<button/i);
+      for (const [, href] of html.matchAll(/href="([^"]*)"/g)) expect(href).not.toContain('482913');
+    });
+
+    it('rejects a code that is not exactly six digits', async () => {
+      await expect(sendOTPEmail('user@test.com', '12345', 'register')).rejects.toThrow();
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 

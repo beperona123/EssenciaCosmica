@@ -44,14 +44,17 @@ async function start(host?: string, search?: string) {
   return { res, url: new URL(res.location) };
 }
 
+const ORIGINAL_APP_URL = process.env.NEXT_PUBLIC_APP_URL;
+
 describe('GET /api/auth/google', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.GOOGLE_CLIENT_ID = 'test-client-id';
-    delete process.env.NEXT_PUBLIC_APP_URL;
+    process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
   });
   afterAll(() => {
-    delete process.env.NEXT_PUBLIC_APP_URL;
+    if (ORIGINAL_APP_URL === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+    else process.env.NEXT_PUBLIC_APP_URL = ORIGINAL_APP_URL;
   });
 
   it('sends the same one-time state it stores in a short-lived httpOnly Lax cookie', async () => {
@@ -120,9 +123,11 @@ describe('GET /api/auth/google', () => {
       expect(mockCookieStore.set).toHaveBeenCalled();
     });
 
-    it('does not redirect when no app URL is configured (dev and test)', async () => {
-      const { url } = await start('localhost:3001');
-      expect(url.hostname).toBe('accounts.google.com');
+    it('fails closed instead of guessing a localhost redirect_uri when no app URL is configured', async () => {
+      delete process.env.NEXT_PUBLIC_APP_URL;
+      const res = (await GET(makeRequest(), { params: Promise.resolve({}) })) as unknown as { status: number };
+      expect(res.status).toBe(500);
+      expect(mockCookieStore.set).not.toHaveBeenCalled();
     });
   });
 });
