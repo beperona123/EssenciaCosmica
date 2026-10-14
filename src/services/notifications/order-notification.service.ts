@@ -5,7 +5,6 @@ import { sendTransactionalEmail } from '@/services/email/sendTransactionalEmail'
 import { escapeHtml } from '@/services/email/renderEmail';
 import { EMAIL_COLORS } from '@/services/email/brandColors';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
-import { S3Service } from '@/services/storage/s3.service';
 
 const brl = (n: number): string =>
   Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -82,9 +81,8 @@ export function buildAddressHtml(address: Record<string, unknown>): string {
 /**
  * The newest non-superseded, non-`CANCELLED` fiscal document for an order —
  * mirrors `FiscalService`'s own `pickActive` (`src/services/fiscal/fiscal.service.ts`).
- * Reimplemented locally rather than imported: `FiscalService.reconcile` is
- * this function's own caller (via `sendNfeReadyEmail`), so importing
- * `FiscalService` here would create a circular module dependency.
+ * Reimplemented locally rather than imported, so this module stays free of
+ * `FiscalService`'s provider/storage dependencies.
  */
 function pickActiveFiscalDocument(
   docs: readonly Record<string, unknown>[],
@@ -143,16 +141,6 @@ async function loadOrderWithUserAndItems(orderId: string) {
   return order as Record<string, unknown>;
 }
 
-/** Signed URL for a stored object, falling back to a provider-hosted URL (or `null`) — same resolution the admin NF-e panel uses (`src/app/api/admin/orders/[id]/route.ts`). */
-async function safeSignedUrl(key: string | null | undefined, fallback: string | null | undefined): Promise<string | null> {
-  if (!key) return fallback ?? null;
-  try {
-    return await S3Service.getSignedUrl(key);
-  } catch {
-    return fallback ?? null;
-  }
-}
-
 /**
  * Sends the buyer an order-confirmed email once `PAYMENT_APPROVED` — normal
  * variant, or a pre-sale variant naming any item whose linked `Batch` isn't
@@ -200,50 +188,34 @@ export async function sendCancelledEmail(orderId: string, reason: string): Promi
   await sendEmail(user.email as string, 'Seu pedido foi cancelado', 'Pedido cancelado', contentHtml);
 }
 
-/**
- * Sends the buyer a "NF-e ready" email once the order's `FiscalDocument`
- * becomes `AUTHORIZED`, with a link to the DANFE resolved the same way the
- * admin NF-e panel resolves it (signed S3 URL, falling back to the stored
- * provider URL).
- */
-export async function sendNfeReadyEmail(orderId: string): Promise<void> {
-  const order = await loadOrderWithUserAndItems(orderId);
-  const user = order.user as Record<string, unknown>;
-
+/** Whether the order's active fiscal document is `AUTHORIZED`. */
+async function hasAuthorizedNfe(orderId: string): Promise<boolean> {
   const docs = await db.orm.public.FiscalDocument.where({ orderId }).all();
-  const fiscalDocument = pickActiveFiscalDocument(docs as unknown as Record<string, unknown>[]);
-  if (!fiscalDocument || fiscalDocument.status !== 'AUTHORIZED') {
-    throw new NotFoundError('Documento fiscal autorizado não encontrado.');
-  }
-  const danfeUrl = await safeSignedUrl(
-    fiscalDocument.danfeS3Key as string | null,
-    fiscalDocument.danfeUrl as string | null,
-  );
-
-  const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
-  const contentHtml = `
-    ${greeting(user.name as string)}
-    <p>A nota fiscal do pedido <strong>${formatOrderId(order.id as string)}</strong> está disponível.</p>
-    ${danfeUrl ? `<p><a href="${danfeUrl}">Ver nota fiscal</a></p>` : ''}
-    <p><a href="${link}">Ver detalhes do pedido</a></p>
-  `;
-
-  await sendEmail(user.email as string, 'A nota fiscal do seu pedido está disponível', 'Nota fiscal disponível', contentHtml);
+  return pickActiveFiscalDocument(docs as unknown as Record<string, unknown>[])?.status === 'AUTHORIZED';
 }
 
-/** Sends the buyer a shipped email with the tracking code — links to the order-detail page, not the carrier's raw tracking URL. */
+/**
+ * Sends the buyer a shipped email with the tracking code and, when the
+ * order's NF-e is authorized, a "Ver nota fiscal" link — the nota fiscal
+ * travels with the shipment (`nfe-at-dispatch` D4). Both links go to the
+ * order-detail page, never to the carrier's raw tracking URL or a signed
+ * DANFE URL: a presigned link would expire in the inbox, while the page signs
+ * a fresh one on every view.
+ */
 export async function sendShippedEmail(orderId: string): Promise<void> {
   const order = await loadOrderWithUserAndItems(orderId);
   const user = order.user as Record<string, unknown>;
   const items = (order.orderItems ?? []) as Array<Record<string, unknown>>;
   const address = order.shippingAddress as Record<string, unknown> | null | undefined;
   const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
+  const withNfe = await hasAuthorizedNfe(orderId);
 
   const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
   const contentHtml = `
     ${greeting(user.name as string)}
     <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> saiu daqui e está a caminho.</p>
     ${shipment?.trackingCode ? `<p>Código de rastreio: <strong>${escapeHtml(shipment.trackingCode)}</strong></p>` : ''}
+    ${withNfe ? `<p>A nota fiscal segue junto: <a href="${link}">Ver nota fiscal</a></p>` : ''}
     <p>Enquanto ele viaja, escolha um canto tranquilo da casa para o seu ritual.</p>
     ${sectionHeading('Itens do pedido')}
     ${buildOrderItemsHtml(items)}

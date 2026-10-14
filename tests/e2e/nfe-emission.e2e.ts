@@ -68,13 +68,16 @@ async function configureStore(page: Page): Promise<void> {
   expect(res.status()).toBe(200);
 }
 
-/** An `AWAITING_PAYMENT` order with every fixture `FiscalService.buildNfePayload` needs. */
-async function seedFiscalOrder(): Promise<string> {
+/**
+ * An `AWAITING_PAYMENT` order with every fixture `FiscalService.buildNfePayload`
+ * needs; its one item's batch is `ACTIVE` unless `batchStatus` says otherwise.
+ */
+async function seedFiscalOrder(batchStatus: 'ACTIVE' | 'PRE_SALE' = 'ACTIVE'): Promise<string> {
   const orderId = crypto.randomUUID();
   const userId = crypto.randomUUID();
   await db.orm.public.User.create({
     id: userId,
-    email: `buyer-nfe-e2e-${RUN}@test.com`,
+    email: `buyer-nfe-e2e-${RUN}-${orderId.slice(0, 8)}@test.com`,
     name: 'Cliente NFe E2E',
     role: 'CUSTOMER',
     updatedAt: new Date(),
@@ -118,10 +121,23 @@ async function seedFiscalOrder(): Promise<string> {
     updatedAt: new Date(),
   });
 
+  const batchId = crypto.randomUUID();
+  await db.orm.public.Batch.create({
+    id: batchId,
+    productId,
+    totalQuantity: 10,
+    availableQuantity: 10,
+    preSalePrice: batchStatus === 'PRE_SALE' ? '90.00' : null,
+    regularPrice: '100.00',
+    status: batchStatus,
+    createdAt: new Date(),
+  });
+
   await db.orm.public.OrderItem.create({
     id: crypto.randomUUID(),
     orderId,
     productId,
+    batchId,
     quantity: 1,
     price: '100.00',
   });
@@ -166,22 +182,34 @@ test.afterAll(async () => {
   });
 });
 
+/** "Approve payment" the same way the real AbacatePay webhook would. */
+async function approvePayment(page: Page, orderId: string): Promise<void> {
+  await payMockCharge(orderId);
+  const webhookRes = await page.request.post(...abacatePayWebhookPost(orderId, WEBHOOK_SECRET));
+  expect(webhookRes.status()).toBe(200);
+  expect((await webhookRes.json()).changed).toBe(true);
+}
+
+/** The admin moves the order into separation through the real status route. */
+async function moveToSeparating(page: Page, orderId: string): Promise<void> {
+  const res = await page.request.patch(`/api/admin/orders/${orderId}`, { data: { status: 'SEPARATING' } });
+  expect(res.status()).toBe(200);
+}
+
 test.describe('NF-e emission', () => {
-  test('approving payment emits an NF-e, and the admin order detail shows it authorized with a DANFE link', async ({ page }) => {
+  test('payment approval emits nothing; separation emits the NF-e, and the admin order detail shows it authorized with a DANFE link', async ({ page }) => {
     const orderId = await seedFiscalOrder();
 
     const adminEmail = await createAdmin();
     await signIn(page, adminEmail);
     await configureStore(page);
 
-    // "Approve payment" the same way the real AbacatePay webhook would —
-    // MOCK_DADOSJAH (webServer env) makes the resulting emission
-    // deterministic and immediately authorizable via `consult`.
-    await payMockCharge(orderId);
-    const webhookRes = await page.request.post(...abacatePayWebhookPost(orderId, WEBHOOK_SECRET));
-    expect(webhookRes.status()).toBe(200);
-    const webhookJson = await webhookRes.json();
-    expect(webhookJson.changed).toBe(true);
+    await approvePayment(page, orderId);
+    expect(await db.orm.public.FiscalDocument.where({ orderId }).all()).toHaveLength(0);
+
+    // MOCK_DADOSJAH (webServer env) makes the emission deterministic and
+    // immediately authorizable via `consult`.
+    await moveToSeparating(page, orderId);
 
     const fiscalDocBeforeAdminView = await db.orm.public.FiscalDocument.where({ orderId }).first();
     expect(fiscalDocBeforeAdminView?.status).toBe('PROCESSING');
@@ -200,5 +228,29 @@ test.describe('NF-e emission', () => {
     expect(fiscalDoc?.status).toBe('AUTHORIZED');
     expect(fiscalDoc?.chave).toBeTruthy();
     expect(fiscalDoc?.danfeS3Key).toBeTruthy();
+  });
+
+  test('a pre-sale item defers emission at separation; the admin emits with "Emitir NF-e"', async ({ page }) => {
+    const orderId = await seedFiscalOrder('PRE_SALE');
+
+    const adminEmail = await createAdmin();
+    await signIn(page, adminEmail);
+    await configureStore(page);
+
+    await approvePayment(page, orderId);
+    await moveToSeparating(page, orderId);
+    expect(await db.orm.public.FiscalDocument.where({ orderId }).all()).toHaveLength(0);
+
+    await page.goto(`/admin/orders/${orderId}`);
+    await expect(page.getByText('Nenhuma NF-e emitida para este pedido.')).toBeVisible();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/admin/orders/${orderId}/nfe`) && r.request().method() === 'POST'),
+      page.getByRole('button', { name: 'Emitir NF-e' }).click(),
+    ]);
+    await expect(page.getByText('Nenhuma NF-e emitida para este pedido.')).toBeHidden();
+
+    const docs = await db.orm.public.FiscalDocument.where({ orderId }).all();
+    expect(docs).toHaveLength(1);
+    expect(docs[0].ref).toBe(`pedido-${orderId}`);
   });
 });

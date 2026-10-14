@@ -29,6 +29,8 @@ interface OrderDetailsSectionProps {
 
 export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onViewReplacement, payment }: OrderDetailsSectionProps) {
   const isPaid = PAID_ORDER_STATUSES.includes(order.status);
+  // The nota fiscal reaches the buyer with the shipment (nfe-at-dispatch).
+  const hasShipped = order.status === 'SHIPPED' || order.status === 'DELIVERED';
   return (
     <div className="w-full flex flex-col gap-8 animate-in fade-in zoom-in-95 duration-300">
       <div className="flex items-center gap-4">
@@ -64,6 +66,23 @@ export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onVie
                 </NewTabLink>
               </>
             )}
+          </Typography>
+        </div>
+      )}
+
+      {isPaid && !hasShipped && (
+        <div className="w-full text-center">
+          <Typography variant="body" className="text-sm">
+            A nota fiscal será enviada junto com o envio do pedido.
+          </Typography>
+        </div>
+      )}
+      {hasShipped && order.danfeUrl && (
+        <div className="w-full text-center">
+          <Typography variant="body" className="text-sm">
+            <NewTabLink href={order.danfeUrl} className="underline">
+              Ver nota fiscal
+            </NewTabLink>
           </Typography>
         </div>
       )}

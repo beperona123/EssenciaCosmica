@@ -239,6 +239,10 @@ test.describe('Shipment tracking webhooks', () => {
     const draftShipment = await db.orm.public.Shipment.where({ orderId }).first();
     expect(draftShipment?.status).toBe('DRAFT');
 
+    // Entering separation is what requests the NF-e (nfe-at-dispatch).
+    const separatingRes = await page.request.patch(`/api/admin/orders/${orderId}`, { data: { status: 'SEPARATING' } });
+    expect(separatingRes.status()).toBe(200);
+
     // Dispatch it (stubbed SuperFrete — MOCK_SUPERFRETE on the webServer) so
     // the shipment carries a real superfreteOrderId + trackingCode, exactly
     // as a real dispatch would.
@@ -291,6 +295,9 @@ test.describe('Shipment tracking webhooks', () => {
     await page.getByRole('link', { name: 'Detalhes' }).click();
     await expect(page.getByText(trackingCode)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Rastrear pedido' })).toBeVisible();
+    // The nota fiscal travels with the shipment: linked once SHIPPED.
+    await expect(page.getByRole('link', { name: 'Ver nota fiscal' })).toHaveAttribute('href', /.+/);
+    await expect(page.getByText('A nota fiscal será enviada junto com o envio do pedido.')).toBeHidden();
 
     // Simulate the carrier's "delivered" webhook.
     const deliveredEvent = {

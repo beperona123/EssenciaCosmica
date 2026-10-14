@@ -56,6 +56,8 @@ export const orderSchema = z.object({
   address: z.any().nullable().optional(),
   shippingCode: z.string().optional(),
   trackingUrl: z.string().nullish(),
+  /** DANFE of the authorized nota fiscal — the API sends it only from `SHIPPED` on. */
+  danfeUrl: z.string().nullish(),
   subtotal: z.number(),
   shippingValue: z.number(),
   promotions: z.array(orderPromotionSchema),

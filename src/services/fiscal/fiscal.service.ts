@@ -5,7 +5,6 @@ import { isSandboxTier } from '@/lib/env';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
 import { S3Service } from '@/services/storage/s3.service';
-import { sendNfeReadyEmail } from '@/services/notifications/order-notification.service';
 
 const CANCEL_WINDOW_MS = 24 * 60 * 60 * 1000;
 const JUSTIFICATIVA_MIN_LENGTH = 15;
@@ -224,7 +223,7 @@ export class FiscalService {
    * Idempotent emission: no-op while an active document is still
    * `PENDING`/`PROCESSING`; refuses (`ConflictError`) when one is already
    * `AUTHORIZED`; otherwise emits fresh, superseding any prior error
-   * document. The same guard serves both the payment-webhook auto-emit and
+   * document. The same guard serves both the emit on entry to `SEPARATING` and
    * the admin "Reemitir" action.
    */
   static async emitForOrder(orderId: string): Promise<FiscalDocumentRecord | null> {
@@ -308,9 +307,6 @@ export class FiscalService {
         updatedAt: new Date(),
       });
       await this.storeFiles(ref);
-      sendNfeReadyEmail(doc.orderId).catch((err) => {
-        console.error(`[fiscal.service] sendNfeReadyEmail failed for order ${doc.orderId}:`, err);
-      });
       return;
     }
 
@@ -424,6 +420,24 @@ export class FiscalService {
   static async getActiveDocument(orderId: string): Promise<FiscalDocumentRecord | null> {
     const docs = (await db.orm.public.FiscalDocument.where({ orderId }).all()) as FiscalDocumentRecord[];
     return pickActive(docs);
+  }
+
+  /**
+   * DANFE URL of the order's active `AUTHORIZED` document — a signed S3 URL,
+   * falling back to the stored provider URL — or `null` when there is none.
+   */
+  static async authorizedDanfeUrl(orderId: string): Promise<string | null> {
+    const active = await this.getActiveDocument(orderId);
+    if (active?.status !== 'AUTHORIZED') return null;
+    const fallback = (active.danfeUrl as string | null | undefined) ?? null;
+    const key = active.danfeS3Key as string | null | undefined;
+    if (!key) return fallback;
+    try {
+      return await S3Service.getSignedUrl(key);
+    } catch (err) {
+      console.error(`[fiscal.service] DANFE signing failed for order ${orderId}; using the provider URL:`, err);
+      return fallback;
+    }
   }
 
   /** The active `AUTHORIZED` document's chave — required for dispatch. */

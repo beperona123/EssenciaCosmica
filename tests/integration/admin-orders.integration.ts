@@ -369,8 +369,8 @@ describe('POST /api/admin/orders/[id]/reprocess (DB integration)', () => {
 
   it('re-runs the fulfilment pipeline and never fails the request, even when a step errors', async () => {
     const token = await adminToken();
-    // No items/shipping address seeded — ShipmentService.createDraft and
-    // FiscalService.emitForOrder both throw; the orchestrator isolates each.
+    // No items/shipping address seeded — ShipmentService.createDraft throws;
+    // the orchestrator isolates it.
     const id = await seedOrder('PAYMENT_APPROVED');
 
     const res = await reprocess(token, id);

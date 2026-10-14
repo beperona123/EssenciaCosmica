@@ -1,6 +1,5 @@
 import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';
-import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import type { AdminTaskType } from '@/services/admin/admin-task.service';
 
@@ -9,7 +8,8 @@ import type { AdminTaskType } from '@/services/admin/admin-task.service';
  * see design D4. Each step is isolated: a throw is logged and raises an
  * `AdminTask`, but never stops the remaining steps and never escapes to the
  * caller (the payment-confirmation webhook's 200, order recreation, and the
- * manual "reprocessar" action all depend on this).
+ * manual "reprocessar" action all depend on this). The NF-e is not emitted
+ * here: it's requested on entry to `SEPARATING` (`nfe-at-dispatch` D1).
  */
 export class FulfilmentOrchestrator {
   private static async step(taskType: AdminTaskType, orderId: string, title: string, fn: () => Promise<unknown>): Promise<void> {
@@ -31,9 +31,6 @@ export class FulfilmentOrchestrator {
     );
     await this.step('SHIPMENT_EXCEPTION', orderId, 'Falha ao criar rascunho de envio', () =>
       ShipmentService.createDraft(orderId),
-    );
-    await this.step('NFE_EMISSION_FAILED', orderId, 'Falha ao emitir NF-e após aprovação de pagamento', () =>
-      FiscalService.emitForOrder(orderId),
     );
   }
 }
