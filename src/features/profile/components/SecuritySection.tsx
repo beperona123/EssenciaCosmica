@@ -66,7 +66,7 @@ export function SecuritySection() {
         setModalState(prev => ({ ...prev, isOpen: false }));
         const res = await changePasswordAction(oldPassword, data.password);
         
-        if (res.error) {
+        if ('error' in res) {
           setModalState({
             isOpen: true,
             title: 'Erro',

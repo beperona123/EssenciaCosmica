@@ -8,7 +8,7 @@ import { RateLimitError } from '@/lib/errors';
 import { GET as dashboardGET } from '@/app/api/admin/dashboard/route';
 import { POST as requestOtpPOST } from '@/app/api/admin/auth/request-otp/route';
 import { POST as verifyOtpPOST } from '@/app/api/admin/auth/verify-otp/route';
-import { __setFailNextOTPSend } from './__mocks__/email.service';
+import { __setFailNextEmailSend } from './__mocks__/email.service';
 
 const ADMIN_EMAIL = 'admin-mfa@test.com';
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
@@ -171,7 +171,7 @@ describe('Admin Auth MFA Integration (DB + Redis)', () => {
     it('POST request-otp returns a typed external-service failure (not a generic 500) and leaves no OTP usable', async () => {
       const email = 'admin-email-fail@test.com';
       await seedAdmin(email);
-      __setFailNextOTPSend(true);
+      __setFailNextEmailSend(true);
 
       const res = await requestOtpPOST(
         requestOtpRequest({ email, password: ADMIN_PASSWORD }, '127.0.0.1'),

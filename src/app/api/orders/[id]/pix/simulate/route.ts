@@ -38,7 +38,9 @@ export const POST = apiHandler(async (req: NextRequest, context?: { params: Prom
 
   const charge = await AbacatePayService.simulatePayment(order.pixChargeId);
   if (charge.status !== 'PAID') {
-    throw new ExternalServiceError('A AbacatePay não confirmou a simulação do pagamento.');
+    throw new ExternalServiceError(`AbacatePay did not confirm the simulated payment (status ${charge.status})`, {
+      userMessage: 'Não foi possível confirmar a simulação do pagamento. Tente novamente.',
+    });
   }
 
   return NextResponse.json({ data: order }, { status: 202 });

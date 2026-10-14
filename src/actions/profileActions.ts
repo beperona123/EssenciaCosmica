@@ -4,7 +4,9 @@ import { ProfileService } from '@/services/profile.service';
 import { AuthService } from '@/services/auth.service';
 import { AddressService } from '@/services/address.service';
 import { getUserAction } from './authActions';
-import { ValidationError } from '@/lib/errors';
+import { AuthenticationError } from '@/lib/errors';
+import { validationErrorFromZod } from '@/lib/zodValidationError';
+import { toActionError } from '@/lib/actionError';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { updatePersonalDataSchema, changePasswordSchema } from '@/schemas/profile.schema';
@@ -41,7 +43,7 @@ export async function getProfileAction(): Promise<
       },
     };
   } catch (error) {
-    return { error: (error as Error).message };
+    return toActionError(error, 'getProfileAction');
   }
 }
 
@@ -49,14 +51,13 @@ export async function updatePersonalDataAction(data: { name: string; phone: stri
   try {
     const user = await getUserAction();
     if (!user || !user.userId) {
-      throw new Error('Não autenticado');
+      throw new AuthenticationError('Não autenticado');
     }
 
     // Validações com Zod
     const parseResult = updatePersonalDataSchema.safeParse(data);
     if (!parseResult.success) {
-      const errorMessages = parseResult.error.issues.map((e) => e.message).join(', ');
-      throw new ValidationError(errorMessages);
+      throw validationErrorFromZod(parseResult.error);
     }
     const validatedData = parseResult.data;
 
@@ -68,7 +69,7 @@ export async function updatePersonalDataAction(data: { name: string; phone: stri
     revalidatePath('/perfil');
     return { success: true };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
+    return toActionError(error, 'updatePersonalDataAction');
   }
 }
 
@@ -76,13 +77,12 @@ export async function changePasswordAction(oldPassword: string, newPassword: str
   try {
     const user = await getUserAction();
     if (!user || !user.userId) {
-      throw new Error('Não autenticado');
+      throw new AuthenticationError('Não autenticado');
     }
 
     const parseResult = changePasswordSchema.safeParse({ oldPassword, newPassword });
     if (!parseResult.success) {
-      const errorMessages = parseResult.error.issues.map((e) => e.message).join(', ');
-      throw new ValidationError(errorMessages);
+      throw validationErrorFromZod(parseResult.error);
     }
     const validatedData = parseResult.data;
 
@@ -90,7 +90,7 @@ export async function changePasswordAction(oldPassword: string, newPassword: str
 
     return { success: true };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
+    return toActionError(error, 'changePasswordAction');
   }
 }
 
@@ -98,14 +98,14 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
   try {
     const user = await getUserAction();
     if (!user || !user.userId) {
-      throw new Error('Não autenticado');
+      throw new AuthenticationError('Não autenticado');
     }
 
     // Same schema as the /completar-perfil form, so a direct call can't store
     // data the form would refuse (complete-profile-page-redesign D2).
     const parsed = profileDetailsSchema.safeParse({ cpf: data?.cpf, phone: data?.phone, ...data?.address });
     if (!parsed.success) {
-      throw new ValidationError(parsed.error.issues.map((issue) => issue.message).join(', '));
+      throw validationErrorFromZod(parsed.error);
     }
     const details = parsed.data;
 
@@ -142,8 +142,6 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
 
     return { success: true };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error('[completeProfileAction] failed:', message);
-    return { error: message };
+    return toActionError(error, 'completeProfileAction');
   }
 }

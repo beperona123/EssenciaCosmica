@@ -1,0 +1,128 @@
+/**
+ * `user-safe-error-messages` D1 — every `ApplicationError` carries two
+ * messages: `message` (server log) and `userMessage` (the only text a client
+ * may see). Client-error classes are written for the user, so both match;
+ * server-side classes keep `message` internal and opt in to safe copy.
+ */
+import {
+  ApplicationError,
+  AuthenticationError,
+  AuthorizationError,
+  ConflictError,
+  ExternalServiceError,
+  GENERIC_USER_MESSAGES,
+  InfrastructureError,
+  NotFoundError,
+  RateLimitError,
+  ServiceUnavailableError,
+  ValidationError,
+  withUserMessages,
+} from './errors';
+
+describe('ApplicationError userMessage', () => {
+  it.each([
+    ['ValidationError', new ValidationError('CEP inválido.')],
+    ['AuthenticationError', new AuthenticationError('Credenciais inválidas')],
+    ['AuthorizationError', new AuthorizationError('Acesso Negado')],
+    ['NotFoundError', new NotFoundError('Pedido não encontrado.')],
+    ['ConflictError', new ConflictError('E-mail já em uso.', 'EMAIL_TAKEN')],
+    ['RateLimitError', new RateLimitError('Muitas tentativas.')],
+  ])('%s exposes its message as the user-facing message', (_name, error) => {
+    expect(error.userMessage).toBe(error.message);
+  });
+
+  it('a subclass outside this module with a 4xx status is a client error too', () => {
+    class CustomClientError extends ApplicationError {
+      constructor() {
+        super('Categorias inválidas', 'CUSTOM_ERROR', 400);
+      }
+    }
+    expect(new CustomClientError().userMessage).toBe('Categorias inválidas');
+  });
+
+  it.each([
+    ['ExternalServiceError', new ExternalServiceError('Failed to send email: Conta existente')],
+    ['InfrastructureError', new InfrastructureError('SUPERFRETE_TOKEN ausente')],
+    ['ServiceUnavailableError', new ServiceUnavailableError('redis ECONNREFUSED')],
+  ])('%s keeps its message internal by default', (_name, error) => {
+    expect(error.userMessage).toBeUndefined();
+  });
+
+  it.each([
+    ['ExternalServiceError', new ExternalServiceError('internal', { userMessage: 'Tente novamente.' })],
+    ['InfrastructureError', new InfrastructureError('internal', { userMessage: 'Tente novamente.' })],
+    ['ServiceUnavailableError', new ServiceUnavailableError('internal', { userMessage: 'Tente novamente.' })],
+  ])('%s accepts an explicit safe userMessage', (_name, error) => {
+    expect(error.userMessage).toBe('Tente novamente.');
+    expect(error.message).toBe('internal');
+  });
+
+  it('ExternalServiceError accepts a specific code and a cause', () => {
+    const cause = new Error('brevo 500');
+    const error = new ExternalServiceError('internal', { code: 'EMAIL_DELIVERY_FAILED', cause });
+    expect(error.code).toBe('EMAIL_DELIVERY_FAILED');
+    expect(error.statusCode).toBe(502);
+    expect(error.cause).toBe(cause);
+  });
+
+  it('AuthenticationError and AuthorizationError accept a specific code', () => {
+    const expired = new AuthenticationError('Seu código expirou. Solicite um novo.', 'OTP_EXPIRED');
+    expect(expired.code).toBe('OTP_EXPIRED');
+    expect(expired.statusCode).toBe(401);
+    expect(expired.userMessage).toBe('Seu código expirou. Solicite um novo.');
+
+    const stale = new AuthorizationError('Recomece o cadastro.', 'REGISTRATION_NOT_AUTHORIZED');
+    expect(stale.code).toBe('REGISTRATION_NOT_AUTHORIZED');
+    expect(stale.statusCode).toBe(403);
+  });
+
+  it('auth errors keep their class codes by default', () => {
+    expect(new AuthenticationError().code).toBe('AUTHENTICATION_ERROR');
+    expect(new AuthorizationError().code).toBe('AUTHORIZATION_ERROR');
+  });
+});
+
+describe('withUserMessages', () => {
+  it('gives a server-side failure the copy for its code', async () => {
+    const error = await withUserMessages(Promise.reject(new ExternalServiceError('Falha ao contatar a AbacatePay.')), {
+      EXTERNAL_SERVICE_ERROR: 'Não foi possível gerar o Pix agora.',
+    }).catch((e) => e);
+
+    expect(error).toBeInstanceOf(ExternalServiceError);
+    expect(error.userMessage).toBe('Não foi possível gerar o Pix agora.');
+    expect(error.message).toBe('Falha ao contatar a AbacatePay.');
+  });
+
+  it('leaves a code with no entry on the generic copy', async () => {
+    const error = await withUserMessages(Promise.reject(new InfrastructureError('ABACATEPAY_API_KEY ausente')), {
+      EXTERNAL_SERVICE_ERROR: 'x',
+    }).catch((e) => e);
+    expect(error.userMessage).toBeUndefined();
+  });
+
+  it('never overrides a declared userMessage or a client error\'s copy', async () => {
+    const declared = await withUserMessages(
+      Promise.reject(new ExternalServiceError('internal', { code: 'EMAIL_DELIVERY_FAILED', userMessage: 'Tente novamente.' })),
+      { EMAIL_DELIVERY_FAILED: 'x' },
+    ).catch((e) => e);
+    expect(declared.userMessage).toBe('Tente novamente.');
+
+    const conflict = await withUserMessages(Promise.reject(new ConflictError('NF-e já autorizada.')), { CONFLICT_ERROR: 'x' }).catch(
+      (e) => e,
+    );
+    expect(conflict.userMessage).toBe('NF-e já autorizada.');
+  });
+
+  it('passes a value through', async () => {
+    await expect(withUserMessages(Promise.resolve(42), {})).resolves.toBe(42);
+  });
+});
+
+describe('GENERIC_USER_MESSAGES', () => {
+  it.each(['EXTERNAL_SERVICE_ERROR', 'INFRASTRUCTURE_ERROR', 'SERVICE_UNAVAILABLE', 'INTERNAL_SERVER_ERROR'])(
+    'has pt-BR copy for %s',
+    (code) => {
+      expect(GENERIC_USER_MESSAGES[code]).toEqual(expect.stringMatching(/\S/));
+    },
+  );
+});

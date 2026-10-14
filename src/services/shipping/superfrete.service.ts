@@ -335,8 +335,8 @@ async function callApi(method: 'GET' | 'POST', path: string, body?: unknown): Pr
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  } catch {
-    throw new ExternalServiceError('Falha ao contatar a SuperFrete.');
+  } catch (cause) {
+    throw new ExternalServiceError('Falha ao contatar a SuperFrete.', { cause });
   }
 
   if (!res.ok) {
@@ -345,8 +345,8 @@ async function callApi(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 
   try {
     return await res.json();
-  } catch {
-    throw new ExternalServiceError('Resposta inválida da SuperFrete.');
+  } catch (cause) {
+    throw new ExternalServiceError('Resposta inválida da SuperFrete.', { cause });
   }
 }
 
@@ -396,8 +396,8 @@ export class SuperFreteService {
           },
         }),
       });
-    } catch {
-      throw new ExternalServiceError('Falha ao contatar a SuperFrete.');
+    } catch (cause) {
+      throw new ExternalServiceError('Falha ao contatar a SuperFrete.', { cause });
     }
 
     if (!res.ok) {
@@ -407,8 +407,8 @@ export class SuperFreteService {
     let body: unknown;
     try {
       body = await res.json();
-    } catch {
-      throw new ExternalServiceError('Resposta inválida da SuperFrete.');
+    } catch (cause) {
+      throw new ExternalServiceError('Resposta inválida da SuperFrete.', { cause });
     }
 
     return toQuoteOptions(body);

@@ -152,7 +152,10 @@ async function failClosed<T>(op: string, fn: () => Promise<T>): Promise<T> {
   } catch (err) {
     if (err instanceof ApplicationError) throw err;
     console.error(`[reservation.service] ${op} failed:`, err);
-    throw new ServiceUnavailableError('Não foi possível reservar o estoque agora. Tente novamente.');
+    throw new ServiceUnavailableError(`Reservation store unavailable during ${op}`, {
+      userMessage: 'Não foi possível reservar o estoque agora. Tente novamente.',
+      cause: err,
+    });
   }
 }
 

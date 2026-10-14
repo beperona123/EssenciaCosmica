@@ -7,6 +7,7 @@ import { hashPassword } from '@/lib/auth/password';
 import { POST as pixPOST } from '@/app/api/orders/[id]/pix/route';
 import { POST as pixSimulatePOST } from '@/app/api/orders/[id]/pix/simulate/route';
 import { testCategoryId } from './fixtures/category';
+import { GENERIC_USER_MESSAGES } from '@/lib/errors';
 
 const PASSWORD = 'Sup3r-S3cret!';
 // Deliberately future timestamps: `OrderService.getForUser` (called by this
@@ -170,6 +171,55 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     expect(order?.pixChargeId).toBe('pix_1');
     expect(new Date(order!.paymentExpiresAt!).toISOString()).toBe(FUTURE_1);
+  });
+
+  // user-facing-errors "Payment provider rejects a charge" / "Missing provider configuration at checkout".
+  describe('when the charge cannot be created', () => {
+    const originalError = console.error;
+    beforeEach(() => {
+      console.error = () => {};
+    });
+    afterEach(() => {
+      console.error = originalError;
+    });
+
+    it('a provider error body reaches the buyer as supplier-free payment copy', async () => {
+      const { userId, token } = await customer();
+      const productId = await seedProduct('Óleo de Lavanda', 'Óleo');
+      const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '50.00', [{ productId, quantity: 1 }]);
+      global.fetch = (async () =>
+        ({
+          ok: false,
+          json: async () => ({ success: false, error: 'SECRET_PROVIDER_TEXT: invalid taxId', data: null }),
+        }) as Response) as typeof fetch;
+
+      const res = await createPix(token, orderId);
+
+      expect(res.status).toBe(502);
+      const body = await res.json();
+      expect(body).toEqual({
+        error: 'Não foi possível gerar o Pix agora. Tente novamente em instantes.',
+        code: 'EXTERNAL_SERVICE_ERROR',
+      });
+    });
+
+    it('a missing provider credential reaches the buyer as the generic message, with no setting name', async () => {
+      const { userId, token } = await customer();
+      const productId = await seedProduct('Óleo de Alecrim', 'Óleo');
+      const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '50.00', [{ productId, quantity: 1 }]);
+      const originalKey = process.env.ABACATEPAY_API_KEY;
+      delete process.env.ABACATEPAY_API_KEY;
+      try {
+        const res = await createPix(token, orderId);
+
+        expect(res.status).toBe(500);
+        const body = await res.json();
+        expect(body).toEqual({ error: GENERIC_USER_MESSAGES.INFRASTRUCTURE_ERROR, code: 'INFRASTRUCTURE_ERROR' });
+        expect(JSON.stringify(body)).not.toContain('ABACATEPAY');
+      } finally {
+        process.env.ABACATEPAY_API_KEY = originalKey;
+      }
+    });
   });
 
   it('requests a 15-minute (900 s) expiry when PIX_EXPIRES_IN_SECONDS is unset', async () => {

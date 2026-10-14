@@ -1,6 +1,6 @@
 import { AuthService } from './auth.service';
 import { redis } from '@/lib/redis';
-import { AuthenticationError, AuthorizationError, ConflictError, ExternalServiceError, RateLimitError, ValidationError } from '@/lib/errors';
+import { ApplicationError, AuthenticationError, AuthorizationError, ConflictError, ExternalServiceError, RateLimitError, ValidationError } from '@/lib/errors';
 import { decodeJwt } from 'jose';
 
 // ─── Infrastructure mocks ─────────────────────────────────────────────────────
@@ -38,7 +38,7 @@ jest.mock('@/prisma/db', () => ({
   db: {
     orm: {
       public: {
-        User: { where: jest.fn(), create: jest.fn() },
+        User: { where: jest.fn(), create: jest.fn(), first: jest.fn() },
         Address: { where: jest.fn(), create: jest.fn() },
         Session: { where: jest.fn(), create: jest.fn() },
       },
@@ -69,6 +69,34 @@ import { db } from '@/prisma/db';
 // but TS still sees the real Prisma 8 CollectionImpl types which don't overlap with jest.Mock.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockedDb = db as unknown as Record<string, any>;
+
+/**
+ * The thrown error, for asserting its `code` and user-facing copy
+ * (auth "Auth failures carry distinct codes and pt-BR copy").
+ */
+async function caught(promise: Promise<unknown>): Promise<ApplicationError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof ApplicationError) return error;
+    throw error;
+  }
+  throw new Error('expected a rejection');
+}
+
+/**
+ * A decoy code hash was stored where a real one would be, with the same TTL,
+ * and no code was ever emailed — so verification answers exactly as for a
+ * real code (auth "Verification does not reveal the account").
+ */
+async function expectDecoyCode(prefix: 'register' | 'reset') {
+  const { sendOTPEmail } = await import('./email.service');
+  expect(redis.set).toHaveBeenCalledWith(expect.stringContaining(`otp:${prefix}:`), expect.stringMatching(/^[0-9a-f]{64}$/), 'EX', 900);
+  expect(sendOTPEmail).not.toHaveBeenCalled();
+}
+
+/** A pt-BR sentence, never an internal identifier. */
+const PT_BR_COPY = /^(?![A-Z_]+$)\S.*\.$/;
 
 // ─── Test suite ───────────────────────────────────────────────────────────────
 
@@ -133,7 +161,7 @@ describe('AuthService', () => {
       mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ authProvider: 'GOOGLE' }) });
       await AuthService.requestOTP('google@test.com', '127.0.0.1');
       expect(sendGoogleAccountNoticeEmail).toHaveBeenCalledWith('google@test.com');
-      expect(redis.set).not.toHaveBeenCalled();
+      await expectDecoyCode('register');
     });
 
     it('sends notice email and returns early for LOCAL accounts', async () => {
@@ -141,7 +169,7 @@ describe('AuthService', () => {
       mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ authProvider: 'LOCAL' }) });
       await AuthService.requestOTP('existing@test.com', '127.0.0.1');
       expect(sendExistingAccountNoticeEmail).toHaveBeenCalledWith('existing@test.com');
-      expect(redis.set).not.toHaveBeenCalled();
+      await expectDecoyCode('register');
     });
 
     it('deletes stale OTP, stores new OTP hash in redis, and sends email', async () => {
@@ -155,14 +183,128 @@ describe('AuthService', () => {
         900,
       );
     });
+
+    // auth "Email delivery failure does not reveal the account".
+    describe('when the email cannot be delivered', () => {
+      it('an existing account\'s failed notice and a new email\'s failed code reject identically', async () => {
+        const { sendExistingAccountNoticeEmail, sendOTPEmail } = await import('./email.service');
+        (sendExistingAccountNoticeEmail as jest.Mock).mockRejectedValueOnce(
+          new ExternalServiceError('Failed to send email: Tentativa de cadastro - Conta existente'),
+        );
+        mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ authProvider: 'LOCAL' }) });
+        const existing = await caught(AuthService.requestOTP('existing@test.com', '127.0.0.1'));
+
+        (sendOTPEmail as jest.Mock).mockRejectedValueOnce(new ExternalServiceError('Failed to send email: Seu código'));
+        const fresh = await caught(AuthService.requestOTP('new@test.com', '127.0.0.1'));
+
+        for (const error of [existing, fresh]) {
+          expect(error).toBeInstanceOf(ExternalServiceError);
+          expect(error.code).toBe('EMAIL_DELIVERY_FAILED');
+          expect(error.statusCode).toBe(502);
+          expect(error.userMessage).toBe('Não foi possível enviar o e-mail agora. Tente novamente em instantes.');
+        }
+        expect(existing.message).toContain('Conta existente');
+      });
+
+      it('a Google account\'s failed notice rejects the same way', async () => {
+        const { sendGoogleAccountNoticeEmail } = await import('./email.service');
+        (sendGoogleAccountNoticeEmail as jest.Mock).mockRejectedValueOnce(new Error('ECONNRESET'));
+        mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ authProvider: 'GOOGLE' }) });
+
+        const error = await caught(AuthService.requestOTP('google@test.com', '127.0.0.1'));
+
+        expect(error.code).toBe('EMAIL_DELIVERY_FAILED');
+        expect(error.userMessage).toBe('Não foi possível enviar o e-mail agora. Tente novamente em instantes.');
+      });
+    });
+  });
+
+  // ── requestPasswordReset ─────────────────────────────────────────────────────
+
+  // auth "Password recovery without account disclosure".
+  describe('requestPasswordReset', () => {
+    it('resolves for an unknown email without storing a usable code or sending anything', async () => {
+      const { sendOTPEmail, sendGoogleAccountNoticeEmail } = await import('./email.service');
+      mockedDb.orm.public.User.first.mockResolvedValueOnce(null);
+
+      await expect(AuthService.requestPasswordReset('nobody@test.com', '127.0.0.1')).resolves.toBeUndefined();
+
+      await expectDecoyCode('reset');
+      expect(sendOTPEmail).not.toHaveBeenCalled();
+      expect(sendGoogleAccountNoticeEmail).not.toHaveBeenCalled();
+    });
+
+    it('resolves for a Google account after sending the notice, storing no usable code', async () => {
+      const { sendGoogleAccountNoticeEmail } = await import('./email.service');
+      mockedDb.orm.public.User.first.mockResolvedValueOnce({ authProvider: 'GOOGLE' });
+
+      await expect(AuthService.requestPasswordReset('google@test.com', '127.0.0.1')).resolves.toBeUndefined();
+
+      expect(sendGoogleAccountNoticeEmail).toHaveBeenCalledWith('google@test.com');
+      await expectDecoyCode('reset');
+    });
+
+    it('stores a hashed code and emails it for a local account', async () => {
+      const { sendOTPEmail } = await import('./email.service');
+      mockedDb.orm.public.User.first.mockResolvedValueOnce({ authProvider: 'LOCAL' });
+
+      await AuthService.requestPasswordReset('local@test.com', '127.0.0.1');
+
+      expect(redis.set).toHaveBeenCalledWith(expect.stringContaining('otp:reset:'), expect.any(String), 'EX', 900);
+      expect(sendOTPEmail).toHaveBeenCalledWith('local@test.com', expect.any(String), 'password-reset');
+    });
+
+    it.each([
+      ['the reset code', 'LOCAL', 'sendOTPEmail'],
+      ['the Google notice', 'GOOGLE', 'sendGoogleAccountNoticeEmail'],
+    ])('resolves when %s cannot be delivered, logging the failure', async (_label, authProvider, sender) => {
+      const emailService = (await import('./email.service')) as unknown as Record<string, jest.Mock>;
+      emailService[sender].mockRejectedValueOnce(new ExternalServiceError('Failed to send email: SECRET_SUBJECT'));
+      mockedDb.orm.public.User.first.mockResolvedValueOnce({ authProvider });
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(AuthService.requestPasswordReset('known@test.com', '127.0.0.1')).resolves.toBeUndefined();
+
+      expect(errorSpy.mock.calls.flat().some((arg) => String(arg).includes('SECRET_SUBJECT'))).toBe(true);
+      errorSpy.mockRestore();
+    });
+
+    it('only swallows delivery failures: a bug while building the email still surfaces', async () => {
+      const { sendOTPEmail } = await import('./email.service');
+      (sendOTPEmail as jest.Mock).mockRejectedValueOnce(new TypeError('template variable missing'));
+      mockedDb.orm.public.User.first.mockResolvedValueOnce({ authProvider: 'LOCAL' });
+
+      await expect(AuthService.requestPasswordReset('known@test.com', '127.0.0.1')).rejects.toThrow(TypeError);
+    });
+
+    it('still throws RateLimitError when the request limit is exceeded', async () => {
+      const { RateLimiter } = await import('@/lib/rateLimiter');
+      (RateLimiter.check as jest.Mock).mockRejectedValueOnce(new RateLimitError());
+      await expect(AuthService.requestPasswordReset('a@b.com', '127.0.0.1')).rejects.toThrow(RateLimitError);
+    });
+  });
+
+  // ── verifyPasswordResetOTP ───────────────────────────────────────────────────
+
+  describe('verifyPasswordResetOTP', () => {
+    it('throws OTP_EXPIRED with pt-BR copy when no code is stored', async () => {
+      (redis.get as jest.Mock).mockResolvedValue(null);
+      const error = await caught(AuthService.verifyPasswordResetOTP('a@b.com', '123456'));
+      expect(error).toBeInstanceOf(AuthenticationError);
+      expect(error.code).toBe('OTP_EXPIRED');
+      expect(error.userMessage).toBe('Seu código expirou. Solicite um novo.');
+    });
   });
 
   // ── verifyOTP ────────────────────────────────────────────────────────────────
 
   describe('verifyOTP', () => {
-    it('throws OTP_EXPIRED when hash is not in redis', async () => {
+    it('throws OTP_EXPIRED with pt-BR copy when hash is not in redis', async () => {
       (redis.get as jest.Mock).mockResolvedValue(null);
-      await expect(AuthService.verifyOTP('test@example.com', '123456')).rejects.toThrow('OTP_EXPIRED');
+      const error = await caught(AuthService.verifyOTP('test@example.com', '123456'));
+      expect(error).toBeInstanceOf(AuthenticationError);
+      expect(error.code).toBe('OTP_EXPIRED');
+      expect(error.userMessage).toBe('Seu código expirou. Solicite um novo.');
     });
 
     it('returns { valid: false } when hash does not match', async () => {
@@ -205,13 +347,19 @@ describe('AuthService', () => {
       address: { cep: '123', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' },
     };
 
-    it('throws AuthorizationError when registerToken is empty', async () => {
-      await expect(AuthService.register(validData, '')).rejects.toThrow(AuthorizationError);
+    it('throws REGISTRATION_NOT_AUTHORIZED with pt-BR copy when registerToken is empty', async () => {
+      const error = await caught(AuthService.register(validData, ''));
+      expect(error).toBeInstanceOf(AuthorizationError);
+      expect(error.code).toBe('REGISTRATION_NOT_AUTHORIZED');
+      expect(error.userMessage).toMatch(PT_BR_COPY);
     });
 
-    it('throws AuthorizationError when token email does not match payload email', async () => {
+    it('throws REGISTRATION_NOT_AUTHORIZED when token email does not match payload email', async () => {
       (redis.get as jest.Mock).mockResolvedValue('other@test.com');
-      await expect(AuthService.register(validData, 'some-token')).rejects.toThrow(AuthorizationError);
+      const error = await caught(AuthService.register(validData, 'some-token'));
+      expect(error).toBeInstanceOf(AuthorizationError);
+      expect(error.code).toBe('REGISTRATION_NOT_AUTHORIZED');
+      expect(error.userMessage).toMatch(PT_BR_COPY);
     });
 
     it('throws ConflictError when user already exists', async () => {
@@ -327,7 +475,10 @@ describe('AuthService', () => {
       mockedDb.orm.public.Session.where.mockReturnValueOnce(
         makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(null) }) }),
       );
-      await expect(AuthService.refreshSession('invalid-token')).rejects.toThrow(AuthorizationError);
+      const error = await caught(AuthService.refreshSession('invalid-token'));
+      expect(error).toBeInstanceOf(AuthorizationError);
+      expect(error.code).toBe('INVALID_SESSION');
+      expect(error.userMessage).toMatch(PT_BR_COPY);
     });
 
     it('throws AuthorizationError and deletes session when session is expired', async () => {
@@ -585,13 +736,19 @@ describe('AuthService', () => {
   // ── resetPassword ─────────────────────────────────────────────────────────────
 
   describe('resetPassword', () => {
-    it('throws AuthorizationError when resetToken is empty', async () => {
-      await expect(AuthService.resetPassword('newPass', '')).rejects.toThrow(AuthorizationError);
+    it('throws RESET_NOT_AUTHORIZED with pt-BR copy when resetToken is empty', async () => {
+      const error = await caught(AuthService.resetPassword('newPass', ''));
+      expect(error).toBeInstanceOf(AuthorizationError);
+      expect(error.code).toBe('RESET_NOT_AUTHORIZED');
+      expect(error.userMessage).toMatch(PT_BR_COPY);
     });
 
-    it('throws AuthorizationError when token is not in redis', async () => {
+    it('throws RESET_NOT_AUTHORIZED when token is not in redis', async () => {
       (redis.get as jest.Mock).mockResolvedValue(null);
-      await expect(AuthService.resetPassword('newPass', 'invalid-token')).rejects.toThrow(AuthorizationError);
+      const error = await caught(AuthService.resetPassword('newPass', 'invalid-token'));
+      expect(error).toBeInstanceOf(AuthorizationError);
+      expect(error.code).toBe('RESET_NOT_AUTHORIZED');
+      expect(error.userMessage).toMatch(PT_BR_COPY);
     });
 
     it('updates the password and deletes the token on success', async () => {
@@ -668,18 +825,18 @@ describe('AuthService', () => {
   describe('verifyAdminMFA', () => {
     const adminUser = { id: 'a1', authProvider: 'LOCAL', passwordHash: 'hash', role: 'ADMIN', name: 'Admin' };
 
-    it('throws OTP_EXPIRED when no code is stored', async () => {
+    it('throws OTP_EXPIRED with pt-BR copy when no code is stored', async () => {
       (redis.get as jest.Mock).mockResolvedValue(null);
-      await expect(
-        AuthService.verifyAdminMFA('admin@test.com', 'pass', '123456', '127.0.0.1'),
-      ).rejects.toThrow('OTP_EXPIRED');
+      const error = await caught(AuthService.verifyAdminMFA('admin@test.com', 'pass', '123456', '127.0.0.1'));
+      expect(error.code).toBe('OTP_EXPIRED');
+      expect(error.userMessage).toBe('Seu código expirou. Solicite um novo.');
     });
 
-    it('throws OTP_INVALID when the stored hash does not match the code', async () => {
+    it('throws OTP_INVALID with pt-BR copy when the stored hash does not match the code', async () => {
       (redis.get as jest.Mock).mockResolvedValue('some-other-hash');
-      await expect(
-        AuthService.verifyAdminMFA('admin@test.com', 'pass', '123456', '127.0.0.1'),
-      ).rejects.toThrow('OTP_INVALID');
+      const error = await caught(AuthService.verifyAdminMFA('admin@test.com', 'pass', '123456', '127.0.0.1'));
+      expect(error.code).toBe('OTP_INVALID');
+      expect(error.userMessage).toBe('Código incorreto. Confira e tente novamente.');
     });
 
     it('deletes the code key and re-throws when the verify rate limiter trips', async () => {

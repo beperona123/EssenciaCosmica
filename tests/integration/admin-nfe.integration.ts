@@ -8,6 +8,8 @@ import { GET as nfeSearchGET } from '@/app/api/admin/nfe/route';
 import { FiscalSearchService } from '@/services/fiscal/fiscal-search.service';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
 import { testCategoryId } from './fixtures/category';
+import { DadosJahService } from '@/services/fiscal/dados-jah.service';
+import { ExternalServiceError } from '@/lib/errors';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -248,6 +250,28 @@ describe('POST /api/admin/orders/[id]/nfe (DB integration)', () => {
 
     const res = await post(token, orderId);
     expect(res.status).toBe(409);
+  });
+
+  // user-facing-errors "Admin sees an actionable provider failure". `jest`
+  // isn't an ambient global here, so the provider call is patched directly.
+  it('a Dados Jah failure names the provider and suggests a retry, with no raw provider text', async () => {
+    const token = await adminToken();
+    const orderId = await seedFiscalOrder();
+    const originalEmit = DadosJahService.emit;
+    const originalError = console.error;
+    console.error = () => {};
+    DadosJahService.emit = (async () => {
+      throw new ExternalServiceError('Falha ao contatar a Dados Jah. SECRET_PROVIDER_BODY');
+    }) as typeof originalEmit;
+    try {
+      const res = await post(token, orderId);
+      expect(res.status).toBe(502);
+      const body = await res.json();
+      expect(body).toEqual({ error: 'A Dados Jah não respondeu. Tente novamente.', code: 'EXTERNAL_SERVICE_ERROR' });
+    } finally {
+      DadosJahService.emit = originalEmit;
+      console.error = originalError;
+    }
   });
 });
 

@@ -66,8 +66,8 @@ export class S3Service {
     const s3 = client(cfg);
     try {
       await s3.send(new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: body, ContentType: contentType }));
-    } catch {
-      throw new ExternalServiceError('Falha ao enviar arquivo para o armazenamento S3.');
+    } catch (cause) {
+      throw new ExternalServiceError('Falha ao enviar arquivo para o armazenamento S3.', { cause });
     }
   }
 
@@ -87,8 +87,8 @@ export class S3Service {
         url = await getSignedUrl(client(cfg), new GetObjectCommand({ Bucket: cfg.bucket, Key: key }), {
           expiresIn: ttlSeconds,
         });
-      } catch {
-        throw new ExternalServiceError('Falha ao gerar URL assinada.');
+      } catch (cause) {
+        throw new ExternalServiceError('Falha ao gerar URL assinada.', { cause });
       }
     }
     return parseProviderResponse('S3', signedUrlSchema, url);
@@ -100,8 +100,8 @@ async function fetchObjectBytes(cfg: S3Config, key: string): Promise<Uint8Array 
   let result;
   try {
     result = await client(cfg).send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }));
-  } catch {
-    throw new ExternalServiceError('Falha ao obter arquivo do armazenamento S3.');
+  } catch (cause) {
+    throw new ExternalServiceError('Falha ao obter arquivo do armazenamento S3.', { cause });
   }
   return result.Body?.transformToByteArray();
 }

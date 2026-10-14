@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ApplicationError } from './errors';
+import { logServerError, toClientError } from './errors';
 
 // `context`'s shape varies per route (no params, `{ id }`, `{ id, mediaId }`, …)
 // and Next.js's own generated per-route type check (`.next/types`) requires each
@@ -12,6 +12,19 @@ import { ApplicationError } from './errors';
 type RouteHandler = (req: NextRequest, context?: any) => Promise<NextResponse> | NextResponse;
 
 /**
+ * The request's path, without its query string: cron and webhook routes take
+ * their secret there, so it must never reach the log. Never throws — it runs
+ * inside the error handler.
+ */
+function pathOf(req: NextRequest): string {
+  try {
+    return new URL(req.url).pathname;
+  } catch {
+    return '(unknown path)';
+  }
+}
+
+/**
  * Wraps an API route handler to catch and format ApplicationErrors and unhandled exceptions.
  */
 export function apiHandler(handler: RouteHandler): RouteHandler {
@@ -20,20 +33,11 @@ export function apiHandler(handler: RouteHandler): RouteHandler {
     try {
       return await handler(req, context);
     } catch (error) {
-      if (error instanceof ApplicationError) {
-        return NextResponse.json(
-          { error: error.message, code: error.code, details: error.details },
-          { status: error.statusCode }
-        );
-      }
-      
-      // Log full unhandled errors to the server console for debugging
-      console.error(`[API Error] ${req.method} ${req.url}:`, error);
-      
-      return NextResponse.json(
-        { error: 'Erro interno no servidor.', code: 'INTERNAL_SERVER_ERROR' },
-        { status: 500 }
-      );
+      // Only the user-facing fields leave; a server-side failure's internal
+      // message goes to the log (`user-safe-error-messages` D2).
+      const { status, body, isServerSide } = toClientError(error);
+      if (isServerSide) logServerError('API Error', `${req.method} ${pathOf(req)}`, error);
+      return NextResponse.json(body, { status });
     }
   };
 }

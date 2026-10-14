@@ -168,6 +168,23 @@ describe('SuperFreteService', () => {
     expect(options[0].serviceId).toBe(1);
   });
 
+  it('keeps the network failure as the cause, with no user-facing message of its own', async () => {
+    const networkError = new Error('network down');
+    (global.fetch as jest.Mock).mockRejectedValue(networkError);
+
+    const error = await SuperFreteService.calculate({
+      fromCep: '01310100',
+      toCep: '20040020',
+      serviceIds: [1],
+      package: VALID_PACKAGE,
+    }).catch((e) => e);
+
+    expect(error).toBeInstanceOf(ExternalServiceError);
+    expect(error.message).toContain('SuperFrete');
+    expect(error.cause).toBe(networkError);
+    expect(error.userMessage).toBeUndefined();
+  });
+
   it('throws ExternalServiceError when the network call itself fails', async () => {
     (global.fetch as jest.Mock).mockRejectedValue(new Error('network down'));
 

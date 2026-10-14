@@ -84,8 +84,8 @@ async function doLogin(email: string, password: string): Promise<{ accessToken: 
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
     });
-  } catch {
-    throw new ExternalServiceError('Falha ao contatar a Dados Jah.');
+  } catch (cause) {
+    throw new ExternalServiceError('Falha ao contatar a Dados Jah.', { cause });
   }
 
   let json: { data?: unknown } | null = null;
@@ -126,8 +126,8 @@ async function request(path: string, init: RequestInit): Promise<unknown> {
         ...init.headers,
       },
     });
-  } catch {
-    throw new ExternalServiceError('Falha ao contatar a Dados Jah.');
+  } catch (cause) {
+    throw new ExternalServiceError('Falha ao contatar a Dados Jah.', { cause });
   }
 
   let json: { data?: unknown } | null = null;

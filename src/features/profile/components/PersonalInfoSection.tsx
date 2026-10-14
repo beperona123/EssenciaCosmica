@@ -82,7 +82,7 @@ export function PersonalInfoSection({ initialData, onSave, authProvider }: Perso
           phone: data.phone,
           cpf: data.cpf,
         }).then(res => {
-          if (res.error) {
+          if ('error' in res) {
             setModalState({
               isOpen: true,
               title: 'Erro',

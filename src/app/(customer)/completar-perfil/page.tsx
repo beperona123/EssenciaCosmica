@@ -65,7 +65,7 @@ export default function CompleteProfilePage() {
     });
     setIsLoading(false);
 
-    if (result.error) {
+    if ('error' in result) {
       toast.error(result.error);
       return;
     }
