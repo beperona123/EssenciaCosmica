@@ -1,4 +1,49 @@
 import crypto from 'crypto';
+import { markMockChargePaid } from '../src/services/payments/abacatepay.mock';
+import { abacatePaySignature } from '../src/services/payments/abacatepay-webhook-signature';
+
+/** `page.request.post` arguments delivering a `transparent.completed` for `orderId` as AbacatePay would. */
+export function abacatePayWebhookPost(orderId: string, secret: string) {
+  const request = abacatePayWebhookRequest(abacatePayWebhookEvent(orderId), secret);
+  return [
+    `/api/webhooks/payment-confirmation${request.query}`,
+    { headers: request.headers, data: request.rawBody },
+  ] as const;
+}
+
+/**
+ * A webhook request as AbacatePay sends it (abacatepay-webhook-signature-verification D4):
+ * - the serialized body;
+ * - `X-Webhook-Secret` carrying the secret;
+ * - `X-Webhook-Signature` over the exact body, computed with the published key;
+ * - the `?webhookSecret=` copy AbacatePay appends to every URL, which the route must ignore.
+ */
+export function abacatePayWebhookRequest(body: unknown, secret: string) {
+  const rawBody = JSON.stringify(body);
+  return {
+    rawBody,
+    query: `?webhookSecret=${encodeURIComponent(secret)}`,
+    headers: {
+      'content-type': 'application/json',
+      'x-webhook-secret': secret,
+      'x-webhook-signature': abacatePaySignature(rawBody),
+    },
+  };
+}
+
+/** The PIX charge id seeded on a test order, `mock_<order id>`, so a test can mark it paid. */
+export function mockChargeIdFor(orderId: string): string {
+  return `mock_${orderId}`;
+}
+
+/**
+ * Marks the order's seeded charge paid in the AbacatePay mock, as "Simular
+ * pagamento" does, so the webhook's payment lookup (abacatepay-webhook-signature-
+ * verification D5) reads PAID.
+ */
+export function payMockCharge(orderId: string): Promise<void> {
+  return markMockChargePaid(mockChargeIdFor(orderId));
+}
 
 /**
  * An AbacatePay webhook body in the shape AbacatePay's servers really send

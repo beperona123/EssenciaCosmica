@@ -8,7 +8,13 @@ import { POST as webhookPOST } from '@/app/api/webhooks/payment-confirmation/rou
 import { PATCH as adminOrderPATCH } from '@/app/api/admin/orders/[id]/route';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
 import { testCategoryId } from './fixtures/category';
-import { abacatePayWebhookEvent } from '../abacatepayWebhookEvent';
+import { abacatePayWebhookEvent, abacatePayWebhookRequest } from '../abacatepayWebhookEvent';
+import { markMockChargePaid } from '@/services/payments/abacatepay.mock';
+
+// The route confirms each payment with AbacatePay before approving (design D5 of
+// abacatepay-webhook-signature-verification); the mock answers from the charges
+// marked paid below, so no test reaches the real API.
+process.env.MOCK_ABACATEPAY = '1';
 
 /** Waits for the fire-and-forget notification calls `OrderService.confirmPayment` starts (not awaited by the webhook response) to settle — each does a real DB round-trip — so `console.warn` assertions below aren't racing them. */
 async function flushBestEffortSends(): Promise<void> {
@@ -113,7 +119,12 @@ async function addFiscalPrereqs(orderId: string): Promise<void> {
   });
 }
 
-async function seedOrder(status: OrderStatus): Promise<string> {
+/**
+ * Seeds an order with a stored PIX charge (`mock_<order id>`). By default the
+ * charge is marked paid in the AbacatePay mock, as after "Simular pagamento";
+ * `chargePaid: false` leaves it PENDING.
+ */
+async function seedOrder(status: OrderStatus, { chargePaid = true }: { chargePaid?: boolean } = {}): Promise<string> {
   const id = crypto.randomUUID();
   const email = `buyer-webhook-${crypto.randomUUID()}@test.com`;
   const user = await db.orm.public.User.create({
@@ -131,20 +142,37 @@ async function seedOrder(status: OrderStatus): Promise<string> {
     shipping: '0',
     discount: '0',
     total: '100',
+    pixChargeId: `mock_${id}`,
     updatedAt: new Date(),
   });
   await db.orm.public.OrderStatusHistory.create({ id: crypto.randomUUID(), orderId: id, status });
+  if (chargePaid) await markMockChargePaid(`mock_${id}`);
   return id;
 }
 
-function call(body: unknown, webhookSecret?: string) {
-  const qs = webhookSecret !== undefined ? `?webhookSecret=${encodeURIComponent(webhookSecret)}` : '';
+/**
+ * Posts `body` the way AbacatePay delivers it: the secret in `X-Webhook-Secret`
+ * (and in the `?webhookSecret=` copy AbacatePay appends), and the body signed with
+ * the published key. Each override strips or corrupts one part, for the rejection cases.
+ */
+function call(
+  body: unknown,
+  webhookSecret?: string,
+  overrides: { secretInHeader?: boolean; secretInQuery?: boolean; signature?: string | null; sentBody?: string } = {},
+) {
+  const { secretInHeader = true, secretInQuery = true } = overrides;
+  const request = abacatePayWebhookRequest(body, webhookSecret ?? '');
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (webhookSecret !== undefined && secretInHeader) headers['x-webhook-secret'] = webhookSecret;
+  const signature = overrides.signature === undefined ? request.headers['x-webhook-signature'] : overrides.signature;
+  if (signature !== null) headers['x-webhook-signature'] = signature;
+  const qs = webhookSecret !== undefined && secretInQuery ? request.query : '';
   return Promise.resolve(
     webhookPOST(
       new NextRequest(`http://localhost/api/webhooks/payment-confirmation${qs}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
+        headers,
+        body: overrides.sentBody ?? request.rawBody,
       }),
     ),
   );
@@ -167,16 +195,62 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
     expect(order?.status).toBe('AWAITING_PAYMENT');
   });
 
-  it('rejects a call with no webhookSecret query param', async () => {
+  it('rejects a call with no secret at all', async () => {
     const orderId = await seedOrder('AWAITING_PAYMENT');
     const res = await call(abacatePayWebhookEvent(orderId));
     expect(res.status).toBe(401);
+  });
+
+  it('rejects a call whose secret is only in the webhookSecret query (no X-Webhook-Secret header)', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    const res = await call(abacatePayWebhookEvent(orderId), SECRET, { secretInHeader: false });
+    expect(res.status).toBe(401);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('AWAITING_PAYMENT');
+  });
+
+  it('accepts the secret from the header alone, with no query copy', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    const res = await call(abacatePayWebhookEvent(orderId), SECRET, { secretInQuery: false });
+    expect(res.status).toBe(200);
+  });
+
+  it('rejects a call with no X-Webhook-Signature header', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    const res = await call(abacatePayWebhookEvent(orderId), SECRET, { signature: null });
+    expect(res.status).toBe(401);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('AWAITING_PAYMENT');
+  });
+
+  it('rejects a body that differs from the one the signature was computed over', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    const otherOrderId = await seedOrder('AWAITING_PAYMENT');
+    const res = await call(abacatePayWebhookEvent(orderId), SECRET, {
+      sentBody: JSON.stringify(abacatePayWebhookEvent(otherOrderId)),
+    });
+    expect(res.status).toBe(401);
+
+    const other = await db.orm.public.Order.where({ id: otherOrderId }).first();
+    expect(other?.status).toBe('AWAITING_PAYMENT');
   });
 
   it('rejects a call with the wrong webhookSecret', async () => {
     const orderId = await seedOrder('AWAITING_PAYMENT');
     const res = await call(abacatePayWebhookEvent(orderId), 'wrong-secret');
     expect(res.status).toBe(401);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('AWAITING_PAYMENT');
+  });
+
+  it('rejects with 409 and leaves the order unchanged when AbacatePay does not report the charge as paid', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT', { chargePaid: false });
+
+    const res = await call(abacatePayWebhookEvent(orderId), SECRET);
+    expect(res.status).toBe(409);
 
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     expect(order?.status).toBe('AWAITING_PAYMENT');

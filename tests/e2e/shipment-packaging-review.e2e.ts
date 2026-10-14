@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
-import { abacatePayWebhookEvent } from '../abacatepayWebhookEvent';
+import { abacatePayWebhookPost, mockChargeIdFor, payMockCharge } from '../abacatepayWebhookEvent';
 import type { Page } from '@playwright/test';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
@@ -126,6 +126,7 @@ async function seedOrderWithoutProductDims(): Promise<string> {
 
   await db.orm.public.Order.create({
     id: orderId,
+    pixChargeId: mockChargeIdFor(orderId),
     userId,
     status: 'AWAITING_PAYMENT',
     subtotal: '100.00',
@@ -220,12 +221,9 @@ test.describe('Shipment packaging review', () => {
     await signIn(page, adminEmail);
     await configureStore(page);
 
-    const webhookRes = await page.request.post(
-      `/api/webhooks/payment-confirmation?webhookSecret=${encodeURIComponent(WEBHOOK_SECRET)}`,
-      {
-        data: abacatePayWebhookEvent(orderId),
-      },
-    );
+    await payMockCharge(orderId);
+
+    const webhookRes = await page.request.post(...abacatePayWebhookPost(orderId, WEBHOOK_SECRET));
     expect(webhookRes.status()).toBe(200);
 
     const shipment = await db.orm.public.Shipment.where({ orderId }).first();
@@ -283,12 +281,9 @@ test.describe('Shipment packaging review', () => {
     await signIn(page, adminEmail);
     await configureStore(page);
 
-    const webhookRes = await page.request.post(
-      `/api/webhooks/payment-confirmation?webhookSecret=${encodeURIComponent(WEBHOOK_SECRET)}`,
-      {
-        data: abacatePayWebhookEvent(orderId),
-      },
-    );
+    await payMockCharge(orderId);
+
+    const webhookRes = await page.request.post(...abacatePayWebhookPost(orderId, WEBHOOK_SECRET));
     expect(webhookRes.status()).toBe(200);
 
     await page.goto(`/admin/orders/${orderId}`);

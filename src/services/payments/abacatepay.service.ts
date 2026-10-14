@@ -4,6 +4,7 @@ import { ExternalServiceError, InfrastructureError, ValidationError } from '@/li
 import { isSandboxTier, isMockEnabled } from '@/lib/env';
 import { parseProviderResponse } from '@/lib/providerContract';
 import { chargeStatusSchema, pixChargeSchema, type ChargeStatus, type PixCharge } from './abacatepay.schema';
+import { isMockChargePaid, markMockChargePaid } from './abacatepay.mock';
 
 export type { ChargeStatus, PixCharge } from './abacatepay.schema';
 
@@ -124,20 +125,24 @@ export class AbacatePayService {
   }
 
   /**
-   * Reads a charge's current status. Mocked mode always reports `PENDING`
-   * (never paid) — sufficient to exercise the expiry/auto-cancel path
-   * deterministically; the "paid" path is covered separately by
-   * `simulatePayment`.
+   * Reads a charge's current status. Mocked mode reports `PAID` for a charge
+   * `simulatePayment` (or a test, via `markMockChargePaid`) marked paid, and
+   * `PENDING` otherwise — see `abacatepay.mock.ts`.
    */
   static async checkCharge(chargeId: string): Promise<ChargeStatus> {
     const raw = isMocked()
-      ? { id: chargeId, status: 'PENDING', expiresAt: new Date().toISOString() }
+      ? {
+          id: chargeId,
+          status: (await isMockChargePaid(chargeId)) ? 'PAID' : 'PENDING',
+          expiresAt: new Date().toISOString(),
+        }
       : await request(`/transparents/check?id=${encodeURIComponent(chargeId)}`, { method: 'GET' });
     return parseProviderResponse('AbacatePay', chargeStatusSchema, raw);
   }
 
   /** Dev-mode only: marks a charge as paid without a real PIX transfer. */
   static async simulatePayment(chargeId: string): Promise<ChargeStatus> {
+    if (isMocked()) await markMockChargePaid(chargeId);
     const raw = isMocked()
       ? { id: chargeId, status: 'PAID', expiresAt: new Date().toISOString() }
       : await request(`/transparents/simulate-payment?id=${encodeURIComponent(chargeId)}`, { method: 'POST' });

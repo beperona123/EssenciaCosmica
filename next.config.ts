@@ -12,6 +12,12 @@ const nextConfig: NextConfig = {
   // start`/production. Quick Tunnels are always `<random-words>.trycloudflare.com`,
   // so this wildcard covers every future session without a per-run value.
   allowedDevOrigins: ['*.trycloudflare.com'],
+  // AbacatePay appends `?webhookSecret=<secret>` to every webhook delivery, so `next dev`'s
+  // request log would print the secret. Webhook requests are not logged at all
+  // (abacatepay-webhook-signature-verification D7). `next start` logs no requests anyway.
+  logging: {
+    incomingRequests: { ignore: [/^\/api\/webhooks\//] },
+  },
   turbopack: {
     rules: {
       "*.svg": {
