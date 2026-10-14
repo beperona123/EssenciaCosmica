@@ -27,10 +27,12 @@
         </mj-text>
 
         <mj-text css-class="card-content" mj-class="note-text">
-          O código tem validade de <strong>{{validityMinutes}} minutos</strong>.
+          O código vale por <strong>{{validityMinutes}} minutos</strong>.
         </mj-text>
+        <!-- What to do if the reader did not ask for the code — per purpose (otpCopy.ts), since the
+             right advice differs (ignore it vs. change the admin password). -->
         <mj-text css-class="card-content" mj-class="note-text">
-          Caso não tenha sido você que solicitou este código, entre em contato conosco imediatamente através deste e-mail para garantir a segurança da sua conta.
+          {{securityText}}
         </mj-text>
       </mj-column>
     </mj-section>

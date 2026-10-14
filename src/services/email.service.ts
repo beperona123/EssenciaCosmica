@@ -28,6 +28,7 @@ export async function sendOTPEmail(email: string, code: string, purpose: OtpPurp
       title: copy.title,
       previewText: copy.previewText,
       introText: copy.introText,
+      securityText: copy.securityText,
       validityMinutes: String(OTP_TTL_SECONDS / 60),
       code,
     },
@@ -36,17 +37,17 @@ export async function sendOTPEmail(email: string, code: string, purpose: OtpPurp
 
 export async function sendGoogleAccountNoticeEmail(email: string): Promise<void> {
   const contentHtml = `
-    <p>Saudações.</p>
-    <p>Nossos oráculos revelam que sua jornada na Essência Cósmica foi iniciada através dos portais do Google.</p>
-    <p>Para continuar sua exploração e acessar sua conta, por favor, retorne ao portal e <strong>escolha a opção de entrar com o Google</strong>.</p>
+    <p>Feliz encontro.</p>
+    <p>Este e-mail já tem uma conta na Essência Cósmica, criada com o login do Google.</p>
+    <p>Para entrar, volte à página de login e escolha <strong>Entrar com o Google</strong>.</p>
   `;
   await sendTransactionalEmail({
     to: email,
-    subject: 'Você já tem conta — entre com o Google',
+    subject: 'Sua conta usa o login com o Google ✨',
     template: 'generic',
     vars: {
-      title: 'Acesso à Conta',
-      previewText: 'Sua conta já existe e está vinculada ao login com Google.',
+      title: 'Entre com o Google',
+      previewText: 'Sua conta já existe e está vinculada ao login com o Google.',
       content: contentHtml,
     },
     raw: ['content'],
@@ -55,18 +56,17 @@ export async function sendGoogleAccountNoticeEmail(email: string): Promise<void>
 
 export async function sendExistingAccountNoticeEmail(email: string): Promise<void> {
   const contentHtml = `
-    <p>Saudações.</p>
-    <p>Identificamos uma tentativa de cadastro com este endereço de e-mail, mas você já possui uma conta ativa na Essência Cósmica.</p>
-    <p>Caso tenha esquecido sua senha, você pode solicitar a redefinição de senha na página de login.</p>
-    <p>Caso não tenha sido você, ignore esta mensagem ou entre em contato com nosso suporte.</p>
+    <p>Alguém tentou criar uma conta na Essência Cósmica com este e-mail, mas ele já tem uma conta ativa.</p>
+    <p>Esqueceu a senha? Você pode redefini-la na página de login.</p>
+    <p>Se não foi você, pode ignorar este e-mail. Nada muda na sua conta.</p>
   `;
   await sendTransactionalEmail({
     to: email,
-    subject: 'Tentativa de cadastro - Conta existente',
+    subject: 'Já existe uma conta com este e-mail',
     template: 'generic',
     vars: {
-      title: 'Conta Já Cadastrada',
-      previewText: 'Este e-mail já possui uma conta ativa na Essência Cósmica.',
+      title: 'Conta já cadastrada',
+      previewText: 'Este e-mail já tem uma conta ativa na Essência Cósmica.',
       content: contentHtml,
     },
     raw: ['content'],

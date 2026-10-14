@@ -137,7 +137,7 @@ describe('sendTransactionalEmail (transactional-email-presentation "Email images
     const html = apiHtml();
     expect(html).toContain('69.137.874 JULIANA DA SILVA SOUZA - CNPJ: 69.137.874/0001-91. Todos os direitos reservados.');
     expect(html).toContain('href="https://instagram.com/essencia"');
-    expect(html).toContain('Que os 5 elementos guiem os seus passos.');
+    expect(html).toContain('Feliz partida, até o próximo encontro.<br>Essência Cósmica');
     expect(html).not.toMatch(/\{\{\w+\}\}/);
   });
 });

@@ -4,7 +4,8 @@
          channel text links, then the store's legal identity — built by emailFooter.ts. -->
     <mj-section background-color="{{color.surfaceContainer}}" padding="24px 20px 40px">
       <mj-column>
-        <mj-text mj-class="signoff">Que os 5 elementos guiem os seus passos.</mj-text>
+        <!-- Signoff and greeting: docs/brand-voice.md §7 ("merry meet / merry part" in Portuguese). -->
+        <mj-text mj-class="signoff">Feliz partida, até o próximo encontro.<br />Essência Cósmica</mj-text>
         <mj-text mj-class="footer-links">{{footerLinks}}</mj-text>
         <mj-divider border-color="{{color.outline}}" border-width="1px" border-style="solid" padding="0 16px 14px" />
         <mj-text mj-class="footer-text">{{footerLegal}}</mj-text>

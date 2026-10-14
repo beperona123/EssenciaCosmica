@@ -47,7 +47,8 @@ describe('email.service', () => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
       await sendOTPEmail('user@test.com', '123456', 'register');
       const body = lastRequestBody();
-      expect(body.subject).toBe('Código de Acesso - Criação de Conta');
+      expect(body.subject).toBe('Seu código para criar a conta');
+      expect(body.htmlContent).toContain('Nenhuma conta é criada sem ele.');
       expect(body.htmlContent).toContain('criar sua conta');
       expect(body.htmlContent).not.toContain('redefinir a senha');
       expect(body.htmlContent).not.toContain('login administrativo');
@@ -65,7 +66,8 @@ describe('email.service', () => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
       await sendOTPEmail('user@test.com', '123456', 'password-reset');
       const body = lastRequestBody();
-      expect(body.subject).toBe('Código de Acesso - Redefinição de Senha');
+      expect(body.subject).toBe('Seu código para redefinir a senha');
+      expect(body.htmlContent).toContain('Sua senha continua a mesma.');
       expect(body.htmlContent).toContain('redefinir a senha');
       expect(body.htmlContent).not.toContain('criar sua conta');
       expect(body.htmlContent).not.toContain('login administrativo');
@@ -75,8 +77,9 @@ describe('email.service', () => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
       await sendOTPEmail('admin@test.com', '123456', 'admin-mfa');
       const body = lastRequestBody();
-      expect(body.subject).toBe('Código de Acesso - Login Administrativo');
-      expect(body.htmlContent).toContain('login administrativo');
+      expect(body.subject).toBe('Seu código de login administrativo');
+      expect(body.htmlContent).toContain('painel administrativo');
+      expect(body.htmlContent).toContain('troque a senha de administrador');
       expect(body.htmlContent).not.toContain('criar sua conta');
       expect(body.htmlContent).not.toContain('redefinir a senha');
     });
@@ -121,7 +124,8 @@ describe('email.service', () => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
       await sendGoogleAccountNoticeEmail('user@test.com');
       const body = lastRequestBody();
-      expect(body.subject).toBe('Você já tem conta — entre com o Google');
+      expect(body.subject).toBe('Sua conta usa o login com o Google ✨');
+      expect(body.htmlContent).toContain('Entrar com o Google');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });
@@ -132,11 +136,11 @@ describe('email.service', () => {
       await expect(sendExistingAccountNoticeEmail('user@test.com')).rejects.toThrow(ExternalServiceError);
     });
 
-    it('keeps its existing, already-clear subject', async () => {
+    it('sends a subject that says the address already has an account, with no emoji (security notice)', async () => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
       await sendExistingAccountNoticeEmail('user@test.com');
       const body = lastRequestBody();
-      expect(body.subject).toBe('Tentativa de cadastro - Conta existente');
+      expect(body.subject).toBe('Já existe uma conta com este e-mail');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });

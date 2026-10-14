@@ -141,7 +141,7 @@ describe('OrderNotificationService', () => {
       expect(body.htmlContent).toContain('#order-1');
       expect(body.htmlContent).toContain('/perfil/pedidos/order-1');
       expect(body.htmlContent).not.toContain('/perfil/pedidos/#order-1');
-      expect(body.htmlContent).toContain('Saudações, Cliente');
+      expect(body.htmlContent).toContain('Feliz encontro, Cliente.');
       expect(body.htmlContent).not.toContain('pré-venda');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
@@ -247,7 +247,7 @@ describe('OrderNotificationService', () => {
 
       const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
       expect(body.to).toEqual([{ email: 'admin@essenciacosmica.com' }]);
-      expect(body.subject).toBe('Pagamento confirmado — Pedido #order-1');
+      expect(body.subject).toBe('Pagamento confirmado no pedido #order-1');
       expect(body.htmlContent).toContain('#order-1');
       expect(body.htmlContent).toContain('Cliente Teste');
       expect(body.htmlContent).toContain('cliente@example.com');
@@ -413,6 +413,74 @@ describe('OrderNotificationService', () => {
       expect(body.to).toEqual([{ email: 'admin@essenciacosmica.com' }]);
       expect(body.htmlContent).toContain('/admin/orders/order-1');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
+    });
+  });
+
+  describe('untrusted values are escaped and missing data does not crash', () => {
+    it('escapes the cancellation reason', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      await sendCancelledEmail('order-1', '<a href="x">reembolso</a> & troca');
+      const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+      expect(html).toContain('&lt;a href=&quot;x&quot;&gt;reembolso&lt;/a&gt; &amp; troca');
+      expect(html).not.toContain('<a href="x">');
+    });
+
+    it('escapes the tracking code in the buyer and admin shipped emails', async () => {
+      mockGetStoreConfig.mockResolvedValue(storeConfigFixture({ adminNotificationEmail: 'admin@essenciacosmica.com' }));
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      mockDb.orm.public.Shipment.where.mockReturnValue(ormChain({ trackingCode: 'AB<i>1</i>' }));
+      await sendShippedEmail('order-1');
+      await sendAdminOrderShippedEmail('order-1');
+      for (const call of (global.fetch as jest.Mock).mock.calls) {
+        const html: string = JSON.parse(call[1].body).htmlContent;
+        expect(html).toContain('AB&lt;i&gt;1&lt;/i&gt;');
+        expect(html).not.toContain('<i>1</i>');
+      }
+    });
+
+    it('names a pre-sale item without a product as "Produto" instead of throwing', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture({
+        orderItems: [{ id: 'item-1', quantity: 1, price: '10.00', product: null, batch: { status: 'PRE_SALE' } }],
+      })));
+      await sendOrderConfirmedEmail('order-1');
+      const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+      expect(html).toContain('Este item está em pré-venda e será enviado quando for lançado: <strong>Produto</strong>.');
+    });
+
+    it('uses the plural pre-sale sentence for several items', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture({
+        orderItems: makeItems(2).map((item) => ({ ...item, batch: { status: 'PRE_SALE' } })),
+      })));
+      await sendOrderConfirmedEmail('order-1');
+      const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+      expect(html).toContain('Estes itens estão em pré-venda e serão enviados quando forem lançados: <strong>Produto 1, Produto 2</strong>.');
+    });
+  });
+
+  /** transactional-email-presentation: buyer order emails open with the brand-voice greeting by first name. */
+  describe('buyer greeting', () => {
+    it.each([
+      ['confirmed', () => sendOrderConfirmedEmail('order-1'), 'Feliz encontro, Cliente.'],
+      ['nfe ready', () => sendNfeReadyEmail('order-1'), 'Feliz encontro, Cliente.'],
+      ['shipped', () => sendShippedEmail('order-1'), 'Feliz encontro, Cliente.'],
+      ['delivered', () => sendDeliveredEmail('order-1'), 'Feliz encontro, Cliente.'],
+      // Bad news opens directly, without the celebratory greeting (docs/brand-voice.md §7).
+      ['cancelled', () => sendCancelledEmail('order-1', 'Pagamento recusado.'), 'Cliente, infelizmente temos uma má notícia.'],
+    ])('%s opens with the guide greeting naming the first name', async (_name, send, expected) => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      mockDb.orm.public.Shipment.where.mockReturnValue(ormChain({ trackingCode: 'SF1' }));
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue({
+        all: jest.fn().mockResolvedValue([
+          { id: 'fd-1', status: 'AUTHORIZED', supersededById: null, danfeS3Key: null, danfeUrl: 'https://p.example.com/d.pdf', createdAt: '2026-10-14T00:00:00Z' },
+        ]),
+      });
+
+      await send();
+
+      const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+      // The first plain paragraph of the email body (layout and section headings carry inline styles).
+      expect(html.match(/<p>([^<]*)<\/p>/)?.[1]).toBe(expected);
+      expect(html).not.toContain('Saudações');
     });
   });
 });
