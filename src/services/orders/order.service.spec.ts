@@ -53,6 +53,12 @@ jest.mock('@/services/shipping/shipping-quote.service', () => ({
 jest.mock('@/services/cart/reservation.service', () => ({
   ReservationService: { releaseCartHolds: jest.fn() },
 }));
+// Same reason: order.service.ts → payment-expiry.service.ts → abacatepay.service.ts
+// reaches MOCK_ABACATEPAY's Redis-backed memory of simulated payments.
+jest.mock('@/services/payments/abacatepay.mock', () => ({
+  isMockChargePaid: jest.fn(async () => false),
+  markMockChargePaid: jest.fn(),
+}));
 const mockSendOrderConfirmedEmail = jest.fn();
 const mockSendCancelledEmail = jest.fn();
 const mockSendAdminOrderConfirmedEmail = jest.fn();
