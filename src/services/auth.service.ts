@@ -5,7 +5,15 @@ import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEm
 import { hashPassword, comparePassword } from '@/lib/auth/password';
 import { signAccessToken, JwtPayload } from '@/lib/auth/jwt';
 import { decodeJwt } from 'jose';
-import { AuthenticationError, AuthorizationError, ConflictError, InfrastructureError, NotFoundError } from '@/lib/errors';
+import {
+  AuthenticationError,
+  AuthorizationError,
+  ConflictError,
+  ExternalServiceError,
+  InfrastructureError,
+  NotFoundError,
+  logServerError,
+} from '@/lib/errors';
 
 import { db } from '@/prisma/db';
 
@@ -16,6 +24,50 @@ import { AddressService } from '@/services/address.service';
 /** How long a just-rotated refresh token is still honoured (design D4). */
 const REFRESH_GRACE_SECONDS = 30;
 const REFRESH_GRACE_PREFIX = 'auth:refresh_grace:';
+
+// pt-BR copy for the auth failures clients branch on by `code`
+// (auth "Auth failures carry distinct codes and pt-BR copy").
+const OTP_EXPIRED_MESSAGE = 'Seu código expirou. Solicite um novo.';
+const OTP_INVALID_MESSAGE = 'Código incorreto. Confira e tente novamente.';
+const REGISTRATION_NOT_AUTHORIZED_MESSAGE = 'Sua verificação de e-mail expirou. Recomece o cadastro.';
+const RESET_NOT_AUTHORIZED_MESSAGE = 'Sua verificação expirou. Solicite um novo código para redefinir a senha.';
+const SESSION_ENDED_MESSAGE = 'Sua sessão expirou. Faça login novamente.';
+const EMAIL_DELIVERY_FAILED_MESSAGE = 'Não foi possível enviar o e-mail agora. Tente novamente em instantes.';
+
+export function otpExpiredError(): AuthenticationError {
+  return new AuthenticationError(OTP_EXPIRED_MESSAGE, 'OTP_EXPIRED');
+}
+
+export function otpInvalidError(): AuthenticationError {
+  return new AuthenticationError(OTP_INVALID_MESSAGE, 'OTP_INVALID');
+}
+
+export function registrationNotAuthorizedError(): AuthorizationError {
+  return new AuthorizationError(REGISTRATION_NOT_AUTHORIZED_MESSAGE, 'REGISTRATION_NOT_AUTHORIZED');
+}
+
+export function resetNotAuthorizedError(): AuthorizationError {
+  return new AuthorizationError(RESET_NOT_AUTHORIZED_MESSAGE, 'RESET_NOT_AUTHORIZED');
+}
+
+/**
+ * Sends a registration-flow email so that a failure looks the same whichever
+ * email it was — the code for a new address, or a notice for an existing
+ * account — and can't reveal the account (`user-safe-error-messages` D4).
+ * The subject and provider detail stay in the logged message.
+ */
+async function deliverRegistrationEmail(send: () => Promise<void>): Promise<void> {
+  try {
+    await send();
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    throw new ExternalServiceError(`Registration email not delivered: ${detail}`, {
+      code: 'EMAIL_DELIVERY_FAILED',
+      userMessage: EMAIL_DELIVERY_FAILED_MESSAGE,
+      cause,
+    });
+  }
+}
 
 /** A malformed token can't be used anyway, so it has nothing to blocklist. */
 function decodeJwtOrNull(token: string): ReturnType<typeof decodeJwt> | null {
@@ -59,11 +111,11 @@ export class AuthService {
 
     const existingUser = await db.orm.public.User.where({ email }).first();
     if (existingUser) {
-      if (existingUser.authProvider === 'GOOGLE') {
-        await sendGoogleAccountNoticeEmail(email);
-      } else {
-        await sendExistingAccountNoticeEmail(email);
-      }
+      await deliverRegistrationEmail(() =>
+        existingUser.authProvider === 'GOOGLE'
+          ? sendGoogleAccountNoticeEmail(email)
+          : sendExistingAccountNoticeEmail(email),
+      );
       return;
     }
 
@@ -77,7 +129,7 @@ export class AuthService {
 
     await redis.set(`otp:register:${emailHash}`, otpHash, 'EX', OTP_TTL_SECONDS);
 
-    await sendOTPEmail(email, otp, 'register');
+    await deliverRegistrationEmail(() => sendOTPEmail(email, otp, 'register'));
   }
 
   static async requestOTP(email: string, ip: string): Promise<void> {
@@ -105,7 +157,7 @@ export class AuthService {
     const storedHash = await redis.get(`otp:register:${emailHash}`);
 
     if (!storedHash) {
-      throw new AuthenticationError('OTP_EXPIRED');
+      throw otpExpiredError();
     }
 
     const codeHash = this.hashValue(code);
@@ -137,13 +189,14 @@ export class AuthService {
       windowSeconds: 900
     });
 
+    // Every outcome below answers the same success, so the response never
+    // tells whether the email has an account (auth "Password recovery
+    // without account disclosure").
     const user = await db.orm.public.User.first({ email });
-    if (!user) {
-      throw new AuthenticationError('E-mail não encontrado no sistema.');
-    }
+    if (!user) return;
 
     if (user.authProvider === 'GOOGLE') {
-      await sendGoogleAccountNoticeEmail(email);
+      await this.deliverResetEmail(() => sendGoogleAccountNoticeEmail(email));
       return;
     }
 
@@ -157,7 +210,20 @@ export class AuthService {
 
     await redis.set(`otp:reset:${emailHash}`, otpHash, 'EX', OTP_TTL_SECONDS);
 
-    await sendOTPEmail(email, otp, 'password-reset');
+    await this.deliverResetEmail(() => sendOTPEmail(email, otp, 'password-reset'));
+  }
+
+  /**
+   * An unknown email sends nothing and can't fail, so a failed send for a
+   * known one is logged and swallowed rather than told apart
+   * (`user-safe-error-messages` D4). The screen offers "Gerar novamente".
+   */
+  private static async deliverResetEmail(send: () => Promise<void>): Promise<void> {
+    try {
+      await send();
+    } catch (error) {
+      logServerError('Auth', 'requestPasswordReset', error);
+    }
   }
 
   static async verifyPasswordResetOTP(email: string, code: string): Promise<{ valid: boolean, resetToken?: string }> {
@@ -180,7 +246,7 @@ export class AuthService {
     const storedHash = await redis.get(`otp:reset:${emailHash}`);
 
     if (!storedHash) {
-      throw new AuthenticationError('OTP_EXPIRED');
+      throw otpExpiredError();
     }
 
     const codeHash = this.hashValue(code);
@@ -199,11 +265,11 @@ export class AuthService {
 
   static async resetPassword(newPassword: string, resetToken: string): Promise<void> {
     if (!resetToken) {
-      throw new AuthorizationError('RESET_NOT_AUTHORIZED');
+      throw resetNotAuthorizedError();
     }
     const email = await redis.get(`reset_token:${resetToken}`);
     if (!email) {
-      throw new AuthorizationError('RESET_NOT_AUTHORIZED');
+      throw resetNotAuthorizedError();
     }
 
     const cleanEmail = email.trim().toLowerCase();
@@ -225,11 +291,11 @@ export class AuthService {
     data.email = data.email.trim().toLowerCase();
     const { email, password, name, phone, address, cpf } = data;
     if (!registerToken) {
-      throw new AuthorizationError('REGISTRATION_NOT_AUTHORIZED');
+      throw registrationNotAuthorizedError();
     }
     const tokenEmail = await redis.get(`register_token:${registerToken}`);
     if (!tokenEmail || tokenEmail.trim().toLowerCase() !== email) {
-      throw new AuthorizationError('REGISTRATION_NOT_AUTHORIZED');
+      throw registrationNotAuthorizedError();
     }
 
     // Before the token is consumed, so a buyer who fixes the address can retry.
@@ -398,12 +464,12 @@ export class AuthService {
 
     const storedHash = await redis.get(`otp:admin_mfa:${emailHash}`);
     if (!storedHash) {
-      throw new AuthenticationError('OTP_EXPIRED');
+      throw otpExpiredError();
     }
 
     const codeHash = this.hashValue(code);
     if (storedHash !== codeHash) {
-      throw new AuthenticationError('OTP_INVALID');
+      throw otpInvalidError();
     }
 
     await redis.del(`otp:admin_mfa:${emailHash}`);
@@ -442,12 +508,12 @@ export class AuthService {
     }
 
     if (!session || !session.user) {
-      throw new AuthorizationError('INVALID_SESSION');
+      throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'INVALID_SESSION');
     }
 
     if (new Date() > new Date(session.expiresAt)) {
       await db.orm.public.Session.where({ id: session.id }).delete();
-      throw new AuthorizationError('SESSION_EXPIRED');
+      throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'SESSION_EXPIRED');
     }
 
     // `session.include('user')`'s relation type is weaker than a direct
@@ -496,7 +562,7 @@ export class AuthService {
     // grace path) or the session was revoked meanwhile (logout) — refuse that (D7).
     if (rotatedCount === 0) {
       const stillExists = await db.orm.public.Session.where({ id: session.id }).first();
-      if (!stillExists) throw new AuthorizationError('INVALID_SESSION');
+      if (!stillExists) throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'INVALID_SESSION');
       return { accessToken: newAccessToken };
     }
 

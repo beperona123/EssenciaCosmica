@@ -321,6 +321,7 @@
       ],
       "tests": [
         "tests/e2e/auth.e2e.ts",
+        "tests/e2e/auth-error-disclosure.e2e.ts",
         "tests/e2e/admin-auth.e2e.ts",
         "tests/e2e/profile.e2e.ts",
         "tests/e2e/orders.e2e.ts",
@@ -342,6 +343,7 @@
       ],
       "tests": [
         "tests/e2e/auth.e2e.ts",
+        "tests/e2e/auth-error-disclosure.e2e.ts",
         "tests/e2e/google-auth.e2e.ts",
         "tests/e2e/google-sign-in.e2e.ts",
         "tests/e2e/complete-profile.e2e.ts",

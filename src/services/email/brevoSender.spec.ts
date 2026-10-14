@@ -43,6 +43,29 @@ describe('sendBrevoEmail', () => {
     ).rejects.toThrow(ExternalServiceError);
   });
 
+  it('keeps the email subject in the internal message only', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
+
+    const error = await sendBrevoEmail({ to: 'a@test.com', subject: 'Tentativa de cadastro - Conta existente', htmlContent: '<p>x</p>' }).catch(
+      (e) => e,
+    );
+
+    expect(error).toBeInstanceOf(ExternalServiceError);
+    expect(error.message).toContain('Tentativa de cadastro - Conta existente');
+    expect(error.message).toContain('401');
+    expect(error.userMessage).toBeUndefined();
+  });
+
+  it('keeps the network failure as the cause', async () => {
+    const networkError = new TypeError('fetch failed');
+    (global.fetch as jest.Mock).mockRejectedValue(networkError);
+
+    const error = await sendBrevoEmail({ to: 'a@test.com', subject: 'Subj', htmlContent: '<p>x</p>' }).catch((e) => e);
+
+    expect(error).toBeInstanceOf(ExternalServiceError);
+    expect(error.cause).toBe(networkError);
+  });
+
   it('resolves with the parsed Brevo response body when the send succeeds', async () => {
     (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
     await expect(

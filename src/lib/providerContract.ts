@@ -13,7 +13,8 @@ export function parseProviderResponse<S extends z.ZodType>(provider: string, sch
   if (!parsed.success) {
     const fields = parsed.error.issues.map((issue) => issue.path.join('.') || '(raiz)').join(', ');
     console.error(`[${provider}] resposta fora do contrato esperado: ${fields}`);
-    throw new ExternalServiceError(`Resposta inesperada da ${provider}.`);
+    // Internal only — reaches a client as generic copy (`user-safe-error-messages` D5).
+    throw new ExternalServiceError(`Resposta inesperada da ${provider} (campos: ${fields}).`);
   }
   return parsed.data;
 }

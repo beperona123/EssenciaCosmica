@@ -4,7 +4,8 @@ import { AddressService, CreateAddressDTO } from '@/services/address.service';
 import { getUserAction } from './authActions';
 import { revalidatePath } from 'next/cache';
 import { addressSchema, updateAddressSchema } from '@/schemas/address.schema';
-import { RateLimitError, ValidationError } from '@/lib/errors';
+import { AuthenticationError, RateLimitError, ValidationError } from '@/lib/errors';
+import { toActionError } from '@/lib/actionError';
 import { headers } from 'next/headers';
 import { z } from 'zod';
 import { getClientIp } from '@/lib/getClientIp';
@@ -19,14 +20,14 @@ export async function getUserAddressesAction() {
     const addresses = await AddressService.getUserAddresses(user.userId);
     return { data: addresses };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
+    return toActionError(error, 'getUserAddressesAction');
   }
 }
 
 export async function createAddressAction(data: CreateAddressDTO) {
   try {
     const user = await getUserAction();
-    if (!user || !user.userId) throw new Error('Não autenticado');
+    if (!user || !user.userId) throw new AuthenticationError('Não autenticado');
 
     const parseResult = addressSchema.safeParse(data);
     if (!parseResult.success) {
@@ -40,14 +41,14 @@ export async function createAddressAction(data: CreateAddressDTO) {
     revalidatePath('/perfil');
     return { success: true };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
+    return toActionError(error, 'createAddressAction');
   }
 }
 
 export async function updateAddressAction(id: string, data: Partial<CreateAddressDTO>) {
   try {
     const user = await getUserAction();
-    if (!user || !user.userId) throw new Error('Não autenticado');
+    if (!user || !user.userId) throw new AuthenticationError('Não autenticado');
 
     const parseResult = updateAddressSchema.safeParse(data);
     if (!parseResult.success) {
@@ -61,21 +62,21 @@ export async function updateAddressAction(id: string, data: Partial<CreateAddres
     revalidatePath('/perfil');
     return { success: true };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
+    return toActionError(error, 'updateAddressAction');
   }
 }
 
 export async function deleteAddressAction(id: string) {
   try {
     const user = await getUserAction();
-    if (!user || !user.userId) throw new Error('Não autenticado');
+    if (!user || !user.userId) throw new AuthenticationError('Não autenticado');
 
     await AddressService.deleteAddress(user.userId, id);
 
     revalidatePath('/perfil');
     return { success: true };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
+    return toActionError(error, 'deleteAddressAction');
   }
 }
 

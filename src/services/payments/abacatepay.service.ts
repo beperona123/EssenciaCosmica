@@ -69,8 +69,8 @@ async function request(path: string, init: RequestInit): Promise<unknown> {
         ...init.headers,
       },
     });
-  } catch {
-    throw new ExternalServiceError('Falha ao contatar a AbacatePay.');
+  } catch (cause) {
+    throw new ExternalServiceError('Falha ao contatar a AbacatePay.', { cause });
   }
 
   let json: { data?: unknown; error?: string | null; success?: boolean } | null = null;

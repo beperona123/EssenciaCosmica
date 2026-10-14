@@ -1,15 +1,41 @@
 /**
- * Base Application Error
+ * Generic pt-BR copy a client sees for a server-side failure that declares no
+ * `userMessage` of its own, keyed by `code` (`user-safe-error-messages` D1).
+ * `INTERNAL_SERVER_ERROR` also covers untyped throws and unknown codes.
+ */
+export const GENERIC_USER_MESSAGES: Record<string, string> = {
+  EXTERNAL_SERVICE_ERROR: 'Não foi possível concluir agora. Tente novamente em instantes.',
+  INFRASTRUCTURE_ERROR: 'Não foi possível concluir agora. Tente novamente em instantes.',
+  SERVICE_UNAVAILABLE: 'Serviço temporariamente indisponível. Tente novamente.',
+  INTERNAL_SERVER_ERROR: 'Erro interno no servidor.',
+};
+
+/** Options for a server-side failure: safe client copy, a more specific code, the underlying cause. */
+export type ServerErrorOptions = {
+  userMessage?: string;
+  code?: string;
+  cause?: unknown;
+};
+
+/**
+ * Base Application Error. `message` is for the server log; `userMessage` is
+ * the only text a client may see. A client error (4xx) is written for the
+ * user, so its `userMessage` defaults to `message`; a server-side failure
+ * (5xx) has none unless it declares one, and gets generic copy instead.
  */
 export class ApplicationError extends Error {
+  public userMessage?: string;
+
   constructor(
     message: string,
     public code: string,
     public statusCode: number = 500,
-    public details?: Record<string, unknown>
+    public details?: Record<string, unknown>,
+    options: { userMessage?: string; cause?: unknown } = {}
   ) {
-    super(message);
+    super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.name = this.constructor.name;
+    this.userMessage = options.userMessage ?? (statusCode < 500 ? message : undefined);
     Error.captureStackTrace(this, this.constructor);
   }
 }
@@ -24,20 +50,21 @@ export class ValidationError extends ApplicationError {
 }
 
 /**
- * 401 - Authentication Error (Invalid password, unverified OTP)
+ * 401 - Authentication Error (Invalid password, unverified OTP). `code` names
+ * the specific failure (`OTP_EXPIRED`, …) for clients that branch on it.
  */
 export class AuthenticationError extends ApplicationError {
-  constructor(message: string = 'Autenticação falhou') {
-    super(message, 'AUTHENTICATION_ERROR', 401);
+  constructor(message: string = 'Autenticação falhou', code: string = 'AUTHENTICATION_ERROR') {
+    super(message, code, 401);
   }
 }
 
 /**
- * 403 - Authorization Error (Forbidden role/access)
+ * 403 - Authorization Error (Forbidden role/access, stale flow token)
  */
 export class AuthorizationError extends ApplicationError {
-  constructor(message: string = 'Acesso Negado') {
-    super(message, 'AUTHORIZATION_ERROR', 403);
+  constructor(message: string = 'Acesso Negado', code: string = 'AUTHORIZATION_ERROR') {
+    super(message, code, 403);
   }
 }
 
@@ -69,11 +96,12 @@ export class RateLimitError extends ApplicationError {
 }
 
 /**
- * 502/503 - External Service Error (Brevo, Stripe, etc)
+ * 502 - External Service Error (Brevo, AbacatePay, SuperFrete, …). `message`
+ * may carry provider detail: it is logged, never sent.
  */
 export class ExternalServiceError extends ApplicationError {
-  constructor(message: string = 'Serviço externo indisponível') {
-    super(message, 'EXTERNAL_SERVICE_ERROR', 502);
+  constructor(message: string = 'Serviço externo indisponível', options: ServerErrorOptions = {}) {
+    super(message, options.code ?? 'EXTERNAL_SERVICE_ERROR', 502, undefined, options);
   }
 }
 
@@ -81,11 +109,12 @@ export class ExternalServiceError extends ApplicationError {
  * 500 - Infrastructure Error (missing/invalid required configuration, e.g. an
  * unset signing secret). Fails closed rather than falling through to the
  * generic unhandled-exception branch, so misconfiguration is a deliberate,
- * logged 500 rather than an accident.
+ * logged 500 rather than an accident. `message` may name settings: it is
+ * logged, never sent.
  */
 export class InfrastructureError extends ApplicationError {
-  constructor(message: string = 'Erro de configuração do servidor.') {
-    super(message, 'INFRASTRUCTURE_ERROR', 500);
+  constructor(message: string = 'Erro de configuração do servidor.', options: ServerErrorOptions = {}) {
+    super(message, options.code ?? 'INFRASTRUCTURE_ERROR', 500, undefined, options);
   }
 }
 
@@ -97,7 +126,59 @@ export class InfrastructureError extends ApplicationError {
  * than granting unverified stock.
  */
 export class ServiceUnavailableError extends ApplicationError {
-  constructor(message: string = 'Serviço temporariamente indisponível. Tente novamente.') {
-    super(message, 'SERVICE_UNAVAILABLE', 503);
+  constructor(message: string = 'Serviço temporariamente indisponível. Tente novamente.', options: ServerErrorOptions = {}) {
+    super(message, options.code ?? 'SERVICE_UNAVAILABLE', 503, undefined, options);
   }
+}
+
+/**
+ * Gives a server-side failure from `promise` the user-facing message its
+ * route's audience should see, keyed by `code` — e.g. supplier-free copy on a
+ * storefront route, a provider-naming message on an admin one. A service
+ * shared by both audiences doesn't guess its caller; the route decides
+ * (`user-safe-error-messages` D5). Client errors and failures that already
+ * declare a `userMessage` pass through untouched.
+ */
+export async function withUserMessages<T>(promise: Promise<T>, byCode: Partial<Record<string, string>>): Promise<T> {
+  try {
+    return await promise;
+  } catch (error) {
+    if (error instanceof ApplicationError && error.statusCode >= 500 && error.userMessage === undefined) {
+      error.userMessage = byCode[error.code];
+    }
+    throw error;
+  }
+}
+
+export type ClientErrorBody = { error: string; code: string; details?: Record<string, unknown> };
+
+/**
+ * What a client may be told about `error`: its user-facing message (or the
+ * generic copy for its code), its `code`, and `details` for validation
+ * failures only. The single rule `apiHandler` and `toActionError` share.
+ */
+export function toClientError(error: unknown): { status: number; body: ClientErrorBody; isServerSide: boolean } {
+  if (!(error instanceof ApplicationError)) {
+    return {
+      status: 500,
+      body: { error: GENERIC_USER_MESSAGES.INTERNAL_SERVER_ERROR, code: 'INTERNAL_SERVER_ERROR' },
+      isServerSide: true,
+    };
+  }
+  const message =
+    error.userMessage ?? GENERIC_USER_MESSAGES[error.code] ?? GENERIC_USER_MESSAGES.INTERNAL_SERVER_ERROR;
+  const body: ClientErrorBody = { error: message, code: error.code };
+  if (error instanceof ValidationError && error.details !== undefined) body.details = error.details;
+  return { status: error.statusCode, body, isServerSide: error.statusCode >= 500 };
+}
+
+/**
+ * Logs a server-side failure before its sanitized response leaves: where it
+ * happened, its code and internal message, then the error itself (stack and
+ * `cause` included).
+ */
+export function logServerError(prefix: string, where: string, error: unknown): void {
+  const code = error instanceof ApplicationError ? error.code : 'INTERNAL_SERVER_ERROR';
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`[${prefix}] ${where} ${code}: ${message}`, error);
 }

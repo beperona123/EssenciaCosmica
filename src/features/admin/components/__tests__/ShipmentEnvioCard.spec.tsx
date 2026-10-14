@@ -7,6 +7,11 @@ import { ShipmentEnvioCard, type ShipmentView } from '../ShipmentEnvioCard';
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
+const mockToastError = jest.fn();
+jest.mock('@/lib/toast', () => ({
+  appToast: { success: jest.fn(), error: (...args: unknown[]) => mockToastError(...args) },
+}));
+
 // Radix Select needs these in jsdom.
 beforeAll(() => {
   window.HTMLElement.prototype.scrollIntoView = jest.fn();
@@ -188,6 +193,47 @@ describe('ShipmentEnvioCard', () => {
     await waitFor(() => {
       const updated = onShipmentChange.mock.calls.at(-1)?.[0] as ShipmentView;
       expect(updated.packagingConfirmedAt).toBeTruthy();
+    });
+  });
+
+  // user-facing-errors "Admin sees an actionable provider failure": a blocked
+  // dispatch is explained in pt-BR, never by its raw result code.
+  describe('a blocked dispatch', () => {
+    async function dispatchBlockedWith(error: string) {
+      mockedAxios.post.mockResolvedValue({ data: { data: [{ shipmentId: 'shipment-1', ok: false, error, taskId: 'task-1' }] } });
+      render(
+        <ShipmentEnvioCard
+          orderId="order-1"
+          shipment={shipment({ packagingConfirmedAt: '2026-02-02T00:00:00.000Z' })}
+          blockedReason={null}
+          onShipmentChange={jest.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Despachar' }));
+      await waitFor(() => expect(mockToastError).toHaveBeenCalled());
+      return String(mockToastError.mock.calls.at(-1)?.[0]);
+    }
+
+    it('a SuperFrete failure names the provider, suggests a retry and points to the task', async () => {
+      const message = await dispatchBlockedWith('SHIPMENT_EXCEPTION');
+      expect(message).toContain('SuperFrete');
+      expect(message).toMatch(/tente novamente/i);
+      expect(message).toMatch(/tarefa/i);
+      expect(message).not.toContain('SHIPMENT_EXCEPTION');
+    });
+
+    it.each(['WALLET_LOW_BALANCE', 'LABEL_CAP_REACHED', 'NFE_EMISSION_FAILED', 'PACKAGING_NOT_CONFIRMED', 'STORE_CONFIG_INCOMPLETE'])(
+      '%s is explained in pt-BR, not printed',
+      async (code) => {
+        const message = await dispatchBlockedWith(code);
+        expect(message).not.toContain(code);
+        expect(message.length).toBeGreaterThan('Despacho bloqueado.'.length);
+      },
+    );
+
+    it('an unknown code still never reaches the toast', async () => {
+      const message = await dispatchBlockedWith('SOMETHING_NEW');
+      expect(message).not.toContain('SOMETHING_NEW');
     });
   });
 });

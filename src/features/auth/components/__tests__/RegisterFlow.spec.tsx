@@ -127,3 +127,64 @@ describe('RegisterFlow OTP & Store Sync', () => {
     await waitFor(() => expect(resend).toBeDisabled());
   });
 });
+
+// user-facing-errors "Clients render only the user-facing message and branch on code".
+describe('RegisterFlow error copy', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useRegisterStore.getState().clearState();
+  });
+
+  async function advanceToCodeStep() {
+    fireEvent.change(screen.getByPlaceholderText('Seu e-mail'), { target: { value: 'user@example.com' } });
+    mockedAxios.post.mockResolvedValueOnce({ data: { success: true } });
+    fireEvent.click(screen.getByRole('button', { name: /cadastrar email/i }));
+    await waitFor(() => expect(screen.getByText('Verifique seu e-mail')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(screen.getByText('Insira o Código')).toBeInTheDocument());
+  }
+
+  async function submitCode(rejection: unknown) {
+    const digitInputs = document.querySelectorAll('input[autocomplete="one-time-code"]');
+    fireEvent.change(digitInputs[0], { target: { value: '654321' } });
+    mockedAxios.post.mockRejectedValueOnce(rejection);
+    fireEvent.click(screen.getByRole('button', { name: /confirmar código/i }));
+  }
+
+  it('shows the "Código Expirado" title and the server copy for OTP_EXPIRED', async () => {
+    render(<RegisterFlow />);
+    await advanceToCodeStep();
+
+    await submitCode({ response: { status: 401, data: { error: 'Seu código expirou. Solicite um novo.', code: 'OTP_EXPIRED' } } });
+
+    await waitFor(() => expect(screen.getByText('Código Expirado')).toBeInTheDocument());
+    expect(screen.getByText('Seu código expirou. Solicite um novo.')).toBeInTheDocument();
+  });
+
+  it('never renders a raw code, even when the body carries no message', async () => {
+    render(<RegisterFlow />);
+    await advanceToCodeStep();
+
+    await submitCode({ response: { status: 401, data: { code: 'OTP_EXPIRED' } } });
+
+    await waitFor(() => expect(screen.getByText('Código Expirado')).toBeInTheDocument());
+    expect(screen.queryByText(/OTP_EXPIRED/)).not.toBeInTheDocument();
+  });
+
+  it('a failed sign-up email shows the server\'s neutral copy', async () => {
+    mockedAxios.post.mockRejectedValueOnce({
+      response: {
+        status: 502,
+        data: { error: 'Não foi possível enviar o e-mail agora. Tente novamente em instantes.', code: 'EMAIL_DELIVERY_FAILED' },
+      },
+    });
+    render(<RegisterFlow />);
+
+    fireEvent.change(screen.getByPlaceholderText('Seu e-mail'), { target: { value: 'user@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /cadastrar email/i }));
+
+    await waitFor(() =>
+      expect(screen.getByText('Não foi possível enviar o e-mail agora. Tente novamente em instantes.')).toBeInTheDocument(),
+    );
+  });
+});

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiHandler } from '@/lib/apiHandler';
 import { requireAuth } from '@/lib/authGuard';
+import { withUserMessages } from '@/lib/errors';
 import { PixChargeService } from '@/services/payments/pix-charge.service';
 
 /**
@@ -14,7 +15,10 @@ export const POST = apiHandler(async (req: NextRequest, context?: { params: Prom
   const { userId } = await requireAuth(req);
   const { id } = await context!.params;
 
-  const { charge, created } = await PixChargeService.getOrCreate(userId, id);
+  // Storefront: the provider is never named (user-facing-errors).
+  const { charge, created } = await withUserMessages(PixChargeService.getOrCreate(userId, id), {
+    EXTERNAL_SERVICE_ERROR: 'Não foi possível gerar o Pix agora. Tente novamente em instantes.',
+  });
 
   return NextResponse.json({ data: charge }, { status: created ? 201 : 200 });
 });

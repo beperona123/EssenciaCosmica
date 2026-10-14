@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
 import { apiHandler } from '@/lib/apiHandler';
-import { ValidationError } from '@/lib/errors';
+import { validationErrorFromZod } from '@/lib/zodValidationError';
 import { loginSchema } from '@/schemas/auth.schema';
 import { getClientIp } from '@/lib/getClientIp';
 import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
@@ -10,10 +10,7 @@ import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, sessionCookieOptions } fro
 export const POST = apiHandler(async (req: NextRequest) => {
   const body = await req.json();
   const parseResult = loginSchema.safeParse(body);
-  if (!parseResult.success) {
-    const errorMessages = parseResult.error.issues.map((e) => e.message).join(', ');
-    throw new ValidationError('Dados de login inválidos: ' + errorMessages);
-  }
+  if (!parseResult.success) throw validationErrorFromZod(parseResult.error);
   const { email, password } = parseResult.data;
 
   const ip = getClientIp(req);

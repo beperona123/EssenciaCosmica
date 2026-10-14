@@ -19,29 +19,36 @@ export async function sendBrevoEmail(params: {
     return null;
   }
 
-  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'api-key': apiKey,
-    },
-    body: JSON.stringify({
-      sender: SENDER,
-      to: [{ email: params.to }],
-      subject: params.subject,
-      htmlContent: params.htmlContent,
-    }),
-  });
+  // The subject and status are for the server log only: an `ExternalServiceError`
+  // reaches a client as generic copy (`user-safe-error-messages` D5).
+  let response: Response;
+  try {
+    response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'api-key': apiKey,
+      },
+      body: JSON.stringify({
+        sender: SENDER,
+        to: [{ email: params.to }],
+        subject: params.subject,
+        htmlContent: params.htmlContent,
+      }),
+    });
+  } catch (cause) {
+    throw new ExternalServiceError(`Brevo unreachable sending "${params.subject}"`, { cause });
+  }
 
   if (!response.ok) {
-    throw new ExternalServiceError(`Failed to send email: ${params.subject}`);
+    throw new ExternalServiceError(`Brevo refused "${params.subject}" (HTTP ${response.status})`);
   }
 
   let body: unknown;
   try {
     body = await response.json();
-  } catch {
-    throw new ExternalServiceError(`Failed to send email: ${params.subject}`);
+  } catch (cause) {
+    throw new ExternalServiceError(`Brevo sent an unreadable response for "${params.subject}"`, { cause });
   }
   return parseProviderResponse('Brevo', brevoSendResultSchema, body);
 }

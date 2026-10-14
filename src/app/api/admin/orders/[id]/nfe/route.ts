@@ -2,8 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
-import { ValidationError } from '@/lib/errors';
+import { ValidationError, withUserMessages } from '@/lib/errors';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
+
+// Admin-facing: names the provider so the admin can act, never its raw
+// response or setting names (user-facing-errors). Store-config gaps and an
+// unset Dados Jah credential both surface as INFRASTRUCTURE_ERROR.
+const NFE_ADMIN_MESSAGES = {
+  EXTERNAL_SERVICE_ERROR: 'A Dados Jah não respondeu. Tente novamente.',
+  INFRASTRUCTURE_ERROR: 'A emissão de NF-e não está totalmente configurada. Revise as configurações fiscais da loja.',
+};
 
 const cancelSchema = z.object({
   justificativa: z
@@ -17,7 +25,7 @@ export const POST = apiHandler(async (req: NextRequest, context?: { params: Prom
   await requireAdmin(req);
   const { id } = await context!.params;
 
-  const fiscalDocument = await FiscalService.emitForOrder(id);
+  const fiscalDocument = await withUserMessages(FiscalService.emitForOrder(id), NFE_ADMIN_MESSAGES);
   return NextResponse.json({ data: fiscalDocument }, { status: 200 });
 });
 
@@ -30,6 +38,9 @@ export const DELETE = apiHandler(async (req: NextRequest, context?: { params: Pr
   const parsed = cancelSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Justificativa inválida');
 
-  const fiscalDocument = await FiscalService.cancelForOrder(id, parsed.data.justificativa);
+  const fiscalDocument = await withUserMessages(
+    FiscalService.cancelForOrder(id, parsed.data.justificativa),
+    NFE_ADMIN_MESSAGES,
+  );
   return NextResponse.json({ data: fiscalDocument }, { status: 200 });
 });

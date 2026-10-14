@@ -24,6 +24,42 @@ describe('AbacatePayService', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  // user-facing-errors "Provider and configuration failures never become client copy".
+  describe('failure detail stays internal', () => {
+    it('keeps the provider\'s own error text in the internal message only', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        json: async () => ({ success: false, error: 'Invalid customer taxId 000.000.000-00', data: null }),
+      });
+
+      const error = await AbacatePayService.createPixCharge({ amount: 1000, externalId: 'order-1' }).catch((e) => e);
+
+      expect(error).toBeInstanceOf(ExternalServiceError);
+      expect(error.message).toContain('Invalid customer taxId');
+      expect(error.userMessage).toBeUndefined();
+    });
+
+    it('keeps the network failure as the cause', async () => {
+      const networkError = new TypeError('fetch failed');
+      (global.fetch as jest.Mock).mockRejectedValue(networkError);
+
+      const error = await AbacatePayService.createPixCharge({ amount: 1000, externalId: 'order-1' }).catch((e) => e);
+
+      expect(error).toBeInstanceOf(ExternalServiceError);
+      expect(error.cause).toBe(networkError);
+      expect(error.userMessage).toBeUndefined();
+    });
+
+    it('names the missing setting in the internal message only', async () => {
+      delete process.env.ABACATEPAY_API_KEY;
+
+      const error = await AbacatePayService.createPixCharge({ amount: 1000, externalId: 'order-1' }).catch((e) => e);
+
+      expect(error.message).toContain('ABACATEPAY_API_KEY');
+      expect(error.userMessage).toBeUndefined();
+    });
+  });
+
   it('creates a PIX charge with the Bearer token and PIX method', async () => {
     (global.fetch as jest.Mock).mockResolvedValue({
       ok: true,

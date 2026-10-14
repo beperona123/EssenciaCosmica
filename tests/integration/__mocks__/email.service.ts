@@ -6,20 +6,29 @@ import type { OtpPurpose } from '@/services/email/otpCopy';
 
 // The ESM integration config doesn't inject `jest` as an ambient global (see
 // orders-pix.integration.ts), so per-case failure simulation is done via a
-// plain mutable flag + setter instead of a jest mock override.
-let failNextOTPSend = false;
+// plain mutable flag + setter instead of a jest mock override. The flag fails
+// the next send of any kind — the OTP code or an account notice.
+let failNextSend = false;
 
-export function __setFailNextOTPSend(shouldFail: boolean): void {
-  failNextOTPSend = shouldFail;
+export function __setFailNextEmailSend(shouldFail: boolean): void {
+  failNextSend = shouldFail;
 }
 
-export async function sendOTPEmail(_email: string, _code: string, _purpose: OtpPurpose): Promise<void> {
-  if (failNextOTPSend) {
-    failNextOTPSend = false;
-    throw new ExternalServiceError('Failed to send OTP email');
+function failIfArmed(subject: string): void {
+  if (failNextSend) {
+    failNextSend = false;
+    throw new ExternalServiceError(`Failed to send email: ${subject}`);
   }
 }
 
-export async function sendGoogleAccountNoticeEmail(_email: string): Promise<void> {}
+export async function sendOTPEmail(_email: string, _code: string, _purpose: OtpPurpose): Promise<void> {
+  failIfArmed('Seu código de verificação');
+}
 
-export async function sendExistingAccountNoticeEmail(_email: string): Promise<void> {}
+export async function sendGoogleAccountNoticeEmail(_email: string): Promise<void> {
+  failIfArmed('Tentativa de cadastro - Conta Google');
+}
+
+export async function sendExistingAccountNoticeEmail(_email: string): Promise<void> {
+  failIfArmed('Tentativa de cadastro - Conta existente');
+}

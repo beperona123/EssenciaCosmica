@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import axios from 'axios';
-import { apiErrorMessage, hasErrorResponse } from '@/lib/httpError';
+import { apiErrorCode, apiErrorMessage, hasErrorResponse } from '@/lib/httpError';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -157,7 +157,7 @@ function CodeForm({ email, setResetToken, setCurrentStep, setModalState, closeMo
       if (hasErrorResponse(e)) {
         setModalState({
           isOpen: true,
-          title: 'Código Inválido',
+          title: apiErrorCode(e) === 'OTP_EXPIRED' ? 'Código Expirado' : 'Código Inválido',
           type: 'error',
           message: apiErrorMessage(e, 'O código informado está incorreto ou expirado.'),
           onConfirm: closeModal

@@ -104,6 +104,16 @@ describe('ReservationService.grant', () => {
     );
   });
 
+  it('a Redis failure carries the stock copy for the buyer and keeps the driver error internal', async () => {
+    const driverError = new Error('ECONNREFUSED 127.0.0.1:6379');
+    redisMock.eval.mockRejectedValue(driverError);
+
+    const error = await ReservationService.grant('cart-1', null, 'batch-1', 1).catch((e) => e);
+
+    expect(error.userMessage).toBe('Não foi possível reservar o estoque agora. Tente novamente.');
+    expect(error.cause).toBe(driverError);
+  });
+
   it('rejects an unknown batch with NotFoundError, not a 503', async () => {
     batchFirst.mockResolvedValue(null);
     await expect(ReservationService.grant('cart-1', null, 'missing', 1)).rejects.toBeInstanceOf(

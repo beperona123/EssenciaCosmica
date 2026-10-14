@@ -24,6 +24,7 @@ import { useRegisterStore } from '@/store/useRegisterStore';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { baseRegisterSchema } from '@/schemas/auth.schema';
 import axios from 'axios';
+import { apiErrorCode, apiErrorMessage, errorStatus } from '@/lib/httpError';
 import {
   Form,
   FormControl,
@@ -90,7 +91,7 @@ function EmailForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
         isOpen: true,
         type: 'error',
         title: 'Erro',
-        message: (error as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Ocorreu um erro',
+        message: apiErrorMessage(error, 'Ocorreu um erro'),
         onConfirm: closeModal
       });
       return;
@@ -194,15 +195,14 @@ function CodeForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
         });
         setTimeLeft(1800);
       } catch (error) {
-        const err = error as { response?: { status?: number; data?: { code?: string; error?: string } } };
-        const isRateLimit = err.response?.status === 429 || err.response?.data?.code === 'TOO_MANY_REQUESTS';
+        const isRateLimit = errorStatus(error) === 429 || apiErrorCode(error) === 'TOO_MANY_REQUESTS';
         setModalState({
           isOpen: true,
           type: 'error',
           title: isRateLimit ? 'Limite Atingido' : 'Erro',
           message: isRateLimit
             ? 'Você atingiu o limite de códigos gerados para o seu e-mail. Tente novamente em 15 minutos.'
-            : (err.response?.data?.error || 'Muitas requisições'),
+            : apiErrorMessage(error, 'Não foi possível gerar um novo código.'),
           onConfirm: closeModal
         });
       }
@@ -218,13 +218,11 @@ function CodeForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
       const response = await axios.post('/api/auth/verify-otp', { email: email || '', code: data.code });
       updateState({ registerToken: response.data.registerToken });
     } catch (error) {
-      const err = error as { response?: { data?: { code?: string; error?: string } } };
-      const errCode = err.response?.data?.code;
       setModalState({
         isOpen: true,
-        title: errCode === 'OTP_EXPIRED' ? 'Código Expirado' : 'Código Inválido',
+        title: apiErrorCode(error) === 'OTP_EXPIRED' ? 'Código Expirado' : 'Código Inválido',
         type: 'error',
-        message: err.response?.data?.error || 'Erro ao verificar',
+        message: apiErrorMessage(error, 'Erro ao verificar'),
         onConfirm: closeModal
       });
       return;
@@ -399,14 +397,12 @@ function PasswordForm({ setModalState, closeModal }: StepProps) {
         }
       });
     } catch (error) {
-      const err = error as { response?: { data?: { code?: string; error?: string } } };
-      const errCode = err.response?.data?.code;
       setModalState({
         isOpen: true,
         type: 'error',
         title: 'Erro no Cadastro',
-        message: err.response?.data?.error || 'Erro interno',
-        onConfirm: errCode === 'OAUTH_CONFLICT' ? () => { window.location.href = '/login'; } : closeModal
+        message: apiErrorMessage(error, 'Erro interno'),
+        onConfirm: apiErrorCode(error) === 'OAUTH_CONFLICT' ? () => { window.location.href = '/login'; } : closeModal
       });
       return;
     }

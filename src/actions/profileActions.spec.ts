@@ -55,7 +55,7 @@ jest.mock('@/services/address.service', () => ({
   AddressService: { assertMatchesCep: (...args: unknown[]) => mockAssertMatchesCep(...args) },
 }));
 
-import { ValidationError } from '@/lib/errors';
+import { GENERIC_USER_MESSAGES, ValidationError } from '@/lib/errors';
 import { completeProfileAction } from './profileActions';
 
 // The masked shape the /completar-perfil form submits.
@@ -141,7 +141,7 @@ describe('completeProfileAction', () => {
 
     const result = await completeProfileAction(VALID_DATA);
 
-    expect(result).toEqual({ error: 'O estado não corresponde ao CEP.' });
+    expect(result).toEqual({ error: 'O estado não corresponde ao CEP.', code: 'VALIDATION_ERROR' });
     expect(mockAssertMatchesCep).toHaveBeenCalledWith(
       expect.objectContaining({ cep: '01000-000', city: 'São Paulo', state: 'SP' }),
     );
@@ -149,5 +149,26 @@ describe('completeProfileAction', () => {
     expect(mockUserWhere).not.toHaveBeenCalled();
     expect(mockCreateOrUpdateMainAddress).not.toHaveBeenCalled();
     expect(mockCookieStore.set).not.toHaveBeenCalled();
+  });
+
+  // user-facing-errors "Server Actions follow the same disclosure rules".
+  it('a database driver error → generic copy and INTERNAL_SERVER_ERROR, the driver text only in the log', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockCreateOrUpdateMainAddress.mockRejectedValueOnce(
+      new Error('duplicate key value violates unique constraint "Address_pkey"'),
+    );
+
+    const result = await completeProfileAction(VALID_DATA);
+
+    expect(result).toEqual({ error: GENERIC_USER_MESSAGES.INTERNAL_SERVER_ERROR, code: 'INTERNAL_SERVER_ERROR' });
+    expect(JSON.stringify(errorSpy.mock.calls)).toContain('completeProfileAction');
+    expect(errorSpy.mock.calls.flat().some((arg) => String(arg).includes('Address_pkey'))).toBe(true);
+    errorSpy.mockRestore();
+  });
+
+  it('a signed-out caller gets the "Não autenticado" copy, not the generic one', async () => {
+    mockGetUserAction.mockResolvedValueOnce(null);
+
+    expect(await completeProfileAction(VALID_DATA)).toEqual({ error: 'Não autenticado', code: 'AUTHENTICATION_ERROR' });
   });
 });
