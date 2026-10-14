@@ -1,5 +1,20 @@
 import { ExternalServiceError, InfrastructureError, ValidationError } from '@/lib/errors';
+
+// MOCK_ABACATEPAY remembers simulated payments in Redis (design D6 of
+// abacatepay-webhook-signature-verification); an in-memory stand-in keeps unit specs offline.
+const mockRedisStore = new Map<string, string>();
+jest.mock('@/lib/redis', () => ({
+  redis: {
+    get: jest.fn(async (key: string) => mockRedisStore.get(key) ?? null),
+    set: jest.fn(async (key: string, value: string) => {
+      mockRedisStore.set(key, value);
+      return 'OK';
+    }),
+  },
+}));
+
 import { AbacatePayService } from './abacatepay.service';
+import { markMockChargePaid } from './abacatepay.mock';
 import { chargeStatusSchema, pixChargeSchema } from './abacatepay.schema';
 
 const originalFetch = global.fetch;
@@ -339,16 +354,31 @@ describe('AbacatePayService', () => {
       expect(expiresInMs).toBeLessThanOrEqual(31_000);
     });
 
-    it('always reports a canned charge as PENDING with no network call', async () => {
+    beforeEach(() => {
+      mockRedisStore.clear();
+    });
+
+    it('reports an unpaid canned charge as PENDING with no network call', async () => {
       const status = await AbacatePayService.checkCharge('mock_1');
       expect(global.fetch).not.toHaveBeenCalled();
-      expect(status.status).toBe('PENDING');
+      expect(status).toMatchObject({ id: 'mock_1', status: 'PENDING' });
     });
 
     it('reports a simulated payment as PAID with no network call', async () => {
       const status = await AbacatePayService.simulatePayment('mock_1');
       expect(global.fetch).not.toHaveBeenCalled();
       expect(status.status).toBe('PAID');
+    });
+
+    it('remembers a simulated payment, so a later checkCharge reads PAID', async () => {
+      await AbacatePayService.simulatePayment('mock_1');
+      await expect(AbacatePayService.checkCharge('mock_1')).resolves.toMatchObject({ id: 'mock_1', status: 'PAID' });
+      await expect(AbacatePayService.checkCharge('mock_2')).resolves.toMatchObject({ status: 'PENDING' });
+    });
+
+    it('reads a charge marked paid by a test through markMockChargePaid as PAID', async () => {
+      await markMockChargePaid('mock_3');
+      await expect(AbacatePayService.checkCharge('mock_3')).resolves.toMatchObject({ status: 'PAID' });
     });
   });
 });

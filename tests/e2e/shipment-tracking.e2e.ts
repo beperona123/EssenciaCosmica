@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
-import { abacatePayWebhookEvent } from '../abacatepayWebhookEvent';
+import { abacatePayWebhookPost, mockChargeIdFor, payMockCharge } from '../abacatepayWebhookEvent';
 import type { APIResponse, Page } from '@playwright/test';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
@@ -159,6 +159,7 @@ async function seedDispatchableOrder(): Promise<{ orderId: string; buyerEmail: s
 
   await db.orm.public.Order.create({
     id: orderId,
+    pixChargeId: mockChargeIdFor(orderId),
     userId,
     status: 'AWAITING_PAYMENT',
     subtotal: '100.00',
@@ -231,12 +232,8 @@ test.describe('Shipment tracking webhooks', () => {
 
     // "Approve payment" the same way the real AbacatePay webhook would —
     // drafts a shipment via FulfilmentOrchestrator.
-    const paymentWebhookRes = await page.request.post(
-      `/api/webhooks/payment-confirmation?webhookSecret=${encodeURIComponent(process.env.ABACATEPAY_WEBHOOK_SECRET ?? 'test-abacatepay-webhook-secret')}`,
-      {
-        data: abacatePayWebhookEvent(orderId),
-      },
-    );
+    await payMockCharge(orderId);
+    const paymentWebhookRes = await page.request.post(...abacatePayWebhookPost(orderId, process.env.ABACATEPAY_WEBHOOK_SECRET ?? 'test-abacatepay-webhook-secret'));
     expect(paymentWebhookRes.status()).toBe(200);
 
     const draftShipment = await db.orm.public.Shipment.where({ orderId }).first();

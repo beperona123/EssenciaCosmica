@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/apiHandler';
 import { AuthenticationError, InfrastructureError, ValidationError } from '@/lib/errors';
-import { OrderService } from '@/services/orders/order.service';
+import { isValidAbacatePaySignature } from '@/services/payments/abacatepay-webhook-signature';
+import { PaymentConfirmationService } from '@/services/payments/payment-confirmation.service';
 import { FulfilmentOrchestrator } from '@/services/orders/fulfilmentOrchestrator';
 
 /**
@@ -41,17 +42,20 @@ function timingSafeEqualStrings(a: string, b: string): boolean {
 
 /**
  * AbacatePay webhook: `AWAITING_PAYMENT → PAYMENT_APPROVED` on a completed PIX
- * charge. AbacatePay authenticates callbacks with a secret appended to the
- * registered URL's query string (`?webhookSecret=...`) — see
- * https://docs.abacatepay.com/pages/webhooks/reference. Fails closed when our
- * side of that secret (`ABACATEPAY_WEBHOOK_SECRET`) is unset.
+ * charge (`abacatepay-webhook-signature-verification`).
  *
- * NOTE: AbacatePay's dashboard may additionally surface an
- * `X-Webhook-Signature` HMAC header for this endpoint; the exact header name
- * and signed payload were not pinned down from their docs at implementation
- * time, so it isn't verified here yet. Confirm from your dashboard's webhook
- * setup screen and add it alongside the query-secret check if present.
+ * - **Authentication:** the `X-Webhook-Secret` header, compared in constant
+ *   time with `ABACATEPAY_WEBHOOK_SECRET` before the body is read. Fails closed
+ *   when that env var is unset. AbacatePay also appends the secret as a
+ *   `?webhookSecret=` query to every delivery; that copy is never read (D1),
+ *   and webhook requests are kept out of the request log (D7, `next.config.ts`).
+ * - **Integrity:** `X-Webhook-Signature`, an HMAC of the exact raw body under
+ *   AbacatePay's *published* key. Anyone can compute it, so it proves the body
+ *   is an unaltered AbacatePay delivery, not who sent it (D2).
+ * - **Proof of payment:** `PaymentConfirmationService` approves only after
+ *   AbacatePay's API reports the order's own stored charge as paid (D5).
  *
+ * See https://docs.abacatepay.com/pages/webhooks.
  * Contract: `specs/customer-order-lifecycle/spec.md`.
  */
 export const POST = apiHandler(async (req: NextRequest) => {
@@ -60,14 +64,20 @@ export const POST = apiHandler(async (req: NextRequest) => {
     throw new InfrastructureError('Webhook de pagamento não configurado.');
   }
 
-  const provided = req.nextUrl.searchParams.get('webhookSecret');
+  const provided = req.headers.get('x-webhook-secret');
   if (!provided || !timingSafeEqualStrings(provided, secret)) {
+    throw new AuthenticationError('Assinatura ausente ou inválida.');
+  }
+
+  // One read: the signature is checked over exactly the bytes that are parsed (D3).
+  const rawBody = await req.text();
+  if (!isValidAbacatePaySignature(rawBody, req.headers.get('x-webhook-signature'))) {
     throw new AuthenticationError('Assinatura ausente ou inválida.');
   }
 
   let json: unknown;
   try {
-    json = await req.json();
+    json = JSON.parse(rawBody);
   } catch {
     throw new ValidationError('Corpo da requisição inválido.');
   }
@@ -79,7 +89,8 @@ export const POST = apiHandler(async (req: NextRequest) => {
     return NextResponse.json({ ignored: true }, { status: 200 });
   }
 
-  const { order, changed } = await OrderService.confirmPayment(externalId);
+  // Approves only after AbacatePay's API reports the order's own stored charge as paid (D5).
+  const { order, changed } = await PaymentConfirmationService.confirmFromWebhook(externalId);
 
   // Best-effort fulfilment pipeline (quote relock, shipment draft, NF-e
   // emission) — never blocks the webhook's 200; each step's own failure is
