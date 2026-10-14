@@ -13,6 +13,7 @@ import { ShippingQuoteService } from './shipping-quote.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import { OrderService } from '@/services/orders/order.service';
+import { findUnlaunchedItem } from '@/services/orders/unlaunchedItem';
 import {
   sendShippedEmail,
   sendDeliveredEmail,
@@ -349,7 +350,7 @@ export class ShipmentService {
       }
 
       const orderItems = (order.orderItems ?? []) as Array<Record<string, unknown>>;
-      const unlaunched = orderItems.find((item) => (item.batch as Record<string, unknown> | null | undefined)?.status !== 'ACTIVE');
+      const unlaunched = findUnlaunchedItem(orderItems);
       if (unlaunched) {
         const task = await AdminTaskService.raise('PRE_SALE_ITEM_PENDING', {
           orderId: order.id as string,

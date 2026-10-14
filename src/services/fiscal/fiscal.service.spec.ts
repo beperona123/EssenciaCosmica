@@ -35,9 +35,11 @@ jest.mock('@/services/storage/s3.service', () => ({
   S3Service: { putObject: (...args: unknown[]) => mockPutObject(...args) },
 }));
 
-const mockSendNfeReadyEmail = jest.fn();
-jest.mock('@/services/notifications/order-notification.service', () => ({
-  sendNfeReadyEmail: (...args: unknown[]) => mockSendNfeReadyEmail(...args),
+// Every buyer email goes through sendTransactionalEmail; authorization must
+// send none (the DANFE travels with the shipped email — nfe-at-dispatch D4).
+const mockSendTransactionalEmail = jest.fn();
+jest.mock('@/services/email/sendTransactionalEmail', () => ({
+  sendTransactionalEmail: (...args: unknown[]) => mockSendTransactionalEmail(...args),
 }));
 
 import { FiscalService } from './fiscal.service';
@@ -329,9 +331,9 @@ describe('FiscalService', () => {
         ],
       });
       mockPutObject.mockResolvedValue(undefined);
-      mockSendNfeReadyEmail.mockResolvedValue(undefined);
 
       await FiscalService.reconcile('pedido-order-1');
+      await new Promise((resolve) => setTimeout(resolve, 0)); // let any fire-and-forget send run
 
       expect(doc.status).toBe('AUTHORIZED');
       expect(doc.chave).toBe('chave-1');
@@ -339,7 +341,7 @@ describe('FiscalService', () => {
       expect(doc.serie).toBe('1');
       expect(doc.protocolo).toBe('prot-1');
       expect(mockPutObject).toHaveBeenCalledTimes(2);
-      expect(mockSendNfeReadyEmail).toHaveBeenCalledWith('order-1');
+      expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
     });
 
     it('marks AUTHORIZATION_ERROR and raises an AdminTask on a rejection', async () => {

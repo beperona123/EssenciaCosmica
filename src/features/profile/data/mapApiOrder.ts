@@ -43,6 +43,7 @@ export interface ApiOrder {
   shippingAddress?: ApiShippingAddress | null;
   trackingCode?: string | null;
   trackingUrl?: string | null;
+  danfeUrl?: string | null;
   replacedByOrderId?: string | null;
   recreatedFromOrderId?: string | null;
   cancellationReason?: string | null;
@@ -82,6 +83,7 @@ export function mapApiOrder(order: ApiOrder): OrderData {
     shippingValue: Number(order.shipping),
     shippingCode: order.trackingCode ?? undefined,
     trackingUrl: order.trackingUrl ?? undefined,
+    danfeUrl: order.danfeUrl ?? null,
     promotions: order.promotions.map((p) => ({
       id: p.id,
       code: p.code,

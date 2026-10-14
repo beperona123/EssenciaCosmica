@@ -168,6 +168,43 @@ describe('GET /api/orders/[id] (DB integration)', () => {
     expect(res.status).toBe(404);
   });
 
+  describe('danfeUrl — the nota fiscal reaches the buyer with the shipment (nfe-at-dispatch)', () => {
+    const DANFE = 'https://provider.example.com/danfe.pdf';
+
+    async function orderWithAuthorizedNfe(userId: string, status: 'SEPARATING' | 'SHIPPED'): Promise<string> {
+      const id = await seedOrder(userId);
+      await db.orm.public.Order.where({ id }).update({ status, updatedAt: new Date() });
+      await db.orm.public.FiscalDocument.create({
+        id: crypto.randomUUID(),
+        orderId: id,
+        ref: `pedido-${id}`,
+        status: 'AUTHORIZED',
+        chave: `chave-${id}`,
+        danfeUrl: DANFE,
+        authorizedAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      return id;
+    }
+
+    it('is withheld before the order ships, even with an authorized NF-e', async () => {
+      const { userId, token } = await customer();
+      const id = await orderWithAuthorizedNfe(userId, 'SEPARATING');
+
+      const body = await (await detail(token, id)).json();
+      expect(body.data.danfeUrl).toBeNull();
+    });
+
+    it('links the authorized NF-e\'s DANFE once the order has shipped', async () => {
+      const { userId, token } = await customer();
+      const id = await orderWithAuthorizedNfe(userId, 'SHIPPED');
+
+      const body = await (await detail(token, id)).json();
+      expect(body.data.danfeUrl).toBe(DANFE);
+    });
+  });
+
   describe('lazy shipment-tracking reconcile (shipment-tracking)', () => {
     beforeAll(() => {
       process.env.MOCK_SUPERFRETE = '1';

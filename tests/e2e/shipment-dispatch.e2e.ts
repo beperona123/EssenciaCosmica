@@ -191,9 +191,9 @@ test.describe('Shipment dispatch', () => {
     await configureStore(page);
 
     // "Approve payment" the same way the real AbacatePay webhook would —
-    // this triggers FulfilmentOrchestrator.onPaymentApproved: quote relock,
-    // shipment draft, and NF-e emission (MOCK_SUPERFRETE / MOCK_DADOSJAH,
-    // both set on the webServer, make this deterministic).
+    // this triggers FulfilmentOrchestrator.onPaymentApproved: quote relock
+    // and shipment draft (MOCK_SUPERFRETE / MOCK_DADOSJAH, both set on the
+    // webServer, make this deterministic).
     await payMockCharge(orderId);
     const webhookRes = await page.request.post(...abacatePayWebhookPost(orderId, WEBHOOK_SECRET));
     expect(webhookRes.status()).toBe(200);
@@ -202,6 +202,10 @@ test.describe('Shipment dispatch', () => {
 
     const shipmentAfterWebhook = await db.orm.public.Shipment.where({ orderId }).first();
     expect(shipmentAfterWebhook?.status).toBe('DRAFT');
+
+    // Entering separation is what requests the NF-e (nfe-at-dispatch).
+    const separatingRes = await page.request.patch(`/api/admin/orders/${orderId}`, { data: { status: 'SEPARATING' } });
+    expect(separatingRes.status()).toBe(200);
 
     // The admin order detail's GET reconciles a stale PROCESSING NF-e
     // lazily on every read (no cron running in this e2e process) — the

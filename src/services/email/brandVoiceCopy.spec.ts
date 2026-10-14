@@ -47,7 +47,6 @@ import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEm
 import {
   sendOrderConfirmedEmail,
   sendCancelledEmail,
-  sendNfeReadyEmail,
   sendShippedEmail,
   sendDeliveredEmail,
   sendAdminOrderConfirmedEmail,
@@ -101,7 +100,6 @@ const EMAILS: Array<[string, () => Promise<unknown>]> = [
   ['aviso: conta já existente', () => sendExistingAccountNoticeEmail('ana@example.com')],
   ['pedido confirmado', () => sendOrderConfirmedEmail('order-1')],
   ['pedido cancelado', () => sendCancelledEmail('order-1', 'Pagamento recusado pelo banco.')],
-  ['nota fiscal disponível', () => sendNfeReadyEmail('order-1')],
   ['pedido enviado', () => sendShippedEmail('order-1')],
   ['pedido entregue', () => sendDeliveredEmail('order-1')],
   ['admin: pagamento confirmado', () => sendAdminOrderConfirmedEmail('order-1')],
@@ -116,7 +114,6 @@ const COVERED_SENDERS = [
   'sendExistingAccountNoticeEmail',
   'sendOrderConfirmedEmail',
   'sendCancelledEmail',
-  'sendNfeReadyEmail',
   'sendShippedEmail',
   'sendDeliveredEmail',
   'sendAdminOrderConfirmedEmail',
@@ -160,8 +157,8 @@ describe('transactional email copy follows the brand voice', () => {
     process.env.MOCK_OTP = originalMockOtp;
   });
 
-  it('covers all 13 transactional emails', () => {
-    expect(EMAILS).toHaveLength(13);
+  it('covers all 12 transactional emails', () => {
+    expect(EMAILS).toHaveLength(12);
   });
 
   it('covers every email sender the services export, so a new one cannot skip the check', () => {
@@ -194,7 +191,6 @@ describe('transactional email copy follows the brand voice', () => {
     'código de acesso: login administrativo',
     'aviso: conta já existente',
     'pedido cancelado',
-    'nota fiscal disponível',
     'admin: pagamento confirmado',
     'admin: pedido enviado',
     'admin: pedido entregue',

@@ -33,7 +33,6 @@ import {
   sendOrderConfirmedEmail,
   sendCancelledEmail,
   sendAdminOrderConfirmedEmail,
-  sendNfeReadyEmail,
   sendShippedEmail,
   sendDeliveredEmail,
   sendAdminOrderShippedEmail,
@@ -258,65 +257,76 @@ describe('OrderNotificationService', () => {
     });
   });
 
-  describe('sendNfeReadyEmail', () => {
-    it('includes a DANFE link resolved the same way the admin NF-e panel resolves it (signed S3 URL, falling back to the stored URL)', async () => {
-      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
-      mockDb.orm.public.FiscalDocument.where.mockReturnValue({
-        all: jest.fn().mockResolvedValue([
-          { id: 'fiscal-1', status: 'AUTHORIZED', danfeS3Key: 'nfe/abc.pdf', danfeUrl: null, supersededById: null, createdAt: '2026-01-01T00:00:00.000Z' },
-        ]),
-      });
-      mockGetSignedUrl.mockResolvedValue('https://signed.example.com/nfe/abc.pdf');
-
-      await sendNfeReadyEmail('order-1');
-
-      expect(mockGetSignedUrl).toHaveBeenCalledWith('nfe/abc.pdf');
-      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
-      expect(body.to).toEqual([{ email: 'cliente@example.com' }]);
-      expect(body.htmlContent).toContain('https://signed.example.com/nfe/abc.pdf');
-      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
-    });
-
-    it('falls back to the stored danfeUrl when there is no S3 key', async () => {
-      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
-      mockDb.orm.public.FiscalDocument.where.mockReturnValue({
-        all: jest.fn().mockResolvedValue([
-          { id: 'fiscal-1', status: 'AUTHORIZED', danfeS3Key: null, danfeUrl: 'https://provider.example.com/danfe.pdf', supersededById: null, createdAt: '2026-01-01T00:00:00.000Z' },
-        ]),
-      });
-
-      await sendNfeReadyEmail('order-1');
-
-      expect(mockGetSignedUrl).not.toHaveBeenCalled();
-      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
-      expect(body.htmlContent).toContain('https://provider.example.com/danfe.pdf');
-    });
-
-    it('picks the newest non-superseded document when more than one exists', async () => {
-      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
-      mockDb.orm.public.FiscalDocument.where.mockReturnValue({
-        all: jest.fn().mockResolvedValue([
-          { id: 'fiscal-old', status: 'AUTHORIZED', danfeS3Key: null, danfeUrl: 'https://old.example.com/danfe.pdf', supersededById: 'fiscal-new', createdAt: '2026-01-01T00:00:00.000Z' },
-          { id: 'fiscal-new', status: 'AUTHORIZED', danfeS3Key: null, danfeUrl: 'https://new.example.com/danfe.pdf', supersededById: null, createdAt: '2026-01-02T00:00:00.000Z' },
-        ]),
-      });
-
-      await sendNfeReadyEmail('order-1');
-
-      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
-      expect(body.htmlContent).toContain('https://new.example.com/danfe.pdf');
-      expect(body.htmlContent).not.toContain('https://old.example.com/danfe.pdf');
-    });
-
-    it('throws when there is no authorized fiscal document', async () => {
-      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
-      mockDb.orm.public.FiscalDocument.where.mockReturnValue({ all: jest.fn().mockResolvedValue([]) });
-
-      await expect(sendNfeReadyEmail('order-1')).rejects.toThrow(NotFoundError);
-    });
-  });
-
   describe('sendShippedEmail', () => {
+    beforeEach(() => {
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue({ all: jest.fn().mockResolvedValue([]) });
+    });
+
+    describe('the nota fiscal travels with the shipment', () => {
+      beforeEach(() => {
+        mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+        mockDb.orm.public.Shipment.where.mockReturnValue(ormChain({ trackingCode: 'SF123456' }));
+      });
+
+      it('links the DANFE resolved the same way the admin NF-e panel resolves it (signed S3 URL first)', async () => {
+        mockDb.orm.public.FiscalDocument.where.mockReturnValue({
+          all: jest.fn().mockResolvedValue([
+            { id: 'fiscal-1', status: 'AUTHORIZED', danfeS3Key: 'nfe/abc.pdf', danfeUrl: null, supersededById: null, createdAt: '2026-01-01T00:00:00.000Z' },
+          ]),
+        });
+        mockGetSignedUrl.mockResolvedValue('https://signed.example.com/nfe/abc.pdf');
+
+        await sendShippedEmail('order-1');
+
+        expect(mockGetSignedUrl).toHaveBeenCalledWith('nfe/abc.pdf');
+        const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+        expect(html).toContain('<a href="https://signed.example.com/nfe/abc.pdf">Ver nota fiscal</a>');
+      });
+
+      it('falls back to the stored danfeUrl when there is no S3 key', async () => {
+        mockDb.orm.public.FiscalDocument.where.mockReturnValue({
+          all: jest.fn().mockResolvedValue([
+            { id: 'fiscal-1', status: 'AUTHORIZED', danfeS3Key: null, danfeUrl: 'https://provider.example.com/danfe.pdf', supersededById: null, createdAt: '2026-01-01T00:00:00.000Z' },
+          ]),
+        });
+
+        await sendShippedEmail('order-1');
+
+        expect(mockGetSignedUrl).not.toHaveBeenCalled();
+        const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+        expect(html).toContain('https://provider.example.com/danfe.pdf');
+      });
+
+      it('picks the newest non-superseded document when more than one exists', async () => {
+        mockDb.orm.public.FiscalDocument.where.mockReturnValue({
+          all: jest.fn().mockResolvedValue([
+            { id: 'fiscal-old', status: 'AUTHORIZED', danfeS3Key: null, danfeUrl: 'https://old.example.com/danfe.pdf', supersededById: 'fiscal-new', createdAt: '2026-01-01T00:00:00.000Z' },
+            { id: 'fiscal-new', status: 'AUTHORIZED', danfeS3Key: null, danfeUrl: 'https://new.example.com/danfe.pdf', supersededById: null, createdAt: '2026-01-02T00:00:00.000Z' },
+          ]),
+        });
+
+        await sendShippedEmail('order-1');
+
+        const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+        expect(html).toContain('https://new.example.com/danfe.pdf');
+        expect(html).not.toContain('https://old.example.com/danfe.pdf');
+      });
+
+      it.each([
+        ['no fiscal document', []],
+        ['a document that is not AUTHORIZED', [{ id: 'fiscal-1', status: 'PROCESSING', danfeS3Key: null, danfeUrl: 'https://p.example.com/d.pdf', supersededById: null, createdAt: '2026-01-01T00:00:00.000Z' }]],
+      ])('still sends, without the DANFE link, when the order has %s', async (_label, docs) => {
+        mockDb.orm.public.FiscalDocument.where.mockReturnValue({ all: jest.fn().mockResolvedValue(docs) });
+
+        await sendShippedEmail('order-1');
+
+        const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+        expect(html).toContain('SF123456');
+        expect(html).not.toContain('Ver nota fiscal');
+        expect(html).not.toContain('https://p.example.com/d.pdf');
+      });
+    });
+
     it('includes the tracking code and a /pedido link — not the raw carrier URL', async () => {
       mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
       mockDb.orm.public.Shipment.where.mockReturnValue(
@@ -461,7 +471,6 @@ describe('OrderNotificationService', () => {
   describe('buyer greeting', () => {
     it.each([
       ['confirmed', () => sendOrderConfirmedEmail('order-1'), 'Feliz encontro, Cliente.'],
-      ['nfe ready', () => sendNfeReadyEmail('order-1'), 'Feliz encontro, Cliente.'],
       ['shipped', () => sendShippedEmail('order-1'), 'Feliz encontro, Cliente.'],
       ['delivered', () => sendDeliveredEmail('order-1'), 'Feliz encontro, Cliente.'],
       // Bad news opens directly, without the celebratory greeting (docs/brand-voice.md §7).

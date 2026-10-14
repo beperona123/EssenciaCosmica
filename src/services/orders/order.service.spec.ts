@@ -23,10 +23,12 @@ jest.mock('@/services/shipping/shipment.service', () => ({
 }));
 const mockGetActiveDocument = jest.fn();
 const mockCancelForOrder = jest.fn();
+const mockEmitForOrder = jest.fn();
 jest.mock('@/services/fiscal/fiscal.service', () => ({
   FiscalService: {
     getActiveDocument: (...args: unknown[]) => mockGetActiveDocument(...args),
     cancelForOrder: (...args: unknown[]) => mockCancelForOrder(...args),
+    emitForOrder: (...args: unknown[]) => mockEmitForOrder(...args),
   },
 }));
 const mockRaiseAdminTask = jest.fn();
@@ -241,7 +243,24 @@ describe('OrderService.advanceStatus', () => {
       returnsRow: () => ({ build: () => 'plan' })
     });
     mockTx.query.mockImplementation(async function* () { yield { id: 'order-1' }; });
+    // Entering SEPARATING runs the post-commit NF-e step; see its own describe.
+    itemsWithBatches('ACTIVE');
+    mockEmitForOrder.mockReset().mockResolvedValue({ id: 'fiscal-1' });
+    mockGetActiveDocument.mockReset().mockResolvedValue(null);
+    mockRaiseAdminTask.mockReset().mockResolvedValue({ id: 'task-1' });
   });
+
+  /** Post-commit read of the order's items with their batches. */
+  function itemsWithBatches(...statuses: string[]) {
+    (db.orm.public.Order.where as jest.Mock).mockReturnValue({
+      include: () => ({
+        first: jest.fn().mockResolvedValue({
+          id: 'order-1',
+          orderItems: statuses.map((status, i) => ({ id: `item-${i}`, productId: `p${i}`, batch: { id: `b${i}`, status } })),
+        }),
+      }),
+    });
+  }
 
   it('updates status and appends history row with actor: admin:<id>', async () => {
     const result = await OrderService.advanceStatus('order-1', 'SEPARATING', { actorUserId: 'admin-1' });
@@ -264,6 +283,70 @@ describe('OrderService.advanceStatus', () => {
     await expect(
       OrderService.advanceStatus('order-1', 'SEPARATING', { actorUserId: 'admin-1' })
     ).rejects.toThrow(ConflictError);
+  });
+
+  describe('NF-e emission on entry to SEPARATING', () => {
+    beforeEach(() => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      (console.error as jest.Mock).mockRestore();
+    });
+
+    it('requests the NF-e once when every batch is ACTIVE', async () => {
+      itemsWithBatches('ACTIVE', 'ACTIVE');
+
+      await OrderService.advanceStatus('order-1', 'SEPARATING', { actorUserId: 'admin-1' });
+
+      expect(mockEmitForOrder).toHaveBeenCalledTimes(1);
+      expect(mockEmitForOrder).toHaveBeenCalledWith('order-1');
+    });
+
+    it('skips emission when an item\'s batch is not yet ACTIVE (pre-sale)', async () => {
+      itemsWithBatches('ACTIVE', 'PRE_SALE');
+
+      const result = await OrderService.advanceStatus('order-1', 'SEPARATING', { actorUserId: 'admin-1' });
+
+      expect(mockEmitForOrder).not.toHaveBeenCalled();
+      expect(mockRaiseAdminTask).not.toHaveBeenCalled();
+      expect(result.changed).toBe(true);
+    });
+
+    it('skips emission when the order already has an AUTHORIZED document', async () => {
+      itemsWithBatches('ACTIVE');
+      mockGetActiveDocument.mockResolvedValue({ id: 'fiscal-0', status: 'AUTHORIZED' });
+
+      await OrderService.advanceStatus('order-1', 'SEPARATING', { actorUserId: 'admin-1' });
+
+      expect(mockEmitForOrder).not.toHaveBeenCalled();
+      expect(mockRaiseAdminTask).not.toHaveBeenCalled();
+    });
+
+    it('a throw in emission raises NFE_EMISSION_FAILED and does not undo the transition', async () => {
+      itemsWithBatches('ACTIVE');
+      mockEmitForOrder.mockRejectedValue(new Error('produto sem classificação fiscal'));
+
+      const result = await OrderService.advanceStatus('order-1', 'SEPARATING', { actorUserId: 'admin-1' });
+
+      expect(result.changed).toBe(true);
+      expect(mockTx.orm.public.OrderStatusHistory.create).toHaveBeenCalledWith(expect.objectContaining({ status: 'SEPARATING' }));
+      expect(mockRaiseAdminTask).toHaveBeenCalledWith('NFE_EMISSION_FAILED', expect.objectContaining({
+        orderId: 'order-1',
+        detail: 'produto sem classificação fiscal',
+      }));
+    });
+
+    it('does not emit on other admin transitions (e.g. SEPARATING → DELIVERED)', async () => {
+      itemsWithBatches('ACTIVE');
+      mockTx.orm.public.Order.where.mockReturnValue({
+        first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'SEPARATING' }),
+      });
+
+      await OrderService.advanceStatus('order-1', 'DELIVERED', { actorUserId: 'admin-1' });
+
+      expect(mockEmitForOrder).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -307,6 +390,8 @@ describe('OrderService.advanceOrderSystem', () => {
       orderId: 'order-1', status: 'SHIPPED', actor: 'system',
     }));
     expect(result.changed).toBe(true);
+    // Goods already posted: the NF-e must already exist (emitted or uploaded).
+    expect(mockEmitForOrder).not.toHaveBeenCalled();
   });
 
   it('SEPARATING → SHIPPED skips the SEPARATING step (order already past PAYMENT_APPROVED)', async () => {

@@ -82,9 +82,8 @@ export function buildAddressHtml(address: Record<string, unknown>): string {
 /**
  * The newest non-superseded, non-`CANCELLED` fiscal document for an order —
  * mirrors `FiscalService`'s own `pickActive` (`src/services/fiscal/fiscal.service.ts`).
- * Reimplemented locally rather than imported: `FiscalService.reconcile` is
- * this function's own caller (via `sendNfeReadyEmail`), so importing
- * `FiscalService` here would create a circular module dependency.
+ * Reimplemented locally rather than imported, so this module stays free of
+ * `FiscalService`'s provider/storage dependencies.
  */
 function pickActiveFiscalDocument(
   docs: readonly Record<string, unknown>[],
@@ -201,49 +200,37 @@ export async function sendCancelledEmail(orderId: string, reason: string): Promi
 }
 
 /**
- * Sends the buyer a "NF-e ready" email once the order's `FiscalDocument`
- * becomes `AUTHORIZED`, with a link to the DANFE resolved the same way the
- * admin NF-e panel resolves it (signed S3 URL, falling back to the stored
- * provider URL).
+ * DANFE URL of the order's active `AUTHORIZED` fiscal document, resolved the
+ * same way the admin NF-e panel resolves it (signed S3 URL, falling back to
+ * the stored provider URL) — or `null` when there is none.
  */
-export async function sendNfeReadyEmail(orderId: string): Promise<void> {
-  const order = await loadOrderWithUserAndItems(orderId);
-  const user = order.user as Record<string, unknown>;
-
+async function authorizedDanfeUrl(orderId: string): Promise<string | null> {
   const docs = await db.orm.public.FiscalDocument.where({ orderId }).all();
   const fiscalDocument = pickActiveFiscalDocument(docs as unknown as Record<string, unknown>[]);
-  if (!fiscalDocument || fiscalDocument.status !== 'AUTHORIZED') {
-    throw new NotFoundError('Documento fiscal autorizado não encontrado.');
-  }
-  const danfeUrl = await safeSignedUrl(
-    fiscalDocument.danfeS3Key as string | null,
-    fiscalDocument.danfeUrl as string | null,
-  );
-
-  const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
-  const contentHtml = `
-    ${greeting(user.name as string)}
-    <p>A nota fiscal do pedido <strong>${formatOrderId(order.id as string)}</strong> está disponível.</p>
-    ${danfeUrl ? `<p><a href="${danfeUrl}">Ver nota fiscal</a></p>` : ''}
-    <p><a href="${link}">Ver detalhes do pedido</a></p>
-  `;
-
-  await sendEmail(user.email as string, 'A nota fiscal do seu pedido está disponível', 'Nota fiscal disponível', contentHtml);
+  if (fiscalDocument?.status !== 'AUTHORIZED') return null;
+  return safeSignedUrl(fiscalDocument.danfeS3Key as string | null, fiscalDocument.danfeUrl as string | null);
 }
 
-/** Sends the buyer a shipped email with the tracking code — links to the order-detail page, not the carrier's raw tracking URL. */
+/**
+ * Sends the buyer a shipped email with the tracking code and, when the
+ * order's NF-e is authorized, a link to its DANFE — the nota fiscal travels
+ * with the shipment (`nfe-at-dispatch` D4). Links to the order-detail page,
+ * not the carrier's raw tracking URL.
+ */
 export async function sendShippedEmail(orderId: string): Promise<void> {
   const order = await loadOrderWithUserAndItems(orderId);
   const user = order.user as Record<string, unknown>;
   const items = (order.orderItems ?? []) as Array<Record<string, unknown>>;
   const address = order.shippingAddress as Record<string, unknown> | null | undefined;
   const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
+  const danfeUrl = await authorizedDanfeUrl(orderId);
 
   const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
   const contentHtml = `
     ${greeting(user.name as string)}
     <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> saiu daqui e está a caminho.</p>
     ${shipment?.trackingCode ? `<p>Código de rastreio: <strong>${escapeHtml(shipment.trackingCode)}</strong></p>` : ''}
+    ${danfeUrl ? `<p>A nota fiscal segue junto: <a href="${escapeHtml(danfeUrl)}">Ver nota fiscal</a></p>` : ''}
     <p>Enquanto ele viaja, escolha um canto tranquilo da casa para o seu ritual.</p>
     ${sectionHeading('Itens do pedido')}
     ${buildOrderItemsHtml(items)}

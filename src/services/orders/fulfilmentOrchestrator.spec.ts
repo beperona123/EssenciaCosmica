@@ -35,32 +35,35 @@ describe('FulfilmentOrchestrator.onPaymentApproved', () => {
     jest.restoreAllMocks();
   });
 
-  it('runs relock, then createDraft, then emitForOrder, in order', async () => {
+  it('runs relock, then createDraft, in order', async () => {
     const calls: string[] = [];
     mockRelock.mockImplementation(async () => { calls.push('relock'); });
     mockCreateDraft.mockImplementation(async () => { calls.push('createDraft'); return { id: 's1' }; });
-    mockEmitForOrder.mockImplementation(async () => { calls.push('emitForOrder'); return { id: 'f1' }; });
 
     await FulfilmentOrchestrator.onPaymentApproved('order-1');
 
-    expect(calls).toEqual(['relock', 'createDraft', 'emitForOrder']);
+    expect(calls).toEqual(['relock', 'createDraft']);
     expect(mockRelock).toHaveBeenCalledWith('order-1');
     expect(mockCreateDraft).toHaveBeenCalledWith('order-1');
-    expect(mockEmitForOrder).toHaveBeenCalledWith('order-1');
     expect(mockRaise).not.toHaveBeenCalled();
   });
 
-  it('catches a throw in relock, raises a task, and still runs the later steps', async () => {
+  it('does not emit the NF-e — emission happens on entry to SEPARATING', async () => {
+    await FulfilmentOrchestrator.onPaymentApproved('order-1');
+
+    expect(mockEmitForOrder).not.toHaveBeenCalled();
+  });
+
+  it('catches a throw in relock, raises a task, and still runs createDraft', async () => {
     mockRelock.mockRejectedValue(new Error('cotação indisponível'));
 
     await expect(FulfilmentOrchestrator.onPaymentApproved('order-1')).resolves.toBeUndefined();
 
     expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_QUOTE_FAILED', expect.objectContaining({ orderId: 'order-1' }));
     expect(mockCreateDraft).toHaveBeenCalledWith('order-1');
-    expect(mockEmitForOrder).toHaveBeenCalledWith('order-1');
   });
 
-  it('catches relock throwing because assertConfigured() failed, raises SHIPMENT_QUOTE_FAILED, and still runs the later steps', async () => {
+  it('catches relock throwing because assertConfigured() failed, raises SHIPMENT_QUOTE_FAILED, and still runs createDraft', async () => {
     // relock calls store-config.service's assertConfigured() before re-quoting
     // (see ShippingQuoteService.relock) and lets it propagate uncaught — from
     // the orchestrator's perspective that's the same as any other relock
@@ -71,23 +74,13 @@ describe('FulfilmentOrchestrator.onPaymentApproved', () => {
 
     expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_QUOTE_FAILED', expect.objectContaining({ orderId: 'order-1' }));
     expect(mockCreateDraft).toHaveBeenCalledWith('order-1');
-    expect(mockEmitForOrder).toHaveBeenCalledWith('order-1');
   });
 
-  it('catches a throw in createDraft, raises a task, and still runs emitForOrder', async () => {
+  it('catches a throw in createDraft and raises a SHIPMENT_EXCEPTION task — the caller never sees the exception', async () => {
     mockCreateDraft.mockRejectedValue(new Error('sem endereço de entrega'));
-
-    await FulfilmentOrchestrator.onPaymentApproved('order-1');
-
-    expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.objectContaining({ orderId: 'order-1' }));
-    expect(mockEmitForOrder).toHaveBeenCalledWith('order-1');
-  });
-
-  it('catches a throw in emitForOrder and raises an NFE_EMISSION_FAILED task — the caller never sees the exception', async () => {
-    mockEmitForOrder.mockRejectedValue(new Error('produto sem classificação fiscal'));
 
     await expect(FulfilmentOrchestrator.onPaymentApproved('order-1')).resolves.toBeUndefined();
 
-    expect(mockRaise).toHaveBeenCalledWith('NFE_EMISSION_FAILED', expect.objectContaining({ orderId: 'order-1' }));
+    expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.objectContaining({ orderId: 'order-1' }));
   });
 });

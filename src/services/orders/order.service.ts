@@ -9,6 +9,7 @@ import { toOrderPromotionInputs } from '@/services/promotions/mapping';
 import { resolveSellableBatch, selectSellablePrice } from './resolveBatch';
 import { ReservationService } from '@/services/cart/reservation.service';
 import { assertCanTransition, Actor } from './orderStatusMachine';
+import { findUnlaunchedItem } from './unlaunchedItem';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';
@@ -537,6 +538,14 @@ export class OrderService {
     const sortedHistory = [...statusHistory].sort(
       (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
     );
+    // The nota fiscal reaches the buyer with the shipment (nfe-at-dispatch):
+    // never exposed before SHIPPED; a lookup failure just omits the link.
+    const danfeUrl = fresh.status === 'SHIPPED' || fresh.status === 'DELIVERED'
+      ? await FiscalService.authorizedDanfeUrl(id).catch((err) => {
+          console.error(`[order.service] authorizedDanfeUrl failed for order ${id}:`, err);
+          return null;
+        })
+      : null;
 
     return {
       ...order,
@@ -548,6 +557,7 @@ export class OrderService {
       statusHistory: sortedHistory,
       trackingCode: shipment?.trackingCode ?? null,
       trackingUrl: shipment?.trackingUrl ?? null,
+      danfeUrl,
     };
   }
 
@@ -619,7 +629,7 @@ export class OrderService {
     toStatus: OrderStatus,
     opts: { actorUserId: string }
   ) {
-    const { order, changed } = await db.transaction(async (tx) => {
+    const { order, changed, fromStatus } = await db.transaction(async (tx) => {
       const currentOrder = await tx.orm.public.Order.where({ id: orderId }).first();
       if (!currentOrder) throw new NotFoundError('Pedido não encontrado.');
 
@@ -644,10 +654,45 @@ export class OrderService {
       });
 
       const order = await tx.orm.public.Order.where({ id: orderId }).first();
-      return { order, changed };
+      return { order, changed, fromStatus: currentOrder.status };
     });
 
+    if (fromStatus === 'PAYMENT_APPROVED' && toStatus === 'SEPARATING') {
+      await this.emitNfeOnSeparation(orderId);
+    }
+
     return { order, changed };
+  }
+
+  /**
+   * Best-effort NF-e request after an admin moves the order into
+   * `SEPARATING` — see `nfe-at-dispatch` design D1/D2. Skipped while any
+   * item's batch is still pre-sale (the admin uses "Emitir NF-e" after
+   * launch) and when the order already has an `AUTHORIZED` document. A
+   * failure is logged and raises `NFE_EMISSION_FAILED`; it never undoes the
+   * committed status change.
+   */
+  private static async emitNfeOnSeparation(orderId: string): Promise<void> {
+    try {
+      const order = await db.orm.public.Order
+        .where({ id: orderId })
+        .include('orderItems', (items) => items.include('batch'))
+        .first();
+      const orderItems = (order?.orderItems ?? []) as Array<Record<string, unknown>>;
+      if (findUnlaunchedItem(orderItems)) return;
+
+      const active = await FiscalService.getActiveDocument(orderId);
+      if (active?.status === 'AUTHORIZED') return;
+
+      await FiscalService.emitForOrder(orderId);
+    } catch (err) {
+      console.error(`[order.service] NF-e emission on separation failed for order ${orderId}:`, err);
+      await AdminTaskService.raise('NFE_EMISSION_FAILED', {
+        orderId,
+        title: 'Falha ao emitir NF-e na separação do pedido',
+        detail: err instanceof Error ? err.message : undefined,
+      }).catch(() => {});
+    }
   }
 
   /**

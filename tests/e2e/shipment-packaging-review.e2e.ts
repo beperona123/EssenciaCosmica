@@ -230,6 +230,10 @@ test.describe('Shipment packaging review', () => {
     expect(shipment?.status).toBe('DRAFT');
     expect(shipment?.packagingConfirmedAt).toBeNull();
 
+    // Entering separation is what requests the NF-e dispatch needs (nfe-at-dispatch).
+    const separatingRes = await page.request.patch(`/api/admin/orders/${orderId}`, { data: { status: 'SEPARATING' } });
+    expect(separatingRes.status()).toBe(200);
+
     await page.goto(`/admin/orders/${orderId}`);
     await expect(page.getByText('Personalizado')).toBeVisible();
 

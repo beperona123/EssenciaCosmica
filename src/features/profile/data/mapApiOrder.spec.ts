@@ -60,6 +60,11 @@ describe('mapApiOrder', () => {
     expect(result.trackingUrl).toBe('https://superfrete.com/rastreio/SF123456789BR');
   });
 
+  it('maps danfeUrl, defaulting to null when the API omits it', () => {
+    expect(mapApiOrder(baseOrder({ danfeUrl: 'https://files.example.com/danfe.pdf' })).danfeUrl).toBe('https://files.example.com/danfe.pdf');
+    expect(mapApiOrder(baseOrder()).danfeUrl).toBeNull();
+  });
+
   it('leaves shippingCode/trackingUrl undefined before dispatch (no tracking code yet)', () => {
     const result = mapApiOrder(baseOrder({ trackingCode: null, trackingUrl: null }));
 
