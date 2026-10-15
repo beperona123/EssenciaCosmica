@@ -340,7 +340,12 @@ async function callApi(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   }
 
   if (!res.ok) {
-    throw new ExternalServiceError('Falha ao comunicar com a SuperFrete.');
+    // A 404 is SuperFrete saying the id doesn't exist, not an outage: the
+    // recorded dispatch turns it into a validation error (manual-fulfilment D4).
+    throw new ExternalServiceError(
+      'Falha ao comunicar com a SuperFrete.',
+      res.status === 404 ? { code: 'SUPERFRETE_NOT_FOUND' } : {},
+    );
   }
 
   try {

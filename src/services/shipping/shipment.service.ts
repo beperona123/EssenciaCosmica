@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
-import { ConflictError, InfrastructureError, NotFoundError, ValidationError } from '@/lib/errors';
+import { ConflictError, ExternalServiceError, InfrastructureError, NotFoundError, ValidationError } from '@/lib/errors';
 import { publicAppUrl } from '@/lib/env';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { CORREIOS_BOUNDS } from './correiosBounds';
@@ -114,6 +114,9 @@ const SIDE_STATUSES = new Set(['CANCELLED', 'EXPIRED', 'UNDELIVERED', 'RETURNED'
 const TERMINAL_SHIPMENT_STATUSES = new Set(['DELIVERED', 'CANCELLED', 'EXPIRED', 'RETURNED']);
 
 const RECONCILE_CONCURRENCY = 5;
+
+/** SuperFrete states that mean a paid label exists, so a recorded dispatch can track it (manual-fulfilment D4). */
+const RECORDABLE_SUPERFRETE_STATUSES = new Set(['LABEL_PURCHASED', 'PRINTED', 'POSTED', 'DELIVERED']);
 
 function resolveMappedStatus(event: CarrierEvent): string | null {
   const raw = event.name ? event.name.replace(/^order\./, '') : (event.data.status ?? '');
@@ -558,6 +561,77 @@ export class ShipmentService {
     }
 
     return results;
+  }
+
+  /**
+   * "Despachei por fora" (`manual-fulfilment` D4): records a dispatch done
+   * outside the system — a label bought in the SuperFrete panel/app (given its
+   * SuperFrete order id, validated with `getOrderInfo`) or another carrier
+   * (carrier + tracking code). Requires an authorized NF-e and a shipment with
+   * no label yet. Marks the shipment `POSTED` and moves the order to `SHIPPED`
+   * through `SEPARATING` as the admin; `advanceStatus(SHIPPED)` sends the
+   * buyer's shipped email, so nothing is sent here. Each transition is the
+   * atomically guarded admin advance, so a carrier `order.posted` arriving
+   * afterwards is a no-op (the shipment is already `POSTED`, the order
+   * already `SHIPPED`).
+   */
+  static async recordExternalDispatch(
+    orderId: string,
+    input: { superfreteOrderId: string } | { carrier: string; trackingCode: string },
+    opts: { actorUserId: string },
+  ) {
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    if (!order) throw new NotFoundError('Pedido não encontrado.');
+    if (order.status !== 'PAYMENT_APPROVED' && order.status !== 'SEPARATING') {
+      throw new ConflictError('Só um pedido pago e ainda não enviado pode ter o despacho registrado.');
+    }
+
+    const fiscalDocument = await FiscalService.getActiveDocument(orderId);
+    if (fiscalDocument?.status !== 'AUTHORIZED' || !fiscalDocument.chave) {
+      throw new ConflictError('Emita ou anexe a NF-e antes de registrar o despacho: nada é enviado sem nota fiscal.');
+    }
+
+    const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
+    if (!shipment) throw new ConflictError('O pedido não tem envio. Use "Reprocessar" para criar o rascunho de envio.');
+    if (shipment.status !== 'DRAFT' && shipment.status !== 'QUOTE_LOCKED') {
+      throw new ConflictError('Este envio já tem etiqueta: o rastreio da SuperFrete atualiza o pedido sozinho.');
+    }
+
+    const postedAt = new Date();
+    const updates: Record<string, unknown> = { status: 'POSTED', postedAt, updatedAt: new Date() };
+    if ('superfreteOrderId' in input) {
+      const superfreteOrderId = input.superfreteOrderId.trim();
+      const linked = await db.orm.public.Shipment.where({ superfreteOrderId }).first();
+      if (linked) throw new ConflictError('Este pedido da SuperFrete já está ligado a outro envio.');
+
+      const info = await SuperFreteService.getOrderInfo(superfreteOrderId).catch((err: unknown) => {
+        if (err instanceof ExternalServiceError && err.code === 'SUPERFRETE_NOT_FOUND') {
+          throw new ValidationError(`A SuperFrete não encontrou o pedido ${superfreteOrderId}. Confira o identificador.`);
+        }
+        throw err;
+      });
+      const mapped = EVENT_STATUS_MAP[info.status.toLowerCase()];
+      if (!mapped || !RECORDABLE_SUPERFRETE_STATUSES.has(mapped)) {
+        throw new ValidationError(`Esse pedido da SuperFrete não tem etiqueta paga (status: ${info.status}).`);
+      }
+      updates.superfreteOrderId = superfreteOrderId;
+      if (info.trackingCode) updates.trackingCode = info.trackingCode;
+    } else {
+      const carrier = input.carrier.trim();
+      const trackingCode = input.trackingCode.trim();
+      if (!carrier || !trackingCode) throw new ValidationError('Informe a transportadora e o código de rastreio.');
+      updates.carrier = carrier;
+      updates.trackingCode = trackingCode;
+    }
+
+    if (order.status === 'PAYMENT_APPROVED') {
+      await OrderService.advanceStatus(orderId, 'SEPARATING', opts);
+    }
+    await OrderService.advanceStatus(orderId, 'SHIPPED', opts);
+
+    await db.orm.public.Shipment.where({ id: shipment.id }).update(updates);
+    await db.orm.public.Order.where({ id: orderId }).update({ postedAt, updatedAt: new Date() });
+    return { ...shipment, ...updates };
   }
 
   /**

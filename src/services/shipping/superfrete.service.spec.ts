@@ -445,6 +445,14 @@ describe('SuperFreteService', () => {
       await expect(SuperFreteService.getOrderInfo('')).rejects.toThrow(ValidationError);
       expect(global.fetch).not.toHaveBeenCalled();
     });
+
+    it('marks a 404 as SUPERFRETE_NOT_FOUND, so a caller can tell an unknown id from an outage', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 404, json: async () => ({}) });
+      await expect(SuperFreteService.getOrderInfo('sf-nope')).rejects.toMatchObject({ code: 'SUPERFRETE_NOT_FOUND' });
+
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 503, json: async () => ({}) });
+      await expect(SuperFreteService.getOrderInfo('sf-1')).rejects.toMatchObject({ code: 'EXTERNAL_SERVICE_ERROR' });
+    });
   });
 
   describe('listOrders', () => {

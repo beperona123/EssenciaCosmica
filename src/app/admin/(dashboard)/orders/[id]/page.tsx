@@ -19,6 +19,7 @@ import { appToast } from '@/lib/toast';
 import { adminSelectableFrom } from '@/services/orders/orderStatusMachine';
 import { OrderStatus, ORDER_STATUS_LABELS, PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 import { ManualNfeAttach } from '@/features/admin/components/ManualNfeAttach';
+import { ExternalDispatchForm } from '@/features/admin/components/ExternalDispatchForm';
 import { Input } from '@/reusable/ui/input';
 import { CorrectedAddressFields, EMPTY_CORRECTED_ADDRESS, type CorrectedAddressForm } from '@/features/admin/components/CorrectedAddressFields';
 import { isUf } from '@/lib/constants/brazilian-states';
@@ -151,6 +152,13 @@ export default function OrderDetailPage() {
     ? PAID_ORDER_STATUSES.includes(order.status as OrderStatus)
       && !['AUTHORIZED', 'PENDING', 'PROCESSING'].includes(order.fiscalDocument?.status ?? '')
     : false;
+  // "Despachei por fora" (D4): a paid, unshipped order whose shipment has no
+  // label yet. Without an authorized NF-e it shows, disabled, with the reason.
+  const canRecordExternalDispatch = Boolean(
+    order
+      && (order.status === 'PAYMENT_APPROVED' || order.status === 'SEPARATING')
+      && (!order.shipment || ['DRAFT', 'QUOTE_LOCKED'].includes(order.shipment.status)),
+  );
   // "Substituir NF-e" (D3b): a wrong manual NF-e can be re-uploaded until the
   // chave is on a label — no shipment label yet and the order not shipped.
   const canReplaceManualNfe = Boolean(
@@ -516,6 +524,15 @@ export default function OrderDetailPage() {
           }
           onShipmentChange={(shipment) => setOrder((prev) => (prev ? { ...prev, shipment } : null))}
         />
+        {canRecordExternalDispatch && (
+          <ExternalDispatchForm
+            orderId={order.id}
+            blockedReason={
+              order.fiscalDocument?.status === 'AUTHORIZED' ? null : 'Emita ou anexe a NF-e antes de registrar o despacho.'
+            }
+            onRecorded={reloadOrder}
+          />
+        )}
       </Card>
 
       {/* Items */}

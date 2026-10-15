@@ -231,6 +231,86 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
     expect(screen.queryByRole('button', { name: 'Anexar NF-e emitida por fora' })).not.toBeInTheDocument();
   });
 
+  describe('Despachei por fora (manual-fulfilment D4/D5)', () => {
+    const post = () => (axios as unknown as { post: jest.Mock }).post;
+    const draftShipment = { id: 's1', status: 'DRAFT', trackingCode: null, trackingUrl: null, labelUrl: null, packagingConfirmedAt: null, packages: [] };
+
+    function given(data: ReturnType<typeof order>) {
+      let dispatched = false;
+      mockedAxios.get.mockImplementation(async (url: string) =>
+        url === '/api/admin/orders/order-1'
+          ? { data: { data: dispatched ? { ...data, status: 'SHIPPED', shipment: { ...draftShipment, status: 'POSTED' } } : data } }
+          : { data: { data: [] } },
+      );
+      post().mockImplementation(async () => {
+        dispatched = true;
+        return { data: { data: { status: 'POSTED' } } };
+      });
+    }
+
+    it('the status control no longer offers Enviado', async () => {
+      given(order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: draftShipment }));
+
+      render(<OrderDetailPage />);
+      fireEvent.click(await screen.findByRole('combobox'));
+
+      expect(await screen.findByRole('option', { name: 'Entregue' })).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'Enviado' })).not.toBeInTheDocument();
+    });
+
+    it('records a SuperFrete label by its order number, then reloads the order', async () => {
+      given(order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: draftShipment }));
+
+      render(<OrderDetailPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Despachei por fora' }));
+      fireEvent.change(screen.getByLabelText('Número do pedido na SuperFrete'), { target: { value: ' sf-123 ' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar despacho' }));
+
+      await waitFor(() => expect(post()).toHaveBeenCalledWith('/api/admin/orders/order-1/dispatch-external', { superfreteOrderId: 'sf-123' }));
+      await waitFor(() => expect(mockedToast.success).toHaveBeenCalledWith('Despacho registrado. O comprador foi avisado por e-mail.'));
+      expect(await screen.findByText('Enviado')).toBeInTheDocument();
+    });
+
+    it('records another carrier by name and tracking code', async () => {
+      given(order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: draftShipment }));
+
+      render(<OrderDetailPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Despachei por fora' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Outra transportadora' }));
+      expect(screen.getByText('O rastreio não é automático: marque o pedido como Entregue quando ele chegar.')).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Transportadora'), { target: { value: 'Correios' } });
+      fireEvent.change(screen.getByLabelText('Código de rastreio'), { target: { value: 'AA123456789BR' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar despacho' }));
+
+      await waitFor(() => expect(post()).toHaveBeenCalledWith('/api/admin/orders/order-1/dispatch-external', {
+        carrier: 'Correios',
+        trackingCode: 'AA123456789BR',
+      }));
+    });
+
+    it('is disabled, with the reason, while the order has no authorized NF-e', async () => {
+      given(order({ status: 'SEPARATING', shipment: draftShipment }));
+
+      render(<OrderDetailPage />);
+
+      expect(await screen.findByRole('button', { name: 'Despachei por fora' })).toBeDisabled();
+      expect(screen.getByText('Emita ou anexe a NF-e antes de registrar o despacho.')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['the shipment already has a label', order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: { ...draftShipment, status: 'LABEL_PURCHASED' } })],
+      ['the order is SHIPPED', order({ status: 'SHIPPED', fiscalDocument: manualDoc, shipment: { ...draftShipment, status: 'POSTED' } })],
+      ['the order is unpaid', order({ status: 'AWAITING_PAYMENT' })],
+    ])('is not offered when %s', async (_label, data) => {
+      given(data);
+
+      render(<OrderDetailPage />);
+
+      expect(await screen.findByText('Envio')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Despachei por fora' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('Substituir NF-e', () => {
     const put = () => (axios as unknown as { put: jest.Mock }).put;
 

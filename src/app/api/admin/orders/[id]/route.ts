@@ -139,6 +139,11 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Status inválido');
 
   const { status, reason } = parsed.data;
+  // manual-fulfilment D5: SHIPPED only through the recorded dispatch, which
+  // requires the NF-e and tells the buyer.
+  if (status === 'SHIPPED') {
+    throw new ValidationError('Para marcar como enviado, use "Despachei por fora": ele exige a NF-e e avisa o comprador.');
+  }
 
   let result;
   if (status === 'CANCELLED') {

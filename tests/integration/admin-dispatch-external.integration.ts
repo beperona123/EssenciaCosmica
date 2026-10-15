@@ -1,0 +1,225 @@
+import crypto from 'crypto';
+import { NextRequest } from 'next/server';
+import { db } from '@/prisma/db';
+import { AuthService } from '@/services/auth.service';
+import { hashPassword } from '@/lib/auth/password';
+import { POST as dispatchExternalPOST } from '@/app/api/admin/orders/[id]/dispatch-external/route';
+import { PATCH as orderPATCH } from '@/app/api/admin/orders/[id]/route';
+
+const PASSWORD = 'Sup3r-S3cret!';
+const MFA_CODE = process.env.MOCK_OTP ?? '123456';
+const MOCK_SUPERFRETE_ID = 'sf-panel-123';
+
+beforeAll(() => {
+  process.env.MOCK_SUPERFRETE = '1';
+});
+
+afterAll(() => {
+  delete process.env.MOCK_SUPERFRETE;
+});
+
+/** Lets the fire-and-forget shipped email (started by `advanceStatus`) settle before reading `console.warn`. */
+async function flushBestEffortSends(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 150));
+}
+
+/** `jest` isn't an ambient global under this ESM integration config: patch `console.warn` and restore it. */
+async function captureWarn(fn: () => Promise<void>): Promise<string[]> {
+  const original = console.warn;
+  const lines: string[] = [];
+  console.warn = (...args: unknown[]) => { lines.push(args.map(String).join(' ')); };
+  try {
+    await fn();
+    return lines;
+  } finally {
+    console.warn = original;
+  }
+}
+
+async function adminToken(): Promise<string> {
+  const email = `admin-dispatch-ext-${crypto.randomUUID()}@test.com`;
+  await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'Dispatch Admin',
+    passwordHash: await hashPassword(PASSWORD),
+    role: 'ADMIN',
+    updatedAt: new Date(),
+  });
+  await AuthService.requestAdminMFA(email, PASSWORD, '127.0.0.1');
+  const { accessToken } = await AuthService.verifyAdminMFA(email, PASSWORD, MFA_CODE, '127.0.0.1');
+  return accessToken;
+}
+
+/** A paid order with a DRAFT shipment and, unless `withNfe: false`, an authorized NF-e. */
+async function seedPaidOrder({ withNfe = true, shipmentStatus = 'DRAFT' }: { withNfe?: boolean; shipmentStatus?: 'DRAFT' | 'LABEL_PURCHASED' } = {}) {
+  const orderId = crypto.randomUUID();
+  const userId = crypto.randomUUID();
+  await db.orm.public.User.create({
+    id: userId,
+    email: `buyer-dispatch-ext-${userId}@test.com`,
+    name: 'Maria Silva',
+    role: 'CUSTOMER',
+    updatedAt: new Date(),
+  });
+  await db.orm.public.Order.create({
+    id: orderId,
+    userId,
+    status: 'PAYMENT_APPROVED',
+    subtotal: '100.00',
+    shipping: '15.00',
+    discount: '0.00',
+    total: '115.00',
+    updatedAt: new Date(),
+  });
+  const shipmentId = crypto.randomUUID();
+  await db.orm.public.Shipment.create({
+    id: shipmentId,
+    orderId,
+    sequence: 1,
+    type: 'ORIGINAL',
+    status: shipmentStatus,
+    provider: 'superfrete',
+    toName: 'Maria Silva',
+    toCep: '20040020',
+    toStreet: 'Rua B',
+    toNumber: '10',
+    toDistrict: 'Centro',
+    toCity: 'Rio de Janeiro',
+    toState: 'RJ',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  if (withNfe) {
+    await db.orm.public.FiscalDocument.create({
+      id: crypto.randomUUID(),
+      orderId,
+      ref: `manual-${orderId}`,
+      status: 'AUTHORIZED',
+      source: 'MANUAL',
+      chave: '3'.repeat(44),
+      authorizedAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  }
+  return { orderId, shipmentId };
+}
+
+function dispatchExternal(token: string, orderId: string, body: unknown) {
+  return Promise.resolve(
+    dispatchExternalPOST(
+      new NextRequest(`http://localhost/api/admin/orders/${orderId}/dispatch-external`, {
+        method: 'POST',
+        headers: token ? { cookie: `accessToken=${token}`, 'content-type': 'application/json' } : { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+      { params: Promise.resolve({ id: orderId }) },
+    ),
+  );
+}
+
+async function historyFor(orderId: string): Promise<string[]> {
+  const rows = await db.orm.public.OrderStatusHistory.where({ orderId }).all();
+  return [...rows]
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+    .map((row) => row.status as string);
+}
+
+describe('POST /api/admin/orders/[id]/dispatch-external — "Despachei por fora" (DB integration)', () => {
+  it('refuses a request without an admin token', async () => {
+    const { orderId } = await seedPaidOrder();
+    const res = await dispatchExternal('', orderId, { carrier: 'Correios', trackingCode: 'AA1' });
+    expect(res.status).toBe(403);
+  });
+
+  it('with a SuperFrete order id: links it, marks the shipment posted and the order SHIPPED through SEPARATING, and emails the buyer', async () => {
+    const token = await adminToken();
+    const { orderId, shipmentId } = await seedPaidOrder();
+
+    let status = 0;
+    const warnings = await captureWarn(async () => {
+      status = (await dispatchExternal(token, orderId, { superfreteOrderId: MOCK_SUPERFRETE_ID })).status;
+      await flushBestEffortSends();
+    });
+
+    expect(status).toBe(200);
+    const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+    expect(shipment).toEqual(expect.objectContaining({ superfreteOrderId: MOCK_SUPERFRETE_ID, status: 'POSTED' }));
+    expect(shipment?.trackingCode).toBeTruthy();
+    expect(shipment?.postedAt).toBeTruthy();
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('SHIPPED');
+    expect(order?.postedAt).toBeTruthy();
+    expect(await historyFor(orderId)).toEqual(['SEPARATING', 'SHIPPED']);
+
+    // Exactly one shipped email (dev-mode logged): advanceStatus sends it, the dispatch doesn't repeat it.
+    expect(warnings.filter((line) => line.includes('Seu pedido está a caminho'))).toHaveLength(1);
+  });
+
+  it('with a carrier and tracking code only: records them, and the order becomes SHIPPED', async () => {
+    const token = await adminToken();
+    const { orderId, shipmentId } = await seedPaidOrder();
+
+    const res = await dispatchExternal(token, orderId, { carrier: 'Correios', trackingCode: 'AA123456789BR' });
+
+    expect(res.status).toBe(200);
+    const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+    expect(shipment).toEqual(expect.objectContaining({ carrier: 'Correios', trackingCode: 'AA123456789BR', status: 'POSTED' }));
+    expect(shipment?.superfreteOrderId).toBeNull();
+    expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('SHIPPED');
+  });
+
+  it('refuses without an authorized NF-e, and nothing changes', async () => {
+    const token = await adminToken();
+    const { orderId, shipmentId } = await seedPaidOrder({ withNfe: false });
+
+    const res = await dispatchExternal(token, orderId, { carrier: 'Correios', trackingCode: 'AA1' });
+
+    expect(res.status).toBe(409);
+    expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('PAYMENT_APPROVED');
+    expect((await db.orm.public.Shipment.where({ id: shipmentId }).first())?.status).toBe('DRAFT');
+  });
+
+  it('refuses a shipment that already has a label', async () => {
+    const token = await adminToken();
+    const { orderId } = await seedPaidOrder({ shipmentStatus: 'LABEL_PURCHASED' });
+
+    const res = await dispatchExternal(token, orderId, { superfreteOrderId: MOCK_SUPERFRETE_ID });
+    expect(res.status).toBe(409);
+  });
+
+  it.each([
+    ['nothing', {}],
+    ['a carrier without a tracking code', { carrier: 'Correios' }],
+    ['both a SuperFrete id and a carrier', { superfreteOrderId: 'sf-1', carrier: 'Correios', trackingCode: 'AA1' }],
+  ])('refuses a body with %s', async (_label, body) => {
+    const token = await adminToken();
+    const { orderId } = await seedPaidOrder();
+
+    const res = await dispatchExternal(token, orderId, body);
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('PATCH /api/admin/orders/[id] no longer sets SHIPPED (manual-fulfilment D5)', () => {
+  it('refuses SHIPPED with a validation error pointing to "Despachei por fora"', async () => {
+    const token = await adminToken();
+    const { orderId } = await seedPaidOrder();
+    await db.orm.public.Order.where({ id: orderId }).update({ status: 'SEPARATING', updatedAt: new Date() });
+
+    const res = await orderPATCH(
+      new NextRequest(`http://localhost/api/admin/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'SHIPPED' }),
+      }),
+      { params: Promise.resolve({ id: orderId }) },
+    );
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain('Despachei por fora');
+    expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('SEPARATING');
+  });
+});

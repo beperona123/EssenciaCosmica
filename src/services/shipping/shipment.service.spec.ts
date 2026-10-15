@@ -1,4 +1,4 @@
-import { ConflictError, InfrastructureError, NotFoundError } from '@/lib/errors';
+import { ConflictError, ExternalServiceError, InfrastructureError, NotFoundError, ValidationError } from '@/lib/errors';
 
 /** A `.where(...)` result supporting `.include().first()/.all()` and `.update()`, keyed by nothing — one instance per fixture. */
 function ormChain(result: unknown) {
@@ -74,8 +74,12 @@ jest.mock('@/services/admin/admin-task.service', () => ({
 }));
 
 const mockAdvanceOrderSystem = jest.fn();
+const mockAdvanceStatus = jest.fn();
 jest.mock('@/services/orders/order.service', () => ({
-  OrderService: { advanceOrderSystem: (...args: unknown[]) => mockAdvanceOrderSystem(...args) },
+  OrderService: {
+    advanceOrderSystem: (...args: unknown[]) => mockAdvanceOrderSystem(...args),
+    advanceStatus: (...args: unknown[]) => mockAdvanceStatus(...args),
+  },
 }));
 
 const mockSendShippedEmail = jest.fn();
@@ -654,6 +658,158 @@ describe('ShipmentService', () => {
       expect(result).toEqual({ checked: 1, changed: 0 });
       expect(errorSpy).toHaveBeenCalled();
       errorSpy.mockRestore();
+    });
+  });
+
+  /** manual-fulfilment D4: "Despachei por fora" — a dispatch done outside the system, recorded on the order. */
+  describe('recordExternalDispatch', () => {
+    let shipmentChain: ReturnType<typeof ormChain>;
+    let orderChain: ReturnType<typeof ormChain>;
+    let linkedShipment: Record<string, unknown> | null;
+
+    function given({ orderStatus = 'PAYMENT_APPROVED', shipmentStatus = 'DRAFT' }: { orderStatus?: string; shipmentStatus?: string } = {}) {
+      shipmentChain = ormChain({ id: 'shipment-1', orderId: 'order-1', type: 'ORIGINAL', status: shipmentStatus });
+      orderChain = ormChain({ id: 'order-1', status: orderStatus });
+      mockDb.orm.public.Shipment.where = jest.fn().mockImplementation((query: Record<string, unknown>) =>
+        'superfreteOrderId' in query ? ormChain(linkedShipment) : shipmentChain,
+      );
+      mockDb.orm.public.Order.where = jest.fn().mockReturnValue(orderChain);
+    }
+
+    beforeEach(() => {
+      linkedShipment = null;
+      mockAdvanceStatus.mockResolvedValue({ order: {}, changed: true });
+      mockGetOrderInfo.mockResolvedValue({ id: 'sf-123', status: 'posted', trackingCode: 'SF999BR', raw: {} });
+    });
+
+    it('with a SuperFrete order id: links it, takes the tracking code SuperFrete reports, and moves the order to SHIPPED through SEPARATING', async () => {
+      given();
+
+      await ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-123' }, { actorUserId: 'admin-1' });
+
+      expect(mockGetOrderInfo).toHaveBeenCalledWith('sf-123');
+      expect(shipmentChain.update).toHaveBeenCalledWith(expect.objectContaining({
+        superfreteOrderId: 'sf-123',
+        trackingCode: 'SF999BR',
+        status: 'POSTED',
+        postedAt: expect.any(Date),
+      }));
+      expect(orderChain.update).toHaveBeenCalledWith(expect.objectContaining({ postedAt: expect.any(Date) }));
+      expect(mockAdvanceStatus.mock.calls).toEqual([
+        ['order-1', 'SEPARATING', { actorUserId: 'admin-1' }],
+        ['order-1', 'SHIPPED', { actorUserId: 'admin-1' }],
+      ]);
+    });
+
+    it('sends no email itself: advanceStatus(SHIPPED) already sends the shipped email (nfe-at-dispatch)', async () => {
+      given();
+
+      await ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-123' }, { actorUserId: 'admin-1' });
+
+      expect(mockSendShippedEmail).not.toHaveBeenCalled();
+      expect(mockSendAdminOrderShippedEmail).not.toHaveBeenCalled();
+    });
+
+    it('skips the SEPARATING step for an order already in separation', async () => {
+      given({ orderStatus: 'SEPARATING' });
+
+      await ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-123' }, { actorUserId: 'admin-1' });
+
+      expect(mockAdvanceStatus.mock.calls).toEqual([['order-1', 'SHIPPED', { actorUserId: 'admin-1' }]]);
+    });
+
+    it('with a carrier and tracking code only: records them without calling SuperFrete', async () => {
+      given();
+
+      await ShipmentService.recordExternalDispatch(
+        'order-1',
+        { carrier: 'Correios', trackingCode: 'AA123456789BR' },
+        { actorUserId: 'admin-1' },
+      );
+
+      expect(mockGetOrderInfo).not.toHaveBeenCalled();
+      expect(shipmentChain.update).toHaveBeenCalledWith(expect.objectContaining({
+        carrier: 'Correios',
+        trackingCode: 'AA123456789BR',
+        status: 'POSTED',
+      }));
+      expect(mockAdvanceStatus).toHaveBeenLastCalledWith('order-1', 'SHIPPED', { actorUserId: 'admin-1' });
+    });
+
+    it('refuses without an authorized NF-e, and changes nothing', async () => {
+      given();
+      mockGetActiveDocument.mockResolvedValue({ id: 'fiscal-1', status: 'ERROR', chave: null });
+
+      await expect(
+        ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-123' }, { actorUserId: 'admin-1' }),
+      ).rejects.toThrow(ConflictError);
+      expect(shipmentChain.update).not.toHaveBeenCalled();
+      expect(mockAdvanceStatus).not.toHaveBeenCalled();
+    });
+
+    it('refuses a SuperFrete id the account does not know, with a validation error, and changes nothing', async () => {
+      given();
+      mockGetOrderInfo.mockRejectedValue(new ExternalServiceError('Falha ao comunicar com a SuperFrete.', { code: 'SUPERFRETE_NOT_FOUND' }));
+
+      await expect(
+        ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-nope' }, { actorUserId: 'admin-1' }),
+      ).rejects.toThrow(ValidationError);
+      expect(shipmentChain.update).not.toHaveBeenCalled();
+      expect(mockAdvanceStatus).not.toHaveBeenCalled();
+    });
+
+    it('lets a SuperFrete outage surface as-is (not as "unknown id")', async () => {
+      given();
+      mockGetOrderInfo.mockRejectedValue(new ExternalServiceError('Falha ao contatar a SuperFrete.'));
+
+      await expect(
+        ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-123' }, { actorUserId: 'admin-1' }),
+      ).rejects.toThrow(ExternalServiceError);
+    });
+
+    it.each(['canceled', 'pending'])('refuses a SuperFrete order whose status is %s (no paid label to track)', async (status) => {
+      given();
+      mockGetOrderInfo.mockResolvedValue({ id: 'sf-123', status, trackingCode: null, raw: {} });
+
+      await expect(
+        ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-123' }, { actorUserId: 'admin-1' }),
+      ).rejects.toThrow(ValidationError);
+      expect(mockAdvanceStatus).not.toHaveBeenCalled();
+    });
+
+    it('refuses a SuperFrete id already linked to another shipment', async () => {
+      given();
+      linkedShipment = { id: 'shipment-other', orderId: 'order-other' };
+
+      await expect(
+        ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-123' }, { actorUserId: 'admin-1' }),
+      ).rejects.toThrow(ConflictError);
+    });
+
+    it.each([
+      ['the shipment already has a label', { shipmentStatus: 'LABEL_PURCHASED' }],
+      ['the order is already SHIPPED', { orderStatus: 'SHIPPED' }],
+      ['the order is CANCELLED', { orderStatus: 'CANCELLED' }],
+    ])('refuses when %s', async (_label, state) => {
+      given(state);
+
+      await expect(
+        ShipmentService.recordExternalDispatch('order-1', { carrier: 'Correios', trackingCode: 'AA1' }, { actorUserId: 'admin-1' }),
+      ).rejects.toThrow(ConflictError);
+      expect(mockAdvanceStatus).not.toHaveBeenCalled();
+    });
+
+    it('a carrier order.posted arriving after the recorded dispatch is a no-op', async () => {
+      const posted = ormChain({ id: 'shipment-1', orderId: 'order-1', status: 'POSTED' });
+      const eventChain = ormChain({ id: 'event-1' });
+      mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': posted }, 'id');
+      mockDb.orm.public.ShipmentEvent.where = byKey({ 'event-1': eventChain }, 'id');
+
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.posted', data: {} });
+
+      expect(posted.update).not.toHaveBeenCalled();
+      expect(mockAdvanceOrderSystem).not.toHaveBeenCalled();
+      expect(mockSendShippedEmail).not.toHaveBeenCalled();
     });
   });
 });

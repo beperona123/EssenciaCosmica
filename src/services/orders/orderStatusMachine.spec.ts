@@ -92,8 +92,12 @@ describe('order-status-machine', () => {
       expect(adminSelectableFrom('PAYMENT_APPROVED')).toEqual(['SEPARATING', 'CANCELLED']);
     });
 
-    it('returns valid forward choices from SEPARATING', () => {
-      expect(adminSelectableFrom('SEPARATING')).toEqual(['SHIPPED', 'DELIVERED', 'CANCELLED']);
+    it('returns valid forward choices from SEPARATING — never SHIPPED, which only "Despachei por fora" records (manual-fulfilment D5)', () => {
+      expect(adminSelectableFrom('SEPARATING')).toEqual(['DELIVERED', 'CANCELLED']);
+    });
+
+    it('keeps the admin SEPARATING → SHIPPED edge itself: the recorded dispatch uses it', () => {
+      expect(canTransition('SEPARATING', 'SHIPPED', 'admin')).toBe(true);
     });
 
     it('returns valid forward choices from SHIPPED', () => {

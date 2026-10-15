@@ -199,12 +199,13 @@ describe('PATCH /api/admin/orders/[id] (DB integration)', () => {
     expect(history[0].status).toBe('SEPARATING');
 
     // A second accepted change appends without touching the prior row.
+    // (SHIPPED is only set by "Despachei por fora" — manual-fulfilment D5.)
     const firstRowId = history[0].id;
-    const res2 = await patch(token, id, { status: 'SHIPPED' });
+    const res2 = await patch(token, id, { status: 'DELIVERED' });
     expect(res2.status).toBe(200);
 
     const history2 = await historyFor(id);
-    expect(history2.map((h) => h.status)).toEqual(['SEPARATING', 'SHIPPED']);
+    expect(history2.map((h) => h.status)).toEqual(['SEPARATING', 'DELIVERED']);
     expect(history2[0].id).toBe(firstRowId);
   });
 
@@ -391,13 +392,13 @@ describe('GET /api/admin/orders/[id] (DB integration)', () => {
     const id = await seedOrder('PAYMENT_APPROVED');
 
     await patch(token, id, { status: 'SEPARATING' });
-    await patch(token, id, { status: 'SHIPPED' });
+    await patch(token, id, { status: 'DELIVERED' });
 
     const body = await detail(token, id).then((r) => r.json());
     expect(body.data.id).toBe(id);
     expect(body.data.user).toBeTruthy();
     expect(Array.isArray(body.data.orderItems)).toBe(true);
-    expect(body.data.statusHistory.map((h: { status: string }) => h.status)).toEqual(['SEPARATING', 'SHIPPED']);
+    expect(body.data.statusHistory.map((h: { status: string }) => h.status)).toEqual(['SEPARATING', 'DELIVERED']);
   });
 
   it('returns 404 for an unknown order id', async () => {

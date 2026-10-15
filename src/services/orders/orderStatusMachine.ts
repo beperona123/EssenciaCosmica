@@ -57,9 +57,17 @@ export function assertCanTransition(from: OrderStatus, to: OrderStatus, actor: A
   }
 }
 
+/**
+ * Targets the admin status control may set directly. Never offered here:
+ * `REPLACED` (only order recreation sets it) and `SHIPPED`, which an admin
+ * reaches only by recording the dispatch, so it can never skip the NF-e or
+ * the buyer's email (manual-fulfilment D5). The admin edges themselves stay.
+ */
+export const NOT_ADMIN_SELECTABLE: readonly OrderStatus[] = ['REPLACED', 'SHIPPED'];
+
 export function adminSelectableFrom(currentStatus: OrderStatus): OrderStatus[] {
   const edges = TRANSITIONS[currentStatus] || [];
   return edges
-    .filter((edge) => edge.actors.includes('admin') && edge.to !== 'REPLACED')
+    .filter((edge) => edge.actors.includes('admin') && !NOT_ADMIN_SELECTABLE.includes(edge.to))
     .map((edge) => edge.to);
 }
