@@ -1,7 +1,9 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
-import { isSandboxTier } from '@/lib/env';
+import { getTier, isSandboxTier } from '@/lib/env';
+import { PAID_ORDER_STATUSES, type OrderStatus } from '@/lib/constants/order-status';
+import { checkManualNfe, parseAuthorizedNfe } from './nfeXml';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
 import { S3Service } from '@/services/storage/s3.service';
@@ -287,6 +289,8 @@ export class FiscalService {
   static async reconcile(ref: string): Promise<void> {
     const doc = (await db.orm.public.FiscalDocument.first({ ref })) as FiscalDocumentRecord | null;
     if (!doc) return;
+    // An NF-e issued outside the system is never reconciled with the provider (manual-fulfilment D3).
+    if (doc.source === 'MANUAL') return;
     if (doc.status !== 'PENDING' && doc.status !== 'PROCESSING') return;
 
     const result = await DadosJahService.consult({ idExternal: ref });
@@ -386,6 +390,9 @@ export class FiscalService {
     if (!active || active.status !== 'AUTHORIZED' || !active.chave) {
       throw new ConflictError('Não há NF-e autorizada para cancelar.');
     }
+    if (active.source === 'MANUAL') {
+      throw new ConflictError('Esta NF-e foi emitida fora do sistema: cancele-a no emissor que você usou.');
+    }
     if (!active.authorizedAt || Date.now() - new Date(active.authorizedAt).getTime() > CANCEL_WINDOW_MS) {
       throw new ConflictError('Prazo para cancelamento da NF-e expirado.');
     }
@@ -414,6 +421,92 @@ export class FiscalService {
       lastResponseJson: toJson(result),
       updatedAt: new Date(),
     })) as FiscalDocumentRecord;
+  }
+
+  /**
+   * Attaches an NF-e issued outside the system (`manual-fulfilment` D2/D3).
+   * The XML must parse as an authorized modelo-55 nfeProc and match the store
+   * CNPJ, the buyer's CPF, the order total and the tier's environment. Both
+   * files go to S3 under the usual `nfe/<chave>.*` keys, and the document is
+   * recorded `AUTHORIZED` with source `MANUAL`, superseding an error
+   * document. Refused while a provider emission is still `PENDING`/`PROCESSING`:
+   * that one could still be authorized, leaving two NF-e for one order.
+   */
+  static async attachManualNfe(
+    orderId: string,
+    input: { xml: string; danfePdf: Buffer | null },
+  ): Promise<FiscalDocumentRecord> {
+    const order = await db.orm.public.Order.where({ id: orderId }).include('shippingAddress').first();
+    if (!order) throw new NotFoundError('Pedido não encontrado.');
+    if (!PAID_ORDER_STATUSES.includes(order.status as OrderStatus)) {
+      throw new ConflictError('O pedido ainda não foi pago: anexe a NF-e depois da aprovação do pagamento.');
+    }
+
+    const docs = (await db.orm.public.FiscalDocument.where({ orderId }).all()) as FiscalDocumentRecord[];
+    const active = pickActive(docs);
+    if (active?.status === 'AUTHORIZED') throw new ConflictError('Este pedido já tem uma NF-e autorizada.');
+    if (active && (active.status === 'PENDING' || active.status === 'PROCESSING')) {
+      throw new ConflictError(
+        'Há uma emissão de NF-e em andamento na Dados Jah para este pedido. Aguarde o resultado antes de anexar uma NF-e emitida por fora.',
+      );
+    }
+
+    const parsed = parseAuthorizedNfe(input.xml);
+    if (!parsed.ok) throw parsed.error;
+
+    const config = await getStoreConfig();
+    if (!config.cnpj) throw new ValidationError('Configure o CNPJ da loja antes de anexar uma NF-e.');
+    const address = order.shippingAddress as { recipientCpf?: string | null } | null | undefined;
+    if (!address?.recipientCpf) throw new ValidationError('O pedido não tem o CPF do destinatário para conferir a NF-e.');
+
+    const checked = checkManualNfe(parsed.value, {
+      storeCnpj: config.cnpj,
+      recipientCpf: address.recipientCpf,
+      orderTotal: Number(order.total),
+      isProductionTier: getTier() === 'production',
+    });
+    if (!checked.ok) throw checked.error;
+    const nfe = checked.value;
+
+    const ref = `manual-${nfe.chave}`;
+    if (await db.orm.public.FiscalDocument.first({ ref })) {
+      throw new ConflictError('Esta NF-e já foi anexada a um pedido.');
+    }
+
+    const xmlS3Key = `nfe/${nfe.chave}.xml`;
+    await S3Service.putObject(xmlS3Key, Buffer.from(input.xml, 'utf8'), 'application/xml');
+    let danfeS3Key: string | null = null;
+    if (input.danfePdf) {
+      danfeS3Key = `nfe/${nfe.chave}.pdf`;
+      await S3Service.putObject(danfeS3Key, input.danfePdf, 'application/pdf');
+    }
+
+    const authorizedAt = nfe.authorizedAt && !Number.isNaN(Date.parse(nfe.authorizedAt)) ? new Date(nfe.authorizedAt) : new Date();
+    const fiscalDocument = (await db.orm.public.FiscalDocument.create({
+      id: crypto.randomUUID(),
+      orderId,
+      ref,
+      status: 'AUTHORIZED',
+      source: 'MANUAL',
+      chave: nfe.chave,
+      numero: nfe.numero,
+      serie: nfe.serie,
+      protocolo: nfe.protocolo,
+      sefazStatusCode: SEFAZ_AUTHORIZED_CSTAT,
+      xmlS3Key,
+      danfeS3Key,
+      authorizedAt,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })) as FiscalDocumentRecord;
+
+    if (active) {
+      await db.orm.public.FiscalDocument.where({ id: active.id }).update({
+        supersededById: fiscalDocument.id,
+        updatedAt: new Date(),
+      });
+    }
+    return fiscalDocument;
   }
 
   /** The order's active (newest non-superseded, non-`CANCELLED`) `FiscalDocument`, or `null`. */

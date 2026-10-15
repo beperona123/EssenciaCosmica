@@ -142,6 +142,7 @@ namespace public {
     model                Int                 @default(55)
     ref                  String              @unique
     status               pg.enum(NfeStatus)  @default("PENDING")
+    source               pg.enum(FiscalDocumentSource) @default("PROVIDER")
     focusStatusRaw       String?
     chave                String?
     numero               String?
@@ -608,6 +609,15 @@ namespace public {
     CANCELLED = "CANCELLED"
     DENIED = "DENIED"
     ERROR = "ERROR"
+  }
+
+  // Who authorized a FiscalDocument: our provider (Dados Jah), or an emitter
+  // outside the system whose XML an admin uploaded (manual-fulfilment D3).
+  // A MANUAL document is never sent to, reconciled with or cancelled through
+  // the provider.
+  native_enum FiscalDocumentSource {
+    PROVIDER = "PROVIDER"
+    MANUAL = "MANUAL"
   }
 
   // Pulled forward from `superfrete-shipment-dispatch` design D1/D6 (not yet

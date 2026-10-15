@@ -17,7 +17,8 @@ import {
 } from '@/reusable/ui/select';
 import { appToast } from '@/lib/toast';
 import { adminSelectableFrom } from '@/services/orders/orderStatusMachine';
-import { OrderStatus, ORDER_STATUS_LABELS } from '@/lib/constants/order-status';
+import { OrderStatus, ORDER_STATUS_LABELS, PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
+import { ManualNfeAttach } from '@/features/admin/components/ManualNfeAttach';
 import { Input } from '@/reusable/ui/input';
 import { CorrectedAddressFields, EMPTY_CORRECTED_ADDRESS, type CorrectedAddressForm } from '@/features/admin/components/CorrectedAddressFields';
 import { isUf } from '@/lib/constants/brazilian-states';
@@ -49,6 +50,8 @@ interface OrderPromotion {
 
 interface FiscalDocument {
   status: string;
+  /** `PROVIDER` (Dados Jah) or `MANUAL` (issued outside the system and uploaded). */
+  source?: string;
   chave: string | null;
   xmlUrl: string | null;
   danfeUrl: string | null;
@@ -141,6 +144,13 @@ export default function OrderDetailPage() {
   const [isCancelingNfe, setIsCancelingNfe] = useState(false);
 
   const selectableEdges = order ? adminSelectableFrom(order.status as OrderStatus) : [];
+  const isManualNfe = order?.fiscalDocument?.source === 'MANUAL';
+  // An NF-e issued outside the system can be attached to a paid order unless
+  // one is authorized or a provider emission is still in progress (manual-fulfilment D3).
+  const canAttachManualNfe = order
+    ? PAID_ORDER_STATUSES.includes(order.status as OrderStatus)
+      && !['AUTHORIZED', 'PENDING', 'PROCESSING'].includes(order.fiscalDocument?.status ?? '')
+    : false;
   const canRecreate = order ? RECREATE_ELIGIBLE_STATUSES.includes(order.status) : false;
 
   const correctedAddressComplete =
@@ -157,6 +167,13 @@ export default function OrderDetailPage() {
       .catch(() => {})
       .finally(() => setIsLoading(false));
   }, [id]);
+
+  /** Re-reads the order after an action with side effects elsewhere on the page. */
+  const reloadOrder = () => {
+    axios.get(`/api/admin/orders/${id}`)
+      .then((detail) => setOrder(detail.data.data))
+      .catch(() => {});
+  };
 
   const handleStatusUpdate = async () => {
     if (!newStatus) return;
@@ -187,9 +204,7 @@ export default function OrderDetailPage() {
       appToast.success('Status atualizado com sucesso.');
       // A status change can have side effects on the rest of the page (entering
       // SEPARATING requests the NF-e): reload the order so the cards show them.
-      axios.get(`/api/admin/orders/${id}`)
-        .then((detail) => setOrder(detail.data.data))
-        .catch(() => {});
+      reloadOrder();
       setNewStatus('');
       setCancelReason('');
       setConfirmStatus(false);
@@ -394,6 +409,14 @@ export default function OrderDetailPage() {
                 </Typography>
               )}
             </div>
+            <div className="flex items-center gap-3 flex-wrap">
+              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+                Origem:
+              </Typography>
+              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+                {isManualNfe ? 'Emitida fora do sistema' : 'Dados Jah'}
+              </Typography>
+            </div>
 
             <div className="flex items-center gap-4 flex-wrap">
               {order.fiscalDocument.danfeUrl && (
@@ -416,12 +439,17 @@ export default function OrderDetailPage() {
                   </Typography>
                 </Button>
               )}
-              {order.fiscalDocument.status === 'AUTHORIZED' && !showNfeCancelInput && (
+              {order.fiscalDocument.status === 'AUTHORIZED' && !isManualNfe && !showNfeCancelInput && (
                 <Button variant="outline" size="sm" onClick={() => setShowNfeCancelInput(true)}>
                   <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
                     Cancelar NF-e
                   </Typography>
                 </Button>
+              )}
+              {order.fiscalDocument.status === 'AUTHORIZED' && isManualNfe && (
+                <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/70">
+                  Para cancelar esta NF-e, use o emissor em que ela foi emitida.
+                </Typography>
               )}
             </div>
 
@@ -463,6 +491,7 @@ export default function OrderDetailPage() {
             </Button>
           </div>
         )}
+        {canAttachManualNfe && <ManualNfeAttach orderId={id} onAttached={reloadOrder} />}
       </Card>
 
       {/* Envio */}

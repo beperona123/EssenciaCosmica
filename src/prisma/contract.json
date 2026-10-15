@@ -900,6 +900,16 @@
                   "kind": "scalar"
                 }
               },
+              "source": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/enum@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "typeName": "FiscalDocumentSource"
+                  }
+                }
+              },
               "status": {
                 "nullable": false,
                 "type": {
@@ -1030,6 +1040,9 @@
                 },
                 "serie": {
                   "column": "serie"
+                },
+                "source": {
+                  "column": "source"
                 },
                 "status": {
                   "column": "status"
@@ -5040,6 +5053,14 @@
               ],
               "typeName": "DiscountType"
             },
+            "FiscalDocumentSource": {
+              "kind": "postgres-enum",
+              "members": [
+                "PROVIDER",
+                "MANUAL"
+              ],
+              "typeName": "FiscalDocumentSource"
+            },
             "MediaType": {
               "kind": "postgres-enum",
               "members": [
@@ -5755,6 +5776,24 @@
                   "codecId": "pg/text@1",
                   "nativeType": "text",
                   "nullable": true
+                },
+                "source": {
+                  "codecId": "pg/enum@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": "PROVIDER"
+                  },
+                  "nativeType": "FiscalDocumentSource",
+                  "nullable": false,
+                  "typeParams": {
+                    "typeName": "FiscalDocumentSource"
+                  },
+                  "valueSet": {
+                    "entityKind": "valueSet",
+                    "entityName": "FiscalDocumentSource",
+                    "namespaceId": "public",
+                    "plane": "storage"
+                  }
                 },
                 "status": {
                   "codecId": "pg/enum@1",
@@ -8740,6 +8779,13 @@
                 "FIXED"
               ]
             },
+            "FiscalDocumentSource": {
+              "kind": "valueSet",
+              "values": [
+                "PROVIDER",
+                "MANUAL"
+              ]
+            },
             "MediaType": {
               "kind": "valueSet",
               "values": [
@@ -8834,7 +8880,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "aeae9196641fd2af0e654ab816282985988a6903762dd5dd9e07a34bfed1e269"
+    "storageHash": "b1e9c563cef080256cd62f9bf1b19158b4ab37f61b4bb8da2188118360bced3f"
   },
   "execution": {
     "executionHash": "acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9",

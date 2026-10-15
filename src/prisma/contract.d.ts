@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'aeae9196641fd2af0e654ab816282985988a6903762dd5dd9e07a34bfed1e269'>;
+  StorageHashBase<'b1e9c563cef080256cd62f9bf1b19158b4ab37f61b4bb8da2188118360bced3f'>;
 export type ExecutionHash =
   ExecutionHashBase<'acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9'>;
 export type ProfileHash =
@@ -323,6 +323,7 @@ export type FieldOutputTypes = {
         | 'CANCELLED'
         | 'DENIED'
         | 'ERROR';
+      readonly source: 'PROVIDER' | 'MANUAL';
       readonly focusStatusRaw: CodecTypes['pg/text@1']['output'] | null;
       readonly chave: CodecTypes['pg/text@1']['output'] | null;
       readonly numero: CodecTypes['pg/text@1']['output'] | null;
@@ -780,6 +781,7 @@ export type FieldInputTypes = {
         | 'CANCELLED'
         | 'DENIED'
         | 'ERROR';
+      readonly source: 'PROVIDER' | 'MANUAL';
       readonly focusStatusRaw: CodecTypes['pg/text@1']['input'] | null;
       readonly chave: CodecTypes['pg/text@1']['input'] | null;
       readonly numero: CodecTypes['pg/text@1']['input'] | null;
@@ -1246,6 +1248,7 @@ export type StorageColumnTypes = {
       readonly sefazMessage: CodecTypes['pg/text@1']['output'] | null;
       readonly sefazStatusCode: CodecTypes['pg/text@1']['output'] | null;
       readonly serie: CodecTypes['pg/text@1']['output'] | null;
+      readonly source: 'PROVIDER' | 'MANUAL';
       readonly status:
         | 'PENDING'
         | 'PROCESSING'
@@ -1703,6 +1706,7 @@ export type StorageColumnInputTypes = {
       readonly sefazMessage: CodecTypes['pg/text@1']['input'] | null;
       readonly sefazStatusCode: CodecTypes['pg/text@1']['input'] | null;
       readonly serie: CodecTypes['pg/text@1']['input'] | null;
+      readonly source: 'PROVIDER' | 'MANUAL';
       readonly status:
         | 'PENDING'
         | 'PROCESSING'
@@ -2491,6 +2495,16 @@ type ContractBase = Omit<
                     readonly value: DefaultLiteralValue<'pg/enum@1', 'PENDING'>;
                   };
                   readonly typeParams: { readonly typeName: 'NfeStatus' };
+                };
+                readonly source: {
+                  readonly nativeType: 'FiscalDocumentSource';
+                  readonly codecId: 'pg/enum@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/enum@1', 'PROVIDER'>;
+                  };
+                  readonly typeParams: { readonly typeName: 'FiscalDocumentSource' };
                 };
                 readonly focusStatusRaw: {
                   readonly nativeType: 'text';
@@ -4907,6 +4921,10 @@ type ContractBase = Omit<
               readonly kind: 'valueSet';
               readonly values: readonly ['PERCENTAGE', 'FIXED'];
             };
+            readonly FiscalDocumentSource: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['PROVIDER', 'MANUAL'];
+            };
             readonly MediaType: {
               readonly kind: 'valueSet';
               readonly values: readonly ['CATALOG_PHOTO', 'CATALOG_GIF', 'CAROUSEL_PHOTO'];
@@ -5472,6 +5490,14 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly typeName: 'NfeStatus' };
                 };
               };
+              readonly source: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'FiscalDocumentSource' };
+                };
+              };
               readonly focusStatusRaw: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -5603,6 +5629,7 @@ type ContractBase = Omit<
                 readonly model: { readonly column: 'model' };
                 readonly ref: { readonly column: 'ref' };
                 readonly status: { readonly column: 'status' };
+                readonly source: { readonly column: 'source' };
                 readonly focusStatusRaw: { readonly column: 'focusStatusRaw' };
                 readonly chave: { readonly column: 'chave' };
                 readonly numero: { readonly column: 'numero' };

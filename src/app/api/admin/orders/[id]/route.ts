@@ -80,6 +80,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
   const fiscalDocumentView = fiscalDocument
     ? {
         status: fiscalDocument.status,
+        source: (fiscalDocument.source as string | undefined) ?? 'PROVIDER',
         chave: fiscalDocument.chave ?? null,
         xmlUrl: await safeSignedUrl(fiscalDocument.xmlS3Key as string | null, fiscalDocument.xmlUrl as string | null),
         danfeUrl: await safeSignedUrl(fiscalDocument.danfeS3Key as string | null, fiscalDocument.danfeUrl as string | null),

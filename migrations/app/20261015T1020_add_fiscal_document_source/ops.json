@@ -1,0 +1,66 @@
+[
+  {
+    "id": "createNativeEnumType.FiscalDocumentSource",
+    "label": "Create enum type \"FiscalDocumentSource\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "FiscalDocumentSource"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"FiscalDocumentSource\"",
+        "sql": "CREATE TYPE \"public\".\"FiscalDocumentSource\" AS ENUM ('PROVIDER', 'MANUAL')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "column.public.FiscalDocument.source",
+    "label": "Add column \"source\" to \"FiscalDocument\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "source",
+        "table": "FiscalDocument"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"source\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "FiscalDocument",
+          "source"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"source\"",
+        "sql": "ALTER TABLE \"public\".\"FiscalDocument\" ADD COLUMN \"source\" \"FiscalDocumentSource\" DEFAULT 'PROVIDER'::\"FiscalDocumentSource\" NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"source\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "FiscalDocument",
+          "source"
+        ]
+      }
+    ]
+  }
+]

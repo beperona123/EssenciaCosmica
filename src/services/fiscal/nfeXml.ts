@@ -1,0 +1,131 @@
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import { ValidationError } from '@/lib/errors';
+import { err, ok, type Result } from '@/lib/result';
+import { SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
+
+/** What an authorized NF-e XML (`nfeProc`) says about itself — every field read as text. */
+export interface ManualNfe {
+  chave: string;
+  numero: string;
+  serie: string;
+  protocolo: string;
+  /** `1` = produção, `2` = homologação. */
+  tpAmb: '1' | '2';
+  emitCnpj: string;
+  destCpf: string | null;
+  total: number;
+  authorizedAt: string | null;
+}
+
+/** The order an uploaded NF-e must match (`manual-fulfilment` D2, "The checks"). */
+export interface ManualNfeExpectation {
+  storeCnpj: string;
+  recipientCpf: string;
+  orderTotal: number;
+  isProductionTier: boolean;
+}
+
+type Node = Record<string, unknown>;
+
+// Values stay strings (CNPJ/CPF/chave keep their leading zeros) and entities are
+// never expanded; a DOCTYPE is refused outright before parsing.
+const parser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: '@_',
+  parseTagValue: false,
+  parseAttributeValue: false,
+  removeNSPrefix: true,
+  processEntities: false,
+  trimValues: true,
+});
+
+const digits = (value: string): string => value.replace(/\D/g, '');
+
+function child(node: unknown, name: string): Node | undefined {
+  if (!node || typeof node !== 'object') return undefined;
+  const value = (node as Node)[name];
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Node) : undefined;
+}
+
+function text(node: unknown, name: string): string | undefined {
+  if (!node || typeof node !== 'object') return undefined;
+  const value = (node as Node)[name];
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+function invalid(message: string): Result<never, ValidationError> {
+  return err(new ValidationError(message));
+}
+
+/**
+ * Reads an authorized NF-e (modelo 55) from its `nfeProc` XML: the document
+ * (`NFe/infNFe`) plus SEFAZ's authorization protocol (`protNFe/infProt`). The
+ * XML signature isn't verified (D2): the protocol plus `checkManualNfe`'s
+ * CNPJ/CPF/total checks stop a mistaken upload, and SEFAZ is the authority.
+ */
+export function parseAuthorizedNfe(xml: string): Result<ManualNfe, ValidationError> {
+  if (/<!DOCTYPE/i.test(xml)) return invalid('O XML não pode conter DOCTYPE.');
+  if (XMLValidator.validate(xml) !== true) return invalid('O arquivo não é um XML válido.');
+
+  const root = parser.parse(xml) as Node;
+  const proc = child(root, 'nfeProc');
+  const infNFe = child(child(proc, 'NFe'), 'infNFe');
+  if (!infNFe) return invalid('O XML não é uma NF-e autorizada (nfeProc com NFe/infNFe).');
+
+  const infProt = child(child(proc, 'protNFe'), 'infProt');
+  if (!infProt) return invalid('O XML não traz o protocolo de autorização da SEFAZ (protNFe).');
+  if (text(infProt, 'cStat') !== SEFAZ_AUTHORIZED_CSTAT) {
+    return invalid(`O protocolo da SEFAZ não é de autorização (cStat ${text(infProt, 'cStat') ?? 'ausente'}).`);
+  }
+
+  const ide = child(infNFe, 'ide');
+  if (text(ide, 'mod') !== '55') return invalid('O documento não é uma NF-e modelo 55.');
+
+  const chave = text(infProt, 'chNFe') ?? '';
+  const idChave = (text(infNFe, '@_Id') ?? '').replace(/^NFe/, '');
+  if (!/^\d{44}$/.test(chave)) return invalid('A chave de acesso do protocolo não tem 44 dígitos.');
+  if (idChave !== chave) return invalid('A chave do protocolo não corresponde à da NF-e (infNFe Id).');
+
+  const tpAmb = text(ide, 'tpAmb');
+  if (tpAmb !== '1' && tpAmb !== '2') return invalid('O ambiente da NF-e (tpAmb) é inválido.');
+
+  const total = Number(text(child(child(infNFe, 'total'), 'ICMSTot'), 'vNF'));
+  if (!Number.isFinite(total)) return invalid('O valor total da NF-e (vNF) é inválido.');
+
+  const numero = text(ide, 'nNF');
+  const serie = text(ide, 'serie');
+  const protocolo = text(infProt, 'nProt');
+  const emitCnpj = text(child(infNFe, 'emit'), 'CNPJ');
+  if (!numero || !serie || !protocolo || !emitCnpj) {
+    return invalid('A NF-e está incompleta (número, série, protocolo ou CNPJ do emitente ausente).');
+  }
+
+  return ok({
+    chave,
+    numero,
+    serie,
+    protocolo,
+    tpAmb,
+    emitCnpj,
+    destCpf: text(child(infNFe, 'dest'), 'CPF') ?? null,
+    total,
+    authorizedAt: text(infProt, 'dhRecbto') ?? null,
+  });
+}
+
+/** Whether an uploaded NF-e belongs to this store, this buyer and this order (D2). */
+export function checkManualNfe(nfe: ManualNfe, expected: ManualNfeExpectation): Result<ManualNfe, ValidationError> {
+  if (digits(nfe.emitCnpj) !== digits(expected.storeCnpj)) {
+    return invalid(`O CNPJ do emitente (${nfe.emitCnpj}) não é o da loja.`);
+  }
+  if (!nfe.destCpf || digits(nfe.destCpf) !== digits(expected.recipientCpf)) {
+    return invalid('O CPF do destinatário não é o do comprador deste pedido.');
+  }
+  if (Math.round(nfe.total * 100) !== Math.round(expected.orderTotal * 100)) {
+    return invalid(`O valor total da NF-e (R$ ${nfe.total.toFixed(2)}) difere do total do pedido (R$ ${expected.orderTotal.toFixed(2)}).`);
+  }
+  if (expected.isProductionTier && nfe.tpAmb !== '1') {
+    return invalid('Esta NF-e é de homologação; em produção, só NF-e emitida em produção é aceita.');
+  }
+  return ok(nfe);
+}
