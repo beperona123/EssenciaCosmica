@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import axios from 'axios';
+import { appToast } from '@/lib/toast';
 import OrderDetailPage from './page';
 
 jest.mock('next/navigation', () => ({
@@ -11,7 +12,12 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+jest.mock('@/lib/toast', () => ({
+  appToast: { error: jest.fn(), info: jest.fn(), success: jest.fn(), warning: jest.fn() },
+}));
+
 const mockedAxios = axios as unknown as { get: jest.Mock; patch: jest.Mock };
+const mockedToast = appToast as unknown as Record<'error' | 'info' | 'success' | 'warning', jest.Mock>;
 
 // Radix Select needs these in jsdom.
 beforeAll(() => {
@@ -113,9 +119,11 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
   beforeEach(() => {
     mockedAxios.get.mockReset();
     (axios as unknown as { post: jest.Mock }).post.mockReset();
+    Object.values(mockedToast).forEach((fn) => fn.mockReset());
   });
 
-  it('attaches the XML (and optional DANFE) as multipart, then reloads the card', async () => {
+  /** Opens the attach form on a paid order with no document; `chaveFound` is the server's DANFE check. */
+  async function openAttachForm(chaveFound = true) {
     const post = (axios as unknown as { post: jest.Mock }).post;
     let attached = false;
     mockedAxios.get.mockImplementation(async (url: string) =>
@@ -125,19 +133,27 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
     );
     post.mockImplementation(async () => {
       attached = true;
-      return { data: { data: { status: 'AUTHORIZED' } } };
+      return { data: { data: { status: 'AUTHORIZED', chave: manualDoc.chave }, danfeChaveFound: chaveFound } };
     });
 
     render(<OrderDetailPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Anexar NF-e emitida por fora' }));
+    return post;
+  }
+
+  const xmlFile = () => new File(['<nfeProc/>'], 'nfe.xml', { type: 'text/xml' });
+  const danfeFile = () => new File(['%PDF'], 'danfe.pdf', { type: 'application/pdf' });
+
+  it('attaches the XML and the DANFE as multipart, then reloads the card', async () => {
+    const post = await openAttachForm();
 
     const attach = screen.getByRole('button', { name: 'Anexar NF-e' });
     expect(attach).toBeDisabled();
 
-    const xml = new File(['<nfeProc/>'], 'nfe.xml', { type: 'text/xml' });
-    const danfe = new File(['%PDF'], 'danfe.pdf', { type: 'application/pdf' });
+    const xml = xmlFile();
+    const danfe = danfeFile();
     fireEvent.change(screen.getByLabelText('XML da NF-e (obrigatório)'), { target: { files: [xml] } });
-    fireEvent.change(screen.getByLabelText('DANFE em PDF (opcional)'), { target: { files: [danfe] } });
+    fireEvent.change(screen.getByLabelText('DANFE em PDF (obrigatório)'), { target: { files: [danfe] } });
     fireEvent.click(attach);
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/admin/orders/order-1/nfe/manual', expect.any(FormData)));
@@ -147,6 +163,27 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
 
     expect(await screen.findByText('Emitida fora do sistema')).toBeInTheDocument();
     expect(screen.getByText('Autorizada')).toBeInTheDocument();
+    expect(mockedToast.success).toHaveBeenCalledWith('NF-e anexada com sucesso.');
+    expect(mockedToast.warning).not.toHaveBeenCalled();
+  });
+
+  it('keeps "Anexar NF-e" disabled until both the XML and the DANFE are chosen', async () => {
+    await openAttachForm();
+
+    fireEvent.change(screen.getByLabelText('XML da NF-e (obrigatório)'), { target: { files: [xmlFile()] } });
+    expect(screen.getByRole('button', { name: 'Anexar NF-e' })).toBeDisabled();
+  });
+
+  it('warns the admin to check the DANFE when its chave could not be read', async () => {
+    await openAttachForm(false);
+
+    fireEvent.change(screen.getByLabelText('XML da NF-e (obrigatório)'), { target: { files: [xmlFile()] } });
+    fireEvent.change(screen.getByLabelText('DANFE em PDF (obrigatório)'), { target: { files: [danfeFile()] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Anexar NF-e' }));
+
+    await waitFor(() => expect(mockedToast.warning).toHaveBeenCalledWith(
+      expect.stringContaining(manualDoc.chave),
+    ));
   });
 
   it('shows the source and the XML download for a manual NF-e, and sends cancelling to the emitter', async () => {
@@ -192,5 +229,54 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
 
     expect(await screen.findByText('Nota Fiscal')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Anexar NF-e emitida por fora' })).not.toBeInTheDocument();
+  });
+
+  describe('Substituir NF-e', () => {
+    const put = () => (axios as unknown as { put: jest.Mock }).put;
+
+    beforeEach(() => {
+      put().mockReset();
+    });
+
+    async function openReplaceForm(previousChave: string | null) {
+      mockedAxios.get.mockResolvedValue({ data: { data: order({ fiscalDocument: manualDoc }) } });
+      put().mockResolvedValue({ data: { data: { status: 'AUTHORIZED' }, danfeChaveFound: true, previousChave } });
+
+      render(<OrderDetailPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Substituir NF-e' }));
+      fireEvent.change(screen.getByLabelText('XML da NF-e (obrigatório)'), { target: { files: [xmlFile()] } });
+      fireEvent.change(screen.getByLabelText('DANFE em PDF (obrigatório)'), { target: { files: [danfeFile()] } });
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar nova NF-e' }));
+      await waitFor(() => expect(put()).toHaveBeenCalledWith('/api/admin/orders/order-1/nfe/manual', expect.any(FormData)));
+    }
+
+    it('re-uploads the XML and the DANFE; the same chave just confirms', async () => {
+      await openReplaceForm(null);
+      await waitFor(() => expect(mockedToast.success).toHaveBeenCalledWith('NF-e substituída com sucesso.'));
+    });
+
+    it('with another chave, tells the admin to cancel the previous NF-e in the emitter', async () => {
+      await openReplaceForm('35261011222333000181550010000000091123456789');
+      await waitFor(() => expect(mockedToast.warning).toHaveBeenCalledWith(
+        expect.stringContaining('35261011222333000181550010000000091123456789'),
+      ));
+      expect(mockedToast.warning.mock.calls[0][0]).toContain('emissor');
+    });
+
+    it.each([
+      ['the shipment already has a label', order({ fiscalDocument: manualDoc, shipment: { id: 's1', status: 'LABEL_PURCHASED', packages: [] } })],
+      ['the order is SHIPPED', order({ status: 'SHIPPED', fiscalDocument: manualDoc })],
+      ['the NF-e came from Dados Jah', order({ fiscalDocument: { ...manualDoc, source: 'PROVIDER' } })],
+    ])('is not offered when %s', async (_label, data) => {
+      // The Envio card also reads the packaging catalog; only the order URL returns the order.
+      mockedAxios.get.mockImplementation(async (url: string) =>
+        url === '/api/admin/orders/order-1' ? { data: { data } } : { data: { data: [] } },
+      );
+
+      render(<OrderDetailPage />);
+
+      expect(await screen.findByText('Autorizada')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Substituir NF-e' })).not.toBeInTheDocument();
+    });
   });
 });

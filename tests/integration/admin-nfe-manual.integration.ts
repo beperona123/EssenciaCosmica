@@ -3,13 +3,13 @@ import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { AuthService } from '@/services/auth.service';
 import { hashPassword } from '@/lib/auth/password';
-import { POST as manualNfePOST } from '@/app/api/admin/orders/[id]/nfe/manual/route';
+import { POST as manualNfePOST, PUT as manualNfePUT } from '@/app/api/admin/orders/[id]/nfe/manual/route';
 import { DELETE as nfeDELETE } from '@/app/api/admin/orders/[id]/nfe/route';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
 import { DadosJahService } from '@/services/fiscal/dados-jah.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { S3Service } from '@/services/storage/s3.service';
-import { NFE_PROC_CHAVE, nfeProcXml } from '../nfeProcFixture';
+import { NFE_PROC_CHAVE, danfePdfBytes, nfeProcXml } from '../nfeProcFixture';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -99,12 +99,13 @@ async function seedDocument(orderId: string, status: 'AUTHORIZED' | 'PROCESSING'
 function upload(
   token: string,
   orderId: string,
-  files: { xml?: File | string; danfe?: File } = {},
+  files: { xml?: File | string; danfe?: File | null } = {},
 ) {
   const form = new FormData();
   const xml = files.xml ?? nfeProcXml();
   if (xml !== '') form.append('xml', typeof xml === 'string' ? new File([xml], 'nfe.xml', { type: 'text/xml' }) : xml);
-  if (files.danfe) form.append('danfe', files.danfe);
+  const danfe = files.danfe === undefined ? pdf() : files.danfe;
+  if (danfe) form.append('danfe', danfe);
   return Promise.resolve(
     manualNfePOST(
       new NextRequest(`http://localhost/api/admin/orders/${orderId}/nfe/manual`, {
@@ -142,7 +143,10 @@ async function recordingCalls<T extends object, K extends keyof T>(
   }
 }
 
-const pdf = () => new File([Buffer.from('%PDF-1.4 danfe')], 'danfe.pdf', { type: 'application/pdf' });
+/** A DANFE PDF that prints `chave` (default: the fixture's); `null` prints none. */
+function pdf(chave: string | null = NFE_PROC_CHAVE): File {
+  return new File([new Uint8Array(danfePdfBytes(chave))], 'danfe.pdf', { type: 'application/pdf' });
+}
 
 describe('POST /api/admin/orders/[id]/nfe/manual (DB integration)', () => {
   it('refuses a request without an admin token', async () => {
@@ -155,11 +159,12 @@ describe('POST /api/admin/orders/[id]/nfe/manual (DB integration)', () => {
     const token = await adminToken();
     const orderId = await seedPaidOrder();
 
-    let status = 0;
+    let res: Response | undefined;
     const put = await recordingCalls(S3Service, 'putObject', async () => {
-      status = (await upload(token, orderId, { danfe: pdf() })).status;
+      res = await upload(token, orderId, { danfe: pdf() });
     });
-    expect(status).toBe(201);
+    expect(res!.status).toBe(201);
+    expect((await res!.json()).danfeChaveFound).toBe(true);
 
     const docs = await db.orm.public.FiscalDocument.where({ orderId }).all();
     expect(docs).toHaveLength(1);
@@ -183,16 +188,25 @@ describe('POST /api/admin/orders/[id]/nfe/manual (DB integration)', () => {
     await expect(FiscalService.chaveForOrder(orderId)).resolves.toBe(NFE_PROC_CHAVE);
   });
 
-  it('accepts the XML alone (the DANFE is optional)', async () => {
+  it('refuses the XML without its DANFE (the buyer receives the DANFE), and stores nothing', async () => {
     const token = await adminToken();
     const orderId = await seedPaidOrder();
 
-    const res = await upload(token, orderId);
-    expect(res.status).toBe(201);
+    const res = await upload(token, orderId, { danfe: null });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain('DANFE');
+    expect(await db.orm.public.FiscalDocument.where({ orderId }).all()).toHaveLength(0);
+  });
 
+  it('accepts a DANFE whose chave it cannot read, and says so for the admin to check', async () => {
+    const token = await adminToken();
+    const orderId = await seedPaidOrder();
+
+    const res = await upload(token, orderId, { danfe: pdf(null) });
+    expect(res.status).toBe(201);
+    expect((await res.json()).danfeChaveFound).toBe(false);
     const doc = await db.orm.public.FiscalDocument.where({ orderId }).first();
-    expect(doc?.xmlS3Key).toBe(`nfe/${NFE_PROC_CHAVE}.xml`);
-    expect(doc?.danfeS3Key).toBeNull();
+    expect(doc?.danfeS3Key).toBe(`nfe/${NFE_PROC_CHAVE}.pdf`);
   });
 
   it('refuses an XML from another emitter, naming the mismatch, and stores nothing', async () => {
@@ -234,11 +248,14 @@ describe('POST /api/admin/orders/[id]/nfe/manual (DB integration)', () => {
     expect(res.status).toBe(400);
   });
 
-  it('refuses a DANFE that is not a PDF', async () => {
+  it.each([
+    ['declared as another type', new File(['<x/>'], 'danfe.xml', { type: 'text/xml' })],
+    ['declared as PDF but without the PDF header', new File(['<nfeProc/>'], 'danfe.pdf', { type: 'application/pdf' })],
+  ])('refuses a DANFE that is not a PDF (%s)', async (_label, danfe) => {
     const token = await adminToken();
     const orderId = await seedPaidOrder();
 
-    const res = await upload(token, orderId, { danfe: new File(['<x/>'], 'danfe.xml', { type: 'text/xml' }) });
+    const res = await upload(token, orderId, { danfe });
     expect(res.status).toBe(400);
     expect(await db.orm.public.FiscalDocument.where({ orderId }).all()).toHaveLength(0);
   });
@@ -315,5 +332,144 @@ describe('A MANUAL NF-e never goes through the provider (DB integration)', () =>
       FiscalService.reconcile(`manual-${NFE_PROC_CHAVE}`),
     );
     expect(consult).toHaveLength(0);
+  });
+});
+
+/** A second valid chave: same store/series, another número. */
+const OTHER_CHAVE = '35261011222333000181550010000000111123456781';
+
+function replace(token: string, orderId: string, files: { xml?: string; danfe?: File } = {}) {
+  const form = new FormData();
+  form.append('xml', new File([files.xml ?? nfeProcXml()], 'nfe.xml', { type: 'text/xml' }));
+  form.append('danfe', files.danfe ?? pdf());
+  return Promise.resolve(
+    manualNfePUT(
+      new NextRequest(`http://localhost/api/admin/orders/${orderId}/nfe/manual`, {
+        method: 'PUT',
+        headers: { cookie: `accessToken=${token}` },
+        body: form,
+      }),
+      { params: Promise.resolve({ id: orderId }) },
+    ),
+  );
+}
+
+async function seedShipment(orderId: string, status: 'DRAFT' | 'LABEL_PURCHASED'): Promise<void> {
+  await db.orm.public.Shipment.create({
+    id: crypto.randomUUID(),
+    orderId,
+    sequence: 1,
+    type: 'ORIGINAL',
+    status,
+    provider: 'superfrete',
+    toName: 'Maria Silva',
+    toCep: '20040020',
+    toStreet: 'Rua B',
+    toNumber: '10',
+    toDistrict: 'Centro',
+    toCity: 'Rio de Janeiro',
+    toState: 'RJ',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+}
+
+describe('PUT /api/admin/orders/[id]/nfe/manual — Substituir NF-e (DB integration)', () => {
+  it('with the same chave, replaces the stored files and keeps the document', async () => {
+    const token = await adminToken();
+    const orderId = await seedPaidOrder();
+    expect((await upload(token, orderId)).status).toBe(201);
+    const before = await db.orm.public.FiscalDocument.where({ orderId }).first();
+
+    let res: Response | undefined;
+    const put = await recordingCalls(S3Service, 'putObject', async () => {
+      res = await replace(token, orderId);
+    });
+
+    expect(res!.status).toBe(200);
+    const body = await res!.json();
+    expect(body.previousChave).toBeNull();
+    expect(body.data.id).toBe(before?.id);
+    expect(put.map(([key]) => key)).toEqual([`nfe/${NFE_PROC_CHAVE}.xml`, `nfe/${NFE_PROC_CHAVE}.pdf`]);
+    expect(await db.orm.public.FiscalDocument.where({ orderId }).all()).toHaveLength(1);
+  });
+
+  it('with another chave, a new MANUAL document supersedes the old one, and the old chave is returned', async () => {
+    const token = await adminToken();
+    const orderId = await seedPaidOrder();
+    expect((await upload(token, orderId)).status).toBe(201);
+    const old = await db.orm.public.FiscalDocument.where({ orderId }).first();
+
+    const res = await replace(token, orderId, { xml: nfeProcXml({ chave: OTHER_CHAVE }), danfe: pdf(OTHER_CHAVE) });
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.previousChave).toBe(NFE_PROC_CHAVE);
+    expect(body.danfeChaveFound).toBe(true);
+    const replaced = await db.orm.public.FiscalDocument.where({ id: old!.id }).first();
+    const active = await db.orm.public.FiscalDocument.where({ ref: `manual-${OTHER_CHAVE}` }).first();
+    expect(active).toEqual(expect.objectContaining({ status: 'AUTHORIZED', source: 'MANUAL', chave: OTHER_CHAVE }));
+    expect(replaced?.supersededById).toBe(active?.id);
+    await expect(FiscalService.chaveForOrder(orderId)).resolves.toBe(OTHER_CHAVE);
+  });
+
+  it('runs the same checks: a wrong XML changes nothing', async () => {
+    const token = await adminToken();
+    const orderId = await seedPaidOrder();
+    expect((await upload(token, orderId)).status).toBe(201);
+
+    const res = await replace(token, orderId, { xml: nfeProcXml({ chave: OTHER_CHAVE, cpf: '98765432100' }) });
+
+    expect(res.status).toBe(400);
+    const docs = await db.orm.public.FiscalDocument.where({ orderId }).all();
+    expect(docs).toHaveLength(1);
+    expect(docs[0].chave).toBe(NFE_PROC_CHAVE);
+  });
+
+  it('refuses to replace an NF-e authorized through Dados Jah', async () => {
+    const token = await adminToken();
+    const orderId = await seedPaidOrder();
+    await seedDocument(orderId, 'AUTHORIZED');
+
+    const res = await replace(token, orderId);
+    expect(res.status).toBe(409);
+  });
+
+  it('refuses when there is no NF-e to replace', async () => {
+    const token = await adminToken();
+    const orderId = await seedPaidOrder();
+
+    const res = await replace(token, orderId);
+    expect(res.status).toBe(409);
+  });
+
+  it('still allows it while the shipment is only a draft', async () => {
+    const token = await adminToken();
+    const orderId = await seedPaidOrder();
+    expect((await upload(token, orderId)).status).toBe(201);
+    await seedShipment(orderId, 'DRAFT');
+
+    expect((await replace(token, orderId)).status).toBe(200);
+  });
+
+  it('refuses once the shipment has a label (the chave is already on it)', async () => {
+    const token = await adminToken();
+    const orderId = await seedPaidOrder();
+    expect((await upload(token, orderId)).status).toBe(201);
+    await seedShipment(orderId, 'LABEL_PURCHASED');
+
+    const res = await replace(token, orderId, { xml: nfeProcXml({ chave: OTHER_CHAVE }), danfe: pdf(OTHER_CHAVE) });
+    expect(res.status).toBe(409);
+    await expect(FiscalService.chaveForOrder(orderId)).resolves.toBe(NFE_PROC_CHAVE);
+  });
+
+  it('refuses once the order is SHIPPED', async () => {
+    const token = await adminToken();
+    const orderId = await seedPaidOrder();
+    expect((await upload(token, orderId)).status).toBe(201);
+    await db.orm.public.Order.where({ id: orderId }).update({ status: 'SHIPPED', updatedAt: new Date() });
+
+    const res = await replace(token, orderId);
+    expect(res.status).toBe(409);
   });
 });

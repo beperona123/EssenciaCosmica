@@ -47,3 +47,17 @@ export function nfeProcXml(over: NfeProcFixture = {}): string {
   </NFe>${prot}
 </nfeProc>`;
 }
+
+/**
+ * A minimal one-page DANFE PDF that prints `chave` in groups of four, as the
+ * DANFE layout does; `chave: null` prints none (a PDF whose text the
+ * best-effort check can't read).
+ */
+export function danfePdfBytes(chave: string | null = NFE_PROC_CHAVE): Buffer {
+  const text = chave ? chave.match(/.{4}/g)!.join(' ') : 'DANFE';
+  const content = `BT /F1 9 Tf 300 640 Td (${text}) Tj ET`;
+  return Buffer.from(
+    `%PDF-1.4\n4 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n%%EOF\n`,
+    'latin1',
+  );
+}

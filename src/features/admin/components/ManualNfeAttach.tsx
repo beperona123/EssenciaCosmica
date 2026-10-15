@@ -10,24 +10,52 @@ import { apiErrorMessage } from '@/lib/httpError';
 import { appToast } from '@/lib/toast';
 import { manualNfeUploadSchema } from '@/features/admin/schemas/manual-nfe.schema';
 
+type Mode = 'attach' | 'replace';
+
 interface ManualNfeAttachProps {
   orderId: string;
+  /** `attach` a first manual NF-e, or `replace` a wrong one before dispatch ("Substituir NF-e"). */
+  mode?: Mode;
   /** Called after the server records the NF-e, so the page can reload the order. */
   onAttached: () => void;
 }
 
+const COPY: Record<Mode, { open: string; submit: string; submitting: string; intro: string; done: string; error: string }> = {
+  attach: {
+    open: 'Anexar NF-e emitida por fora',
+    submit: 'Anexar NF-e',
+    submitting: 'Anexando...',
+    intro:
+      'Emitiu a NF-e no emissor do governo? Envie o XML autorizado e o DANFE em PDF. Conferimos o CNPJ da loja, o CPF do comprador e o total do pedido. O comprador recebe o DANFE junto com o envio.',
+    done: 'NF-e anexada com sucesso.',
+    error: 'Erro ao anexar NF-e.',
+  },
+  replace: {
+    open: 'Substituir NF-e',
+    submit: 'Enviar nova NF-e',
+    submitting: 'Enviando...',
+    intro:
+      'Envie o XML e o DANFE corretos, com as mesmas conferências. Se for outra NF-e, a anterior continua válida na SEFAZ: cancele-a no emissor que você usou.',
+    done: 'NF-e substituída com sucesso.',
+    error: 'Erro ao substituir NF-e.',
+  },
+};
+
 /**
- * Attaches an NF-e issued outside the system (`manual-fulfilment` D2): the
- * authorized XML, and optionally its DANFE PDF. The server reads the XML and
- * checks it against the store, the buyer and the order total.
+ * Attaches an NF-e issued outside the system, or replaces a wrong one before
+ * dispatch (`manual-fulfilment` D2/D3b): the authorized XML and its DANFE PDF,
+ * both required. The server reads the XML, checks it against the store, the
+ * buyer and the order total, and looks for the chave in the PDF (a miss only
+ * warns).
  */
-export function ManualNfeAttach({ orderId, onAttached }: ManualNfeAttachProps) {
+export function ManualNfeAttach({ orderId, mode = 'attach', onAttached }: ManualNfeAttachProps) {
+  const copy = COPY[mode];
   const [isOpen, setIsOpen] = useState(false);
   const [xml, setXml] = useState<File | null>(null);
   const [danfe, setDanfe] = useState<File | null>(null);
-  const [isAttaching, setIsAttaching] = useState(false);
+  const [isSending, setIsSending] = useState(false);
 
-  const attach = async () => {
+  const send = async () => {
     const parsed = manualNfeUploadSchema.safeParse({ xml: xml ?? undefined, danfe: danfe ?? undefined });
     if (!parsed.success) {
       appToast.error(parsed.error.issues[0]?.message ?? 'Arquivos inválidos.');
@@ -35,20 +63,30 @@ export function ManualNfeAttach({ orderId, onAttached }: ManualNfeAttachProps) {
     }
     const form = new FormData();
     form.append('xml', parsed.data.xml);
-    if (parsed.data.danfe) form.append('danfe', parsed.data.danfe);
+    form.append('danfe', parsed.data.danfe);
 
-    setIsAttaching(true);
+    setIsSending(true);
     try {
-      await axios.post(`/api/admin/orders/${orderId}/nfe/manual`, form);
-      appToast.success('NF-e anexada com sucesso.');
+      const url = `/api/admin/orders/${orderId}/nfe/manual`;
+      const res = mode === 'replace' ? await axios.put(url, form) : await axios.post(url, form);
+      const { previousChave, danfeChaveFound } = res.data as { previousChave?: string | null; danfeChaveFound?: boolean };
+      if (previousChave) {
+        appToast.warning(`NF-e substituída. Cancele a NF-e anterior (chave ${previousChave}) no emissor que você usou.`);
+      } else if (danfeChaveFound === false) {
+        appToast.warning(
+          `NF-e recebida, mas não encontramos a chave ${res.data.data?.chave ?? ''} no PDF. Abra o DANFE e confira se ele é desta NF-e.`,
+        );
+      } else {
+        appToast.success(copy.done);
+      }
       setIsOpen(false);
       setXml(null);
       setDanfe(null);
       onAttached();
     } catch (err: unknown) {
-      appToast.error(apiErrorMessage(err, 'Erro ao anexar NF-e.'));
+      appToast.error(apiErrorMessage(err, copy.error));
     } finally {
-      setIsAttaching(false);
+      setIsSending(false);
     }
   };
 
@@ -56,7 +94,7 @@ export function ManualNfeAttach({ orderId, onAttached }: ManualNfeAttachProps) {
     return (
       <Button variant="outline" size="sm" onClick={() => setIsOpen(true)}>
         <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
-          Anexar NF-e emitida por fora
+          {copy.open}
         </Typography>
       </Button>
     );
@@ -65,14 +103,13 @@ export function ManualNfeAttach({ orderId, onAttached }: ManualNfeAttachProps) {
   return (
     <div className="w-full space-y-3 border-t border-umber/30 pt-3">
       <Typography variant="body" color="light-bg" className="text-sm text-umber/70">
-        Emitiu a NF-e no emissor do governo? Envie o XML autorizado. Conferimos o CNPJ da loja, o CPF do comprador e o
-        total do pedido.
+        {copy.intro}
       </Typography>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <Label htmlFor="manual-nfe-xml" className="text-umber">XML da NF-e (obrigatório)</Label>
+          <Label htmlFor={`manual-nfe-xml-${mode}`} className="text-umber">XML da NF-e (obrigatório)</Label>
           <Input
-            id="manual-nfe-xml"
+            id={`manual-nfe-xml-${mode}`}
             type="file"
             accept=".xml,text/xml,application/xml"
             variant="editOnLight"
@@ -80,9 +117,9 @@ export function ManualNfeAttach({ orderId, onAttached }: ManualNfeAttachProps) {
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="manual-nfe-danfe" className="text-umber">DANFE em PDF (opcional)</Label>
+          <Label htmlFor={`manual-nfe-danfe-${mode}`} className="text-umber">DANFE em PDF (obrigatório)</Label>
           <Input
-            id="manual-nfe-danfe"
+            id={`manual-nfe-danfe-${mode}`}
             type="file"
             accept=".pdf,application/pdf"
             variant="editOnLight"
@@ -91,17 +128,17 @@ export function ManualNfeAttach({ orderId, onAttached }: ManualNfeAttachProps) {
         </div>
       </div>
       <div className="flex items-center gap-3 flex-wrap">
-        <Button variant="default" size="sm" disabled={!xml || isAttaching} onClick={attach}>
+        <Button variant="default" size="sm" disabled={!xml || !danfe || isSending} onClick={send}>
           <Typography
             as="span"
             variant="label"
             color="light-bg"
             className="text-[color:var(--color-text-on-image-dark)] normal-case tracking-normal"
           >
-            {isAttaching ? 'Anexando...' : 'Anexar NF-e'}
+            {isSending ? copy.submitting : copy.submit}
           </Typography>
         </Button>
-        <Button variant="outline" size="sm" disabled={isAttaching} onClick={() => setIsOpen(false)}>
+        <Button variant="outline" size="sm" disabled={isSending} onClick={() => setIsOpen(false)}>
           <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
             Cancelar
           </Typography>

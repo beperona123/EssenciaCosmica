@@ -3,7 +3,8 @@ import { db } from '@/prisma/db';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { getTier, isSandboxTier } from '@/lib/env';
 import { PAID_ORDER_STATUSES, type OrderStatus } from '@/lib/constants/order-status';
-import { checkManualNfe, parseAuthorizedNfe } from './nfeXml';
+import { checkManualNfe, parseAuthorizedNfe, type ManualNfe } from './nfeXml';
+import { danfeMentionsChave, isPdf } from './danfePdf';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
 import { S3Service } from '@/services/storage/s3.service';
@@ -424,18 +425,81 @@ export class FiscalService {
   }
 
   /**
-   * Attaches an NF-e issued outside the system (`manual-fulfilment` D2/D3).
-   * The XML must parse as an authorized modelo-55 nfeProc and match the store
-   * CNPJ, the buyer's CPF, the order total and the tier's environment. Both
-   * files go to S3 under the usual `nfe/<chave>.*` keys, and the document is
-   * recorded `AUTHORIZED` with source `MANUAL`, superseding an error
-   * document. Refused while a provider emission is still `PENDING`/`PROCESSING`:
-   * that one could still be authorized, leaving two NF-e for one order.
+   * Reads and checks an NF-e issued outside the system against its order
+   * (`manual-fulfilment` D2): the XML must parse as an authorized modelo-55
+   * nfeProc and match the store CNPJ, the buyer's CPF, the order total and the
+   * tier's environment; the DANFE must be a PDF. Whether the PDF prints the
+   * chave is reported, never enforced.
+   */
+  private static async readManualNfe(
+    order: Record<string, unknown>,
+    input: { xml: string; danfePdf: Buffer },
+  ): Promise<{ nfe: ManualNfe; danfeChaveFound: boolean }> {
+    const parsed = parseAuthorizedNfe(input.xml);
+    if (!parsed.ok) throw parsed.error;
+    if (!isPdf(input.danfePdf)) throw new ValidationError('O DANFE enviado não é um PDF válido.');
+
+    const config = await getStoreConfig();
+    if (!config.cnpj) throw new ValidationError('Configure o CNPJ da loja antes de anexar uma NF-e.');
+    const address = order.shippingAddress as { recipientCpf?: string | null } | null | undefined;
+    if (!address?.recipientCpf) throw new ValidationError('O pedido não tem o CPF do destinatário para conferir a NF-e.');
+
+    const checked = checkManualNfe(parsed.value, {
+      storeCnpj: config.cnpj,
+      recipientCpf: address.recipientCpf,
+      orderTotal: Number(order.total),
+      isProductionTier: getTier() === 'production',
+    });
+    if (!checked.ok) throw checked.error;
+    return { nfe: checked.value, danfeChaveFound: danfeMentionsChave(input.danfePdf, checked.value.chave) };
+  }
+
+  /** Stores a manual NF-e's XML and DANFE under the usual `nfe/<chave>.*` keys (overwriting on a replacement). */
+  private static async storeManualFiles(
+    chave: string,
+    input: { xml: string; danfePdf: Buffer },
+  ): Promise<{ xmlS3Key: string; danfeS3Key: string }> {
+    const xmlS3Key = `nfe/${chave}.xml`;
+    const danfeS3Key = `nfe/${chave}.pdf`;
+    await S3Service.putObject(xmlS3Key, Buffer.from(input.xml, 'utf8'), 'application/xml');
+    await S3Service.putObject(danfeS3Key, input.danfePdf, 'application/pdf');
+    return { xmlS3Key, danfeS3Key };
+  }
+
+  /** The fields a manual NF-e writes on its `FiscalDocument`. */
+  private static manualDocumentFields(nfe: ManualNfe, keys: { xmlS3Key: string; danfeS3Key: string }) {
+    const authorizedAt = nfe.authorizedAt && !Number.isNaN(Date.parse(nfe.authorizedAt)) ? new Date(nfe.authorizedAt) : new Date();
+    return {
+      chave: nfe.chave,
+      numero: nfe.numero,
+      serie: nfe.serie,
+      protocolo: nfe.protocolo,
+      sefazStatusCode: SEFAZ_AUTHORIZED_CSTAT,
+      xmlS3Key: keys.xmlS3Key,
+      danfeS3Key: keys.danfeS3Key,
+      authorizedAt,
+      updatedAt: new Date(),
+    };
+  }
+
+  /** Refuses a chave that another document already records (`manual-<chave>` is unique). */
+  private static async assertChaveUnused(chave: string): Promise<void> {
+    if (await db.orm.public.FiscalDocument.first({ ref: `manual-${chave}` })) {
+      throw new ConflictError('Esta NF-e já foi anexada a um pedido.');
+    }
+  }
+
+  /**
+   * Attaches an NF-e issued outside the system (`manual-fulfilment` D2/D3):
+   * its XML and DANFE go to S3, and the document is recorded `AUTHORIZED`
+   * with source `MANUAL`, superseding an error document. Refused while a
+   * provider emission is still `PENDING`/`PROCESSING`: that one could still be
+   * authorized, leaving two NF-e for one order.
    */
   static async attachManualNfe(
     orderId: string,
-    input: { xml: string; danfePdf: Buffer | null },
-  ): Promise<FiscalDocumentRecord> {
+    input: { xml: string; danfePdf: Buffer },
+  ): Promise<{ fiscalDocument: FiscalDocumentRecord; danfeChaveFound: boolean }> {
     const order = await db.orm.public.Order.where({ id: orderId }).include('shippingAddress').first();
     if (!order) throw new NotFoundError('Pedido não encontrado.');
     if (!PAID_ORDER_STATUSES.includes(order.status as OrderStatus)) {
@@ -451,53 +515,18 @@ export class FiscalService {
       );
     }
 
-    const parsed = parseAuthorizedNfe(input.xml);
-    if (!parsed.ok) throw parsed.error;
+    const { nfe, danfeChaveFound } = await this.readManualNfe(order as Record<string, unknown>, input);
+    await this.assertChaveUnused(nfe.chave);
+    const keys = await this.storeManualFiles(nfe.chave, input);
 
-    const config = await getStoreConfig();
-    if (!config.cnpj) throw new ValidationError('Configure o CNPJ da loja antes de anexar uma NF-e.');
-    const address = order.shippingAddress as { recipientCpf?: string | null } | null | undefined;
-    if (!address?.recipientCpf) throw new ValidationError('O pedido não tem o CPF do destinatário para conferir a NF-e.');
-
-    const checked = checkManualNfe(parsed.value, {
-      storeCnpj: config.cnpj,
-      recipientCpf: address.recipientCpf,
-      orderTotal: Number(order.total),
-      isProductionTier: getTier() === 'production',
-    });
-    if (!checked.ok) throw checked.error;
-    const nfe = checked.value;
-
-    const ref = `manual-${nfe.chave}`;
-    if (await db.orm.public.FiscalDocument.first({ ref })) {
-      throw new ConflictError('Esta NF-e já foi anexada a um pedido.');
-    }
-
-    const xmlS3Key = `nfe/${nfe.chave}.xml`;
-    await S3Service.putObject(xmlS3Key, Buffer.from(input.xml, 'utf8'), 'application/xml');
-    let danfeS3Key: string | null = null;
-    if (input.danfePdf) {
-      danfeS3Key = `nfe/${nfe.chave}.pdf`;
-      await S3Service.putObject(danfeS3Key, input.danfePdf, 'application/pdf');
-    }
-
-    const authorizedAt = nfe.authorizedAt && !Number.isNaN(Date.parse(nfe.authorizedAt)) ? new Date(nfe.authorizedAt) : new Date();
     const fiscalDocument = (await db.orm.public.FiscalDocument.create({
       id: crypto.randomUUID(),
       orderId,
-      ref,
+      ref: `manual-${nfe.chave}`,
       status: 'AUTHORIZED',
       source: 'MANUAL',
-      chave: nfe.chave,
-      numero: nfe.numero,
-      serie: nfe.serie,
-      protocolo: nfe.protocolo,
-      sefazStatusCode: SEFAZ_AUTHORIZED_CSTAT,
-      xmlS3Key,
-      danfeS3Key,
-      authorizedAt,
+      ...this.manualDocumentFields(nfe, keys),
       createdAt: new Date(),
-      updatedAt: new Date(),
     })) as FiscalDocumentRecord;
 
     if (active) {
@@ -506,7 +535,61 @@ export class FiscalService {
         updatedAt: new Date(),
       });
     }
-    return fiscalDocument;
+    return { fiscalDocument, danfeChaveFound };
+  }
+
+  /**
+   * "Substituir NF-e" (`manual-fulfilment` D3b): re-uploads a wrong manual
+   * NF-e before dispatch, under the same checks. With the same chave, the files
+   * are replaced in place. With another chave, a new `MANUAL` document
+   * supersedes the old one, and `previousChave` tells the admin which NF-e to
+   * cancel in the emitter. Refused for a provider document, and once a label
+   * exists or the order is `SHIPPED`/`DELIVERED`: the chave is already on it.
+   */
+  static async replaceManualNfe(
+    orderId: string,
+    input: { xml: string; danfePdf: Buffer },
+  ): Promise<{ fiscalDocument: FiscalDocumentRecord; danfeChaveFound: boolean; previousChave: string | null }> {
+    const order = await db.orm.public.Order.where({ id: orderId }).include('shippingAddress').first();
+    if (!order) throw new NotFoundError('Pedido não encontrado.');
+
+    const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
+    const hasLabel = Boolean(shipment && !['DRAFT', 'QUOTE_LOCKED', 'CANCELLED'].includes(shipment.status));
+    if (order.status === 'SHIPPED' || order.status === 'DELIVERED' || hasLabel) {
+      throw new ConflictError('O pedido já foi despachado: a NF-e está na etiqueta e não pode mais ser substituída.');
+    }
+
+    const docs = (await db.orm.public.FiscalDocument.where({ orderId }).all()) as FiscalDocumentRecord[];
+    const active = pickActive(docs);
+    if (!active || active.status !== 'AUTHORIZED' || active.source !== 'MANUAL' || !active.chave) {
+      throw new ConflictError('Só uma NF-e emitida por fora e já anexada pode ser substituída.');
+    }
+
+    const { nfe, danfeChaveFound } = await this.readManualNfe(order as Record<string, unknown>, input);
+
+    if (nfe.chave === active.chave) {
+      const keys = await this.storeManualFiles(nfe.chave, input);
+      await db.orm.public.FiscalDocument.where({ id: active.id }).update(this.manualDocumentFields(nfe, keys));
+      const fiscalDocument = (await db.orm.public.FiscalDocument.where({ id: active.id }).first()) as FiscalDocumentRecord;
+      return { fiscalDocument, danfeChaveFound, previousChave: null };
+    }
+
+    await this.assertChaveUnused(nfe.chave);
+    const keys = await this.storeManualFiles(nfe.chave, input);
+    const fiscalDocument = (await db.orm.public.FiscalDocument.create({
+      id: crypto.randomUUID(),
+      orderId,
+      ref: `manual-${nfe.chave}`,
+      status: 'AUTHORIZED',
+      source: 'MANUAL',
+      ...this.manualDocumentFields(nfe, keys),
+      createdAt: new Date(),
+    })) as FiscalDocumentRecord;
+    await db.orm.public.FiscalDocument.where({ id: active.id }).update({
+      supersededById: fiscalDocument.id,
+      updatedAt: new Date(),
+    });
+    return { fiscalDocument, danfeChaveFound, previousChave: active.chave };
   }
 
   /** The order's active (newest non-superseded, non-`CANCELLED`) `FiscalDocument`, or `null`. */

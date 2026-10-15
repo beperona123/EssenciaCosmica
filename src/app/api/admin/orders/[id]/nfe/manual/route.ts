@@ -12,25 +12,42 @@ function fileField(form: FormData, name: string): File | undefined {
   return value;
 }
 
+/** The validated `xml` + `danfe` multipart body, read into memory. */
+async function readUpload(req: NextRequest): Promise<{ xml: string; danfePdf: Buffer }> {
+  const form = await req.formData().catch(() => {
+    throw new ValidationError('Envie o XML e o DANFE da NF-e como arquivos (multipart/form-data).');
+  });
+  const parsed = manualNfeUploadSchema.safeParse({ xml: fileField(form, 'xml'), danfe: fileField(form, 'danfe') });
+  if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Arquivos inválidos.');
+  return {
+    xml: await parsed.data.xml.text(),
+    danfePdf: Buffer.from(await parsed.data.danfe.arrayBuffer()),
+  };
+}
+
 /**
  * Attaches an NF-e issued outside the system (`manual-fulfilment` D2/D3):
- * multipart `xml` (required, the authorized nfeProc) and `danfe` (optional
- * PDF). Records an `AUTHORIZED` document with source `MANUAL`.
+ * multipart `xml` (the authorized nfeProc) and `danfe` (its PDF). Records an
+ * `AUTHORIZED` document with source `MANUAL`. `danfeChaveFound: false` means
+ * the chave couldn't be read in the PDF; the admin is asked to check it.
  */
 export const POST = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);
   const { id } = await context!.params;
 
-  const form = await req.formData().catch(() => {
-    throw new ValidationError('Envie o XML da NF-e como arquivo (multipart/form-data).');
-  });
-  const parsed = manualNfeUploadSchema.safeParse({ xml: fileField(form, 'xml'), danfe: fileField(form, 'danfe') });
-  if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Arquivos inválidos.');
+  const { fiscalDocument, danfeChaveFound } = await FiscalService.attachManualNfe(id, await readUpload(req));
+  return NextResponse.json({ data: fiscalDocument, danfeChaveFound }, { status: 201 });
+});
 
-  const danfePdf = parsed.data.danfe ? Buffer.from(await parsed.data.danfe.arrayBuffer()) : null;
-  const fiscalDocument = await FiscalService.attachManualNfe(id, {
-    xml: await parsed.data.xml.text(),
-    danfePdf,
-  });
-  return NextResponse.json({ data: fiscalDocument }, { status: 201 });
+/**
+ * "Substituir NF-e" (`manual-fulfilment` D3b): replaces the order's manual
+ * NF-e before dispatch, same body as `POST`. `previousChave` is set when the
+ * new XML is another NF-e — the admin must cancel that one in the emitter.
+ */
+export const PUT = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
+  await requireAdmin(req);
+  const { id } = await context!.params;
+
+  const { fiscalDocument, danfeChaveFound, previousChave } = await FiscalService.replaceManualNfe(id, await readUpload(req));
+  return NextResponse.json({ data: fiscalDocument, danfeChaveFound, previousChave }, { status: 200 });
 });

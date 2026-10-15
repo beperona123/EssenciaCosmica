@@ -12,9 +12,9 @@ function isXmlFile(file: File): boolean {
 }
 
 /**
- * The multipart body of `POST /api/admin/orders/[id]/nfe/manual`: the
- * authorized NF-e XML, and optionally its DANFE PDF. Shared by the route and
- * the admin order page.
+ * The multipart body of `POST`/`PUT /api/admin/orders/[id]/nfe/manual`: the
+ * authorized NF-e XML and its DANFE PDF. Shared by the route and the admin
+ * order page.
  */
 export const manualNfeUploadSchema = z.object({
   xml: z
@@ -22,11 +22,12 @@ export const manualNfeUploadSchema = z.object({
     .refine((file) => file.size > 0, 'O XML da NF-e está vazio.')
     .refine((file) => file.size <= MANUAL_NFE_MAX_XML_BYTES, 'O XML da NF-e deve ter no máximo 1 MB.')
     .refine(isXmlFile, 'O arquivo da NF-e deve ser um XML.'),
+  // Required: the buyer receives the DANFE, never the XML (manual-fulfilment D2).
   danfe: z
-    .instanceof(File)
+    .instanceof(File, { message: 'Envie também o DANFE em PDF.' })
+    .refine((file) => file.size > 0, 'O DANFE está vazio.')
     .refine((file) => file.size <= MANUAL_NFE_MAX_DANFE_BYTES, 'O DANFE deve ter no máximo 5 MB.')
-    .refine((file) => file.type === 'application/pdf', 'O DANFE deve ser um PDF.')
-    .optional(),
+    .refine((file) => file.type === 'application/pdf', 'O DANFE deve ser um PDF.'),
 });
 
 export type ManualNfeUpload = z.infer<typeof manualNfeUploadSchema>;

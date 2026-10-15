@@ -151,6 +151,15 @@ export default function OrderDetailPage() {
     ? PAID_ORDER_STATUSES.includes(order.status as OrderStatus)
       && !['AUTHORIZED', 'PENDING', 'PROCESSING'].includes(order.fiscalDocument?.status ?? '')
     : false;
+  // "Substituir NF-e" (D3b): a wrong manual NF-e can be re-uploaded until the
+  // chave is on a label — no shipment label yet and the order not shipped.
+  const canReplaceManualNfe = Boolean(
+    order
+      && isManualNfe
+      && order.fiscalDocument?.status === 'AUTHORIZED'
+      && !['SHIPPED', 'DELIVERED'].includes(order.status)
+      && (!order.shipment || ['DRAFT', 'QUOTE_LOCKED', 'CANCELLED'].includes(order.shipment.status)),
+  );
   const canRecreate = order ? RECREATE_ELIGIBLE_STATUSES.includes(order.status) : false;
 
   const correctedAddressComplete =
@@ -492,6 +501,7 @@ export default function OrderDetailPage() {
           </div>
         )}
         {canAttachManualNfe && <ManualNfeAttach orderId={id} onAttached={reloadOrder} />}
+        {canReplaceManualNfe && <ManualNfeAttach orderId={id} mode="replace" onAttached={reloadOrder} />}
       </Card>
 
       {/* Envio */}
