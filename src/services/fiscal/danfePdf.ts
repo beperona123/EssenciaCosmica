@@ -1,5 +1,12 @@
 import { constants, inflateSync } from 'zlib';
 
+/**
+ * Largest a single PDF stream may inflate to before it is skipped. A DANFE's
+ * content streams are a few KB to a few hundred KB; this cap keeps a small
+ * deflate bomb (a few KB expanding to GB) from exhausting the replica's memory.
+ */
+export const MAX_INFLATED_STREAM_BYTES = 4 * 1024 * 1024;
+
 /** Whether `file` starts with the PDF header. */
 export function isPdf(file: Buffer): boolean {
   return file.subarray(0, 5).toString('latin1') === '%PDF-';
@@ -32,9 +39,14 @@ function contents(pdf: Buffer): string[] {
     const end = raw.indexOf('endstream', start);
     if (end < 0) break;
     try {
-      out.push(inflateSync(pdf.subarray(start, end), { finishFlush: constants.Z_SYNC_FLUSH }).toString('latin1'));
+      const inflated = inflateSync(pdf.subarray(start, end), {
+        finishFlush: constants.Z_SYNC_FLUSH,
+        maxOutputLength: MAX_INFLATED_STREAM_BYTES,
+      });
+      out.push(inflated.toString('latin1'));
     } catch {
-      // Not Flate-compressed (its plain text is already in `raw`) or corrupt: nothing to add.
+      // Not Flate-compressed (its plain text is already in `raw`), corrupt, or
+      // inflating past MAX_INFLATED_STREAM_BYTES (a deflate bomb): nothing to add.
     }
   }
   return out;

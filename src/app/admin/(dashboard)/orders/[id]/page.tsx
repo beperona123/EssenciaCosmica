@@ -157,7 +157,8 @@ export default function OrderDetailPage() {
   const canRecordExternalDispatch = Boolean(
     order
       && (order.status === 'PAYMENT_APPROVED' || order.status === 'SEPARATING')
-      && (!order.shipment || ['DRAFT', 'QUOTE_LOCKED'].includes(order.shipment.status)),
+      && order.shipment
+      && ['DRAFT', 'QUOTE_LOCKED'].includes(order.shipment.status),
   );
   // "Substituir NF-e" (D3b): a wrong manual NF-e can be re-uploaded until the
   // chave is on a label — no shipment label yet and the order not shipped.
@@ -165,7 +166,7 @@ export default function OrderDetailPage() {
     order
       && isManualNfe
       && order.fiscalDocument?.status === 'AUTHORIZED'
-      && !['SHIPPED', 'DELIVERED'].includes(order.status)
+      && (order.status === 'PAYMENT_APPROVED' || order.status === 'SEPARATING')
       && (!order.shipment || ['DRAFT', 'QUOTE_LOCKED', 'CANCELLED'].includes(order.shipment.status)),
   );
   const canRecreate = order ? RECREATE_ELIGIBLE_STATUSES.includes(order.status) : false;

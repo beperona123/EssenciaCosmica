@@ -1,5 +1,5 @@
 import { deflateSync } from 'zlib';
-import { danfeMentionsChave, isPdf } from './danfePdf';
+import { MAX_INFLATED_STREAM_BYTES, danfeMentionsChave, isPdf } from './danfePdf';
 
 const CHAVE = '35261011222333000181550010000000101123456780';
 const GROUPS = CHAVE.match(/.{4}/g)!;
@@ -51,6 +51,26 @@ describe('danfeMentionsChave', () => {
   it('ignores digits that are not text, such as coordinates and sizes', () => {
     const coordinates = GROUPS.map((g) => `${g} 0 Td`).join(' ');
     expect(danfeMentionsChave(pdf(`BT /F1 9 Tf ${coordinates} (DANFE) Tj ET`), CHAVE)).toBe(false);
+  });
+
+  it('skips a stream that would inflate past the cap — a deflate bomb is never expanded', () => {
+    // Padding past the cap, then the chave: found only if the whole stream were inflated.
+    const padding = ' '.repeat(MAX_INFLATED_STREAM_BYTES + 1024);
+    const oversized = pdf(`${padding}BT /F1 9 Tf (${GROUPS.join(' ')}) Tj ET`, { compressed: true });
+    expect(danfeMentionsChave(oversized, CHAVE)).toBe(false);
+  });
+
+  it('still reads the streams after a skipped one', () => {
+    const bomb = deflateSync(Buffer.alloc(MAX_INFLATED_STREAM_BYTES * 4, 0x20));
+    const text = deflateSync(Buffer.from(`BT /F1 9 Tf (${GROUPS.join(' ')}) Tj ET`, 'latin1'));
+    const file = Buffer.concat([
+      Buffer.from(`%PDF-1.4\n4 0 obj\n<< /Length ${bomb.length} /Filter /FlateDecode >>\nstream\n`, 'latin1'),
+      bomb,
+      Buffer.from(`\nendstream\nendobj\n5 0 obj\n<< /Length ${text.length} /Filter /FlateDecode >>\nstream\n`, 'latin1'),
+      text,
+      Buffer.from('\nendstream\nendobj\n%%EOF\n', 'latin1'),
+    ]);
+    expect(danfeMentionsChave(file, CHAVE)).toBe(true);
   });
 
   it('survives a corrupt compressed stream', () => {

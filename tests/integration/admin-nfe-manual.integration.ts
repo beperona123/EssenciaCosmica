@@ -278,6 +278,50 @@ describe('POST /api/admin/orders/[id]/nfe/manual (DB integration)', () => {
     expect(res.status).toBe(409);
   });
 
+  it('refuses a chave another order already has from Dados Jah, and leaves that order\'s files alone', async () => {
+    const token = await adminToken();
+    const owner = await seedPaidOrder();
+    await db.orm.public.FiscalDocument.create({
+      id: crypto.randomUUID(),
+      orderId: owner,
+      ref: `pedido-${owner}`,
+      status: 'AUTHORIZED',
+      chave: NFE_PROC_CHAVE,
+      xmlS3Key: `nfe/${NFE_PROC_CHAVE}.xml`,
+      authorizedAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const orderId = await seedPaidOrder();
+
+    let res: Response | undefined;
+    const put = await recordingCalls(S3Service, 'putObject', async () => {
+      res = await upload(token, orderId);
+    });
+
+    expect(res!.status).toBe(409);
+    expect(put).toHaveLength(0);
+    expect(await db.orm.public.FiscalDocument.where({ orderId }).all()).toHaveLength(0);
+  });
+
+  it('stores the uploaded XML byte for byte (its signature covers the original bytes)', async () => {
+    const token = await adminToken();
+    const orderId = await seedPaidOrder();
+    const original = Buffer.from(
+      nfeProcXml().replace('encoding="UTF-8"', 'encoding="ISO-8859-1"').replace('Maria Silva', 'João da Conceição'),
+      'latin1',
+    );
+
+    let res: Response | undefined;
+    const put = await recordingCalls(S3Service, 'putObject', async () => {
+      res = await upload(token, orderId, { xml: new File([new Uint8Array(original)], 'nfe.xml', { type: 'text/xml' }) });
+    });
+
+    expect(res!.status).toBe(201);
+    const [, storedXml] = put.find(([key]) => key === `nfe/${NFE_PROC_CHAVE}.xml`)!;
+    expect(Buffer.compare(storedXml as Buffer, original)).toBe(0);
+  });
+
   it('supersedes an error document', async () => {
     const token = await adminToken();
     const orderId = await seedPaidOrder();
@@ -457,6 +501,17 @@ describe('PUT /api/admin/orders/[id]/nfe/manual — Substituir NF-e (DB integrat
     const orderId = await seedPaidOrder();
     expect((await upload(token, orderId)).status).toBe(201);
     await seedShipment(orderId, 'LABEL_PURCHASED');
+
+    const res = await replace(token, orderId, { xml: nfeProcXml({ chave: OTHER_CHAVE }), danfe: pdf(OTHER_CHAVE) });
+    expect(res.status).toBe(409);
+    await expect(FiscalService.chaveForOrder(orderId)).resolves.toBe(NFE_PROC_CHAVE);
+  });
+
+  it('refuses on a cancelled order', async () => {
+    const token = await adminToken();
+    const orderId = await seedPaidOrder();
+    expect((await upload(token, orderId)).status).toBe(201);
+    await db.orm.public.Order.where({ id: orderId }).update({ status: 'CANCELLED', updatedAt: new Date() });
 
     const res = await replace(token, orderId, { xml: nfeProcXml({ chave: OTHER_CHAVE }), danfe: pdf(OTHER_CHAVE) });
     expect(res.status).toBe(409);

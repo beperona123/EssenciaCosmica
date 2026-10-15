@@ -70,15 +70,16 @@ export function ManualNfeAttach({ orderId, mode = 'attach', onAttached }: Manual
       const url = `/api/admin/orders/${orderId}/nfe/manual`;
       const res = mode === 'replace' ? await axios.put(url, form) : await axios.post(url, form);
       const { previousChave, danfeChaveFound } = res.data as { previousChave?: string | null; danfeChaveFound?: boolean };
+      // Each warning is its own action for the admin, so both can show.
       if (previousChave) {
         appToast.warning(`NF-e substituída. Cancele a NF-e anterior (chave ${previousChave}) no emissor que você usou.`);
-      } else if (danfeChaveFound === false) {
+      }
+      if (danfeChaveFound === false) {
         appToast.warning(
           `NF-e recebida, mas não encontramos a chave ${res.data.data?.chave ?? ''} no PDF. Abra o DANFE e confira se ele é desta NF-e.`,
         );
-      } else {
-        appToast.success(copy.done);
       }
+      if (!previousChave && danfeChaveFound !== false) appToast.success(copy.done);
       setIsOpen(false);
       setXml(null);
       setDanfe(null);

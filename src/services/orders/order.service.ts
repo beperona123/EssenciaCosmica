@@ -636,6 +636,17 @@ export class OrderService {
 
       assertCanTransition(currentOrder.status, toStatus, 'admin');
 
+      // Nothing ships without an authorized NF-e (manual-fulfilment D5): an
+      // admin can't take an order past separation without one, whatever path
+      // calls this. SHIPPED → DELIVERED stays free for orders shipped before.
+      const leavesSeparation = toStatus === 'SHIPPED' || (toStatus === 'DELIVERED' && currentOrder.status !== 'SHIPPED');
+      if (leavesSeparation) {
+        const fiscalDocument = await FiscalService.getActiveDocument(orderId);
+        if (fiscalDocument?.status !== 'AUTHORIZED') {
+          throw new ConflictError('Emita ou anexe a NF-e antes: nenhum pedido sai da separação sem nota fiscal.');
+        }
+      }
+
       const plan = db.raw.sql`UPDATE "Order" SET status = ${toStatus}, "updatedAt" = now() WHERE id = ${orderId} AND status = ${currentOrder.status} RETURNING id`
         .returnsRow({ id: 'pg/text@1' })
         .build();

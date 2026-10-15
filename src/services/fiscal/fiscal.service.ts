@@ -433,9 +433,9 @@ export class FiscalService {
    */
   private static async readManualNfe(
     order: Record<string, unknown>,
-    input: { xml: string; danfePdf: Buffer },
+    input: { xml: Buffer; danfePdf: Buffer },
   ): Promise<{ nfe: ManualNfe; danfeChaveFound: boolean }> {
-    const parsed = parseAuthorizedNfe(input.xml);
+    const parsed = parseAuthorizedNfe(input.xml.toString('utf8'));
     if (!parsed.ok) throw parsed.error;
     if (!isPdf(input.danfePdf)) throw new ValidationError('O DANFE enviado não é um PDF válido.');
 
@@ -457,11 +457,11 @@ export class FiscalService {
   /** Stores a manual NF-e's XML and DANFE under the usual `nfe/<chave>.*` keys (overwriting on a replacement). */
   private static async storeManualFiles(
     chave: string,
-    input: { xml: string; danfePdf: Buffer },
+    input: { xml: Buffer; danfePdf: Buffer },
   ): Promise<{ xmlS3Key: string; danfeS3Key: string }> {
     const xmlS3Key = `nfe/${chave}.xml`;
     const danfeS3Key = `nfe/${chave}.pdf`;
-    await S3Service.putObject(xmlS3Key, Buffer.from(input.xml, 'utf8'), 'application/xml');
+    await S3Service.putObject(xmlS3Key, input.xml, 'application/xml');
     await S3Service.putObject(danfeS3Key, input.danfePdf, 'application/pdf');
     return { xmlS3Key, danfeS3Key };
   }
@@ -482,10 +482,14 @@ export class FiscalService {
     };
   }
 
-  /** Refuses a chave that another document already records (`manual-<chave>` is unique). */
+  /**
+   * Refuses a chave any document already records, manual or from Dados Jah:
+   * one NF-e belongs to one order, and its files live under the shared
+   * `nfe/<chave>.*` keys, which an attach would otherwise overwrite.
+   */
   private static async assertChaveUnused(chave: string): Promise<void> {
-    if (await db.orm.public.FiscalDocument.first({ ref: `manual-${chave}` })) {
-      throw new ConflictError('Esta NF-e já foi anexada a um pedido.');
+    if (await db.orm.public.FiscalDocument.first({ chave })) {
+      throw new ConflictError('Esta NF-e já está registrada em um pedido.');
     }
   }
 
@@ -498,7 +502,7 @@ export class FiscalService {
    */
   static async attachManualNfe(
     orderId: string,
-    input: { xml: string; danfePdf: Buffer },
+    input: { xml: Buffer; danfePdf: Buffer },
   ): Promise<{ fiscalDocument: FiscalDocumentRecord; danfeChaveFound: boolean }> {
     const order = await db.orm.public.Order.where({ id: orderId }).include('shippingAddress').first();
     if (!order) throw new NotFoundError('Pedido não encontrado.');
@@ -548,14 +552,17 @@ export class FiscalService {
    */
   static async replaceManualNfe(
     orderId: string,
-    input: { xml: string; danfePdf: Buffer },
+    input: { xml: Buffer; danfePdf: Buffer },
   ): Promise<{ fiscalDocument: FiscalDocumentRecord; danfeChaveFound: boolean; previousChave: string | null }> {
     const order = await db.orm.public.Order.where({ id: orderId }).include('shippingAddress').first();
     if (!order) throw new NotFoundError('Pedido não encontrado.');
+    if (order.status !== 'PAYMENT_APPROVED' && order.status !== 'SEPARATING') {
+      throw new ConflictError('Só a NF-e de um pedido pago e ainda não despachado pode ser substituída.');
+    }
 
     const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
     const hasLabel = Boolean(shipment && !['DRAFT', 'QUOTE_LOCKED', 'CANCELLED'].includes(shipment.status));
-    if (order.status === 'SHIPPED' || order.status === 'DELIVERED' || hasLabel) {
+    if (hasLabel) {
       throw new ConflictError('O pedido já foi despachado: a NF-e está na etiqueta e não pode mais ser substituída.');
     }
 

@@ -222,4 +222,22 @@ describe('PATCH /api/admin/orders/[id] no longer sets SHIPPED (manual-fulfilment
     expect((await res.json()).error).toContain('Despachei por fora');
     expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('SEPARATING');
   });
+
+  it('refuses DELIVERED straight from separation without an authorized NF-e (no skipping the NF-e)', async () => {
+    const token = await adminToken();
+    const { orderId } = await seedPaidOrder({ withNfe: false });
+    await db.orm.public.Order.where({ id: orderId }).update({ status: 'SEPARATING', updatedAt: new Date() });
+
+    const res = await orderPATCH(
+      new NextRequest(`http://localhost/api/admin/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'DELIVERED' }),
+      }),
+      { params: Promise.resolve({ id: orderId }) },
+    );
+
+    expect(res.status).toBe(409);
+    expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('SEPARATING');
+  });
 });

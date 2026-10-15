@@ -248,14 +248,15 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
       });
     }
 
-    it('the status control no longer offers Enviado', async () => {
+    it('from separation, the status control offers neither Enviado nor Entregue — only Cancelado', async () => {
       given(order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: draftShipment }));
 
       render(<OrderDetailPage />);
       fireEvent.click(await screen.findByRole('combobox'));
 
-      expect(await screen.findByRole('option', { name: 'Entregue' })).toBeInTheDocument();
+      expect(await screen.findByRole('option', { name: 'Cancelado' })).toBeInTheDocument();
       expect(screen.queryByRole('option', { name: 'Enviado' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'Entregue' })).not.toBeInTheDocument();
     });
 
     it('records a SuperFrete label by its order number, then reloads the order', async () => {
@@ -301,6 +302,7 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
       ['the shipment already has a label', order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: { ...draftShipment, status: 'LABEL_PURCHASED' } })],
       ['the order is SHIPPED', order({ status: 'SHIPPED', fiscalDocument: manualDoc, shipment: { ...draftShipment, status: 'POSTED' } })],
       ['the order is unpaid', order({ status: 'AWAITING_PAYMENT' })],
+      ['there is no shipment draft at all (the server would refuse it)', order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: null })],
     ])('is not offered when %s', async (_label, data) => {
       given(data);
 
@@ -343,10 +345,30 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
       expect(mockedToast.warning.mock.calls[0][0]).toContain('emissor');
     });
 
+    it('with another chave and a PDF without it, gives both warnings', async () => {
+      mockedAxios.get.mockResolvedValue({ data: { data: order({ fiscalDocument: manualDoc }) } });
+      put().mockResolvedValue({
+        data: { data: { status: 'AUTHORIZED', chave: 'NEW-CHAVE' }, danfeChaveFound: false, previousChave: 'OLD-CHAVE' },
+      });
+
+      render(<OrderDetailPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Substituir NF-e' }));
+      fireEvent.change(screen.getByLabelText('XML da NF-e (obrigatório)'), { target: { files: [xmlFile()] } });
+      fireEvent.change(screen.getByLabelText('DANFE em PDF (obrigatório)'), { target: { files: [danfeFile()] } });
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar nova NF-e' }));
+
+      await waitFor(() => expect(mockedToast.warning).toHaveBeenCalled());
+      const messages = mockedToast.warning.mock.calls.map(([message]) => String(message)).join(' ');
+      expect(messages).toContain('OLD-CHAVE');
+      expect(messages).toContain('NEW-CHAVE');
+      expect(messages).toContain('PDF');
+    });
+
     it.each([
       ['the shipment already has a label', order({ fiscalDocument: manualDoc, shipment: { id: 's1', status: 'LABEL_PURCHASED', packages: [] } })],
       ['the order is SHIPPED', order({ status: 'SHIPPED', fiscalDocument: manualDoc })],
       ['the NF-e came from Dados Jah', order({ fiscalDocument: { ...manualDoc, source: 'PROVIDER' } })],
+      ['the order was cancelled', order({ status: 'CANCELLED', fiscalDocument: manualDoc })],
     ])('is not offered when %s', async (_label, data) => {
       // The Envio card also reads the packaging catalog; only the order URL returns the order.
       mockedAxios.get.mockImplementation(async (url: string) =>

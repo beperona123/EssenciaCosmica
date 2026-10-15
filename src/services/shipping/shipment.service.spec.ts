@@ -701,6 +701,38 @@ describe('ShipmentService', () => {
       ]);
     });
 
+    it('writes the shipment (tracking code) before moving the order to SHIPPED, whose shipped email reads it', async () => {
+      given();
+
+      await ShipmentService.recordExternalDispatch(
+        'order-1',
+        { carrier: 'Correios', trackingCode: 'AA123456789BR' },
+        { actorUserId: 'admin-1' },
+      );
+
+      const shipmentWrite = shipmentChain.update.mock.invocationCallOrder[0]!;
+      const shippedAdvance = mockAdvanceStatus.mock.invocationCallOrder[mockAdvanceStatus.mock.calls.length - 1]!;
+      expect(shipmentWrite).toBeLessThan(shippedAdvance);
+    });
+
+    it('puts the shipment back when the status change fails, so the admin can retry', async () => {
+      given({ orderStatus: 'SEPARATING' });
+      mockAdvanceStatus.mockRejectedValue(new ConflictError('Pedido modificado concorrentemente.'));
+
+      await expect(
+        ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-123' }, { actorUserId: 'admin-1' }),
+      ).rejects.toThrow(ConflictError);
+
+      expect(shipmentChain.update).toHaveBeenLastCalledWith(expect.objectContaining({
+        status: 'DRAFT',
+        postedAt: null,
+        superfreteOrderId: null,
+        trackingCode: null,
+        carrier: null,
+      }));
+      expect(orderChain.update).not.toHaveBeenCalled();
+    });
+
     it('sends no email itself: advanceStatus(SHIPPED) already sends the shipped email (nfe-at-dispatch)', async () => {
       given();
 

@@ -12,15 +12,19 @@ function fileField(form: FormData, name: string): File | undefined {
   return value;
 }
 
-/** The validated `xml` + `danfe` multipart body, read into memory. */
-async function readUpload(req: NextRequest): Promise<{ xml: string; danfePdf: Buffer }> {
+/**
+ * The validated `xml` + `danfe` multipart body, read into memory as the
+ * uploaded bytes: the XML is stored exactly as received, since its signature
+ * covers those bytes.
+ */
+async function readUpload(req: NextRequest): Promise<{ xml: Buffer; danfePdf: Buffer }> {
   const form = await req.formData().catch(() => {
     throw new ValidationError('Envie o XML e o DANFE da NF-e como arquivos (multipart/form-data).');
   });
   const parsed = manualNfeUploadSchema.safeParse({ xml: fileField(form, 'xml'), danfe: fileField(form, 'danfe') });
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Arquivos inválidos.');
   return {
-    xml: await parsed.data.xml.text(),
+    xml: Buffer.from(await parsed.data.xml.arrayBuffer()),
     danfePdf: Buffer.from(await parsed.data.danfe.arrayBuffer()),
   };
 }

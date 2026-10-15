@@ -624,12 +624,26 @@ export class ShipmentService {
       updates.trackingCode = trackingCode;
     }
 
-    if (order.status === 'PAYMENT_APPROVED') {
-      await OrderService.advanceStatus(orderId, 'SEPARATING', opts);
-    }
-    await OrderService.advanceStatus(orderId, 'SHIPPED', opts);
-
+    // The shipment is written first: advanceStatus(SHIPPED) fires the shipped
+    // email, which reads its tracking code. If a status step fails (a
+    // concurrent change), the shipment is put back so the admin can retry.
     await db.orm.public.Shipment.where({ id: shipment.id }).update(updates);
+    try {
+      if (order.status === 'PAYMENT_APPROVED') {
+        await OrderService.advanceStatus(orderId, 'SEPARATING', opts);
+      }
+      await OrderService.advanceStatus(orderId, 'SHIPPED', opts);
+    } catch (err) {
+      await db.orm.public.Shipment.where({ id: shipment.id }).update({
+        status: shipment.status,
+        postedAt: shipment.postedAt ?? null,
+        superfreteOrderId: shipment.superfreteOrderId ?? null,
+        trackingCode: shipment.trackingCode ?? null,
+        carrier: shipment.carrier ?? null,
+        updatedAt: new Date(),
+      });
+      throw err;
+    }
     await db.orm.public.Order.where({ id: orderId }).update({ postedAt, updatedAt: new Date() });
     return { ...shipment, ...updates };
   }

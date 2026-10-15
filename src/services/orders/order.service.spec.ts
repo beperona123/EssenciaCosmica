@@ -287,9 +287,49 @@ describe('OrderService.advanceStatus', () => {
     ).rejects.toThrow(ConflictError);
   });
 
+  describe('nothing leaves separation without an authorized NF-e (manual-fulfilment D5)', () => {
+    beforeEach(() => {
+      mockTx.query.mockClear();
+      mockTx.orm.public.OrderStatusHistory.create.mockClear();
+      mockSendShippedEmail.mockReset().mockResolvedValue(undefined);
+    });
+
+    function currentStatus(status: string) {
+      mockTx.orm.public.Order.where.mockReturnValue({
+        first: jest.fn().mockResolvedValue({ id: 'order-1', status }),
+      });
+    }
+
+    it.each(['SHIPPED', 'DELIVERED'] as const)('refuses SEPARATING → %s without one, writing nothing', async (toStatus) => {
+      currentStatus('SEPARATING');
+      mockGetActiveDocument.mockResolvedValue({ id: 'fiscal-1', status: 'ERROR' });
+
+      await expect(OrderService.advanceStatus('order-1', toStatus, { actorUserId: 'admin-1' })).rejects.toThrow(ConflictError);
+      expect(mockTx.query).not.toHaveBeenCalled();
+      expect(mockTx.orm.public.OrderStatusHistory.create).not.toHaveBeenCalled();
+    });
+
+    it('allows SEPARATING → SHIPPED with one', async () => {
+      currentStatus('SEPARATING');
+      mockGetActiveDocument.mockResolvedValue({ id: 'fiscal-1', status: 'AUTHORIZED' });
+
+      const result = await OrderService.advanceStatus('order-1', 'SHIPPED', { actorUserId: 'admin-1' });
+      expect(result.changed).toBe(true);
+    });
+
+    it('still lets an already SHIPPED order be marked DELIVERED (orders shipped before this rule)', async () => {
+      currentStatus('SHIPPED');
+      mockGetActiveDocument.mockResolvedValue(null);
+
+      const result = await OrderService.advanceStatus('order-1', 'DELIVERED', { actorUserId: 'admin-1' });
+      expect(result.changed).toBe(true);
+    });
+  });
+
   describe('shipped email on an admin move to SHIPPED', () => {
     beforeEach(() => {
       mockSendShippedEmail.mockReset().mockResolvedValue(undefined);
+      mockGetActiveDocument.mockResolvedValue({ id: 'fiscal-1', status: 'AUTHORIZED' });
       mockTx.orm.public.Order.where.mockReturnValue({
         first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'SEPARATING' }),
       });
@@ -371,6 +411,7 @@ describe('OrderService.advanceStatus', () => {
 
     it('does not emit on other admin transitions (e.g. SEPARATING → DELIVERED)', async () => {
       itemsWithBatches('ACTIVE');
+      mockGetActiveDocument.mockResolvedValue({ id: 'fiscal-1', status: 'AUTHORIZED' });
       mockTx.orm.public.Order.where.mockReturnValue({
         first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'SEPARATING' }),
       });
