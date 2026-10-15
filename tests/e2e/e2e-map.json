@@ -116,7 +116,8 @@
         "tests/e2e/page-transition.e2e.ts",
         "tests/e2e/shipment-dispatch.e2e.ts",
         "tests/e2e/shipment-packaging-review.e2e.ts",
-        "tests/e2e/shipment-tracking.e2e.ts"
+        "tests/e2e/shipment-tracking.e2e.ts",
+        "tests/e2e/manual-fulfilment.e2e.ts"
       ]
     },
     "admin-dashboard": {
@@ -180,7 +181,8 @@
       "tests": [
         "tests/e2e/admin-product-media.e2e.ts",
         "tests/e2e/admin-nfe.e2e.ts",
-        "tests/e2e/nfe-emission.e2e.ts"
+        "tests/e2e/nfe-emission.e2e.ts",
+        "tests/e2e/manual-fulfilment.e2e.ts"
       ]
     },
     "store-config": {
@@ -196,7 +198,8 @@
         "tests/e2e/legal-pages.e2e.ts",
         "tests/e2e/orders.e2e.ts",
         "tests/e2e/nfe-emission.e2e.ts",
-        "tests/e2e/shipment-dispatch.e2e.ts"
+        "tests/e2e/shipment-dispatch.e2e.ts",
+        "tests/e2e/manual-fulfilment.e2e.ts"
       ]
     },
     "customers": {
@@ -213,11 +216,14 @@
         "src/app/admin/(dashboard)/nfe/**",
         "src/app/api/admin/nfe/**",
         "src/app/api/cron/nfe-reconcile/**",
-        "src/services/fiscal/**"
+        "src/services/fiscal/**",
+        "src/features/admin/components/ManualNfeAttach.tsx",
+        "src/features/admin/schemas/manual-nfe.schema.ts"
       ],
       "tests": [
         "tests/e2e/admin-nfe.e2e.ts",
-        "tests/e2e/nfe-emission.e2e.ts"
+        "tests/e2e/nfe-emission.e2e.ts",
+        "tests/e2e/manual-fulfilment.e2e.ts"
       ]
     },
     "packaging": {
@@ -260,7 +266,9 @@
         "src/services/shipping/**",
         "src/features/admin/schemas/shipping.schema.ts",
         "src/features/admin/components/ShipmentEnvioCard.tsx",
-        "src/features/admin/components/CorrectedAddressFields.tsx"
+        "src/features/admin/components/CorrectedAddressFields.tsx",
+        "src/features/admin/components/ExternalDispatchForm.tsx",
+        "src/features/admin/schemas/dispatch-external.schema.ts"
       ],
       "tests": [
         "tests/e2e/admin-shipping.e2e.ts",
@@ -270,7 +278,8 @@
         "tests/e2e/shipment-packaging-review.e2e.ts",
         "tests/e2e/shipment-tracking.e2e.ts",
         "tests/e2e/orders.e2e.ts",
-        "tests/e2e/cart-reservation.e2e.ts"
+        "tests/e2e/cart-reservation.e2e.ts",
+        "tests/e2e/manual-fulfilment.e2e.ts"
       ]
     },
     "admin-orders": {
@@ -284,7 +293,8 @@
         "tests/e2e/order-recreation.e2e.ts",
         "tests/e2e/shipment-dispatch.e2e.ts",
         "tests/e2e/shipment-packaging-review.e2e.ts",
-        "tests/e2e/shipment-tracking.e2e.ts"
+        "tests/e2e/shipment-tracking.e2e.ts",
+        "tests/e2e/manual-fulfilment.e2e.ts"
       ]
     },
     "orders-checkout": {
@@ -312,7 +322,8 @@
         "tests/e2e/order-recreation.e2e.ts",
         "tests/e2e/shipment-dispatch.e2e.ts",
         "tests/e2e/shipment-packaging-review.e2e.ts",
-        "tests/e2e/shipment-tracking.e2e.ts"
+        "tests/e2e/shipment-tracking.e2e.ts",
+        "tests/e2e/manual-fulfilment.e2e.ts"
       ]
     },
     "email": {
