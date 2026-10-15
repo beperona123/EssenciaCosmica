@@ -87,6 +87,9 @@ const AUDITED = [
   'src/features/admin/components/ActiveCategoryGuard.tsx',
   // address-cep-autofill
   'src/features/admin/components/CorrectedAddressFields.tsx',
+  // manual-fulfilment
+  'src/features/admin/components/ManualNfeAttach.tsx',
+  'src/features/admin/components/ExternalDispatchForm.tsx',
 ];
 
 /**
