@@ -153,12 +153,39 @@ describe('DadosJahService', () => {
     });
 
     it('throws ExternalServiceError when an authenticated call network-fails', async () => {
+      const netErr = new Error('network down');
       (global.fetch as jest.Mock).mockImplementation((url: string) => {
         if (url.includes('/auth/user/login')) return Promise.resolve(loginResponse(futureIso()));
-        return Promise.reject(new Error('network down'));
+        return Promise.reject(netErr);
       });
 
-      await expect(DadosJahService.emit({ async: true, NFe: [] })).rejects.toThrow(ExternalServiceError);
+      const err = await DadosJahService.emit({ async: true, NFe: [] }).catch((e) => e);
+      expect(err).toBeInstanceOf(ExternalServiceError);
+      expect(err.provider).toEqual({
+        provider: 'DadosJah',
+        operation: 'emit',
+        cause: netErr,
+      });
+    });
+
+    it('captures status and body excerpt in error.provider when Dados Jah returns non-ok on emit', async () => {
+      (global.fetch as jest.Mock).mockImplementation((url: string) => {
+        if (url.includes('/auth/user/login')) return Promise.resolve(loginResponse(futureIso()));
+        return Promise.resolve({
+          ok: false,
+          status: 422,
+          text: async () => '{"codigo":215,"mensagem":"Rejeicao: Falha no schema XML"}',
+        });
+      });
+
+      const err = await DadosJahService.emit({ async: true, NFe: [] }).catch((e) => e);
+      expect(err).toBeInstanceOf(ExternalServiceError);
+      expect(err.provider).toEqual({
+        provider: 'DadosJah',
+        operation: 'emit',
+        status: 422,
+        body: '{"codigo":215,"mensagem":"Rejeicao: Falha no schema XML"}',
+      });
     });
   });
 

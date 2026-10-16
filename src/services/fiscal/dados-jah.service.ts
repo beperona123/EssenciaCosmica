@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { ExternalServiceError, InfrastructureError } from '@/lib/errors';
+import { InfrastructureError, providerFailure } from '@/lib/errors';
 import { isSandboxTier, isMockEnabled } from '@/lib/env';
 import { parseProviderResponse } from '@/lib/providerContract';
 import {
@@ -85,7 +85,15 @@ async function doLogin(email: string, password: string): Promise<{ accessToken: 
       body: JSON.stringify({ email, password }),
     });
   } catch (cause) {
-    throw new ExternalServiceError('Falha ao contatar a Dados Jah.', { cause });
+    throw await providerFailure('DadosJah', 'login', cause, {
+      message: 'Falha ao contatar a Dados Jah.',
+    });
+  }
+
+  if (!res.ok) {
+    throw await providerFailure('DadosJah', 'login', res, {
+      message: 'Falha ao autenticar na Dados Jah.',
+    });
   }
 
   let json: { data?: unknown } | null = null;
@@ -95,8 +103,11 @@ async function doLogin(email: string, password: string): Promise<{ accessToken: 
     // fall through — handled by the checks below
   }
 
-  if (!res.ok || !json?.data) {
-    throw new ExternalServiceError('Falha ao autenticar na Dados Jah.');
+  if (!json?.data) {
+    throw await providerFailure('DadosJah', 'login', res, {
+      message: 'Falha ao autenticar na Dados Jah.',
+      body: json ? JSON.stringify(json) : '',
+    });
   }
 
   const login = parseProviderResponse('Dados Jah', dadosJahLoginSchema, json.data);
@@ -113,7 +124,7 @@ async function ensureToken(): Promise<{ accessToken: string; expiresAt: number }
 }
 
 /** The raw `data` payload of a successful call — validated by the caller against its contract. */
-async function request(path: string, init: RequestInit): Promise<unknown> {
+async function request(operation: string, path: string, init: RequestInit): Promise<unknown> {
   const { accessToken } = await ensureToken();
 
   let res: Response;
@@ -127,7 +138,15 @@ async function request(path: string, init: RequestInit): Promise<unknown> {
       },
     });
   } catch (cause) {
-    throw new ExternalServiceError('Falha ao contatar a Dados Jah.', { cause });
+    throw await providerFailure('DadosJah', operation, cause, {
+      message: 'Falha ao contatar a Dados Jah.',
+    });
+  }
+
+  if (!res.ok) {
+    throw await providerFailure('DadosJah', operation, res, {
+      message: 'Falha ao processar requisição na Dados Jah.',
+    });
   }
 
   let json: { data?: unknown } | null = null;
@@ -137,8 +156,11 @@ async function request(path: string, init: RequestInit): Promise<unknown> {
     // fall through — handled by the check below
   }
 
-  if (!res.ok || !json || json.data === undefined) {
-    throw new ExternalServiceError('Falha ao processar requisição na Dados Jah.');
+  if (!json || json.data === undefined) {
+    throw await providerFailure('DadosJah', operation, res, {
+      message: 'Falha ao processar requisição na Dados Jah.',
+      body: json ? JSON.stringify(json) : '',
+    });
   }
 
   return json.data;
@@ -182,7 +204,7 @@ export class DadosJahService {
       const nfe = (payload.NFe as Array<{ idExternal?: string }> | undefined)?.[0];
       raw = { idBatch: `mock-batch-${nfe?.idExternal ?? crypto.randomUUID()}` };
     } else {
-      raw = await request(`/nfe?tpDanfe=${DEFAULT_TP_DANFE}`, { method: 'POST', body: JSON.stringify(payload) });
+      raw = await request('emit', `/nfe?tpDanfe=${DEFAULT_TP_DANFE}`, { method: 'POST', body: JSON.stringify(payload) });
     }
     return parseProviderResponse('Dados Jah', dadosJahEmitResultSchema, raw);
   }
@@ -193,7 +215,7 @@ export class DadosJahService {
       raw = mockConsultResult(params.idExternal);
     } else {
       const qs = new URLSearchParams({ idExternal: params.idExternal, tpDanfe: DEFAULT_TP_DANFE }).toString();
-      raw = await request(`/nfe?${qs}`, { method: 'GET' });
+      raw = await request('consult', `/nfe?${qs}`, { method: 'GET' });
     }
     return parseProviderResponse('Dados Jah', dadosJahConsultResponseSchema, raw);
   }
@@ -201,17 +223,17 @@ export class DadosJahService {
   static async cancel(payload: Record<string, unknown>): Promise<DadosJahCancelResult> {
     const raw = isMocked()
       ? { ok: true }
-      : await request('/nfe/cancel', { method: 'POST', body: JSON.stringify(payload) });
+      : await request('cancel', '/nfe/cancel', { method: 'POST', body: JSON.stringify(payload) });
     return parseProviderResponse('Dados Jah', dadosJahCancelResultSchema, raw);
   }
 
   /** One-time ops call — uploads the A1 certificate. Not exercised by any test; see DEVENVIRONMENT.md. */
   static async uploadCertificate(payload: Record<string, unknown>): Promise<unknown> {
-    return request('/certificate', { method: 'POST', body: JSON.stringify(payload) });
+    return request('uploadCertificate', '/certificate', { method: 'POST', body: JSON.stringify(payload) });
   }
 
   /** One-time ops call — defines the emitter/company config. Not exercised by any test; see DEVENVIRONMENT.md. */
   static async defineEmitter(payload: Record<string, unknown>): Promise<unknown> {
-    return request('/emit', { method: 'POST', body: JSON.stringify(payload) });
+    return request('defineEmitter', '/emit', { method: 'POST', body: JSON.stringify(payload) });
   }
 }

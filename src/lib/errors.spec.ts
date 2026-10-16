@@ -13,8 +13,10 @@ import {
   GENERIC_USER_MESSAGES,
   InfrastructureError,
   NotFoundError,
+  providerFailure,
   RateLimitError,
   ServiceUnavailableError,
+   toClientError,
   ValidationError,
   withUserMessages,
 } from './errors';
@@ -126,3 +128,52 @@ describe('GENERIC_USER_MESSAGES', () => {
     },
   );
 });
+
+describe('ExternalServiceError provider context & providerFailure', () => {
+  it('stores structured provider context and never exposes it in toClientError', async () => {
+    const longBody = 'x'.repeat(2500);
+    const res = {
+      ok: false,
+      status: 422,
+      text: async () => longBody,
+    };
+
+    const err = await providerFailure('DadosJah', 'emitNfe', res, {
+      message: 'Dados Jah recusou a emissão da NF-e.',
+    });
+
+    expect(err).toBeInstanceOf(ExternalServiceError);
+    expect(err.statusCode).toBe(502);
+    expect(err.provider).toEqual({
+      provider: 'DadosJah',
+      operation: 'emitNfe',
+      status: 422,
+      body: 'x'.repeat(2000),
+    });
+
+    const client = toClientError(err);
+    expect(client.status).toBe(502);
+    expect(client.body).toEqual({
+      error: GENERIC_USER_MESSAGES.EXTERNAL_SERVICE_ERROR,
+      code: 'EXTERNAL_SERVICE_ERROR',
+    });
+    expect(JSON.stringify(client.body)).not.toContain('DadosJah');
+    expect(JSON.stringify(client.body)).not.toContain('emitNfe');
+  });
+
+  it('captures network/throw cause in provider context when no HTTP response exists', async () => {
+    const cause = new Error('connect ETIMEDOUT');
+    const err = await providerFailure('SuperFrete', 'calculateShipping', cause, {
+      message: 'Falha ao contatar a SuperFrete.',
+    });
+
+    expect(err).toBeInstanceOf(ExternalServiceError);
+    expect(err.cause).toBe(cause);
+    expect(err.provider).toEqual({
+      provider: 'SuperFrete',
+      operation: 'calculateShipping',
+      cause,
+    });
+  });
+});
+

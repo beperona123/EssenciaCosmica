@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { z } from 'zod';
-import { ExternalServiceError, InfrastructureError, ValidationError } from '@/lib/errors';
+import { InfrastructureError, providerFailure, ValidationError } from '@/lib/errors';
 import { isSandboxTier, isMockEnabled } from '@/lib/env';
 import { parseProviderResponse } from '@/lib/providerContract';
 import { chargeStatusSchema, pixChargeSchema, type ChargeStatus, type PixCharge } from './abacatepay.schema';
@@ -56,7 +56,34 @@ function apiKey(): string {
  */
 const REQUEST_TIMEOUT_MS = 10_000;
 
-async function request(path: string, init: RequestInit): Promise<unknown> {
+async function readAbacateResponse(res: Response): Promise<{
+  rawText: string;
+  json: { data?: unknown; error?: string | null; success?: boolean } | null;
+}> {
+  if (typeof res.text === 'function') {
+    try {
+      const rawText = await res.text();
+      try {
+        return { rawText, json: JSON.parse(rawText) as { data?: unknown; error?: string | null; success?: boolean } };
+      } catch {
+        return { rawText, json: null };
+      }
+    } catch {
+      // fall through to json()
+    }
+  }
+  if (typeof res.json === 'function') {
+    try {
+      const json = (await res.json()) as { data?: unknown; error?: string | null; success?: boolean } | null;
+      return { rawText: json ? JSON.stringify(json) : '', json };
+    } catch {
+      return { rawText: '', json: null };
+    }
+  }
+  return { rawText: '', json: null };
+}
+
+async function request(operation: string, path: string, init: RequestInit): Promise<unknown> {
   const key = apiKey(); // throws InfrastructureError — must not be caught below as a network failure
 
   let res: Response;
@@ -71,18 +98,18 @@ async function request(path: string, init: RequestInit): Promise<unknown> {
       },
     });
   } catch (cause) {
-    throw new ExternalServiceError('Falha ao contatar a AbacatePay.', { cause });
+    throw await providerFailure('AbacatePay', operation, cause, {
+      message: 'Falha ao contatar a AbacatePay.',
+    });
   }
 
-  let json: { data?: unknown; error?: string | null; success?: boolean } | null = null;
-  try {
-    json = await res.json();
-  } catch {
-    // fall through — handled by the !res.ok / !json.data checks below
-  }
+  const { rawText, json } = await readAbacateResponse(res);
 
   if (!res.ok || !json?.success || !json.data) {
-    throw new ExternalServiceError(json?.error ?? 'Falha ao processar pagamento com a AbacatePay.');
+    throw await providerFailure('AbacatePay', operation, res, {
+      message: json?.error ?? 'Falha ao processar pagamento com a AbacatePay.',
+      body: rawText,
+    });
   }
 
   return json.data;
@@ -136,7 +163,7 @@ export class AbacatePayService {
           status: (await isMockChargePaid(chargeId)) ? 'PAID' : 'PENDING',
           expiresAt: new Date().toISOString(),
         }
-      : await request(`/transparents/check?id=${encodeURIComponent(chargeId)}`, { method: 'GET' });
+      : await request('checkCharge', `/transparents/check?id=${encodeURIComponent(chargeId)}`, { method: 'GET' });
     return parseProviderResponse('AbacatePay', chargeStatusSchema, raw);
   }
 
@@ -145,7 +172,7 @@ export class AbacatePayService {
     if (isMocked()) await markMockChargePaid(chargeId);
     const raw = isMocked()
       ? { id: chargeId, status: 'PAID', expiresAt: new Date().toISOString() }
-      : await request(`/transparents/simulate-payment?id=${encodeURIComponent(chargeId)}`, { method: 'POST' });
+      : await request('simulatePayment', `/transparents/simulate-payment?id=${encodeURIComponent(chargeId)}`, { method: 'POST' });
     return parseProviderResponse('AbacatePay', chargeStatusSchema, raw);
   }
 }
@@ -186,7 +213,7 @@ async function createRealCharge(input: {
   description?: string;
   expiresIn?: number;
 }): Promise<unknown> {
-  return request('/transparents/create', {
+  return request('createPixCharge', '/transparents/create', {
     method: 'POST',
     body: JSON.stringify({
       method: 'PIX',
