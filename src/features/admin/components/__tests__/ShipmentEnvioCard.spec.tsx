@@ -2,10 +2,20 @@ import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import axios from 'axios';
+import { appToast } from '@/lib/toast';
 import { ShipmentEnvioCard, type ShipmentView } from '../ShipmentEnvioCard';
 
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
+
+jest.mock('@/lib/toast', () => ({
+  appToast: {
+    success: jest.fn(),
+    error: jest.fn(),
+    info: jest.fn(),
+    warning: jest.fn(),
+  },
+}));
 
 // Radix Select needs these in jsdom.
 beforeAll(() => {
@@ -189,5 +199,115 @@ describe('ShipmentEnvioCard', () => {
       const updated = onShipmentChange.mock.calls.at(-1)?.[0] as ShipmentView;
       expect(updated.packagingConfirmedAt).toBeTruthy();
     });
+  });
+
+  it('shows result message with credits link and operator task link on dispatch failure, never raw error code', async () => {
+    mockedAxios.post.mockResolvedValueOnce({
+      data: {
+        data: [
+          {
+            shipmentId: 'shipment-1',
+            ok: false,
+            error: 'WALLET_LOW_BALANCE',
+            message: 'Saldo insuficiente na carteira SuperFrete (disponível: R$ 10.00; custo estimado: R$ 50.00). Recarregue a carteira para prosseguir com o despacho.',
+            actionUrl: 'https://sandbox.superfrete.com/#/account/credits',
+            taskId: 'task-123',
+          },
+        ],
+      },
+    });
+
+    render(
+      <ShipmentEnvioCard
+        orderId="order-1"
+        shipment={shipment({ packagingConfirmedAt: '2026-01-01T00:00:00.000Z' })}
+        blockedReason={null}
+        onShipmentChange={jest.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Despachar' }));
+
+    await waitFor(() => {
+      expect(appToast.error).toHaveBeenCalled();
+    });
+
+    const errorArg = (appToast.error as jest.Mock).mock.calls[0][0];
+    expect(errorArg).not.toBe('Despacho bloqueado: WALLET_LOW_BALANCE.');
+
+    render(<div>{errorArg}</div>);
+    expect(screen.getByText(/Saldo insuficiente na carteira SuperFrete/)).toBeInTheDocument();
+    const creditsLink = screen.getByRole('link', { name: 'Recarregar carteira' });
+    expect(creditsLink).toHaveAttribute('href', 'https://sandbox.superfrete.com/#/account/credits');
+    const taskLink = screen.getByRole('link', { name: 'Ver tarefa' });
+    expect(taskLink).toHaveAttribute('href', '/admin/tarefas?id=task-123');
+  });
+
+  it('printLabel checks ok: on false shows result message as error, leaves status unchanged, and shows no success toast', async () => {
+    mockedAxios.post.mockResolvedValueOnce({
+      data: {
+        data: {
+          shipmentId: 'shipment-1',
+          ok: false,
+          error: 'PRINT_FAILED',
+          message: 'Falha ao imprimir etiqueta na SuperFrete.',
+        },
+      },
+    });
+    const onShipmentChange = jest.fn();
+
+    render(
+      <ShipmentEnvioCard
+        orderId="order-1"
+        shipment={shipment({ status: 'LABEL_PURCHASED', labelUrl: null })}
+        blockedReason={null}
+        onShipmentChange={onShipmentChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Imprimir etiqueta' }));
+
+    await waitFor(() => {
+      expect(mockedAxios.post).toHaveBeenCalledWith('/api/admin/shipments/shipment-1/print');
+    });
+
+    expect(appToast.success).not.toHaveBeenCalled();
+    expect(onShipmentChange).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'PRINTED' }));
+    expect(appToast.error).toHaveBeenCalled();
+
+    const errorArg = (appToast.error as jest.Mock).mock.calls[0][0];
+    render(<div>{errorArg}</div>);
+    expect(screen.getByText('Falha ao imprimir etiqueta na SuperFrete.')).toBeInTheDocument();
+  });
+
+  it('printLabel checks ok: on true shows success toast and updates status to PRINTED', async () => {
+    mockedAxios.post.mockResolvedValueOnce({
+      data: {
+        data: {
+          shipmentId: 'shipment-1',
+          ok: true,
+          labelUrl: 'https://superfrete.com/label.pdf',
+        },
+      },
+    });
+    const onShipmentChange = jest.fn();
+
+    render(
+      <ShipmentEnvioCard
+        orderId="order-1"
+        shipment={shipment({ status: 'LABEL_PURCHASED', labelUrl: null })}
+        blockedReason={null}
+        onShipmentChange={onShipmentChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Imprimir etiqueta' }));
+
+    await waitFor(() => {
+      expect(appToast.success).toHaveBeenCalledWith('Etiqueta impressa com sucesso.');
+    });
+    expect(onShipmentChange).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'PRINTED', labelUrl: 'https://superfrete.com/label.pdf' }),
+    );
   });
 });

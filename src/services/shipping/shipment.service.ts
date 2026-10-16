@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { ConflictError, ExternalServiceError, InfrastructureError, NotFoundError, ValidationError } from '@/lib/errors';
-import { publicAppUrl } from '@/lib/env';
+import { getTier, publicAppUrl } from '@/lib/env';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { CORREIOS_BOUNDS } from './correiosBounds';
 import { flattenItems, solve, toCorreiosBounds } from './packing.service';
@@ -33,10 +33,107 @@ function summarizeContents(items: readonly PackItem[]): Array<{ productId: strin
   return [...counts.entries()].map(([productId, quantity]) => ({ productId, quantity }));
 }
 
+export type DispatchResultCode =
+  | 'WALLET_LOW_BALANCE'
+  | 'LABEL_CAP_REACHED'
+  | 'NFE_EMISSION_FAILED'
+  | 'PACKAGING_NOT_CONFIRMED'
+  | 'PRE_SALE_ITEM_PENDING'
+  | 'STORE_CONFIG_INCOMPLETE'
+  | 'SHIPMENT_EXCEPTION'
+  | 'NOT_FOUND'
+  | 'ORDER_NOT_FOUND'
+  | 'NOT_PRINTABLE'
+  | 'PRINT_FAILED';
+
+export interface DispatchMessageContext {
+  balance?: number;
+  cost?: number;
+  detail?: string;
+  unlaunchedProductId?: string;
+}
+
+export interface DispatchResultMessageResult {
+  message: string;
+  actionUrl?: string;
+}
+
+const SUPERFRETE_CREDITS_URL_SANDBOX = 'https://sandbox.superfrete.com/#/account/credits';
+const SUPERFRETE_CREDITS_URL_PRODUCTION = 'https://app.superfrete.com/#/account/credits';
+
+export function superfreteCreditsUrl(): string {
+  try {
+    return getTier() === 'production' ? SUPERFRETE_CREDITS_URL_PRODUCTION : SUPERFRETE_CREDITS_URL_SANDBOX;
+  } catch {
+    return SUPERFRETE_CREDITS_URL_SANDBOX;
+  }
+}
+
+const DISPATCH_RESULT_MESSAGE_BUILDERS: Record<
+  DispatchResultCode,
+  (ctx?: DispatchMessageContext) => DispatchResultMessageResult
+> = {
+  WALLET_LOW_BALANCE: (ctx) => {
+    const bal = ctx?.balance != null ? ctx.balance.toFixed(2) : '0.00';
+    const cost = ctx?.cost != null ? ctx.cost.toFixed(2) : '0.00';
+    return {
+      message: `Saldo insuficiente na carteira SuperFrete (disponível: R$ ${bal}; custo estimado: R$ ${cost}). Recarregue a carteira para prosseguir com o despacho.`,
+      actionUrl: superfreteCreditsUrl(),
+    };
+  },
+  PACKAGING_NOT_CONFIRMED: () => ({
+    message: 'Confirme a embalagem antes de despachar o envio.',
+  }),
+  LABEL_CAP_REACHED: () => ({
+    message: 'Limite de etiquetas simultâneas atingido na SuperFrete. Aguarde a conclusão dos envios em andamento.',
+  }),
+  NFE_EMISSION_FAILED: () => ({
+    message: 'NF-e não autorizada. Autorize a nota fiscal antes de despachar o envio.',
+  }),
+  PRE_SALE_ITEM_PENDING: (ctx) => ({
+    message: ctx?.detail
+      ? `Item em pré-venda impede o despacho: ${ctx.detail}`
+      : 'Item em pré-venda ainda não está ativo e impede o despacho.',
+  }),
+  STORE_CONFIG_INCOMPLETE: () => ({
+    message: 'Configuração da loja incompleta impede o despacho. Preencha os dados nas configurações.',
+  }),
+  SHIPMENT_EXCEPTION: (ctx) => ({
+    message: ctx?.detail
+      ? `Falha ao processar envio com a SuperFrete: ${ctx.detail}`
+      : 'Falha ao processar envio com a SuperFrete.',
+  }),
+  NOT_FOUND: () => ({
+    message: 'Envio não encontrado.',
+  }),
+  ORDER_NOT_FOUND: () => ({
+    message: 'Pedido do envio não encontrado.',
+  }),
+  NOT_PRINTABLE: () => ({
+    message: 'Envio não está pronto para impressão de etiqueta.',
+  }),
+  PRINT_FAILED: () => ({
+    message: 'Falha ao imprimir etiqueta na SuperFrete.',
+  }),
+};
+
+export function dispatchResultMessage(
+  code: DispatchResultCode,
+  ctx?: DispatchMessageContext,
+): DispatchResultMessageResult {
+  const builder = DISPATCH_RESULT_MESSAGE_BUILDERS[code];
+  if (!builder) {
+    return { message: 'Despacho bloqueado por motivo desconhecido.' };
+  }
+  return builder(ctx);
+}
+
 export interface DispatchResult {
   shipmentId: string;
   ok: boolean;
-  error?: string;
+  error?: DispatchResultCode | string;
+  message?: string;
+  actionUrl?: string;
   taskId?: string;
   trackingCode?: string | null;
 }
@@ -45,7 +142,9 @@ export interface PrintResult {
   shipmentId: string;
   ok: boolean;
   labelUrl?: string;
-  error?: string;
+  error?: DispatchResultCode | string;
+  message?: string;
+  actionUrl?: string;
 }
 
 const OPEN_STATUSES = new Set(['DRAFT', 'QUOTE_LOCKED']);
@@ -309,12 +408,13 @@ export class ShipmentService {
       await assertConfigured();
     } catch {
       const results: DispatchResult[] = [];
+      const { message, actionUrl } = dispatchResultMessage('STORE_CONFIG_INCOMPLETE');
       for (const shipmentId of shipmentIds) {
         const task = await AdminTaskService.raise('STORE_CONFIG_INCOMPLETE', {
           shipmentId,
           title: 'Configuração da loja incompleta impede o despacho',
         });
-        results.push({ shipmentId, ok: false, error: 'STORE_CONFIG_INCOMPLETE', taskId: task.id });
+        results.push({ shipmentId, ok: false, error: 'STORE_CONFIG_INCOMPLETE', message, actionUrl, taskId: task.id });
       }
       return results;
     }
@@ -333,7 +433,8 @@ export class ShipmentService {
     for (const shipmentId of shipmentIds) {
       const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
       if (!shipment) {
-        results.push({ shipmentId, ok: false, error: 'NOT_FOUND' });
+        const { message, actionUrl } = dispatchResultMessage('NOT_FOUND');
+        results.push({ shipmentId, ok: false, error: 'NOT_FOUND', message, actionUrl });
         continue;
       }
 
@@ -348,7 +449,8 @@ export class ShipmentService {
         .include('shippingQuote')
         .first();
       if (!order) {
-        results.push({ shipmentId, ok: false, error: 'ORDER_NOT_FOUND' });
+        const { message, actionUrl } = dispatchResultMessage('ORDER_NOT_FOUND');
+        results.push({ shipmentId, ok: false, error: 'ORDER_NOT_FOUND', message, actionUrl });
         continue;
       }
 
@@ -361,7 +463,11 @@ export class ShipmentService {
           title: 'Item em pré-venda impede o despacho',
           detail: `Produto ${unlaunched.productId} ainda não está ativo.`,
         });
-        results.push({ shipmentId, ok: false, error: 'PRE_SALE_ITEM_PENDING', taskId: task.id });
+        const { message, actionUrl } = dispatchResultMessage('PRE_SALE_ITEM_PENDING', {
+          detail: `Produto ${unlaunched.productId} ainda não está ativo.`,
+          unlaunchedProductId: unlaunched.productId as string,
+        });
+        results.push({ shipmentId, ok: false, error: 'PRE_SALE_ITEM_PENDING', message, actionUrl, taskId: task.id });
         continue;
       }
 
@@ -376,13 +482,16 @@ export class ShipmentService {
     try {
       user = await SuperFreteService.getUser();
     } catch {
+      const { message, actionUrl } = dispatchResultMessage('SHIPMENT_EXCEPTION', {
+        detail: 'Falha ao consultar a carteira SuperFrete',
+      });
       for (const { shipment, order } of eligible) {
         const task = await AdminTaskService.raise('SHIPMENT_EXCEPTION', {
           orderId: order.id as string,
           shipmentId: shipment.id as string,
           title: 'Falha ao consultar a carteira SuperFrete',
         });
-        results.push({ shipmentId: shipment.id as string, ok: false, error: 'SHIPMENT_EXCEPTION', taskId: task.id });
+        results.push({ shipmentId: shipment.id as string, ok: false, error: 'SHIPMENT_EXCEPTION', message, actionUrl, taskId: task.id });
       }
       return results;
     }
@@ -401,7 +510,8 @@ export class ShipmentService {
           shipmentId,
           title: 'Limite de etiquetas simultâneas atingido',
         });
-        results.push({ shipmentId, ok: false, error: 'LABEL_CAP_REACHED', taskId: task.id });
+        const { message, actionUrl } = dispatchResultMessage('LABEL_CAP_REACHED');
+        results.push({ shipmentId, ok: false, error: 'LABEL_CAP_REACHED', message, actionUrl, taskId: task.id });
         continue;
       }
       if (remainingBalance < estimatedCost) {
@@ -411,7 +521,11 @@ export class ShipmentService {
           title: 'Saldo insuficiente na carteira SuperFrete',
           detail: `Saldo disponível: R$ ${remainingBalance.toFixed(2)}; custo estimado: R$ ${estimatedCost.toFixed(2)}.`,
         });
-        results.push({ shipmentId, ok: false, error: 'WALLET_LOW_BALANCE', taskId: task.id });
+        const { message, actionUrl } = dispatchResultMessage('WALLET_LOW_BALANCE', {
+          balance: remainingBalance,
+          cost: estimatedCost,
+        });
+        results.push({ shipmentId, ok: false, error: 'WALLET_LOW_BALANCE', message, actionUrl, taskId: task.id });
         continue;
       }
 
@@ -423,7 +537,8 @@ export class ShipmentService {
           fiscalDocumentId: fiscalDocument?.id ?? null,
           title: 'NF-e não autorizada — despacho bloqueado',
         });
-        results.push({ shipmentId, ok: false, error: 'NFE_EMISSION_FAILED', taskId: task.id });
+        const { message, actionUrl } = dispatchResultMessage('NFE_EMISSION_FAILED');
+        results.push({ shipmentId, ok: false, error: 'NFE_EMISSION_FAILED', message, actionUrl, taskId: task.id });
         continue;
       }
 
@@ -433,7 +548,8 @@ export class ShipmentService {
           shipmentId,
           title: 'Embalagem não confirmada — despacho bloqueado',
         });
-        results.push({ shipmentId, ok: false, error: 'PACKAGING_NOT_CONFIRMED', taskId: task.id });
+        const { message, actionUrl } = dispatchResultMessage('PACKAGING_NOT_CONFIRMED');
+        results.push({ shipmentId, ok: false, error: 'PACKAGING_NOT_CONFIRMED', message, actionUrl, taskId: task.id });
         continue;
       }
 
@@ -449,13 +565,15 @@ export class ShipmentService {
         );
         results.push({ shipmentId, ok: true, trackingCode: outcome.trackingCode });
       } catch (err) {
+        const detail = err instanceof Error ? err.message : undefined;
         const task = await AdminTaskService.raise('SHIPMENT_EXCEPTION', {
           orderId: order.id as string,
           shipmentId,
           title: 'Falha ao comprar etiqueta na SuperFrete',
-          detail: err instanceof Error ? err.message : undefined,
+          detail,
         });
-        results.push({ shipmentId, ok: false, error: 'SHIPMENT_EXCEPTION', taskId: task.id });
+        const { message, actionUrl } = dispatchResultMessage('SHIPMENT_EXCEPTION', { detail });
+        results.push({ shipmentId, ok: false, error: 'SHIPMENT_EXCEPTION', message, actionUrl, taskId: task.id });
       }
     }
 
@@ -542,7 +660,8 @@ export class ShipmentService {
     for (const shipmentId of shipmentIds) {
       const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
       if (!shipment || shipment.status !== 'LABEL_PURCHASED' || !shipment.superfreteOrderId) {
-        results.push({ shipmentId, ok: false, error: 'NOT_PRINTABLE' });
+        const { message, actionUrl } = dispatchResultMessage('NOT_PRINTABLE');
+        results.push({ shipmentId, ok: false, error: 'NOT_PRINTABLE', message, actionUrl });
         continue;
       }
 
@@ -556,7 +675,8 @@ export class ShipmentService {
         if (!updated) throw new InfrastructureError('Falha ao atualizar envio após impressão da etiqueta.');
         results.push({ shipmentId, ok: true, labelUrl: updated.labelUrl ?? printed.url });
       } catch {
-        results.push({ shipmentId, ok: false, error: 'PRINT_FAILED' });
+        const { message, actionUrl } = dispatchResultMessage('PRINT_FAILED');
+        results.push({ shipmentId, ok: false, error: 'PRINT_FAILED', message, actionUrl });
       }
     }
 

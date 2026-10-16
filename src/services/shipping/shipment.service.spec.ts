@@ -93,7 +93,7 @@ jest.mock('@/services/notifications/order-notification.service', () => ({
   sendAdminOrderDeliveredEmail: (...args: unknown[]) => mockSendAdminOrderDeliveredEmail(...args),
 }));
 
-import { ShipmentService } from './shipment.service';
+import { ShipmentService, dispatchResultMessage, type DispatchResultCode } from './shipment.service';
 
 function mockStoreConfig() {
   mockGetStoreConfig.mockResolvedValue({
@@ -270,8 +270,8 @@ describe('ShipmentService', () => {
       expect(mockRaise).toHaveBeenCalledWith('STORE_CONFIG_INCOMPLETE', expect.objectContaining({ shipmentId: 'shipment-1' }));
       expect(mockRaise).toHaveBeenCalledWith('STORE_CONFIG_INCOMPLETE', expect.objectContaining({ shipmentId: 'shipment-2' }));
       expect(results).toEqual([
-        { shipmentId: 'shipment-1', ok: false, error: 'STORE_CONFIG_INCOMPLETE', taskId: 'task-STORE_CONFIG_INCOMPLETE' },
-        { shipmentId: 'shipment-2', ok: false, error: 'STORE_CONFIG_INCOMPLETE', taskId: 'task-STORE_CONFIG_INCOMPLETE' },
+        expect.objectContaining({ shipmentId: 'shipment-1', ok: false, error: 'STORE_CONFIG_INCOMPLETE', taskId: 'task-STORE_CONFIG_INCOMPLETE', message: expect.stringMatching(/\S+/) }),
+        expect.objectContaining({ shipmentId: 'shipment-2', ok: false, error: 'STORE_CONFIG_INCOMPLETE', taskId: 'task-STORE_CONFIG_INCOMPLETE', message: expect.stringMatching(/\S+/) }),
       ]);
       expect(mockDb.orm.public.Shipment.where).not.toHaveBeenCalled();
       expect(mockCreateCart).not.toHaveBeenCalled();
@@ -313,7 +313,7 @@ describe('ShipmentService', () => {
       expect(mockRaise).toHaveBeenCalledWith('PRE_SALE_ITEM_PENDING', expect.objectContaining({ orderId: 'order-pending' }));
       expect(mockCreateCart).toHaveBeenCalledTimes(1);
       expect(results.find((r) => r.shipmentId === 'shipment-pending')).toEqual(
-        expect.objectContaining({ ok: false, error: 'PRE_SALE_ITEM_PENDING' }),
+        expect.objectContaining({ ok: false, error: 'PRE_SALE_ITEM_PENDING', message: expect.stringMatching(/\S+/) }),
       );
       expect(results.find((r) => r.shipmentId === 'shipment-ready')).toEqual(expect.objectContaining({ ok: true }));
     });
@@ -336,8 +336,39 @@ describe('ShipmentService', () => {
       const results = await ShipmentService.dispatch(['shipment-pricy', 'shipment-cheap'], { actorUserId: 'admin-1' });
 
       expect(mockRaise).toHaveBeenCalledWith('WALLET_LOW_BALANCE', expect.objectContaining({ orderId: 'order-pricy' }));
-      expect(results.find((r) => r.shipmentId === 'shipment-pricy')).toEqual(expect.objectContaining({ ok: false, error: 'WALLET_LOW_BALANCE' }));
+      const pricyResult = results.find((r) => r.shipmentId === 'shipment-pricy');
+      expect(pricyResult).toEqual(
+        expect.objectContaining({
+          ok: false,
+          error: 'WALLET_LOW_BALANCE',
+          actionUrl: 'https://sandbox.superfrete.com/#/account/credits',
+        }),
+      );
+      expect(pricyResult?.message).toMatch(/50\.00|50,00/);
+      expect(pricyResult?.message).toMatch(/500\.00|500,00/);
       expect(results.find((r) => r.shipmentId === 'shipment-cheap')).toEqual(expect.objectContaining({ ok: true }));
+    });
+
+    it('WALLET_LOW_BALANCE uses the production credits URL in the production tier', async () => {
+      const prevEnv = process.env.APP_ENV;
+      process.env.APP_ENV = 'production';
+      try {
+        const pricyOrder = orderFixture({ id: 'order-pricy', shippingQuote: { ...orderFixture().shippingQuote, price: '500.00' } });
+        mockGetUser.mockResolvedValue({ balance: 50, limits: { shipmentsAvailable: 5 } });
+        mockDb.orm.public.Shipment.where = byKey({ 'shipment-pricy': ormChain(shipmentFixture({ id: 'shipment-pricy', orderId: 'order-pricy' })) }, 'id');
+        mockDb.orm.public.Order.where = byKey({ 'order-pricy': ormChain(pricyOrder) }, 'id');
+
+        const [result] = await ShipmentService.dispatch(['shipment-pricy'], { actorUserId: 'admin-1' });
+        expect(result).toEqual(
+          expect.objectContaining({
+            ok: false,
+            error: 'WALLET_LOW_BALANCE',
+            actionUrl: 'https://app.superfrete.com/#/account/credits',
+          }),
+        );
+      } finally {
+        process.env.APP_ENV = prevEnv;
+      }
     });
 
     it('defers with LABEL_CAP_REACHED when shipments_available is zero', async () => {
@@ -349,7 +380,7 @@ describe('ShipmentService', () => {
 
       expect(mockRaise).toHaveBeenCalledWith('LABEL_CAP_REACHED', expect.objectContaining({ orderId: 'order-1' }));
       expect(mockCreateCart).not.toHaveBeenCalled();
-      expect(results).toEqual([expect.objectContaining({ ok: false, error: 'LABEL_CAP_REACHED' })]);
+      expect(results).toEqual([expect.objectContaining({ ok: false, error: 'LABEL_CAP_REACHED', message: expect.stringMatching(/\S+/) })]);
     });
 
     it('skips when the NF-e is not authorized and raises NFE_EMISSION_FAILED', async () => {
@@ -361,7 +392,7 @@ describe('ShipmentService', () => {
 
       expect(mockRaise).toHaveBeenCalledWith('NFE_EMISSION_FAILED', expect.objectContaining({ orderId: 'order-1' }));
       expect(mockCreateCart).not.toHaveBeenCalled();
-      expect(results).toEqual([expect.objectContaining({ ok: false, error: 'NFE_EMISSION_FAILED' })]);
+      expect(results).toEqual([expect.objectContaining({ ok: false, error: 'NFE_EMISSION_FAILED', message: expect.stringMatching(/\S+/) })]);
     });
 
     it('is a no-op for a shipment already LABEL_PURCHASED — no second cart/checkout', async () => {
@@ -374,7 +405,7 @@ describe('ShipmentService', () => {
       expect(results).toEqual([{ shipmentId: 'shipment-1', ok: true }]);
     });
 
-    it('skips a shipment whose packaging is not confirmed, raises PACKAGING_NOT_CONFIRMED, and never calls SuperFrete', async () => {
+    it('skips a shipment whose packaging is not confirmed, raises PACKAGING_NOT_CONFIRMED, and says to confirm packaging', async () => {
       mockDb.orm.public.Shipment.where = byKey(
         { 'shipment-1': ormChain(shipmentFixture({ packagingConfirmedAt: null })) },
         'id',
@@ -386,7 +417,36 @@ describe('ShipmentService', () => {
       expect(mockRaise).toHaveBeenCalledWith('PACKAGING_NOT_CONFIRMED', expect.objectContaining({ orderId: 'order-1', shipmentId: 'shipment-1' }));
       expect(mockCreateCart).not.toHaveBeenCalled();
       expect(mockCheckout).not.toHaveBeenCalled();
-      expect(results).toEqual([expect.objectContaining({ ok: false, error: 'PACKAGING_NOT_CONFIRMED' })]);
+      const result = results[0];
+      expect(result).toEqual(expect.objectContaining({ ok: false, error: 'PACKAGING_NOT_CONFIRMED' }));
+      expect(result.message).toMatch(/embalagem/i);
+      expect(result.message).toMatch(/confirm/i);
+    });
+
+    it('returns a non-empty pt-BR message when shipment or order is not found or when SuperFrete raises exception', async () => {
+      // NOT_FOUND
+      mockDb.orm.public.Shipment.where = byKey({ 'shipment-missing': ormChain(null) }, 'id');
+      const notFoundResults = await ShipmentService.dispatch(['shipment-missing'], { actorUserId: 'admin-1' });
+      expect(notFoundResults).toEqual([
+        expect.objectContaining({ shipmentId: 'shipment-missing', ok: false, error: 'NOT_FOUND', message: expect.stringMatching(/\S+/) }),
+      ]);
+
+      // ORDER_NOT_FOUND
+      mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': ormChain(shipmentFixture({ orderId: 'order-missing' })) }, 'id');
+      mockDb.orm.public.Order.where = byKey({ 'order-missing': ormChain(null) }, 'id');
+      const orderNotFoundResults = await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+      expect(orderNotFoundResults).toEqual([
+        expect.objectContaining({ shipmentId: 'shipment-1', ok: false, error: 'ORDER_NOT_FOUND', message: expect.stringMatching(/\S+/) }),
+      ]);
+
+      // SHIPMENT_EXCEPTION (getUser throws)
+      mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': ormChain(shipmentFixture()) }, 'id');
+      mockDb.orm.public.Order.where = byKey({ 'order-1': ormChain(orderFixture()) }, 'id');
+      mockGetUser.mockRejectedValueOnce(new Error('SuperFrete fora do ar'));
+      const exceptionResults = await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+      expect(exceptionResults).toEqual([
+        expect.objectContaining({ shipmentId: 'shipment-1', ok: false, error: 'SHIPMENT_EXCEPTION', message: expect.stringMatching(/\S+/) }),
+      ]);
     });
 
     it('proceeds past the packaging check to buy the label when packagingConfirmedAt is set', async () => {
@@ -416,6 +476,50 @@ describe('ShipmentService', () => {
       expect(mockPrintTag).toHaveBeenCalledWith(['sf-cart-1']);
       expect(shipmentChain.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'PRINTED', labelUrl: 'https://label.pdf' }));
       expect(results).toEqual([{ shipmentId: 'shipment-1', ok: true, labelUrl: 'https://label.pdf' }]);
+    });
+
+    it('returns NOT_PRINTABLE with a non-empty pt-BR message when shipment cannot be printed', async () => {
+      mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': ormChain(shipmentFixture({ status: 'DRAFT' })) }, 'id');
+
+      const results = await ShipmentService.printLabels(['shipment-1']);
+
+      expect(results).toEqual([
+        expect.objectContaining({ shipmentId: 'shipment-1', ok: false, error: 'NOT_PRINTABLE', message: expect.stringMatching(/\S+/) }),
+      ]);
+    });
+
+    it('returns PRINT_FAILED with a non-empty pt-BR message when SuperFrete print fails', async () => {
+      const shipmentChain = ormChain(shipmentFixture({ status: 'LABEL_PURCHASED', superfreteOrderId: 'sf-cart-1' }));
+      mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': shipmentChain }, 'id');
+      mockPrintTag.mockRejectedValueOnce(new Error('SuperFrete print failure'));
+
+      const results = await ShipmentService.printLabels(['shipment-1']);
+
+      expect(results).toEqual([
+        expect.objectContaining({ shipmentId: 'shipment-1', ok: false, error: 'PRINT_FAILED', message: expect.stringMatching(/\S+/) }),
+      ]);
+    });
+  });
+
+  describe('dispatchResultMessage', () => {
+    const codes: DispatchResultCode[] = [
+      'WALLET_LOW_BALANCE',
+      'LABEL_CAP_REACHED',
+      'NFE_EMISSION_FAILED',
+      'PACKAGING_NOT_CONFIRMED',
+      'PRE_SALE_ITEM_PENDING',
+      'STORE_CONFIG_INCOMPLETE',
+      'SHIPMENT_EXCEPTION',
+      'NOT_FOUND',
+      'ORDER_NOT_FOUND',
+      'NOT_PRINTABLE',
+      'PRINT_FAILED',
+    ];
+
+    it.each(codes)('returns a non-empty pt-BR message for %s', (code) => {
+      const res = dispatchResultMessage(code, { balance: 10, cost: 20 });
+      expect(typeof res.message).toBe('string');
+      expect(res.message.trim().length).toBeGreaterThan(0);
     });
   });
 

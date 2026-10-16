@@ -18,6 +18,7 @@ import { ListPagination } from '@/reusable/ui/ListPagination';
 import { ORDER_STATUSES, ORDER_STATUS_LABELS } from '@/lib/constants/order-status';
 import { appToast } from '@/lib/toast';
 import { apiErrorMessage } from '@/lib/httpError';
+import { NewTabLink } from '@/reusable/ui/NewTabLink';
 
 interface Order {
   id: string;
@@ -90,12 +91,65 @@ export default function OrdersListPage() {
     setIsDispatching(true);
     try {
       const res = await axios.post('/api/admin/shipments/dispatch', { shipmentIds });
-      const results: Array<{ ok: boolean }> = res.data.data;
+      const results: Array<{
+        shipmentId: string;
+        ok: boolean;
+        error?: string;
+        message?: string;
+        actionUrl?: string;
+        taskId?: string;
+      }> = res.data.data;
       const okCount = results.filter((r) => r.ok).length;
       if (okCount === results.length) {
         appToast.success(`${okCount} envio(s) despachado(s) com sucesso.`);
       } else {
-        appToast.error(`${okCount} de ${results.length} envio(s) despachado(s); os demais ficaram bloqueados.`);
+        const blocked = results.filter((r) => !r.ok);
+        const orderMap = new Map(orders.map((o) => [o.shipmentId, o]));
+        const shownBlocked = blocked.slice(0, 3);
+        const remainingCount = blocked.length - shownBlocked.length;
+
+        const errorContent = (
+          <div className="flex flex-col gap-1.5 text-sm">
+            <Typography as="span" variant="body" color="light-bg">
+              {okCount > 0
+                ? `${okCount} de ${results.length} envio(s) despachado(s); os seguintes pedidos ficaram bloqueados:`
+                : `${blocked.length} envio(s) bloqueado(s):`}
+            </Typography>
+            <ul className="space-y-1 text-xs">
+              {shownBlocked.map((r) => {
+                const order = orderMap.get(r.shipmentId);
+                const orderLabel = order ? `Pedido ${order.id}` : `Envio ${r.shipmentId}`;
+                return (
+                  <li key={r.shipmentId} className="flex flex-col">
+                    <Typography as="span" variant="body" color="light-bg">
+                      <strong className="font-semibold">{orderLabel}:</strong> {r.message ?? r.error ?? 'Bloqueado'}
+                    </Typography>
+                    {(r.actionUrl || r.taskId) && (
+                      <div className="flex items-center gap-2 mt-0.5">
+                        {r.actionUrl && (
+                          <NewTabLink href={r.actionUrl} className="underline font-semibold">
+                            Recarregar carteira
+                          </NewTabLink>
+                        )}
+                        {r.taskId && (
+                          <NewTabLink href={`/admin/tarefas?id=${r.taskId}`} className="underline font-semibold">
+                            Ver tarefa
+                          </NewTabLink>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {remainingCount > 0 && (
+              <Typography as="span" variant="body" color="light-bg" className="text-xs opacity-80">
+                {`e mais ${remainingCount} pedido(s)`}
+              </Typography>
+            )}
+          </div>
+        );
+        appToast.error(errorContent);
       }
       await load(search, statusFilter, page, limit, readyToDispatch);
     } catch (err: unknown) {
