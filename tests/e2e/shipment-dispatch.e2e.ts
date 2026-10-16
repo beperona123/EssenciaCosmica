@@ -69,12 +69,12 @@ async function configureStore(page: Page): Promise<void> {
 }
 
 /** An `AWAITING_PAYMENT` order with every fixture both NF-e emission and shipment drafting need: a fiscally-classified, launched (ACTIVE-batch) product, an item, an address, a locked quote. */
-async function seedDispatchableOrder(): Promise<string> {
+async function seedDispatchableOrder(quotePrice = '15.00'): Promise<string> {
   const orderId = crypto.randomUUID();
   const userId = crypto.randomUUID();
   await db.orm.public.User.create({
     id: userId,
-    email: `buyer-shipdispatch-e2e-${RUN}@test.com`,
+    email: `buyer-shipdispatch-e2e-${RUN}-${Math.floor(Math.random() * 1e4)}@test.com`,
     name: 'Cliente Envio E2E',
     role: 'CUSTOMER',
     updatedAt: new Date(),
@@ -123,9 +123,9 @@ async function seedDispatchableOrder(): Promise<string> {
     userId,
     status: 'AWAITING_PAYMENT',
     subtotal: '100.00',
-    shipping: '15.00',
+    shipping: quotePrice,
     discount: '0.00',
-    total: '115.00',
+    total: (100 + Number(quotePrice)).toFixed(2),
     updatedAt: new Date(),
   });
 
@@ -161,7 +161,7 @@ async function seedDispatchableOrder(): Promise<string> {
     toCep: '20040020',
     serviceId: 1,
     serviceName: 'PAC',
-    price: '15.00',
+    price: quotePrice,
     insuranceValue: '100.00',
     packedWeightGrams: 500,
     packedHeightMm: 100,
@@ -169,6 +169,7 @@ async function seedDispatchableOrder(): Promise<string> {
     packedLengthMm: 100,
     isEstimated: false,
     lockedAt: new Date(),
+    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
     createdAt: new Date(),
   });
   await db.orm.public.Order.where({ id: orderId }).update({ shippingQuoteId: quoteId });
@@ -183,6 +184,8 @@ test.afterAll(async () => {
 });
 
 test.describe('Shipment dispatch', () => {
+  test.describe.configure({ mode: 'serial' });
+
   test('approving payment drafts a shipment, and the admin can despachar it to a purchased label', async ({ page }) => {
     const orderId = await seedDispatchableOrder();
 
@@ -233,5 +236,48 @@ test.describe('Shipment dispatch', () => {
     const shipment = await db.orm.public.Shipment.where({ orderId }).first();
     expect(shipment?.status).toBe('LABEL_PURCHASED');
     expect(shipment?.trackingCode).toBeTruthy();
+  });
+
+  test('dispatch blocked by WALLET_LOW_BALANCE shows plain language message and recharge link', async ({ page }) => {
+    const orderId = await seedDispatchableOrder('1500.00');
+
+    const adminEmail = await createAdmin();
+    await signIn(page, adminEmail);
+    await configureStore(page);
+
+    await payMockCharge(orderId);
+    const webhookRes = await page.request.post(...abacatePayWebhookPost(orderId, WEBHOOK_SECRET));
+    expect(webhookRes.status()).toBe(200);
+
+    const shipmentAfterWebhook = await db.orm.public.Shipment.where({ orderId }).first();
+    expect(shipmentAfterWebhook?.status).toBe('DRAFT');
+
+    const separatingRes = await page.request.patch(`/api/admin/orders/${orderId}`, { data: { status: 'SEPARATING' } });
+    expect(separatingRes.status()).toBe(200);
+
+    await page.goto(`/admin/orders/${orderId}`);
+    await expect(page.getByText('Autorizada')).toBeVisible();
+
+    const confirmPackagingRes = await page.request.post(`/api/admin/shipments/${shipmentAfterWebhook!.id}/confirm-packaging`);
+    expect(confirmPackagingRes.status()).toBe(200);
+    await page.reload();
+
+    const dispatchButton = page.getByRole('button', { name: 'Despachar' });
+    await expect(dispatchButton).toBeVisible();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/admin/shipments/dispatch') && r.status() === 200),
+      dispatchButton.click(),
+    ]);
+
+    await expect(page.getByText(/Saldo insuficiente na carteira SuperFrete/i)).toBeVisible();
+    const rechargeLink = page.getByRole('link', { name: 'Recarregar carteira' });
+    await expect(rechargeLink).toBeVisible();
+    await expect(rechargeLink).toHaveAttribute('href', 'https://sandbox.superfrete.com/#/account/credits');
+
+    // Confirm it never showed the old raw error code
+    await expect(page.getByText('Despacho bloqueado: WALLET_LOW_BALANCE.')).not.toBeVisible();
+
+    const shipment = await db.orm.public.Shipment.where({ orderId }).first();
+    expect(shipment?.status).toBe('DRAFT');
   });
 });

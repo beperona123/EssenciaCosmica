@@ -166,7 +166,28 @@ export function ShipmentEnvioCard({ orderId, shipment, blockedReason, onShipment
         appToast.success('Envio despachado com sucesso.');
         onShipmentChange({ ...shipment, status: 'LABEL_PURCHASED', trackingCode: result.trackingCode ?? shipment.trackingCode });
       } else {
-        appToast.error(`Despacho bloqueado: ${result?.error ?? 'motivo desconhecido'}.`);
+        const errorContent = (
+          <div className="flex flex-col gap-1">
+            <Typography as="span" variant="body" color="light-bg">
+              {result?.message ?? 'Despacho bloqueado.'}
+            </Typography>
+            {(result?.actionUrl || result?.taskId) && (
+              <div className="flex items-center gap-3 text-xs mt-0.5">
+                {result?.actionUrl && (
+                  <NewTabLink href={result.actionUrl} className="underline font-semibold">
+                    Recarregar carteira
+                  </NewTabLink>
+                )}
+                {result?.taskId && (
+                  <NewTabLink href={`/admin/tarefas?id=${result.taskId}`} className="underline font-semibold">
+                    Ver tarefa
+                  </NewTabLink>
+                )}
+              </div>
+            )}
+          </div>
+        );
+        appToast.error(errorContent);
       }
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao despachar envio.'));
@@ -179,8 +200,27 @@ export function ShipmentEnvioCard({ orderId, shipment, blockedReason, onShipment
     setIsPrinting(true);
     try {
       const res = await axios.post(`/api/admin/shipments/${shipment.id}/print`);
-      onShipmentChange({ ...shipment, status: 'PRINTED', labelUrl: res.data.data?.labelUrl ?? shipment.labelUrl });
-      appToast.success('Etiqueta impressa com sucesso.');
+      const result = res.data.data;
+      if (result?.ok) {
+        onShipmentChange({ ...shipment, status: 'PRINTED', labelUrl: result.labelUrl ?? shipment.labelUrl });
+        appToast.success('Etiqueta impressa com sucesso.');
+      } else {
+        const errorContent = (
+          <div className="flex flex-col gap-1">
+            <Typography as="span" variant="body" color="light-bg">
+              {result?.message ?? 'Falha ao imprimir etiqueta.'}
+            </Typography>
+            {result?.actionUrl && (
+              <div className="flex items-center gap-3 text-xs mt-0.5">
+                <NewTabLink href={result.actionUrl} className="underline font-semibold">
+                  Recarregar carteira
+                </NewTabLink>
+              </div>
+            )}
+          </div>
+        );
+        appToast.error(errorContent);
+      }
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao imprimir etiqueta.'));
     } finally {
