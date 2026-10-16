@@ -20,6 +20,7 @@ import {
   sendAdminOrderShippedEmail,
   sendAdminOrderDeliveredEmail,
 } from '@/services/notifications/order-notification.service';
+import { scheduleDevShipmentSimulation } from './devShipmentSimulator';
 
 /** Deep-clones a value into the plain shape a `Json` column expects. */
 function toJson(value: unknown) {
@@ -564,6 +565,15 @@ export class ShipmentService {
           idempotencyKeyFor(shipmentId),
         );
         results.push({ shipmentId, ok: true, trackingCode: outcome.trackingCode });
+
+        if (getTier() === 'dev') {
+          scheduleDevShipmentSimulation({
+            shipmentId,
+            superfreteOrderId: outcome.superfreteOrderId,
+            orderId: order.id as string,
+            trackingCode: outcome.trackingCode,
+          });
+        }
       } catch (err) {
         const detail = err instanceof Error ? err.message : undefined;
         const task = await AdminTaskService.raise('SHIPMENT_EXCEPTION', {
@@ -587,7 +597,7 @@ export class ShipmentService {
     order: Record<string, unknown>,
     fiscalDocument: { id: string; chave: string; numero?: string | null },
     dispatchIdempotencyKey: string,
-  ): Promise<{ trackingCode: string | null }> {
+  ): Promise<{ trackingCode: string | null; superfreteOrderId: string }> {
     const config = await getStoreConfig();
     const packages = await db.orm.public.ShipmentPackage.where({ shipmentId: shipment.id as string }).all();
     const quote = order.shippingQuote as Record<string, unknown> | null | undefined;
@@ -650,7 +660,7 @@ export class ShipmentService {
     });
     if (!updated) throw new InfrastructureError('Falha ao atualizar envio após compra da etiqueta.');
 
-    return { trackingCode: checkoutResult?.trackingCode ?? null };
+    return { trackingCode: checkoutResult?.trackingCode ?? null, superfreteOrderId: cart.orderId };
   }
 
   /** `/tag/print` for `LABEL_PURCHASED` shipments, moving each to `PRINTED`. */

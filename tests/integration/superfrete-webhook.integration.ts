@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { POST as webhookPOST } from '@/app/api/webhooks/superfrete/route';
 import type { OrderStatus } from '@/lib/constants/order-status';
+import { buildSuperFreteWebhookEvent, signSuperFreteWebhookBody } from '@/services/shipping/devShipmentSimulator';
 
 const SECRET = 'test-superfrete-webhook-secret';
 const originalSecret = process.env.SUPERFRETE_WEBHOOK_SECRET;
@@ -196,4 +197,43 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     expect(order?.status).toBe('SHIPPED');
   });
+
+  describe('buildSuperFreteWebhookEvent & signSuperFreteWebhookBody', () => {
+    it('builds and signs a valid event accepted by the route to advance order to SHIPPED', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      const event = buildSuperFreteWebhookEvent({
+        name: 'order.posted',
+        superfreteOrderId,
+        tracking: 'SF999888777BR',
+        tags: [{ tag: orderId }],
+      });
+      const body = JSON.stringify(event);
+      const signature = signSuperFreteWebhookBody(body);
+
+      const res = await call(event, signature);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.ok).toBe(true);
+
+      const shipment = await db.orm.public.Shipment.where({ superfreteOrderId }).first();
+      expect(shipment?.status).toBe('POSTED');
+
+      const order = await db.orm.public.Order.where({ id: orderId }).first();
+      expect(order?.status).toBe('SHIPPED');
+    });
+
+    it('rejects an event signed with an invalid secret with 401', async () => {
+      const { superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      const event = buildSuperFreteWebhookEvent({
+        name: 'order.posted',
+        superfreteOrderId,
+      });
+      const body = JSON.stringify(event);
+      const badSignature = signSuperFreteWebhookBody(body, 'wrong-secret');
+
+      const res = await call(event, badSignature);
+      expect(res.status).toBe(401);
+    });
+  });
 });
+

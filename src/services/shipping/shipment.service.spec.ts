@@ -93,6 +93,11 @@ jest.mock('@/services/notifications/order-notification.service', () => ({
   sendAdminOrderDeliveredEmail: (...args: unknown[]) => mockSendAdminOrderDeliveredEmail(...args),
 }));
 
+const mockScheduleDevShipmentSimulation = jest.fn();
+jest.mock('./devShipmentSimulator', () => ({
+  scheduleDevShipmentSimulation: (...args: unknown[]) => mockScheduleDevShipmentSimulation(...args),
+}));
+
 import { ShipmentService, dispatchResultMessage, type DispatchResultCode } from './shipment.service';
 
 function mockStoreConfig() {
@@ -462,7 +467,49 @@ describe('ShipmentService', () => {
       expect(mockCreateCart).toHaveBeenCalled();
       expect(results).toEqual([expect.objectContaining({ ok: true })]);
     });
+
+    it('schedules simulated tracking webhook progression only in dev tier', async () => {
+      const originalTier = process.env.APP_ENV;
+      process.env.APP_ENV = 'dev';
+      try {
+        mockScheduleDevShipmentSimulation.mockClear();
+        const shipmentChain = ormChain(shipmentFixture({ packagingConfirmedAt: '2026-01-01T00:00:00.000Z' }));
+        mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': shipmentChain }, 'id');
+        mockDb.orm.public.Order.where = byKey({ 'order-1': ormChain(orderFixture()) }, 'id');
+
+        await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+
+        expect(mockScheduleDevShipmentSimulation).toHaveBeenCalledWith(
+          expect.objectContaining({
+            shipmentId: 'shipment-1',
+            superfreteOrderId: 'sf-cart-1',
+            orderId: 'order-1',
+            trackingCode: 'SF123',
+          }),
+        );
+      } finally {
+        process.env.APP_ENV = originalTier;
+      }
+    });
+
+    it('does not schedule simulation in non-dev tiers (e.g. test or production)', async () => {
+      const originalTier = process.env.APP_ENV;
+      process.env.APP_ENV = 'test';
+      try {
+        mockScheduleDevShipmentSimulation.mockClear();
+        const shipmentChain = ormChain(shipmentFixture({ packagingConfirmedAt: '2026-01-01T00:00:00.000Z' }));
+        mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': shipmentChain }, 'id');
+        mockDb.orm.public.Order.where = byKey({ 'order-1': ormChain(orderFixture()) }, 'id');
+
+        await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+
+        expect(mockScheduleDevShipmentSimulation).not.toHaveBeenCalled();
+      } finally {
+        process.env.APP_ENV = originalTier;
+      }
+    });
   });
+
 
   describe('printLabels', () => {
     it('prints a LABEL_PURCHASED shipment and moves it to PRINTED', async () => {
