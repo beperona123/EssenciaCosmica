@@ -2,10 +2,6 @@ import React from 'react';
 import { AdminSidebar } from '@/features/admin/components/AdminSidebar';
 import { Typography } from '@/reusable/ui/typography';
 
-// The admin panel is auth-gated and client-driven (search params, live data);
-// never statically prerendered.
-export const dynamic = 'force-dynamic';
-
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen bg-surface">

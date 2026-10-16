@@ -102,7 +102,7 @@ test.describe('Orders — place and view', () => {
     await expect(page.getByText('Desconto Frete fixo')).toBeVisible();
     await expect(page.getByText('- R$ 10,00')).toBeVisible();
     await expect(page.getByText('- R$ 5,00')).toBeVisible();
-    await expect(page.getByText('R$ 155,00')).toBeVisible();
+    await expect(page.getByText('R$ 155,00').filter({ visible: true })).toBeVisible();
   });
 });
 

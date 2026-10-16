@@ -18,6 +18,16 @@ const nextConfig: NextConfig = {
   logging: {
     incomingRequests: { ignore: [/^\/api\/webhooks\//] },
   },
+  // Next.js 16 Cache Components ('use cache', cacheTag, cacheLife).
+  // Request-time fill for dynamic data, tag-based invalidation, and React Activity.
+  cacheComponents: true,
+  cacheLife: {
+    storefront: {
+      stale: 300, // 5 minutes
+      revalidate: 900, // 15 minutes
+      expire: 3600, // 1 hour max lifetime
+    },
+  },
   turbopack: {
     rules: {
       "*.svg": {

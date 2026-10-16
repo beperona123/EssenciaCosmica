@@ -3,6 +3,15 @@ import '@testing-library/jest-dom';
 import { Footer } from '../Footer';
 
 // Use jest.mock with requireActual so we can easily change return values in tests
+jest.mock('next/server', () => ({
+  connection: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('next/cache', () => ({
+  cacheLife: jest.fn(),
+  cacheTag: jest.fn(),
+}));
+
 jest.mock('@/services/config/store-config.service', () => ({
   getFresh: jest.fn(),
 }));
