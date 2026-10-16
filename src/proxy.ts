@@ -6,6 +6,7 @@ import { isAllowedAdminIp } from '@/lib/adminIpAllowlist';
 import { isRemotePreviewEnabled, verifyRemotePreviewToken } from '@/lib/remote-preview-gate';
 import { sessionCookieOptions } from '@/lib/auth/sessionCookie';
 import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
+import { isNeverCachePageRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
 
 const REMOTE_PREVIEW_PATH = '/remote-preview';
 
@@ -178,14 +179,19 @@ export async function proxy(request: NextRequest) {
     needsPayload: isGuestOnly || isProtectedRoute || requiresAdmin,
   });
   const { payload } = session;
+  const isPersonalPage = isNeverCachePageRoute(pathname);
+  const withCache = <T extends NextResponse>(res: T): T => {
+    if (isPersonalPage) setNeverCacheHeaders(res);
+    return res;
+  };
   // Passes the request on, carrying any refreshed cookies upstream (D2) — the
   // request-header override only when a refresh actually rewrote them.
-  const next = () => withSession(
+  const next = () => withCache(withSession(
     session.setCookies ? NextResponse.next({ request: { headers: request.headers } }) : NextResponse.next(),
     session,
-  );
-  const redirect = (to: string | URL) => withSession(NextResponse.redirect(new URL(to, request.url)), session);
-  const notFound = () => withSession(new NextResponse('Not Found', { status: 404 }), session);
+  ));
+  const redirect = (to: string | URL) => withCache(withSession(NextResponse.redirect(new URL(to, request.url)), session));
+  const notFound = () => withCache(withSession(new NextResponse('Not Found', { status: 404 }), session));
 
   // A live session — even one whose 15-minute access token just expired — is
   // sent on (its safe `returnTo`, else home) rather than shown the login or

@@ -7,7 +7,6 @@ import { getUserAction } from './authActions';
 import { AuthenticationError } from '@/lib/errors';
 import { validationErrorFromZod } from '@/lib/zodValidationError';
 import { toActionError } from '@/lib/actionError';
-import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { updatePersonalDataSchema, changePasswordSchema } from '@/schemas/profile.schema';
 import { db } from '@/prisma/db';
@@ -66,7 +65,6 @@ export async function updatePersonalDataAction(data: { name: string; phone: stri
       phone: validatedData.phone,
     });
 
-    revalidatePath('/perfil');
     return { success: true };
   } catch (error) {
     return toActionError(error, 'updatePersonalDataAction');

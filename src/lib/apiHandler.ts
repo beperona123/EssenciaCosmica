@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { logServerError, toClientError } from './errors';
+import { isNeverCacheApiRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
 
 // `context`'s shape varies per route (no params, `{ id }`, `{ id, mediaId }`, …)
 // and Next.js's own generated per-route type check (`.next/types`) requires each
@@ -26,18 +27,29 @@ function pathOf(req: NextRequest): string {
 
 /**
  * Wraps an API route handler to catch and format ApplicationErrors and unhandled exceptions.
+ * Personal API responses (orders, cart, auth) explicitly carry `Cache-Control: private, no-store`.
  */
 export function apiHandler(handler: RouteHandler): RouteHandler {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return async (req: NextRequest, context?: any) => {
+    const pathname = pathOf(req);
+    const shouldNeverCache = isNeverCacheApiRoute(pathname);
     try {
-      return await handler(req, context);
+      const res = await handler(req, context);
+      if (shouldNeverCache && res) {
+        setNeverCacheHeaders(res);
+      }
+      return res;
     } catch (error) {
       // Only the user-facing fields leave; a server-side failure's internal
       // message goes to the log (`user-safe-error-messages` D2).
       const { status, body, isServerSide } = toClientError(error);
-      if (isServerSide) logServerError('API Error', `${req.method} ${pathOf(req)}`, error);
-      return NextResponse.json(body, { status });
+      if (isServerSide) logServerError('API Error', `${req.method} ${pathname}`, error);
+      const res = NextResponse.json(body, { status });
+      if (shouldNeverCache) {
+        setNeverCacheHeaders(res);
+      }
+      return res;
     }
   };
 }

@@ -28,7 +28,7 @@ jest.mock('@/lib/remote-preview-gate', () => ({
 jest.mock('next/server', () => {
   class MockNextResponse {
     status: number;
-    headers = { append: jest.fn() };
+    headers = { append: jest.fn(), set: jest.fn(), get: jest.fn() };
     cookies = { set: jest.fn() };
     kind = 'response';
     url?: string;
@@ -142,6 +142,17 @@ describe('proxy route gating', () => {
       expect(res.kind).toBe('redirect');
       expect(res.url).toContain('/login');
     });
+
+    it.each(['/perfil', '/carrinho', '/completar-perfil'])(
+      '%s sets Cache-Control: private, no-store on the response',
+      async (path) => {
+        asCustomer();
+        const res = (await proxy(makeRequest(path, { accessToken: 't' }))) as unknown as {
+          headers: { set: jest.Mock };
+        };
+        expect(res.headers.set).toHaveBeenCalledWith('Cache-Control', 'private, no-store');
+      },
+    );
   });
 
   describe('no protected-route login bypass in any tier (environment-tiers)', () => {

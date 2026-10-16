@@ -2,7 +2,6 @@
 
 import { AddressService, CreateAddressDTO } from '@/services/address.service';
 import { getUserAction } from './authActions';
-import { revalidatePath } from 'next/cache';
 import { addressSchema, updateAddressSchema } from '@/schemas/address.schema';
 import { AuthenticationError, RateLimitError } from '@/lib/errors';
 import { validationErrorFromZod } from '@/lib/zodValidationError';
@@ -38,7 +37,6 @@ export async function createAddressAction(data: CreateAddressDTO) {
 
     await AddressService.createAddress(user.userId, validatedData);
 
-    revalidatePath('/perfil');
     return { success: true };
   } catch (error) {
     return toActionError(error, 'createAddressAction');
@@ -58,7 +56,6 @@ export async function updateAddressAction(id: string, data: Partial<CreateAddres
 
     await AddressService.updateAddress(user.userId, id, validatedData);
 
-    revalidatePath('/perfil');
     return { success: true };
   } catch (error) {
     return toActionError(error, 'updateAddressAction');
@@ -72,7 +69,6 @@ export async function deleteAddressAction(id: string) {
 
     await AddressService.deleteAddress(user.userId, id);
 
-    revalidatePath('/perfil');
     return { success: true };
   } catch (error) {
     return toActionError(error, 'deleteAddressAction');

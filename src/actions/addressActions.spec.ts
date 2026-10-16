@@ -13,7 +13,6 @@ const mockHeaders = new Headers({ 'x-forwarded-for': '203.0.113.7' });
 jest.mock('next/headers', () => ({
   headers: jest.fn(() => Promise.resolve(mockHeaders)),
 }));
-jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
 jest.mock('./authActions', () => ({ getUserAction: jest.fn() }));
 jest.mock('@/services/address.service', () => ({ AddressService: {} }));
 

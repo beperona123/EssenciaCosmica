@@ -13,6 +13,7 @@ import {
   isMatchingState,
 } from '@/lib/auth/googleOAuthState';
 import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
+import { apiHandler } from '@/lib/apiHandler';
 
 /**
  * When set, the token/userinfo exchange below returns canned data (read off
@@ -28,7 +29,7 @@ function isGoogleAuthMocked(): boolean {
   return isMockEnabled('MOCK_GOOGLE_AUTH');
 }
 
-export async function GET(req: NextRequest) {
+export const GET = apiHandler(async (req: NextRequest) => {
   const searchParams = req.nextUrl.searchParams;
   const code = searchParams.get('code');
 
@@ -127,4 +128,4 @@ export async function GET(req: NextRequest) {
     }
     return NextResponse.redirect(new URL(loginError('INTERNAL_ERROR', returnTo), req.url));
   }
-}
+});
