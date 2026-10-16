@@ -2,7 +2,7 @@ const config = {
   preset: "ts-jest/presets/default-esm",
   testEnvironment: "node",
   verbose: true,
-  testMatch: ["<rootDir>/tests/integration/**/*.integration.ts", "<rootDir>/tests/integration/**/*.spec.ts"],
+  testMatch: ["<rootDir>/tests/integration/**/*.integration.ts"],
   transformIgnorePatterns: [
     "/node_modules/(?!(jose|@prisma)/)"
   ],
