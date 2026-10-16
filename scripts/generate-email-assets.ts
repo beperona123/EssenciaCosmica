@@ -2,6 +2,7 @@ import puppeteer, { type Browser } from 'puppeteer';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { InfrastructureError } from '../src/lib/errors';
 import { DEFAULT_DESIGN_CONFIG } from '../src/reusable/providers/DesignSystemProvider';
 
 const PUBLIC_IMAGES_DIR = path.join(process.cwd(), 'public', 'images');
@@ -94,7 +95,7 @@ async function generateCardStripPNG(browser: Browser, edge: 'top' | 'bottom'): P
 
   await page.setContent(html);
   const element = await page.$('.canvas');
-  if (!element) throw new Error('Canvas not found');
+  if (!element) throw new InfrastructureError('Canvas not found');
 
   const imagePath = path.join(PUBLIC_IMAGES_DIR, `email-card-${edge}.png`);
   await element.screenshot({ path: imagePath, omitBackground: true });
@@ -137,7 +138,7 @@ async function generateBrandLogoPNG(browser: Browser): Promise<void> {
   await page.setContent(html);
 
   const element = await page.$('.logo-wrap');
-  if (!element) throw new Error('Logo wrapper not found');
+  if (!element) throw new InfrastructureError('Logo wrapper not found');
 
   const imagePath = path.join(PUBLIC_IMAGES_DIR, 'email-logo-header.png');
   await element.screenshot({ path: imagePath, omitBackground: true });

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import mjml2html from 'mjml';
+import { ValidationError } from '../src/lib/errors';
 import { DEFAULT_DESIGN_CONFIG } from '../src/reusable/providers/DesignSystemProvider';
 import { substituteDesignTokens } from './lib/substituteDesignTokens';
 import { EMAIL_IMAGES } from '../src/services/email/emailImageFiles';
@@ -37,7 +38,7 @@ async function compile(templateName: string): Promise<string> {
   });
 
   if (result.errors.length > 0) {
-    throw new Error(
+    throw new ValidationError(
       `MJML compile errors in ${templateName}.mjml:\n${result.errors.map((e) => e.formattedMessage).join('\n')}`,
     );
   }
