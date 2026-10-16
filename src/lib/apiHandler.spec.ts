@@ -99,6 +99,34 @@ describe('apiHandler error disclosure', () => {
     expect(loggedText(errorSpy)).toContain(MARKER);
   });
 
+  it('logs redacted provider context (provider, operation, status, body) and never sends it to the client', async () => {
+    const thrown = new ExternalServiceError('Dados Jah recusou a emissão da NF-e.', {
+      provider: {
+        provider: 'DadosJah',
+        operation: 'emitNfe',
+        status: 422,
+        body: JSON.stringify({ rejeicao: 'IE destinatario invalida', accessToken: 'SUPER_SECRET_JWT' }),
+      },
+    });
+
+    const res = await respond(thrown);
+
+    expect(res.status).toBe(502);
+    expect(res.body).toEqual({
+      error: GENERIC_USER_MESSAGES.EXTERNAL_SERVICE_ERROR,
+      code: 'EXTERNAL_SERVICE_ERROR',
+    });
+    expect(JSON.stringify(res.body)).not.toContain('IE destinatario invalida');
+
+    const serializedLog = JSON.stringify(errorSpy.mock.calls);
+    expect(serializedLog).toContain('DadosJah');
+    expect(serializedLog).toContain('emitNfe');
+    expect(serializedLog).toContain('422');
+    expect(serializedLog).toContain('IE destinatario invalida');
+    expect(serializedLog).not.toContain('SUPER_SECRET_JWT');
+    expect(serializedLog).toContain('[REDACTED]');
+  });
+
   it('returns a server-side failure\'s declared userMessage', async () => {
     const res = await respond(
       new ServiceUnavailableError(`redis ${MARKER}`, { userMessage: 'Não foi possível reservar o estoque agora. Tente novamente.' }),

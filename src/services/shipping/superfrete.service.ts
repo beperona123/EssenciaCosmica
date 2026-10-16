@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { ExternalServiceError, InfrastructureError, ValidationError } from '@/lib/errors';
+import { InfrastructureError, providerFailure, ValidationError } from '@/lib/errors';
 import { isSandboxTier, isMockEnabled } from '@/lib/env';
 import { parseProviderResponse } from '@/lib/providerContract';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
@@ -319,7 +319,7 @@ function toQuoteOption(raw: CalculatorOption): SuperFreteQuoteOption {
 }
 
 /** Shared request plumbing for the fulfilment methods below — see design D2. Not used by `calculate` (predates this). */
-async function callApi(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
+async function callApi(operation: string, method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
   const key = token();
   const { name, email } = await platformIdentity();
   const base = apiBase();
@@ -336,22 +336,27 @@ async function callApi(method: 'GET' | 'POST', path: string, body?: unknown): Pr
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (cause) {
-    throw new ExternalServiceError('Falha ao contatar a SuperFrete.', { cause });
+    throw await providerFailure(PROVIDER, operation, cause, {
+      message: 'Falha ao contatar a SuperFrete.',
+    });
   }
 
   if (!res.ok) {
     // A 404 is SuperFrete saying the id doesn't exist, not an outage: the
     // recorded dispatch turns it into a validation error (manual-fulfilment D4).
-    throw new ExternalServiceError(
-      'Falha ao comunicar com a SuperFrete.',
-      res.status === 404 ? { code: 'SUPERFRETE_NOT_FOUND' } : {},
-    );
+    throw await providerFailure(PROVIDER, operation, res, {
+      message: 'Falha ao comunicar com a SuperFrete.',
+      ...(res.status === 404 ? { code: 'SUPERFRETE_NOT_FOUND' } : {}),
+    });
   }
 
   try {
     return await res.json();
   } catch (cause) {
-    throw new ExternalServiceError('Resposta inválida da SuperFrete.', { cause });
+    throw await providerFailure(PROVIDER, operation, res, {
+      message: 'Resposta inválida da SuperFrete.',
+      cause,
+    });
   }
 }
 
@@ -402,18 +407,25 @@ export class SuperFreteService {
         }),
       });
     } catch (cause) {
-      throw new ExternalServiceError('Falha ao contatar a SuperFrete.', { cause });
+      throw await providerFailure(PROVIDER, 'calculate', cause, {
+        message: 'Falha ao contatar a SuperFrete.',
+      });
     }
 
     if (!res.ok) {
-      throw new ExternalServiceError('Falha ao consultar frete na SuperFrete.');
+      throw await providerFailure(PROVIDER, 'calculate', res, {
+        message: 'Falha ao consultar frete na SuperFrete.',
+      });
     }
 
     let body: unknown;
     try {
       body = await res.json();
     } catch (cause) {
-      throw new ExternalServiceError('Resposta inválida da SuperFrete.', { cause });
+      throw await providerFailure(PROVIDER, 'calculate', res, {
+        message: 'Resposta inválida da SuperFrete.',
+        cause,
+      });
     }
 
     return toQuoteOptions(body);
@@ -426,7 +438,7 @@ export class SuperFreteService {
     assertValidCreateCartInput(input);
     const config = await getStoreConfig();
 
-    const body = await callApi('POST', '/cart', {
+    const body = await callApi('createCart', 'POST', '/cart', {
       from: mapCartAddress(input.from),
       to: mapCartAddress(input.to),
       service: input.serviceId,
@@ -459,7 +471,7 @@ export class SuperFreteService {
 
     requireNonEmptyIds(orderIds, 'É necessário informar ao menos um pedido para o checkout.');
 
-    return toCheckoutResults(await callApi('POST', '/checkout', { orders: orderIds }));
+    return toCheckoutResults(await callApi('checkout', 'POST', '/checkout', { orders: orderIds }));
   }
 
   /** Generates the shipping label PDF for already-purchased orders via `POST /tag/print` — see design D2/D3. */
@@ -468,7 +480,7 @@ export class SuperFreteService {
 
     requireNonEmptyIds(orderIds, 'É necessário informar ao menos um pedido para imprimir a etiqueta.');
 
-    return toPrintResult(await callApi('POST', '/tag/print', { orders: orderIds }));
+    return toPrintResult(await callApi('printTag', 'POST', '/tag/print', { orders: orderIds }));
   }
 
   /** Reads a single cart/posted order's current status via `GET /order/info/:id` — see design D2. */
@@ -477,7 +489,7 @@ export class SuperFreteService {
 
     requireNonEmptyString(id, 'Identificador do pedido é obrigatório.');
 
-    const body = await callApi('GET', `/order/info/${encodeURIComponent(id)}`);
+    const body = await callApi('getOrderInfo', 'GET', `/order/info/${encodeURIComponent(id)}`);
     return mapOrderInfo(parseProviderResponse(PROVIDER, orderInfoSchema, body));
   }
 
@@ -490,7 +502,7 @@ export class SuperFreteService {
     if (params.page !== undefined) query.set('page', String(params.page));
     const qs = query.toString();
 
-    return toOrderInfoList(await callApi('GET', `/orders${qs ? `?${qs}` : ''}`));
+    return toOrderInfoList(await callApi('listOrders', 'GET', `/orders${qs ? `?${qs}` : ''}`));
   }
 
   /** Cancels a not-yet-posted order via `POST /order/cancel` — see design D2/D3. */
@@ -500,13 +512,13 @@ export class SuperFreteService {
     requireNonEmptyString(id, 'Identificador do pedido é obrigatório.');
     requireNonEmptyString(description, 'Motivo do cancelamento é obrigatório.');
 
-    const body = await callApi('POST', '/order/cancel', { order: { id }, description });
+    const body = await callApi('cancelOrder', 'POST', '/order/cancel', { order: { id }, description });
     return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, body) };
   }
 
   /** Reads the prepaid wallet balance and concurrent-label headroom via `GET /user` — see design D2/D3. */
   static async getUser(): Promise<SuperFreteUser> {
-    const body = isMocked() ? { balance: '999.99', limits: { shipments_available: 5 } } : await callApi('GET', '/user');
+    const body = isMocked() ? { balance: '999.99', limits: { shipments_available: 5 } } : await callApi('getUser', 'GET', '/user');
     const user = parseProviderResponse(PROVIDER, userResponseSchema, body);
     return {
       balance: toNumberOrNull(user.balance) ?? 0,
@@ -529,7 +541,7 @@ export class SuperFreteService {
       throw new ValidationError('É necessário informar ao menos um evento.');
     }
 
-    const body = await callApi('POST', '/webhook', { name, url, events });
+    const body = await callApi('registerWebhook', 'POST', '/webhook', { name, url, events });
     return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, body) };
   }
 }

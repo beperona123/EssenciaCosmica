@@ -41,9 +41,10 @@ describe('AbacatePayService', () => {
 
   // user-facing-errors "Provider and configuration failures never become client copy".
   describe('failure detail stays internal', () => {
-    it('keeps the provider\'s own error text in the internal message only', async () => {
+    it('keeps the provider\'s own error text in the internal message only and populates error.provider', async () => {
       (global.fetch as jest.Mock).mockResolvedValue({
         ok: false,
+        status: 422,
         json: async () => ({ success: false, error: 'Invalid customer taxId 000.000.000-00', data: null }),
       });
 
@@ -52,9 +53,15 @@ describe('AbacatePayService', () => {
       expect(error).toBeInstanceOf(ExternalServiceError);
       expect(error.message).toContain('Invalid customer taxId');
       expect(error.userMessage).toBeUndefined();
+      expect(error.provider).toEqual({
+        provider: 'AbacatePay',
+        operation: 'createPixCharge',
+        status: 422,
+        body: JSON.stringify({ success: false, error: 'Invalid customer taxId 000.000.000-00', data: null }),
+      });
     });
 
-    it('keeps the network failure as the cause', async () => {
+    it('keeps the network failure as the cause and in error.provider', async () => {
       const networkError = new TypeError('fetch failed');
       (global.fetch as jest.Mock).mockRejectedValue(networkError);
 
@@ -63,6 +70,11 @@ describe('AbacatePayService', () => {
       expect(error).toBeInstanceOf(ExternalServiceError);
       expect(error.cause).toBe(networkError);
       expect(error.userMessage).toBeUndefined();
+      expect(error.provider).toEqual({
+        provider: 'AbacatePay',
+        operation: 'createPixCharge',
+        cause: networkError,
+      });
     });
 
     it('names the missing setting in the internal message only', async () => {

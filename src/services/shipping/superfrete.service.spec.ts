@@ -364,9 +364,20 @@ describe('SuperFreteService', () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('throws ExternalServiceError on a non-ok response', async () => {
-      (global.fetch as jest.Mock).mockResolvedValue({ ok: false, json: async () => ({}) });
-      await expect(SuperFreteService.createCart(VALID_CART_INPUT)).rejects.toThrow(ExternalServiceError);
+    it('throws ExternalServiceError with provider diagnostics on a non-ok response', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 422,
+        text: async () => '{"message":"CEP de origem nao pertence a UF"}',
+      });
+      const err = await SuperFreteService.createCart(VALID_CART_INPUT).catch((e) => e);
+      expect(err).toBeInstanceOf(ExternalServiceError);
+      expect(err.provider).toEqual({
+        provider: 'SuperFrete',
+        operation: 'createCart',
+        status: 422,
+        body: '{"message":"CEP de origem nao pertence a UF"}',
+      });
     });
   });
 

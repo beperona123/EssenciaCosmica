@@ -1,4 +1,4 @@
-import { ExternalServiceError } from '@/lib/errors';
+import { providerFailure } from '@/lib/errors';
 import { isMockEnabled } from '@/lib/env';
 import { parseProviderResponse } from '@/lib/providerContract';
 import { brevoSendResultSchema, type BrevoSendResult } from './brevo.schema';
@@ -37,18 +37,25 @@ export async function sendBrevoEmail(params: {
       }),
     });
   } catch (cause) {
-    throw new ExternalServiceError(`Brevo unreachable sending "${params.subject}"`, { cause });
+    throw await providerFailure('Brevo', 'sendEmail', cause, {
+      message: `Brevo unreachable sending "${params.subject}"`,
+    });
   }
 
   if (!response.ok) {
-    throw new ExternalServiceError(`Brevo refused "${params.subject}" (HTTP ${response.status})`);
+    throw await providerFailure('Brevo', 'sendEmail', response, {
+      message: `Brevo refused "${params.subject}" (HTTP ${response.status})`,
+    });
   }
 
   let body: unknown;
   try {
     body = await response.json();
   } catch (cause) {
-    throw new ExternalServiceError(`Brevo sent an unreadable response for "${params.subject}"`, { cause });
+    throw await providerFailure('Brevo', 'sendEmail', response, {
+      message: `Brevo sent an unreadable response for "${params.subject}"`,
+      cause,
+    });
   }
   return parseProviderResponse('Brevo', brevoSendResultSchema, body);
 }

@@ -1,3 +1,5 @@
+import { redact } from './redact';
+
 /**
  * Generic pt-BR copy a client sees for a server-side failure that declares no
  * `userMessage` of its own, keyed by `code` (`user-safe-error-messages` D1).
@@ -10,11 +12,27 @@ export const GENERIC_USER_MESSAGES: Record<string, string> = {
   INTERNAL_SERVER_ERROR: 'Erro interno no servidor.',
 };
 
-/** Options for a server-side failure: safe client copy, a more specific code, the underlying cause. */
+export const MAX_PROVIDER_BODY_CHARS = 2000;
+
+/**
+ * Structured diagnostic context captured on an `ExternalServiceError`
+ * (`provider-failure-diagnostics` D1). Logged server-side after `redact()`,
+ * never sent to the client.
+ */
+export type ProviderFailureContext = {
+  provider: string;
+  operation: string;
+  status?: number;
+  body?: string;
+  cause?: unknown;
+};
+
+/** Options for a server-side failure: safe client copy, a more specific code, the underlying cause, or provider diagnostics. */
 export type ServerErrorOptions = {
   userMessage?: string;
   code?: string;
   cause?: unknown;
+  provider?: ProviderFailureContext;
 };
 
 /**
@@ -97,12 +115,114 @@ export class RateLimitError extends ApplicationError {
 
 /**
  * 502 - External Service Error (Brevo, AbacatePay, SuperFrete, …). `message`
- * may carry provider detail: it is logged, never sent.
+ * and `provider` may carry provider detail: they are logged, never sent.
  */
 export class ExternalServiceError extends ApplicationError {
+  public provider?: ProviderFailureContext;
+
   constructor(message: string = 'Serviço externo indisponível', options: ServerErrorOptions = {}) {
-    super(message, options.code ?? 'EXTERNAL_SERVICE_ERROR', 502, undefined, options);
+    const cause = options.cause ?? options.provider?.cause;
+    super(message, options.code ?? 'EXTERNAL_SERVICE_ERROR', 502, undefined, {
+      ...options,
+      cause,
+    });
+    if (options.provider !== undefined) {
+      this.provider = {
+        ...options.provider,
+        ...(options.provider.body !== undefined
+          ? { body: options.provider.body.slice(0, MAX_PROVIDER_BODY_CHARS) }
+          : {}),
+      };
+    }
   }
+}
+
+export type ProviderResponseLike = {
+  ok?: boolean;
+  status?: number;
+  text?: () => Promise<string>;
+  json?: () => Promise<unknown>;
+};
+
+export type ProviderFailureOptions = Omit<ServerErrorOptions, 'provider'> & {
+  message?: string;
+  body?: string;
+};
+
+function isProviderResponseLike(value: unknown): value is ProviderResponseLike {
+  if (typeof value !== 'object' || value === null || value instanceof Error) {
+    return false;
+  }
+  const candidate = value as { ok?: unknown; status?: unknown };
+  return typeof candidate.status === 'number' || typeof candidate.ok === 'boolean';
+}
+
+async function readResponseExcerpt(res: ProviderResponseLike, preReadBody?: string): Promise<string> {
+  if (preReadBody !== undefined) {
+    return preReadBody.slice(0, MAX_PROVIDER_BODY_CHARS);
+  }
+  if (typeof res.text === 'function') {
+    try {
+      const raw = await res.text();
+      return raw.slice(0, MAX_PROVIDER_BODY_CHARS);
+    } catch {
+      // Fall through to json() if text() fails
+    }
+  }
+  if (typeof res.json === 'function') {
+    try {
+      const parsed = await res.json();
+      const raw = typeof parsed === 'string' ? parsed : JSON.stringify(parsed ?? '');
+      return raw.slice(0, MAX_PROVIDER_BODY_CHARS);
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+/**
+ * Builds an `ExternalServiceError` with structured `provider` context from
+ * either a non-OK HTTP response or a thrown network/SDK error
+ * (`provider-failure-diagnostics` D2).
+ */
+export async function providerFailure(
+  provider: string,
+  operation: string,
+  resOrError: ProviderResponseLike | unknown,
+  options: ProviderFailureOptions = {}
+): Promise<ExternalServiceError> {
+  if (isProviderResponseLike(resOrError)) {
+    const body = await readResponseExcerpt(resOrError, options.body);
+    const context: ProviderFailureContext = {
+      provider,
+      operation,
+      ...(typeof resOrError.status === 'number' ? { status: resOrError.status } : {}),
+      body,
+      ...(options.cause !== undefined ? { cause: options.cause } : {}),
+    };
+    const message = options.message ?? `${provider}.${operation} HTTP ${resOrError.status ?? 'error'}`;
+    return new ExternalServiceError(message, {
+      userMessage: options.userMessage,
+      code: options.code,
+      cause: options.cause,
+      provider: context,
+    });
+  }
+
+  const cause = options.cause ?? resOrError;
+  const context: ProviderFailureContext = {
+    provider,
+    operation,
+    ...(cause !== undefined ? { cause } : {}),
+  };
+  const message = options.message ?? `${provider}.${operation} failed`;
+  return new ExternalServiceError(message, {
+    userMessage: options.userMessage,
+    code: options.code,
+    cause,
+    provider: context,
+  });
 }
 
 /**
@@ -174,11 +294,18 @@ export function toClientError(error: unknown): { status: number; body: ClientErr
 
 /**
  * Logs a server-side failure before its sanitized response leaves: where it
- * happened, its code and internal message, then the error itself (stack and
- * `cause` included).
+ * happened, its code and internal message, redacted provider context (when
+ * present), then the error itself (stack and `cause` included).
  */
 export function logServerError(prefix: string, where: string, error: unknown): void {
   const code = error instanceof ApplicationError ? error.code : 'INTERNAL_SERVER_ERROR';
   const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof ExternalServiceError && error.provider !== undefined) {
+    const redactedProvider = redact(error.provider);
+    error.provider = redactedProvider;
+    console.error(`[${prefix}] ${where} ${code}: ${message}`, { provider: redactedProvider }, error);
+    return;
+  }
   console.error(`[${prefix}] ${where} ${code}: ${message}`, error);
 }
+
