@@ -10,6 +10,21 @@ import { Button } from '@/reusable/ui/button';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { EditingGuardProvider, useEditingGuard } from '@/reusable/ui/EditableSection';
 import { withReturnTo } from '@/lib/auth/returnTo';
+import { PersonalInfoData } from '../schemas/profile.schema';
+import { getProfileAction } from '@/actions/profileActions';
+
+export interface ProfileContextValue {
+  profile: PersonalInfoData | null;
+  setProfile: React.Dispatch<React.SetStateAction<PersonalInfoData | null>>;
+  loadProfile: () => Promise<PersonalInfoData | null>;
+  isLoadingProfile: boolean;
+}
+
+export const ProfileContext = React.createContext<ProfileContextValue | null>(null);
+
+export function useProfileContext() {
+  return React.useContext(ProfileContext);
+}
 
 /** The sidebar, with every way out of a section going through the unsaved-changes guard. */
 function GuardedProfileSidebar(props: React.ComponentProps<typeof ProfileSidebar>) {
@@ -45,6 +60,58 @@ export function ProfileShell({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const { user, logout, isAuthenticated, isLoading, refreshUser } = useAuth();
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [profile, setProfile] = useState<PersonalInfoData | null>(null);
+  const [isLoadingProfile, setIsLoadingProfile] = useState(false);
+  const profileRef = React.useRef<PersonalInfoData | null>(null);
+  const loadingPromiseRef = React.useRef<Promise<PersonalInfoData | null> | null>(null);
+
+  const loadProfile = React.useCallback(async () => {
+    if (profileRef.current) return profileRef.current;
+    if (loadingPromiseRef.current) return loadingPromiseRef.current;
+
+    setIsLoadingProfile(true);
+    const promise = (async () => {
+      try {
+        const res = await getProfileAction();
+        if ('data' in res) {
+          const loaded: PersonalInfoData = {
+            firstName: res.data.firstName ?? '',
+            lastName: res.data.lastName ?? '',
+            cpf: res.data.cpf ?? '',
+            phone: res.data.phone ?? '',
+            email: res.data.email ?? '',
+          };
+          profileRef.current = loaded;
+          setProfile(loaded);
+          return loaded;
+        }
+        return null;
+      } finally {
+        setIsLoadingProfile(false);
+        loadingPromiseRef.current = null;
+      }
+    })();
+    loadingPromiseRef.current = promise;
+    return promise;
+  }, []);
+
+  const handleSetProfile = React.useCallback((p: React.SetStateAction<PersonalInfoData | null>) => {
+    setProfile((prev) => {
+      const next = typeof p === 'function' ? (p as (prev: PersonalInfoData | null) => PersonalInfoData | null)(prev) : p;
+      profileRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const contextValue = React.useMemo<ProfileContextValue>(
+    () => ({
+      profile,
+      setProfile: handleSetProfile,
+      loadProfile,
+      isLoadingProfile,
+    }),
+    [profile, handleSetProfile, loadProfile, isLoadingProfile],
+  );
 
   // Both redirects bring the buyer back to the section they asked for.
   const query = searchParams.toString();
@@ -88,44 +155,46 @@ export function ProfileShell({ children }: { children: React.ReactNode }) {
 
   return (
     <EditingGuardProvider>
-      <main className="flex flex-col">
-        <PublicHeader animateIntro={false} />
+      <ProfileContext.Provider value={contextValue}>
+        <main className="flex flex-col">
+          <PublicHeader animateIntro={false} />
 
-        <div className="flex-1 flex flex-col w-full">
-          <div className="w-full pt-[20vh] pb-3 lg:pb-12 flex flex-col items-center justify-center gap-8 px-6">
-            <Typography variant="h1" className="tracking-widest">
-              Meu Perfil
-            </Typography>
-          </div>
+          <div className="flex-1 flex flex-col w-full">
+            <div className="w-full pt-[20vh] pb-3 lg:pb-12 flex flex-col items-center justify-center gap-8 px-6">
+              <Typography variant="h1" className="tracking-widest">
+                Meu Perfil
+              </Typography>
+            </div>
 
-          <div className="flex flex-col lg:flex-row lg:border-t border-black/10">
-            <GuardedProfileSidebar
-              firstName={user?.firstName ?? ''}
-              onNavigate={(href) => router.push(href)}
-              onLogoutClick={() => setLogoutModalOpen(true)}
-              authProvider={user?.authProvider}
-            />
+            <div className="flex flex-col lg:flex-row lg:border-t border-black/10">
+              <GuardedProfileSidebar
+                firstName={user?.firstName ?? ''}
+                onNavigate={(href) => router.push(href)}
+                onLogoutClick={() => setLogoutModalOpen(true)}
+                authProvider={user?.authProvider}
+              />
 
-            <div className="w-full px-6 lg:px-12 py-12 flex flex-col lg:flex-row items-start gap-10 overflow-y-auto">
-              {children}
+              <div className="w-full px-6 lg:px-12 py-12 flex flex-col lg:flex-row items-start gap-10 overflow-y-auto">
+                {children}
+              </div>
+            </div>
+            <div className="block lg:hidden flex flex-col justify-center lg:justify-start px-page-margin py-3">
+              <GuardedLogoutButton onLogoutClick={() => setLogoutModalOpen(true)} />
             </div>
           </div>
-          <div className="block lg:hidden flex flex-col justify-center lg:justify-start px-page-margin py-3">
-            <GuardedLogoutButton onLogoutClick={() => setLogoutModalOpen(true)} />
-          </div>
-        </div>
 
-        <FeedbackModal
-          isOpen={logoutModalOpen}
-          onClose={() => setLogoutModalOpen(false)}
-          title="Quer mesmo sair da sua conta?"
-          message=""
-          confirmText="Sair da Conta"
-          cancelText="Cancelar"
-          onConfirm={handleLogoutConfirm}
-          onCancel={() => setLogoutModalOpen(false)}
-        />
-      </main>
+          <FeedbackModal
+            isOpen={logoutModalOpen}
+            onClose={() => setLogoutModalOpen(false)}
+            title="Quer mesmo sair da sua conta?"
+            message=""
+            confirmText="Sair da Conta"
+            cancelText="Cancelar"
+            onConfirm={handleLogoutConfirm}
+            onCancel={() => setLogoutModalOpen(false)}
+          />
+        </main>
+      </ProfileContext.Provider>
     </EditingGuardProvider>
   );
 }

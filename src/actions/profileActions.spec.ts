@@ -16,10 +16,6 @@ jest.mock('next/headers', () => ({
   cookies: jest.fn(() => Promise.resolve(mockCookieStore)),
 }));
 
-jest.mock('next/cache', () => ({
-  revalidatePath: jest.fn(),
-}));
-
 const mockGetUserAction = jest.fn();
 jest.mock('./authActions', () => ({
   getUserAction: (...args: unknown[]) => mockGetUserAction(...args),

@@ -23,6 +23,7 @@ import {
   FormLabel,
 } from '@/reusable/ui/form';
 import { getProfileAction, updatePersonalDataAction } from '@/actions/profileActions';
+import { useProfileContext } from '../pages/ProfileShell';
 
 const EMPTY_PROFILE: PersonalInfoData = { firstName: '', lastName: '', cpf: '', phone: '', email: '' };
 
@@ -37,6 +38,7 @@ interface PersonalInfoSectionProps {
 
 export function PersonalInfoSection({ initialData, onSave, authProvider }: PersonalInfoSectionProps) {
   const [isEditing, setIsEditing] = useState(false);
+  const profileContext = useProfileContext();
 
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
@@ -51,20 +53,28 @@ export function PersonalInfoSection({ initialData, onSave, authProvider }: Perso
 
   const form = useForm<PersonalInfoData>({
     resolver: zodResolver(personalInfoSchema),
-    defaultValues: initialData ?? EMPTY_PROFILE,
+    defaultValues: initialData ?? profileContext?.profile ?? EMPTY_PROFILE,
   });
 
   const { reset } = form;
   useEffect(() => {
     if (initialData) return;
+    if (profileContext?.profile) {
+      reset(profileContext.profile);
+      return;
+    }
     let active = true;
-    getProfileAction().then((res) => {
-      if (active && 'data' in res) {
-        reset({ ...EMPTY_PROFILE, ...res.data });
+    const fetchProfile = profileContext
+      ? profileContext.loadProfile()
+      : getProfileAction().then((res) => ('data' in res ? { ...EMPTY_PROFILE, ...res.data } : null));
+
+    fetchProfile.then((data) => {
+      if (active && data) {
+        reset(data);
       }
     });
     return () => { active = false; };
-  }, [initialData, reset]);
+  }, [initialData, reset, profileContext]);
 
   const onSubmit = (data: PersonalInfoData) => {
     setModalState({
@@ -94,6 +104,7 @@ export function PersonalInfoSection({ initialData, onSave, authProvider }: Perso
             });
           } else {
             if (onSave) onSave(data);
+            profileContext?.setProfile(data);
             // The saved values become the new baseline, so nothing reads as "alterado".
             reset(data);
             setIsEditing(false);

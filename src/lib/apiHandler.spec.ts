@@ -9,6 +9,7 @@ jest.mock('next/server', () => {
   class MockNextResponse {
     status: number;
     body: unknown;
+    headers = new Headers();
     constructor(body: unknown, init?: { status?: number }) {
       this.body = body;
       this.status = init?.status ?? 200;
@@ -20,6 +21,7 @@ jest.mock('next/server', () => {
   return { NextResponse: MockNextResponse };
 });
 
+import { NextResponse } from 'next/server';
 import {
   AuthenticationError,
   ConflictError,
@@ -173,5 +175,32 @@ describe('apiHandler error disclosure', () => {
     }
     const res = await respond(new DetailedConflict());
     expect(res.body).toEqual({ error: 'Conflito.', code: 'CONFLICT_ERROR' });
+  });
+
+  describe('personal-data-cache-policy headers', () => {
+    it.each([
+      '/api/orders',
+      '/api/orders/order-1',
+      '/api/orders/quote',
+      '/api/cart/reservations',
+      '/api/auth/login',
+      '/api/auth/refresh',
+    ])('sets Cache-Control: private, no-store on %s', async (url) => {
+      const handler = apiHandler(async () => {
+        return (NextResponse.json({ ok: true }) as unknown) as NextResponse;
+      });
+      const req = { method: 'GET', url: `http://localhost${url}` } as unknown as Parameters<typeof handler>[0];
+      const res = (await handler(req)) as unknown as { headers: Headers };
+      expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    });
+
+    it('does not set Cache-Control: private, no-store on public routes like /api/products', async () => {
+      const handler = apiHandler(async () => {
+        return (NextResponse.json({ ok: true }) as unknown) as NextResponse;
+      });
+      const req = { method: 'GET', url: 'http://localhost/api/products' } as unknown as Parameters<typeof handler>[0];
+      const res = (await handler(req)) as unknown as { headers: Headers };
+      expect(res.headers.get('Cache-Control')).toBeNull();
+    });
   });
 });
