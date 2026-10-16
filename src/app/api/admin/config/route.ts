@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { ValidationError } from '@/lib/errors';
 import { getStored as getStoredStoreConfig, update as updateStoreConfig } from '@/services/config/store-config.service';
+import { invalidateCacheTag, CACHE_TAGS } from '@/lib/cache/tags';
 
 const CEP_REGEX = /^\d{8}$/;
 const CNPJ_REGEX = /^\d{14}$|^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/;
@@ -69,10 +69,8 @@ export const PATCH = apiHandler(async (req: NextRequest) => {
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
   const updated = await updateStoreConfig(parsed.data);
-  // The root layout (and every public page under it, including the Footer's
-  // legal/social content) is ISR-cached (see src/app/layout.tsx's `revalidate`).
-  // Force an immediate on-demand revalidation so an admin's change is visible
-  // on the very next page load instead of waiting out the time-based window.
-  revalidatePath('/', 'layout');
+  // Invalidate the store-config tag so the footer (and other cached storefront reads)
+  // pick up the change immediately on the very next page load.
+  invalidateCacheTag(CACHE_TAGS.STORE_CONFIG);
   return NextResponse.json({ data: updated }, { status: 200 });
 });

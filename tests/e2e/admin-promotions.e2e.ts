@@ -133,9 +133,9 @@ test.describe('Admin Promotions', () => {
     // And it round-trips into the edit form.
     await row.getByRole('button', { name: /editar/i }).click();
     await expect(page).toHaveURL(/\/admin\/promotions\/[0-9a-f-]+$/);
-    await expect(page.getByLabel('Limite por cliente')).toHaveValue('1');
-    await expect(page.getByLabel('Quantidade mínima')).toHaveValue('3');
-    await expect(page.getByLabel('Não (exclusiva)')).toBeChecked();
+    await expect(page.getByLabel('Limite por cliente').filter({ visible: true })).toHaveValue('1');
+    await expect(page.getByLabel('Quantidade mínima').filter({ visible: true })).toHaveValue('3');
+    await expect(page.getByLabel('Não (exclusiva)').filter({ visible: true })).toBeChecked();
   });
 
   test('creates an automatic (couponless) promotion applied to the whole cart', async ({ page }) => {

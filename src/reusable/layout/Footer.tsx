@@ -2,11 +2,22 @@ import { TransitionLink as Link } from "@/reusable/ui/TransitionLink";
 import Image from "next/image";
 import { Typography } from "@/reusable/ui/typography";
 import { FaWhatsapp, FaInstagram, FaTiktok, FaEnvelope } from "react-icons/fa6";
+import { connection } from "next/server";
+import { cacheLife, cacheTag } from "next/cache";
 import { getFresh as getStoreConfig } from '@/services/config/store-config.service';
 import { storeLegalIdentity } from '@/lib/storeLegalIdentity';
+import { CACHE_TAGS } from '@/lib/cache/tags';
+
+async function getCachedFooterConfig() {
+  'use cache';
+  cacheLife('storefront');
+  cacheTag(CACHE_TAGS.STORE_CONFIG);
+  return getStoreConfig();
+}
 
 export async function Footer() {
-  const config = await getStoreConfig();
+  await connection();
+  const config = await getCachedFooterConfig();
   const { legalText, addressText } = storeLegalIdentity(config);
 
   return (

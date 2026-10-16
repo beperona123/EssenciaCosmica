@@ -265,8 +265,8 @@ test.describe('Order recreation', () => {
     await expect(viewReplacementLink).toBeVisible();
     await viewReplacementLink.click();
 
-    await expect(page.getByText(`Pedido ${newOrderId}`)).toBeVisible();
+    await expect(page.getByText(`Pedido ${newOrderId}`).filter({ visible: true })).toBeVisible();
     await expect(page.getByText('Pagamento Aprovado').first()).toBeVisible();
-    await expect(page.getByText(productName)).toBeVisible();
+    await expect(page.getByText(productName).filter({ visible: true }).first()).toBeVisible();
   });
 });

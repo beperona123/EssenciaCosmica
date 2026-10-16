@@ -125,7 +125,7 @@ test.describe('Admin Customers', () => {
     await expect(page).toHaveURL(new RegExp(`/admin/users/${needleId}$`));
     await expect(page.getByRole('heading', { name: needleName })).toBeVisible();
     await expect(page.getByText(/informações pessoais/i)).toBeVisible();
-    await expect(page.getByText(`alvo-${RUN}@test.com`)).toBeVisible();
+    await expect(page.getByText(`alvo-${RUN}@test.com`).filter({ visible: true })).toBeVisible();
     await expect(page.getByText(/endereço principal/i)).toBeVisible();
     await expect(page.getByText(`Rua ${RUN}, 42`)).toBeVisible();
     await expect(page.getByText(/pedidos \(1\)/i)).toBeVisible();

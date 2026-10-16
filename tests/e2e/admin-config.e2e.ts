@@ -163,4 +163,32 @@ test.describe('Admin Store Config', () => {
     expect(hrefs.some(h => h?.includes('tiktok.com'))).toBe(false);
     expect(hrefs.some(h => h?.includes('mailto:'))).toBe(false);
   });
+
+  test("Admin changes the store's trade name", async ({ page }) => {
+    await signIn(page, await createAdmin());
+    await page.goto('/admin/config');
+
+    const newTradeName = `Nova Essência Cósmica ${crypto.randomUUID().slice(0, 6)}`;
+    await page.getByLabel('Razão Social').fill(newTradeName);
+    await page.getByLabel('CNPJ').fill('12345678000190');
+    await page.getByLabel('CEP do emitente').fill('01001000');
+    await page.getByLabel('UF').fill('SP');
+    await page.getByLabel('E-mail de contato', { exact: true }).fill('contato@essenciacosmica.com');
+    await page.getByLabel('Serviços padrão').fill('1,2,17');
+    await page.getByLabel(/CEP de origem \(SuperFrete\)/i).fill('04567000');
+
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().endsWith('/api/admin/config') && r.request().method() === 'PATCH' && r.status() === 200,
+      ),
+      page.getByRole('button', { name: 'Salvar Alterações' }).click(),
+    ]);
+    await expect(page.getByText(/configurações salvas com sucesso/i)).toBeVisible();
+
+    // Load the home page: the footer shows the new trade name immediately
+    await page.goto('/');
+    const footer = page.locator('footer');
+    await expect(footer).toContainText(`${newTradeName} - CNPJ: 12.345.678/0001-90`);
+  });
 });
+
