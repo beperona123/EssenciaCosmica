@@ -66,23 +66,20 @@ describe('HeaderDropdownWindow mini-cart countdown', () => {
     expect(screen.queryByTestId('reservation-countdown')).not.toBeInTheDocument();
   });
 
-  it('renders a local-path cart thumbnail through the /_next/image optimizer', () => {
-    (useCartReservations as jest.Mock).mockReturnValue({ secondsLeft: null, hasHolds: false, status: 'loading' });
-    render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
-    const img = screen.getByAltText('Vela');
-    expect(img.getAttribute('src')).toContain('/_next/image?url=');
-    expect(img).toHaveAttribute('width', '96');
-    expect(img).toHaveAttribute('height', '96');
-  });
-
-  it('renders a thumbnail from an unconfigured remote host without optimizing it and without throwing', () => {
-    (useCartReservations as jest.Mock).mockReturnValue({ secondsLeft: null, hasHolds: false, status: 'loading' });
-    (useCartStore as unknown as jest.Mock).mockReturnValue({
-      items: [{ productId: 'p1', name: 'Vela', category: 'c', image: 'https://picsum.photos/seed/x/900/900', price: 10, quantity: 1 }],
-      updateQuantity: jest.fn(),
-      removeItem: jest.fn(),
-    });
-    render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
-    expect(screen.getByAltText('Vela')).toHaveAttribute('src', 'https://picsum.photos/seed/x/900/900');
-  });
+  it.each(['https://picsum.photos/seed/x/900/900', '/media/abc123.jpg'])(
+    'serves the cart thumbnail %s directly, without the /_next/image optimizer and without throwing',
+    (image) => {
+      (useCartReservations as jest.Mock).mockReturnValue({ secondsLeft: null, hasHolds: false, status: 'loading' });
+      (useCartStore as unknown as jest.Mock).mockReturnValue({
+        items: [{ productId: 'p1', name: 'Vela', category: 'c', image, price: 10, quantity: 1 }],
+        updateQuantity: jest.fn(),
+        removeItem: jest.fn(),
+      });
+      render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
+      const img = screen.getByAltText('Vela');
+      expect(img).toHaveAttribute('src', image);
+      expect(img).toHaveAttribute('width', '96');
+      expect(img).toHaveAttribute('height', '96');
+    },
+  );
 });
