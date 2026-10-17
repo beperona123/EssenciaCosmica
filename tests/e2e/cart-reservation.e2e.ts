@@ -89,6 +89,8 @@ async function seedBatch(availableQuantity: number): Promise<{ productId: string
     regularPrice: '80.00',
     status: 'ACTIVE',
   });
+  const { invalidateTagsServerFree, CACHE_TAGS } = await import('../../src/lib/cache/serverFreeInvalidate');
+  await invalidateTagsServerFree([CACHE_TAGS.CATALOG, 'products', `product:${productId}`]);
   return { productId, batchId };
 }
 

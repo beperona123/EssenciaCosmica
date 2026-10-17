@@ -1,5 +1,6 @@
 import { TextEncoder, TextDecoder } from 'util';
 import crypto from 'crypto';
+import { ReadableStream as NodeReadableStream } from 'stream/web';
 
 global.TextEncoder = TextEncoder as unknown as typeof TextEncoder;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -8,6 +9,10 @@ global.TextDecoder = TextDecoder as any;
 global.Request = class Request {} as any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 global.Response = class Response {} as any;
+if (!global.ReadableStream) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  global.ReadableStream = NodeReadableStream as any;
+}
 
 
 // Crypto-based jose mock: produces real HS256 JWT structures so jwt.spec.ts
