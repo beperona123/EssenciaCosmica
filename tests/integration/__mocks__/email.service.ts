@@ -14,6 +14,18 @@ export function __setFailNextEmailSend(shouldFail: boolean): void {
   failNextSend = shouldFail;
 }
 
+// Every send is recorded so a test can assert who was (and was not) emailed.
+export type SentEmail = { kind: 'otp' | 'google-notice' | 'existing-account-notice' | 'email-changed-notice'; to: string; detail?: string };
+const sentEmails: SentEmail[] = [];
+
+export function __sentEmails(): readonly SentEmail[] {
+  return sentEmails;
+}
+
+export function __clearSentEmails(): void {
+  sentEmails.length = 0;
+}
+
 function failIfArmed(subject: string): void {
   if (failNextSend) {
     failNextSend = false;
@@ -21,14 +33,22 @@ function failIfArmed(subject: string): void {
   }
 }
 
-export async function sendOTPEmail(_email: string, _code: string, _purpose: OtpPurpose): Promise<void> {
+export async function sendOTPEmail(email: string, _code: string, purpose: OtpPurpose): Promise<void> {
   failIfArmed('Seu código de verificação');
+  sentEmails.push({ kind: 'otp', to: email, detail: purpose });
 }
 
-export async function sendGoogleAccountNoticeEmail(_email: string): Promise<void> {
+export async function sendGoogleAccountNoticeEmail(email: string): Promise<void> {
   failIfArmed('Tentativa de cadastro - Conta Google');
+  sentEmails.push({ kind: 'google-notice', to: email });
 }
 
-export async function sendExistingAccountNoticeEmail(_email: string): Promise<void> {
+export async function sendExistingAccountNoticeEmail(email: string): Promise<void> {
   failIfArmed('Tentativa de cadastro - Conta existente');
+  sentEmails.push({ kind: 'existing-account-notice', to: email });
+}
+
+export async function sendEmailChangedNoticeEmail(previousEmail: string, newEmail: string): Promise<void> {
+  failIfArmed('O e-mail da sua conta foi alterado');
+  sentEmails.push({ kind: 'email-changed-notice', to: previousEmail, detail: newEmail });
 }

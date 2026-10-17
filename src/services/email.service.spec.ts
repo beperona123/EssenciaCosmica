@@ -8,7 +8,7 @@ const originalFetch = global.fetch;
 const originalApiKey = process.env.BREVO_API_KEY;
 const originalMockOtp = process.env.MOCK_OTP;
 
-import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail } from './email.service';
+import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail, sendEmailChangedNoticeEmail } from './email.service';
 import { OTP_TTL_SECONDS } from './otpConfig';
 
 function lastRequestBody(): { subject: string; htmlContent: string; to: Array<{ email: string }> } {
@@ -84,6 +84,20 @@ describe('email.service', () => {
       expect(body.htmlContent).not.toContain('redefinir a senha');
     });
 
+    it('uses the e-mail-change subject/body for purpose "email-change"', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendOTPEmail('novo@test.com', '123456', 'email-change');
+      const body = lastRequestBody();
+      expect(body.to).toEqual([expect.objectContaining({ email: 'novo@test.com' })]);
+      expect(body.subject).toBe('Seu código para confirmar o novo e-mail');
+      expect(body.htmlContent).toContain('novo e-mail da sua conta');
+      expect(body.htmlContent).toContain('O e-mail da sua conta continua o mesmo.');
+      expect(body.htmlContent).toContain('123456');
+      expect(body.htmlContent).not.toContain('criar sua conta');
+      expect(body.htmlContent).not.toContain('redefinir a senha');
+      expect(body.htmlContent).not.toContain('login administrativo');
+    });
+
     it('renders the code as one contiguous, select-all string (copying yields exactly the six digits)', async () => {
       (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
       await sendOTPEmail('user@test.com', '482913', 'register');
@@ -142,6 +156,40 @@ describe('email.service', () => {
       const body = lastRequestBody();
       expect(body.subject).toBe('Já existe uma conta com este e-mail');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
+    });
+  });
+
+  describe('sendEmailChangedNoticeEmail', () => {
+    it('throws ExternalServiceError, not a bare Error, when Brevo responds non-ok', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
+      await expect(sendEmailChangedNoticeEmail('antigo@test.com', 'novo@test.com')).rejects.toThrow(ExternalServiceError);
+    });
+
+    it('goes to the previous address, says the account e-mail was changed, with no emoji (security notice)', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendEmailChangedNoticeEmail('antigo@test.com', 'ana.souza@gmail.com');
+      const body = lastRequestBody();
+      expect(body.to).toEqual([expect.objectContaining({ email: 'antigo@test.com' })]);
+      expect(body.subject).toBe('O e-mail da sua conta foi alterado');
+      expect(body.htmlContent).toContain('Se não foi você');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
+    });
+
+    it('shows the new address masked, never in full', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendEmailChangedNoticeEmail('antigo@test.com', 'ana.souza@gmail.com');
+      const html = lastRequestBody().htmlContent;
+      expect(html).toContain('an***@g***.com');
+      expect(html).not.toContain('ana.souza');
+      expect(html).not.toContain('gmail.com');
+    });
+
+    it('escapes the masked address before putting it in the HTML', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendEmailChangedNoticeEmail('antigo@test.com', '<script>@x.com');
+      const html = lastRequestBody().htmlContent;
+      expect(html).toContain('&lt;s***@x***.com');
+      expect(html).not.toContain('<s***');
     });
   });
 });

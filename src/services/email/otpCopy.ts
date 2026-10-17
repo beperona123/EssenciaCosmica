@@ -1,4 +1,4 @@
-export type OtpPurpose = 'register' | 'password-reset' | 'admin-mfa';
+export type OtpPurpose = 'register' | 'password-reset' | 'admin-mfa' | 'email-change';
 
 interface OtpCopyEntry {
   subject: string;
@@ -31,5 +31,12 @@ export const OTP_COPY: Record<OtpPurpose, OtpCopyEntry> = {
     previewText: 'Use este código para confirmar o login administrativo.',
     introText: 'Para entrar no painel administrativo, digite o código abaixo:',
     securityText: 'Se não foi você que tentou entrar, alguém sabe a sua senha: troque a senha de administrador agora. Sem este código, ninguém entra no painel.',
+  },
+  'email-change': {
+    subject: 'Seu código para confirmar o novo e-mail',
+    title: 'Confirmar novo e-mail',
+    previewText: 'Use este código para confirmar o novo e-mail da sua conta.',
+    introText: 'Recebemos um pedido para usar este endereço como o novo e-mail da sua conta na Essência Cósmica. Digite o código abaixo para confirmar:',
+    securityText: 'Se você não pediu este código, pode ignorar este e-mail. O e-mail da sua conta continua o mesmo.',
   },
 };

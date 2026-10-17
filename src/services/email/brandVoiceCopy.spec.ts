@@ -43,7 +43,7 @@ jest.mock('@/services/storage/s3.service', () => ({
 
 import * as emailService from '@/services/email.service';
 import * as orderNotifications from '@/services/notifications/order-notification.service';
-import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail } from '@/services/email.service';
+import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail, sendEmailChangedNoticeEmail } from '@/services/email.service';
 import {
   sendOrderConfirmedEmail,
   sendCancelledEmail,
@@ -96,8 +96,10 @@ const EMAILS: Array<[string, () => Promise<unknown>]> = [
   ['código de acesso: criação de conta', () => sendOTPEmail('ana@example.com', '123456', 'register')],
   ['código de acesso: redefinição de senha', () => sendOTPEmail('ana@example.com', '123456', 'password-reset')],
   ['código de acesso: login administrativo', () => sendOTPEmail('admin@example.com', '123456', 'admin-mfa')],
+  ['código de acesso: novo e-mail', () => sendOTPEmail('nova@example.com', '123456', 'email-change')],
   ['aviso: conta vinculada ao Google', () => sendGoogleAccountNoticeEmail('ana@example.com')],
   ['aviso: conta já existente', () => sendExistingAccountNoticeEmail('ana@example.com')],
+  ['aviso: e-mail da conta alterado', () => sendEmailChangedNoticeEmail('ana@example.com', 'nova@example.com')],
   ['pedido confirmado', () => sendOrderConfirmedEmail('order-1')],
   ['pedido cancelado', () => sendCancelledEmail('order-1', 'Pagamento recusado pelo banco.')],
   ['pedido enviado', () => sendShippedEmail('order-1')],
@@ -107,11 +109,12 @@ const EMAILS: Array<[string, () => Promise<unknown>]> = [
   ['admin: pedido entregue', () => sendAdminOrderDeliveredEmail('order-1')],
 ];
 
-/** Every sender exercised by EMAILS above (OTP covers three purposes through one sender). */
+/** Every sender exercised by EMAILS above (OTP covers four purposes through one sender). */
 const COVERED_SENDERS = [
   'sendOTPEmail',
   'sendGoogleAccountNoticeEmail',
   'sendExistingAccountNoticeEmail',
+  'sendEmailChangedNoticeEmail',
   'sendOrderConfirmedEmail',
   'sendCancelledEmail',
   'sendShippedEmail',
@@ -157,8 +160,8 @@ describe('transactional email copy follows the brand voice', () => {
     process.env.MOCK_OTP = originalMockOtp;
   });
 
-  it('covers all 12 transactional emails', () => {
-    expect(EMAILS).toHaveLength(12);
+  it('covers all 14 transactional emails', () => {
+    expect(EMAILS).toHaveLength(14);
   });
 
   it('covers every email sender the services export, so a new one cannot skip the check', () => {
@@ -189,7 +192,9 @@ describe('transactional email copy follows the brand voice', () => {
     'código de acesso: criação de conta',
     'código de acesso: redefinição de senha',
     'código de acesso: login administrativo',
+    'código de acesso: novo e-mail',
     'aviso: conta já existente',
+    'aviso: e-mail da conta alterado',
     'pedido cancelado',
     'admin: pagamento confirmado',
     'admin: pedido enviado',
