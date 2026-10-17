@@ -34,6 +34,8 @@ const makeSessionWhere = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const lowercaseLocal = 'local';
+
 jest.mock('@/prisma/db', () => ({
   db: {
     orm: {
@@ -429,6 +431,29 @@ describe('AuthService', () => {
       await expect(AuthService.login('a@b.com', 'pass', '127.0.0.1')).rejects.toThrow(AuthenticationError);
     });
 
+    it('throws AuthenticationError when an ADMIN account attempts storefront login with correct password', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: 'admin-1', authProvider: 'LOCAL', passwordHash: 'hash', role: 'ADMIN', name: 'Admin' }),
+      });
+      await expect(AuthService.login('admin@test.com', 'pass', '127.0.0.1')).rejects.toThrow(AuthenticationError);
+    });
+
+    it('throws AuthenticationError when account has an unknown auth provider', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: 'u-unknown', authProvider: 'FACEBOOK', passwordHash: 'hash', role: 'CUSTOMER', name: 'User' }),
+      });
+      await expect(AuthService.login('unknown@test.com', 'pass', '127.0.0.1')).rejects.toThrow(AuthenticationError);
+    });
+
+    it('authenticates a CUSTOMER account stored with lowercase "local" provider', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: 'u-local', authProvider: lowercaseLocal, passwordHash: 'hash', role: 'CUSTOMER', name: 'Local User' }),
+      });
+      const result = await AuthService.login('local@test.com', 'pass', '127.0.0.1');
+      expect(result.accessToken).toBeDefined();
+      expect(result.refreshToken).toBeDefined();
+    });
+
     it('throws AuthenticationError when password is wrong', async () => {
       const { comparePassword } = await import('@/lib/auth/password');
       mockedDb.orm.public.User.where.mockReturnValueOnce({
@@ -735,6 +760,26 @@ describe('AuthService', () => {
 
   // ── resetPassword ─────────────────────────────────────────────────────────────
 
+  describe('reissueAccessToken', () => {
+    it('refuses an ADMIN account (treated as signed out)', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: 'admin-1', role: 'ADMIN', authProvider: 'LOCAL' }),
+      });
+      await expect(AuthService.reissueAccessToken('admin-1')).rejects.toThrow(AuthorizationError);
+    });
+
+    it('re-issues token for CUSTOMER with normalized authProvider', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: 'u1', role: 'CUSTOMER', authProvider: lowercaseLocal, name: 'User' }),
+      });
+      const token = await AuthService.reissueAccessToken('u1');
+      expect(token).toBeDefined();
+      const payload = decodeJwt(token);
+      expect(payload.authProvider).toBe('LOCAL');
+      expect(payload.role).toBe('CUSTOMER');
+    });
+  });
+
   describe('resetPassword', () => {
     it('throws RESET_NOT_AUTHORIZED with pt-BR copy when resetToken is empty', async () => {
       const error = await caught(AuthService.resetPassword('newPass', ''));
@@ -801,6 +846,21 @@ describe('AuthService', () => {
       mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(adminUser) });
       await AuthService.requestAdminMFA('admin@test.com', 'pass', '127.0.0.1');
       expect(redis.del).toHaveBeenCalledWith(expect.stringContaining('otp:admin_mfa:'));
+      expect(redis.set).toHaveBeenCalledWith(
+        expect.stringContaining('otp:admin_mfa:'),
+        expect.any(String),
+        'EX',
+        900,
+      );
+      expect(sendOTPEmail).toHaveBeenCalledWith('admin@test.com', expect.any(String), 'admin-mfa');
+    });
+
+    it('issues an MFA code when the admin stored provider is lowercase "local"', async () => {
+      const { sendOTPEmail } = await import('./email.service');
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ ...adminUser, authProvider: lowercaseLocal }),
+      });
+      await AuthService.requestAdminMFA('admin@test.com', 'pass', '127.0.0.1');
       expect(redis.set).toHaveBeenCalledWith(
         expect.stringContaining('otp:admin_mfa:'),
         expect.any(String),
@@ -878,9 +938,40 @@ describe('AuthService', () => {
   describe('googleLoginOrRegister', () => {
     it('throws ConflictError when email belongs to a LOCAL account', async () => {
       mockedDb.orm.public.User.where.mockReturnValueOnce({
-        first: jest.fn().mockResolvedValue({ id: '1', authProvider: 'LOCAL' }),
+        first: jest.fn().mockResolvedValue({ id: '1', role: 'CUSTOMER', authProvider: 'LOCAL' }),
       });
       await expect(AuthService.googleLoginOrRegister('local@test.com', 'Name')).rejects.toThrow(ConflictError);
+    });
+
+    // Test gap context (design Context):
+    // Existing tests built every fixture with uppercase 'LOCAL', which was the only value
+    // compared against (user.authProvider === 'LOCAL'). Writers (scripts/create-admin.ts and devSeed.ts)
+    // wrote lowercase 'local'. Furthermore, no test had an ADMIN row attempting Google sign-in.
+    // As a result:
+    // 1) A 'local' CUSTOMER bypassed the OAUTH_CONFLICT check and minted a session.
+    // 2) A 'local' ADMIN bypassed the check, and minted a JWT with role: 'ADMIN' without password/MFA.
+    // 3) A 'LOCAL' ADMIN was handled as OAUTH_CONFLICT instead of being refused as an admin.
+    it('throws ConflictError when email belongs to a CUSTOMER account stored as lowercase "local"', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '1', role: 'CUSTOMER', authProvider: lowercaseLocal }),
+      });
+      await expect(AuthService.googleLoginOrRegister('customer-local@test.com', 'Customer')).rejects.toThrow(ConflictError);
+    });
+
+    it('refuses Google sign-in for an ADMIN account stored as "local" (no token, no session)', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: 'admin-1', role: 'ADMIN', authProvider: lowercaseLocal, name: 'Admin User' }),
+      });
+      await expect(AuthService.googleLoginOrRegister('admin@test.com', 'Admin User')).rejects.toThrow(AuthenticationError);
+      expect(mockedDb.orm.public.Session.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses Google sign-in for an ADMIN account stored as "LOCAL" (no token, no session)', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: 'admin-2', role: 'ADMIN', authProvider: 'LOCAL', name: 'Admin User' }),
+      });
+      await expect(AuthService.googleLoginOrRegister('admin@test.com', 'Admin User')).rejects.toThrow(AuthenticationError);
+      expect(mockedDb.orm.public.Session.create).not.toHaveBeenCalled();
     });
 
     it('returns isNewUser: true when creating a new google user', async () => {

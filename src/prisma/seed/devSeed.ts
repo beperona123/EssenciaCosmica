@@ -187,7 +187,7 @@ export async function seedDevData(): Promise<DevSeedSummary> {
       email,
       passwordHash: customerHash,
       role: 'CUSTOMER',
-      authProvider: 'local',
+      authProvider: 'LOCAL',
       phone: `1198${String(7000000 + i).padStart(7, '0')}`,
       cpf: String(10000000000 + i * 111_111_111),
       createdAt: subDays(new Date(), rand(1, 85)),

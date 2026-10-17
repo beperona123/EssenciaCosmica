@@ -43,6 +43,7 @@ jest.mock('next/server', () => {
   return { NextResponse: MockNextResponse };
 });
 
+import { AuthenticationError } from '@/lib/errors';
 import { GET } from './route';
 
 function makeRequest(code: string | null = 'auth-code-123', extra: Record<string, string> = { state: STATE }) {
@@ -71,7 +72,7 @@ describe('GET /api/auth/google/callback', () => {
 
     global.fetch = jest.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: 'google-access-token' }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ email: 'buyer@test.com', name: 'Buyer' }) }) as unknown as typeof fetch;
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ email: 'buyer@test.com', name: 'Buyer', verified_email: true }) }) as unknown as typeof fetch;
   });
 
   it('redirects a brand-new Google user to /completar-perfil', async () => {
@@ -157,6 +158,36 @@ describe('GET /api/auth/google/callback — response contract (environment-tiers
     expect(mockGoogleLoginOrRegister).not.toHaveBeenCalled();
   });
 
+  it('redirects to GOOGLE_AUTH_FAILED and does not call googleLoginOrRegister when verified_email is false', async () => {
+    respondWith({ access_token: 'google-access-token' }, { email: 'buyer@test.com', name: 'Buyer', verified_email: false });
+
+    const res = (await GET(makeRequest())) as unknown as Res;
+
+    expect(res.headers.get('location')).toContain('error=GOOGLE_AUTH_FAILED');
+    expect(mockGoogleLoginOrRegister).not.toHaveBeenCalled();
+    expect(mockCookieStore.set).not.toHaveBeenCalled();
+  });
+
+  it('redirects to GOOGLE_AUTH_FAILED and does not call googleLoginOrRegister when verified_email is missing', async () => {
+    respondWith({ access_token: 'google-access-token' }, { email: 'buyer@test.com', name: 'Buyer' });
+
+    const res = (await GET(makeRequest())) as unknown as Res;
+
+    expect(res.headers.get('location')).toContain('error=GOOGLE_AUTH_FAILED');
+    expect(mockGoogleLoginOrRegister).not.toHaveBeenCalled();
+    expect(mockCookieStore.set).not.toHaveBeenCalled();
+  });
+
+  it('redirects to GOOGLE_AUTH_FAILED and sets no cookie when googleLoginOrRegister rejects an admin account', async () => {
+    respondWith({ access_token: 'google-access-token' }, { email: 'admin@test.com', name: 'Admin', verified_email: true });
+    mockGoogleLoginOrRegister.mockRejectedValueOnce(new AuthenticationError('Acesso não permitido', 'GOOGLE_AUTH_FAILED'));
+
+    const res = (await GET(makeRequest())) as unknown as Res;
+
+    expect(res.headers.get('location')).toContain('error=GOOGLE_AUTH_FAILED');
+    expect(mockCookieStore.set).not.toHaveBeenCalled();
+  });
+
   describe('MOCK_GOOGLE_AUTH goes through the same userinfo contract', () => {
     function mockRequest(params: Record<string, string>) {
       const search = new URLSearchParams({ code: 'mock-code', state: STATE, ...params });
@@ -188,6 +219,13 @@ describe('GET /api/auth/google/callback — response contract (environment-tiers
       expect(res.headers.get('location')).toContain('error=GOOGLE_USER_FETCH_FAILED');
       expect(mockGoogleLoginOrRegister).not.toHaveBeenCalled();
     });
+
+    it('a mock identity with mock_verified "false" is rejected with GOOGLE_AUTH_FAILED', async () => {
+      const res = (await GET(mockRequest({ mock_email: 'buyer@test.com', mock_name: 'Buyer', mock_verified: 'false' }))) as unknown as Res;
+
+      expect(res.headers.get('location')).toContain('error=GOOGLE_AUTH_FAILED');
+      expect(mockGoogleLoginOrRegister).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -202,7 +240,7 @@ describe('GET /api/auth/google/callback — state and outcome feedback (google-s
     delete process.env.MOCK_GOOGLE_AUTH;
     global.fetch = jest.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: 'google-access-token' }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ email: 'buyer@test.com', name: 'Buyer' }) }) as unknown as typeof fetch;
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ email: 'buyer@test.com', name: 'Buyer', verified_email: true }) }) as unknown as typeof fetch;
   });
 
   it.each([

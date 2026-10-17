@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
-import { ConflictError } from '@/lib/errors';
+import { AuthenticationError, ConflictError } from '@/lib/errors';
 import { isMockEnabled, publicAppUrl } from '@/lib/env';
 import { googleTokenResponseSchema, googleUserInfoSchema } from '@/lib/auth/google-oauth.schema';
 import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
@@ -62,9 +62,12 @@ export const GET = apiHandler(async (req: NextRequest) => {
     let rawUserInfo: unknown;
 
     if (isGoogleAuthMocked()) {
+      const mockVerified = searchParams.get('mock_verified');
+      const verified_email = mockVerified !== null ? mockVerified === 'true' : true;
       rawUserInfo = {
         email: searchParams.get('mock_email') ?? undefined,
         name: searchParams.get('mock_name') ?? undefined,
+        verified_email,
       };
     } else {
       const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
@@ -101,7 +104,9 @@ export const GET = apiHandler(async (req: NextRequest) => {
     const userInfo = googleUserInfoSchema.safeParse(rawUserInfo);
     if (!userInfo.success) {
       console.error('Google userinfo fora do contrato esperado:', userInfo.error.issues.map((i) => i.path.join('.')));
-      return NextResponse.redirect(new URL(loginError('GOOGLE_USER_FETCH_FAILED', returnTo), req.url));
+      const isUnverified = userInfo.error.issues.every((i) => i.path.includes('verified_email'));
+      const errorCode = isUnverified ? 'GOOGLE_AUTH_FAILED' : 'GOOGLE_USER_FETCH_FAILED';
+      return NextResponse.redirect(new URL(loginError(errorCode, returnTo), req.url));
     }
     const userData = userInfo.data;
 
@@ -125,6 +130,9 @@ export const GET = apiHandler(async (req: NextRequest) => {
     console.error('Google OAuth Error:', error);
     if (error instanceof ConflictError && error.code === 'OAUTH_CONFLICT') {
       return NextResponse.redirect(new URL(loginError('OAUTH_CONFLICT', returnTo), req.url));
+    }
+    if (error instanceof AuthenticationError && error.code === 'GOOGLE_AUTH_FAILED') {
+      return NextResponse.redirect(new URL(loginError('GOOGLE_AUTH_FAILED', returnTo), req.url));
     }
     return NextResponse.redirect(new URL(loginError('INTERNAL_ERROR', returnTo), req.url));
   }

@@ -1,7 +1,12 @@
+import crypto from 'crypto';
+import { NextRequest } from 'next/server';
 import { AuthService } from '@/services/auth.service';
 import { db } from '@/prisma/db';
 import { redis } from '@/lib/redis';
 import { ConflictError, AuthorizationError } from '@/lib/errors';
+import { hashPassword } from '@/lib/auth/password';
+import { GET as googleCallbackGET } from '@/app/api/auth/google/callback/route';
+import { __mockCookieStore } from './__mocks__/next-headers';
 
 describe('AuthService Integration (Database)', () => {
   
@@ -207,6 +212,49 @@ describe('AuthService Integration (Database)', () => {
       // reset_token should be deleted
       const storedToken = await redis.get(`reset_token:valid-reset-token`);
       expect(storedToken).toBeNull();
+    });
+  });
+
+  describe('Google sign-in admin guard', () => {
+    beforeEach(() => {
+      __mockCookieStore.clear();
+    });
+
+    afterEach(() => {
+      delete process.env.MOCK_GOOGLE_AUTH;
+    });
+
+    it('refuses MOCK_GOOGLE_AUTH callback for an admin created through create-admin (no Session row, no accessToken cookie)', async () => {
+      const adminEmail = 'admin-victim@test.com';
+      // Exactly the insert scripts/create-admin.ts performs:
+      const admin = await db.orm.public.User.create({
+        id: crypto.randomUUID(),
+        name: 'Admin Victim',
+        email: adminEmail,
+        passwordHash: await hashPassword('AdminPass123!'),
+        role: 'ADMIN',
+        authProvider: 'local',
+        updatedAt: new Date(),
+      });
+
+      process.env.MOCK_GOOGLE_AUTH = '1';
+      __mockCookieStore.set('googleOAuthState', 'state-nonce-123');
+
+      const searchParams = new URLSearchParams({
+        code: 'mock-code',
+        state: 'state-nonce-123',
+        mock_email: adminEmail,
+        mock_name: 'Admin Victim',
+        mock_verified: 'true',
+      });
+      const req = new NextRequest(`http://localhost/api/auth/google/callback?${searchParams}`);
+      const res = await googleCallbackGET(req);
+
+      expect(res.headers.get('location')).toContain('error=GOOGLE_AUTH_FAILED');
+      expect(__mockCookieStore.get('accessToken')).toBeUndefined();
+
+      const sessions = await db.orm.public.Session.where({ userId: admin.id }).all();
+      expect(sessions).toHaveLength(0);
     });
   });
 
