@@ -120,3 +120,29 @@ describe('PixPaymentPanel — the cart waiting on this order (cart-stock-reserva
     expect(open.result.current).toBe(false);
   });
 });
+
+describe('PixPaymentPanel — single charge request (pix-charge-single-request)', () => {
+  // Test gap: PixPaymentPanel.spec.tsx previously rendered without <StrictMode>
+  // and never asserted the POST call count, so the double mount effect in development
+  // was invisible in unit tests while E2E only asserted DOM presentation.
+  it('requests the charge once when rendered outside StrictMode', async () => {
+    render(<PixPaymentPanel orderId="order-single-1" onConfirmed={jest.fn()} onNewOrder={jest.fn()} />);
+    await act(async () => { await Promise.resolve(); });
+
+    const chargeCalls = mockPost.mock.calls.filter(([url]) => url === '/api/orders/order-single-1/pix');
+    expect(chargeCalls).toHaveLength(1);
+  });
+
+  it('requests the charge once when rendered inside React.StrictMode', async () => {
+    render(
+      <React.StrictMode>
+        <PixPaymentPanel orderId="order-strict-1" onConfirmed={jest.fn()} onNewOrder={jest.fn()} />
+      </React.StrictMode>
+    );
+    await act(async () => { await Promise.resolve(); });
+
+    const chargeCalls = mockPost.mock.calls.filter(([url]) => url === '/api/orders/order-strict-1/pix');
+    expect(chargeCalls).toHaveLength(1);
+  });
+});
+

@@ -10,19 +10,8 @@ import { formatPrice } from '../lib/freight';
 import { PAID_ORDER_STATUSES, PIX_EXPIRY_CANCELLATION_REASON } from '@/lib/constants/order-status';
 import { useCartStore } from '@/store/useCartStore';
 import { registerPixScreen } from '../hooks/usePixScreen';
+import { requestPixCharge, type PixCharge } from '../lib/requestPixCharge';
 
-interface PixCharge {
-  id: string;
-  status: string;
-  brCode: string;
-  brCodeBase64: string;
-  devMode: boolean;
-  expiresAt: string;
-  /** Order total in BRL. */
-  amount?: number;
-  /** Lifetime the charge was issued with; the bar's full width. */
-  expiresInSeconds?: number;
-}
 
 /** What the panel is showing, so a host (the checkout modal) can title and dismiss it. */
 export type PixPanelPhase = 'loading' | 'awaiting' | 'expired' | 'confirmed';
@@ -167,22 +156,29 @@ export function PixPaymentPanel({
   useEffect(() => registerPixScreen(), []);
 
   // Get the order's Pix charge once: the first call creates it, a reopened
-  // order gets the same stored charge back.
+  // order gets the same stored charge back. In-flight requests are deduplicated
+  // across mounts/screens, and the active flag discards results if unmounted.
   useEffect(() => {
-    axios.post(`/api/orders/${orderId}/pix`)
-      .then((res) => {
-        const loaded: PixCharge = res.data.data;
+    let active = true;
+    requestPixCharge(orderId)
+      .then((loaded) => {
+        if (!active) return;
         setCharge(loaded);
         // The cart waiting on this order learns when it can stop waiting.
         useCartStore.getState().notePendingOrderDeadline(orderId, loaded.expiresAt);
       })
       .catch((err: unknown) => {
+        if (!active) return;
         appToast.error(apiErrorMessage(err, 'Erro ao gerar código Pix.'));
         onChargeError?.();
       });
+    return () => {
+      active = false;
+    };
     // Only the order identity should re-trigger the charge request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
+
 
   // Poll our own order status — covers a real webhook confirming payment
   // (production, or a dev tunnel registered with AbacatePay) without the
