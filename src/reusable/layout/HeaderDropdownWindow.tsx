@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Image from 'next/image';
+import { canOptimizeImage } from '@/lib/s3ImagePatterns';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
@@ -58,8 +59,9 @@ function CartDropdownItem({ item }: { item: CartItem }) {
   return (
     <div className="flex justify-between items-end py-2 border-b border-surface last:border-0 w-full bg-white/10 rounded-sm px-2">
       <div className="flex flex-row items-end gap-3 w-full">
-        {/* `item.image` is a remote (S3) product photo, allowed by `images.remotePatterns` in next.config.ts. */}
-        <Image src={item.image} alt={item.name} width={96} height={96} className="md:w-24 w-12 h-12 md:h-24 object-cover rounded-sm shrink-0" />
+        {/* `item.image` may be a local path, an S3 URL (both optimized) or any host an admin pasted;
+            `next/image` throws on hosts missing from `images.remotePatterns`, so those render unoptimized. */}
+        <Image src={item.image} alt={item.name} width={96} height={96} unoptimized={!canOptimizeImage(item.image)} className="md:w-24 w-12 h-12 md:h-24 object-cover rounded-sm shrink-0" />
         <div className="w-full flex flex-col">
           <Typography variant="label" color="dark-bg" className="text-[0.5rem] md:!text-xs whitespace-nowrap opacity-70" >{item.category}</Typography>
           <Typography variant="h3" color="dark-bg" className="whitespace-nowrap">{item.name}</Typography>

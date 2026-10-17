@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { buildS3ImagePatterns } from "./src/lib/s3ImagePatterns";
+import { buildS3ImagePatterns, s3ImageHostname } from "./src/lib/s3ImagePatterns";
 
 const nextConfig: NextConfig = {
   // e2e's webServer runs a production `next build && next start` (see
@@ -30,6 +30,8 @@ const nextConfig: NextConfig = {
     },
   },
   // Product media lives in S3; next/image only optimizes hosts listed here.
+  // Same host, exposed to the client so `canOptimizeImage` matches remotePatterns.
+  env: { NEXT_PUBLIC_S3_IMAGE_HOSTNAME: s3ImageHostname(process.env) },
   images: {
     remotePatterns: buildS3ImagePatterns(process.env),
   },
