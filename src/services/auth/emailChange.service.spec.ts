@@ -211,6 +211,29 @@ describe('EmailChangeService', () => {
       expect(mockRedisStore.size).toBe(0);
     });
 
+    it('an admin account cannot move its address here (it receives the admin MFA code)', async () => {
+      mockUsers = [buyer({ role: 'ADMIN' })];
+
+      const error = await caught(request());
+
+      expect(error).toBeInstanceOf(AuthorizationError);
+      expect(error.code).toBe('EMAIL_CHANGE_NOT_ALLOWED');
+      expect(mockComparePassword).not.toHaveBeenCalled();
+      expect(mockSendOTPEmail).not.toHaveBeenCalled();
+      expect(mockRedisStore.size).toBe(0);
+    });
+
+    it('issuing a new code clears the wrong-code counter, so the new code is not born locked out', async () => {
+      await request();
+      expect(mockRateLimitReset).toHaveBeenCalledWith('email_change_verify', USER_ID);
+    });
+
+    it('a request refused before any code is issued leaves the wrong-code counter alone', async () => {
+      mockComparePassword.mockResolvedValue(false);
+      await caught(request());
+      expect(mockRateLimitReset).not.toHaveBeenCalled();
+    });
+
     it('a signed-in id with no account behind it is refused', async () => {
       mockUsers = [];
       await expect(request()).rejects.toThrow(NotFoundError);

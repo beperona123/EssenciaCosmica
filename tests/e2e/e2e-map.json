@@ -369,6 +369,7 @@
         "src/services/profile.service.ts",
         "src/services/address.service.ts",
         "src/services/address/**",
+        "src/services/auth/**",
         "src/features/profile/**",
         "src/features/address/**",
         "src/actions/profileActions.ts",

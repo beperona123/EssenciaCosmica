@@ -104,6 +104,16 @@ describe('Profile e-mail change (real PostgreSQL + Redis)', () => {
     expect(__sentEmails()).toEqual([]);
   });
 
+  it('an admin account cannot start a change', async () => {
+    await db.orm.public.User.where({ id: userId }).update({ role: 'ADMIN' });
+
+    const error = await caught(request(userId));
+
+    expect(error).toBeInstanceOf(AuthorizationError);
+    expect(error.code).toBe('EMAIL_CHANGE_NOT_ALLOWED');
+    expect(__sentEmails()).toEqual([]);
+  });
+
   describe('an e-mail that belongs to another account', () => {
     beforeEach(async () => {
       await registerBuyer(NEW_EMAIL);
@@ -182,6 +192,18 @@ describe('Profile e-mail change (real PostgreSQL + Redis)', () => {
       expect(await redis.get(`otp:email_change:${userId}`)).toBeNull();
       await expect(EmailChangeService.confirmEmailChange(userId, CODE)).rejects.toThrow(RateLimitError);
       expect((await db.orm.public.User.where({ id: userId }).first())!.email).toBe(OLD_EMAIL);
+    });
+
+    it('after a lockout, a new code works: the request clears the wrong-code counter', async () => {
+      await request(userId);
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await caught(EmailChangeService.confirmEmailChange(userId, WRONG_CODE));
+      }
+      await expect(EmailChangeService.confirmEmailChange(userId, WRONG_CODE)).rejects.toThrow(RateLimitError);
+
+      await request(userId);
+
+      await expect(EmailChangeService.confirmEmailChange(userId, CODE)).resolves.toEqual({ email: NEW_EMAIL });
     });
 
     it('a new request replaces the pending code and its address', async () => {

@@ -28,6 +28,7 @@ const RATE_WINDOW_SECONDS = 900;
 
 const INVALID_CURRENT_PASSWORD_MESSAGE = 'Senha atual incorreta.';
 const NOT_ALLOWED_MESSAGE = 'Sua conta entra com o Google, e o e-mail vem dela. Ele não pode ser alterado aqui.';
+const ADMIN_NOT_ALLOWED_MESSAGE = 'O e-mail de uma conta administrativa não pode ser alterado aqui.';
 const SAME_EMAIL_MESSAGE = 'Este já é o e-mail da sua conta.';
 const EMAIL_IN_USE_MESSAGE = 'Este e-mail passou a ser usado por outra conta. Escolha outro e peça um novo código.';
 const TOO_MANY_WRONG_CODES_MESSAGE = 'Muitas tentativas incorretas. O código foi invalidado.';
@@ -106,6 +107,12 @@ export class EmailChangeService {
       throw new AuthorizationError(NOT_ALLOWED_MESSAGE, 'EMAIL_CHANGE_NOT_ALLOWED');
     }
 
+    // An admin's address receives the admin MFA code: moving it would need a
+    // second factor this flow doesn't have.
+    if (user.role === 'ADMIN') {
+      throw new AuthorizationError(ADMIN_NOT_ALLOWED_MESSAGE, 'EMAIL_CHANGE_NOT_ALLOWED');
+    }
+
     if (!(await comparePassword(input.currentPassword, user.passwordHash))) {
       throw new AuthenticationError(INVALID_CURRENT_PASSWORD_MESSAGE, 'INVALID_CURRENT_PASSWORD');
     }
@@ -124,6 +131,10 @@ export class EmailChangeService {
 
     const key = pendingKey(userId);
     await redis.del(key);
+    // A new code starts with a fresh wrong-code budget; otherwise a buyer
+    // locked out by the old code would see every new one invalidated on the
+    // first confirm. Bounded by the request limits: 5 codes per window.
+    await RateLimiter.reset('email_change_verify', userId);
 
     const existingAccount = await db.orm.public.User.where({ email: newEmail }).first();
     if (existingAccount) {
