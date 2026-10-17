@@ -1,6 +1,6 @@
 import { redis } from '@/lib/redis';
 import { createRedisTagCacheHandler } from '@/lib/cache/cacheHandler';
-import { invalidateTagsServerFree } from '@/lib/cache/tags';
+import { invalidateTagsServerFree } from '@/lib/cache/serverFreeInvalidate';
 import type { CacheEntry } from 'next/dist/server/lib/cache-handlers/types';
 
 function createEntry(options: {

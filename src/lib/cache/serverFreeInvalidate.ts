@@ -1,7 +1,12 @@
-import { CACHE_TAGS, type CacheTag } from './tags';
+/**
+ * Cache tags used across the application for tag-based server cache invalidation.
+ */
+export const CACHE_TAGS = {
+  STORE_CONFIG: 'store-config',
+  CATALOG: 'catalog',
+} as const;
 
-export { CACHE_TAGS };
-export type { CacheTag };
+export type CacheTag = typeof CACHE_TAGS[keyof typeof CACHE_TAGS];
 
 /**
  * Server-free invalidation helper for scripts (seed, seed:reset) and test fixtures.

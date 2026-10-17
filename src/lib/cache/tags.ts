@@ -1,23 +1,8 @@
 import { revalidateTag } from 'next/cache';
+import { CACHE_TAGS, type CacheTag, invalidateTagsServerFree } from './serverFreeInvalidate';
 
-/**
- * Cache tags used across the application for tag-based server cache invalidation.
- */
-export const CACHE_TAGS = {
-  STORE_CONFIG: 'store-config',
-  CATALOG: 'catalog',
-} as const;
-
-export type CacheTag = typeof CACHE_TAGS[keyof typeof CACHE_TAGS];
-
-/**
- * Server-free invalidation helper for scripts (seed, seed:reset) and test fixtures.
- * Only writes tag timestamps to Redis under `cache:tag:<tag>`, avoiding next/cache dependencies.
- */
-export async function invalidateTagsServerFree(tags: string | readonly string[]): Promise<void> {
-  const { invalidateTagsServerFree: doInvalidate } = await import('./serverFreeInvalidate');
-  return doInvalidate(tags);
-}
+export { CACHE_TAGS, invalidateTagsServerFree };
+export type { CacheTag };
 
 /**
  * Server-side invalidation helper: calls Next.js revalidateTag inside the server process
