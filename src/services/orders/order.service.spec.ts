@@ -1,5 +1,10 @@
 import { ValidationError } from '@/lib/errors';
 
+const mockInvalidateCatalog = jest.fn().mockResolvedValue(undefined);
+jest.mock('@/lib/cache/catalogCache', () => ({
+  invalidateCatalog: (...args: unknown[]) => mockInvalidateCatalog(...args),
+}));
+
 // This suite only exercises priceCart(), which never touches the DB — but
 // order.service.ts imports the real (ESM-only) @/prisma/db for its other
 // methods, which the CJS unit-test runner can't require(). Stub it out.
@@ -8,9 +13,14 @@ const mockDb = {
   raw: { sql: jest.fn() },
   orm: {
     public: {
-      Order: { where: jest.fn() },
+      User: { where: jest.fn() },
+      Order: { where: jest.fn(), create: jest.fn() },
       OrderStatusHistory: { create: jest.fn() },
-      OrderItem: { where: jest.fn() },
+      OrderItem: { where: jest.fn(), create: jest.fn() },
+      OrderPromotion: { create: jest.fn() },
+      PromotionRedemption: { where: jest.fn(), create: jest.fn() },
+      OrderShippingAddress: { create: jest.fn() },
+      ShippingQuote: { where: jest.fn(), create: jest.fn() },
       Batch: { where: jest.fn() },
       Shipment: { where: jest.fn() },
     }
@@ -44,8 +54,12 @@ jest.mock('@/services/promotions/promotion.service', () => ({
   PromotionService: { evaluate: jest.fn() },
 }));
 const mockQuoteForCart = jest.fn();
+const mockLockForOrder = jest.fn();
 jest.mock('@/services/shipping/shipping-quote.service', () => ({
-  ShippingQuoteService: { quoteForCart: (...args: unknown[]) => mockQuoteForCart(...args), lockForOrder: jest.fn() },
+  ShippingQuoteService: {
+    quoteForCart: (...args: unknown[]) => mockQuoteForCart(...args),
+    lockForOrder: (...args: unknown[]) => mockLockForOrder(...args),
+  },
 }));
 // order.service.ts also imports ReservationService (for releaseCartHolds()),
 // which imports the real @/lib/redis singleton — unmocked, that opens a real
@@ -546,7 +560,7 @@ describe('OrderService.cancelOrder', () => {
     });
     mockTx.orm.public.OrderStatusHistory.create.mockResolvedValue({});
     mockTx.orm.public.OrderItem.where.mockReturnValue({
-      all: jest.fn().mockResolvedValue([{ batchId: 'batch-1', quantity: 2 }])
+      all: jest.fn().mockResolvedValue([{ batchId: 'batch-1', productId: 'prod-1', quantity: 2 }])
     });
     mockTx.orm.public.Batch.where.mockReturnValue({
       first: jest.fn().mockResolvedValue({ availableQuantity: 10 }),
@@ -575,6 +589,8 @@ describe('OrderService.cancelOrder', () => {
     }));
     expect(mockTx.orm.public.Batch.where).toHaveBeenCalledWith({ id: 'batch-1' });
     expect(result.returnedStock).toBe(true);
+    expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
+    expect(mockInvalidateCatalog).toHaveBeenCalledWith(['prod-1']);
   });
 
   it('leaves batch quantities untouched when cancelled from SHIPPED', async () => {
@@ -583,6 +599,7 @@ describe('OrderService.cancelOrder', () => {
     });
     const result = await OrderService.cancelOrder('order-1', 'Lost', { actor: 'admin', actorUserId: 'admin-1' });
     expect(result.returnedStock).toBe(false);
+    expect(mockInvalidateCatalog).not.toHaveBeenCalled();
   });
 
   it('throws ConflictError if cancelled from AWAITING_PAYMENT as admin', async () => {
@@ -592,6 +609,7 @@ describe('OrderService.cancelOrder', () => {
     await expect(
       OrderService.cancelOrder('order-1', 'Timeout', { actor: 'admin', actorUserId: 'admin-1' })
     ).rejects.toThrow(ConflictError);
+    expect(mockInvalidateCatalog).not.toHaveBeenCalled();
   });
 
   it('is a no-op if already CANCELLED', async () => {
@@ -601,6 +619,7 @@ describe('OrderService.cancelOrder', () => {
     const result = await OrderService.cancelOrder('order-1', 'Timeout', { actor: 'system' });
     expect(result.changed).toBe(false);
     expect(result.returnedStock).toBe(false);
+    expect(mockInvalidateCatalog).not.toHaveBeenCalled();
   });
 
   it('allows system cancellation from AWAITING_PAYMENT', async () => {
@@ -731,5 +750,112 @@ describe('OrderService.buildPixDescription', () => {
       { productName: 'Blend Foco e Clareza', productCategory: 'Óleo', quantity: 1 },
     ]);
     expect(description).not.toMatch(/Pedido/);
+  });
+});
+
+describe('OrderService.createOrder', () => {
+  const mockTx = {
+    execute: jest.fn(),
+    query: jest.fn(),
+    orm: {
+      public: {
+        Order: { create: jest.fn(), where: jest.fn().mockReturnValue({ update: jest.fn() }) },
+        OrderItem: { create: jest.fn() },
+        OrderPromotion: { create: jest.fn() },
+        PromotionRedemption: { where: jest.fn().mockReturnValue({ all: jest.fn().mockResolvedValue([]) }), create: jest.fn() },
+        OrderStatusHistory: { create: jest.fn() },
+        OrderShippingAddress: { create: jest.fn() },
+        Batch: { where: jest.fn().mockReturnValue({ update: jest.fn() }) },
+        User: { where: jest.fn().mockReturnValue({ update: jest.fn() }) },
+      },
+    },
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (db.transaction as jest.Mock).mockImplementation(async (cb) => cb(mockTx));
+    mockDb.orm.public.User.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'user-1', name: 'User Test', phone: '11999999999', cpf: '12345678900' }),
+    });
+    jest.spyOn(OrderService, 'priceCart').mockResolvedValue({
+      lines: [{ productId: 'prod-1', batchId: 'batch-1', quantity: 1, unitPrice: 100 }],
+      subtotal: 100,
+      shipping: 20,
+      shippingServiceId: 1,
+      shippingOptions: [],
+      shippingEstimated: false,
+      applied: [],
+      discount: 0,
+      total: 120,
+      shippingQuote: {
+        options: [],
+        estimated: true,
+        reason: 'NO_FIT',
+        fromCep: '01001-000',
+        toCep: '01001-000',
+        insuranceValue: 100,
+        packages: [],
+        rawResponseJson: null,
+      },
+    });
+    mockTx.query.mockImplementation(async function* () {
+      yield { availableQuantity: 10 };
+    });
+    (db.raw.sql as unknown as jest.Mock).mockReturnValue({
+      returnsRow: () => ({ build: () => 'plan' }),
+      affectedCount: () => ({ build: () => 'plan' }),
+    });
+    mockLockForOrder.mockResolvedValue({ id: 'quote-1' });
+  });
+
+  afterEach(() => {
+    (OrderService.priceCart as jest.Mock).mockRestore?.();
+  });
+
+  it('invalidates catalog cache for affected product after successful order creation commit', async () => {
+    await OrderService.createOrder('user-1', {
+      lines: [{ productId: 'prod-1', quantity: 1 }],
+      couponCodes: [],
+      address: {
+        id: 'addr-1',
+        cep: '01001000',
+        street: 'Rua Direita',
+        number: '10',
+        complement: null,
+        district: 'Centro',
+        city: 'São Paulo',
+        state: 'SP',
+      },
+      shippingServiceId: 1,
+    });
+
+    expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
+    expect(mockInvalidateCatalog).toHaveBeenCalledWith(['prod-1']);
+  });
+
+  it('does not invalidate catalog cache if stock check fails and transaction aborts', async () => {
+    mockTx.query.mockImplementation(async function* () {
+      yield { availableQuantity: 0 };
+    });
+
+    await expect(
+      OrderService.createOrder('user-1', {
+        lines: [{ productId: 'prod-1', quantity: 1 }],
+        couponCodes: [],
+        address: {
+          id: 'addr-1',
+          cep: '01001000',
+          street: 'Rua Direita',
+          number: '10',
+          complement: null,
+          district: 'Centro',
+          city: 'São Paulo',
+          state: 'SP',
+        },
+        shippingServiceId: 1,
+      }),
+    ).rejects.toThrow();
+
+    expect(mockInvalidateCatalog).not.toHaveBeenCalled();
   });
 });

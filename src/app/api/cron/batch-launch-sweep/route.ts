@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiHandler } from '@/lib/apiHandler';
 import { AuthenticationError, InfrastructureError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { invalidateCatalog } from '@/lib/cache/catalogCache';
 import { hasConflictingSellableBatch, planLaunchSweep, selectDueForLaunch } from '@/services/batches/batch-status.service';
 
 function timingSafeEqualStrings(a: string, b: string): boolean {
@@ -43,6 +44,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
 
   let advanced = 0;
   let skipped = 0;
+  const advancedProductIds: string[] = [];
   for (const item of plan) {
     const batch = byId.get(item.batchId)!;
     // A conflict here means a data inconsistency that predates this sweep
@@ -57,7 +59,12 @@ export const GET = apiHandler(async (req: NextRequest) => {
       continue;
     }
     await db.orm.public.Batch.where({ id: item.batchId }).update({ status: item.toStatus });
+    advancedProductIds.push(batch.productId);
     advanced++;
+  }
+
+  if (advancedProductIds.length > 0) {
+    await invalidateCatalog(advancedProductIds);
   }
 
   return NextResponse.json({ data: { checked: due.length, advanced, skipped } }, { status: 200 });

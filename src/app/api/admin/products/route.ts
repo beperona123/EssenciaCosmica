@@ -7,6 +7,7 @@ import { or } from '@prisma/orm-postgres/orm-client';
 import crypto from 'crypto';
 import { productCreateSchema } from '@/features/admin/schemas/product.schema';
 import { assertActiveCategory } from '@/services/products/category.service';
+import { invalidateCatalog } from '@/lib/cache/catalogCache';
 
 /** Escape LIKE/ILIKE metacharacters so `q` matches as a literal substring. */
 function likePattern(q: string): string {
@@ -127,6 +128,8 @@ export const POST = apiHandler(async (req: NextRequest) => {
     stock: 0,
     updatedAt: new Date(),
   });
+
+  await invalidateCatalog(product.id);
 
   return NextResponse.json({ data: product }, { status: 201 });
 });

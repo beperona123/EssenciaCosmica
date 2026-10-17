@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { db } from '../../src/prisma/db';
+import { invalidateCatalogServerFree } from '../../src/lib/cache/catalogCache';
 
 /**
  * Returns the id of an active `Category` with the given name, creating (or
@@ -11,6 +12,7 @@ export async function testCategoryId(name = 'Óleo'): Promise<string> {
   if (existing) {
     if (!existing.isActive) {
       await db.orm.public.Category.where({ id: existing.id }).update({ isActive: true, updatedAt: new Date() });
+      await invalidateCatalogServerFree();
     }
     return existing.id;
   }
@@ -23,6 +25,7 @@ export async function testCategoryId(name = 'Óleo'): Promise<string> {
       sortOrder: 0,
       updatedAt: new Date(),
     });
+    await invalidateCatalogServerFree();
     return created.id;
   } catch (err) {
     // A parallel worker created the same name between our read and insert.

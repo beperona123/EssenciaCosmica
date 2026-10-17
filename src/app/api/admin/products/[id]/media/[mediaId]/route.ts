@@ -4,6 +4,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { invalidateCatalog } from '@/lib/cache/catalogCache';
 
 const updateMediaSchema = z.object({
   url: z.string().url().optional(),
@@ -28,6 +29,9 @@ export const PATCH = apiHandler(
     const updated = await db.orm.public.ProductMedia
       .where({ id: mediaId, productId })
       .update(parsed.data);
+
+    await invalidateCatalog(productId);
+
     return NextResponse.json({ data: updated }, { status: 200 });
   }
 );
@@ -41,6 +45,9 @@ export const DELETE = apiHandler(
     if (!existing) throw new NotFoundError('Mídia não encontrada.');
 
     await db.orm.public.ProductMedia.where({ id: mediaId, productId }).delete();
+
+    await invalidateCatalog(productId);
+
     return NextResponse.json({ success: true }, { status: 200 });
   }
 );

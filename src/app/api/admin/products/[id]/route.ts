@@ -5,6 +5,7 @@ import { NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
 import { productUpdateSchema } from '@/features/admin/schemas/product.schema';
 import { assertActiveCategory } from '@/services/products/category.service';
+import { invalidateCatalog } from '@/lib/cache/catalogCache';
 
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);
@@ -54,6 +55,8 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
     updatedAt: new Date(),
   });
 
+  await invalidateCatalog(id);
+
   return NextResponse.json({ data: updated }, { status: 200 });
 });
 
@@ -68,6 +71,8 @@ export const DELETE = apiHandler(async (req: NextRequest, context?: { params: Pr
   }
 
   await db.orm.public.Product.where({ id }).delete();
+
+  await invalidateCatalog(id);
 
   return NextResponse.json({ success: true }, { status: 200 });
 });
