@@ -97,6 +97,7 @@ interface ReservationState {
   ttlSeconds: number;
   lastOutcome: ReportedOutcome | null;
   storeUnavailable: boolean;
+  sawLiveHolds: boolean;
 }
 
 const INITIAL: ReservationState = {
@@ -107,6 +108,7 @@ const INITIAL: ReservationState = {
   ttlSeconds: DEFAULT_TTL_SECONDS,
   lastOutcome: null,
   storeUnavailable: false,
+  sawLiveHolds: false,
 };
 
 const useReservationStore = create<ReservationState>(() => ({ ...INITIAL }));
@@ -118,12 +120,17 @@ export function resetCartReservations(): void {
 }
 
 function applyHolds(data: HoldsResponse): void {
+  const holds = data.holds ?? [];
+  const soonestExpiresAt = data.soonestExpiresAt ?? null;
+  const secondsLeft = secondsUntil(soonestExpiresAt);
+  const live = holds.length > 0 && (secondsLeft ?? 0) > 0;
   useReservationStore.setState((prev) => ({
     loaded: true,
-    holds: data.holds ?? [],
-    soonestExpiresAt: data.soonestExpiresAt ?? null,
-    secondsLeft: secondsUntil(data.soonestExpiresAt ?? null),
+    holds,
+    soonestExpiresAt,
+    secondsLeft,
     ttlSeconds: data.ttlSeconds ?? prev.ttlSeconds,
+    sawLiveHolds: prev.sawLiveHolds || live,
   }));
   syncTicker();
 }
@@ -153,7 +160,10 @@ function hasLiveHolds(state: ReservationState): boolean {
  */
 async function reserveAgain(exceptProductId?: string): Promise<ReserveAgainOutcome> {
   const lines = useCartStore.getState().items.filter((line) => line.productId !== exceptProductId);
-  if (lines.length === 0) return { kind: 'full' };
+  if (lines.length === 0) {
+    if (exceptProductId) await fetchHolds();
+    return { kind: 'full' };
+  }
 
   const changes: ReserveAgainChange[] = [];
   let putFailed = false;
@@ -206,6 +216,7 @@ async function reserve(input: ReserveInput): Promise<ReserveResult> {
     useCartStore.getState().pendingOrder === null &&
     useReservationStore.getState().loaded &&
     !hasLiveHolds(useReservationStore.getState()) &&
+    useCartStore.getState().items.some((i) => i.productId !== input.productId) &&
     input.quantity > 0;
 
   let result: ReserveResult;
@@ -305,6 +316,7 @@ export function useCartReservations() {
       holdCount: state.holds.length,
       secondsLeft: state.secondsLeft,
     });
+    const expiryReason: 'expired' | 'returned' = state.sawLiveHolds ? 'expired' : 'returned';
     return {
       holds: state.holds,
       soonestExpiresAt: state.soonestExpiresAt,
@@ -314,6 +326,7 @@ export function useCartReservations() {
       storeUnavailable: state.storeUnavailable,
       hasHolds: state.holds.length > 0,
       status,
+      expiryReason,
       grantedFor: (batchId: string): number | null =>
         state.holds.find((h) => h.batchId === batchId)?.quantity ?? null,
       reserve,

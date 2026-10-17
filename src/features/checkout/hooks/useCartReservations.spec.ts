@@ -68,6 +68,65 @@ describe('useCartReservations', () => {
 
     expect(grant).toMatchObject({ batchId: 'b1', granted: 2, shortfall: 0 });
     expect(mockPut).toHaveBeenCalledWith(ENDPOINT, { productId: 'p1', quantity: 2 });
+    expect(mockGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('first line into an empty, loaded cart re-reads the holds', async () => {
+    useCartStore.setState({ items: [] });
+    mockGet.mockReturnValueOnce(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
+
+    const { result } = renderHook(() => useCartReservations());
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+
+    const expiresAt = new Date(Date.now() + 900_000).toISOString();
+    mockGet.mockReturnValueOnce(
+      ok({ holds: [{ batchId: 'b1', quantity: 1, expiresAt }], soonestExpiresAt: expiresAt, ttlSeconds: 900 }),
+    );
+    mockPut.mockReturnValueOnce(
+      ok({ batchId: 'b1', granted: 1, requested: 1, expiresAt, shortfall: 0 }),
+    );
+
+    await act(async () => {
+      await result.current.reserve({ productId: 'p1', quantity: 1 });
+    });
+
+    act(() => {
+      useCartStore.getState().addItem(LINE('p1', 1));
+    });
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(result.current.status).toBe('reserved');
+  });
+
+  it('buying again right after a paid order re-reads the holds', async () => {
+    useCartStore.setState({ items: [LINE('p1', 1)] });
+    mockGet.mockReturnValueOnce(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
+
+    const { result } = renderHook(() => useCartReservations());
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+
+    act(() => {
+      useCartStore.getState().clearCart();
+    });
+
+    const expiresAt = new Date(Date.now() + 900_000).toISOString();
+    mockGet.mockReturnValueOnce(
+      ok({ holds: [{ batchId: 'b2', quantity: 1, expiresAt }], soonestExpiresAt: expiresAt, ttlSeconds: 900 }),
+    );
+    mockPut.mockReturnValueOnce(
+      ok({ batchId: 'b2', granted: 1, requested: 1, expiresAt, shortfall: 0 }),
+    );
+
+    await act(async () => {
+      await result.current.reserve({ productId: 'p2', quantity: 1 });
+    });
+
+    act(() => {
+      useCartStore.getState().addItem(LINE('p2', 1));
+    });
+
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(result.current.status).toBe('reserved');
   });
 
   it('marks the store unavailable and rethrows with the status when a PUT fails', async () => {
@@ -143,6 +202,60 @@ describe('useCartReservations', () => {
       useCartStore.setState({ items: [] });
     });
     expect(result.current.status).toBe('idle');
+  });
+
+  it("reports expiryReason as 'returned' when the first read has no holds", async () => {
+    mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
+    useCartStore.setState({ items: [LINE('p1', 1)] });
+
+    const { result } = renderHook(() => useCartReservations());
+    await waitFor(() => expect(result.current.status).toBe('unreserved'));
+
+    expect((result.current as { expiryReason?: string }).expiryReason).toBe('returned');
+  });
+
+  it("reports expiryReason as 'expired' after a read with live holds whose countdown reaches zero", async () => {
+    jest.useFakeTimers();
+    try {
+      useCartStore.setState({ items: [LINE('p1', 1)] });
+      const expiresAt = new Date(Date.now() + 5000).toISOString();
+      mockGet.mockReturnValue(
+        ok({ holds: [{ batchId: 'b1', quantity: 1, expiresAt }], soonestExpiresAt: expiresAt, ttlSeconds: 900 }),
+      );
+
+      const { result } = renderHook(() => useCartReservations());
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.status).toBe('ending');
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(6000);
+      });
+      expect(result.current.status).toBe('unreserved');
+      expect((result.current as { expiryReason?: string }).expiryReason).toBe('expired');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("reports expiryReason as 'expired' when a later focus read finds them gone", async () => {
+    useCartStore.setState({ items: [LINE('p1', 1)] });
+    const expiresAt = new Date(Date.now() + 600_000).toISOString();
+    mockGet.mockReturnValueOnce(
+      ok({ holds: [{ batchId: 'b1', quantity: 1, expiresAt }], soonestExpiresAt: expiresAt, ttlSeconds: 900 }),
+    );
+
+    const { result } = renderHook(() => useCartReservations());
+    await waitFor(() => expect(result.current.status).toBe('reserved'));
+
+    mockGet.mockReturnValueOnce(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    await waitFor(() => expect(result.current.status).toBe('unreserved'));
+    expect((result.current as { expiryReason?: string }).expiryReason).toBe('expired');
   });
 
   describe('reserveAgain() outcome', () => {

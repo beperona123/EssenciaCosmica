@@ -26,7 +26,11 @@ const LINE = { productId: 'p1', name: 'Óleo Lua', category: 'c', image: 'i', pr
 const reserveAgain = jest.fn<Promise<ReserveAgainOutcome>, []>();
 const dismissOutcome = jest.fn();
 
-function reservations(status: string, lastOutcome: ReserveAgainOutcome | null = null) {
+function reservations(
+  status: string,
+  lastOutcome: ReserveAgainOutcome | null = null,
+  expiryReason: 'expired' | 'returned' = 'expired',
+) {
   (useCartReservations as jest.Mock).mockReturnValue({
     status,
     ttlSeconds: 900,
@@ -34,11 +38,13 @@ function reservations(status: string, lastOutcome: ReserveAgainOutcome | null = 
     lastOutcome,
     dismissOutcome,
     refresh,
+    expiryReason,
   });
 }
 const refresh = jest.fn().mockResolvedValue(undefined);
 
-const EXPIRY_TITLE = 'O tempo da sua reserva acabou';
+const EXPIRY_TITLE = 'Infelizmente, o tempo do seu carrinho expirou';
+const RETURNED_TITLE = 'Você tinha itens no seu carrinho';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -49,25 +55,49 @@ beforeEach(() => {
 
 describe('<ReservationExpiryHost />', () => {
   describe('expiry dialog', () => {
-    it('opens for items + no live holds + no pending order, with the D6 copy', () => {
-      reservations('unreserved');
+    it('shows D3 expired title and text for expiryReason: "expired"', () => {
+      reservations('unreserved', null, 'expired');
       render(<ReservationExpiryHost />);
 
       expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument();
       expect(
-        screen.getByText('Seus itens ficaram reservados por 15 minutos e voltaram ao estoque. Quer reservá-los de novo?'),
+        screen.getByText('Seguramos seus itens por 15 minutos e eles voltaram ao estoque. Quer reservá-los de novo?'),
       ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Reservar novamente' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Esvaziar carrinho' })).toBeInTheDocument();
     });
 
-    it('says "1 minuto" for a one-minute reservation', () => {
+    it('says "1 minuto" for a one-minute reservation when expired', () => {
       (useCartReservations as jest.Mock).mockReturnValue({
-        status: 'unreserved', ttlSeconds: 60, reserveAgain, lastOutcome: null, dismissOutcome, refresh,
+        status: 'unreserved',
+        ttlSeconds: 60,
+        reserveAgain,
+        lastOutcome: null,
+        dismissOutcome,
+        refresh,
+        expiryReason: 'expired',
       });
       render(<ReservationExpiryHost />);
 
-      expect(screen.getByText(/reservados por 1 minuto e voltaram/)).toBeInTheDocument();
+      expect(screen.getByText('Seguramos seus itens por 1 minuto e eles voltaram ao estoque. Quer reservá-los de novo?')).toBeInTheDocument();
+    });
+
+    it('shows D3 returned title and text for expiryReason: "returned", keeping both buttons and non-dismissable', () => {
+      reservations('unreserved', null, 'returned');
+      render(<ReservationExpiryHost />);
+
+      expect(screen.getByText(RETURNED_TITLE)).toBeInTheDocument();
+      expect(
+        screen.getByText('A reserva deles acabou enquanto você estava fora. Quer reservá-los novamente para comprar?'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reservar novamente' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Esvaziar carrinho' })).toBeInTheDocument();
+
+      // Stays non-dismissable
+      expect(screen.queryByLabelText('Fechar')).not.toBeInTheDocument();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      fireEvent.click(document.querySelector('.fixed.inset-0 > .absolute.inset-0')!);
+      expect(screen.getByText(RETURNED_TITLE)).toBeInTheDocument();
     });
 
     it('cannot be dismissed: no close button, Escape and overlay clicks keep it open', () => {

@@ -146,7 +146,8 @@ async function shortenHold(batchId: string, cartToken: string, seconds: number):
   await redis.expire(`resv:cart:${cartToken}`, seconds);
 }
 
-const EXPIRY_TITLE = 'O tempo da sua reserva acabou';
+const EXPIRED_TITLE = 'Infelizmente, o tempo do seu carrinho expirou';
+const RETURNED_TITLE = 'Você tinha itens no seu carrinho';
 
 test.afterAll(async () => {
   const rows = await db.orm.public.Product.where({ name: PRODUCT_NAME }).all();
@@ -201,17 +202,18 @@ test.describe('Cart stock reservation', () => {
 
     await page.goto('/');
     const dialog = page.getByTestId('feedback-modal');
-    await expect(dialog.getByText(EXPIRY_TITLE)).toBeVisible({ timeout: 15000 });
-    await expect(dialog.getByText(/ficaram reservados por 15 minutos e voltaram ao estoque/)).toBeVisible();
+    await expect(dialog.getByText(EXPIRED_TITLE)).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByText(/Seguramos seus itens por 15 minutos e eles voltaram ao estoque/)).toBeVisible();
 
     // Not dismissable: no close button, Escape does nothing.
     await expect(dialog.getByRole('button', { name: 'Fechar' })).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await expect(dialog.getByText(EXPIRY_TITLE)).toBeVisible();
+    await expect(dialog.getByText(EXPIRED_TITLE)).toBeVisible();
 
     // A return visit with the same expired cart asks again.
     await page.reload();
-    await expect(page.getByTestId('feedback-modal').getByText(EXPIRY_TITLE)).toBeVisible();
+    await expect(page.getByTestId('feedback-modal').getByText(RETURNED_TITLE)).toBeVisible();
+    await expect(page.getByTestId('feedback-modal').getByText(/A reserva deles acabou enquanto você estava fora/)).toBeVisible();
 
     await page.getByTestId('feedback-modal').getByRole('button', { name: 'Esvaziar carrinho' }).click();
     await expect(page.getByTestId('feedback-modal')).toBeHidden();
@@ -220,7 +222,106 @@ test.describe('Cart stock reservation', () => {
     await page.reload();
     await page.getByTestId('header-cart-trigger').click();
     await expect(page.getByText('Seu carrinho está vazio')).toBeVisible();
-    await expect(page.getByText(EXPIRY_TITLE)).toHaveCount(0);
+    await expect(page.getByText(EXPIRED_TITLE)).toHaveCount(0);
+    await expect(page.getByText(RETURNED_TITLE)).toHaveCount(0);
+  });
+
+  test('a seeded saved cart with no holds opened fresh shows "Você tinha itens no seu carrinho"', async ({ page }) => {
+    const { productId } = await seedBatch(50);
+    await seedCart(page, cartStorage(productId, 1));
+
+    await page.goto('/');
+    const dialog = page.getByTestId('feedback-modal');
+    await expect(dialog.getByText(RETURNED_TITLE)).toBeVisible();
+    await expect(dialog.getByText(/A reserva deles acabou enquanto você estava fora/)).toBeVisible();
+  });
+
+  test('empty cart, complete profile, "Comprar agora" leads to /carrinho with countdown and no expiry modal', async ({ page }) => {
+    const email = `resv-buy-now-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+    await registerCustomer(page, email);
+    const { productId } = await seedBatch(50);
+
+    await page.goto('/');
+    const holdsRead = page.waitForResponse((r) => r.url().includes('/api/cart/reservations') && r.request().method() === 'GET');
+    await page.goto(`/produtos/${productId}`);
+    await holdsRead;
+
+    await page.getByRole('button', { name: 'Comprar agora' }).click();
+    await expect(page).toHaveURL(/\/carrinho$/);
+    const ring = page.getByTestId('reservation-ring');
+    await expect(ring).toBeVisible();
+    await expect(ring.getByText('Seus itens estão reservados')).toBeVisible();
+    await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
+  });
+
+  test('empty cart, incomplete profile, "Comprar agora" routes to /completar-perfil with returnTo and no expiry modal', async ({ page }) => {
+    const email = `resv-incomplete-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+    const password = 'StrongPassword123!';
+    await registerCustomer(page, email);
+    const user = await db.orm.public.User.where({ email }).first();
+    await db.orm.public.Address.where({ userId: user!.id }).delete();
+    const loginRes = await page.request.post('/api/auth/login', { data: { email, password } });
+    expect(loginRes.ok()).toBeTruthy();
+    await page.context().addCookies(cookiesFrom(loginRes));
+    const { productId } = await seedBatch(50);
+
+    await page.goto('/');
+    const holdsRead = page.waitForResponse((r) => r.url().includes('/api/cart/reservations') && r.request().method() === 'GET');
+    await page.goto(`/produtos/${productId}`);
+    await holdsRead;
+
+    await page.getByRole('button', { name: 'Comprar agora' }).click();
+    await expect(page).toHaveURL(/\/completar-perfil\?returnTo=(%2Fcarrinho|\/carrinho)$/);
+    await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
+  });
+
+  test('empty cart, "Adicionar ao carrinho" shows success toast, header countdown and no expiry modal', async ({ page }) => {
+    const { productId } = await seedBatch(50);
+
+    await page.goto('/');
+    const holdsRead = page.waitForResponse((r) => r.url().includes('/api/cart/reservations') && r.request().method() === 'GET');
+    await page.goto(`/produtos/${productId}`);
+    await holdsRead;
+
+    await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
+    await expect(page.getByText('Produto adicionado ao carrinho!')).toBeVisible();
+    await page.getByTestId('header-cart-trigger').click();
+    await expect(page.getByTestId('reservation-countdown').first()).toHaveText(/Seus itens estão reservados por \d{2}:\d{2}/);
+    await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
+  });
+
+  test('buying again right after paying a Pix order leads to /carrinho with countdown and no expiry modal', async ({ page }) => {
+    const email = `resv-postpay-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+    await registerCustomer(page, email);
+    const { productId: p1 } = await seedBatch(50);
+    const { productId: p2 } = await seedBatch(50);
+
+    await page.goto(`/produtos/${p1}`);
+    await page.getByRole('button', { name: 'Comprar agora' }).click();
+    await expect(page).toHaveURL(/\/carrinho$/);
+
+    const payButton = page.getByRole('button', { name: 'Realizar Pagamento' });
+    await expect(payButton).toBeEnabled({ timeout: 15000 });
+    await payButton.click();
+
+    const simulateButton = page.getByRole('button', { name: 'Simular pagamento (modo de testes)' });
+    await expect(simulateButton).toBeVisible({ timeout: 15000 });
+    await simulateButton.click();
+
+    await expect(page).toHaveURL(/\/perfil\/pedidos\/[^/]+$/, { timeout: 15000 });
+    expect((await persistedCart(page)).items).toEqual([]);
+
+    await page.goto('/');
+    const holdsRead = page.waitForResponse((r) => r.url().includes('/api/cart/reservations') && r.request().method() === 'GET');
+    await page.goto(`/produtos/${p2}`);
+    await holdsRead;
+
+    await page.getByRole('button', { name: 'Comprar agora' }).click();
+    await expect(page).toHaveURL(/\/carrinho$/);
+    const ring = page.getByTestId('reservation-ring');
+    await expect(ring).toBeVisible();
+    await expect(ring.getByText('Seus itens estão reservados')).toBeVisible();
+    await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
   });
 
   test('reserving again with part of the stock gone lowers the line and lists the change', async ({ page, browser }) => {
@@ -287,7 +388,8 @@ test.describe('Cart stock reservation', () => {
       await page.goto('/');
       expect((await orderRead).status()).toBe(200);
       await expect(page.getByTestId('header-cart-trigger')).toBeVisible();
-      await expect(page.getByText(EXPIRY_TITLE)).toHaveCount(0);
+      await expect(page.getByText(EXPIRED_TITLE)).toHaveCount(0);
+      await expect(page.getByText(RETURNED_TITLE)).toHaveCount(0);
     } finally {
       // Its Pix charge was never issued, so nothing would ever cancel it: don't
       // leave an unpaid order behind for the admin specs sharing this database.
@@ -313,7 +415,8 @@ test.describe('Cart stock reservation', () => {
     await expect(page).toHaveURL(/\/perfil\/pedidos\/[^/]+$/);
     const orderId = page.url().split('/').pop()!;
     expect((await persistedCart(page)).pendingOrder?.id).toBe(orderId);
-    await expect(page.getByText(EXPIRY_TITLE)).toHaveCount(0);
+    await expect(page.getByText(EXPIRED_TITLE)).toHaveCount(0);
+    await expect(page.getByText(RETURNED_TITLE)).toHaveCount(0);
 
     // MOCK_ABACATEPAY's 5s deadline passes and the order is cancelled.
     const newOrder = page.getByRole('button', { name: 'Fazer novo pedido' }).first();
@@ -321,7 +424,7 @@ test.describe('Cart stock reservation', () => {
     await newOrder.click();
 
     await expect(page).toHaveURL(/\/carrinho$/);
-    await expect(page.getByTestId('feedback-modal').getByText(EXPIRY_TITLE)).toBeVisible();
+    await expect(page.getByTestId('feedback-modal').getByText(EXPIRED_TITLE)).toBeVisible();
     expect((await persistedCart(page)).items).toHaveLength(1);
   });
 
@@ -340,7 +443,7 @@ test.describe('Cart stock reservation', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 
     const dialog = page.getByTestId('feedback-modal');
-    await expect(dialog.getByText(EXPIRY_TITLE)).toBeVisible();
+    await expect(dialog.getByText(EXPIRED_TITLE)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
     expect(await redis.exists(`resv:hold:${batchId}:${cartToken}`)).toBe(0);
 
