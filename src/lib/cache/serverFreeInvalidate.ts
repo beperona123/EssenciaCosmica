@@ -1,5 +1,3 @@
-import { redis } from '@/lib/redis';
-
 export const CACHE_TAGS = {
   STORE_CONFIG: 'store-config',
   CATALOG: 'catalog',
@@ -17,6 +15,7 @@ export async function invalidateTagsServerFree(tags: string | readonly string[])
 
   const now = Date.now();
   try {
+    const { redis } = await import('@/lib/redis');
     const pipeline = redis.pipeline();
     for (const tag of tagList) {
       pipeline.set(`cache:tag:${tag}`, String(now));
