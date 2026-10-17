@@ -21,6 +21,9 @@ const nextConfig: NextConfig = {
   // Next.js 16 Cache Components ('use cache', cacheTag, cacheLife).
   // Request-time fill for dynamic data, tag-based invalidation, and React Activity.
   cacheComponents: true,
+  cacheHandlers: {
+    default: require.resolve('./src/lib/cache/cacheHandler.ts'),
+  },
   cacheLife: {
     storefront: {
       stale: 300, // 5 minutes

@@ -32,6 +32,9 @@ async function main() {
     console.log('Seeding database…');
     const created = await seedDevData();
 
+    const { invalidateTagsServerFree, CACHE_TAGS } = await import('../src/lib/cache/serverFreeInvalidate');
+    await invalidateTagsServerFree([CACHE_TAGS.CATALOG, 'products']);
+
     console.log('\nSeed complete (rows created this run; existing rows are left untouched):');
     console.log(`  categories: ${created.categories}`);
     console.log(`  products:   ${created.products}  (with media + 1 ACTIVE batch each)`);
@@ -41,6 +44,8 @@ async function main() {
     console.log('\n  customer login: cliente1@exemplo.com … / Cliente123!');
     console.log('  no admin account seeded — run `npm run admin:create` to create one.');
   } finally {
+    const { redis } = await import('../src/lib/redis');
+    await redis.quit().catch(() => {});
     await db.close();
   }
 }

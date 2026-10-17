@@ -79,6 +79,8 @@ export async function seedProduct(name: string): Promise<string> {
     regularPrice: '80.00',
     status: 'ACTIVE',
   });
+  const { invalidateTagsServerFree, CACHE_TAGS } = await import('../../src/lib/cache/serverFreeInvalidate');
+  await invalidateTagsServerFree([CACHE_TAGS.CATALOG, 'products', `product:${productId}`]);
   return productId;
 }
 
