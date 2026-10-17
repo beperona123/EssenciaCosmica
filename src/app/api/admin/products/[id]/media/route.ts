@@ -4,6 +4,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { invalidateCatalog } from '@/lib/cache/catalogCache';
 import crypto from 'crypto';
 
 const createMediaSchema = z.object({
@@ -41,6 +42,8 @@ export const POST = apiHandler(async (req: NextRequest, context?: { params: Prom
     mediaType: parsed.data.mediaType,
     displayOrder: parsed.data.displayOrder,
   });
+
+  await invalidateCatalog(productId);
 
   return NextResponse.json({ data: media }, { status: 201 });
 });

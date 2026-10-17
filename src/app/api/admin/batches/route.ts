@@ -4,6 +4,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { invalidateCatalog } from '@/lib/cache/catalogCache';
 import { hasConflictingSellableBatch } from '@/services/batches/batch-status.service';
 import crypto from 'crypto';
 
@@ -74,6 +75,8 @@ export const POST = apiHandler(async (req: NextRequest) => {
     preSalePrice: parsed.data.preSalePrice ?? null,
     status: parsed.data.status ?? 'DRAFT',
   });
+
+  await invalidateCatalog(parsed.data.productId);
 
   return NextResponse.json({ data: batch }, { status: 201 });
 });

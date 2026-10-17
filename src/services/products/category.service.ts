@@ -3,6 +3,7 @@ import { db } from '@/prisma/db';
 import { ok, err } from '@/lib/result';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import type { CategoryCreateInput, CategoryUpdateInput } from '@/features/admin/schemas/category.schema';
+import { invalidateCatalog } from '@/lib/cache/catalogCache';
 
 /**
  * Admin-managed product categories. There is no hard delete — a category is
@@ -55,6 +56,7 @@ export async function createCategory(input: CategoryCreateInput) {
       sortOrder: input.sortOrder ?? 0,
       updatedAt: new Date(),
     });
+    await invalidateCatalog();
     return ok(created);
   } catch (error) {
     if (await nameTakenByOther(input.name)) return err(duplicateName(input.name));
@@ -70,9 +72,14 @@ export async function updateCategory(id: string, input: CategoryUpdateInput) {
   if (isRename && (await nameTakenByOther(input.name!, id))) return err(duplicateName(input.name!));
 
   try {
-    if (input.isActive === false && existing.isActive) return await deactivate(id, input);
+    if (input.isActive === false && existing.isActive) {
+      const res = await deactivate(id, input);
+      if (res.ok) await invalidateCatalog();
+      return res;
+    }
 
     const updated = await db.orm.public.Category.where({ id }).update({ ...input, updatedAt: new Date() });
+    await invalidateCatalog();
     return ok(updated);
   } catch (error) {
     if (isRename && (await nameTakenByOther(input.name!, id))) return err(duplicateName(input.name!));

@@ -21,6 +21,7 @@ import {
   sendAdminOrderConfirmedEmail,
   sendShippedEmail,
 } from '@/services/notifications/order-notification.service';
+import { invalidateCatalog } from '@/lib/cache/catalogCache';
 import type { CreateOrderInput, CreatedOrder, OwnedAddress, PriceCartInput, PriceCartResult, PricedLine } from './orders.types';
 
 /**
@@ -426,6 +427,8 @@ export class OrderService {
       }
     }
 
+    await invalidateCatalog(pricing.lines.map((l) => l.productId));
+
     return created;
   }
 
@@ -779,12 +782,12 @@ export class OrderService {
   ) {
     const actorStr = opts.actor === 'admin' ? `admin:${opts.actorUserId}` : opts.actor;
 
-    const { order, changed, returnedStock } = await db.transaction(async (tx) => {
+    const { order, changed, returnedStock, returnedProductIds } = await db.transaction(async (tx) => {
       const currentOrder = await tx.orm.public.Order.where({ id: orderId }).first();
       if (!currentOrder) throw new NotFoundError('Pedido não encontrado.');
 
       if (currentOrder.status === 'CANCELLED') {
-         return { order: currentOrder, changed: false, returnedStock: false };
+         return { order: currentOrder, changed: false, returnedStock: false, returnedProductIds: [] };
       }
 
       assertCanTransition(currentOrder.status, 'CANCELLED', opts.actor);
@@ -813,9 +816,11 @@ export class OrderService {
       });
 
       let returnedStock = false;
+      const returnedProductIds: string[] = [];
       if (['AWAITING_PAYMENT', 'PAYMENT_APPROVED', 'SEPARATING'].includes(currentOrder.status)) {
          const items = await tx.orm.public.OrderItem.where({ orderId }).all();
          for (const item of items) {
+           if (item.productId) returnedProductIds.push(item.productId);
            if (item.batchId) {
              const batch = await tx.orm.public.Batch.where({ id: item.batchId }).first();
              if (batch) {
@@ -829,10 +834,13 @@ export class OrderService {
       }
 
       const order = await tx.orm.public.Order.where({ id: orderId }).first();
-      return { order, changed: true, returnedStock };
+      return { order, changed: true, returnedStock, returnedProductIds };
     });
 
     if (changed) {
+      if (returnedStock && returnedProductIds.length > 0) {
+        await invalidateCatalog(returnedProductIds);
+      }
       await this.cascadeCancel(orderId, reason);
       sendCancelledEmail(orderId, reason).catch((err) => {
         console.error(`[order.service] sendCancelledEmail failed for order ${orderId}:`, err);

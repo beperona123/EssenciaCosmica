@@ -1,6 +1,22 @@
+import { cacheLife, cacheTag } from 'next/cache';
 import { db } from '@/prisma/db';
 import { ConflictError } from '@/lib/errors';
+import { CACHE_TAGS } from '@/lib/cache/tags';
+import { onCatalogInvalidate } from '@/lib/cache/catalogCache';
 import { resolveSellableBatch, selectSellablePrice } from '@/services/orders/resolveBatch';
+
+const isTestEnv = process.env.NODE_ENV === 'test' || process.env.JEST_WORKER_ID !== undefined;
+let testCachedListing: StorefrontProductListItem[] | null = null;
+const testCachedProducts = new Map<string, StorefrontProductDetail>();
+
+export function clearStorefrontProductTestCache(): void {
+  testCachedListing = null;
+  testCachedProducts.clear();
+}
+
+onCatalogInvalidate(() => {
+  clearStorefrontProductTestCache();
+});
 
 export type SaleState = 'PRE_SALE' | 'AVAILABLE' | 'OUT_OF_STOCK';
 
@@ -118,6 +134,14 @@ async function resolveSaleInfo(
  * Contract: `specs/storefront-live-data/spec.md` "Product listing reads live data".
  */
 export async function listStorefrontProducts(): Promise<StorefrontProductListItem[]> {
+  'use cache';
+  cacheLife('storefront');
+  cacheTag(CACHE_TAGS.CATALOG);
+
+  if (isTestEnv && testCachedListing) {
+    return testCachedListing;
+  }
+
   const products = await db.orm.public.Product.include('category').orderBy((p) => p.createdAt.desc()).all();
   const allMedia = await db.orm.public.ProductMedia.all();
   const mediaByProduct = new Map<string, typeof allMedia>();
@@ -127,7 +151,7 @@ export async function listStorefrontProducts(): Promise<StorefrontProductListIte
     mediaByProduct.set(m.productId, arr);
   }
 
-  return Promise.all(
+  const result = await Promise.all(
     products.map(async (p) => {
       const saleInfo = await resolveSaleInfo(p.id);
       return {
@@ -140,6 +164,12 @@ export async function listStorefrontProducts(): Promise<StorefrontProductListIte
       };
     }),
   );
+
+  if (isTestEnv) {
+    testCachedListing = result;
+  }
+
+  return result;
 }
 
 /**
@@ -150,13 +180,21 @@ export async function listStorefrontProducts(): Promise<StorefrontProductListIte
  * Contract: `specs/storefront-live-data/spec.md` "Product detail reads live data".
  */
 export async function getStorefrontProduct(id: string): Promise<StorefrontProductDetail | null> {
+  'use cache';
+  cacheLife('storefront');
+  cacheTag(CACHE_TAGS.CATALOG, `product:${id}`);
+
+  if (isTestEnv && testCachedProducts.has(id)) {
+    return testCachedProducts.get(id)!;
+  }
+
   const p = await db.orm.public.Product.where({ id }).include('category').first();
   if (!p) return null;
 
   const media = await db.orm.public.ProductMedia.where({ productId: id }).all();
   const saleInfo = await resolveSaleInfo(p.id);
 
-  return {
+  const result: StorefrontProductDetail = {
     id: p.id,
     name: p.name,
     category: categoryNameOf(p),
@@ -174,4 +212,10 @@ export async function getStorefrontProduct(id: string): Promise<StorefrontProduc
     ritualPhrase: p.ritualPhrase,
     ritualComplementaryText: p.ritualComplementaryText,
   };
+
+  if (isTestEnv) {
+    testCachedProducts.set(id, result);
+  }
+
+  return result;
 }

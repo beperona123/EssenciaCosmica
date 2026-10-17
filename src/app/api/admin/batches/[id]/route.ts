@@ -4,6 +4,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { invalidateCatalog } from '@/lib/cache/catalogCache';
 import { hasConflictingSellableBatch, resolveAutoSoldOut, type BatchStatus } from '@/services/batches/batch-status.service';
 
 const updateBatchSchema = z.object({
@@ -76,6 +77,8 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
       : undefined,
   });
 
+  await invalidateCatalog(existing.productId);
+
   return NextResponse.json({ data: updated }, { status: 200 });
 });
 
@@ -87,5 +90,8 @@ export const DELETE = apiHandler(async (req: NextRequest, context?: { params: Pr
   if (!existing) throw new NotFoundError('Lote não encontrado.');
 
   await db.orm.public.Batch.where({ id }).delete();
+
+  await invalidateCatalog(existing.productId);
+
   return NextResponse.json({ success: true }, { status: 200 });
 });

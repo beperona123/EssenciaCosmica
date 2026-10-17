@@ -58,6 +58,11 @@ jest.mock('./fulfilmentOrchestrator', () => ({
   FulfilmentOrchestrator: { onPaymentApproved: (...args: unknown[]) => mockOnPaymentApproved(...args) },
 }));
 
+const mockInvalidateCatalog = jest.fn().mockResolvedValue(undefined);
+jest.mock('@/lib/cache/catalogCache', () => ({
+  invalidateCatalog: (...args: unknown[]) => mockInvalidateCatalog(...args),
+}));
+
 // The CEP check reaches Redis (its lookup cache); it has its own specs.
 const mockAssertMatchesCep = jest.fn().mockResolvedValue(undefined);
 jest.mock('@/services/address.service', () => ({
@@ -209,6 +214,8 @@ describe('OrderRecreationService.recreate', () => {
 
     // Stock decrement (CANCELLED parent) + parent status guard = 2 tx.query calls.
     expect(mockTx.query).toHaveBeenCalledTimes(2);
+    expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
+    expect(mockInvalidateCatalog).toHaveBeenCalledWith(['prod-1']);
   });
 
   it('does not re-decrement stock when re-creating from SEPARATING, and unwinds the parent non-posted shipment + NF-e', async () => {
@@ -228,6 +235,7 @@ describe('OrderRecreationService.recreate', () => {
     expect(mockTx.query).toHaveBeenCalledTimes(1);
     expect(mockCancelShipment).toHaveBeenCalledWith('shipment-1', expect.any(String));
     expect(mockCancelForOrder).toHaveBeenCalledWith('order-1', expect.any(String));
+    expect(mockInvalidateCatalog).not.toHaveBeenCalled();
   });
 
   it('never recomputes prices, even when the product price has since changed', async () => {

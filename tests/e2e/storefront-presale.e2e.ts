@@ -4,6 +4,7 @@ import type { APIResponse, Page } from '@playwright/test';
 import { redis } from '../../src/lib/redis';
 import { db } from '../../src/prisma/db';
 import { testCategoryId } from './category-fixture';
+import { invalidateCatalogServerFree } from '../../src/lib/cache/catalogCache';
 
 const RUN = crypto.randomUUID().slice(0, 8);
 
@@ -113,6 +114,7 @@ async function seedBatch(
     regularPrice: over.regularPrice,
     status: over.status,
   });
+  await invalidateCatalogServerFree(productId);
 }
 
 test.afterAll(async () => {
@@ -124,6 +126,7 @@ test.afterAll(async () => {
     await Promise.all(batches.map((b) => db.orm.public.Batch.where({ id: b.id }).delete().catch(() => {})));
     await db.orm.public.Product.where({ id: p.id }).delete().catch(() => {});
   }
+  await invalidateCatalogServerFree();
 });
 
 test.describe('Storefront pre-sale pricing and display', () => {

@@ -6,6 +6,11 @@ const mockCreate = jest.fn();
 let lockedActiveIds: string[] = [];
 const mockTxUpdate = jest.fn();
 const mockTransaction = jest.fn();
+const mockInvalidateCatalog = jest.fn().mockResolvedValue(undefined);
+
+jest.mock('@/lib/cache/catalogCache', () => ({
+  invalidateCatalog: (...args: unknown[]) => mockInvalidateCatalog(...args),
+}));
 
 jest.mock('@/prisma/db', () => {
   const plan = { returnsRow: () => ({ build: () => ({}) }) };
@@ -96,6 +101,8 @@ describe('createCategory', () => {
     expect(mockCreate.mock.calls[0][0]).toEqual(
       expect.objectContaining({ name: 'Óleo', isActive: true, sortOrder: 0, id: expect.any(String) }),
     );
+    expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
+    expect(mockInvalidateCatalog).toHaveBeenCalledWith();
   });
 
   it('rejects a duplicate name with ConflictError and creates nothing', async () => {
@@ -106,6 +113,7 @@ describe('createCategory', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBeInstanceOf(ConflictError);
     expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockInvalidateCatalog).not.toHaveBeenCalled();
   });
 });
 
@@ -118,6 +126,20 @@ describe('updateCategory', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBeInstanceOf(NotFoundError);
     expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockInvalidateCatalog).not.toHaveBeenCalled();
+  });
+
+  it('updates a category name and invalidates the catalog cache', async () => {
+    mockFirst.mockResolvedValueOnce(OLEO); // existing
+    mockFirst.mockResolvedValueOnce(null); // name not taken
+    mockUpdate.mockResolvedValueOnce({ ...OLEO, name: 'Óleo Essencial' });
+
+    const result = await updateCategory(OLEO.id, { name: 'Óleo Essencial' });
+
+    expect(result).toEqual({ ok: true, value: { ...OLEO, name: 'Óleo Essencial' } });
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Óleo Essencial' }));
+    expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
+    expect(mockInvalidateCatalog).toHaveBeenCalledWith();
   });
 
   it('deactivates a category, inside a transaction, while another category is still active', async () => {
@@ -131,6 +153,8 @@ describe('updateCategory', () => {
     expect(mockTransaction).toHaveBeenCalledTimes(1);
     expect(mockTxUpdate.mock.calls[0][0]).toEqual(expect.objectContaining({ isActive: false }));
     expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
+    expect(mockInvalidateCatalog).toHaveBeenCalledWith();
   });
 
   it('rejects deactivating the only active category with ConflictError, leaving it unchanged', async () => {
@@ -142,7 +166,7 @@ describe('updateCategory', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBeInstanceOf(ConflictError);
     expect(mockTxUpdate).not.toHaveBeenCalled();
-    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockInvalidateCatalog).not.toHaveBeenCalled();
   });
 
   it('allows re-saving an already-inactive category as inactive without the last-active check', async () => {

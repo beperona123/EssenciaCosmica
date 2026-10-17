@@ -166,3 +166,11 @@ jest.mock('axios', () => ({
   patch: jest.fn().mockResolvedValue({ data: {} }),
   delete: jest.fn().mockResolvedValue({ data: {} }),
 }));
+
+jest.mock('next/cache', () => ({
+  cacheLife: jest.fn(),
+  cacheTag: jest.fn(),
+  revalidateTag: jest.fn(),
+  revalidatePath: jest.fn(),
+  updateTag: jest.fn(),
+}));

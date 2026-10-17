@@ -7,6 +7,7 @@ import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import { FulfilmentOrchestrator } from './fulfilmentOrchestrator';
 import { AddressService } from '@/services/address.service';
+import { invalidateCatalog } from '@/lib/cache/catalogCache';
 
 const ELIGIBLE_PARENT_STATUSES = ['PAYMENT_APPROVED', 'SEPARATING', 'CANCELLED'];
 
@@ -84,7 +85,7 @@ export class OrderRecreationService {
     // Outside the transaction: a network lookup has no place inside SERIALIZABLE.
     if (input.correctedAddress) await AddressService.assertMatchesCep(input.correctedAddress);
 
-    const { newId, parentStatus } = await db.transaction(async (tx) => {
+    const { newId, parentStatus, reDecrementedProductIds } = await db.transaction(async (tx) => {
       await tx.execute(db.raw.sql`SET TRANSACTION ISOLATION LEVEL SERIALIZABLE`.affectedCount().build());
 
       const parent = await tx.orm.public.Order.where({ id: parentId }).first();
@@ -262,8 +263,16 @@ export class OrderRecreationService {
         reason: `Recriado de #${parentId}`,
       });
 
-      return { newId, parentStatus: parent.status };
+      return {
+        newId,
+        parentStatus: parent.status,
+        reDecrementedProductIds: parent.status === 'CANCELLED' ? parentItems.map((item) => item.productId) : [],
+      };
     });
+
+    if (reDecrementedProductIds.length > 0) {
+      await invalidateCatalog(reDecrementedProductIds);
+    }
 
     if (parentStatus === 'PAYMENT_APPROVED' || parentStatus === 'SEPARATING') {
       await unwindParentFulfilment(parentId);
