@@ -11,3 +11,13 @@ export const changePasswordSchema = z.object({
   oldPassword: z.string().min(1, 'Senha atual é obrigatória'),
   newPassword: passwordSchema.shape.password,
 });
+
+/** Same trimming and format rule as the sign-up e-mail field (`emailSchema`). */
+export const requestEmailChangeSchema = z.object({
+  currentPassword: z.string().min(1, 'Senha atual é obrigatória'),
+  newEmail: z.string().trim().email('E-mail inválido'),
+});
+
+export const confirmEmailChangeSchema = z.object({
+  code: z.string().regex(/^\d{6}$/, 'Digite o código de 6 dígitos'),
+});

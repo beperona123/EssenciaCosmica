@@ -14,6 +14,7 @@ import { decodeJwt } from 'jose';
 const mockCookieStore = { set: jest.fn(), get: jest.fn(), delete: jest.fn() };
 jest.mock('next/headers', () => ({
   cookies: jest.fn(() => Promise.resolve(mockCookieStore)),
+  headers: jest.fn(() => Promise.resolve(new Headers({ 'x-forwarded-for': '203.0.113.7' }))),
 }));
 
 const mockGetUserAction = jest.fn();
@@ -23,6 +24,14 @@ jest.mock('./authActions', () => ({
 
 const mockUpdatePersonalData = jest.fn();
 const mockCreateOrUpdateMainAddress = jest.fn();
+const mockRequestEmailChange = jest.fn();
+const mockConfirmEmailChange = jest.fn();
+jest.mock('@/services/auth/emailChange.service', () => ({
+  EmailChangeService: {
+    requestEmailChange: (...args: unknown[]) => mockRequestEmailChange(...args),
+    confirmEmailChange: (...args: unknown[]) => mockConfirmEmailChange(...args),
+  },
+}));
 jest.mock('@/services/profile.service', () => ({
   ProfileService: {
     updatePersonalData: (...args: unknown[]) => mockUpdatePersonalData(...args),
@@ -51,8 +60,8 @@ jest.mock('@/services/address.service', () => ({
   AddressService: { assertMatchesCep: (...args: unknown[]) => mockAssertMatchesCep(...args) },
 }));
 
-import { GENERIC_USER_MESSAGES, ValidationError } from '@/lib/errors';
-import { completeProfileAction } from './profileActions';
+import { AuthenticationError, GENERIC_USER_MESSAGES, RateLimitError, ValidationError } from '@/lib/errors';
+import { completeProfileAction, requestEmailChangeAction, confirmEmailChangeAction } from './profileActions';
 
 // The masked shape the /completar-perfil form submits.
 const VALID_DATA = {
@@ -166,5 +175,101 @@ describe('completeProfileAction', () => {
     mockGetUserAction.mockResolvedValueOnce(null);
 
     expect(await completeProfileAction(VALID_DATA)).toEqual({ error: 'Não autenticado', code: 'AUTHENTICATION_ERROR' });
+  });
+});
+
+describe('requestEmailChangeAction', () => {
+  const INPUT = { currentPassword: 'Senha@123', newEmail: 'nova@example.com' };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetUserAction.mockResolvedValue({ userId: 'u1' });
+    mockRequestEmailChange.mockResolvedValue(undefined);
+  });
+
+  it('passes the signed-in user, the input and the client IP to the service', async () => {
+    expect(await requestEmailChangeAction(INPUT)).toEqual({ success: true });
+    expect(mockRequestEmailChange).toHaveBeenCalledWith('u1', INPUT, '203.0.113.7');
+  });
+
+  it('takes the user from the session, never from the input', async () => {
+    await requestEmailChangeAction({ ...INPUT, userId: 'someone-else' } as typeof INPUT);
+    expect(mockRequestEmailChange.mock.calls[0][0]).toBe('u1');
+    expect(mockRequestEmailChange.mock.calls[0][1]).toEqual(INPUT);
+  });
+
+  it('a signed-out caller gets "Não autenticado" and the service is not reached', async () => {
+    mockGetUserAction.mockResolvedValueOnce(null);
+    expect(await requestEmailChangeAction(INPUT)).toEqual({ error: 'Não autenticado', code: 'AUTHENTICATION_ERROR' });
+    expect(mockRequestEmailChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a malformed e-mail', { ...INPUT, newEmail: 'nao-e-email' }],
+    ['an empty password', { ...INPUT, currentPassword: '' }],
+    ['a missing e-mail', { currentPassword: 'Senha@123' }],
+    ['a non-object payload', null],
+  ])('rejects %s with a validation error before the service', async (_label, data) => {
+    const result = await requestEmailChangeAction(data as typeof INPUT);
+    expect(result).toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(mockRequestEmailChange).not.toHaveBeenCalled();
+  });
+
+  it('returns a typed service error as its copy and code', async () => {
+    mockRequestEmailChange.mockRejectedValueOnce(new AuthenticationError('Senha atual incorreta.', 'INVALID_CURRENT_PASSWORD'));
+    expect(await requestEmailChangeAction(INPUT)).toEqual({ error: 'Senha atual incorreta.', code: 'INVALID_CURRENT_PASSWORD' });
+  });
+
+  it('returns a rate-limit error as its copy and code', async () => {
+    mockRequestEmailChange.mockRejectedValueOnce(new RateLimitError('Muitas tentativas.'));
+    expect(await requestEmailChangeAction(INPUT)).toEqual({ error: 'Muitas tentativas.', code: 'TOO_MANY_REQUESTS' });
+  });
+
+  it('an untyped failure becomes generic copy', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockRequestEmailChange.mockRejectedValueOnce(new Error('connect ECONNREFUSED 10.0.0.5:5432'));
+    expect(await requestEmailChangeAction(INPUT)).toEqual({ error: GENERIC_USER_MESSAGES.INTERNAL_SERVER_ERROR, code: 'INTERNAL_SERVER_ERROR' });
+    errorSpy.mockRestore();
+  });
+});
+
+describe('confirmEmailChangeAction', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetUserAction.mockResolvedValue({ userId: 'u1' });
+    mockConfirmEmailChange.mockResolvedValue({ email: 'nova@example.com' });
+  });
+
+  it('confirms with the signed-in user and the code, and returns the new e-mail', async () => {
+    expect(await confirmEmailChangeAction({ code: '123456' })).toEqual({ success: true, email: 'nova@example.com' });
+    expect(mockConfirmEmailChange).toHaveBeenCalledWith('u1', '123456');
+  });
+
+  it('does not touch the session cookies: the buyer stays signed in', async () => {
+    await confirmEmailChangeAction({ code: '123456' });
+    expect(mockCookieStore.set).not.toHaveBeenCalled();
+    expect(mockCookieStore.delete).not.toHaveBeenCalled();
+  });
+
+  it('a signed-out caller gets "Não autenticado"', async () => {
+    mockGetUserAction.mockResolvedValueOnce(null);
+    expect(await confirmEmailChangeAction({ code: '123456' })).toEqual({ error: 'Não autenticado', code: 'AUTHENTICATION_ERROR' });
+    expect(mockConfirmEmailChange).not.toHaveBeenCalled();
+  });
+
+  it.each([['short', '12345'], ['letters', 'abcdef'], ['too long', '1234567'], ['empty', '']])(
+    'rejects a %s code before the service',
+    async (_label, code) => {
+      expect(await confirmEmailChangeAction({ code })).toMatchObject({ code: 'VALIDATION_ERROR' });
+      expect(mockConfirmEmailChange).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns a typed service error as its copy and code', async () => {
+    mockConfirmEmailChange.mockRejectedValueOnce(new AuthenticationError('Código incorreto. Confira e tente novamente.', 'OTP_INVALID'));
+    expect(await confirmEmailChangeAction({ code: '123456' })).toEqual({
+      error: 'Código incorreto. Confira e tente novamente.',
+      code: 'OTP_INVALID',
+    });
   });
 });

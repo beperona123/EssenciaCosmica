@@ -7,8 +7,10 @@ import { getUserAction } from './authActions';
 import { AuthenticationError } from '@/lib/errors';
 import { validationErrorFromZod } from '@/lib/zodValidationError';
 import { toActionError } from '@/lib/actionError';
-import { cookies } from 'next/headers';
-import { updatePersonalDataSchema, changePasswordSchema } from '@/schemas/profile.schema';
+import { cookies, headers } from 'next/headers';
+import { updatePersonalDataSchema, changePasswordSchema, requestEmailChangeSchema, confirmEmailChangeSchema } from '@/schemas/profile.schema';
+import { EmailChangeService } from '@/services/auth/emailChange.service';
+import { getClientIp } from '@/lib/getClientIp';
 import { db } from '@/prisma/db';
 import { ACCESS_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
 import { profileDetailsSchema } from '@/features/profile/schemas/profileDetails.schema';
@@ -89,6 +91,59 @@ export async function changePasswordAction(oldPassword: string, newPassword: str
     return { success: true };
   } catch (error) {
     return toActionError(error, 'changePasswordAction');
+  }
+}
+
+/**
+ * Step 1 of the e-mail change: checks the current password and sends a code to
+ * the new address (profile "Change the account e-mail"). The answer is the same
+ * whether or not that address already has an account.
+ */
+export async function requestEmailChangeAction(data: { currentPassword: string; newEmail: string }) {
+  try {
+    const user = await getUserAction();
+    if (!user || !user.userId) {
+      throw new AuthenticationError('Não autenticado');
+    }
+
+    const parseResult = requestEmailChangeSchema.safeParse(data);
+    if (!parseResult.success) {
+      throw validationErrorFromZod(parseResult.error);
+    }
+
+    await EmailChangeService.requestEmailChange(
+      user.userId,
+      parseResult.data,
+      getClientIp({ headers: await headers() }),
+    );
+
+    return { success: true };
+  } catch (error) {
+    return toActionError(error, 'requestEmailChangeAction');
+  }
+}
+
+/**
+ * Step 2: the code sent to the new address replaces the account e-mail. The
+ * session carries the user id, not the e-mail, so the buyer stays signed in.
+ */
+export async function confirmEmailChangeAction(data: { code: string }) {
+  try {
+    const user = await getUserAction();
+    if (!user || !user.userId) {
+      throw new AuthenticationError('Não autenticado');
+    }
+
+    const parseResult = confirmEmailChangeSchema.safeParse(data);
+    if (!parseResult.success) {
+      throw validationErrorFromZod(parseResult.error);
+    }
+
+    const { email } = await EmailChangeService.confirmEmailChange(user.userId, parseResult.data.code);
+
+    return { success: true, email };
+  } catch (error) {
+    return toActionError(error, 'confirmEmailChangeAction');
   }
 }
 

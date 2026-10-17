@@ -1,7 +1,9 @@
 import { isMockEnabled } from '@/lib/env';
 import { ValidationError } from '@/lib/errors';
+import { maskEmail } from '@/lib/maskEmail';
 import { OTP_COPY, type OtpPurpose } from './email/otpCopy';
 import { sendTransactionalEmail } from './email/sendTransactionalEmail';
+import { escapeHtml } from './email/renderEmail';
 import type { BrevoSendResult } from './email/brevoSender';
 import { OTP_TTL_SECONDS } from './otpConfig';
 
@@ -67,6 +69,30 @@ export async function sendExistingAccountNoticeEmail(email: string): Promise<voi
     vars: {
       title: 'Conta já cadastrada',
       previewText: 'Este e-mail já tem uma conta ativa na Essência Cósmica.',
+      content: contentHtml,
+    },
+    raw: ['content'],
+  });
+}
+
+/**
+ * Tells the account's previous address that the account e-mail was changed
+ * (profile "Change the account e-mail"). The new address is shown masked: this
+ * inbox may no longer belong to the account holder.
+ */
+export async function sendEmailChangedNoticeEmail(previousEmail: string, newEmail: string): Promise<void> {
+  const contentHtml = `
+    <p>O e-mail da sua conta na Essência Cósmica foi alterado para <strong>${escapeHtml(maskEmail(newEmail))}</strong>.</p>
+    <p>A partir de agora, o login e as mensagens da conta usam o novo e-mail. Este endereço não recebe mais avisos sobre ela.</p>
+    <p>Se não foi você, fale com a gente o quanto antes pelos canais de atendimento da loja.</p>
+  `;
+  await sendTransactionalEmail({
+    to: previousEmail,
+    subject: 'O e-mail da sua conta foi alterado',
+    template: 'generic',
+    vars: {
+      title: 'E-mail alterado',
+      previewText: 'O e-mail da sua conta na Essência Cósmica foi trocado.',
       content: contentHtml,
     },
     raw: ['content'],
