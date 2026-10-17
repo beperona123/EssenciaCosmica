@@ -37,6 +37,8 @@ function changeLine(change: ReserveAgainChange): string {
  *
  * - The expiry dialog: items, no live holds, no order awaiting payment and no
  *   Pix screen open. Not dismissable; "Reservar novamente" or "Esvaziar carrinho".
+ *   Two copy variants: 'expired' (live holds lapsed on this visit) vs
+ *   'returned' (buyer restored a cart with already expired holds).
  * - The outcome dialogs for a partial or sold-out re-reservation, wherever it
  *   was triggered ("Reserving again reports what could not be held").
  * - The pending-order check: on load, on focus and just after the Pix
@@ -44,7 +46,7 @@ function changeLine(change: ReserveAgainChange): string {
  */
 export function ReservationExpiryHost() {
   const router = useRouter();
-  const { status, ttlSeconds, reserveAgain, lastOutcome, dismissOutcome, refresh } = useCartReservations();
+  const { status, ttlSeconds, reserveAgain, lastOutcome, dismissOutcome, refresh, expiryReason } = useCartReservations();
   const itemCount = useCartStore((s) => s.items.length);
   const pendingOrder = useCartStore((s) => s.pendingOrder);
   const clearCart = useCartStore((s) => s.clearCart);
@@ -140,8 +142,16 @@ export function ReservationExpiryHost() {
         isOpen={isExpiryOpen}
         dismissible={false}
         onClose={() => {}}
-        title="O tempo da sua reserva acabou"
-        message={`Seus itens ficaram reservados por ${ttlMinutes} ${ttlMinutes === 1 ? 'minuto' : 'minutos'} e voltaram ao estoque. Quer reservá-los de novo?`}
+        title={
+          expiryReason === 'expired'
+            ? 'Infelizmente, o tempo do seu carrinho expirou'
+            : 'Você tinha itens no seu carrinho'
+        }
+        message={
+          expiryReason === 'expired'
+            ? `Seguramos seus itens por ${ttlMinutes} ${ttlMinutes === 1 ? 'minuto' : 'minutos'} e eles voltaram ao estoque. Quer reservá-los de novo?`
+            : 'A reserva deles acabou enquanto você estava fora. Quer reservá-los novamente para comprar?'
+        }
         onConfirm={handleReserveAgain}
         confirmText="Reservar novamente"
         onCancel={handleEmptyCart}
