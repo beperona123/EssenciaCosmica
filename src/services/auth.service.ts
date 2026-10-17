@@ -20,6 +20,7 @@ import { db } from '@/prisma/db';
 import { RateLimiter } from '@/lib/rateLimiter';
 import { OTP_TTL_SECONDS } from './otpConfig';
 import { AddressService } from '@/services/address.service';
+import { authProviderOf } from '@/lib/auth/authProvider';
 
 /** How long a just-rotated refresh token is still honoured (design D4). */
 const REFRESH_GRACE_SECONDS = 30;
@@ -126,7 +127,7 @@ export class AuthService {
     if (existingUser) {
       await this.storeDecoyCode(`otp:register:${this.hashValue(email)}`);
       await deliverRegistrationEmail(() =>
-        existingUser.authProvider === 'GOOGLE'
+        authProviderOf(existingUser.authProvider) === 'GOOGLE'
           ? sendGoogleAccountNoticeEmail(email)
           : sendExistingAccountNoticeEmail(email),
       );
@@ -212,9 +213,14 @@ export class AuthService {
       return;
     }
 
-    if (user.authProvider === 'GOOGLE') {
+    const provider = authProviderOf(user.authProvider);
+    if (provider === 'GOOGLE') {
       await this.storeDecoyCode(`otp:reset:${this.hashValue(email)}`);
       await this.deliverResetEmail(() => sendGoogleAccountNoticeEmail(email));
+      return;
+    }
+    if (provider !== 'LOCAL') {
+      await this.storeDecoyCode(`otp:reset:${this.hashValue(email)}`);
       return;
     }
 
@@ -380,7 +386,12 @@ export class AuthService {
     return { accessToken, refreshToken: rawRefreshToken };
   }
 
-  static async login(email: string, password: string, ip: string): Promise<{ accessToken: string, refreshToken: string }> {
+  static async login(
+    email: string,
+    password: string,
+    ip: string,
+    options?: { allowAdmin?: boolean }
+  ): Promise<{ accessToken: string, refreshToken: string }> {
     email = email.trim().toLowerCase();
     await RateLimiter.check({
       prefix: 'login',
@@ -392,7 +403,16 @@ export class AuthService {
     });
 
     const user = await db.orm.public.User.where({ email }).first();
-    if (!user || !user.passwordHash || user.authProvider === 'GOOGLE') {
+    const provider = authProviderOf(user?.authProvider);
+    const isAdmin = user?.role === 'ADMIN';
+
+    if (
+      !user ||
+      !user.passwordHash ||
+      provider !== 'LOCAL' ||
+      (isAdmin && !options?.allowAdmin) ||
+      (!isAdmin && user.role !== 'CUSTOMER')
+    ) {
       throw new AuthenticationError('Credenciais inválidas');
     }
 
@@ -410,7 +430,7 @@ export class AuthService {
         userId: user.id,
         role: user.role,
         firstName: user.name ? user.name.split(' ')[0] : 'User',
-        authProvider: user.authProvider,
+        authProvider: provider,
         isProfileComplete,
       };
       const token = await signAccessToken(jwtPayload);
@@ -444,7 +464,8 @@ export class AuthService {
     });
 
     const user = await db.orm.public.User.where({ email }).first();
-    if (!user || !user.passwordHash || user.authProvider === 'GOOGLE' || user.role !== 'ADMIN') {
+    const provider = authProviderOf(user?.authProvider);
+    if (!user || !user.passwordHash || provider !== 'LOCAL' || user.role !== 'ADMIN') {
       throw new AuthenticationError('Credenciais inválidas ou acesso não autorizado');
     }
 
@@ -494,8 +515,8 @@ export class AuthService {
 
     await redis.del(`otp:admin_mfa:${emailHash}`);
 
-    // Call login directly since we just verified password again before calling this (or we verify it inside login anyway)
-    return this.login(email, password, ip);
+    // Call login with allowAdmin: true since we just verified admin credentials + MFA code
+    return this.login(email, password, ip, { allowAdmin: true });
   }
 
   /**
@@ -600,12 +621,16 @@ export class AuthService {
   static async reissueAccessToken(userId: string): Promise<string> {
     const user = await db.orm.public.User.where({ id: userId }).first();
     if (!user) throw new NotFoundError('Usuário não encontrado');
+    if (user.role === 'ADMIN' || user.role !== 'CUSTOMER') {
+      throw new AuthorizationError('Acesso não autorizado', 'NOT_AUTHORIZED');
+    }
 
+    const provider = authProviderOf(user.authProvider) ?? user.authProvider;
     const jwtPayload: JwtPayload = {
       userId: user.id,
       role: user.role,
       firstName: user.name ? user.name.split(' ')[0] : 'User',
-      authProvider: user.authProvider,
+      authProvider: provider,
       isProfileComplete: await this.isProfileComplete(user),
     };
     return signAccessToken(jwtPayload);
@@ -666,14 +691,26 @@ export class AuthService {
       let user = await tx.orm.public.User.where({ email }).first();
 
       if (user) {
-        if (user.authProvider === 'LOCAL') {
+        if (user.role === 'ADMIN') {
+          console.warn(`[AuthService] Google sign-in refused for admin user id ${user.id}`);
+          throw new AuthenticationError('Acesso não permitido', 'GOOGLE_AUTH_FAILED');
+        }
+
+        const provider = authProviderOf(user.authProvider);
+        if (provider === 'LOCAL') {
           throw new ConflictError('Este e-mail já está em uso por uma conta local. Faça login com sua senha.', 'OAUTH_CONFLICT');
+        }
+
+        if (provider !== 'GOOGLE' || user.role !== 'CUSTOMER') {
+          console.warn(`[AuthService] Google sign-in refused for user id ${user.id} with provider ${user.authProvider} and role ${user.role}`);
+          throw new AuthenticationError('Acesso não permitido', 'GOOGLE_AUTH_FAILED');
         }
       } else {
         user = await tx.orm.public.User.create({
           id: crypto.randomUUID(),
           email,
           name,
+          role: 'CUSTOMER',
           authProvider: 'GOOGLE',
           updatedAt: new Date(),
         });
@@ -686,7 +723,7 @@ export class AuthService {
         userId: user.id,
         role: user.role,
         firstName: user.name ? user.name.split(' ')[0] : 'User',
-        authProvider: user.authProvider,
+        authProvider: 'GOOGLE',
         isProfileComplete: profileComplete,
       };
       const token = await signAccessToken(jwtPayload);

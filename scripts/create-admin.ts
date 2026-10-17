@@ -53,7 +53,7 @@ async function main() {
     email: normalizedEmail,
     passwordHash: await hashPassword(password),
     role: 'ADMIN',
-    authProvider: 'local',
+    authProvider: 'LOCAL',
     updatedAt: new Date(),
   });
 

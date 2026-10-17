@@ -15,7 +15,8 @@ const config = {
     "(^|/)email\\.service$": "<rootDir>/tests/integration/__mocks__/email.service.ts",
     "^@/(.*)$": "<rootDir>/src/$1",
     "^jose$": "<rootDir>/tests/integration/__mocks__/jose.ts",
-    "^next/cache$": "<rootDir>/tests/integration/__mocks__/next-cache.ts"
+    "^next/cache$": "<rootDir>/tests/integration/__mocks__/next-cache.ts",
+    "^next/headers$": "<rootDir>/tests/integration/__mocks__/next-headers.ts"
   },
   globalSetup: "<rootDir>/tests/integration/global-setup.ts",
   setupFilesAfterEnv: ["<rootDir>/tests/integration/setup.ts"],

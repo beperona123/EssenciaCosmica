@@ -22,6 +22,7 @@ import {
 } from '@/services/email.service';
 import { AuthService, otpExpiredError, otpInvalidError } from '@/services/auth.service';
 import { OTP_TTL_SECONDS } from '@/services/otpConfig';
+import { authProviderOf } from '@/lib/auth/authProvider';
 
 const PENDING_KEY_PREFIX = 'otp:email_change:';
 const RATE_WINDOW_SECONDS = 900;
@@ -103,7 +104,7 @@ export class EmailChangeService {
     if (!user) throw new NotFoundError('Usuário não encontrado');
 
     // design D3: a Google account's e-mail comes from Google.
-    if (user.authProvider === 'GOOGLE' || !user.passwordHash) {
+    if (authProviderOf(user.authProvider) === 'GOOGLE' || !user.passwordHash) {
       throw new AuthorizationError(NOT_ALLOWED_MESSAGE, 'EMAIL_CHANGE_NOT_ALLOWED');
     }
 

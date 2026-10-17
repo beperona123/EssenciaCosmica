@@ -31,6 +31,7 @@
     "worktree:test-env": "tsx scripts/worktree-test-env.ts",
     "admin:create": "tsx scripts/create-admin.ts",
     "user:delete": "tsx scripts/delete-user.ts",
+    "auth-providers:normalize": "tsx scripts/normalize-auth-providers.ts",
     "nfe:live-check": "tsx scripts/nfe-live-check.ts",
     "abacatepay:live-check": "tsx scripts/abacatepay-live-check.ts",
     "superfrete:live-check": "tsx scripts/superfrete-live-check.ts",

@@ -12,4 +12,5 @@ export const googleTokenResponseSchema = z.looseObject({
 export const googleUserInfoSchema = z.looseObject({
   email: z.email(),
   name: z.string().optional(),
+  verified_email: z.literal(true),
 });
