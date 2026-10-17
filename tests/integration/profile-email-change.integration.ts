@@ -3,6 +3,7 @@ import { EmailChangeService } from '@/services/auth/emailChange.service';
 import { db } from '@/prisma/db';
 import { redis } from '@/lib/redis';
 import { ApplicationError, AuthenticationError, AuthorizationError, RateLimitError, ValidationError } from '@/lib/errors';
+import { isUniqueViolation } from '@/lib/isUniqueViolation';
 import { __clearSentEmails, __sentEmails, __setFailNextEmailSend } from './__mocks__/email.service';
 
 const OLD_EMAIL = 'antiga@test.com';
@@ -199,6 +200,19 @@ describe('Profile e-mail change (real PostgreSQL + Redis)', () => {
       expect(error.code).toBe('OTP_EXPIRED');
       expect((await db.orm.public.User.where({ id: userId }).first())!.email).toBe(OLD_EMAIL);
     });
+  });
+
+  it("recognises the real driver's unique-index error on User.email (what stops two concurrent changes to one address)", async () => {
+    await registerBuyer(NEW_EMAIL);
+
+    const failure = await db.orm.public.User.where({ id: userId }).update({ email: NEW_EMAIL }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    expect(failure).not.toBeNull();
+    expect(isUniqueViolation(failure, 'User_email_key')).toBe(true);
+    expect((await db.orm.public.User.where({ id: userId }).first())!.email).toBe(OLD_EMAIL);
   });
 
   it('limits code requests per account', async () => {

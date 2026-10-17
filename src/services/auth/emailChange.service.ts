@@ -5,6 +5,7 @@ import { db } from '@/prisma/db';
 import { mockOtp } from '@/lib/env';
 import { comparePassword } from '@/lib/auth/password';
 import { RateLimiter } from '@/lib/rateLimiter';
+import { isUniqueViolation } from '@/lib/isUniqueViolation';
 import {
   AuthenticationError,
   AuthorizationError,
@@ -179,10 +180,19 @@ export class EmailChangeService {
       }
 
       const previous = user.email;
-      await tx.orm.public.User.where({ id: userId }).update({
-        email: pending.newEmail,
-        updatedAt: new Date(),
-      });
+      try {
+        await tx.orm.public.User.where({ id: userId }).update({
+          email: pending.newEmail,
+          updatedAt: new Date(),
+        });
+      } catch (error) {
+        // The holder check above is not atomic: the unique index is what
+        // stops two changes to one address racing past it.
+        if (isUniqueViolation(error, 'User_email_key')) {
+          throw new ConflictError(EMAIL_IN_USE_MESSAGE, 'EMAIL_IN_USE');
+        }
+        throw error;
+      }
       return previous;
     });
 

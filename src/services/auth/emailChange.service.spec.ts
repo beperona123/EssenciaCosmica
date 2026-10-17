@@ -417,6 +417,32 @@ describe('EmailChangeService', () => {
       expect(mockSendEmailChangedNoticeEmail).not.toHaveBeenCalled();
     });
 
+    it('if the unique index rejects the swap (a concurrent change took the address), it is a conflict, not a 500', async () => {
+      const code = await requestAndGetCode();
+      mockUserUpdate.mockImplementationOnce(() => {
+        throw Object.assign(new Error('duplicate key value violates unique constraint "User_email_key"'), {
+          name: 'SqlQueryError',
+          sqlState: '23505',
+          constraint: 'User_email_key',
+        });
+      });
+
+      const error = await caught(EmailChangeService.confirmEmailChange(USER_ID, code));
+
+      expect(error).toBeInstanceOf(ConflictError);
+      expect(error.code).toBe('EMAIL_IN_USE');
+      expect(mockSendEmailChangedNoticeEmail).not.toHaveBeenCalled();
+    });
+
+    it('any other failure of the swap is not disguised as a conflict', async () => {
+      const code = await requestAndGetCode();
+      mockUserUpdate.mockImplementationOnce(() => {
+        throw new Error('connection reset');
+      });
+
+      await expect(EmailChangeService.confirmEmailChange(USER_ID, code)).rejects.toThrow('connection reset');
+    });
+
     it('a failed notice to the previous address does not undo or fail the change', async () => {
       const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
       const code = await requestAndGetCode();
