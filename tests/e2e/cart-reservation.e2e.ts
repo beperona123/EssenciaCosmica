@@ -194,46 +194,59 @@ test.describe('Cart stock reservation', () => {
     await expect(page.getByTestId('reservation-countdown').first()).toHaveText(/Seus itens estão reservados por \d{2}:\d{2}/);
   });
 
-  test('expiry on the home page opens a dialog that survives reload and Escape until the cart is emptied', async ({ page }) => {
+  test('active expiry on the home page smoothly opens the cart drawer with calm reassurance and no modal', async ({ page }) => {
     const { productId, batchId } = await seedBatch(50);
     const cartToken = await holdFor(page, batchId, 2);
     await shortenHold(batchId, cartToken, 4);
     await seedCart(page, cartStorage(productId, 2));
 
     await page.goto('/');
+    // Active expiry opens the cart drawer with calm reassurance and "Reservar novamente" button
+    await expect(page.getByRole('button', { name: 'Reservar novamente' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('A reserva temporária dos seus itens expirou')).toBeVisible();
+    await expect(page.getByText('Prioridade liberada')).toBeVisible();
+    // No blocking FeedbackModal
+    await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
+  });
+
+  test('expiry on checkout page (/carrinho) shows non-dismissable dialog until cart is emptied', async ({ page }) => {
+    const email = `resv-e2e-exp-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+    await registerCustomer(page, email);
+    const { productId, batchId } = await seedBatch(50);
+    const cartToken = await holdFor(page, batchId, 2);
+    await shortenHold(batchId, cartToken, 4);
+    await seedCart(page, cartStorage(productId, 2));
+
+    await page.goto('/carrinho');
     const dialog = page.getByTestId('feedback-modal');
     await expect(dialog.getByText(EXPIRED_TITLE)).toBeVisible({ timeout: 15000 });
-    await expect(dialog.getByText(/Seguramos seus itens por 15 minutos e eles voltaram ao estoque/)).toBeVisible();
+    await expect(dialog.getByText(/Seguramos seus itens por 30 minutos e eles voltaram ao estoque/)).toBeVisible();
 
     // Not dismissable: no close button, Escape does nothing.
     await expect(dialog.getByRole('button', { name: 'Fechar' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(dialog.getByText(EXPIRED_TITLE)).toBeVisible();
 
-    // A return visit with the same expired cart asks again.
-    await page.reload();
-    await expect(page.getByTestId('feedback-modal').getByText(RETURNED_TITLE)).toBeVisible();
-    await expect(page.getByTestId('feedback-modal').getByText(/A reserva deles acabou enquanto você estava fora/)).toBeVisible();
-
-    await page.getByTestId('feedback-modal').getByRole('button', { name: 'Esvaziar carrinho' }).click();
-    await expect(page.getByTestId('feedback-modal')).toBeHidden();
+    await dialog.getByRole('button', { name: 'Esvaziar carrinho' }).click();
+    await expect(dialog).toBeHidden();
     expect((await persistedCart(page)).items).toEqual([]);
-
-    await page.reload();
-    await page.getByTestId('header-cart-trigger').click();
-    await expect(page.getByText('Seu carrinho está vazio')).toBeVisible();
-    await expect(page.getByText(EXPIRED_TITLE)).toHaveCount(0);
-    await expect(page.getByText(RETURNED_TITLE)).toHaveCount(0);
   });
 
-  test('a seeded saved cart with no holds opened fresh shows "Você tinha itens no seu carrinho"', async ({ page }) => {
+  test('returning to the storefront with an expired cart does not open any modal or cart drawer', async ({ page }) => {
     const { productId } = await seedBatch(50);
     await seedCart(page, cartStorage(productId, 1));
 
     await page.goto('/');
-    const dialog = page.getByTestId('feedback-modal');
-    await expect(dialog.getByText(RETURNED_TITLE)).toBeVisible();
-    await expect(dialog.getByText(/A reserva deles acabou enquanto você estava fora/)).toBeVisible();
+    // No modal dialog
+    await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
+    await expect(page.getByText(RETURNED_TITLE)).toHaveCount(0);
+    // Drawer stays closed
+    await expect(page.getByRole('button', { name: 'Reservar novamente' })).toHaveCount(0);
+
+    // Opening the drawer manually shows the calm unreserved state
+    await page.getByTestId('header-cart-trigger').click();
+    await expect(page.getByText('A reserva temporária dos seus itens expirou')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reservar novamente' })).toBeVisible();
   });
 
   test('empty cart, complete profile, "Comprar agora" leads to /carrinho with countdown and no expiry modal', async ({ page }) => {
@@ -275,7 +288,7 @@ test.describe('Cart stock reservation', () => {
     await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
   });
 
-  test('empty cart, "Adicionar ao carrinho" shows success toast, header countdown and no expiry modal', async ({ page }) => {
+  test('empty cart, "Adicionar ao carrinho" shows success toast, auto-opens header cart drawer and no expiry modal', async ({ page }) => {
     const { productId } = await seedBatch(50);
 
     await page.goto('/');
@@ -285,8 +298,9 @@ test.describe('Cart stock reservation', () => {
 
     await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
     await expect(page.getByText('Produto adicionado ao carrinho!')).toBeVisible();
-    await page.getByTestId('header-cart-trigger').click();
+    // Drawer auto-opens immediately
     await expect(page.getByTestId('reservation-countdown').first()).toHaveText(/Seus itens estão reservados por \d{2}:\d{2}/);
+    await expect(page.getByText(/Se o tempo terminar, você não perde o carrinho/)).toBeVisible();
     await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
   });
 
@@ -324,7 +338,9 @@ test.describe('Cart stock reservation', () => {
     await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
   });
 
-  test('reserving again with part of the stock gone lowers the line and lists the change', async ({ page, browser }) => {
+  test('reserving again on checkout with part of the stock gone lowers the line and lists the change', async ({ page, browser }) => {
+    const email = `resv-e2e-partial-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+    await registerCustomer(page, email);
     const { productId, batchId } = await seedBatch(5);
     const other = await browser.newContext();
     try {
@@ -333,7 +349,7 @@ test.describe('Cart stock reservation', () => {
       expect((await taken.json()).granted).toBe(4);
       await seedCart(page, cartStorage(productId, 3));
 
-      await page.goto('/');
+      await page.goto('/carrinho');
       const dialog = page.getByTestId('feedback-modal');
       await dialog.getByRole('button', { name: 'Reservar novamente' }).click();
 
@@ -349,7 +365,30 @@ test.describe('Cart stock reservation', () => {
     }
   });
 
+  test('reserving again from the header cart window with part of the stock gone lowers the line and shows inline notice without modal', async ({ page, browser }) => {
+    const { productId, batchId } = await seedBatch(5);
+    const other = await browser.newContext();
+    try {
+      const taken = await other.request.put('/api/cart/reservations', { data: { batchId, quantity: 4 } });
+      expect((await taken.json()).granted).toBe(4);
+      await seedCart(page, cartStorage(productId, 3));
+
+      await page.goto('/');
+      await page.getByTestId('header-cart-trigger').click();
+      await page.getByRole('button', { name: 'Reservar novamente' }).click();
+
+      await expect(page.getByText('Alguns itens foram ajustados de acordo com o estoque disponível:')).toBeVisible();
+      await expect(page.getByText(`${PRODUCT_NAME}: você queria 3, restam 1`)).toBeVisible();
+      expect((await persistedCart(page)).items.map((i) => i.quantity)).toEqual([1]);
+      await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
+    } finally {
+      await other.close();
+    }
+  });
+
   test('reserving again with everything sold out empties the cart and leads back to the store', async ({ page, browser }) => {
+    const email = `resv-e2e-soldout-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+    await registerCustomer(page, email);
     const { productId, batchId } = await seedBatch(2);
     const other = await browser.newContext();
     try {

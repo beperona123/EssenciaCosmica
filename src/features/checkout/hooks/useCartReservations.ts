@@ -22,7 +22,7 @@ import { useCartStore } from '@/store/useCartStore';
  */
 
 const ENDPOINT = '/api/cart/reservations';
-const DEFAULT_TTL_SECONDS = 900;
+const DEFAULT_TTL_SECONDS = 1800;
 
 /** The last stretch of a hold, shown with the warning colour. */
 export const ENDING_THRESHOLD_SECONDS = 120;

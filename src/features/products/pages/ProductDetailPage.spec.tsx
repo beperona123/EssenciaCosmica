@@ -33,9 +33,10 @@ jest.mock('next/image', () => ({
 
 const addItem = jest.fn();
 const updateQuantity = jest.fn();
+const openCartDrawer = jest.fn();
 let cartItems: Array<{ productId: string; quantity: number }> = [];
 jest.mock('@/store/useCartStore', () => ({
-  useCartStore: () => ({ addItem, updateQuantity, items: cartItems }),
+  useCartStore: () => ({ addItem, updateQuantity, openCartDrawer, items: cartItems }),
 }));
 
 const reserve = jest.fn();
@@ -99,6 +100,7 @@ describe('ProductDetailPage add-to-cart reservation', () => {
     );
     expect(addItem).toHaveBeenCalledWith(expect.objectContaining({ productId: 'prod-1', quantity: 1 }));
     expect(toastSuccess).toHaveBeenCalledWith('Produto adicionado ao carrinho!');
+    expect(openCartDrawer).toHaveBeenCalled();
   });
 
   it('shows "Apenas N unidades disponíveis" and does not add when the grant is 0', async () => {

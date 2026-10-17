@@ -35,7 +35,10 @@ interface CartState {
   isCheckoutFlow: boolean;
   selectedAddressId: string | null;
   pendingOrder: PendingOrder | null;
+  isCartDrawerOpen: boolean;
 
+  openCartDrawer: () => void;
+  closeCartDrawer: () => void;
   addItem: (item: CartItem) => void;
   removeItem: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
@@ -66,6 +69,10 @@ export const useCartStore = create<CartState>()(
       isCheckoutFlow: false,
       selectedAddressId: null,
       pendingOrder: null,
+      isCartDrawerOpen: false,
+
+      openCartDrawer: () => set({ isCartDrawerOpen: true }),
+      closeCartDrawer: () => set({ isCartDrawerOpen: false }),
 
       addItem: (item) => set((state) => {
         const existingItem = state.items.find((i) => i.productId === item.productId);
@@ -131,6 +138,14 @@ export const useCartStore = create<CartState>()(
       // A cart persisted before `pendingOrder` existed keeps the initial
       // `null`: the default shallow merge only overrides keys it has.
       name: 'cart-storage',
+      partialize: (state) => ({
+        items: state.items,
+        checkoutCep: state.checkoutCep,
+        checkoutShippingCost: state.checkoutShippingCost,
+        isCheckoutFlow: state.isCheckoutFlow,
+        selectedAddressId: state.selectedAddressId,
+        pendingOrder: state.pendingOrder,
+      }),
     }
   )
 );

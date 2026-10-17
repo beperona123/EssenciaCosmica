@@ -40,29 +40,52 @@ interface PublicHeaderProps {
 
 export function PublicHeader({ navItems = [], centerContent, animateIntro = false, isRevealed = true }: PublicHeaderProps & { animateIntro?: boolean, isRevealed?: boolean }) {
   const { isAuthenticated, user } = useAuth();
-  const { items } = useCartStore();
+  const { items, isCartDrawerOpen, openCartDrawer, closeCartDrawer } = useCartStore();
   const totalQuantity = items.reduce((acc, item) => acc + item.quantity, 0);
   const [activeMenu, setActiveMenu] = useState<MenuType>('none');
   const { showOverlay } = useTransition();
   const isHidden = showOverlay || (animateIntro && !isRevealed);
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const lastCartHoverRef = useRef<number>(0);
+  const lastAuthHoverRef = useRef<number>(0);
 
   const clearMenuTimer = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
+  };
+
+  const handleSetActiveMenu = (menu: MenuType) => {
+    setActiveMenu(menu);
+    if (menu === 'cart') {
+      openCartDrawer();
+    } else if (activeMenu === 'cart' || isCartDrawerOpen) {
+      closeCartDrawer();
+    }
   };
 
   const startMenuTimer = () => {
     if (typeof window !== 'undefined' && window.innerWidth > 1024) {
       clearMenuTimer();
       timerRef.current = setTimeout(() => {
-        setActiveMenu('none');
+        handleSetActiveMenu('none');
       }, 20000);
     }
   };
 
   useEffect(() => {
-    return () => clearMenuTimer();
+    const unsub = useCartStore.subscribe((state, prevState) => {
+      if (state.isCartDrawerOpen !== prevState.isCartDrawerOpen) {
+        if (state.isCartDrawerOpen) {
+          setActiveMenu('cart');
+        } else {
+          setActiveMenu((prev) => (prev === 'cart' ? 'none' : prev));
+        }
+      }
+    });
+    return () => {
+      unsub();
+      clearMenuTimer();
+    };
   }, []);
 
 
@@ -114,9 +137,10 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
             <div
               className="relative flex items-center justify-center"
               onMouseEnter={() => {
-                if (typeof window !== 'undefined' && window.innerWidth > 1024) {
+                if (typeof window !== 'undefined' && window.innerWidth > 1024 && activeMenu !== 'auth') {
+                  lastCartHoverRef.current = Date.now();
                   clearMenuTimer();
-                  setActiveMenu('cart');
+                  handleSetActiveMenu('cart');
                 }
               }}
               onMouseLeave={startMenuTimer}
@@ -126,10 +150,14 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                 aria-label="Abrir carrinho"
                 className={`relative z-50 text-[color:var(--color-text-on-image-dark)] transition-colors cursor-pointer ${activeMenu === 'cart' ? 'drop-shadow-[0_0_12px_var(--color-surface)]' : 'hover:drop-shadow-[0_0_12px_var(--color-surface)] drop-shadow-sm/60 md:drop-shadow-md/60'}`}
                 onClick={() => {
+                  if (Date.now() - lastCartHoverRef.current < 500) {
+                    handleSetActiveMenu('cart');
+                    return;
+                  }
                   if (activeMenu === 'cart') {
-                    setActiveMenu('none');
+                    handleSetActiveMenu('none');
                   } else {
-                    setActiveMenu('cart');
+                    handleSetActiveMenu('cart');
                   }
                 }}
               >
@@ -158,7 +186,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
               </button>
               <HeaderDropdownWindow
                 activeMenu={activeMenu === 'cart' ? 'cart' : 'none'}
-                onClose={() => setActiveMenu('none')}
+                onClose={() => handleSetActiveMenu('none')}
                 onOverlayEnter={startMenuTimer}
               />
             </div>
@@ -167,9 +195,10 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
             <div
               className="relative flex items-center justify-center"
               onMouseEnter={() => {
-                if (typeof window !== 'undefined' && window.innerWidth > 1024) {
+                if (typeof window !== 'undefined' && window.innerWidth > 1024 && !isCartDrawerOpen) {
+                  lastAuthHoverRef.current = Date.now();
                   clearMenuTimer();
-                  setActiveMenu('auth');
+                  handleSetActiveMenu('auth');
                 }
               }}
               onMouseLeave={startMenuTimer}
@@ -177,10 +206,14 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
               <button
                 className={`relative z-50 flex items-end justify-center gap-1 text-[color:var(--color-text-on-image-dark)] transition-colors cursor-pointer ${activeMenu === 'auth' ? 'drop-shadow-[0_0_12px_var(--color-surface)]' : 'hover:drop-shadow-[0_0_12px_var(--color-surface)] drop-shadow-sm/60 md:drop-shadow-md/60'}`}
                 onClick={() => {
+                  if (Date.now() - lastAuthHoverRef.current < 500) {
+                    handleSetActiveMenu('auth');
+                    return;
+                  }
                   if (activeMenu === 'auth') {
-                    setActiveMenu('none');
+                    handleSetActiveMenu('none');
                   } else {
-                    setActiveMenu('auth');
+                    handleSetActiveMenu('auth');
                   }
                 }}
                 data-testid="profile-menu-trigger"
@@ -193,7 +226,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
               </button>
               <HeaderDropdownWindow
                 activeMenu={activeMenu === 'auth' ? 'auth' : 'none'}
-                onClose={() => setActiveMenu('none')}
+                onClose={() => handleSetActiveMenu('none')}
                 onOverlayEnter={startMenuTimer}
               />
             </div>

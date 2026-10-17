@@ -191,6 +191,18 @@ describe('useCartReservations', () => {
     expect(ENDING_THRESHOLD_SECONDS).toBe(120);
   });
 
+  it('defaults ttlSeconds to 1800 when omitted by the endpoint', async () => {
+    useCartStore.setState({ items: [LINE('p1', 1)] });
+    const far = new Date(Date.now() + 600_000).toISOString();
+    mockGet.mockReturnValue(
+      ok({ holds: [{ batchId: 'b1', quantity: 1, expiresAt: far }], soonestExpiresAt: far }),
+    );
+
+    const { result } = renderHook(() => useCartReservations());
+    await waitFor(() => expect(result.current.status).toBe('reserved'));
+    expect(result.current.ttlSeconds).toBe(1800);
+  });
+
   it('a cart with items but no live holds is unreserved; an empty cart is idle', async () => {
     mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
     useCartStore.setState({ items: [LINE('p1', 1)] });

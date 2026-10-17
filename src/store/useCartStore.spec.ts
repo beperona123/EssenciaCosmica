@@ -8,6 +8,7 @@ describe('useCartStore', () => {
       isCheckoutFlow: false,
       selectedAddressId: null,
       pendingOrder: null,
+      isCartDrawerOpen: false,
     });
   });
 
@@ -107,6 +108,26 @@ describe('useCartStore', () => {
   it('should set isCheckoutFlow', () => {
     useCartStore.getState().setIsCheckoutFlow(true);
     expect(useCartStore.getState().isCheckoutFlow).toBe(true);
+  });
+
+  describe('cart drawer UI state', () => {
+    it('initializes isCartDrawerOpen as false', () => {
+      expect(useCartStore.getState().isCartDrawerOpen).toBe(false);
+    });
+
+    it('opens and closes the cart drawer', () => {
+      useCartStore.getState().openCartDrawer();
+      expect(useCartStore.getState().isCartDrawerOpen).toBe(true);
+
+      useCartStore.getState().closeCartDrawer();
+      expect(useCartStore.getState().isCartDrawerOpen).toBe(false);
+    });
+
+    it('does not persist isCartDrawerOpen in localStorage', () => {
+      useCartStore.getState().openCartDrawer();
+      const persisted = JSON.parse(window.localStorage.getItem('cart-storage') || '{}');
+      expect(persisted.state?.isCartDrawerOpen).toBeUndefined();
+    });
   });
   describe('pendingOrder (an order awaiting payment owns the cart)', () => {
     const ITEM = { productId: '1', name: 'P', category: 'C', image: 'i', price: 10, quantity: 1 };

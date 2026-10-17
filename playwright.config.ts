@@ -73,6 +73,7 @@ export default defineConfig({
       // The test tier is the only one that allows the MOCK_* flags below
       // (`environment-tiers`); set here too so it never depends on .env.test.
       APP_ENV: 'test',
+      CART_RESERVATION_TTL_SECONDS: '1800',
       // `next start` also loads the developer's .env, which in the dev tier points
       // S3_ENDPOINT at the local S3 store; the test tier refuses it, so blank it (empty is kept).
       S3_ENDPOINT: '',

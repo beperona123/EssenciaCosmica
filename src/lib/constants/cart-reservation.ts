@@ -18,11 +18,11 @@
  * found gone. The per-cart set keeps "refresh every hold" and `GET` O(holds).
  */
 
-/** Hold lifetime in seconds. Overridable without a code change; default 900 (15 min). */
+/** Hold lifetime in seconds. Overridable without a code change; default 1800 (30 min). */
 export const CART_RESERVATION_TTL_SECONDS = (() => {
   const raw = process.env.CART_RESERVATION_TTL_SECONDS;
   const parsed = raw ? Number.parseInt(raw, 10) : NaN;
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : 900;
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1800;
 })();
 
 /** Name of the httpOnly cookie carrying the opaque cart reservation identity. */

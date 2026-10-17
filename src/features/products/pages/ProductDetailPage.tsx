@@ -88,7 +88,7 @@ function ProductDetailView({ product }: { product: StorefrontProductDetail }) {
     return price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
-  const { addItem, updateQuantity, items } = useCartStore();
+  const { addItem, updateQuantity, openCartDrawer, items } = useCartStore();
   const { reserve } = useCartReservations();
   const { pending: isReserving, run: runReservation } = useAsyncGuard();
 
@@ -137,7 +137,10 @@ function ProductDetailView({ product }: { product: StorefrontProductDetail }) {
   const handleAddToCart = () =>
     runReservation(async () => {
       const outcome = await reserveOneMore();
-      if (outcome === 'full') toast.success('Produto adicionado ao carrinho!');
+      if (outcome === 'full') {
+        toast.success('Produto adicionado ao carrinho!');
+        openCartDrawer();
+      }
     });
 
   return (
