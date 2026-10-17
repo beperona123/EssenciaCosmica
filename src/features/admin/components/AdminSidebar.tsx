@@ -96,7 +96,7 @@ export function AdminSidebar() {
 
   const handleLogout = async () => {
     try {
-      await axios.post('/api/auth/logout');
+      await axios.post('/api/admin/auth/logout');
       router.push('/admin/login');
     } catch {
       appToast.error('Erro ao fazer logout. Tente novamente.');

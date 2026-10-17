@@ -3,7 +3,7 @@ import { mockOtp } from '@/lib/env';
 import crypto from 'crypto';
 import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail } from './email.service';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
-import { signAccessToken, JwtPayload } from '@/lib/auth/jwt';
+import { signAccessToken, JwtPayload, SessionRealm } from '@/lib/auth/jwt';
 import { decodeJwt } from 'jose';
 import {
   AuthenticationError,
@@ -423,31 +423,33 @@ export class AuthService {
 
     await RateLimiter.reset('login', email, ip);
 
+    return this.issueSession(user, 'storefront');
+  }
+
+  private static async issueSession(
+    user: { id: string; role: string; name?: string | null; authProvider: string; cpf?: string | null; phone?: string | null },
+    realm: SessionRealm,
+  ): Promise<{ accessToken: string; refreshToken: string }> {
     const isProfileComplete = await this.isProfileComplete(user);
+    const provider = authProviderOf(user.authProvider) ?? user.authProvider;
 
-    const { accessToken, rawRefreshToken } = await db.transaction(async (tx) => {
-      const jwtPayload: JwtPayload = {
-        userId: user.id,
-        role: user.role,
-        firstName: user.name ? user.name.split(' ')[0] : 'User',
-        authProvider: provider,
-        isProfileComplete,
-      };
-      const token = await signAccessToken(jwtPayload);
-      const raw = crypto.randomBytes(32).toString('hex');
-      const refreshTokenHash = this.hashValue(raw);
+    const jwtPayload: JwtPayload = {
+      userId: user.id,
+      role: user.role,
+      firstName: user.name ? user.name.split(' ')[0] : 'User',
+      authProvider: provider,
+      isProfileComplete,
+    };
+    const accessToken = await signAccessToken(jwtPayload, realm);
+    const rawRefreshToken = crypto.randomBytes(32).toString('hex');
+    const refreshTokenHash = this.hashValue(rawRefreshToken);
 
-      await tx.orm.public.Session.create({
-        id: crypto.randomUUID(),
-        userId: user.id,
-        refreshTokenHash,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
-      });
-
-      return { accessToken: token, rawRefreshToken: raw };
+    await db.orm.public.Session.create({
+      id: crypto.randomUUID(),
+      userId: user.id,
+      refreshTokenHash,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
     });
-
-    // Note: expired session cleanup is handled by a scheduled background job.
 
     return { accessToken, refreshToken: rawRefreshToken };
   }
@@ -513,10 +515,21 @@ export class AuthService {
       throw otpInvalidError();
     }
 
-    await redis.del(`otp:admin_mfa:${emailHash}`);
+    const user = await db.orm.public.User.where({ email }).first();
+    const provider = authProviderOf(user?.authProvider);
+    if (!user || !user.passwordHash || provider !== 'LOCAL' || user.role !== 'ADMIN') {
+      throw new AuthenticationError('Credenciais inválidas ou acesso não autorizado');
+    }
 
-    // Call login with allowAdmin: true since we just verified admin credentials + MFA code
-    return this.login(email, password, ip, { allowAdmin: true });
+    const isValid = await comparePassword(password, user.passwordHash);
+    if (!isValid) {
+      throw new AuthenticationError('Credenciais inválidas ou acesso não autorizado');
+    }
+
+    await redis.del(`otp:admin_mfa:${emailHash}`);
+    await RateLimiter.reset('login', email, ip);
+
+    return this.issueSession(user, 'admin');
   }
 
   /**
@@ -527,7 +540,20 @@ export class AuthService {
    * no more than `REFRESH_GRACE_SECONDS` ago — get an access token only, no
    * `refreshToken`, so the browser keeps the token the winner issued.
    */
-  static async refreshSession(refreshTokenInput: string, ip?: string): Promise<{ accessToken: string, refreshToken?: string }> {
+  static async refreshSession(
+    refreshTokenInput: string,
+    realmOrIp: SessionRealm | string = 'storefront',
+    maybeIp?: string
+  ): Promise<{ accessToken: string, refreshToken?: string }> {
+    let realm: SessionRealm = 'storefront';
+    let ip: string | undefined = maybeIp;
+
+    if (realmOrIp === 'admin' || realmOrIp === 'storefront') {
+      realm = realmOrIp;
+    } else if (typeof realmOrIp === 'string') {
+      ip = realmOrIp;
+    }
+
     const refreshTokenHash = this.hashValue(refreshTokenInput);
     const graceKey = `${REFRESH_GRACE_PREFIX}${refreshTokenHash}`;
 
@@ -568,6 +594,14 @@ export class AuthService {
       cpf?: string | null;
       phone?: string | null;
     };
+
+    if (realm === 'storefront' && user.role === 'ADMIN') {
+      throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'INVALID_SESSION');
+    }
+    if (realm === 'admin' && user.role !== 'ADMIN') {
+      throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'INVALID_SESSION');
+    }
+
     const isProfileComplete = await this.isProfileComplete(user);
     const jwtPayload: JwtPayload = {
       userId: session.userId,
@@ -576,7 +610,7 @@ export class AuthService {
       authProvider: user.authProvider,
       isProfileComplete,
     };
-    const newAccessToken = await signAccessToken(jwtPayload);
+    const newAccessToken = await signAccessToken(jwtPayload, realm);
 
     if (isGrace) return { accessToken: newAccessToken };
 

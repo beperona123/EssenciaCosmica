@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import axios from 'axios';
 import { AdminSidebar } from '../AdminSidebar';
 
 describe('AdminSidebar', () => {
@@ -19,5 +20,14 @@ describe('AdminSidebar', () => {
 
     const hrefs = screen.getAllByRole('link').map((l) => l.getAttribute('href'));
     expect(hrefs.indexOf('/admin/categories')).toBe(hrefs.indexOf('/admin/products') + 1);
+  });
+
+  it('calls POST /api/admin/auth/logout on Sair click', async () => {
+    const mockPost = jest.spyOn(axios, 'post').mockResolvedValueOnce({ data: {} });
+    render(<AdminSidebar />);
+    const logoutBtn = screen.getByRole('button', { name: /sair/i });
+    fireEvent.click(logoutBtn);
+    expect(mockPost).toHaveBeenCalledWith('/api/admin/auth/logout');
+    mockPost.mockRestore();
   });
 });

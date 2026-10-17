@@ -544,6 +544,62 @@ describe('AuthService', () => {
       expect(result.refreshToken).toBeDefined();
     });
 
+    it('refuses an ADMIN session when realm is storefront', async () => {
+      const adminSession = {
+        id: 's-admin',
+        userId: 'u-admin',
+        refreshTokenHash: 'hash',
+        ipAddress: '127.0.0.1',
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        user: { id: 'u-admin', role: 'ADMIN', name: 'Admin', authProvider: 'LOCAL' },
+      };
+      mockedDb.orm.public.Session.where.mockReturnValueOnce(
+        makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(adminSession) }) }),
+      );
+
+      const error = await caught(AuthService.refreshSession('admin-token', 'storefront'));
+      expect(error).toBeInstanceOf(AuthorizationError);
+      expect(error.code).toBe('INVALID_SESSION');
+    });
+
+    it('refuses a CUSTOMER session when realm is admin', async () => {
+      const customerSession = {
+        id: 's-cust',
+        userId: 'u-cust',
+        refreshTokenHash: 'hash',
+        ipAddress: '127.0.0.1',
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        user: { id: 'u-cust', role: 'CUSTOMER', name: 'Buyer', authProvider: 'LOCAL' },
+      };
+      mockedDb.orm.public.Session.where.mockReturnValueOnce(
+        makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(customerSession) }) }),
+      );
+
+      const error = await caught(AuthService.refreshSession('customer-token', 'admin'));
+      expect(error).toBeInstanceOf(AuthorizationError);
+      expect(error.code).toBe('INVALID_SESSION');
+    });
+
+    it('issues an admin-audience token when realm is admin for an ADMIN session', async () => {
+      const adminSession = {
+        id: 's-admin',
+        userId: 'u-admin',
+        refreshTokenHash: 'hash',
+        ipAddress: '127.0.0.1',
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        user: { id: 'u-admin', role: 'ADMIN', name: 'Admin', authProvider: 'LOCAL' },
+      };
+      mockedDb.orm.public.Session.where
+        .mockReturnValueOnce(
+          makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(adminSession) }) }),
+        )
+        .mockReturnValueOnce({ updateAndCount: jest.fn().mockResolvedValue(1) });
+
+      const result = await AuthService.refreshSession('admin-token', 'admin');
+      const payload = decodeJwt(result.accessToken);
+      expect(payload.aud).toBe('admin');
+    });
+
     it('re-computes isProfileComplete from cpf/phone/Address rather than trusting the stale session.user flag', async () => {
       const validSession = {
         id: 's1',
@@ -908,16 +964,21 @@ describe('AuthService', () => {
       expect(redis.del).toHaveBeenCalledWith(expect.stringContaining('otp:admin_mfa:'));
     });
 
-    it('consumes the code and mints tokens via login() on a matching password and code', async () => {
+    it('consumes the code and issues an admin-audience session without calling login()', async () => {
       const code = '123456';
       (redis.get as jest.Mock).mockResolvedValue(AuthService.hashValue(code));
       mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(adminUser) });
+      const loginSpy = jest.spyOn(AuthService, 'login');
 
       const result = await AuthService.verifyAdminMFA('admin@test.com', 'pass', code, '127.0.0.1');
 
       expect(result.accessToken).toBeDefined();
       expect(result.refreshToken).toBeDefined();
       expect(redis.del).toHaveBeenCalledWith(expect.stringContaining('otp:admin_mfa:'));
+      expect(loginSpy).not.toHaveBeenCalled();
+      const payload = decodeJwt(result.accessToken);
+      expect(payload.aud).toBe('admin');
+      loginSpy.mockRestore();
     });
 
     it('rejects sign-in when login() rejects the re-checked password', async () => {

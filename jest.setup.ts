@@ -55,6 +55,8 @@ jest.mock('jose', () => {
 
     setJti(jti: string) { this._payload.jti = jti; return this; }
 
+    setAudience(aud: string | string[]) { this._payload.aud = aud; return this; }
+
     setIssuedAt(iat?: number) {
       this._payload.iat = iat ?? Math.floor(Date.now() / 1000);
       return this;
@@ -84,7 +86,7 @@ jest.mock('jose', () => {
 
   return {
     SignJWT: MockSignJWT,
-    jwtVerify: async (token: string, key: unknown) => {
+    jwtVerify: async (token: string, key: unknown, options?: { audience?: string | string[] }) => {
       const parts = token.split('.');
       if (parts.length !== 3) throw new Error('Invalid JWT structure');
 
@@ -95,6 +97,13 @@ jest.mock('jose', () => {
       const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString());
       const now = Math.floor(Date.now() / 1000);
       if (decoded.exp && decoded.exp < now) throw new Error('Token expired');
+
+      if (options?.audience) {
+        const expectedAud = Array.isArray(options.audience) ? options.audience : [options.audience];
+        const tokenAud = Array.isArray(decoded.aud) ? decoded.aud : decoded.aud ? [decoded.aud] : [];
+        const hasMatch = expectedAud.some((aud) => tokenAud.includes(aud));
+        if (!hasMatch) throw new Error('JWTClaimValidationFailed: aud claim mismatch');
+      }
 
       return { payload: decoded };
     },

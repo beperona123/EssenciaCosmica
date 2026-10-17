@@ -45,7 +45,7 @@ const cookieOptions = {
 async function userIdFromRequest(req: NextRequest): Promise<string | null> {
   const token = req.cookies.get('accessToken')?.value;
   if (!token) return null;
-  const payload = await verifyAccessToken(token);
+  const payload = await verifyAccessToken(token, { audience: 'storefront' });
   return payload?.userId ?? null;
 }
 

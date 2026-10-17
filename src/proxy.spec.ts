@@ -57,6 +57,13 @@ import { proxy } from './proxy';
 
 type Cookies = Record<string, string>;
 
+type NextRes = {
+  kind: string;
+  headers: { append: jest.Mock; set: jest.Mock; get: jest.Mock };
+  cookies: { set: jest.Mock };
+  init?: { request?: { headers?: Headers } };
+};
+
 // Default IP used by every test unless overridden — kept in ADMIN_IP_ALLOWLIST
 // by default so existing session/role assertions don't also have to think
 // about the IP check. Tests exercising the IP-allowlist behavior itself pass
@@ -235,12 +242,6 @@ describe('proxy route gating', () => {
   // `session-state-consistency` D1–D3, D5: the session is resolved (and silently
   // refreshed) on every proxied request, not only on guarded routes.
   describe('silent refresh on every route', () => {
-    type NextRes = {
-      kind: string;
-      headers: { append: jest.Mock };
-      cookies: { set: jest.Mock };
-      init?: { request?: { headers?: Headers } };
-    };
     const refreshSucceeds = () => {
       verifyAccessToken.mockImplementation(async (token: string) => (token === 'fresh' ? { role: 'CUSTOMER' } : null));
       global.fetch = jest.fn().mockResolvedValue({
@@ -308,7 +309,7 @@ describe('proxy route gating', () => {
       global.fetch = jest.fn() as unknown as typeof fetch;
       const res = (await proxy(makeRequest('/', { accessToken: 't', refreshToken: 'r' }))) as unknown as NextRes;
       expect(res.kind).toBe('next');
-      expect(verifyAccessToken).toHaveBeenCalledWith('t', { checkBlocklist: false });
+      expect(verifyAccessToken).toHaveBeenCalledWith('t', { audience: 'storefront', checkBlocklist: false });
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
@@ -321,13 +322,13 @@ describe('proxy route gating', () => {
     it('the token a refresh just minted is verified without a blocklist lookup', async () => {
       refreshSucceeds();
       await proxy(makeRequest('/', { refreshToken: 'r' }));
-      expect(verifyAccessToken).toHaveBeenCalledWith('fresh', { checkBlocklist: false });
+      expect(verifyAccessToken).toHaveBeenCalledWith('fresh', { audience: 'storefront', checkBlocklist: false });
     });
 
     it('guarded routes keep the full verification, blocklist included', async () => {
       asCustomer();
       await proxy(makeRequest('/perfil', { accessToken: 't' }));
-      expect(verifyAccessToken).toHaveBeenCalledWith('t', { checkBlocklist: true });
+      expect(verifyAccessToken).toHaveBeenCalledWith('t', { audience: 'storefront', checkBlocklist: true });
     });
 
     it('a network failure on the refresh call is transient and clears nothing', async () => {
@@ -424,7 +425,7 @@ describe('proxy route gating', () => {
 
     it('/admin is unaffected by the incomplete-profile flag', async () => {
       verifyAccessToken.mockResolvedValue({ role: 'ADMIN', isProfileComplete: false });
-      const res = (await proxy(makeRequest('/admin', { accessToken: 't' }))) as unknown as { kind: string };
+      const res = (await proxy(makeRequest('/admin', { adminAccessToken: 't' }))) as unknown as { kind: string };
       expect(res.kind).toBe('next');
     });
   });
@@ -490,10 +491,53 @@ describe('proxy route gating', () => {
       expect(res.status).toBe(404);
     });
 
+    it('customer refresh token alone → 404', async () => {
+      const res = (await proxy(makeRequest('/admin', { refreshToken: 'r' }))) as unknown as { status: number };
+      expect(res.status).toBe(404);
+    });
+
     it('admin session → allowed', async () => {
       asAdmin();
-      const res = (await proxy(makeRequest('/admin', { accessToken: 't' }))) as unknown as { kind: string };
+      const res = (await proxy(makeRequest('/admin', { adminAccessToken: 't' }))) as unknown as { kind: string };
       expect(res.kind).toBe('next');
+    });
+
+    it('admin refresh token refreshes via /api/admin/auth/refresh', async () => {
+      verifyAccessToken.mockImplementation(async (token: string, opts?: { audience?: string }) => {
+        return token === 'freshAdmin' && opts?.audience === 'admin' ? { role: 'ADMIN' } : null;
+      });
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: {
+          getSetCookie: () => [
+            'adminAccessToken=freshAdmin; Path=/; HttpOnly; SameSite=Strict',
+            'adminRefreshToken=ar2; Path=/; HttpOnly; SameSite=Strict',
+          ],
+        },
+      }) as unknown as typeof fetch;
+
+      const res = (await proxy(makeRequest('/admin', { adminRefreshToken: 'ar1' }))) as unknown as NextRes;
+      expect(res.kind).toBe('next');
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/admin/auth/refresh'),
+        expect.objectContaining({ method: 'POST' }),
+      );
+      expect(res.headers.append).toHaveBeenCalledWith('Set-Cookie', expect.stringContaining('adminAccessToken=freshAdmin'));
+    });
+
+    it('a refused admin refresh (401) clears adminRefreshToken and redirects to /admin/login', async () => {
+      verifyAccessToken.mockResolvedValue(null);
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        headers: { getSetCookie: () => [] },
+      }) as unknown as typeof fetch;
+
+      const res = (await proxy(makeRequest('/admin', { adminRefreshToken: 'dead' }))) as unknown as NextRes & { url: string };
+      expect(res.kind).toBe('redirect');
+      expect(new URL(res.url).pathname).toBe('/admin/login');
+      expect(res.cookies.set).toHaveBeenCalledWith('adminRefreshToken', '', expect.objectContaining({ maxAge: 0 }));
     });
   });
 
@@ -520,7 +564,7 @@ describe('proxy route gating', () => {
       '%s with an admin session → allowed',
       async (path) => {
         asAdmin();
-        const res = (await proxy(makeRequest(path, { accessToken: 't' }))) as unknown as { kind: string };
+        const res = (await proxy(makeRequest(path, { adminAccessToken: 't' }))) as unknown as { kind: string };
         expect(res.kind).toBe('next');
       },
     );
@@ -542,7 +586,7 @@ describe('proxy route gating', () => {
       async (path) => {
         asAdmin();
         const res = (await proxy(
-          makeRequest(path, { accessToken: 't' }, DISALLOWED_IP),
+          makeRequest(path, { adminAccessToken: 't' }, DISALLOWED_IP),
         )) as unknown as { status: number };
         expect(res.status).toBe(404);
       },
@@ -556,15 +600,24 @@ describe('proxy route gating', () => {
 
     it('/admin from an allowed IP with an admin session is allowed', async () => {
       asAdmin();
-      const res = (await proxy(makeRequest('/admin', { accessToken: 't' }, ALLOWED_IP))) as unknown as { kind: string };
+      const res = (await proxy(makeRequest('/admin', { adminAccessToken: 't' }, ALLOWED_IP))) as unknown as { kind: string };
       expect(res.kind).toBe('next');
     });
 
     it('denies every admin/dev-tool route when ADMIN_IP_ALLOWLIST is unset, regardless of session', async () => {
       delete process.env.ADMIN_IP_ALLOWLIST;
       asAdmin();
-      const res = (await proxy(makeRequest('/admin', { accessToken: 't' }, ALLOWED_IP))) as unknown as { status: number };
+      const res = (await proxy(makeRequest('/admin', { adminAccessToken: 't' }, ALLOWED_IP))) as unknown as { status: number };
       expect(res.status).toBe(404);
+    });
+  });
+
+  describe('realm isolation', () => {
+    it('admin session on storefront guarded route (/perfil) is invisible to storefront and redirects to /login', async () => {
+      asAdmin();
+      const res = (await proxy(makeRequest('/perfil', { adminAccessToken: 't' }))) as unknown as { kind: string; url: string };
+      expect(res.kind).toBe('redirect');
+      expect(new URL(res.url).pathname).toBe('/login');
     });
   });
 
