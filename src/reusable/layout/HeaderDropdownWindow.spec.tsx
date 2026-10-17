@@ -65,4 +65,13 @@ describe('HeaderDropdownWindow mini-cart countdown', () => {
     render(<HeaderDropdownWindow activeMenu="none" onClose={jest.fn()} />);
     expect(screen.queryByTestId('reservation-countdown')).not.toBeInTheDocument();
   });
+
+  it('renders the cart thumbnail through the /_next/image optimizer', () => {
+    (useCartReservations as jest.Mock).mockReturnValue({ secondsLeft: null, hasHolds: false, status: 'loading' });
+    render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
+    const img = screen.getByAltText('Vela');
+    expect(img.getAttribute('src')).toContain('/_next/image?url=');
+    expect(img).toHaveAttribute('width', '96');
+    expect(img).toHaveAttribute('height', '96');
+  });
 });

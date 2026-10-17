@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { buildS3ImagePatterns } from "./src/lib/s3ImagePatterns";
 
 const nextConfig: NextConfig = {
   // e2e's webServer runs a production `next build && next start` (see
@@ -27,6 +28,10 @@ const nextConfig: NextConfig = {
       revalidate: 900, // 15 minutes
       expire: 3600, // 1 hour max lifetime
     },
+  },
+  // Product media lives in S3; next/image only optimizes hosts listed here.
+  images: {
+    remotePatterns: buildS3ImagePatterns(process.env),
   },
   turbopack: {
     rules: {
