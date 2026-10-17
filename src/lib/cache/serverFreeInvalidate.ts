@@ -1,9 +1,7 @@
-export const CACHE_TAGS = {
-  STORE_CONFIG: 'store-config',
-  CATALOG: 'catalog',
-} as const;
+import { CACHE_TAGS, type CacheTag } from './tags';
 
-export type CacheTag = typeof CACHE_TAGS[keyof typeof CACHE_TAGS];
+export { CACHE_TAGS };
+export type { CacheTag };
 
 /**
  * Server-free invalidation helper for scripts (seed, seed:reset) and test fixtures.
@@ -13,9 +11,9 @@ export async function invalidateTagsServerFree(tags: string | readonly string[])
   const tagList = Array.isArray(tags) ? tags : [tags];
   if (tagList.length === 0) return;
 
+  const { redis } = await import('@/lib/redis');
   const now = Date.now();
   try {
-    const { redis } = await import('@/lib/redis');
     const pipeline = redis.pipeline();
     for (const tag of tagList) {
       pipeline.set(`cache:tag:${tag}`, String(now));
