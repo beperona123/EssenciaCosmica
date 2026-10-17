@@ -32,6 +32,7 @@
     "admin:create": "tsx scripts/create-admin.ts",
     "user:delete": "tsx scripts/delete-user.ts",
     "auth-providers:normalize": "tsx scripts/normalize-auth-providers.ts",
+    "admin-sessions:cleanup": "tsx scripts/cleanup-admin-sessions.ts",
     "nfe:live-check": "tsx scripts/nfe-live-check.ts",
     "abacatepay:live-check": "tsx scripts/abacatepay-live-check.ts",
     "superfrete:live-check": "tsx scripts/superfrete-live-check.ts",

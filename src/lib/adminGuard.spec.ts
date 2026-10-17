@@ -42,7 +42,7 @@ afterAll(() => {
 describe('requireAdmin', () => {
   it('throws AuthorizationError for a disallowed IP even with a valid admin token', async () => {
     verifyAccessToken.mockResolvedValue({ userId: 'u1', role: 'ADMIN' });
-    await expect(requireAdmin(makeRequest({ accessToken: 't' }, DISALLOWED_IP))).rejects.toThrow(
+    await expect(requireAdmin(makeRequest({ adminAccessToken: 't' }, DISALLOWED_IP))).rejects.toThrow(
       AuthorizationError,
     );
     expect(verifyAccessToken).not.toHaveBeenCalled();
@@ -50,8 +50,25 @@ describe('requireAdmin', () => {
 
   it('proceeds to the existing token/role checks for an allowed IP', async () => {
     verifyAccessToken.mockResolvedValue({ userId: 'u1', role: 'ADMIN' });
-    const result = await requireAdmin(makeRequest({ accessToken: 't' }, ALLOWED_IP));
+    const result = await requireAdmin(makeRequest({ adminAccessToken: 't' }, ALLOWED_IP));
     expect(result).toEqual({ userId: 'u1' });
+    expect(verifyAccessToken).toHaveBeenCalledWith('t', { audience: 'admin' });
+  });
+
+  it('rejects a storefront accessToken cookie (only adminAccessToken is accepted)', async () => {
+    verifyAccessToken.mockResolvedValue({ userId: 'u1', role: 'ADMIN' });
+    await expect(requireAdmin(makeRequest({ accessToken: 't' }, ALLOWED_IP))).rejects.toThrow(
+      AuthorizationError,
+    );
+    expect(verifyAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('rejects a storefront-audience token placed in adminAccessToken', async () => {
+    verifyAccessToken.mockResolvedValue(null);
+    await expect(requireAdmin(makeRequest({ adminAccessToken: 'storefront-token' }, ALLOWED_IP))).rejects.toThrow(
+      AuthorizationError,
+    );
+    expect(verifyAccessToken).toHaveBeenCalledWith('storefront-token', { audience: 'admin' });
   });
 
   it('throws for a missing token even when NODE_ENV=development (no synthetic admin identity)', async () => {
@@ -62,7 +79,7 @@ describe('requireAdmin', () => {
   it('throws for an invalid token even when NODE_ENV=development', async () => {
     (process.env as { NODE_ENV: string }).NODE_ENV = 'development';
     verifyAccessToken.mockResolvedValue(null);
-    await expect(requireAdmin(makeRequest({ accessToken: 'bad' }, ALLOWED_IP))).rejects.toThrow(
+    await expect(requireAdmin(makeRequest({ adminAccessToken: 'bad' }, ALLOWED_IP))).rejects.toThrow(
       AuthorizationError,
     );
   });
@@ -70,7 +87,7 @@ describe('requireAdmin', () => {
   it('denies an allowed-otherwise admin request when ADMIN_IP_ALLOWLIST is unset', async () => {
     delete process.env.ADMIN_IP_ALLOWLIST;
     verifyAccessToken.mockResolvedValue({ userId: 'u1', role: 'ADMIN' });
-    await expect(requireAdmin(makeRequest({ accessToken: 't' }, ALLOWED_IP))).rejects.toThrow(
+    await expect(requireAdmin(makeRequest({ adminAccessToken: 't' }, ALLOWED_IP))).rejects.toThrow(
       AuthorizationError,
     );
   });

@@ -21,12 +21,65 @@ describe('JWT Utilities', () => {
 
     expect(typeof token).toBe('string');
 
-    const verified = await verifyAccessToken(token);
+    const verified = await verifyAccessToken(token, { audience: 'storefront' });
     expect(verified).toMatchObject(basePayload);
   });
 
+  describe('realm audience', () => {
+    it('signAccessToken(payload, "admin") sets aud: "admin"', async () => {
+      const token = await signAccessToken(basePayload, 'admin');
+      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+      expect(payload.aud).toBe('admin');
+    });
+
+    it('signAccessToken(payload, "storefront") sets aud: "storefront"', async () => {
+      const token = await signAccessToken(basePayload, 'storefront');
+      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+      expect(payload.aud).toBe('storefront');
+    });
+
+    it('verifyAccessToken(token, { audience: "storefront" }) rejects an admin token', async () => {
+      const adminToken = await signAccessToken(basePayload, 'admin');
+      const verified = await verifyAccessToken(adminToken, { audience: 'storefront' });
+      expect(verified).toBeNull();
+    });
+
+    it('verifyAccessToken(token, { audience: "storefront" }) rejects a token with no aud', async () => {
+      const { SignJWT } = await import('jose');
+      const secret = new TextEncoder().encode(
+        process.env.JWT_SECRET || 'super-secret-default-key-for-dev',
+      );
+      const tokenWithoutAud = await new SignJWT({ ...basePayload })
+        .setProtectedHeader({ alg: 'HS256' })
+        .setJti(crypto.randomUUID())
+        .setIssuedAt()
+        .setExpirationTime('15m')
+        .sign(secret);
+
+      const verified = await verifyAccessToken(tokenWithoutAud, { audience: 'storefront' });
+      expect(verified).toBeNull();
+    });
+
+    it('verifyAccessToken(token, { audience: "storefront" }) accepts a storefront token', async () => {
+      const storefrontToken = await signAccessToken(basePayload, 'storefront');
+      const verified = await verifyAccessToken(storefrontToken, { audience: 'storefront' });
+      expect(verified).toMatchObject(basePayload);
+    });
+
+    it('verifyAccessToken(token, { audience: "admin" }) accepts an admin token and rejects a storefront token', async () => {
+      const adminToken = await signAccessToken(basePayload, 'admin');
+      const storefrontToken = await signAccessToken(basePayload, 'storefront');
+
+      const verifiedAdmin = await verifyAccessToken(adminToken, { audience: 'admin' });
+      expect(verifiedAdmin).toMatchObject(basePayload);
+
+      const verifiedStorefront = await verifyAccessToken(storefrontToken, { audience: 'admin' });
+      expect(verifiedStorefront).toBeNull();
+    });
+  });
+
   it('returns null for an invalid token', async () => {
-    const verified = await verifyAccessToken('invalid.token.here');
+    const verified = await verifyAccessToken('invalid.token.here', { audience: 'storefront' });
     expect(verified).toBeNull();
   });
 
@@ -48,7 +101,7 @@ describe('JWT Utilities', () => {
     const [header, payload, _signature] = token.split('.');
     const tampered = `${header}.${payload}.invalidsignature`;
 
-    const verified = await verifyAccessToken(tampered);
+    const verified = await verifyAccessToken(tampered, { audience: 'storefront' });
     expect(verified).toBeNull();
   });
 
@@ -62,16 +115,17 @@ describe('JWT Utilities', () => {
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt(Math.floor(Date.now() / 1000) - 120)
       .setExpirationTime(Math.floor(Date.now() / 1000) - 60)
+      .setAudience('storefront')
       .sign(secret);
 
-    const verified = await verifyAccessToken(expired);
+    const verified = await verifyAccessToken(expired, { audience: 'storefront' });
     expect(verified).toBeNull();
   });
 
   it('preserves optional isProfileComplete field', async () => {
     const payload: JwtPayload = { ...basePayload, isProfileComplete: true };
     const token = await signAccessToken(payload);
-    const verified = await verifyAccessToken(token);
+    const verified = await verifyAccessToken(token, { audience: 'storefront' });
     expect(verified?.isProfileComplete).toBe(true);
   });
 
@@ -83,19 +137,19 @@ describe('JWT Utilities', () => {
     it('rejects a blocklisted token by default', async () => {
       redis.get.mockResolvedValue('blocked');
       const token = await signAccessToken(basePayload);
-      expect(await verifyAccessToken(token)).toBeNull();
+      expect(await verifyAccessToken(token, { audience: 'storefront' })).toBeNull();
     });
 
     it('with checkBlocklist: false, verifies the signature without touching Redis', async () => {
       const token = await signAccessToken(basePayload);
-      expect(await verifyAccessToken(token, { checkBlocklist: false })).toMatchObject(basePayload);
+      expect(await verifyAccessToken(token, { audience: 'storefront', checkBlocklist: false })).toMatchObject(basePayload);
       expect(redis.get).not.toHaveBeenCalled();
     });
 
     it('with checkBlocklist: false, still rejects a bad signature', async () => {
       const token = await signAccessToken(basePayload);
       const [header, payload] = token.split('.');
-      expect(await verifyAccessToken(`${header}.${payload}.forged`, { checkBlocklist: false })).toBeNull();
+      expect(await verifyAccessToken(`${header}.${payload}.forged`, { audience: 'storefront', checkBlocklist: false })).toBeNull();
     });
   });
 });

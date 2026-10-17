@@ -7,7 +7,7 @@ export async function getUserAction() {
   const token = (await cookies()).get('accessToken')?.value;
   if (!token) return null;
   
-  const payload = await verifyAccessToken(token);
+  const payload = await verifyAccessToken(token, { audience: 'storefront' });
   if (!payload) return null;
 
   return payload; // contains { userId, role }

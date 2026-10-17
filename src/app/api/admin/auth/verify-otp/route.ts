@@ -6,6 +6,14 @@ import { AuthorizationError, ValidationError } from '@/lib/errors';
 import { getClientIp } from '@/lib/getClientIp';
 import { isAllowedAdminIp } from '@/lib/adminIpAllowlist';
 
+import {
+  ACCESS_TOKEN_MAX_AGE,
+  REFRESH_TOKEN_MAX_AGE,
+  adminSessionCookieOptions,
+  ADMIN_ACCESS_TOKEN_COOKIE,
+  ADMIN_REFRESH_TOKEN_COOKIE,
+} from '@/lib/auth/sessionCookie';
+
 const schema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
@@ -31,19 +39,9 @@ export const POST = apiHandler(async (req: NextRequest) => {
   
   const response = NextResponse.json({ success: true }, { status: 200 });
   
-  response.cookies.set('accessToken', accessToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: 15 * 60 // 15 mins
-  });
+  response.cookies.set(ADMIN_ACCESS_TOKEN_COOKIE, accessToken, adminSessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
 
-  response.cookies.set('refreshToken', refreshToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: 7 * 24 * 60 * 60 // 7 days
-  });
+  response.cookies.set(ADMIN_REFRESH_TOKEN_COOKIE, refreshToken, adminSessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
   
   return response;
 });

@@ -21,7 +21,7 @@ export async function requireAuth(req: NextRequest): Promise<AuthenticatedUser> 
     throw new AuthenticationError('Autenticação necessária.');
   }
 
-  const payload = await verifyAccessToken(token);
+  const payload = await verifyAccessToken(token, { audience: 'storefront' });
   if (!payload) {
     throw new AuthenticationError('Autenticação necessária.');
   }

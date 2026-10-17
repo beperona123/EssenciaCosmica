@@ -37,6 +37,11 @@ export class SignJWT {
     return this;
   }
 
+  setAudience(aud?: string | string[]) {
+    this.payload.aud = aud;
+    return this;
+  }
+
   setJti(jti?: string) {
     this.payload.jti = jti ?? crypto.randomUUID();
     return this;
@@ -49,12 +54,19 @@ export class SignJWT {
   }
 }
 
-export const jwtVerify = async (token: string) => {
+export const jwtVerify = async (token: string, _key?: unknown, options?: { audience?: string | string[] }) => {
   // Back-compat with the previous static stub token.
   if (token === 'mocked-jwt-token') {
-    return { payload: { userId: '123', role: 'CUSTOMER' } };
+    return { payload: { userId: '123', role: 'CUSTOMER', aud: 'storefront' } };
   }
-  return { payload: decode(token) };
+  const payload = decode(token);
+  if (options?.audience) {
+    const expectedAud = Array.isArray(options.audience) ? options.audience : [options.audience];
+    const tokenAud = Array.isArray(payload.aud) ? payload.aud : payload.aud ? [payload.aud] : [];
+    const hasMatch = expectedAud.some((aud) => tokenAud.includes(aud));
+    if (!hasMatch) throw new Error('JWTClaimValidationFailed: aud claim mismatch');
+  }
+  return { payload };
 };
 
 export const decodeJwt = (token: string) => {

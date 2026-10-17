@@ -8,7 +8,10 @@ import { RateLimitError } from '@/lib/errors';
 import { GET as dashboardGET } from '@/app/api/admin/dashboard/route';
 import { POST as requestOtpPOST } from '@/app/api/admin/auth/request-otp/route';
 import { POST as verifyOtpPOST } from '@/app/api/admin/auth/verify-otp/route';
+import { POST as adminRefreshPOST } from '@/app/api/admin/auth/refresh/route';
+import { POST as adminLogoutPOST } from '@/app/api/admin/auth/logout/route';
 import { __setFailNextEmailSend } from './__mocks__/email.service';
+import { __mockCookieStore } from './__mocks__/next-headers';
 
 const ADMIN_EMAIL = 'admin-mfa@test.com';
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
@@ -27,7 +30,7 @@ async function seedAdmin(email = ADMIN_EMAIL) {
 
 function dashboardRequest(accessToken?: string) {
   return new NextRequest('http://localhost/api/admin/dashboard', {
-    headers: accessToken ? { cookie: `accessToken=${accessToken}` } : {},
+    headers: accessToken ? { cookie: `adminAccessToken=${accessToken}` } : {},
   });
 }
 
@@ -46,6 +49,20 @@ function verifyOtpRequest(body: unknown, ip: string) {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
     body: JSON.stringify(body),
+  });
+}
+
+function adminRefreshRequest(ip = '127.0.0.1') {
+  return new NextRequest('http://localhost/api/admin/auth/refresh', {
+    method: 'POST',
+    headers: { 'x-forwarded-for': ip },
+  });
+}
+
+function adminLogoutRequest(ip = '127.0.0.1') {
+  return new NextRequest('http://localhost/api/admin/auth/logout', {
+    method: 'POST',
+    headers: { 'x-forwarded-for': ip },
   });
 }
 
@@ -182,6 +199,136 @@ describe('Admin Auth MFA Integration (DB + Redis)', () => {
 
       const emailHash = AuthService.hashValue(email);
       expect(await redis.get(`otp:admin_mfa:${emailHash}`)).toBeNull();
+    });
+  });
+
+  describe('Admin realm cookies and endpoints', () => {
+    beforeEach(() => {
+      __mockCookieStore.clear();
+    });
+
+    it('verify-otp sets only adminAccessToken and adminRefreshToken with SameSite=Strict', async () => {
+      const email = 'admin-strict-cookies@test.com';
+      await seedAdmin(email);
+      await AuthService.requestAdminMFA(email, ADMIN_PASSWORD, '127.0.0.1');
+
+      const res = await verifyOtpPOST(
+        verifyOtpRequest({ email, password: ADMIN_PASSWORD, code: MFA_CODE }, '127.0.0.1'),
+      );
+      expect(res.status).toBe(200);
+
+      const adminAccess = res.cookies.get('adminAccessToken');
+      const adminRefresh = res.cookies.get('adminRefreshToken');
+      expect(adminAccess).toBeDefined();
+      expect(adminRefresh).toBeDefined();
+      expect(String(adminAccess?.sameSite).toLowerCase()).toBe('strict');
+      expect(String(adminRefresh?.sameSite).toLowerCase()).toBe('strict');
+      expect(adminAccess?.httpOnly).toBe(true);
+      expect(adminRefresh?.httpOnly).toBe(true);
+
+      expect(res.cookies.get('accessToken')).toBeUndefined();
+      expect(res.cookies.get('refreshToken')).toBeUndefined();
+    });
+
+    it('POST /api/admin/auth/refresh rotates admin session and refuses storefront refreshToken', async () => {
+      const email = 'admin-refresh-test@test.com';
+      await seedAdmin(email);
+      await AuthService.requestAdminMFA(email, ADMIN_PASSWORD, '127.0.0.1');
+      const { refreshToken: adminRefresh } = await AuthService.verifyAdminMFA(
+        email,
+        ADMIN_PASSWORD,
+        MFA_CODE,
+        '127.0.0.1',
+      );
+
+      // Customer session
+      await db.orm.public.User.create({
+        id: crypto.randomUUID(),
+        email: 'customer-refresh@test.com',
+        name: 'Customer',
+        passwordHash: await hashPassword(ADMIN_PASSWORD),
+        role: 'CUSTOMER',
+        updatedAt: new Date(),
+      });
+      const { refreshToken: customerRefresh } = await AuthService.login(
+        'customer-refresh@test.com',
+        ADMIN_PASSWORD,
+        '127.0.0.1',
+      );
+
+      // Disallowed IP on refresh route
+      __mockCookieStore.set('adminRefreshToken', adminRefresh);
+      const ipRes = await adminRefreshPOST(adminRefreshRequest(DISALLOWED_IP));
+      expect(ipRes.status).toBe(403);
+
+      // Refuse customer refreshToken
+      __mockCookieStore.set('adminRefreshToken', customerRefresh);
+      const custRes = await adminRefreshPOST(adminRefreshRequest('127.0.0.1'));
+      expect(custRes.status).toBe(403);
+      expect(__mockCookieStore.get('adminRefreshToken')).toBeUndefined();
+
+      // Rotate valid admin refreshToken
+      __mockCookieStore.set('adminRefreshToken', adminRefresh);
+      const okRes = await adminRefreshPOST(adminRefreshRequest('127.0.0.1'));
+      expect(okRes.status).toBe(200);
+      expect(__mockCookieStore.get('adminAccessToken')).toBeDefined();
+      expect(__mockCookieStore.get('adminRefreshToken')).toBeDefined();
+      expect(__mockCookieStore.get('adminRefreshToken')?.value).not.toBe(adminRefresh);
+    });
+
+    it('POST /api/admin/auth/logout clears only admin cookies and preserves storefront session', async () => {
+      const email = 'admin-logout-test@test.com';
+      await seedAdmin(email);
+      await AuthService.requestAdminMFA(email, ADMIN_PASSWORD, '127.0.0.1');
+      const { accessToken: adminAccess, refreshToken: adminRefresh } = await AuthService.verifyAdminMFA(
+        email,
+        ADMIN_PASSWORD,
+        MFA_CODE,
+        '127.0.0.1',
+      );
+
+      // Storefront session in same test
+      await db.orm.public.User.create({
+        id: crypto.randomUUID(),
+        email: 'customer-logout@test.com',
+        name: 'Customer',
+        passwordHash: await hashPassword(ADMIN_PASSWORD),
+        role: 'CUSTOMER',
+        updatedAt: new Date(),
+      });
+      const { accessToken: customerAccess, refreshToken: customerRefresh } = await AuthService.login(
+        'customer-logout@test.com',
+        ADMIN_PASSWORD,
+        '127.0.0.1',
+      );
+
+      __mockCookieStore.set('adminAccessToken', adminAccess);
+      __mockCookieStore.set('adminRefreshToken', adminRefresh);
+      __mockCookieStore.set('accessToken', customerAccess);
+      __mockCookieStore.set('refreshToken', customerRefresh);
+
+      // Disallowed IP on logout route
+      const ipRes = await adminLogoutPOST(adminLogoutRequest(DISALLOWED_IP));
+      expect(ipRes.status).toBe(403);
+
+      // Allowed IP logout
+      const okRes = await adminLogoutPOST(adminLogoutRequest('127.0.0.1'));
+      expect(okRes.status).toBe(200);
+
+      // Admin cookies cleared
+      expect(__mockCookieStore.get('adminAccessToken')).toBeUndefined();
+      expect(__mockCookieStore.get('adminRefreshToken')).toBeUndefined();
+
+      // Storefront cookies left alone
+      expect(__mockCookieStore.get('accessToken')?.value).toBe(customerAccess);
+      expect(__mockCookieStore.get('refreshToken')?.value).toBe(customerRefresh);
+
+      // Storefront session still refreshes
+      const refreshedCust = await AuthService.refreshSession(customerRefresh, 'storefront');
+      expect(refreshedCust.accessToken).toBeDefined();
+
+      // Admin session was revoked
+      await expect(AuthService.refreshSession(adminRefresh, 'admin')).rejects.toThrow();
     });
   });
 });

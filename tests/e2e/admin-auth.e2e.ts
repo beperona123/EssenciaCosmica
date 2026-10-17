@@ -50,8 +50,10 @@ test.describe('Admin two-step (MFA) login', () => {
     // Session cookies are set and the app leaves the login screen.
     await expect(page).toHaveURL(/\/admin(\/)?$/);
     const cookies = await page.context().cookies();
-    expect(cookies.find((c) => c.name === 'accessToken')).toBeTruthy();
-    expect(cookies.find((c) => c.name === 'refreshToken')).toBeTruthy();
+    expect(cookies.find((c) => c.name === 'adminAccessToken')).toBeTruthy();
+    expect(cookies.find((c) => c.name === 'adminRefreshToken')).toBeTruthy();
+    expect(cookies.find((c) => c.name === 'accessToken')).toBeFalsy();
+    expect(cookies.find((c) => c.name === 'refreshToken')).toBeFalsy();
   });
 
   test('rejects a wrong password at step one and stays on the password form', async ({ page }) => {
