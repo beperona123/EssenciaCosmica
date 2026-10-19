@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
+import { e2eAppUrl } from './scripts/lib/e2eServerUrl';
 
 // Load test env for the runner and every worker (seeding needs DATABASE_URL etc.),
 // so `npx playwright test` works without an external `dotenv -e .env.test` wrapper.
@@ -73,6 +74,9 @@ export default defineConfig({
       // The test tier is the only one that allows the MOCK_* flags below
       // (`environment-tiers`); set here too so it never depends on .env.test.
       APP_ENV: 'test',
+      // The server's own origin (a worktree's E2E_PORT differs from .env.test's 3001);
+      // /api/auth/google redirects to the configured host, dropping the state.
+      NEXT_PUBLIC_APP_URL: e2eAppUrl(port),
       CART_RESERVATION_TTL_SECONDS: '1800',
       // `next start` also loads the developer's .env, which in the dev tier points
       // S3_ENDPOINT at the local S3 store; the test tier refuses it, so blank it (empty is kept).
