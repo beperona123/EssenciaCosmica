@@ -26,11 +26,12 @@ const CEP_REGEX = /^\d{8}$/;
 
 /**
  * SuperFrete takes CEPs as 8 digits, while buyer addresses are stored masked
- * (`cepField`, `00000-000`): strip the mask at this boundary, so every caller
- * (quote, label) sends what the carrier accepts.
+ * (`cepField`, `00000-000`): drop that one hyphen at this boundary, so every
+ * caller (quote, label) sends what the carrier accepts. Anything else is left
+ * as is, for `CEP_REGEX` to refuse.
  */
 function cepDigits(cep: string): string {
-  return cep.replace(/\D/g, '');
+  return /^\d{5}-\d{3}$/.test(cep) ? cep.replace('-', '') : cep;
 }
 
 export interface SuperFretePackageInput {
@@ -327,6 +328,36 @@ function toQuoteOption(raw: CalculatorOption): SuperFreteQuoteOption {
   };
 }
 
+/** A failed response's body as text, read once: `text()` when available, else serialized `json()`. */
+async function readErrorBody(res: Response): Promise<string> {
+  try {
+    if (typeof res.text === 'function') return await res.text();
+    if (typeof res.json === 'function') return JSON.stringify(await res.json());
+  } catch {
+    // An unreadable body still fails as a provider error, with no excerpt.
+  }
+  return '';
+}
+
+/**
+ * SuperFrete answers an unknown order id with `400 {"errors":{"orders.0":["Pedido não
+ * encontrado."]}}`, not 404 (manual-fulfilment D1, real-app QA). Parsed rather than
+ * matched as text, so an escaped (`não`) or decomposed accent still counts.
+ */
+function isOrderNotFoundBody(body: string): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return false;
+  }
+  const errors = (parsed as { errors?: unknown } | null)?.errors;
+  if (!errors || typeof errors !== 'object') return false;
+  return Object.values(errors as Record<string, unknown>)
+    .flat()
+    .some((msg) => typeof msg === 'string' && /pedido não encontrado/i.test(msg.normalize('NFC')));
+}
+
 /** Shared request plumbing for the fulfilment methods below — see design D2. Not used by `calculate` (predates this). */
 async function callApi(operation: string, method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
   const key = token();
@@ -353,18 +384,13 @@ async function callApi(operation: string, method: 'GET' | 'POST', path: string, 
   if (!res.ok) {
     // An unknown id is SuperFrete saying it doesn't exist, not an outage: the
     // recorded dispatch turns it into a validation error (manual-fulfilment D4).
-    // The sandbox answers it as `400 {"errors":{"orders.0":["Pedido não
-    // encontrado."]}}`, not 404 (manual-fulfilment D1, real-app QA).
-    const failure = await providerFailure(PROVIDER, operation, res, { message: 'Falha ao comunicar com a SuperFrete.' });
-    const body = failure.provider?.body ?? '';
-    if (res.status === 404 || /Pedido não encontrado/i.test(body)) {
-      throw await providerFailure(PROVIDER, operation, res, {
-        message: 'Falha ao comunicar com a SuperFrete.',
-        code: 'SUPERFRETE_NOT_FOUND',
-        body,
-      });
-    }
-    throw failure;
+    const body = await readErrorBody(res);
+    const notFound = res.status === 404 || (operation === 'getOrderInfo' && isOrderNotFoundBody(body));
+    throw await providerFailure(PROVIDER, operation, res, {
+      message: 'Falha ao comunicar com a SuperFrete.',
+      body,
+      ...(notFound ? { code: 'SUPERFRETE_NOT_FOUND' } : {}),
+    });
   }
 
   try {
@@ -509,9 +535,9 @@ export class SuperFreteService {
 
   /** Reads a single cart/posted order's current status via `GET /order/info/:id` — see design D2. */
   static async getOrderInfo(id: string): Promise<SuperFreteOrderInfo> {
+    requireNonEmptyString(id, 'Identificador do pedido é obrigatório.');
     if (isMocked()) return mapOrderInfo(parseProviderResponse(PROVIDER, orderInfoSchema, { id, status: 'posted', tracking: MOCKED_TRACKING_CODE }));
 
-    requireNonEmptyString(id, 'Identificador do pedido é obrigatório.');
 
     const body = await callApi('getOrderInfo', 'GET', `/order/info/${encodeURIComponent(id)}`);
     return mapOrderInfo(parseProviderResponse(PROVIDER, orderInfoSchema, body));

@@ -83,6 +83,13 @@ describe('SuperFreteService', () => {
     expect(body.to).toEqual({ postal_code: '20040020' });
   });
 
+  it('still refuses a CEP that is not the 00000-000 mask or 8 digits', async () => {
+    await expect(
+      SuperFreteService.calculate({ fromCep: '01310100', toCep: 'CEP 20040-020 (apto)', serviceIds: [1], package: VALID_PACKAGE }),
+    ).rejects.toThrow(ValidationError);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('throws InfrastructureError when SUPERFRETE_TOKEN is unset, without calling fetch', async () => {
     delete process.env.SUPERFRETE_TOKEN;
 
@@ -273,6 +280,7 @@ describe('SuperFreteService', () => {
       await expect(
         SuperFreteService.createCart({ ...VALID_CART_INPUT, to: { ...VALID_ADDRESS, postalCode: '123' } }),
       ).rejects.toThrow(ValidationError);
+      await expect(SuperFreteService.getOrderInfo('')).rejects.toThrow(ValidationError);
     });
 
     it('returns canned options with no network call and no token required', async () => {
@@ -512,6 +520,24 @@ describe('SuperFreteService', () => {
         text: async () => '{"errors":{"orders.0":["Pedido não encontrado."]},"message":"Ocorreu um ou mais erros."}',
       });
       await expect(SuperFreteService.getOrderInfo('SND-000006554')).rejects.toMatchObject({ code: 'SUPERFRETE_NOT_FOUND' });
+    });
+
+    it('recognizes the not-found message with an escaped accent too', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: async () => '{"errors":{"orders.0":["Pedido n\\u00e3o encontrado."]}}',
+      });
+      await expect(SuperFreteService.getOrderInfo('SND-000006554')).rejects.toMatchObject({ code: 'SUPERFRETE_NOT_FOUND' });
+    });
+
+    it('applies the not-found body rule to order lookups only', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: async () => '{"errors":{"orders.1":["Pedido não encontrado."]}}',
+      });
+      await expect(SuperFreteService.checkout(['sf-1', 'sf-2'])).rejects.toMatchObject({ code: 'EXTERNAL_SERVICE_ERROR' });
     });
 
     it('keeps any other 400 an EXTERNAL_SERVICE_ERROR', async () => {

@@ -521,7 +521,7 @@ export default function OrderDetailPage() {
           orderId={order.id}
           shipment={order.shipment}
           productNames={Object.fromEntries(
-            order.orderItems.flatMap((item) => (item.productName ? [[item.productId, item.productName]] : [])),
+            order.orderItems.flatMap((item): [string, string][] => (item.productName ? [[item.productId, item.productName]] : [])),
           )}
           blockedReason={
             order.openTasks.find((t) => t.type === 'PRE_SALE_ITEM_PENDING')?.detail
