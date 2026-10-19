@@ -47,6 +47,31 @@ function order(overrides: Record<string, unknown> = {}) {
   };
 }
 
+describe('/admin/orders/[id] — Itens card', () => {
+  beforeEach(() => {
+    mockedAxios.get.mockReset();
+  });
+
+  // Real-app QA 2026-10-19: the card printed "Produto afbb8369" instead of the name.
+  it("names each item's product, linking to it", async () => {
+    mockedAxios.get.mockResolvedValue({
+      data: {
+        data: order({
+          orderItems: [
+            { id: 'item-1', productId: 'afbb8369-f473-43c6-9971-9bcc85c49a5c', quantity: 1, price: 109.9, batchId: null, productName: 'Essência Lua Cheia' },
+          ],
+        }),
+      },
+    });
+
+    render(<OrderDetailPage />);
+
+    const link = await screen.findByRole('link', { name: 'Essência Lua Cheia' });
+    expect(link).toHaveAttribute('href', '/admin/products/afbb8369-f473-43c6-9971-9bcc85c49a5c');
+    expect(screen.queryByText(/Produto afbb8369/)).not.toBeInTheDocument();
+  });
+});
+
 describe('/admin/orders/[id] — Nota Fiscal card', () => {
   beforeEach(() => {
     mockedAxios.get.mockReset();
@@ -259,12 +284,24 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
       expect(screen.queryByRole('option', { name: 'Entregue' })).not.toBeInTheDocument();
     });
 
-    it('records a SuperFrete label by its order number, then reloads the order', async () => {
+    it('says which SuperFrete code it takes: the internal id, not the panel number or the tracking code', async () => {
       given(order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: draftShipment }));
 
       render(<OrderDetailPage />);
       fireEvent.click(await screen.findByRole('button', { name: 'Despachei por fora' }));
-      fireEvent.change(screen.getByLabelText('Número do pedido na SuperFrete'), { target: { value: ' sf-123 ' } });
+
+      // Real-app QA 2026-10-19: the API rejects "SND-000006554", its digits and the tracking code.
+      expect(screen.getByLabelText('ID interno do pedido na SuperFrete')).toHaveAttribute('placeholder', 'ex.: 6yU3JPLJoMn6G3WX2XZx');
+      expect(screen.getByText(/Não é o “Pedido Nº SND-…” nem o código de rastreio\./)).toBeInTheDocument();
+      expect(screen.getByText(/Etiqueta comprada no painel da SuperFrete\? Use “Outra transportadora”/)).toBeInTheDocument();
+    });
+
+    it('records a SuperFrete label by its internal id, then reloads the order', async () => {
+      given(order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: draftShipment }));
+
+      render(<OrderDetailPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Despachei por fora' }));
+      fireEvent.change(screen.getByLabelText('ID interno do pedido na SuperFrete'), { target: { value: ' sf-123 ' } });
       fireEvent.click(screen.getByRole('button', { name: 'Registrar despacho' }));
 
       await waitFor(() => expect(post()).toHaveBeenCalledWith('/api/admin/orders/order-1/dispatch-external', { superfreteOrderId: 'sf-123' }));

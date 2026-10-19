@@ -68,6 +68,18 @@ describe('checkManualNfe', () => {
     }
   });
 
+  // Real-app QA 2026-10-19: the admin saw "R$ 99.00 … R$ 139.70". Only the substring
+  // "valor total" was asserted above, so the number format was never checked.
+  it('writes both totals in reais, pt-BR style', () => {
+    const result = checkManualNfe(parsed(nfeProc({ vNF: '1234.5' })), EXPECTED);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.message.replace(/\s/g, ' ')).toBe(
+        'O valor total da NF-e (R$ 1.234,50) difere do total do pedido (R$ 115,00).',
+      );
+    }
+  });
+
   it('rejects a homologação XML in production', () => {
     const result = checkManualNfe(parsed(nfeProc({ tpAmb: '2' })), { ...EXPECTED, isProductionTier: true });
     expect(result.ok).toBe(false);

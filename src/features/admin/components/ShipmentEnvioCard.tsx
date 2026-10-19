@@ -42,6 +42,8 @@ interface PackagingOption {
 interface ShipmentEnvioCardProps {
   orderId: string;
   shipment: ShipmentView | null;
+  /** Product names by id, for package contents; an unknown id falls back to its first 8 characters. */
+  productNames?: Record<string, string>;
   /** Human-readable reason the shipment can't dispatch yet (e.g. a pending pre-sale item), if any. */
   blockedReason: string | null;
   onShipmentChange: (shipment: ShipmentView) => void;
@@ -64,7 +66,7 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = {
 
 const DISPATCHABLE_SHIPMENT_STATUSES = new Set(['DRAFT', 'QUOTE_LOCKED']);
 
-export function ShipmentEnvioCard({ orderId, shipment, blockedReason, onShipmentChange }: ShipmentEnvioCardProps) {
+export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blockedReason, onShipmentChange }: ShipmentEnvioCardProps) {
   void orderId;
   const [options, setOptions] = useState<PackagingOption[]>([]);
   const [editingPackageId, setEditingPackageId] = useState<string | null>(null);
@@ -288,7 +290,7 @@ export function ShipmentEnvioCard({ orderId, shipment, blockedReason, onShipment
                   </Typography>
                   {pkg.contentsJson && (
                     <Typography as="span" variant="body" color="light-bg" className="block text-xs text-umber/60">
-                      {pkg.contentsJson.map((c) => `${c.quantity}x ${c.productId.slice(0, 8)}`).join(', ')}
+                      {pkg.contentsJson.map((c) => `${c.quantity}x ${productNames[c.productId] ?? c.productId.slice(0, 8)}`).join(', ')}
                     </Typography>
                   )}
                 </div>

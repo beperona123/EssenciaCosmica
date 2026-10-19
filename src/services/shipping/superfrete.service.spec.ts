@@ -66,6 +66,30 @@ describe('SuperFreteService', () => {
     else process.env.SUPERFRETE_API_BASE = originalApiBase;
   });
 
+  // Real-app QA 2026-10-19: every buyer address is stored masked (`cepField` = 00000-000), and
+  // a masked CEP made every live quote fall back to the flat price.
+  it('quotes a masked CEP, sending digits', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => [
+        { id: 1, name: 'PAC', price: '23.61', company: { name: 'Correios' }, delivery_time: 5, delivery_range: { min: 4, max: 6 }, error: null },
+      ],
+    });
+
+    await SuperFreteService.calculate({ fromCep: '01310-100', toCep: '20040-020', serviceIds: [1], package: VALID_PACKAGE });
+
+    const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+    expect(body.from).toEqual({ postal_code: '01310100' });
+    expect(body.to).toEqual({ postal_code: '20040020' });
+  });
+
+  it('still refuses a CEP that is not the 00000-000 mask or 8 digits', async () => {
+    await expect(
+      SuperFreteService.calculate({ fromCep: '01310100', toCep: 'CEP 20040-020 (apto)', serviceIds: [1], package: VALID_PACKAGE }),
+    ).rejects.toThrow(ValidationError);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('throws InfrastructureError when SUPERFRETE_TOKEN is unset, without calling fetch', async () => {
     delete process.env.SUPERFRETE_TOKEN;
 
@@ -247,6 +271,18 @@ describe('SuperFreteService', () => {
       else process.env.MOCK_SUPERFRETE = originalMock;
     });
 
+    // The test gap behind the masked-CEP fallback: the mock returned before validating, so the
+    // mocked integration/e2e suites never ran the real input checks.
+    it('still validates the input, like the real client', async () => {
+      await expect(
+        SuperFreteService.calculate({ fromCep: '01310100', toCep: '123', serviceIds: [1], package: VALID_PACKAGE }),
+      ).rejects.toThrow(ValidationError);
+      await expect(
+        SuperFreteService.createCart({ ...VALID_CART_INPUT, to: { ...VALID_ADDRESS, postalCode: '123' } }),
+      ).rejects.toThrow(ValidationError);
+      await expect(SuperFreteService.getOrderInfo('')).rejects.toThrow(ValidationError);
+    });
+
     it('returns canned options with no network call and no token required', async () => {
       delete process.env.SUPERFRETE_TOKEN;
 
@@ -357,6 +393,16 @@ describe('SuperFreteService', () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
+    // Addresses are stored masked (`cepField` = 00000-000): the label must still go out.
+    it('sends a masked CEP as digits', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ id: 'cart-order-1', price: '19.90' }) });
+
+      await SuperFreteService.createCart({ ...VALID_CART_INPUT, to: { ...VALID_ADDRESS, postalCode: '20040-020' } });
+
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.to.postal_code).toBe('20040020');
+    });
+
     it('throws ValidationError for an out-of-bounds volume, without calling fetch', async () => {
       await expect(
         SuperFreteService.createCart({ ...VALID_CART_INPUT, volumes: [{ ...VALID_VOLUME, weightKg: 200 }] }),
@@ -462,6 +508,44 @@ describe('SuperFreteService', () => {
       await expect(SuperFreteService.getOrderInfo('sf-nope')).rejects.toMatchObject({ code: 'SUPERFRETE_NOT_FOUND' });
 
       (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 503, json: async () => ({}) });
+      await expect(SuperFreteService.getOrderInfo('sf-1')).rejects.toMatchObject({ code: 'EXTERNAL_SERVICE_ERROR' });
+    });
+
+    // Recorded from the sandbox (manual-fulfilment real-app QA, 2026-10-19): an unknown id —
+    // e.g. the panel's "SND-000006554" — is a 400, not a 404.
+    it('marks the real "Pedido não encontrado." 400 as SUPERFRETE_NOT_FOUND', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: async () => '{"errors":{"orders.0":["Pedido não encontrado."]},"message":"Ocorreu um ou mais erros."}',
+      });
+      await expect(SuperFreteService.getOrderInfo('SND-000006554')).rejects.toMatchObject({ code: 'SUPERFRETE_NOT_FOUND' });
+    });
+
+    it('recognizes the not-found message with an escaped accent too', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: async () => '{"errors":{"orders.0":["Pedido n\\u00e3o encontrado."]}}',
+      });
+      await expect(SuperFreteService.getOrderInfo('SND-000006554')).rejects.toMatchObject({ code: 'SUPERFRETE_NOT_FOUND' });
+    });
+
+    it('applies the not-found body rule to order lookups only', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: async () => '{"errors":{"orders.1":["Pedido não encontrado."]}}',
+      });
+      await expect(SuperFreteService.checkout(['sf-1', 'sf-2'])).rejects.toMatchObject({ code: 'EXTERNAL_SERVICE_ERROR' });
+    });
+
+    it('keeps any other 400 an EXTERNAL_SERVICE_ERROR', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: async () => '{"errors":{"token":["Token inválido."]},"message":"Ocorreu um ou mais erros."}',
+      });
       await expect(SuperFreteService.getOrderInfo('sf-1')).rejects.toMatchObject({ code: 'EXTERNAL_SERVICE_ERROR' });
     });
   });

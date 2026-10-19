@@ -4,6 +4,7 @@ import { AuthService } from '@/services/auth.service';
 import { db } from '@/prisma/db';
 import { hashPassword } from '@/lib/auth/password';
 import { OrderStatus } from '@/lib/constants/order-status';
+import { testCategoryId } from './fixtures/category';
 import {
   GET as orderDetailGET,
   PATCH as orderPATCH,
@@ -399,6 +400,46 @@ describe('GET /api/admin/orders/[id] (DB integration)', () => {
     expect(body.data.user).toBeTruthy();
     expect(Array.isArray(body.data.orderItems)).toBe(true);
     expect(body.data.statusHistory.map((h: { status: string }) => h.status)).toEqual(['SEPARATING', 'CANCELLED']);
+  });
+
+  // Real-app QA 2026-10-19: the admin saw "Produto afbb8369". The test above seeds no items,
+  // so nothing ever checked what an item carries.
+  it("names each item's product", async () => {
+    const token = await adminToken();
+    const id = await seedOrder('PAYMENT_APPROVED');
+    const productId = crypto.randomUUID();
+    await db.orm.public.Product.create({
+      id: productId,
+      categoryId: await testCategoryId(),
+      tarotCard: 'A Lua',
+      name: 'Essência Lua Cheia',
+      description: 'Um blend ritualístico.',
+      ingredients: 'Óleos vegetais e essenciais.',
+      volume: '10ml',
+      netWeight: '9g',
+      ritualGuidance: 'Aplique respirando fundo.',
+      aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+      ritualPrePhrase: 'Antes de aplicar,',
+      ritualPhrase: 'respire fundo.',
+      ritualComplementaryText: 'Que seja.',
+      precautions: 'Evite contato com os olhos.',
+      compositionInci: 'Lavandula angustifolia oil',
+      ncm: '33019090',
+      cfop: '5102',
+      originCode: 0,
+      unidadeComercial: 'UN',
+      price: '100.00',
+      stock: 10,
+      updatedAt: new Date(),
+    });
+    await db.orm.public.OrderItem.create({ id: crypto.randomUUID(), orderId: id, productId, quantity: 1, price: '100.00' });
+
+    const body = await detail(token, id).then((r) => r.json());
+
+    expect(body.data.orderItems).toEqual([
+      expect.objectContaining({ productId, quantity: 1, productName: 'Essência Lua Cheia' }),
+    ]);
+    expect(body.data.orderItems[0].product).toBeUndefined();
   });
 
   it('returns 404 for an unknown order id', async () => {

@@ -285,8 +285,8 @@ test.describe('Admin Orders', () => {
     await expect(backControl).toBeVisible();
     await expect(backControl).toHaveText('');
 
-    // The single seeded item is listed.
-    await expect(page.getByText(new RegExp(`Produto ${productId.slice(0, 8)}`))).toBeVisible();
+    // The single seeded item is listed by its product's name, linking to the product.
+    await expect(page.getByRole('link', { name: `Óleo E2E ${RUN}` })).toHaveAttribute('href', `/admin/products/${productId}`);
 
     // History section lists the three entries in chronological order.
     const history = page.getByText('Histórico de Status').locator('..');

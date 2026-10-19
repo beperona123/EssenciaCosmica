@@ -40,6 +40,7 @@ const parser = new XMLParser({
 });
 
 const digits = (value: string): string => value.replace(/\D/g, '');
+const brl = (value: number): string => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 function child(node: unknown, name: string): Node | undefined {
   if (!node || typeof node !== 'object') return undefined;
@@ -122,7 +123,7 @@ export function checkManualNfe(nfe: ManualNfe, expected: ManualNfeExpectation): 
     return invalid('O CPF do destinatário não é o do comprador deste pedido.');
   }
   if (Math.round(nfe.total * 100) !== Math.round(expected.orderTotal * 100)) {
-    return invalid(`O valor total da NF-e (R$ ${nfe.total.toFixed(2)}) difere do total do pedido (R$ ${expected.orderTotal.toFixed(2)}).`);
+    return invalid(`O valor total da NF-e (${brl(nfe.total)}) difere do total do pedido (${brl(expected.orderTotal)}).`);
   }
   if (expected.isProductionTier && nfe.tpAmb !== '1') {
     return invalid('Esta NF-e é de homologação; em produção, só NF-e emitida em produção é aceita.');
