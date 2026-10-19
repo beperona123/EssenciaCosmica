@@ -5,6 +5,7 @@ import { AuthService } from '@/services/auth.service';
 import { hashPassword } from '@/lib/auth/password';
 import { POST as dispatchExternalPOST } from '@/app/api/admin/orders/[id]/dispatch-external/route';
 import { PATCH as orderPATCH } from '@/app/api/admin/orders/[id]/route';
+import { SuperFreteService } from '@/services/shipping/superfrete.service';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -180,6 +181,62 @@ describe('POST /api/admin/orders/[id]/dispatch-external — "Despachei por fora"
     expect(res.status).toBe(409);
     expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('PAYMENT_APPROVED');
     expect((await db.orm.public.Shipment.where({ id: shipmentId }).first())?.status).toBe('DRAFT');
+  });
+
+  it('two dispatches of the same order at once: one records it, the other is refused, and the recorded tracking survives', async () => {
+    const token = await adminToken();
+    const { orderId, shipmentId } = await seedPaidOrder();
+
+    const responses = await Promise.all([
+      dispatchExternal(token, orderId, { carrier: 'Correios', trackingCode: 'AA111111111BR' }),
+      dispatchExternal(token, orderId, { carrier: 'Correios', trackingCode: 'AA111111111BR' }),
+    ]);
+    await flushBestEffortSends();
+
+    expect(responses.map((res) => res.status).sort()).toEqual([200, 409]);
+    const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+    expect(shipment).toEqual(expect.objectContaining({ status: 'POSTED', carrier: 'Correios', trackingCode: 'AA111111111BR' }));
+    expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('SHIPPED');
+    expect(await historyFor(orderId)).toEqual(['SEPARATING', 'SHIPPED']);
+  });
+
+  // The window that makes the race real: the SuperFrete lookup (~1 s in production) sits
+  // between reading the shipment and writing it, so a double click on "Registrar despacho"
+  // lets both requests read a label-less shipment. The lookup is held until both requests
+  // reach it, so both always pass the read; without the guarded write, the loser's put-back
+  // erased the winner's tracking and left a SHIPPED order with a DRAFT shipment.
+  it('two SuperFrete dispatches racing past the shipment read: the recorded tracking survives', async () => {
+    const token = await adminToken();
+    const { orderId, shipmentId } = await seedPaidOrder();
+    // `jest` isn't an ambient global under this ESM config: patch the static method directly
+    // (as shipping-quote.integration.ts does) and restore it in `finally`.
+    const original = SuperFreteService.getOrderInfo;
+    let release!: () => void;
+    const bothArrived = new Promise<void>((resolve) => { release = resolve; });
+    let arrivals = 0;
+    SuperFreteService.getOrderInfo = (async (id: string) => {
+      arrivals += 1;
+      if (arrivals === 2) release();
+      await bothArrived;
+      return original.call(SuperFreteService, id);
+    }) as typeof original;
+
+    try {
+      const responses = await Promise.all([
+        dispatchExternal(token, orderId, { superfreteOrderId: MOCK_SUPERFRETE_ID }),
+        dispatchExternal(token, orderId, { superfreteOrderId: MOCK_SUPERFRETE_ID }),
+      ]);
+      await flushBestEffortSends();
+
+      expect(arrivals).toBe(2);
+      expect(responses.map((res) => res.status).sort()).toEqual([200, 409]);
+      const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+      expect(shipment).toEqual(expect.objectContaining({ status: 'POSTED', superfreteOrderId: MOCK_SUPERFRETE_ID }));
+      expect(shipment?.trackingCode).toBeTruthy();
+      expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('SHIPPED');
+    } finally {
+      SuperFreteService.getOrderInfo = original;
+    }
   });
 
   it('refuses a shipment that already has a label', async () => {

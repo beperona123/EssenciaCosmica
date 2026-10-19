@@ -757,7 +757,16 @@ export class ShipmentService {
     // The shipment is written first: advanceStatus(SHIPPED) fires the shipped
     // email, which reads its tracking code. If a status step fails (a
     // concurrent change), the shipment is put back so the admin can retry.
-    await db.orm.public.Shipment.where({ id: shipment.id }).update(updates);
+    // The write claims the shipment: it only applies while the shipment still
+    // has the status read above, so of two dispatches racing on one order only
+    // one gets past here, and the loser never reaches the put-back below (which
+    // would erase the winner's tracking). `updateAll`, not `update`: the ORM's
+    // `update()` finds the row first and then updates it by id alone, so the
+    // status filter wouldn't guard anything; `updateAll` keeps it in the UPDATE.
+    const claimed = await db.orm.public.Shipment.where({ id: shipment.id, status: shipment.status }).updateAll(updates);
+    if (claimed.length === 0) {
+      throw new ConflictError('O despacho deste pedido acabou de ser registrado ou o envio mudou. Recarregue a página.');
+    }
     try {
       if (order.status === 'PAYMENT_APPROVED') {
         await OrderService.advanceStatus(orderId, 'SEPARATING', opts);

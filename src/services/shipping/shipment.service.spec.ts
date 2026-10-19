@@ -815,15 +815,21 @@ describe('ShipmentService', () => {
   /** manual-fulfilment D4: "Despachei por fora" — a dispatch done outside the system, recorded on the order. */
   describe('recordExternalDispatch', () => {
     let shipmentChain: ReturnType<typeof ormChain>;
+    /** The status-guarded write that claims the shipment (`where({ id, status })`). */
+    let claimChain: ReturnType<typeof ormChain>;
     let orderChain: ReturnType<typeof ormChain>;
     let linkedShipment: Record<string, unknown> | null;
 
     function given({ orderStatus = 'PAYMENT_APPROVED', shipmentStatus = 'DRAFT' }: { orderStatus?: string; shipmentStatus?: string } = {}) {
-      shipmentChain = ormChain({ id: 'shipment-1', orderId: 'order-1', type: 'ORIGINAL', status: shipmentStatus });
+      const shipmentRow = { id: 'shipment-1', orderId: 'order-1', type: 'ORIGINAL', status: shipmentStatus };
+      shipmentChain = ormChain(shipmentRow);
+      claimChain = ormChain(shipmentRow);
+      claimChain.updateAll = jest.fn().mockResolvedValue([shipmentRow]);
       orderChain = ormChain({ id: 'order-1', status: orderStatus });
-      mockDb.orm.public.Shipment.where = jest.fn().mockImplementation((query: Record<string, unknown>) =>
-        'superfreteOrderId' in query ? ormChain(linkedShipment) : shipmentChain,
-      );
+      mockDb.orm.public.Shipment.where = jest.fn().mockImplementation((query: Record<string, unknown>) => {
+        if ('superfreteOrderId' in query) return ormChain(linkedShipment);
+        return 'status' in query ? claimChain : shipmentChain;
+      });
       mockDb.orm.public.Order.where = jest.fn().mockReturnValue(orderChain);
     }
 
@@ -839,7 +845,7 @@ describe('ShipmentService', () => {
       await ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-123' }, { actorUserId: 'admin-1' });
 
       expect(mockGetOrderInfo).toHaveBeenCalledWith('sf-123');
-      expect(shipmentChain.update).toHaveBeenCalledWith(expect.objectContaining({
+      expect(claimChain.updateAll).toHaveBeenCalledWith(expect.objectContaining({
         superfreteOrderId: 'sf-123',
         trackingCode: 'SF999BR',
         status: 'POSTED',
@@ -861,7 +867,7 @@ describe('ShipmentService', () => {
         { actorUserId: 'admin-1' },
       );
 
-      const shipmentWrite = shipmentChain.update.mock.invocationCallOrder[0]!;
+      const shipmentWrite = claimChain.updateAll.mock.invocationCallOrder[0]!;
       const shippedAdvance = mockAdvanceStatus.mock.invocationCallOrder[mockAdvanceStatus.mock.calls.length - 1]!;
       expect(shipmentWrite).toBeLessThan(shippedAdvance);
     });
@@ -881,6 +887,29 @@ describe('ShipmentService', () => {
         trackingCode: null,
         carrier: null,
       }));
+      expect(orderChain.update).not.toHaveBeenCalled();
+    });
+
+    it('claims the shipment with one guarded UPDATE: only while it still has the status read (updateAll keeps the filter in the UPDATE; update() re-targets by id)', async () => {
+      given();
+
+      await ShipmentService.recordExternalDispatch('order-1', { carrier: 'Correios', trackingCode: 'AA1' }, { actorUserId: 'admin-1' });
+
+      expect(mockDb.orm.public.Shipment.where).toHaveBeenCalledWith({ id: 'shipment-1', status: 'DRAFT' });
+      expect(claimChain.updateAll).toHaveBeenCalledWith(expect.objectContaining({ status: 'POSTED', trackingCode: 'AA1' }));
+      expect(claimChain.update).not.toHaveBeenCalled();
+    });
+
+    it('when a concurrent dispatch claimed the shipment first: refuses with a conflict, and neither advances the order nor puts the shipment back', async () => {
+      given({ orderStatus: 'SEPARATING' });
+      claimChain.updateAll.mockResolvedValue([]);
+
+      await expect(
+        ShipmentService.recordExternalDispatch('order-1', { carrier: 'Correios', trackingCode: 'AA1' }, { actorUserId: 'admin-1' }),
+      ).rejects.toThrow(ConflictError);
+
+      expect(mockAdvanceStatus).not.toHaveBeenCalled();
+      expect(shipmentChain.update).not.toHaveBeenCalled();
       expect(orderChain.update).not.toHaveBeenCalled();
     });
 
@@ -911,7 +940,7 @@ describe('ShipmentService', () => {
       );
 
       expect(mockGetOrderInfo).not.toHaveBeenCalled();
-      expect(shipmentChain.update).toHaveBeenCalledWith(expect.objectContaining({
+      expect(claimChain.updateAll).toHaveBeenCalledWith(expect.objectContaining({
         carrier: 'Correios',
         trackingCode: 'AA123456789BR',
         status: 'POSTED',
@@ -926,6 +955,7 @@ describe('ShipmentService', () => {
       await expect(
         ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-123' }, { actorUserId: 'admin-1' }),
       ).rejects.toThrow(ConflictError);
+      expect(claimChain.updateAll).not.toHaveBeenCalled();
       expect(shipmentChain.update).not.toHaveBeenCalled();
       expect(mockAdvanceStatus).not.toHaveBeenCalled();
     });
@@ -937,6 +967,7 @@ describe('ShipmentService', () => {
       await expect(
         ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-nope' }, { actorUserId: 'admin-1' }),
       ).rejects.toThrow(ValidationError);
+      expect(claimChain.updateAll).not.toHaveBeenCalled();
       expect(shipmentChain.update).not.toHaveBeenCalled();
       expect(mockAdvanceStatus).not.toHaveBeenCalled();
     });
