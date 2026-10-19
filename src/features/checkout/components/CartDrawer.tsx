@@ -6,7 +6,7 @@ import { Lock, RefreshCw, X } from 'lucide-react';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
-import { RoughDrawer } from '@/reusable/ui/RoughDrawer';
+import { RoughDrawer, type RoughPaperOptions } from '@/reusable/ui/RoughDrawer';
 import { ReservationCountdown } from '@/reusable/ui/ReservationCountdown';
 import { useCartStore, CartItem } from '@/store/useCartStore';
 import { useCartReservations } from '@/features/checkout/hooks/useCartReservations';
@@ -284,6 +284,18 @@ interface CartDrawerProps {
   onOverlayEnter?: () => void;
 }
 
+/**
+ * Torn-paper tuning for the cart. Edit the numbers here; anything removed falls back to
+ * `DEFAULT_ROUGH_PAPER` in RoughDrawer.tsx.
+ */
+const CART_PAPER: Partial<RoughPaperOptions> = {
+  backScale: 1.02, // paper behind: 1 = same size as the front, 1.01 = 1% bigger
+  frequency: 0.014, // higher = finer, more random edges; lower = bigger, smoother tears
+  octaves: 4, // extra layers of fine detail
+  scale: 36, // tear depth in px
+  seed: 2, // different seed = different tear pattern
+};
+
 /** Cart panel: right drawer from `lg` up, bottom sheet below. */
 export function CartDrawer({ isOpen, onClose, onOverlayEnter }: CartDrawerProps) {
   const placement = useBreakpoint() === 'desktop' ? 'right' : 'bottom';
@@ -295,6 +307,7 @@ export function CartDrawer({ isOpen, onClose, onOverlayEnter }: CartDrawerProps)
       placement={placement}
       label="Meu carrinho"
       onOverlayEnter={onOverlayEnter}
+      paper={CART_PAPER}
     >
       <CartDrawerContent onClose={onClose} />
     </RoughDrawer>

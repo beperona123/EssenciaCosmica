@@ -82,6 +82,17 @@ describe('RoughDrawer', () => {
     },
   );
 
+  it('lets the caller tune the tear and the size of the paper behind through `paper`', () => {
+    renderDrawer({ paper: { frequency: 0.03, octaves: 2, scale: 20, seed: 7, backScale: 1.01 } });
+    const filter = document.querySelector('filter')!;
+    const turbulence = filter.querySelector('feTurbulence')!;
+    expect(turbulence.getAttribute('baseFrequency')).toBe('0.03');
+    expect(turbulence.getAttribute('numOctaves')).toBe('2');
+    expect(turbulence.getAttribute('seed')).toBe('7');
+    expect(filter.querySelector('feDisplacementMap')!.getAttribute('scale')).toBe('20');
+    expect(screen.getByTestId('rough-drawer-paper-back').style.transform).toBe('scale(1.01)');
+  });
+
   it('casts exactly one shadow, on the wrapper of both deformed papers, so it follows the torn shape', () => {
     renderDrawer();
     const withShadow = document.querySelectorAll('[style*="drop-shadow"]');

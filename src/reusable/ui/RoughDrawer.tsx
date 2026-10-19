@@ -7,6 +7,31 @@ import { cn } from '@/lib/utils';
 
 export type RoughDrawerPlacement = 'right' | 'bottom';
 
+/** Look of the torn paper. Every field is optional; omitted ones use `DEFAULT_ROUGH_PAPER`. */
+export interface RoughPaperOptions {
+  /** feTurbulence baseFrequency: lower = bigger, smoother tears; higher = finer, more random edges. */
+  frequency: number;
+  /** feTurbulence numOctaves: more octaves add finer detail on top of the big shape. */
+  octaves: number;
+  /** feDisplacementMap scale: how many px the edge is pushed around (tear depth). */
+  scale: number;
+  /** feTurbulence seed: changes the tear pattern without changing its character. */
+  seed: number;
+  /** Size of the paper behind relative to the front one (1 = same size, 1.02 = 2% bigger). Same tear pattern. */
+  backScale: number;
+}
+
+/** Same torn-paper scale as the header's: large, low-frequency tears. */
+export const DEFAULT_ROUGH_PAPER: RoughPaperOptions = {
+  frequency: 0.014,
+  octaves: 4,
+  scale: 36,
+  seed: 2,
+  // The paper behind is an exact copy of the front one (same box, same filter, so the same torn pattern),
+  // just a little bigger. A percentage grows with the panel's height: 1.05 leaked ~22px past a phone-sized sheet.
+  backScale: 1.02,
+};
+
 interface RoughDrawerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -16,6 +41,8 @@ interface RoughDrawerProps {
   label: string;
   /** Fired when the pointer enters the backdrop (the header uses it to restart its idle timer). */
   onOverlayEnter?: () => void;
+  /** Overrides for the torn-paper look (tear frequency, depth, seed, size of the paper behind). */
+  paper?: Partial<RoughPaperOptions>;
   children: React.ReactNode;
 }
 
@@ -50,23 +77,17 @@ const PLACEMENTS = {
   },
 } as const;
 
-// Same torn-paper scale as the header's: large, low-frequency tears.
-const TEAR = { frequency: 0.014, octaves: 4, scale: 36, seed: 2 } as const;
-// The paper behind is an exact copy of the front one (same box, same filter, so the same torn pattern),
-// just a little bigger, like RoughCard's border layer (which uses 1.005). A percentage grows with the
-// panel's height: 1.05 leaked ~22px past a phone-sized sheet, far more than the header's thin rim.
-const BACK_PAPER_SCALE = 1.02;
-
 /**
  * Cart panel built from the site's deckled-paper look (`RoughCard`'s displacement engine).
  * Sits below the header's torn paper, never over it (its layers are under the header's z-20),
  * and casts one shadow that follows the deformed shape of both papers.
  */
-export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter, children }: RoughDrawerProps) {
+export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter, paper, children }: RoughDrawerProps) {
   const filterId = `rough-drawer-${useId().replace(/:/g, '')}`;
   const reduceMotion = useReducedMotion();
   const dragControls = useDragControls();
   const config = PLACEMENTS[placement];
+  const tear = { ...DEFAULT_ROUGH_PAPER, ...paper };
 
   // Modal behaviour: focus moves in, the page behind stops scrolling, focus returns on close.
   useEffect(() => {
@@ -157,15 +178,15 @@ export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter,
               <filter id={filterId} x="-20%" y="-20%" width="140%" height="140%">
                 <feTurbulence
                   type="fractalNoise"
-                  baseFrequency={TEAR.frequency}
-                  numOctaves={TEAR.octaves}
-                  seed={TEAR.seed}
+                  baseFrequency={tear.frequency}
+                  numOctaves={tear.octaves}
+                  seed={tear.seed}
                   result="noise"
                 />
                 <feDisplacementMap
                   in="SourceGraphic"
                   in2="noise"
-                  scale={TEAR.scale}
+                  scale={tear.scale}
                   xChannelSelector="R"
                   yChannelSelector="G"
                 />
@@ -179,7 +200,7 @@ export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter,
             <div
               data-testid="rough-drawer-paper-back"
               className={cn('absolute bg-gray-200', config.paper)}
-              style={{ filter: `url(#${filterId})`, transform: `scale(${BACK_PAPER_SCALE})` }}
+              style={{ filter: `url(#${filterId})`, transform: `scale(${tear.backScale})` }}
             />
             <div
               data-testid="rough-drawer-paper"
