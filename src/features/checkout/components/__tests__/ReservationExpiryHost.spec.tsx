@@ -8,7 +8,11 @@ import { useCartReservations, type ReserveAgainOutcome } from '../../hooks/useCa
 import { registerPixScreen } from '../../hooks/usePixScreen';
 
 const push = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+let mockPathname = '/carrinho';
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push }),
+  usePathname: () => mockPathname,
+}));
 jest.mock('../../hooks/useCartReservations');
 jest.mock('framer-motion', () => {
   const Div = (props: React.ComponentPropsWithoutRef<'div'>) => <div {...props} />;
@@ -49,7 +53,8 @@ const RETURNED_TITLE = 'Você tinha itens no seu carrinho';
 beforeEach(() => {
   jest.clearAllMocks();
   mockGet.mockReset();
-  useCartStore.setState({ items: [LINE], pendingOrder: null });
+  mockPathname = '/carrinho';
+  useCartStore.setState({ items: [LINE], pendingOrder: null, isCartDrawerOpen: false });
   reserveAgain.mockResolvedValue({ kind: 'full' });
 });
 
@@ -341,6 +346,33 @@ describe('<ReservationExpiryHost />', () => {
 
       await waitFor(() => expect(useCartStore.getState().pendingOrder).toBeNull());
       expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument();
+    });
+  });
+
+  describe('outside checkout (/carrinho) — calm UX', () => {
+    beforeEach(() => {
+      mockPathname = '/';
+      useCartStore.setState({ isCartDrawerOpen: false });
+    });
+
+    it('active expiry (expiryReason: "expired") calls openCartDrawer and renders no FeedbackModal', () => {
+      reservations('unreserved', null, 'expired');
+      render(<ReservationExpiryHost />);
+
+      expect(useCartStore.getState().isCartDrawerOpen).toBe(true);
+      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+      expect(screen.queryByText(RETURNED_TITLE)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reservar novamente' })).not.toBeInTheDocument();
+    });
+
+    it('delayed return (expiryReason: "returned") does not call openCartDrawer and renders no FeedbackModal', () => {
+      reservations('unreserved', null, 'returned');
+      render(<ReservationExpiryHost />);
+
+      expect(useCartStore.getState().isCartDrawerOpen).toBe(false);
+      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+      expect(screen.queryByText(RETURNED_TITLE)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reservar novamente' })).not.toBeInTheDocument();
     });
   });
 });

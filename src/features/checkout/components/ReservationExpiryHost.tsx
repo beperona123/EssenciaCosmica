@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { Typography } from '@/reusable/ui/typography';
 import { useCartStore, type PendingOrder } from '@/store/useCartStore';
@@ -46,10 +46,13 @@ function changeLine(change: ReserveAgainChange): string {
  */
 export function ReservationExpiryHost() {
   const router = useRouter();
+  const pathname = usePathname();
+  const isCheckoutRoute = pathname === '/carrinho' || (pathname ? pathname.startsWith('/carrinho') : false);
   const { status, ttlSeconds, reserveAgain, lastOutcome, dismissOutcome, refresh, expiryReason } = useCartReservations();
   const itemCount = useCartStore((s) => s.items.length);
   const pendingOrder = useCartStore((s) => s.pendingOrder);
   const clearCart = useCartStore((s) => s.clearCart);
+  const openCartDrawer = useCartStore((s) => s.openCartDrawer);
   const isPixScreenOpen = useIsPixScreenOpen();
   const [hasFailed, setHasFailed] = useState(false);
   // The failure belongs to that one attempt: once the cart is reserved (or
@@ -60,8 +63,22 @@ export function ReservationExpiryHost() {
   // up with the retry message instead of letting that status close it.
   const isExpired = status === 'unreserved' || (hasFailed && status === 'unavailable');
   const isExpiryOpen =
-    isExpired && itemCount > 0 && pendingOrder === null && !isPixScreenOpen && lastOutcome === null;
+    isCheckoutRoute && isExpired && itemCount > 0 && pendingOrder === null && !isPixScreenOpen && lastOutcome === null;
   const ttlMinutes = Math.max(1, Math.round(ttlSeconds / 60));
+
+  // Outside checkout: if countdown hits zero while active on the page, smoothly open the cart drawer.
+  // Returning days later (expiryReason === 'returned'): passive, do NOT open drawer or modal.
+  const wasActiveExpiredRef = useRef(false);
+  useEffect(() => {
+    if (!isCheckoutRoute && isExpired && itemCount > 0 && pendingOrder === null && !isPixScreenOpen && expiryReason === 'expired') {
+      if (!wasActiveExpiredRef.current) {
+        openCartDrawer();
+        wasActiveExpiredRef.current = true;
+      }
+    } else if (!isExpired) {
+      wasActiveExpiredRef.current = false;
+    }
+  }, [isCheckoutRoute, isExpired, itemCount, pendingOrder, isPixScreenOpen, expiryReason, openCartDrawer]);
 
   const handleReserveAgain = async () => {
     const outcome = await reserveAgain();
@@ -166,7 +183,7 @@ export function ReservationExpiryHost() {
       </FeedbackModal>
 
       <FeedbackModal
-        isOpen={lastOutcome?.kind === 'partial'}
+        isOpen={isCheckoutRoute && lastOutcome?.kind === 'partial'}
         onClose={dismissOutcome}
         title="Alguns itens não estão mais disponíveis"
         onConfirm={dismissOutcome}
@@ -188,7 +205,7 @@ export function ReservationExpiryHost() {
       </FeedbackModal>
 
       <FeedbackModal
-        isOpen={lastOutcome?.kind === 'soldOut'}
+        isOpen={isCheckoutRoute && lastOutcome?.kind === 'soldOut'}
         onClose={dismissOutcome}
         title="Que pena, os produtos esgotaram"
         message="Todos os itens do seu carrinho foram reservados ou comprados por outras pessoas."

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, act } from '@testing-library/react';
 import { HeaderDropdownWindow } from './HeaderDropdownWindow';
 import { useCartStore } from '@/store/useCartStore';
 import { useCartReservations } from '@/features/checkout/hooks/useCartReservations';
@@ -35,13 +35,18 @@ beforeEach(() => {
 });
 
 describe('HeaderDropdownWindow mini-cart countdown', () => {
-  it('shows the reservation countdown when the cart has live holds', () => {
+  it('shows the reservation countdown and reassuring subtext when the cart has live holds', () => {
     (useCartReservations as jest.Mock).mockReturnValue({ secondsLeft: 240, hasHolds: true, status: 'reserved' });
     render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
     expect(screen.getByTestId('reservation-countdown')).toHaveTextContent('Seus itens estão reservados por 04:00');
+    expect(
+      screen.getByText(
+        'Se o tempo terminar, você não perde o carrinho: basta clicar em reservar novamente para checar a disponibilidade no estoque.',
+      ),
+    ).toBeInTheDocument();
   });
 
-  it('says the reservation ended, without re-reserving, when items have no live hold', () => {
+  it('shows calm reassurance message, unreserved styling with pill, and reserve button when items have no live hold', () => {
     const reserve = jest.fn();
     const reserveAgain = jest.fn();
     (useCartReservations as jest.Mock).mockReturnValue({
@@ -49,9 +54,59 @@ describe('HeaderDropdownWindow mini-cart countdown', () => {
     });
     render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
     expect(screen.queryByTestId('reservation-countdown')).not.toBeInTheDocument();
-    expect(screen.getByText('O tempo da sua reserva acabou')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'A reserva temporária dos seus itens expirou. Se os produtos ainda estiverem disponíveis no estoque, reservamos novamente para você sem problema.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /reservar novamente/i })).toBeInTheDocument();
+    expect(screen.getByText('Prioridade liberada')).toBeInTheDocument();
     expect(reserve).not.toHaveBeenCalled();
     expect(reserveAgain).not.toHaveBeenCalled();
+  });
+
+  it('calls reserveAgain when clicking the reserve button', async () => {
+    const reserveAgain = jest.fn().mockResolvedValue({ kind: 'full' });
+    (useCartReservations as jest.Mock).mockReturnValue({
+      secondsLeft: 0, hasHolds: false, status: 'unreserved', reserveAgain,
+    });
+    render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
+    const btn = screen.getByRole('button', { name: /reservar novamente/i });
+    await act(async () => {
+      btn.click();
+    });
+    expect(reserveAgain).toHaveBeenCalled();
+  });
+
+  it('displays inline notice detailing partial adjustments when reserveAgain grants partially', () => {
+    (useCartReservations as jest.Mock).mockReturnValue({
+      secondsLeft: 0,
+      hasHolds: false,
+      status: 'unreserved',
+      lastOutcome: {
+        kind: 'partial',
+        changes: [{ productId: 'p1', name: 'Vela', wanted: 3, granted: 1 }],
+      },
+    });
+    render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
+    expect(screen.getByText(/Vela: você queria 3, restam 1/i)).toBeInTheDocument();
+  });
+
+  it('displays sold-out message and link to products when cart is sold out', () => {
+    (useCartStore as unknown as jest.Mock).mockReturnValue({
+      items: [],
+      updateQuantity: jest.fn(),
+      removeItem: jest.fn(),
+    });
+    (useCartReservations as jest.Mock).mockReturnValue({
+      secondsLeft: null,
+      hasHolds: false,
+      status: 'idle',
+      lastOutcome: { kind: 'soldOut' },
+    });
+    render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
+    expect(screen.getByText('Que pena, os produtos do seu carrinho esgotaram no estoque')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /confira nossos produtos|ver produtos|explorar produtos/i })).toBeInTheDocument();
   });
 
   it('renders no countdown while the holds are still loading', () => {

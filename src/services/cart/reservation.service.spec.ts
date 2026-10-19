@@ -24,6 +24,7 @@ jest.mock('@/prisma/db', () => ({
 }));
 
 import { ReservationService } from './reservation.service';
+import { CART_RESERVATION_TTL_SECONDS } from '@/lib/constants/cart-reservation';
 
 /** Minimal chainable pipeline/multi double whose `exec` yields `queued`. */
 function fakeChain(queued: Array<[unknown, unknown]>) {
@@ -225,7 +226,7 @@ describe('ReservationService.refreshAll', () => {
       1,
       'resv:cart:cart-7',
       'cart-7',
-      '900',
+      String(CART_RESERVATION_TTL_SECONDS),
     );
   });
 
