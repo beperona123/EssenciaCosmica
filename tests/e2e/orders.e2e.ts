@@ -49,14 +49,14 @@ test.describe('Orders — place and view', () => {
     await expect(page.getByText('CEP: 01000-000')).toBeVisible();
   });
 
-  test('the order page shows an unpaid order’s Pix payment inline, and /pedido/[id] redirects there', async ({ page }) => {
+  test('the order page shows an unpaid order’s Pix payment inline', async ({ page }) => {
     const { userId } = await registerCustomer(page, newEmail(), `Cliente ${RUN}`);
     const addressId = await seedAddress(userId);
     const productId = await seedProduct(PRODUCT_NAME);
     await seedShippingRule();
     const order = await placeOrder(page, addressId, productId);
 
-    await page.goto(`/pedido/${order.id}`);
+    await page.goto(`/perfil/pedidos/${order.id}`);
     await expect(page).toHaveURL(new RegExp(`/perfil/pedidos/${order.id}$`));
 
     await expect(page.getByRole('heading', { name: 'Pedido aguardando pagamento' })).toBeVisible();

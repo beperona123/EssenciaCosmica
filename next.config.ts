@@ -64,15 +64,6 @@ const nextConfig: NextConfig = {
       expire: 3600, // 1 hour max lifetime
     },
   },
-  // Order emails sent before `profile-routes-and-order-payment` link to `/pedido/<id>`
-  // (customer-order-lifecycle "Legacy order links redirect to the order page"). Done here, in the
-  // routing layer, not with `redirect()` in a server component: a redirect thrown while React
-  // streams a page under the animated customer template intermittently crashed the render
-  // ("Aborted, errored or already flushed boundaries ...") and hung the request for minutes.
-  // Permanent (308): the legacy URL never comes back, and old emails keep working.
-  async redirects() {
-    return [{ source: '/pedido/:id', destination: '/perfil/pedidos/:id', permanent: true }];
-  },
   turbopack: {
     root: findWorkspaceRoot(__dirname),
     rules: {
