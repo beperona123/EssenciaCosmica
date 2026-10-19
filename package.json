@@ -43,8 +43,11 @@
     "live-check:all": "tsx scripts/live-check-all.ts",
     "prepare": "husky",
     "worktree:prune-merged": "tsx scripts/worktree-prune-merged.ts",
+    "orq": "tsx scripts/orchestrator/cli.ts",
     "orq:status": "tsx scripts/orchestrator/cli.ts status",
-    "orq:tick": "tsx scripts/orchestrator/cli.ts tick"
+    "orq:tick": "tsx scripts/orchestrator/cli.ts tick",
+    "orq:start": "tsx scripts/orchestrator/cli.ts start",
+    "orq:stop": "tsx scripts/orchestrator/cli.ts stop-daemon"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1132.0",
