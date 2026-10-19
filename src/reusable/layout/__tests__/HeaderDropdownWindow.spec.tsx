@@ -22,7 +22,7 @@ jest.mock('@/reusable/ui/TransitionLink', () => ({
 }));
 
 describe('HeaderDropdownWindow Layout Tests', () => {
-  it('should apply whitespace-nowrap to product name to ensure container expansion', () => {
+  it('should wrap a long product name inside the fixed-width cart panel instead of widening it', () => {
     // Configura o mock do carrinho com um nome longo
     (useCartStore as unknown as jest.Mock).mockReturnValue({
       items: [
@@ -42,13 +42,14 @@ describe('HeaderDropdownWindow Layout Tests', () => {
     // Valida o elemento que que contém o nome longo
     const productName = screen.getByText('Produto de Nome Extremamente Longo Para Testar o Layout do Card e Forçar Expansão');
     
-    // Para o card crescer horizontalmente, os textos longos não podem sofrer line-clamp 
-    // e devem ter whitespace-nowrap (e o container parent lg:w-max).
-    expect(productName).toHaveClass('whitespace-nowrap');
+    // O painel do carrinho tem largura fixa (440px no desktop, tela cheia no mobile): nomes longos
+    // quebram linha dentro dele, sem line-clamp que esconda o nome e sem nowrap que estoure a largura.
+    expect(productName).toHaveClass('break-words');
+    expect(productName).not.toHaveClass('whitespace-nowrap');
     expect(productName).not.toHaveClass('line-clamp-1');
   });
 
-  it('should apply shrink-0 to product image to prevent compression and force container expansion', () => {
+  it('should apply shrink-0 to product image to prevent compression next to a long name', () => {
     (useCartStore as unknown as jest.Mock).mockReturnValue({
       items: [
         {
