@@ -227,7 +227,7 @@ function dispatch(token: string | null, shipmentIds: string[]) {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          ...(token ? { cookie: `accessToken=${token}` } : {}),
+          ...(token ? { cookie: `adminAccessToken=${token}` } : {}),
         },
         body: JSON.stringify({ shipmentIds }),
       }),
@@ -240,7 +240,7 @@ function print(token: string | null, shipmentId: string) {
     printPOST(
       new NextRequest(`http://localhost/api/admin/shipments/${shipmentId}/print`, {
         method: 'POST',
-        headers: token ? { cookie: `accessToken=${token}` } : {},
+        headers: token ? { cookie: `adminAccessToken=${token}` } : {},
       }),
       { params: Promise.resolve({ id: shipmentId }) },
     ),
@@ -335,7 +335,7 @@ function listOrders(token: string, params: Record<string, string>) {
   return Promise.resolve(
     ordersGET(
       new NextRequest(`http://localhost/api/admin/orders?${query}`, {
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
     ),
   );

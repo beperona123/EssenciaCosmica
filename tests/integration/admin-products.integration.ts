@@ -85,7 +85,7 @@ async function adminToken(): Promise<string> {
 }
 
 function authedGET(url: string, token: string) {
-  return new NextRequest(url, { headers: { cookie: `accessToken=${token}` } });
+  return new NextRequest(url, { headers: { cookie: `adminAccessToken=${token}` } });
 }
 
 /** Default category for products created by this file; resolved before any test runs. */
@@ -218,7 +218,7 @@ function postProduct(token: string, body: Record<string, unknown>) {
   return productsPOST(
     new NextRequest('http://localhost/api/admin/products', {
       method: 'POST',
-      headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+      headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
       body: JSON.stringify({ categoryId: oleoCategoryId, ...body }),
     }),
   );
@@ -228,7 +228,7 @@ function patchProduct(token: string, id: string, body: Record<string, unknown>) 
   return productPATCH(
     new NextRequest(`http://localhost/api/admin/products/${id}`, {
       method: 'PATCH',
-      headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+      headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     }),
     { params: Promise.resolve({ id }) },

@@ -77,7 +77,7 @@ function itemParams(id: string, mediaId: string) {
 function list(token: string, productId: string) {
   return mediaGET(
     new NextRequest(`http://localhost/api/admin/products/${productId}/media`, {
-      headers: { cookie: `accessToken=${token}` },
+      headers: { cookie: `adminAccessToken=${token}` },
     }),
     listParams(productId),
   );
@@ -87,7 +87,7 @@ function create(token: string, productId: string, body: unknown) {
   return mediaPOST(
     new NextRequest(`http://localhost/api/admin/products/${productId}/media`, {
       method: 'POST',
-      headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+      headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     }),
     listParams(productId),
@@ -98,7 +98,7 @@ function patch(token: string, productId: string, mediaId: string, body: unknown)
   return mediaPATCH(
     new NextRequest(`http://localhost/api/admin/products/${productId}/media/${mediaId}`, {
       method: 'PATCH',
-      headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+      headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     }),
     itemParams(productId, mediaId),
@@ -109,7 +109,7 @@ function remove(token: string, productId: string, mediaId: string) {
   return mediaDELETE(
     new NextRequest(`http://localhost/api/admin/products/${productId}/media/${mediaId}`, {
       method: 'DELETE',
-      headers: { cookie: `accessToken=${token}` },
+      headers: { cookie: `adminAccessToken=${token}` },
     }),
     itemParams(productId, mediaId),
   );

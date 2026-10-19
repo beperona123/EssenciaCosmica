@@ -36,7 +36,7 @@ function create(token: string, body: unknown) {
     promotionsPOST(
       new NextRequest('http://localhost/api/admin/promotions', {
         method: 'POST',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
     ),
@@ -48,7 +48,7 @@ function list(token: string, params: Record<string, string>) {
   return Promise.resolve(
     promotionsGET(
       new NextRequest(`http://localhost/api/admin/promotions?${qs}`, {
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
     ),
   );
@@ -58,7 +58,7 @@ function read(token: string, id: string) {
   return Promise.resolve(
     promotionGET(
       new NextRequest(`http://localhost/api/admin/promotions/${id}`, {
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
       params(id),
     ),
@@ -70,7 +70,7 @@ function patch(token: string, id: string, body: unknown) {
     promotionPATCH(
       new NextRequest(`http://localhost/api/admin/promotions/${id}`, {
         method: 'PATCH',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
       params(id),

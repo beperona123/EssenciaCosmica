@@ -102,7 +102,7 @@ function patch(token: string, id: string, body: unknown) {
     orderPATCH(
       new NextRequest(`http://localhost/api/admin/orders/${id}`, {
         method: 'PATCH',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
       params(id),
@@ -114,7 +114,7 @@ function detail(token: string, id: string) {
   return Promise.resolve(
     orderDetailGET(
       new NextRequest(`http://localhost/api/admin/orders/${id}`, {
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
       params(id),
     ),
@@ -345,7 +345,7 @@ function reprocess(token: string, id: string) {
     orderReprocessPOST(
       new NextRequest(`http://localhost/api/admin/orders/${id}/reprocess`, {
         method: 'POST',
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
       params(id),
     ),

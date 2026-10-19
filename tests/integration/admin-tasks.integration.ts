@@ -29,7 +29,7 @@ function list(token: string | null, query = ''): Promise<Response> {
   return Promise.resolve(
     tasksGET(
       new NextRequest(`http://localhost/api/admin/tasks${query}`, {
-        headers: token ? { cookie: `accessToken=${token}` } : {},
+        headers: token ? { cookie: `adminAccessToken=${token}` } : {},
       }),
     ),
   );
@@ -40,7 +40,7 @@ function patch(token: string, id: string, body: unknown): Promise<Response> {
     taskPATCH(
       new NextRequest(`http://localhost/api/admin/tasks/${id}`, {
         method: 'PATCH',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
       { params: Promise.resolve({ id }) },

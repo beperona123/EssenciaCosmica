@@ -66,7 +66,7 @@ function create(token: string, body: unknown) {
     packagingPOST(
       new NextRequest('http://localhost/api/admin/packaging', {
         method: 'POST',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
     ),
@@ -89,7 +89,7 @@ function list(token: string) {
   return Promise.resolve(
     packagingGET(
       new NextRequest('http://localhost/api/admin/packaging', {
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
     ),
   );
@@ -99,7 +99,7 @@ function read(token: string, id: string) {
   return Promise.resolve(
     packagingItemGET(
       new NextRequest(`http://localhost/api/admin/packaging/${id}`, {
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
       params(id),
     ),
@@ -111,7 +111,7 @@ function patch(token: string, id: string, body: unknown) {
     packagingItemPATCH(
       new NextRequest(`http://localhost/api/admin/packaging/${id}`, {
         method: 'PATCH',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
       params(id),
@@ -124,7 +124,7 @@ function createOverride(token: string, id: string, body: unknown) {
     overridePOST(
       new NextRequest(`http://localhost/api/admin/packaging/${id}/overrides`, {
         method: 'POST',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
       params(id),
@@ -137,7 +137,7 @@ function patchOverride(token: string, id: string, overrideId: string, body: unkn
     overridePATCH(
       new NextRequest(`http://localhost/api/admin/packaging/${id}/overrides/${overrideId}`, {
         method: 'PATCH',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
       overrideParams(id, overrideId),
@@ -150,7 +150,7 @@ function deleteOverride(token: string, id: string, overrideId: string) {
     overrideDELETE(
       new NextRequest(`http://localhost/api/admin/packaging/${id}/overrides/${overrideId}`, {
         method: 'DELETE',
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
       overrideParams(id, overrideId),
     ),

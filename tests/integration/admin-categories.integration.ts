@@ -39,7 +39,7 @@ function create(token: string | null, body: unknown) {
       new NextRequest('http://localhost/api/admin/categories', {
         method: 'POST',
         headers: {
-          ...(token ? { cookie: `accessToken=${token}` } : {}),
+          ...(token ? { cookie: `adminAccessToken=${token}` } : {}),
           'content-type': 'application/json',
         },
         body: JSON.stringify(body),
@@ -52,7 +52,7 @@ function list(token: string | null) {
   return Promise.resolve(
     categoriesGET(
       new NextRequest('http://localhost/api/admin/categories', {
-        headers: token ? { cookie: `accessToken=${token}` } : {},
+        headers: token ? { cookie: `adminAccessToken=${token}` } : {},
       }),
     ),
   );
@@ -64,7 +64,7 @@ function patch(token: string | null, id: string, body: unknown) {
       new NextRequest(`http://localhost/api/admin/categories/${id}`, {
         method: 'PATCH',
         headers: {
-          ...(token ? { cookie: `accessToken=${token}` } : {}),
+          ...(token ? { cookie: `adminAccessToken=${token}` } : {}),
           'content-type': 'application/json',
         },
         body: JSON.stringify(body),
@@ -107,7 +107,7 @@ describe('GET/POST /api/admin/categories (DB integration)', () => {
 
     const res = await categoriesGET(
       new NextRequest('http://localhost/api/admin/categories?active=true', {
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
     );
     const ids = ((await res.json()).data as { id: string }[]).map((c) => c.id);

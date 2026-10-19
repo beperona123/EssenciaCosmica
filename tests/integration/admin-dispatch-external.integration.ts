@@ -111,7 +111,7 @@ function dispatchExternal(token: string, orderId: string, body: unknown) {
     dispatchExternalPOST(
       new NextRequest(`http://localhost/api/admin/orders/${orderId}/dispatch-external`, {
         method: 'POST',
-        headers: token ? { cookie: `accessToken=${token}`, 'content-type': 'application/json' } : { 'content-type': 'application/json' },
+        headers: token ? { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' } : { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
       { params: Promise.resolve({ id: orderId }) },
@@ -212,7 +212,7 @@ describe('PATCH /api/admin/orders/[id] no longer sets SHIPPED (manual-fulfilment
     const res = await orderPATCH(
       new NextRequest(`http://localhost/api/admin/orders/${orderId}`, {
         method: 'PATCH',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({ status: 'SHIPPED' }),
       }),
       { params: Promise.resolve({ id: orderId }) },
@@ -231,7 +231,7 @@ describe('PATCH /api/admin/orders/[id] no longer sets SHIPPED (manual-fulfilment
     const res = await orderPATCH(
       new NextRequest(`http://localhost/api/admin/orders/${orderId}`, {
         method: 'PATCH',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({ status: 'DELIVERED' }),
       }),
       { params: Promise.resolve({ id: orderId }) },

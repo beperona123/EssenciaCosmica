@@ -36,7 +36,7 @@ function get(token?: string) {
   return Promise.resolve(
     configGET(
       new NextRequest('http://localhost/api/admin/config', {
-        headers: token ? { cookie: `accessToken=${token}` } : {},
+        headers: token ? { cookie: `adminAccessToken=${token}` } : {},
       }),
     ),
   );
@@ -48,7 +48,7 @@ function patch(token: string | undefined, body: unknown) {
       new NextRequest('http://localhost/api/admin/config', {
         method: 'PATCH',
         headers: {
-          ...(token ? { cookie: `accessToken=${token}` } : {}),
+          ...(token ? { cookie: `adminAccessToken=${token}` } : {}),
           'content-type': 'application/json',
         },
         body: JSON.stringify(body),

@@ -110,7 +110,7 @@ function upload(
     manualNfePOST(
       new NextRequest(`http://localhost/api/admin/orders/${orderId}/nfe/manual`, {
         method: 'POST',
-        headers: token ? { cookie: `accessToken=${token}` } : {},
+        headers: token ? { cookie: `adminAccessToken=${token}` } : {},
         body: form,
       }),
       { params: Promise.resolve({ id: orderId }) },
@@ -355,7 +355,7 @@ describe('A MANUAL NF-e never goes through the provider (DB integration)', () =>
       res = await nfeDELETE(
       new NextRequest(`http://localhost/api/admin/orders/${orderId}/nfe`, {
         method: 'DELETE',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({ justificativa: 'Pedido cancelado pelo comprador.' }),
       }),
       { params: Promise.resolve({ id: orderId }) },
@@ -390,7 +390,7 @@ function replace(token: string, orderId: string, files: { xml?: string; danfe?: 
     manualNfePUT(
       new NextRequest(`http://localhost/api/admin/orders/${orderId}/nfe/manual`, {
         method: 'PUT',
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
         body: form,
       }),
       { params: Promise.resolve({ id: orderId }) },

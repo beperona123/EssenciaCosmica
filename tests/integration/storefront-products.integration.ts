@@ -4,6 +4,11 @@ import { db } from '@/prisma/db';
 import { GET as productsGET } from '@/app/api/products/route';
 import { GET as productGET } from '@/app/api/products/[id]/route';
 import { testCategoryId } from './fixtures/category';
+import { invalidateCatalogServerFree } from '@/lib/cache/catalogCache';
+
+// The storefront read path caches (catalog-data-cache). Fixtures write straight to
+// the DB, bypassing the admin routes that invalidate, so each fixture write must
+// invalidate like the e2e fixtures do — otherwise reads see a stale listing.
 
 /** The nine descriptive fields mandatory on every product (design D1). */
 async function seedProduct(over: {
@@ -41,6 +46,7 @@ async function seedProduct(over: {
     stock: 0,
     updatedAt: new Date(),
   });
+  await invalidateCatalogServerFree(id);
   return id;
 }
 
@@ -63,6 +69,7 @@ async function seedBatch(
     regularPrice: over.regularPrice ?? '100.00',
     status: over.status ?? 'ACTIVE',
   });
+  await invalidateCatalogServerFree(productId);
   return id;
 }
 
@@ -79,6 +86,7 @@ async function seedMedia(
     mediaType,
     displayOrder,
   });
+  await invalidateCatalogServerFree(productId);
 }
 
 function list() {

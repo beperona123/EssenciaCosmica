@@ -41,7 +41,7 @@ async function adminToken(): Promise<string> {
 }
 
 function authedGET(url: string, token: string) {
-  return new NextRequest(url, { headers: { cookie: `accessToken=${token}` } });
+  return new NextRequest(url, { headers: { cookie: `adminAccessToken=${token}` } });
 }
 
 async function seedCustomer(over: {

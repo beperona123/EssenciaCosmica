@@ -37,7 +37,7 @@ function get(token: string) {
   return Promise.resolve(
     shippingGET(
       new NextRequest('http://localhost/api/admin/shipping', {
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
     ),
   );
@@ -48,7 +48,7 @@ function bulkPatch(token: string, updates: unknown) {
     shippingBulkPATCH(
       new NextRequest('http://localhost/api/admin/shipping', {
         method: 'PATCH',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({ updates }),
       }),
     ),
