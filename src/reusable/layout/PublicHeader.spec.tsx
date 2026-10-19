@@ -41,25 +41,14 @@ describe('PublicHeader cart drawer sync', () => {
   });
 });
 
-describe('PublicHeader height variable', () => {
-  const original = HTMLElement.prototype.getBoundingClientRect;
-
-  afterEach(() => {
-    HTMLElement.prototype.getBoundingClientRect = original;
-    document.documentElement.style.removeProperty('--header-h');
-  });
-
-  it('publishes its measured height as --header-h so the cart panel can sit below it', () => {
-    HTMLElement.prototype.getBoundingClientRect = jest.fn(() => ({ height: 96 } as DOMRect));
+describe('PublicHeader paper', () => {
+  it('draws the torn header paper at a fixed height per device, not at the window height', () => {
     render(<PublicHeader />);
-    expect(document.documentElement.style.getPropertyValue('--header-h')).toBe('96px');
-  });
-
-  it('removes --header-h when the header unmounts', () => {
-    HTMLElement.prototype.getBoundingClientRect = jest.fn(() => ({ height: 96 } as DOMRect));
-    const { unmount } = render(<PublicHeader />);
-    unmount();
-    expect(document.documentElement.style.getPropertyValue('--header-h')).toBe('');
+    const paper = screen.getByTestId('header-paper');
+    // `--header-paper-h` is set per breakpoint in globals.css. Tied to 100vh, the torn edge sank
+    // lower on tall screens (169px on a 1180px tablet vs 129px on a 900px desktop) and the cart
+    // panel, positioned from a fixed offset, ended up over it.
+    expect(paper).toHaveClass('h-[var(--header-paper-h)]');
+    expect(paper).not.toHaveClass('h-[100vh]');
   });
 });
-

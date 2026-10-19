@@ -96,3 +96,17 @@ body {
     border-color: var(--color-outline);
   }
 }
+
+/* Header paper (tile_top.png, 961x1440, torn edge at 156-206px of 1440): one fixed height per device,
+   so the torn edge always ends at --header-edge-bottom (= 206/1440 of --header-paper-h). The cart panel
+   starts below it. */
+:root {
+  --header-paper-h: 840px;
+  --header-edge-bottom: 121px;
+}
+@media (min-width: 640px) {
+  :root {
+    --header-paper-h: 900px;
+    --header-edge-bottom: 129px;
+  }
+}

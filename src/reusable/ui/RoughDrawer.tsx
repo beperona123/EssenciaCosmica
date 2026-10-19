@@ -26,37 +26,46 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 const PANEL_SELECTOR = '[role="dialog"][data-rough-edges]';
 const EASE = [0.22, 0.8, 0.24, 1] as const;
 
-// Each placement bleeds the paper past the sides that must look flush; only the free edges ripple.
+// Each placement bleeds the paper past the sides that must look flush; only the free edges tear.
+// The panel starts below the torn edge of the header paper (`--header-edge-bottom`, a fixed height per
+// device set in globals.css), never from the header box or the window height. The paper behind pokes out
+// 8px past the front one on the torn edges, like the header's paper rim.
 const PLACEMENTS = {
   right: {
     edges: 'left top',
-    panel: 'right-0 bottom-0 top-[calc(var(--header-h,96px)+8px)] w-[440px] max-w-full',
+    panel: 'right-0 bottom-0 top-[calc(var(--header-edge-bottom)+40px)] w-[440px] max-w-full',
     paper: 'left-0 top-0 -bottom-10 -right-12',
-    clip: 'inset(-30px 0 0 -30px)',
-    shadow: 'drop-shadow(-10px -4px 22px rgba(0, 0, 0, 0.45))',
-    inner: 'pt-7 pl-11 pr-7',
+    paperBack: '-left-2 -top-2 -bottom-10 -right-12',
+    shadow: 'drop-shadow(-8px -4px 18px rgba(0, 0, 0, 0.45))',
+    inner: 'pt-9 pl-11 pr-7',
     hidden: { x: '105%' },
     shown: { x: 0 },
   },
   bottom: {
     edges: 'top',
-    panel: 'inset-x-0 bottom-0 top-[calc(var(--header-h,96px)+28px)]',
+    panel: 'inset-x-0 bottom-0 top-[calc(var(--header-edge-bottom)+32px)]',
     paper: 'top-0 -left-12 -right-12 -bottom-16',
-    clip: 'inset(-30px 0 0 0)',
-    shadow: 'drop-shadow(0 -10px 22px rgba(0, 0, 0, 0.45))',
-    inner: 'pt-6 px-5',
+    paperBack: '-top-2 -left-12 -right-12 -bottom-16',
+    shadow: 'drop-shadow(0 -8px 18px rgba(0, 0, 0, 0.45))',
+    inner: 'pt-8 px-5',
     hidden: { y: '105%' },
     shown: { y: 0 },
   },
 } as const;
 
+// Same torn-paper scale as the header's: large, low-frequency tears. The paper behind is rougher.
+const TEAR = {
+  front: { frequency: 0.014, octaves: 4, scale: 36, seed: 2 },
+  back: { frequency: 0.01, octaves: 3, scale: 46, seed: 7 },
+} as const;
+
 /**
  * Cart panel built from the site's deckled-paper look (`RoughCard`'s displacement engine).
- * Sits below the header (`--header-h`, published by `PublicHeader`), never over it, and
- * casts one shadow that follows the deformed paper shape.
+ * Sits below the header's torn paper, never over it (its layers are under the header's z-20),
+ * and casts one shadow that follows the deformed shape of both papers.
  */
 export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter, children }: RoughDrawerProps) {
-  const filterId = `rough-drawer-${useId().replace(/:/g, '')}`;
+  const filterBase = `rough-drawer-${useId().replace(/:/g, '')}`;
   const reduceMotion = useReducedMotion();
   const dragControls = useDragControls();
   const config = PLACEMENTS[placement];
@@ -115,7 +124,7 @@ export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter,
           key="backdrop"
           data-testid="rough-drawer-backdrop"
           aria-hidden="true"
-          className="fixed inset-0 z-[55] bg-void-black/55"
+          className="fixed inset-0 z-[18] bg-void-black/55"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -134,8 +143,7 @@ export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter,
           onKeyDown={trapTab}
           data-placement={placement}
           data-rough-edges={config.edges}
-          className={cn('fixed z-[56] cursor-default outline-none will-change-transform', config.panel)}
-          style={{ clipPath: config.clip }}
+          className={cn('fixed z-[19] cursor-default outline-none will-change-transform', config.panel)}
           drag={placement === 'bottom' ? 'y' : false}
           dragListener={false}
           dragControls={dragControls}
@@ -148,19 +156,39 @@ export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter,
         >
           <svg className="absolute h-0 w-0" aria-hidden="true">
             <defs>
-              <filter id={filterId} x="-20%" y="-20%" width="140%" height="140%">
-                <feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="3" result="noise" />
-                <feDisplacementMap in="SourceGraphic" in2="noise" scale="16" xChannelSelector="R" yChannelSelector="G" />
-              </filter>
+              {(['front', 'back'] as const).map((layer) => (
+                <filter key={layer} id={`${filterBase}-${layer}`} x="-20%" y="-20%" width="140%" height="140%">
+                  <feTurbulence
+                    type="fractalNoise"
+                    baseFrequency={TEAR[layer].frequency}
+                    numOctaves={TEAR[layer].octaves}
+                    seed={TEAR[layer].seed}
+                    result="noise"
+                  />
+                  <feDisplacementMap
+                    in="SourceGraphic"
+                    in2="noise"
+                    scale={TEAR[layer].scale}
+                    xChannelSelector="R"
+                    yChannelSelector="G"
+                  />
+                </filter>
+              ))}
             </defs>
           </svg>
 
-          {/* The only shadow: it is cast by the displaced paper, so it follows the deckled edges. */}
+          {/* The only shadow: it is cast by the displaced papers, so it follows the torn edges (no clip-path
+              here: clipping the blur would turn it into a straight-edged band). */}
           <div className="pointer-events-none absolute inset-0" style={{ filter: config.shadow }}>
+            <div
+              data-testid="rough-drawer-paper-back"
+              className={cn('absolute bg-gray-200', config.paperBack)}
+              style={{ filter: `url(#${filterBase}-back)` }}
+            />
             <div
               data-testid="rough-drawer-paper"
               className={cn('absolute bg-surface-container', config.paper)}
-              style={{ filter: `url(#${filterId})` }}
+              style={{ filter: `url(#${filterBase}-front)` }}
             >
               <div
                 className="absolute inset-0"

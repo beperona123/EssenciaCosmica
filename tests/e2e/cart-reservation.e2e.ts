@@ -27,6 +27,18 @@ function cookiesFrom(res: APIResponse) {
   });
 }
 
+/** Bottom of the header's torn paper in px: fixed per device (`--header-edge-bottom`, globals.css). */
+async function headerEdgeBottom(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.height = 'var(--header-edge-bottom)';
+    document.body.appendChild(probe);
+    const height = probe.getBoundingClientRect().height;
+    probe.remove();
+    return height;
+  });
+}
+
 /** Registers a fresh customer through the real API and carries the session cookies into the page. */
 async function registerCustomer(page: Page, email: string): Promise<void> {
   const password = 'StrongPassword123!';
@@ -212,9 +224,10 @@ test.describe('Cart stock reservation', () => {
     await expect(drawer).toHaveAttribute('data-rough-edges', 'left top');
     // Never over the header: its top edge is at or below the header's bottom edge.
     await expect(async () => {
-      const header = await page.locator('header').first().boundingBox();
+      const edge = await headerEdgeBottom(page);
       const panel = await drawer.boundingBox();
-      expect(panel!.y).toBeGreaterThanOrEqual(header!.y + header!.height - 1);
+      expect(edge).toBe(129);
+      expect(panel!.y).toBeGreaterThanOrEqual(edge + 40 - 1);
       expect(panel!.x + panel!.width).toBeGreaterThanOrEqual(1439);
       expect(panel!.y + panel!.height).toBeGreaterThanOrEqual(899);
     }).toPass();
@@ -238,9 +251,10 @@ test.describe('Cart stock reservation', () => {
     await expect(sheet).toHaveAttribute('data-placement', 'bottom');
     await expect(sheet).toHaveAttribute('data-rough-edges', 'top');
     await expect(async () => {
-      const header = await page.locator('header').first().boundingBox();
+      const edge = await headerEdgeBottom(page);
       const panel = await sheet.boundingBox();
-      expect(panel!.y).toBeGreaterThanOrEqual(header!.y + header!.height - 1);
+      expect(edge).toBe(121);
+      expect(panel!.y).toBeGreaterThanOrEqual(edge + 32 - 1);
       expect(panel!.x).toBeLessThanOrEqual(1);
       expect(panel!.width).toBeGreaterThanOrEqual(389);
     }).toPass();
@@ -277,6 +291,12 @@ test.describe('Cart stock reservation', () => {
         const f = await footer.boundingBox();
         expect(t!.y).toBeGreaterThanOrEqual(f!.y + f!.height - 1);
       }).toPass();
+
+      // The header paper has the same height on every screen of a device class (a 1180px-tall tablet
+      // used to get a 169px torn edge), so the panel always leaves the same visible gap below it.
+      const edge = await headerEdgeBottom(page);
+      const panel = await page.getByRole('dialog', { name: 'Meu carrinho' }).boundingBox();
+      expect(panel!.y - edge).toBeGreaterThanOrEqual(32 - 1);
     });
   }
 

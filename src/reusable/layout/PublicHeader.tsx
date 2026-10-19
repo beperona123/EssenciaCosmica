@@ -14,7 +14,13 @@ import { useTransition } from '@/reusable/providers/TransitionProvider';
 
 function HeaderBackground() {
   return (
-    <div className="fixed top-0 left-0 w-full h-[100vh] z-20 pointer-events-none overflow-hidden lg:translate-x-[0px]">
+    // The torn edge of tile_top.png sits at 11-14% of the image height. Drawn at the window height it
+    // sank lower on tall screens; `--header-paper-h` (globals.css) fixes it per device, and the cart
+    // panel starts below the matching `--header-edge-bottom`.
+    <div
+      data-testid="header-paper"
+      className="fixed top-0 left-0 w-full h-[var(--header-paper-h)] z-20 pointer-events-none overflow-hidden lg:translate-x-[0px]"
+    >
       <div
         className="w-full h-full"
         style={{
@@ -46,7 +52,6 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
   const { showOverlay } = useTransition();
   const isHidden = showOverlay || (animateIntro && !isRevealed);
 
-  const headerRef = useRef<HTMLElement | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const lastCartHoverRef = useRef<number>(0);
   const lastAuthHoverRef = useRef<number>(0);
@@ -73,25 +78,6 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
     }
   };
 
-  // The cart panel sits below the header (never over it), so it needs the header's real height.
-  useEffect(() => {
-    const header = headerRef.current;
-    if (!header) return;
-    const root = document.documentElement;
-    const publishHeight = () => {
-      root.style.setProperty('--header-h', `${Math.round(header.getBoundingClientRect().height)}px`);
-    };
-    publishHeight();
-    window.addEventListener('resize', publishHeight);
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(publishHeight) : null;
-    observer?.observe(header);
-    return () => {
-      window.removeEventListener('resize', publishHeight);
-      observer?.disconnect();
-      root.style.removeProperty('--header-h');
-    };
-  }, []);
-
   useEffect(() => {
     const unsub = useCartStore.subscribe((state, prevState) => {
       if (state.isCartDrawerOpen !== prevState.isCartDrawerOpen) {
@@ -115,7 +101,6 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
       <HeaderBackground />
 
       <motion.header
-        ref={headerRef}
         initial={{ opacity: 0, y: -20 }}
         animate={isHidden ? { opacity: 0, y: -20 } : { opacity: 1, y: 0 }}
         transition={{ duration: 0.8, delay: isHidden ? 0 : (animateIntro ? 0.6 : 0.2), ease: "easeOut" }}

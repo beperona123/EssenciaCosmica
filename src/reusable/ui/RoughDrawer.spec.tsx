@@ -50,29 +50,74 @@ describe('RoughDrawer', () => {
     expect(panel).toHaveAttribute('data-rough-edges', 'top');
   });
 
-  it('applies the paper displacement filter to the paper layer', () => {
+  it('applies a displacement filter to the paper layer and to the bigger paper behind it', () => {
     renderDrawer();
-    expect(document.querySelector('feDisplacementMap')).not.toBeNull();
     const paper = screen.getByTestId('rough-drawer-paper');
-    expect(paper.style.filter).toMatch(/^url\(#rough-drawer-[\w-]+\)$/);
+    const back = screen.getByTestId('rough-drawer-paper-back');
+    expect(paper.style.filter).toMatch(/^url\(#rough-drawer-[\w-]+-front\)$/);
+    expect(back.style.filter).toMatch(/^url\(#rough-drawer-[\w-]+-back\)$/);
   });
 
-  it('casts exactly one shadow, on the wrapper of the deformed paper, so it follows the deckled edges', () => {
+  it('tears like the header: large, low-frequency noise, rougher on the paper behind', () => {
+    renderDrawer();
+    const [front, back] = ['front', 'back'].map((layer) => {
+      const filter = document.querySelector(`filter[id$="-${layer}"]`)!;
+      return {
+        frequency: Number(filter.querySelector('feTurbulence')!.getAttribute('baseFrequency')),
+        scale: Number(filter.querySelector('feDisplacementMap')!.getAttribute('scale')),
+        seed: filter.querySelector('feTurbulence')!.getAttribute('seed'),
+      };
+    });
+    // The old values (0.08 / 16) tore a ~10px pattern, far finer than the header's torn edge.
+    expect(front.frequency).toBeLessThanOrEqual(0.02);
+    expect(front.scale).toBeGreaterThanOrEqual(30);
+    expect(back.scale).toBeGreaterThan(front.scale);
+    expect(front.seed).not.toBe(back.seed);
+  });
+
+  it('keeps the paper behind poking out past the front paper on the torn edges only', () => {
+    const { unmount } = renderDrawer({ placement: 'right' });
+    const drawerBack = screen.getByTestId('rough-drawer-paper-back').className;
+    expect(drawerBack).toContain('-top-2');
+    expect(drawerBack).toContain('-left-2');
+    unmount();
+    renderDrawer({ placement: 'bottom' });
+    const sheetBack = screen.getByTestId('rough-drawer-paper-back').className;
+    expect(sheetBack).toContain('-top-2');
+    expect(sheetBack).not.toContain('-left-2');
+  });
+
+  it('casts exactly one shadow, on the wrapper of both deformed papers, so it follows the torn shape', () => {
     renderDrawer();
     const withShadow = document.querySelectorAll('[style*="drop-shadow"]');
     expect(withShadow).toHaveLength(1);
     expect(withShadow[0]).toContainElement(screen.getByTestId('rough-drawer-paper'));
+    expect(withShadow[0]).toContainElement(screen.getByTestId('rough-drawer-paper-back'));
     expect(withShadow[0].getAttribute('style')).not.toMatch(/drop-shadow\([^)]*\)\s*drop-shadow/);
     expect(document.querySelector('[class*="shadow-"]')).toBeNull();
     expect(document.querySelector('[style*="box-shadow"]')).toBeNull();
   });
 
+  it('does not clip the shadow to a rectangle', () => {
+    renderDrawer();
+    expect(screen.getByRole('dialog').style.clipPath).toBe('');
+  });
+
   it.each([
-    ['right', 8],
-    ['bottom', 28],
-  ] as const)('keeps the %s panel below the measured header (+%ipx)', (placement, gap) => {
+    ['right', 40],
+    ['bottom', 32],
+  ] as const)('keeps the %s panel %ipx below the header paper edge, which has a fixed height per device', (placement, gap) => {
     renderDrawer({ placement });
-    expect(screen.getByRole('dialog').className).toContain(`top-[calc(var(--header-h,96px)+${gap}px)]`);
+    expect(screen.getByRole('dialog').className).toContain(`top-[calc(var(--header-edge-bottom)+${gap}px)]`);
+  });
+
+  it('sits just under the header paper (z-20) and its controls (z-60), so the header stays above the panel and its shadow', () => {
+    renderDrawer();
+    const z = (el: HTMLElement) => Number(/\bz-\[(\d+)\]/.exec(el.className)?.[1]);
+    const panelZ = z(screen.getByRole('dialog'));
+    const backdropZ = z(screen.getByTestId('rough-drawer-backdrop'));
+    expect(panelZ).toBeLessThan(20);
+    expect(backdropZ).toBeLessThan(panelZ);
   });
 
   it('closes on backdrop click and forwards the pointer entering the backdrop', () => {
