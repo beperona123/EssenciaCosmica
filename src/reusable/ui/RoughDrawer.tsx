@@ -28,14 +28,12 @@ const EASE = [0.22, 0.8, 0.24, 1] as const;
 
 // Each placement bleeds the paper past the sides that must look flush; only the free edges tear.
 // The panel starts below the torn edge of the header paper (`--header-edge-bottom`, a fixed height per
-// device set in globals.css), never from the header box or the window height. The paper behind pokes out
-// 8px past the front one on the torn edges, like the header's paper rim.
+// device set in globals.css), never from the header box or the window height.
 const PLACEMENTS = {
   right: {
     edges: 'left top',
     panel: 'right-0 bottom-0 top-[calc(var(--header-edge-bottom)+40px)] w-[440px] max-w-full',
     paper: 'left-0 top-0 -bottom-10 -right-12',
-    paperBack: '-left-2 -top-2 -bottom-10 -right-12',
     shadow: 'drop-shadow(-8px -4px 18px rgba(0, 0, 0, 0.45))',
     inner: 'pt-9 pl-11 pr-7',
     hidden: { x: '105%' },
@@ -45,7 +43,6 @@ const PLACEMENTS = {
     edges: 'top',
     panel: 'inset-x-0 bottom-0 top-[calc(var(--header-edge-bottom)+32px)]',
     paper: 'top-0 -left-12 -right-12 -bottom-16',
-    paperBack: '-top-2 -left-12 -right-12 -bottom-16',
     shadow: 'drop-shadow(0 -8px 18px rgba(0, 0, 0, 0.45))',
     inner: 'pt-8 px-5',
     hidden: { y: '105%' },
@@ -53,11 +50,12 @@ const PLACEMENTS = {
   },
 } as const;
 
-// Same torn-paper scale as the header's: large, low-frequency tears. The paper behind is rougher.
-const TEAR = {
-  front: { frequency: 0.014, octaves: 4, scale: 36, seed: 2 },
-  back: { frequency: 0.01, octaves: 3, scale: 46, seed: 7 },
-} as const;
+// Same torn-paper scale as the header's: large, low-frequency tears.
+const TEAR = { frequency: 0.014, octaves: 4, scale: 36, seed: 2 } as const;
+// The paper behind is an exact copy of the front one (same box, same filter, so the same torn pattern),
+// just a little bigger, like RoughCard's border layer (which uses 1.005). A percentage grows with the
+// panel's height: 1.05 leaked ~22px past a phone-sized sheet, far more than the header's thin rim.
+const BACK_PAPER_SCALE = 1.02;
 
 /**
  * Cart panel built from the site's deckled-paper look (`RoughCard`'s displacement engine).
@@ -65,7 +63,7 @@ const TEAR = {
  * and casts one shadow that follows the deformed shape of both papers.
  */
 export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter, children }: RoughDrawerProps) {
-  const filterBase = `rough-drawer-${useId().replace(/:/g, '')}`;
+  const filterId = `rough-drawer-${useId().replace(/:/g, '')}`;
   const reduceMotion = useReducedMotion();
   const dragControls = useDragControls();
   const config = PLACEMENTS[placement];
@@ -156,24 +154,22 @@ export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter,
         >
           <svg className="absolute h-0 w-0" aria-hidden="true">
             <defs>
-              {(['front', 'back'] as const).map((layer) => (
-                <filter key={layer} id={`${filterBase}-${layer}`} x="-20%" y="-20%" width="140%" height="140%">
-                  <feTurbulence
-                    type="fractalNoise"
-                    baseFrequency={TEAR[layer].frequency}
-                    numOctaves={TEAR[layer].octaves}
-                    seed={TEAR[layer].seed}
-                    result="noise"
-                  />
-                  <feDisplacementMap
-                    in="SourceGraphic"
-                    in2="noise"
-                    scale={TEAR[layer].scale}
-                    xChannelSelector="R"
-                    yChannelSelector="G"
-                  />
-                </filter>
-              ))}
+              <filter id={filterId} x="-20%" y="-20%" width="140%" height="140%">
+                <feTurbulence
+                  type="fractalNoise"
+                  baseFrequency={TEAR.frequency}
+                  numOctaves={TEAR.octaves}
+                  seed={TEAR.seed}
+                  result="noise"
+                />
+                <feDisplacementMap
+                  in="SourceGraphic"
+                  in2="noise"
+                  scale={TEAR.scale}
+                  xChannelSelector="R"
+                  yChannelSelector="G"
+                />
+              </filter>
             </defs>
           </svg>
 
@@ -182,13 +178,13 @@ export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter,
           <div className="pointer-events-none absolute inset-0" style={{ filter: config.shadow }}>
             <div
               data-testid="rough-drawer-paper-back"
-              className={cn('absolute bg-gray-200', config.paperBack)}
-              style={{ filter: `url(#${filterBase}-back)` }}
+              className={cn('absolute bg-gray-200', config.paper)}
+              style={{ filter: `url(#${filterId})`, transform: `scale(${BACK_PAPER_SCALE})` }}
             />
             <div
               data-testid="rough-drawer-paper"
               className={cn('absolute bg-surface-container', config.paper)}
-              style={{ filter: `url(#${filterBase}-front)` }}
+              style={{ filter: `url(#${filterId})` }}
             >
               <div
                 className="absolute inset-0"
@@ -198,12 +194,7 @@ export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter,
             </div>
           </div>
 
-          {/* `pb-36` keeps the bottom of the paper empty: the toasts (sonner, bottom-right on desktop and
-              tablet, bottom-center on mobile, always above this panel) land on it instead of covering the footer. */}
-          <div
-            data-testid="rough-drawer-content"
-            className={cn('relative flex h-full min-h-0 flex-col pb-36', config.inner)}
-          >
+          <div className={cn('relative flex h-full min-h-0 flex-col', config.inner)}>
             {placement === 'bottom' && (
               // Only the handle starts the swipe, so the list inside keeps its own vertical scroll.
               <div

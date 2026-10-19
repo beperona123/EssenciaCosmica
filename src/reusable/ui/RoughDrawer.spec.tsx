@@ -50,42 +50,37 @@ describe('RoughDrawer', () => {
     expect(panel).toHaveAttribute('data-rough-edges', 'top');
   });
 
-  it('applies a displacement filter to the paper layer and to the bigger paper behind it', () => {
+  it('tears both papers with one and the same displacement filter, so the pattern is identical', () => {
     renderDrawer();
     const paper = screen.getByTestId('rough-drawer-paper');
     const back = screen.getByTestId('rough-drawer-paper-back');
-    expect(paper.style.filter).toMatch(/^url\(#rough-drawer-[\w-]+-front\)$/);
-    expect(back.style.filter).toMatch(/^url\(#rough-drawer-[\w-]+-back\)$/);
+    expect(document.querySelectorAll('filter')).toHaveLength(1);
+    expect(paper.style.filter).toMatch(/^url\(#rough-drawer-[\w-]+\)$/);
+    expect(back.style.filter).toBe(paper.style.filter);
   });
 
-  it('tears like the header: large, low-frequency noise, rougher on the paper behind', () => {
+  it('tears like the header: large, low-frequency noise', () => {
     renderDrawer();
-    const [front, back] = ['front', 'back'].map((layer) => {
-      const filter = document.querySelector(`filter[id$="-${layer}"]`)!;
-      return {
-        frequency: Number(filter.querySelector('feTurbulence')!.getAttribute('baseFrequency')),
-        scale: Number(filter.querySelector('feDisplacementMap')!.getAttribute('scale')),
-        seed: filter.querySelector('feTurbulence')!.getAttribute('seed'),
-      };
-    });
+    const filter = document.querySelector('filter')!;
     // The old values (0.08 / 16) tore a ~10px pattern, far finer than the header's torn edge.
-    expect(front.frequency).toBeLessThanOrEqual(0.02);
-    expect(front.scale).toBeGreaterThanOrEqual(30);
-    expect(back.scale).toBeGreaterThan(front.scale);
-    expect(front.seed).not.toBe(back.seed);
+    expect(Number(filter.querySelector('feTurbulence')!.getAttribute('baseFrequency'))).toBeLessThanOrEqual(0.02);
+    expect(Number(filter.querySelector('feDisplacementMap')!.getAttribute('scale'))).toBeGreaterThanOrEqual(30);
   });
 
-  it('keeps the paper behind poking out past the front paper on the torn edges only', () => {
-    const { unmount } = renderDrawer({ placement: 'right' });
-    const drawerBack = screen.getByTestId('rough-drawer-paper-back').className;
-    expect(drawerBack).toContain('-top-2');
-    expect(drawerBack).toContain('-left-2');
-    unmount();
-    renderDrawer({ placement: 'bottom' });
-    const sheetBack = screen.getByTestId('rough-drawer-paper-back').className;
-    expect(sheetBack).toContain('-top-2');
-    expect(sheetBack).not.toContain('-left-2');
-  });
+  it.each(['right', 'bottom'] as const)(
+    'makes the paper behind a copy of the front one (%s), only 2%% bigger',
+    (placement) => {
+      renderDrawer({ placement });
+      const paper = screen.getByTestId('rough-drawer-paper');
+      const back = screen.getByTestId('rough-drawer-paper-back');
+      // Same box, same filter: only the scale differs (like RoughCard's border layer, but a bit more).
+      const geometry = (el: HTMLElement) =>
+        el.className.split(/\s+/).filter((c) => c && !c.startsWith('bg-')).sort().join(' ');
+      expect(geometry(back)).toBe(geometry(paper));
+      expect(back.style.transform).toBe('scale(1.02)');
+      expect(paper.style.transform).toBe('');
+    },
+  );
 
   it('casts exactly one shadow, on the wrapper of both deformed papers, so it follows the torn shape', () => {
     renderDrawer();
@@ -193,14 +188,6 @@ describe('RoughDrawer', () => {
       expect(screen.getByText('último')).toHaveFocus();
     });
   });
-
-  it.each(['right', 'bottom'] as const)(
-    'reserves empty paper at the bottom of the %s panel so a toast lands on it without covering content',
-    (placement) => {
-      renderDrawer({ placement });
-      expect(screen.getByTestId('rough-drawer-content')).toHaveClass('pb-36');
-    },
-  );
 
   it('does not close when clicking inside the panel', () => {
     const { onClose } = renderDrawer();

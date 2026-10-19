@@ -270,33 +270,30 @@ test.describe('Cart stock reservation', () => {
     await expect(sheet).toBeHidden();
   });
 
-  for (const [name, viewport] of [
-    ['desktop', { width: 1440, height: 900 }],
-    ['tablet', { width: 820, height: 1180 }],
-    ['mobile', { width: 390, height: 844 }],
+  // The header paper has the same height on every screen of a device class (a 1180px-tall tablet used
+  // to get a 169px torn edge), so the panel always leaves the same visible gap below it.
+  for (const [name, viewport, edge, gap] of [
+    ['desktop', { width: 1440, height: 900 }, 129, 40],
+    ['desktop, short window', { width: 1440, height: 700 }, 129, 40],
+    ['tablet', { width: 820, height: 1180 }, 129, 32],
+    ['mobile', { width: 390, height: 844 }, 121, 32],
+    ['mobile, tall window', { width: 390, height: 1000 }, 121, 32],
   ] as const) {
-    test(`${name}: the "Produto adicionado" toast lands below the cart footer without covering it`, async ({ page }) => {
+    test(`${name}: the cart panel leaves a ${gap}px gap below the header paper`, async ({ page }) => {
       const { productId } = await seedBatch(50);
       await page.setViewportSize(viewport);
 
       await page.goto(`/produtos/${productId}`);
       await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
-      const toast = page.locator('[data-sonner-toast]').first();
-      const footer = page.getByTestId('cart-drawer-footer');
-      await expect(toast).toBeVisible();
-      await expect(footer).toBeVisible();
+      const panel = page.getByRole('dialog', { name: 'Meu carrinho' });
+      await expect(panel).toBeVisible();
 
       await expect(async () => {
-        const t = await toast.boundingBox();
-        const f = await footer.boundingBox();
-        expect(t!.y).toBeGreaterThanOrEqual(f!.y + f!.height - 1);
+        expect(await headerEdgeBottom(page)).toBe(edge);
+        const box = await panel.boundingBox();
+        expect(box!.y - edge).toBeGreaterThanOrEqual(gap - 1);
+        expect(box!.y - edge).toBeLessThanOrEqual(gap + 1);
       }).toPass();
-
-      // The header paper has the same height on every screen of a device class (a 1180px-tall tablet
-      // used to get a 169px torn edge), so the panel always leaves the same visible gap below it.
-      const edge = await headerEdgeBottom(page);
-      const panel = await page.getByRole('dialog', { name: 'Meu carrinho' }).boundingBox();
-      expect(panel!.y - edge).toBeGreaterThanOrEqual(32 - 1);
     });
   }
 
