@@ -256,6 +256,30 @@ test.describe('Cart stock reservation', () => {
     await expect(sheet).toBeHidden();
   });
 
+  for (const [name, viewport] of [
+    ['desktop', { width: 1440, height: 900 }],
+    ['tablet', { width: 820, height: 1180 }],
+    ['mobile', { width: 390, height: 844 }],
+  ] as const) {
+    test(`${name}: the "Produto adicionado" toast lands below the cart footer without covering it`, async ({ page }) => {
+      const { productId } = await seedBatch(50);
+      await page.setViewportSize(viewport);
+
+      await page.goto(`/produtos/${productId}`);
+      await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
+      const toast = page.locator('[data-sonner-toast]').first();
+      const footer = page.getByTestId('cart-drawer-footer');
+      await expect(toast).toBeVisible();
+      await expect(footer).toBeVisible();
+
+      await expect(async () => {
+        const t = await toast.boundingBox();
+        const f = await footer.boundingBox();
+        expect(t!.y).toBeGreaterThanOrEqual(f!.y + f!.height - 1);
+      }).toPass();
+    });
+  }
+
   test('expiry on checkout page (/carrinho) shows non-dismissable dialog until cart is emptied', async ({ page }) => {
     const email = `resv-e2e-exp-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
     await registerCustomer(page, email);

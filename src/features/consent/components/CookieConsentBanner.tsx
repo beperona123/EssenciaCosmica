@@ -69,7 +69,7 @@ export function CookieConsentBanner() {
           animate={{ y: 0 }}
           exit={{ y: "100%" }}
           transition={{ type: "spring", stiffness: 200, damping: 25 }}
-          className="fixed bottom-0 left-0 w-full z-[100] bg-surface border-t border-outline shadow-[0_-10px_40px_rgba(0,0,0,0.15)] p-4 md:p-6 flex flex-col xl:flex-row items-center justify-between gap-6"
+          className="fixed bottom-0 left-0 w-full z-[1000000000] bg-surface border-t border-outline shadow-[0_-10px_40px_rgba(0,0,0,0.15)] p-4 md:p-6 flex flex-col xl:flex-row items-center justify-between gap-6"
           role="region"
           aria-label="Aviso de cookies"
         >

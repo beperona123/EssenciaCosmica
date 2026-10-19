@@ -149,6 +149,14 @@ describe('RoughDrawer', () => {
     });
   });
 
+  it.each(['right', 'bottom'] as const)(
+    'reserves empty paper at the bottom of the %s panel so a toast lands on it without covering content',
+    (placement) => {
+      renderDrawer({ placement });
+      expect(screen.getByTestId('rough-drawer-content')).toHaveClass('pb-36');
+    },
+  );
+
   it('does not close when clicking inside the panel', () => {
     const { onClose } = renderDrawer();
     fireEvent.click(screen.getByText('conteúdo'));

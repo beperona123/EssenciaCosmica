@@ -256,7 +256,7 @@ function CartDrawerContent({ onClose }: { onClose: () => void }) {
 
           <div
             data-testid="cart-drawer-footer"
-            className="grid grid-cols-[auto_1fr] items-center gap-4 border-t border-white/15 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4"
+            className="grid grid-cols-[auto_1fr] items-center gap-4 border-t border-white/15 pb-4 pt-4"
           >
             <div className="flex flex-col">
               <Typography variant="body" color="dark-bg" className="!text-xs opacity-75">

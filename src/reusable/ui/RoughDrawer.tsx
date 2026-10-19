@@ -170,7 +170,12 @@ export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter,
             </div>
           </div>
 
-          <div className={cn('relative flex h-full min-h-0 flex-col', config.inner)}>
+          {/* `pb-36` keeps the bottom of the paper empty: the toasts (sonner, bottom-right on desktop and
+              tablet, bottom-center on mobile, always above this panel) land on it instead of covering the footer. */}
+          <div
+            data-testid="rough-drawer-content"
+            className={cn('relative flex h-full min-h-0 flex-col pb-36', config.inner)}
+          >
             {placement === 'bottom' && (
               // Only the handle starts the swipe, so the list inside keeps its own vertical scroll.
               <div
