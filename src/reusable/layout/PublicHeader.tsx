@@ -249,6 +249,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                 activeMenu={activeMenu === 'auth' ? 'auth' : 'none'}
                 onClose={() => handleSetActiveMenu('none')}
                 onOverlayEnter={startMenuTimer}
+                withCart={false}
               />
             </div>
           </div>

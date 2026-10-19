@@ -85,6 +85,70 @@ describe('RoughDrawer', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  describe('modal behaviour', () => {
+    it('moves focus into the dialog when it opens', () => {
+      renderDrawer();
+      expect(screen.getByRole('dialog')).toHaveFocus();
+    });
+
+    it('locks the page scroll while open and releases it on close', () => {
+      const { rerender, onClose } = renderDrawer();
+      expect(document.body.style.overflow).toBe('hidden');
+      rerender(
+        <RoughDrawer isOpen={false} onClose={onClose} placement="right" label="Meu carrinho">
+          <p>conteúdo</p>
+        </RoughDrawer>,
+      );
+      expect(document.body.style.overflow).toBe('');
+    });
+
+    it('returns focus to the control that opened it', () => {
+      const onClose = jest.fn();
+      const { rerender } = render(
+        <>
+          <button>abrir</button>
+          <RoughDrawer isOpen={false} onClose={onClose} placement="right" label="Meu carrinho">
+            <p>conteúdo</p>
+          </RoughDrawer>
+        </>,
+      );
+      screen.getByText('abrir').focus();
+      rerender(
+        <>
+          <button>abrir</button>
+          <RoughDrawer isOpen onClose={onClose} placement="right" label="Meu carrinho">
+            <p>conteúdo</p>
+          </RoughDrawer>
+        </>,
+      );
+      expect(screen.getByRole('dialog')).toHaveFocus();
+      rerender(
+        <>
+          <button>abrir</button>
+          <RoughDrawer isOpen={false} onClose={onClose} placement="right" label="Meu carrinho">
+            <p>conteúdo</p>
+          </RoughDrawer>
+        </>,
+      );
+      expect(screen.getByText('abrir')).toHaveFocus();
+    });
+
+    it('keeps Tab and Shift+Tab inside the dialog', () => {
+      render(
+        <RoughDrawer isOpen onClose={jest.fn()} placement="right" label="Meu carrinho">
+          <button>primeiro</button>
+          <button>último</button>
+        </RoughDrawer>,
+      );
+      const dialog = screen.getByRole('dialog');
+      screen.getByText('último').focus();
+      fireEvent.keyDown(dialog, { key: 'Tab' });
+      expect(screen.getByText('primeiro')).toHaveFocus();
+      fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+      expect(screen.getByText('último')).toHaveFocus();
+    });
+  });
+
   it('does not close when clicking inside the panel', () => {
     const { onClose } = renderDrawer();
     fireEvent.click(screen.getByText('conteúdo'));

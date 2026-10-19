@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import { HeaderDropdownWindow } from './HeaderDropdownWindow';
 import { useCartStore } from '@/store/useCartStore';
 import { useCartReservations } from '@/features/checkout/hooks/useCartReservations';
@@ -118,6 +118,20 @@ describe('HeaderDropdownWindow mini-cart countdown', () => {
     render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
     expect(screen.queryByTestId('reservation-countdown')).not.toBeInTheDocument();
     expect(screen.queryByText('O tempo da sua reserva acabou')).not.toBeInTheDocument();
+  });
+
+  it('closes the open cart on Escape', () => {
+    (useCartReservations as jest.Mock).mockReturnValue({ secondsLeft: 240, hasHolds: true, status: 'reserved' });
+    const onClose = jest.fn();
+    render(<HeaderDropdownWindow activeMenu="cart" onClose={onClose} />);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('mounts no cart panel for the account-menu instance (withCart={false})', () => {
+    (useCartReservations as jest.Mock).mockReturnValue({ secondsLeft: 240, hasHolds: true, status: 'reserved' });
+    render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} withCart={false} />);
+    expect(screen.queryByRole('dialog', { name: 'Meu carrinho' })).not.toBeInTheDocument();
   });
 
   it('shows no countdown next to the cart icon while the dropdown is closed', () => {

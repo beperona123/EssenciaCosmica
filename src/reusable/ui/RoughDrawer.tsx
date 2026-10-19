@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId } from 'react';
+import React, { useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from 'framer-motion';
 import { cn } from '@/lib/utils';
@@ -19,8 +19,11 @@ interface RoughDrawerProps {
   children: React.ReactNode;
 }
 
-/** Closing swipe distance of the bottom sheet, in px. */
+/** Closing swipe of the bottom sheet: far enough (px) or fast enough (px/s). */
 const SHEET_DISMISS_DISTANCE = 120;
+const SHEET_DISMISS_VELOCITY = 600;
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const PANEL_SELECTOR = '[role="dialog"][data-rough-edges]';
 const EASE = [0.22, 0.8, 0.24, 1] as const;
 
 // Each placement bleeds the paper past the sides that must look flush; only the free edges ripple.
@@ -58,7 +61,41 @@ export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter,
   const dragControls = useDragControls();
   const config = PLACEMENTS[placement];
 
+  // Modal behaviour: focus moves in, the page behind stops scrolling, focus returns on close.
+  useEffect(() => {
+    if (!isOpen) return;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.querySelector<HTMLElement>(PANEL_SELECTOR)?.focus({ preventScroll: true });
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      if (previouslyFocused?.isConnected) previouslyFocused.focus({ preventScroll: true });
+    };
+  }, [isOpen]);
+
   if (typeof document === 'undefined') return null;
+
+  // aria-modal: Tab and Shift+Tab cycle inside the panel instead of walking the page behind it.
+  const trapTab = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'Tab') return;
+    const panel = event.currentTarget;
+    const focusable = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE));
+    if (focusable.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || active === panel)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   const slide = reduceMotion
     ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.15 } }
@@ -93,17 +130,19 @@ export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter,
           role="dialog"
           aria-modal="true"
           aria-label={label}
+          tabIndex={-1}
+          onKeyDown={trapTab}
           data-placement={placement}
           data-rough-edges={config.edges}
-          className={cn('fixed z-[56] cursor-default will-change-transform', config.panel)}
+          className={cn('fixed z-[56] cursor-default outline-none will-change-transform', config.panel)}
           style={{ clipPath: config.clip }}
-          drag={placement === 'bottom' && !reduceMotion ? 'y' : false}
+          drag={placement === 'bottom' ? 'y' : false}
           dragListener={false}
           dragControls={dragControls}
           dragConstraints={{ top: 0, bottom: 0 }}
           dragElastic={{ top: 0, bottom: 0.6 }}
-          onDragEnd={(_event: unknown, info: { offset: { y: number } }) => {
-            if (info.offset.y > SHEET_DISMISS_DISTANCE) onClose();
+          onDragEnd={(_event: unknown, info: { offset: { y: number }; velocity: { y: number } }) => {
+            if (info.offset.y > SHEET_DISMISS_DISTANCE || info.velocity.y > SHEET_DISMISS_VELOCITY) onClose();
           }}
           {...slide}
         >

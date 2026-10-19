@@ -16,9 +16,11 @@ interface HeaderDropdownWindowProps {
   activeMenu: MenuType;
   onClose: () => void;
   onOverlayEnter?: () => void;
+  /** The header mounts one window per menu; only the cart's needs the cart panel. */
+  withCart?: boolean;
 }
 
-export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter }: HeaderDropdownWindowProps) {
+export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter, withCart = true }: HeaderDropdownWindowProps) {
   const { isAuthenticated, logout } = useAuth();
   const isOpen = activeMenu !== 'none';
   const [modalState, setModalState] = React.useState<{
@@ -45,7 +47,7 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter }: He
   return (
     <>
     {/* The cart is its own panel, below the header; this window only floats the account menu. */}
-    <CartDrawer isOpen={activeMenu === 'cart'} onClose={onClose} onOverlayEnter={onOverlayEnter} />
+    {withCart && <CartDrawer isOpen={activeMenu === 'cart'} onClose={onClose} onOverlayEnter={onOverlayEnter} />}
 
     <AnimatePresence>
       {activeMenu === 'auth' && (
