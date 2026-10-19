@@ -39,7 +39,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
 
   const order = await db.orm.public.Order
     .where({ id })
-    .include('orderItems')
+    .include('orderItems', (items) => items.include('product'))
     .include('user')
     .include('promotions')
     .include('shippingQuote')
@@ -110,12 +110,19 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
     }))
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
+  // Each item names its product; the product row itself stays out of the response.
+  const orderItems = (order.orderItems ?? []).map(({ product, ...item }) => ({
+    ...item,
+    productName: product?.name ?? null,
+  }));
+
   return NextResponse.json(
     {
       data: {
         ...orderWithoutShipments,
         ...reconciled,
         ...(freshOrder ?? {}),
+        orderItems,
         promotions,
         statusHistory: sortedHistory,
         fiscalDocument: fiscalDocumentView,

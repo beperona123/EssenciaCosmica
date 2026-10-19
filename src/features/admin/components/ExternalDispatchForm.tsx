@@ -22,9 +22,9 @@ interface ExternalDispatchFormProps {
 
 /**
  * "Despachei por fora" (`manual-fulfilment` D4): records a parcel posted
- * outside the system. With the SuperFrete order number of a label bought in
- * its panel/app, tracking keeps updating the order; with another carrier, the
- * admin marks it delivered by hand.
+ * outside the system. With the SuperFrete internal order id, tracking keeps
+ * updating the order; a label bought in the SuperFrete panel has no such id
+ * (D1), so it goes in as another carrier and the admin marks it delivered.
  */
 export function ExternalDispatchForm({ orderId, blockedReason, onRecorded }: ExternalDispatchFormProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -98,15 +98,22 @@ export function ExternalDispatchForm({ orderId, blockedReason, onRecorded }: Ext
 
       {via === 'superfrete' ? (
         <div className="space-y-1">
-          <Label htmlFor="external-dispatch-superfrete-id" className="text-umber">Número do pedido na SuperFrete</Label>
+          <Label htmlFor="external-dispatch-superfrete-id" className="text-umber">ID interno do pedido na SuperFrete</Label>
           <Input
             id="external-dispatch-superfrete-id"
             variant="editOnLight"
+            placeholder="ex.: 6yU3JPLJoMn6G3WX2XZx"
             value={superfreteOrderId}
             onChange={(e) => setSuperfreteOrderId(e.target.value)}
           />
+          {/* The SuperFrete API takes only its internal id: the panel's "Pedido Nº SND-…", its
+              digits and the tracking code all come back "Pedido não encontrado" (manual-fulfilment D1). */}
           <Typography variant="body" color="light-bg" className="text-sm text-umber/70">
-            Com o número do pedido, o rastreio continua atualizando o pedido sozinho, até a entrega.
+            Não é o “Pedido Nº SND-…” nem o código de rastreio. Etiqueta comprada no painel da SuperFrete? Use “Outra
+            transportadora”, com o código de rastreio.
+          </Typography>
+          <Typography variant="body" color="light-bg" className="text-sm text-umber/70">
+            Com esse ID, o rastreio atualiza o pedido sozinho, até a entrega.
           </Typography>
         </div>
       ) : (

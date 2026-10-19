@@ -77,6 +77,23 @@ describe('ShipmentEnvioCard', () => {
     expect(screen.getByText('Personalizado')).toBeInTheDocument();
   });
 
+  // Real-app QA 2026-10-19: package contents read "1x afbb8369".
+  it("names a package's contents by product, keeping the short id only for an unknown product", async () => {
+    render(
+      <ShipmentEnvioCard
+        orderId="order-1"
+        shipment={shipment({
+          packages: [{ ...shipment().packages[0], contentsJson: [{ productId: 'prod-12345678', quantity: 2 }, { productId: 'gone-87654321', quantity: 1 }] }],
+        })}
+        productNames={{ 'prod-12345678': 'Essência Lua Cheia' }}
+        blockedReason={null}
+        onShipmentChange={jest.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('2x Essência Lua Cheia, 1x gone-876')).toBeInTheDocument();
+  });
+
   it('reassigns a package to a different catalog box via PATCH, clearing packagingConfirmedAt locally', async () => {
     mockedAxios.patch.mockResolvedValue({
       data: { data: { id: 'pkg-1', packagingOptionId: 'box-2', weightGrams: 580, heightMm: 150, widthMm: 150, lengthMm: 250, contentsJson: [{ productId: 'prod-12345678', quantity: 2 }] } },

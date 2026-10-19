@@ -24,6 +24,15 @@ const PAID_HOST = /^https?:\/\/api\.superfrete\.com/i;
 
 const CEP_REGEX = /^\d{8}$/;
 
+/**
+ * SuperFrete takes CEPs as 8 digits, while buyer addresses are stored masked
+ * (`cepField`, `00000-000`): strip the mask at this boundary, so every caller
+ * (quote, label) sends what the carrier accepts.
+ */
+function cepDigits(cep: string): string {
+  return cep.replace(/\D/g, '');
+}
+
 export interface SuperFretePackageInput {
   heightCm: number;
   widthCm: number;
@@ -342,12 +351,20 @@ async function callApi(operation: string, method: 'GET' | 'POST', path: string, 
   }
 
   if (!res.ok) {
-    // A 404 is SuperFrete saying the id doesn't exist, not an outage: the
+    // An unknown id is SuperFrete saying it doesn't exist, not an outage: the
     // recorded dispatch turns it into a validation error (manual-fulfilment D4).
-    throw await providerFailure(PROVIDER, operation, res, {
-      message: 'Falha ao comunicar com a SuperFrete.',
-      ...(res.status === 404 ? { code: 'SUPERFRETE_NOT_FOUND' } : {}),
-    });
+    // The sandbox answers it as `400 {"errors":{"orders.0":["Pedido não
+    // encontrado."]}}`, not 404 (manual-fulfilment D1, real-app QA).
+    const failure = await providerFailure(PROVIDER, operation, res, { message: 'Falha ao comunicar com a SuperFrete.' });
+    const body = failure.provider?.body ?? '';
+    if (res.status === 404 || /Pedido não encontrado/i.test(body)) {
+      throw await providerFailure(PROVIDER, operation, res, {
+        message: 'Falha ao comunicar com a SuperFrete.',
+        code: 'SUPERFRETE_NOT_FOUND',
+        body,
+      });
+    }
+    throw failure;
   }
 
   try {
@@ -372,10 +389,12 @@ function mapOrderInfo(raw: OrderInfo): SuperFreteOrderInfo {
  */
 export class SuperFreteService {
   /** Quotes freight for a single package via `POST /calculator`. */
-  static async calculate(input: SuperFreteCalculateInput): Promise<SuperFreteQuoteOption[]> {
+  static async calculate(rawInput: SuperFreteCalculateInput): Promise<SuperFreteQuoteOption[]> {
+    const input = { ...rawInput, fromCep: cepDigits(rawInput.fromCep), toCep: cepDigits(rawInput.toCep) };
+    // Validated before the mock, so the mocked suites run the same input checks as the real call.
+    assertValidInput(input);
     if (isMocked()) return toQuoteOptions(MOCKED_CALCULATOR_RESPONSE);
 
-    assertValidInput(input);
     const key = token(); // throws InfrastructureError — must not be caught below as a network failure
     const { name, email } = await platformIdentity();
     const base = apiBase();
@@ -432,10 +451,15 @@ export class SuperFreteService {
   }
 
   /** Adds an order to the SuperFrete cart (`pending`) via `POST /cart` — see design D2/D3. */
-  static async createCart(input: SuperFreteCreateCartInput): Promise<SuperFreteCartResult> {
+  static async createCart(rawInput: SuperFreteCreateCartInput): Promise<SuperFreteCartResult> {
+    const input = {
+      ...rawInput,
+      from: { ...rawInput.from, postalCode: cepDigits(rawInput.from.postalCode) },
+      to: { ...rawInput.to, postalCode: cepDigits(rawInput.to.postalCode) },
+    };
+    assertValidCreateCartInput(input);
     if (isMocked()) return toCartResult({ id: `mock-cart-${crypto.randomUUID()}`, price: '12.50' });
 
-    assertValidCreateCartInput(input);
     const config = await getStoreConfig();
 
     const body = await callApi('createCart', 'POST', '/cart', {

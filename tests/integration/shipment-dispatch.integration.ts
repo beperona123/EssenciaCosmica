@@ -210,9 +210,11 @@ async function seedDispatchableOrder(batchStatus: 'ACTIVE' | 'PRE_SALE' = 'ACTIV
     shipmentId,
     sequence: 1,
     weightGrams: 500,
-    heightMm: 100,
-    widthMm: 100,
-    lengthMm: 100,
+    // Within the Correios minimums (24 × 16 × 4 cm, `CORREIOS_BOUNDS`), like every box the
+    // packer can pick: the mocked createCart now validates its input like the real one.
+    heightMm: 200,
+    widthMm: 200,
+    lengthMm: 250,
     contentsJson: [{ productId, quantity: 2 }],
     createdAt: new Date(),
   });

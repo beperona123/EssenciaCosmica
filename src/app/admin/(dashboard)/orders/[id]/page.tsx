@@ -30,6 +30,7 @@ interface OrderItem {
   quantity: number;
   price: number;
   batchId: string | null;
+  productName: string | null;
 }
 
 interface StatusHistory {
@@ -519,6 +520,9 @@ export default function OrderDetailPage() {
         <ShipmentEnvioCard
           orderId={order.id}
           shipment={order.shipment}
+          productNames={Object.fromEntries(
+            order.orderItems.flatMap((item) => (item.productName ? [[item.productId, item.productName]] : [])),
+          )}
           blockedReason={
             order.openTasks.find((t) => t.type === 'PRE_SALE_ITEM_PENDING')?.detail
               ?? (order.openTasks.some((t) => t.type === 'PRE_SALE_ITEM_PENDING') ? 'Item em pré-venda impede o despacho.' : null)
@@ -545,7 +549,7 @@ export default function OrderDetailPage() {
               <div>
                 <Typography asChild variant="body" color="light-bg" className="text-sm text-umber underline hover:opacity-80">
                   <Link href={`/admin/products/${item.productId}`}>
-                    {`Produto ${item.productId.slice(0, 8)}`}
+                    {item.productName ?? `Produto ${item.productId.slice(0, 8)}`}
                   </Link>
                 </Typography>
                 {item.batchId && (

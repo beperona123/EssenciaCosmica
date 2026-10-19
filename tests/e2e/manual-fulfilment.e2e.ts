@@ -209,7 +209,7 @@ test.describe('Manual fulfilment', () => {
 
     // 2. "Despachei por fora" with the label's SuperFrete order number.
     await page.getByRole('button', { name: 'Despachei por fora' }).click();
-    await page.getByLabel('Número do pedido na SuperFrete').fill(superfreteOrderId);
+    await page.getByLabel('ID interno do pedido na SuperFrete').fill(superfreteOrderId);
     await Promise.all([
       page.waitForResponse((r) => r.url().includes(`/api/admin/orders/${orderId}/dispatch-external`) && r.status() === 200),
       page.getByRole('button', { name: 'Registrar despacho' }).click(),

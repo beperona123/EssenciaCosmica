@@ -180,6 +180,27 @@ describe('ShippingQuoteService.quoteForCart', () => {
     expect(result.reason).toBe('CARRIER_ERROR');
   });
 
+  // Real-app QA 2026-10-19: the fallback swallowed the carrier error, so a masked-CEP
+  // rejection hid for weeks behind "Entrega padrão". The reason must reach the server log.
+  it('logs why the carrier call failed before falling back', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockCalculate.mockRejectedValue(new ValidationError('CEP de destino inválido.'));
+
+    const result = await ShippingQuoteService.quoteForCart({
+      toCep: '20040020',
+      toState: 'RJ',
+      lines: [{ productId: 'p1', quantity: 1 }],
+      declaredValue: 150,
+    });
+
+    expect(result.reason).toBe('CARRIER_ERROR');
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('CARRIER_ERROR'),
+      expect.objectContaining({ message: 'CEP de destino inválido.' }),
+    );
+    errorSpy.mockRestore();
+  });
+
   it('falls back with reason NO_RULE and price zero when the destination state has no active rule', async () => {
     mockRuleFirst.mockResolvedValue(null);
     mockProductsAll.mockResolvedValue([{ id: 'p1', weightGrams: null, heightMm: null, widthMm: null, lengthMm: null }]);
