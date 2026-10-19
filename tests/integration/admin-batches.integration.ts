@@ -62,7 +62,7 @@ function create(token: string, body: unknown) {
     batchesPOST(
       new NextRequest('http://localhost/api/admin/batches', {
         method: 'POST',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
     ),
@@ -74,7 +74,7 @@ function list(token: string, qs: Record<string, string>) {
   return Promise.resolve(
     batchesGET(
       new NextRequest(`http://localhost/api/admin/batches?${search}`, {
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
     ),
   );
@@ -84,7 +84,7 @@ function read(token: string, id: string) {
   return Promise.resolve(
     batchGET(
       new NextRequest(`http://localhost/api/admin/batches/${id}`, {
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
       params(id),
     ),
@@ -96,7 +96,7 @@ function patch(token: string, id: string, body: unknown) {
     batchPATCH(
       new NextRequest(`http://localhost/api/admin/batches/${id}`, {
         method: 'PATCH',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
       params(id),

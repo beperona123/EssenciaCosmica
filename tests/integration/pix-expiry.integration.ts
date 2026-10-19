@@ -100,7 +100,7 @@ function listOrders(token: string) {
 function getAdminOrder(token: string, orderId: string) {
   return adminOrderGET(
     new NextRequest(`http://localhost/api/admin/orders/${orderId}`, {
-      headers: { cookie: `accessToken=${token}` },
+      headers: { cookie: `adminAccessToken=${token}` },
     }),
     { params: Promise.resolve({ id: orderId }) },
   );
@@ -109,7 +109,7 @@ function getAdminOrder(token: string, orderId: string) {
 function listAdminOrders(token: string) {
   return adminOrdersGET(
     new NextRequest('http://localhost/api/admin/orders', {
-      headers: { cookie: `accessToken=${token}` },
+      headers: { cookie: `adminAccessToken=${token}` },
     }),
   );
 }

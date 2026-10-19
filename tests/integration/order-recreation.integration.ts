@@ -149,7 +149,7 @@ function recreate(token: string | null, id: string, body?: unknown) {
       new NextRequest(`http://localhost/api/admin/orders/${id}/recreate`, {
         method: 'POST',
         headers: {
-          ...(token ? { cookie: `accessToken=${token}` } : {}),
+          ...(token ? { cookie: `adminAccessToken=${token}` } : {}),
           'content-type': 'application/json',
         },
         body: body === undefined ? undefined : JSON.stringify(body),

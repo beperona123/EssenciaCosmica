@@ -27,7 +27,7 @@ function call(token: string, qs = '') {
   return Promise.resolve(
     dashboardGET(
       new NextRequest(`http://localhost/api/admin/dashboard${qs}`, {
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
     ),
   );

@@ -418,7 +418,7 @@ describe('Admin manual transition regression (customer-order-lifecycle × admin-
     const res = await adminOrderPATCH(
       new NextRequest(`http://localhost/api/admin/orders/${orderId}`, {
         method: 'PATCH',
-        headers: { cookie: `accessToken=${accessToken}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${accessToken}`, 'content-type': 'application/json' },
         body: JSON.stringify({ status: 'PAYMENT_APPROVED' }),
       }),
       { params: Promise.resolve({ id: orderId }) },

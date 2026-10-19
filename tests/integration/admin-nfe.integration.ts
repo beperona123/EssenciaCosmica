@@ -203,7 +203,7 @@ function post(token: string, orderId: string) {
     nfePOST(
       new NextRequest(`http://localhost/api/admin/orders/${orderId}/nfe`, {
         method: 'POST',
-        headers: { cookie: `accessToken=${token}` },
+        headers: { cookie: `adminAccessToken=${token}` },
       }),
       { params: Promise.resolve({ id: orderId }) },
     ),
@@ -211,7 +211,7 @@ function post(token: string, orderId: string) {
 }
 
 function authedGET(url: string, token: string) {
-  return new NextRequest(url, { headers: { cookie: `accessToken=${token}` } });
+  return new NextRequest(url, { headers: { cookie: `adminAccessToken=${token}` } });
 }
 
 function del(token: string, orderId: string, body: unknown) {
@@ -219,7 +219,7 @@ function del(token: string, orderId: string, body: unknown) {
     nfeDELETE(
       new NextRequest(`http://localhost/api/admin/orders/${orderId}/nfe`, {
         method: 'DELETE',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        headers: { cookie: `adminAccessToken=${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(body),
       }),
       { params: Promise.resolve({ id: orderId }) },

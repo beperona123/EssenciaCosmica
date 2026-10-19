@@ -150,7 +150,7 @@ function patchPackage(token: string | null, shipmentId: string, packageId: strin
         method: 'PATCH',
         headers: {
           'content-type': 'application/json',
-          ...(token ? { cookie: `accessToken=${token}` } : {}),
+          ...(token ? { cookie: `adminAccessToken=${token}` } : {}),
         },
         body: JSON.stringify(body),
       }),
@@ -164,7 +164,7 @@ function confirmPackaging(token: string | null, shipmentId: string) {
     confirmPackagingPOST(
       new NextRequest(`http://localhost/api/admin/shipments/${shipmentId}/confirm-packaging`, {
         method: 'POST',
-        headers: token ? { cookie: `accessToken=${token}` } : {},
+        headers: token ? { cookie: `adminAccessToken=${token}` } : {},
       }),
       { params: Promise.resolve({ id: shipmentId }) },
     ),
