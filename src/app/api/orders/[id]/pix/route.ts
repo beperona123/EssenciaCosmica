@@ -20,5 +20,8 @@ export const POST = apiHandler(async (req: NextRequest, context?: { params: Prom
     EXTERNAL_SERVICE_ERROR: 'Não foi possível gerar o Pix agora. Tente novamente em instantes.',
   });
 
-  return NextResponse.json({ data: charge }, { status: created ? 201 : 200 });
+  return NextResponse.json(
+    { data: charge },
+    { status: created ? 201 : 200, headers: { 'Cache-Control': 'private, no-store' } },
+  );
 });

@@ -38,7 +38,10 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') ?? '20', 10) || 20));
 
   const result = await OrderService.listForUser(userId, { page, limit });
-  return NextResponse.json({ data: result.data, total: result.total, page: result.page, limit: result.limit }, { status: 200 });
+  return NextResponse.json(
+    { data: result.data, total: result.total, page: result.page, limit: result.limit },
+    { status: 200, headers: { 'Cache-Control': 'private, no-store' } },
+  );
 });
 
 /**

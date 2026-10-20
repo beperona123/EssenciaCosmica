@@ -5,9 +5,95 @@ import { AuthService } from '@/services/auth.service';
 import { hashPassword } from '@/lib/auth/password';
 import { GET as listGET } from '@/app/api/orders/route';
 import { GET as detailGET } from '@/app/api/orders/[id]/route';
+import { OrderService } from '@/services/orders/order.service';
+import type { OrderStatus } from '@/lib/constants/order-status';
 import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
+
+const EXPECTED_LIST_KEYS = [
+  'cancellationReason',
+  'cancelledAt',
+  'createdAt',
+  'discount',
+  'id',
+  'orderItems',
+  'paymentExpiresAt',
+  'promotions',
+  'recreatedFromOrderId',
+  'replacedByOrderId',
+  'shipping',
+  'shippingAddress',
+  'status',
+  'subtotal',
+  'total',
+  'trackingCode',
+  'trackingUrl',
+].sort();
+
+const EXPECTED_DETAIL_KEYS = [
+  ...EXPECTED_LIST_KEYS,
+  'danfeUrl',
+  'statusHistory',
+].sort();
+
+const EXPECTED_ITEM_KEYS = [
+  'price',
+  'productCategory',
+  'productId',
+  'productName',
+  'quantity',
+].sort();
+
+const EXPECTED_PROMOTION_KEYS = [
+  'appliedAmount',
+  'code',
+  'discountType',
+  'id',
+  'name',
+  'value',
+].sort();
+
+const EXPECTED_ADDRESS_KEYS = [
+  'cep',
+  'city',
+  'complement',
+  'district',
+  'number',
+  'state',
+  'street',
+].sort();
+
+const EXPECTED_HISTORY_KEYS = [
+  'createdAt',
+  'status',
+].sort();
+
+const DROPPED_COLUMNS = [
+  'userId',
+  'pixChargeId',
+  'pixBrCode',
+  'pixBrCodeBase64',
+  'shippingQuoteId',
+  'manualHandlingRequired',
+  'paidViaRecreation',
+  'freightEstimated',
+  'postedAt',
+  'updatedAt',
+];
+
+async function adminUser(): Promise<{ id: string }> {
+  const email = `admin-${crypto.randomUUID()}@test.com`;
+  const user = await db.orm.public.User.create({
+    id: crypto.randomUUID(),
+    email,
+    name: 'Admin Teste',
+    passwordHash: await hashPassword(PASSWORD),
+    role: 'ADMIN',
+    updatedAt: new Date(),
+  });
+  return { id: user.id };
+}
 
 async function customer(): Promise<{ userId: string; token: string }> {
   const email = `buyer-read-${crypto.randomUUID()}@test.com`;
@@ -55,19 +141,30 @@ async function seedSharedProduct(): Promise<string> {
 
 async function seedOrder(
   userId: string,
-  opts: { discount?: string; createdAt?: Date; promotions?: number } = {},
+  opts: {
+    discount?: string;
+    createdAt?: Date;
+    promotions?: number;
+    shippingAddress?: boolean;
+    status?: OrderStatus;
+    pixBrCode?: string;
+    pixBrCodeBase64?: string;
+  } = {},
 ): Promise<string> {
   const id = crypto.randomUUID();
   const createdAt = opts.createdAt ?? new Date();
+  const status = opts.status ?? 'AWAITING_PAYMENT';
   const productId = await seedSharedProduct();
   await db.orm.public.Order.create({
     id,
     userId,
-    status: 'AWAITING_PAYMENT',
+    status,
     subtotal: '100',
     shipping: '10',
     discount: opts.discount ?? '0',
     total: '110',
+    pixBrCode: opts.pixBrCode ?? null,
+    pixBrCodeBase64: opts.pixBrCodeBase64 ?? null,
     createdAt,
     updatedAt: createdAt,
   });
@@ -92,10 +189,26 @@ async function seedOrder(
       createdAt: new Date(createdAt.getTime() + i * 1000),
     });
   }
+  if (opts.shippingAddress) {
+    await db.orm.public.OrderShippingAddress.create({
+      id: crypto.randomUUID(),
+      orderId: id,
+      recipientName: 'Nome Destinatário',
+      recipientCpf: '12345678909',
+      recipientPhone: '11999999999',
+      cep: '01310100',
+      street: 'Av. Paulista',
+      number: '1000',
+      district: 'Bela Vista',
+      city: 'São Paulo',
+      state: 'SP',
+      complement: 'Apto 101',
+    });
+  }
   await db.orm.public.OrderStatusHistory.create({
     id: crypto.randomUUID(),
     orderId: id,
-    status: 'AWAITING_PAYMENT',
+    status,
     createdAt,
   });
   return id;
@@ -257,7 +370,8 @@ describe('GET /api/orders/[id] (DB integration)', () => {
       const body = await res.json();
 
       expect(body.data.status).toBe('SHIPPED');
-      expect(body.data.postedAt).toBeTruthy();
+      const orderInDb = await db.orm.public.Order.where({ id: orderId }).first();
+      expect(orderInDb?.postedAt).toBeTruthy();
       expect(body.data.trackingCode).toBe('SFMOCK000000BR');
       expect(body.data.trackingUrl).toBe('https://superfrete.com/rastreio/SFMOCK000000BR');
 
@@ -265,6 +379,100 @@ describe('GET /api/orders/[id] (DB integration)', () => {
       expect(history.some((h) => h.status === 'SEPARATING' && h.actor === 'system')).toBe(true);
       expect(history.some((h) => h.status === 'SHIPPED' && h.actor === 'system')).toBe(true);
     });
+  });
+
+  it('returns exactly the spec keys for detail, items, promotions, shippingAddress, and statusHistory', async () => {
+    const { userId, token } = await customer();
+    const id = await seedOrder(userId, { discount: '10.00', promotions: 2, shippingAddress: true });
+
+    const res = await detail(token, id);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+
+    expect(Object.keys(body.data).sort()).toEqual(EXPECTED_DETAIL_KEYS);
+    expect(Object.keys(body.data.orderItems[0]).sort()).toEqual(EXPECTED_ITEM_KEYS);
+    expect(Object.keys(body.data.promotions[0]).sort()).toEqual(EXPECTED_PROMOTION_KEYS);
+    expect(Object.keys(body.data.shippingAddress).sort()).toEqual(EXPECTED_ADDRESS_KEYS);
+    expect(Object.keys(body.data.statusHistory[0]).sort()).toEqual(EXPECTED_HISTORY_KEYS);
+  });
+
+  it('an order moved to SEPARATING through the admin status service has no actor and the admin id appears nowhere in the body', async () => {
+    const { userId, token } = await customer();
+    const admin = await adminUser();
+    const id = await seedOrder(userId, { status: 'PAYMENT_APPROVED' });
+    await OrderService.advanceStatus(id, 'SEPARATING', { actorUserId: admin.id });
+
+    const res = await detail(token, id);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+
+    expect(body.data.statusHistory.length).toBeGreaterThanOrEqual(2);
+    for (const entry of body.data.statusHistory) {
+      expect(Object.keys(entry).sort()).toEqual(EXPECTED_HISTORY_KEYS);
+      expect(entry).not.toHaveProperty('actor');
+      expect(entry).not.toHaveProperty('reason');
+    }
+    expect(JSON.stringify(body)).not.toContain(admin.id);
+  });
+
+  it('a PAYMENT_APPROVED order seeded with pixBrCode / pixBrCodeBase64 carries neither in detail', async () => {
+    const { userId, token } = await customer();
+    const id = await seedOrder(userId, {
+      status: 'PAYMENT_APPROVED',
+      pixBrCode: '00020126...BR.GOV.BCB.PIX...',
+      pixBrCodeBase64: 'data:image/png;base64,iVBORw...',
+    });
+
+    const res = await detail(token, id);
+    const body = await res.json();
+    expect(body.data).not.toHaveProperty('pixBrCode');
+    expect(body.data).not.toHaveProperty('pixBrCodeBase64');
+  });
+
+  it('an AWAITING_PAYMENT order detail carries no pix code or QR image', async () => {
+    const { userId, token } = await customer();
+    const id = await seedOrder(userId, {
+      status: 'AWAITING_PAYMENT',
+      pixBrCode: '00020126...BR.GOV.BCB.PIX...',
+      pixBrCodeBase64: 'data:image/png;base64,iVBORw...',
+    });
+
+    const res = await detail(token, id);
+    const body = await res.json();
+    expect(body.data).not.toHaveProperty('pixBrCode');
+    expect(body.data).not.toHaveProperty('pixBrCodeBase64');
+  });
+
+  it('does not expose any of the D2 dropped columns in detail', async () => {
+    const { userId, token } = await customer();
+    const id = await seedOrder(userId, { promotions: 1, shippingAddress: true });
+
+    const res = await detail(token, id);
+    const body = await res.json();
+
+    for (const col of DROPPED_COLUMNS) {
+      expect(body.data).not.toHaveProperty(col);
+    }
+    expect(body.data.orderItems[0]).not.toHaveProperty('id');
+    expect(body.data.orderItems[0]).not.toHaveProperty('batchId');
+    expect(body.data.promotions[0]).not.toHaveProperty('promotionId');
+    expect(body.data.promotions[0]).not.toHaveProperty('targetType');
+    expect(body.data.shippingAddress).not.toHaveProperty('recipientName');
+    expect(body.data.shippingAddress).not.toHaveProperty('recipientCpf');
+    expect(body.data.shippingAddress).not.toHaveProperty('recipientPhone');
+    expect(body.data.statusHistory[0]).not.toHaveProperty('actor');
+    expect(body.data.statusHistory[0]).not.toHaveProperty('reason');
+    expect(body.data.statusHistory[0]).not.toHaveProperty('id');
+    expect(body.data.statusHistory[0]).not.toHaveProperty('orderId');
+  });
+
+  it('sends Cache-Control: private, no-store on order detail success', async () => {
+    const { userId, token } = await customer();
+    const id = await seedOrder(userId);
+
+    const res = await detail(token, id);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
   });
 });
 
@@ -292,5 +500,64 @@ describe('GET /api/orders (DB integration)', () => {
     const page2 = await list(token, '?page=2').then((r) => r.json());
     expect(page2.data).toHaveLength(5);
     expect(page2.data[page2.data.length - 1].id).toBe(oldestId);
+  });
+
+  it('returns exactly the spec keys for each order in the list, its items, promotions, and shippingAddress', async () => {
+    const { userId, token } = await customer();
+    await seedOrder(userId, { promotions: 1, shippingAddress: true });
+
+    const res = await list(token);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+
+    expect(body.data).toHaveLength(1);
+    const order = body.data[0];
+    expect(Object.keys(order).sort()).toEqual(EXPECTED_LIST_KEYS);
+    expect(Object.keys(order.orderItems[0]).sort()).toEqual(EXPECTED_ITEM_KEYS);
+    expect(Object.keys(order.promotions[0]).sort()).toEqual(EXPECTED_PROMOTION_KEYS);
+    expect(Object.keys(order.shippingAddress).sort()).toEqual(EXPECTED_ADDRESS_KEYS);
+  });
+
+  it('a PAYMENT_APPROVED order seeded with pixBrCode / pixBrCodeBase64 carries neither in the list', async () => {
+    const { userId, token } = await customer();
+    await seedOrder(userId, {
+      status: 'PAYMENT_APPROVED',
+      pixBrCode: '00020126...BR.GOV.BCB.PIX...',
+      pixBrCodeBase64: 'data:image/png;base64,iVBORw...',
+    });
+
+    const res = await list(token);
+    const body = await res.json();
+    expect(body.data[0]).not.toHaveProperty('pixBrCode');
+    expect(body.data[0]).not.toHaveProperty('pixBrCodeBase64');
+  });
+
+  it('does not expose any of the D2 dropped columns in the list', async () => {
+    const { userId, token } = await customer();
+    await seedOrder(userId, { promotions: 1, shippingAddress: true });
+
+    const res = await list(token);
+    const body = await res.json();
+    const order = body.data[0];
+
+    for (const col of DROPPED_COLUMNS) {
+      expect(order).not.toHaveProperty(col);
+    }
+    expect(order.orderItems[0]).not.toHaveProperty('id');
+    expect(order.orderItems[0]).not.toHaveProperty('batchId');
+    expect(order.promotions[0]).not.toHaveProperty('promotionId');
+    expect(order.promotions[0]).not.toHaveProperty('targetType');
+    expect(order.shippingAddress).not.toHaveProperty('recipientName');
+    expect(order.shippingAddress).not.toHaveProperty('recipientCpf');
+    expect(order.shippingAddress).not.toHaveProperty('recipientPhone');
+  });
+
+  it('sends Cache-Control: private, no-store on order list success', async () => {
+    const { userId, token } = await customer();
+    await seedOrder(userId);
+
+    const res = await list(token);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
   });
 });
