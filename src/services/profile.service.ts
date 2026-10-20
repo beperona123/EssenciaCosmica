@@ -2,6 +2,21 @@ import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { NotFoundError, AuthorizationError } from '@/lib/errors';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
+import { normalizeCpf } from '@/lib/cpf';
+
+type DbClient = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export interface CompleteProfileInput {
+  cpf: string;
+  phone: string;
+  cep: string;
+  street: string;
+  number: string;
+  complement?: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+}
 
 export class ProfileService {
   
@@ -15,6 +30,33 @@ export class ProfileService {
     });
 
     return updated;
+  }
+
+  static async completeProfile(userId: string, input: CompleteProfileInput) {
+    const normalizedCpf = normalizeCpf(input.cpf);
+    return await db.transaction(async (tx) => {
+      const user = await tx.orm.public.User.where({ id: userId }).first();
+      if (!user) throw new NotFoundError('Usuário não encontrado');
+
+      await tx.orm.public.User.where({ id: userId }).update({
+        phone: input.phone,
+        cpf: normalizedCpf,
+      });
+
+      await this.createOrUpdateMainAddress(
+        userId,
+        {
+          cep: input.cep,
+          street: input.street,
+          number: input.number,
+          complement: input.complement,
+          district: input.neighborhood,
+          city: input.city,
+          state: input.state,
+        },
+        tx,
+      );
+    });
   }
 
   static async changePassword(userId: string, oldPasswordRaw: string, newPasswordRaw: string) {
@@ -31,13 +73,25 @@ export class ProfileService {
     await db.orm.public.User.where({ id: userId }).update({ passwordHash: newHash });
   }
 
-  static async createOrUpdateMainAddress(userId: string, addressData: { cep: string; street: string; number: string; complement?: string; district: string; city: string; state: string }) {
-    const existingMain = await db.orm.public.Address.where({ userId, isMain: true }).first();
+  static async createOrUpdateMainAddress(
+    userId: string,
+    addressData: {
+      cep: string;
+      street: string;
+      number: string;
+      complement?: string;
+      district: string;
+      city: string;
+      state: string;
+    },
+    tx: DbClient = db,
+  ) {
+    const existingMain = await tx.orm.public.Address.where({ userId, isMain: true }).first();
 
     if (existingMain) {
-      return await db.orm.public.Address.where({ id: existingMain.id }).update(addressData);
+      return await tx.orm.public.Address.where({ id: existingMain.id }).update(addressData);
     } else {
-      return await db.orm.public.Address.create({
+      return await tx.orm.public.Address.create({
           id: crypto.randomUUID(),
           ...addressData,
           userId,

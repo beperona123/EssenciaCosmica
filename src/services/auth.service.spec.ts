@@ -378,6 +378,15 @@ describe('AuthService', () => {
       expect(result.refreshToken).toBeDefined();
     });
 
+    it('normalizes the CPF to 11 digits when creating the user', async () => {
+      (redis.get as jest.Mock).mockResolvedValue('new@test.com');
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(null) });
+      await AuthService.register({ ...validData, cpf: '529.982.247-25' }, 'some-token');
+      expect(mockedDb.orm.public.User.create).toHaveBeenCalledWith(
+        expect.objectContaining({ cpf: '52998224725' }),
+      );
+    });
+
     it('checks the address against its CEP before consuming the token, so a fix can be retried', async () => {
       (redis.get as jest.Mock).mockResolvedValue('new@test.com');
       mockAssertMatchesCep.mockRejectedValueOnce(new ValidationError('O estado não corresponde ao CEP.'));

@@ -24,6 +24,7 @@ jest.mock('./authActions', () => ({
 
 const mockUpdatePersonalData = jest.fn();
 const mockCreateOrUpdateMainAddress = jest.fn();
+const mockCompleteProfile = jest.fn();
 const mockRequestEmailChange = jest.fn();
 const mockConfirmEmailChange = jest.fn();
 jest.mock('@/services/auth/emailChange.service', () => ({
@@ -34,6 +35,7 @@ jest.mock('@/services/auth/emailChange.service', () => ({
 }));
 jest.mock('@/services/profile.service', () => ({
   ProfileService: {
+    completeProfile: (...args: unknown[]) => mockCompleteProfile(...args),
     updatePersonalData: (...args: unknown[]) => mockUpdatePersonalData(...args),
     createOrUpdateMainAddress: (...args: unknown[]) => mockCreateOrUpdateMainAddress(...args),
   },
@@ -61,7 +63,7 @@ jest.mock('@/services/address.service', () => ({
 }));
 
 import { AuthenticationError, GENERIC_USER_MESSAGES, RateLimitError, ValidationError } from '@/lib/errors';
-import { completeProfileAction, requestEmailChangeAction, confirmEmailChangeAction } from './profileActions';
+import { completeProfileAction, requestEmailChangeAction, confirmEmailChangeAction, getProfileAction } from './profileActions';
 
 // The masked shape the /completar-perfil form submits.
 const VALID_DATA = {
@@ -83,6 +85,7 @@ describe('completeProfileAction', () => {
     mockGetUserAction.mockResolvedValue({ userId: 'u1' });
     mockUpdatePersonalData.mockResolvedValue({});
     mockCreateOrUpdateMainAddress.mockResolvedValue({});
+    mockCompleteProfile.mockResolvedValue({});
     // `db.orm.public.User.where(...).update(...)` (direct cpf write) and
     // `.first()` (AuthService.reissueAccessToken's own read) share this mock.
     mockUserWhere.mockReturnValue({
@@ -122,6 +125,7 @@ describe('completeProfileAction', () => {
     const result = await completeProfileAction(data);
 
     expect(result).toHaveProperty('error');
+    expect(mockCompleteProfile).not.toHaveBeenCalled();
     expect(mockUpdatePersonalData).not.toHaveBeenCalled();
     expect(mockCreateOrUpdateMainAddress).not.toHaveBeenCalled();
     expect(mockCookieStore.set).not.toHaveBeenCalled();
@@ -137,8 +141,14 @@ describe('completeProfileAction', () => {
   it('persists cpf, phone, and address before reissuing the token', async () => {
     await completeProfileAction(VALID_DATA);
 
-    expect(mockUpdatePersonalData).toHaveBeenCalledWith('u1', { phone: VALID_DATA.phone });
-    expect(mockCreateOrUpdateMainAddress).toHaveBeenCalledWith('u1', expect.objectContaining({ cep: VALID_DATA.address.cep }));
+    expect(mockCompleteProfile).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({
+        cpf: VALID_DATA.cpf,
+        phone: VALID_DATA.phone,
+        cep: VALID_DATA.address.cep,
+      }),
+    );
   });
 
   it('checks the address against its CEP before writing anything (address-cep-autofill)', async () => {
@@ -150,6 +160,7 @@ describe('completeProfileAction', () => {
     expect(mockAssertMatchesCep).toHaveBeenCalledWith(
       expect.objectContaining({ cep: '01000-000', city: 'São Paulo', state: 'SP' }),
     );
+    expect(mockCompleteProfile).not.toHaveBeenCalled();
     expect(mockUpdatePersonalData).not.toHaveBeenCalled();
     expect(mockUserWhere).not.toHaveBeenCalled();
     expect(mockCreateOrUpdateMainAddress).not.toHaveBeenCalled();
@@ -159,16 +170,45 @@ describe('completeProfileAction', () => {
   // user-facing-errors "Server Actions follow the same disclosure rules".
   it('a database driver error → generic copy and INTERNAL_SERVER_ERROR, the driver text only in the log', async () => {
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    mockCreateOrUpdateMainAddress.mockRejectedValueOnce(
-      new Error('duplicate key value violates unique constraint "Address_pkey"'),
+    mockCompleteProfile.mockRejectedValueOnce(
+      new Error('connection terminated unexpectedly'),
     );
 
     const result = await completeProfileAction(VALID_DATA);
 
     expect(result).toEqual({ error: GENERIC_USER_MESSAGES.INTERNAL_SERVER_ERROR, code: 'INTERNAL_SERVER_ERROR' });
     expect(JSON.stringify(errorSpy.mock.calls)).toContain('completeProfileAction');
-    expect(errorSpy.mock.calls.flat().some((arg) => String(arg).includes('Address_pkey'))).toBe(true);
+    expect(errorSpy.mock.calls.flat().some((arg) => String(arg).includes('connection terminated unexpectedly'))).toBe(true);
     errorSpy.mockRestore();
+  });
+
+  it('returns a typed service error as its copy and code', async () => {
+    mockCompleteProfile.mockRejectedValueOnce(new ValidationError('Endereço inválido'));
+
+    const result = await completeProfileAction(VALID_DATA);
+
+    expect(result).toEqual({ error: 'Endereço inválido', code: 'VALIDATION_ERROR' });
+    expect(mockCookieStore.set).not.toHaveBeenCalled();
+  });
+
+  it('delegates profile completion to ProfileService.completeProfile and does not write through db.orm', async () => {
+    const updateSpy = jest.fn();
+    mockUserWhere.mockReturnValue({
+      update: updateSpy,
+      first: jest.fn().mockResolvedValue({
+        id: 'u1',
+        role: 'CUSTOMER',
+        name: 'Buyer Test',
+        authProvider: 'LOCAL',
+        cpf: VALID_DATA.cpf,
+        phone: VALID_DATA.phone,
+      }),
+    });
+
+    await completeProfileAction(VALID_DATA);
+
+    expect(mockCompleteProfile).toHaveBeenCalledTimes(1);
+    expect(updateSpy).not.toHaveBeenCalled();
   });
 
   it('a signed-out caller gets the "Não autenticado" copy, not the generic one', async () => {
@@ -270,6 +310,33 @@ describe('confirmEmailChangeAction', () => {
     expect(await confirmEmailChangeAction({ code: '123456' })).toEqual({
       error: 'Código incorreto. Confira e tente novamente.',
       code: 'OTP_INVALID',
+    });
+  });
+});
+
+describe('getProfileAction', () => {
+  it('returns re-masked CPF when user has stored digits', async () => {
+    mockGetUserAction.mockResolvedValueOnce({ userId: 'u1' });
+    mockUserWhere.mockReturnValueOnce({
+      first: jest.fn().mockResolvedValue({
+        id: 'u1',
+        name: 'Maria Silva',
+        email: 'maria@example.com',
+        phone: '11999999999',
+        cpf: '52998224725',
+      }),
+    });
+
+    const result = await getProfileAction();
+
+    expect(result).toEqual({
+      data: {
+        firstName: 'Maria',
+        lastName: 'Silva',
+        email: 'maria@example.com',
+        phone: '11999999999',
+        cpf: '529.982.247-25',
+      },
     });
   });
 });

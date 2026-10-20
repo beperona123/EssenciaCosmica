@@ -212,6 +212,16 @@ describe('FiscalSearchService.search', () => {
     expect(result.data.map((d) => d.id).sort()).toEqual(['d1', 'd3']);
   });
 
+  it('filters by customer CPF when typed masked (matches stored digits)', async () => {
+    const result = await FiscalSearchService.search({ customer: '111.222.333-44' });
+    expect(result.data.map((d) => d.id).sort()).toEqual(['d1', 'd3']);
+  });
+
+  it('filters by partial masked customer CPF', async () => {
+    const result = await FiscalSearchService.search({ customer: '111.222' });
+    expect(result.data.map((d) => d.id).sort()).toEqual(['d1', 'd3']);
+  });
+
   it('returns nothing when no customer matches', async () => {
     const result = await FiscalSearchService.search({ customer: 'no-such-customer' });
     expect(result.data).toEqual([]);

@@ -1,3 +1,5 @@
+import { formatCpf } from '@/lib/cpf';
+
 /**
  * Projection for the admin customer endpoints. Support and operations need to
  * identify a customer and see their contact details — never their credential
@@ -28,7 +30,7 @@ export function toPublicUser(user: UserLike): PublicUser {
     name: user.name,
     email: user.email,
     phone: user.phone ?? null,
-    cpf: user.cpf ?? null,
+    cpf: user.cpf ? formatCpf(user.cpf) : null,
     authProvider: user.authProvider,
     role: user.role,
     createdAt: user.createdAt,

@@ -3,7 +3,7 @@ import { db } from '@/prisma/db';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { INITIAL_ORDER_STATUS, OrderStatus } from '@/lib/constants/order-status';
 import type { DiscountType } from '@/lib/constants/promotion';
-import { isValidCpf } from '@/lib/cpf';
+import { isValidCpf, normalizeCpf } from '@/lib/cpf';
 import { PromotionService } from '@/services/promotions/promotion.service';
 import { toOrderPromotionInputs } from '@/services/promotions/mapping';
 import { resolveSellableBatch, selectSellablePrice } from './resolveBatch';
@@ -288,12 +288,12 @@ export class OrderService {
     // A recipient CPF is required for NF-e emission — resolved once here,
     // before any pricing/persistence, so an unresolvable CPF fails fast with
     // nothing written. See spec "A recipient CPF is required to place an order".
-    let resolvedCpf = user.cpf;
+    let resolvedCpf = user.cpf ? normalizeCpf(user.cpf) : null;
     if (!resolvedCpf) {
       if (!input.cpf || !isValidCpf(input.cpf)) {
         throw new ValidationError('CPF é obrigatório para a emissão da nota fiscal.');
       }
-      resolvedCpf = input.cpf.replace(/\D/g, '');
+      resolvedCpf = normalizeCpf(input.cpf);
     }
 
     // A phone on file is required to place an order — same fail-fast placement

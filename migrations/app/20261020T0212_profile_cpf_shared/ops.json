@@ -1,0 +1,41 @@
+[
+  {
+    "id": "dropIndex.User.User_cpf_key",
+    "label": "Drop index \"User_cpf_key\"",
+    "operationClass": "destructive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "User_cpf_key",
+        "table": "User"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"User_cpf_key\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"User_cpf_key\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "drop index \"User_cpf_key\"",
+        "sql": "DROP INDEX \"public\".\"User_cpf_key\"",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"User_cpf_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"User_cpf_key\""
+        ]
+      }
+    ]
+  }
+]

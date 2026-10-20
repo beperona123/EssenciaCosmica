@@ -414,6 +414,10 @@ describe('FiscalSearchService.search (DB integration)', () => {
       [docA1, docA2].sort(),
     );
 
+    expect((await FiscalSearchService.search({ customer: '123.456.789' })).data.map((d) => d.id).sort()).toEqual(
+      [docA1, docA2].sort(),
+    );
+
     expect((await FiscalSearchService.search({ numero: '2002' })).data.map((d) => d.id)).toEqual([docA2]);
 
     expect((await FiscalSearchService.search({ chave: 'CHAVE-A1' })).data.map((d) => d.id)).toEqual([docA1]);

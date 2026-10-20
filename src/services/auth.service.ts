@@ -21,6 +21,7 @@ import { RateLimiter } from '@/lib/rateLimiter';
 import { OTP_TTL_SECONDS } from './otpConfig';
 import { AddressService } from '@/services/address.service';
 import { authProviderOf } from '@/lib/auth/authProvider';
+import { normalizeCpf } from '@/lib/cpf';
 
 /** How long a just-rotated refresh token is still honoured (design D4). */
 const REFRESH_GRACE_SECONDS = 30;
@@ -344,7 +345,7 @@ export class AuthService {
         name,
         phone,
         updatedAt: new Date(),
-        ...(cpf && { cpf }),
+        ...(cpf && { cpf: normalizeCpf(cpf) }),
       });
 
       await tx.orm.public.Address.create({

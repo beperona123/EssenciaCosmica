@@ -3,6 +3,7 @@ import type { APIResponse } from '@playwright/test';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 import crypto from 'crypto';
+import { VALID_CPF } from './buyer-fixtures';
 
 function cookiesFrom(res: APIResponse) {
   const setCookies = res.headersArray().filter((h) => h.name.toLowerCase() === 'set-cookie').map((h) => h.value);
@@ -93,7 +94,7 @@ test.describe('Cookie Consent Banner', () => {
       id: userId,
       email,
       name: 'Consent Tester',
-      cpf: `1${Math.floor(Math.random() * 10000000000)}`, // unique random cpf
+      cpf: VALID_CPF.replace(/\D/g, ''),
       passwordHash,
       updatedAt: new Date().toISOString(),
     });
