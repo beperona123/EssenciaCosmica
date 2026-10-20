@@ -1,4 +1,34 @@
 import type { NextConfig } from "next";
+import fs from "node:fs";
+import path from "node:path";
+
+function findWorkspaceRoot(start: string): string {
+  let curr = start;
+  while (curr !== path.dirname(curr)) {
+    const pkg = path.join(curr, 'node_modules', 'next', 'package.json');
+    if (fs.existsSync(pkg)) {
+      try {
+        const real = fs.realpathSync(pkg);
+        let realDir = path.dirname(real);
+        while (realDir !== path.dirname(realDir)) {
+          if (fs.existsSync(path.join(realDir, 'node_modules', 'next'))) {
+            let common = curr;
+            while (!realDir.startsWith(common) && common !== path.dirname(common)) {
+              common = path.dirname(common);
+            }
+            return common;
+          }
+          realDir = path.dirname(realDir);
+        }
+      } catch {
+        // Fallback to curr if realpath fails
+      }
+      return curr;
+    }
+    curr = path.dirname(curr);
+  }
+  return start;
+}
 
 const nextConfig: NextConfig = {
   // e2e's webServer runs a production `next build && next start` (see
@@ -15,8 +45,11 @@ const nextConfig: NextConfig = {
   // AbacatePay appends `?webhookSecret=<secret>` to every webhook delivery, so `next dev`'s
   // request log would print the secret. Webhook requests are not logged at all
   // (abacatepay-webhook-signature-verification D7). `next start` logs no requests anyway.
+  // Next 16 dev logs Server Action arguments by default (logging.serverFunctions), which
+  // leaks sensitive inputs (CPF, passwords, etc.). Turned off via serverFunctions: false (log-hygiene D3).
   logging: {
     incomingRequests: { ignore: [/^\/api\/webhooks\//] },
+    serverFunctions: false,
   },
   // Next.js 16 Cache Components ('use cache', cacheTag, cacheLife).
   // Request-time fill for dynamic data, tag-based invalidation, and React Activity.
@@ -32,6 +65,7 @@ const nextConfig: NextConfig = {
     },
   },
   turbopack: {
+    root: findWorkspaceRoot(__dirname),
     rules: {
       "*.svg": {
         loaders: ["@svgr/webpack"],

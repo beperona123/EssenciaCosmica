@@ -1,4 +1,4 @@
-import { redact } from './redact';
+import { logError } from './log';
 
 /**
  * Generic pt-BR copy a client sees for a server-side failure that declares no
@@ -295,17 +295,11 @@ export function toClientError(error: unknown): { status: number; body: ClientErr
 /**
  * Logs a server-side failure before its sanitized response leaves: where it
  * happened, its code and internal message, redacted provider context (when
- * present), then the error itself (stack and `cause` included).
+ * present), through `logError` (`log-hygiene` D2).
  */
 export function logServerError(prefix: string, where: string, error: unknown): void {
   const code = error instanceof ApplicationError ? error.code : 'INTERNAL_SERVER_ERROR';
   const message = error instanceof Error ? error.message : String(error);
-  if (error instanceof ExternalServiceError && error.provider !== undefined) {
-    const redactedProvider = redact(error.provider);
-    error.provider = redactedProvider;
-    console.error(`[${prefix}] ${where} ${code}: ${message}`, { provider: redactedProvider }, error);
-    return;
-  }
-  console.error(`[${prefix}] ${where} ${code}: ${message}`, error);
+  logError(prefix, `${where} ${code}: ${message}`, error);
 }
 

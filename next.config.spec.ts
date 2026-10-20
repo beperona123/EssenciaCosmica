@@ -24,4 +24,9 @@ describe('next.config', () => {
       expect(isIgnored(path)).toBe(false);
     });
   });
+
+  it('turns off dev logging of Server Action arguments (serverFunctions: false)', () => {
+    const logging = typeof nextConfig.logging === 'object' ? nextConfig.logging : undefined;
+    expect(logging?.serverFunctions).toBe(false);
+  });
 });

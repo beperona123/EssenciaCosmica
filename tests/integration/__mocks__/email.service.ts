@@ -8,9 +8,9 @@ import type { OtpPurpose } from '@/services/email/otpCopy';
 // orders-pix.integration.ts), so per-case failure simulation is done via a
 // plain mutable flag + setter instead of a jest mock override. The flag fails
 // the next send of any kind — the OTP code or an account notice.
-let failNextSend = false;
+let failNextSend: boolean | Error = false;
 
-export function __setFailNextEmailSend(shouldFail: boolean): void {
+export function __setFailNextEmailSend(shouldFail: boolean | Error): void {
   failNextSend = shouldFail;
 }
 
@@ -28,8 +28,12 @@ export function __clearSentEmails(): void {
 
 function failIfArmed(subject: string): void {
   if (failNextSend) {
+    const toThrow =
+      typeof failNextSend === 'object' && failNextSend !== null
+        ? failNextSend
+        : new ExternalServiceError(`Failed to send email: ${subject}`);
     failNextSend = false;
-    throw new ExternalServiceError(`Failed to send email: ${subject}`);
+    throw toThrow;
   }
 }
 

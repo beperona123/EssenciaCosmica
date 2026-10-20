@@ -1,4 +1,4 @@
-import { redact } from './redact';
+import { redact, serializeError } from './redact';
 
 describe('redact', () => {
   it('masks secret-named keys at any nesting depth case-insensitively', () => {
@@ -68,4 +68,202 @@ describe('redact', () => {
     expect(out.body).not.toContain('secret-token-value');
     expect(out.body).toContain('[REDACTED]');
   });
+
+  it('masks D1 personal and secret keys at any depth and in arrays, leaving ids and statuses alone', () => {
+    const input = {
+      id: 'usr_12345',
+      orderId: 'ord_67890',
+      status: 'CONFIRMED',
+      statusCode: 200,
+      personal: {
+        cpf: '52998224725',
+        cnpj: '12345678000190',
+        email: 'cliente@exemplo.com.br',
+        phone: '11987654321',
+        telefone: '1133334444',
+        name: 'Maria Silva',
+        nome: 'João Santos',
+        recipientName: 'Carlos Lima',
+        street: 'Rua das Flores',
+        logradouro: 'Avenida Brasil',
+        number: '123',
+        complement: 'Apto 45',
+        district: 'Centro',
+        neighborhood: 'Bela Vista',
+        bairro: 'Jardins',
+        address: 'Rua das Flores, 123',
+        endereco: 'Avenida Brasil, 456',
+        cep: '01001-000',
+      },
+      secrets: {
+        refreshToken: 'rt-12345',
+        idToken: 'id-token-xyz',
+        cookie: 'session_cookie=abc',
+        brCode: '00020126580014br.gov.bcb.pix',
+        pixCode: 'pix-copy-paste-code',
+        qrCode: 'qr-code-raw-string',
+        brCodeBase64: 'iVBORw0KGgoAAAANSUhEUgAA',
+        xml: '<nfeProc versao="4.00"><NFe></NFe></nfeProc>',
+        requestPayloadJson: '{"cartId":"123"}',
+        otp: '123456',
+        code: '654321',
+      },
+      nonOtpCode: {
+        code: 'ERR_UNIQUE_VIOLATION',
+      },
+      items: [
+        {
+          id: 'item-1',
+          name: 'Produto Seguro',
+          email: 'notif@exemplo.com.br',
+        },
+      ],
+    };
+
+    const out = redact(input);
+    expect(out.id).toBe('usr_12345');
+    expect(out.orderId).toBe('ord_67890');
+    expect(out.status).toBe('CONFIRMED');
+    expect(out.statusCode).toBe(200);
+    expect(out.nonOtpCode.code).toBe('ERR_UNIQUE_VIOLATION');
+    expect(out.items[0].id).toBe('item-1');
+
+    for (const key of Object.keys(input.personal)) {
+      expect((out.personal as Record<string, unknown>)[key]).toBe('[REDACTED]');
+    }
+    for (const key of Object.keys(input.secrets)) {
+      expect((out.secrets as Record<string, unknown>)[key]).toBe('[REDACTED]');
+    }
+    expect(out.items[0].email).toBe('[REDACTED]');
+  });
+
+  it('finishes on a cyclic object without hanging or throwing', () => {
+    const cyclic: Record<string, unknown> = { safe: 'ok', name: 'Maria Silva' };
+    cyclic.self = cyclic;
+
+    expect(() => redact(cyclic)).not.toThrow();
+    const out = redact(cyclic);
+    expect(out.safe).toBe('ok');
+    expect(out.name).toBe('[REDACTED]');
+  });
+
+  it('string pass masks CPF (masked and unmasked), CNPJ, email, BR phone, JWT, and Key (column)=(value)', () => {
+    const raw = [
+      'CPF formatado 529.982.247-25 e desformatado 52998224725',
+      'CNPJ formatado 12.345.678/0001-90 e desformatado 12345678000190',
+      'Email contato: ana.silva+teste@exemplo.com.br para envio',
+      'Telefones: +55 (11) 98765-4321, 11987654321 e +551133334444',
+      'Token jwt eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHvdv_V_pWw_k-w',
+      'Erro do banco: Key (cpf)=(52998224725) already exists.',
+      'Outro campo: Key (email)=(ana@exemplo.com.br) already exists.',
+    ].join('\n');
+
+    const out = redact(raw);
+
+    expect(out).not.toContain('529.982.247-25');
+    expect(out).not.toContain('52998224725');
+    expect(out).not.toContain('12.345.678/0001-90');
+    expect(out).not.toContain('12345678000190');
+    expect(out).not.toContain('ana.silva+teste@exemplo.com.br');
+    expect(out).not.toContain('98765-4321');
+    expect(out).not.toContain('11987654321');
+    expect(out).not.toContain('33334444');
+    expect(out).not.toContain('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9');
+    expect(out).toContain('Key (cpf)=([REDACTED]) already exists.');
+    expect(out).toContain('Key (email)=([REDACTED]) already exists.');
+  });
 });
+
+describe('serializeError', () => {
+  it('serializes Prisma Next SqlQueryError while omitting detail and redacting sensitive values', () => {
+    class SqlQueryError extends Error {
+      code = 'P2002';
+      sqlState = '23505';
+      constraint = 'User_cpf_key';
+      table = 'User';
+      column = 'cpf';
+      detail = 'Key (cpf)=(52998224725) already exists.';
+      cause?: unknown;
+    }
+    const pgCause = {
+      name: 'error',
+      code: '23505',
+      table: 'User',
+      constraint: 'User_cpf_key',
+      detail: 'Key (cpf)=(52998224725) already exists.',
+      message: 'duplicate key value violates unique constraint "User_cpf_key" for ana@exemplo.com.br',
+    };
+    const prismaErr = new SqlQueryError('Unique constraint failed on the fields: (`cpf`)');
+    prismaErr.cause = pgCause;
+
+    const serialized = serializeError(prismaErr);
+    expect(serialized.name).toBe('SqlQueryError');
+    expect(serialized.code).toBe('P2002');
+    expect(serialized.sqlState).toBe('23505');
+    expect(serialized.constraint).toBe('User_cpf_key');
+    expect(serialized.table).toBe('User');
+    expect(serialized.column).toBe('cpf');
+    expect((serialized as Record<string, unknown>).detail).toBeUndefined();
+
+    const json = JSON.stringify(serialized);
+    expect(json).not.toContain('52998224725');
+    expect(json).not.toContain('ana@exemplo.com.br');
+  });
+
+  it('serializes nodemailer EENVELOPE error omitting rejected and response', () => {
+    const mailErr = Object.assign(new Error('Greeting failed: 550 User unknown'), {
+      code: 'EENVELOPE',
+      command: 'RCPT TO',
+      responseCode: 550,
+      rejected: ['ana@exemplo.com.br'],
+      response: '550 5.1.1 <ana@exemplo.com.br>: Recipient address rejected: User unknown',
+    });
+
+    const serialized = serializeError(mailErr);
+    expect(serialized.name).toBe('Error');
+    expect(serialized.code).toBe('EENVELOPE');
+    expect(serialized.command).toBe('RCPT TO');
+    expect(serialized.responseCode).toBe(550);
+    expect((serialized as Record<string, unknown>).rejected).toBeUndefined();
+    expect((serialized as Record<string, unknown>).response).toBeUndefined();
+
+    const json = JSON.stringify(serialized);
+    expect(json).not.toContain('ana@exemplo.com.br');
+  });
+
+  it('serializes error whose cause holds a checkout payload with personal data redacted', () => {
+    const checkoutPayload = {
+      cpf: '52998224725',
+      phone: '11987654321',
+      name: 'Maria Silva',
+      street: 'Rua das Flores',
+      number: '123',
+      district: 'Centro',
+      cep: '01001-000',
+    };
+    const err = new Error('Checkout processing failed');
+    err.cause = checkoutPayload;
+
+    const serialized = serializeError(err);
+    const json = JSON.stringify(serialized);
+    expect(json).not.toContain('52998224725');
+    expect(json).not.toContain('11987654321');
+    expect(json).not.toContain('Maria Silva');
+    expect(json).not.toContain('Rua das Flores');
+    expect(json).not.toContain('01001-000');
+  });
+
+  it('finishes on a cyclic error cause chain and serializes each error at most once', () => {
+    const errA = new Error('Error A');
+    const errB = new Error('Error B');
+    errA.cause = errB;
+    errB.cause = errA;
+
+    expect(() => serializeError(errA)).not.toThrow();
+    const serialized = serializeError(errA);
+    expect(serialized.message).toBe('Error A');
+    expect(serialized.cause).toBeDefined();
+    expect((serialized.cause as Record<string, unknown>).message).toBe('Error B');
+  });
+});
+
