@@ -112,6 +112,9 @@ services:
       - RUSTFS_CONSOLE_ENABLE=true
       - RUSTFS_ACCESS_KEY=essencia
       - RUSTFS_SECRET_KEY=essencia-dev-secret
+      # Dev-only master key so SSE-S3 writes (the media bucket, product-media-cdn D5) work
+      # as in AWS; without it RustFS rejects ServerSideEncryption=AES256 with InvalidRequest.
+      - RUSTFS_SSE_S3_MASTER_KEY=JFcez8DNjhPGye6msnTT5Kc9UMrG4XyhZDBcrz4ELzI=
     volumes:
       - s3-local-data:/data
     depends_on:
