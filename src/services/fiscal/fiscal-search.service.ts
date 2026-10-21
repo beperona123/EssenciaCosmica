@@ -1,6 +1,7 @@
 import { db } from '@/prisma/db';
 import { and, or } from '@prisma/orm-postgres/orm-client';
 import type { NfeStatus } from '@/lib/constants/nfe-status';
+import { normalizeCpf } from '@/lib/cpf';
 
 export interface FiscalDocumentSearchFilters {
   orderId?: string;
@@ -93,8 +94,10 @@ export class FiscalSearchService {
 
     if (filters.customer) {
       const pattern = likePattern(filters.customer);
+      const digits = normalizeCpf(filters.customer);
+      const cpfPattern = digits.length > 0 ? likePattern(digits) : pattern;
       const matchingUsers = await db.orm.public.User
-        .where((u) => or(u.name.ilike(pattern), u.email.ilike(pattern), u.cpf.ilike(pattern)))
+        .where((u) => or(u.name.ilike(pattern), u.email.ilike(pattern), u.cpf.ilike(cpfPattern)))
         .select('id')
         .all();
       const userIds = matchingUsers.map((u) => u.id);

@@ -8716,13 +8716,6 @@
               "indexes": [
                 {
                   "columns": [
-                    "cpf"
-                  ],
-                  "name": "User_cpf_key",
-                  "unique": true
-                },
-                {
-                  "columns": [
                     "email"
                   ],
                   "name": "User_email_key",
@@ -8880,7 +8873,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "b1e9c563cef080256cd62f9bf1b19158b4ab37f61b4bb8da2188118360bced3f"
+    "storageHash": "fe75a7cd9d185c23942bd7ce01e298129d74b7035e603808bc6a12a1c9de53bd"
   },
   "execution": {
     "executionHash": "acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9",

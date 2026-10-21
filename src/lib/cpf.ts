@@ -20,3 +20,20 @@ export function isValidCpf(value: string): boolean {
 
   return checkDigit(9) === Number(digits[9]) && checkDigit(10) === Number(digits[10]);
 }
+
+/**
+ * Normalizes a CPF by stripping all non-digit characters.
+ */
+export function normalizeCpf(value: string): string {
+  return value.replace(/\D/g, '');
+}
+
+/**
+ * Formats an 11-digit CPF string into standard mask 000.000.000-00.
+ * If the string does not have 11 digits, returns the original value.
+ */
+export function formatCpf(value: string): string {
+  const digits = normalizeCpf(value);
+  if (digits.length !== 11) return value;
+  return digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+}

@@ -7,6 +7,7 @@ import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';
 import { Card } from '@/reusable/ui/card';
 import { Typography } from '@/reusable/ui/typography';
+import { formatCpf } from '@/lib/cpf';
 
 interface Address {
   id: string;
@@ -89,7 +90,7 @@ export default function UserDetailPage() {
           <InfoRow label="Nome" value={user.name} />
           <InfoRow label="E-mail" value={user.email} />
           <InfoRow label="Telefone" value={user.phone ?? '—'} />
-          <InfoRow label="CPF" value={user.cpf ?? '—'} />
+          <InfoRow label="CPF" value={user.cpf ? formatCpf(user.cpf) : '—'} />
           <InfoRow label="Cliente desde" value={new Date(user.createdAt).toLocaleDateString('pt-BR')} />
         </div>
       </Card>

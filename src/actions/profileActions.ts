@@ -14,6 +14,7 @@ import { getClientIp } from '@/lib/getClientIp';
 import { db } from '@/prisma/db';
 import { ACCESS_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
 import { profileDetailsSchema } from '@/features/profile/schemas/profileDetails.schema';
+import { formatCpf } from '@/lib/cpf';
 
 /**
  * Reads the signed-in user's own personal fields for the profile form. The JWT
@@ -40,7 +41,7 @@ export async function getProfileAction(): Promise<
         lastName: parts.slice(1).join(' '),
         email: user.email,
         phone: user.phone ?? '',
-        cpf: user.cpf ?? '',
+        cpf: user.cpf ? formatCpf(user.cpf) : '',
       },
     };
   } catch (error) {
@@ -166,23 +167,7 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
     // without an address (address-cep-autofill D3).
     await AddressService.assertMatchesCep({ cep: details.cep, city: details.city, state: details.state });
 
-    await ProfileService.updatePersonalData(user.userId, {
-      phone: details.phone,
-    });
-
-    await db.orm.public.User.where({ id: user.userId }).update({
-      cpf: details.cpf
-    });
-
-    await ProfileService.createOrUpdateMainAddress(user.userId, {
-      cep: details.cep,
-      street: details.street,
-      number: details.number,
-      complement: details.complement,
-      district: details.neighborhood,
-      city: details.city,
-      state: details.state
-    });
+    await ProfileService.completeProfile(user.userId, details);
 
     // Reissue the access token now that cpf/phone/address are all on file, so
     // the `/carrinho` edge gate (which reads the JWT only) sees the profile as

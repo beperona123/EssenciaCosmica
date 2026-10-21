@@ -2,6 +2,7 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { redis } from '../../src/lib/redis';
 import { signInWithMockGoogle } from './google-oauth';
+import { VALID_CPF } from './buyer-fixtures';
 
 /**
  * `address-cep-autofill` — the CEP fills the address, a CEP that doesn't exist
@@ -10,19 +11,6 @@ import { signInWithMockGoogle } from './google-oauth';
  * Avenida Paulista, São Paulo/SP; 99999-999 doesn't exist; 00000-001 is
  * "unavailable".
  */
-
-function generateValidCPF() {
-  const n = () => Math.floor(Math.random() * 9);
-  const d = Array.from({ length: 9 }, n);
-  let d1 = d.reduce((sum, v, i) => sum + v * (10 - i), 0);
-  d1 = 11 - (d1 % 11);
-  if (d1 >= 10) d1 = 0;
-  let d2 = [...d, d1].reduce((sum, v, i) => sum + v * (11 - i), 0);
-  d2 = 11 - (d2 % 11);
-  if (d2 >= 10) d2 = 0;
-  const s = [...d, d1, d2].join('');
-  return `${s.slice(0, 3)}.${s.slice(3, 6)}.${s.slice(6, 9)}-${s.slice(9)}`;
-}
 
 async function registerAndSignIn(page: Page, request: APIRequestContext, email: string) {
   const registerToken = `cep-e2e-${email}`;
@@ -34,7 +22,7 @@ async function registerAndSignIn(page: Page, request: APIRequestContext, email: 
       password: 'StrongPassword123!',
       name: 'Compradora Teste',
       phone: '(11) 99999-9999',
-      cpf: generateValidCPF(),
+      cpf: VALID_CPF,
       address: { cep: '01001-000', street: 'X', number: '1', district: 'Bairro', city: 'Cidade', state: 'SP' },
     },
   });

@@ -3,18 +3,7 @@ import crypto from 'crypto';
 import { redis } from '../../src/lib/redis';
 import { executeRawUnsafe } from './raw-sql';
 import { signInWithMockGoogle } from './google-oauth';
-
-function generateValidCPF() {
-  const n = () => Math.floor(Math.random() * 9);
-  const n1 = n(), n2 = n(), n3 = n(), n4 = n(), n5 = n(), n6 = n(), n7 = n(), n8 = n(), n9 = n();
-  let d1 = n9 * 2 + n8 * 3 + n7 * 4 + n6 * 5 + n5 * 6 + n4 * 7 + n3 * 8 + n2 * 9 + n1 * 10;
-  d1 = 11 - (d1 % 11);
-  if (d1 >= 10) d1 = 0;
-  let d2 = d1 * 2 + n9 * 3 + n8 * 4 + n7 * 5 + n6 * 6 + n5 * 7 + n4 * 8 + n3 * 9 + n2 * 10 + n1 * 11;
-  d2 = 11 - (d2 % 11);
-  if (d2 >= 10) d2 = 0;
-  return `${n1}${n2}${n3}.${n4}${n5}${n6}.${n7}${n8}${n9}-${d1}${d2}`;
-}
+import { VALID_CPF } from './buyer-fixtures';
 
 test.describe('Complete Profile Flow', () => {
 
@@ -31,7 +20,7 @@ test.describe('Complete Profile Flow', () => {
         password,
         name: 'Incomplete Test User',
         phone: '(11) 99999-9999',
-        cpf: generateValidCPF(),
+        cpf: VALID_CPF,
         address: { cep: '01001-000', street: 'R', number: '1', district: 'B', city: 'C', state: 'SP' }
       }
     });
@@ -62,10 +51,8 @@ test.describe('Complete Profile Flow', () => {
     
     // Masked inputs (imask): type key-by-key with a slower delay and assert a
     // fully-formatted value settled before submitting — a fast `type` drops
-    // digits. The CPF must be unique per run: `User.cpf` is UNIQUE in the DB, so
-    // a hardcoded value collides with other specs under parallel execution and
-    // the server action then fails with a duplicate-key error.
-    const cpfDigits = generateValidCPF().replace(/\D/g, '');
+    // digits.
+    const cpfDigits = VALID_CPF.replace(/\D/g, '');
     const cpf = page.locator('input[name="cpf"]');
     await cpf.pressSequentially(cpfDigits, { delay: 60 });
     await expect(cpf).toHaveValue(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
@@ -85,7 +72,7 @@ test.describe('Complete Profile Flow', () => {
     await page.fill('input[name="city"]', 'Nova Cidade');
     await page.locator('select[name="state"]').selectOption('RJ');
 
-    await page.getByRole('button', { name: /salvar/i }).click();
+    await page.getByRole('button', { name: 'Salvar e continuar' }).click();
 
     // 7. Opened directly (no returnTo), a successful save goes home. Under
     // parallel load the server action is slower, so give the redirect a
@@ -112,7 +99,7 @@ test.describe('Complete Profile Flow', () => {
     await expect(page.getByTestId('feedback-modal')).toBeHidden();
 
     // 2. Complete the profile form.
-    const cpfDigits = generateValidCPF().replace(/\D/g, '');
+    const cpfDigits = VALID_CPF.replace(/\D/g, '');
     const cpf = page.locator('input[name="cpf"]');
     await cpf.pressSequentially(cpfDigits, { delay: 60 });
     await expect(cpf).toHaveValue(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
@@ -132,7 +119,7 @@ test.describe('Complete Profile Flow', () => {
     await page.fill('input[name="city"]', 'Nova Cidade');
     await page.locator('select[name="state"]').selectOption('RJ');
 
-    await page.getByRole('button', { name: /salvar/i }).click();
+    await page.getByRole('button', { name: 'Salvar e continuar' }).click();
     await expect(page).toHaveURL(/\/$/, { timeout: 25000 });
 
     // 3. The access-token reissue on completion takes effect immediately — the
@@ -158,7 +145,7 @@ test.describe('Complete Profile Flow', () => {
         password,
         name: 'Address Gap User',
         phone: '(11) 99999-9999',
-        cpf: generateValidCPF(),
+        cpf: VALID_CPF,
         address: { cep: '01001-000', street: 'R', number: '1', district: 'B', city: 'C', state: 'SP' }
       }
     });
@@ -193,9 +180,12 @@ test.describe('Complete Profile Flow', () => {
 
     await page.goto('/carrinho');
     await expect(page).toHaveURL(/\/completar-perfil\?returnTo=%2Fcarrinho/);
+    await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
+    await expect(page.getByTestId('feedback-modal')).toBeHidden();
 
     const cpf = page.locator('input[name="cpf"]');
-    await cpf.pressSequentially(generateValidCPF().replace(/\D/g, ''), { delay: 60 });
+    await cpf.click();
+    await cpf.pressSequentially(VALID_CPF.replace(/\D/g, ''), { delay: 60 });
     await expect(cpf).toHaveValue(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
     const phone = page.locator('input[name="phone"]');
     await phone.pressSequentially('11999999999', { delay: 60 });
@@ -209,8 +199,67 @@ test.describe('Complete Profile Flow', () => {
     await page.fill('input[name="city"]', 'Nova Cidade');
     await page.locator('select[name="state"]').selectOption('RJ');
 
-    await page.getByRole('button', { name: /salvar/i }).click();
+    await page.getByRole('button', { name: 'Salvar e continuar' }).click();
     await expect(page).toHaveURL(/\/carrinho$/, { timeout: 25000 });
+  });
+
+  test('two buyers complete with the same CPF and both reach their return page', async ({ page }) => {
+    // Buyer 1 signs up with Google, completes with VALID_CPF and returnTo=/carrinho
+    const email1 = `google-shared-1-${Date.now()}-${crypto.randomUUID().slice(0, 6)}@test.com`;
+    await signInWithMockGoogle(page, email1);
+    await expect(page).toHaveURL(/\/completar-perfil/);
+
+    await page.goto('/completar-perfil?returnTo=%2Fcarrinho');
+    await expect(page).toHaveURL(/\/completar-perfil\?returnTo=%2Fcarrinho/);
+    await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
+    await expect(page.getByTestId('feedback-modal')).toBeHidden();
+
+    const cpf1 = page.locator('input[name="cpf"]');
+    await cpf1.click();
+    await cpf1.pressSequentially(VALID_CPF.replace(/\D/g, ''), { delay: 60 });
+    await expect(cpf1).toHaveValue(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
+    const phone1 = page.locator('input[name="phone"]');
+    await phone1.pressSequentially('11999999999', { delay: 60 });
+    await expect(phone1).toHaveValue(/^\(\d{2}\) \d{4,5}-\d{4}$/);
+    const cep1 = page.locator('input[name="cep"]');
+    await cep1.pressSequentially('02002000', { delay: 60 });
+    await expect(cep1).toHaveValue('02002-000');
+    await page.fill('input[name="street"]', 'Rua Primeira');
+    await page.fill('input[name="number"]', '101');
+    await page.fill('input[name="neighborhood"]', 'Bairro Um');
+    await page.fill('input[name="city"]', 'Nova Cidade');
+    await page.locator('select[name="state"]').selectOption('RJ');
+
+    await page.getByRole('button', { name: 'Salvar e continuar' }).click();
+    await expect(page).toHaveURL(/\/carrinho$/, { timeout: 25000 });
+
+    // Buyer 2 is a separate buyer in a fresh session
+    await page.context().clearCookies();
+
+    const email2 = `google-shared-2-${Date.now()}-${crypto.randomUUID().slice(0, 6)}@test.com`;
+    await signInWithMockGoogle(page, email2);
+    await expect(page).toHaveURL(/\/completar-perfil/);
+    await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
+    await expect(page.getByTestId('feedback-modal')).toBeHidden();
+
+    const cpf2 = page.locator('input[name="cpf"]');
+    await cpf2.click();
+    await cpf2.pressSequentially(VALID_CPF.replace(/\D/g, ''), { delay: 60 });
+    await expect(cpf2).toHaveValue(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
+    const phone2 = page.locator('input[name="phone"]');
+    await phone2.pressSequentially('11888888888', { delay: 60 });
+    await expect(phone2).toHaveValue(/^\(\d{2}\) \d{4,5}-\d{4}$/);
+    const cep2 = page.locator('input[name="cep"]');
+    await cep2.pressSequentially('02002000', { delay: 60 });
+    await expect(cep2).toHaveValue('02002-000');
+    await page.fill('input[name="street"]', 'Rua Segunda');
+    await page.fill('input[name="number"]', '202');
+    await page.fill('input[name="neighborhood"]', 'Bairro Dois');
+    await page.fill('input[name="city"]', 'Nova Cidade');
+    await page.locator('select[name="state"]').selectOption('RJ');
+
+    await page.getByRole('button', { name: 'Salvar e continuar' }).click();
+    await expect(page).toHaveURL(/\/$/, { timeout: 25000 });
   });
 
 });

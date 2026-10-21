@@ -8,23 +8,7 @@ import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const VALID_CPF = '111.444.777-35';
-
-/** A unique, check-digit-valid CPF per call — `User.cpf` is unique, and a test may create several customers. */
-let cpfSeed = 0;
-function generateCpf(): string {
-  cpfSeed += 1;
-  const base = String(100000000 + ((cpfSeed * 137) % 899999999)).padStart(9, '0').split('').map(Number);
-  const checkDigit = (digits: number[]): number => {
-    const length = digits.length;
-    let sum = 0;
-    for (let i = 0; i < length; i++) sum += digits[i] * (length + 1 - i);
-    const remainder = (sum * 10) % 11;
-    return remainder === 10 ? 0 : remainder;
-  };
-  const d1 = checkDigit(base);
-  const d2 = checkDigit([...base, d1]);
-  return [...base, d1, d2].join('');
-}
+const NORMALIZED_CPF = '11144477735';
 
 async function customer(opts: { cpf?: string | null; phone?: string | null } = {}): Promise<{ userId: string; token: string; addressId: string }> {
   const email = `buyer-order-${crypto.randomUUID()}@test.com`;
@@ -34,9 +18,7 @@ async function customer(opts: { cpf?: string | null; phone?: string | null } = {
     name: 'Cliente Teste',
     passwordHash: await hashPassword(PASSWORD),
     role: 'CUSTOMER',
-    // Default to a valid (unique — User.cpf is unique) CPF and a phone already
-    // on file, so tests not focused on either flow don't need to supply one.
-    cpf: opts.cpf === undefined ? generateCpf() : opts.cpf,
+    cpf: opts.cpf === undefined ? NORMALIZED_CPF : opts.cpf,
     phone: opts.phone === undefined ? '11999999999' : opts.phone,
     updatedAt: new Date(),
   });
@@ -181,6 +163,23 @@ describe('POST /api/orders (DB integration)', () => {
     expect(shippingAddress?.sourceAddressId).toBe(addressId);
     const buyer = await db.orm.public.User.where({ id: userId }).first();
     expect(shippingAddress?.recipientCpf).toBe(buyer?.cpf);
+  });
+
+  it('stores an 11-digit recipientCpf even when the customer has a masked CPF on file', async () => {
+    const { token, addressId } = await customer({ cpf: VALID_CPF });
+    const { productId } = await seedProduct();
+
+    const res = await place(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 1 }],
+      shippingServiceId: 0,
+    });
+    expect(res.status).toBe(201);
+    const { data } = await res.json();
+
+    const shippingAddress = await db.orm.public.OrderShippingAddress.where({ orderId: data.id }).first();
+    expect(shippingAddress?.recipientCpf).toBe(NORMALIZED_CPF);
   });
 
   it('ignores a client-supplied shipping amount in the body', async () => {

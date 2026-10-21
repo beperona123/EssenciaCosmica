@@ -79,6 +79,41 @@ describe('AuthService Integration (Database)', () => {
     await expect(AuthService.register(data, 'mock-token')).rejects.toThrow(ConflictError);
   });
 
+  it('registers successfully with a CPF that another account already holds and stores 11 digits', async () => {
+    const sharedCpf = '529.982.247-25';
+    await redis.set('register_token:tok1', 'buyer1@test.com', 'EX', 1800);
+    await AuthService.register(
+      {
+        email: 'buyer1@test.com',
+        password: 'password123',
+        name: 'Buyer One',
+        phone: '11999999999',
+        cpf: sharedCpf,
+        address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' },
+      },
+      'tok1',
+    );
+
+    const user1 = await db.orm.public.User.where({ email: 'buyer1@test.com' }).first();
+    expect(user1?.cpf).toBe('52998224725');
+
+    await redis.set('register_token:tok2', 'buyer2@test.com', 'EX', 1800);
+    await AuthService.register(
+      {
+        email: 'buyer2@test.com',
+        password: 'password123',
+        name: 'Buyer Two',
+        phone: '11888888888',
+        cpf: sharedCpf,
+        address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' },
+      },
+      'tok2',
+    );
+
+    const user2 = await db.orm.public.User.where({ email: 'buyer2@test.com' }).first();
+    expect(user2?.cpf).toBe('52998224725');
+  });
+
   it('should rotate session successfully keeping the original expiration date', async () => {
     await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
     
