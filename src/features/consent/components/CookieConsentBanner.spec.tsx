@@ -27,6 +27,14 @@ describe('CookieConsentBanner', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it('stacks above everything, including the toasts (sonner uses z-index 999999999)', async () => {
+    const { findByRole } = render(<CookieConsentBanner />);
+    // The banner opens one second after mount when no consent cookie exists yet.
+    const banner = await findByRole('region', { name: 'Aviso de cookies' }, { timeout: 3000 });
+    const z = Number(/\bz-\[(\d+)\]/.exec(banner.className)?.[1]);
+    expect(z).toBeGreaterThan(999999999);
+  });
+
   // We would typically use something like testing-library's waitFor or act
   // since the banner mounts after useEffect.
 });

@@ -27,6 +27,18 @@ function cookiesFrom(res: APIResponse) {
   });
 }
 
+/** Bottom of the header's torn paper in px: fixed per device (`--header-edge-bottom`, globals.css). */
+async function headerEdgeBottom(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.height = 'var(--header-edge-bottom)';
+    document.body.appendChild(probe);
+    const height = probe.getBoundingClientRect().height;
+    probe.remove();
+    return height;
+  });
+}
+
 /** Registers a fresh customer through the real API and carries the session cookies into the page. */
 async function registerCustomer(page: Page, email: string): Promise<void> {
   const password = 'StrongPassword123!';
@@ -197,6 +209,93 @@ test.describe('Cart stock reservation', () => {
     // No blocking FeedbackModal
     await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
   });
+
+  test('desktop cart is a right drawer that starts below the header and closes with the X button', async ({ page }) => {
+    const { productId } = await seedBatch(50);
+    await seedCart(page, cartStorage(productId, 2));
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await page.goto('/');
+    await page.getByTestId('header-cart-trigger').click();
+
+    const drawer = page.getByRole('dialog', { name: 'Meu carrinho' });
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toHaveAttribute('data-placement', 'right');
+    await expect(drawer).toHaveAttribute('data-rough-edges', 'left top');
+    // Never over the header: its top edge is at or below the header's bottom edge.
+    await expect(async () => {
+      const edge = await headerEdgeBottom(page);
+      const panel = await drawer.boundingBox();
+      expect(edge).toBe(129);
+      expect(panel!.y).toBeGreaterThanOrEqual(edge + 40 - 1);
+      expect(panel!.x + panel!.width).toBeGreaterThanOrEqual(1439);
+      expect(panel!.y + panel!.height).toBeGreaterThanOrEqual(899);
+    }).toPass();
+    await expect(drawer.getByText(PRODUCT_NAME)).toBeVisible();
+    await expect(drawer.getByRole('button', { name: 'Finalizar Compra' })).toBeVisible();
+
+    await drawer.getByRole('button', { name: 'Fechar carrinho' }).click();
+    await expect(drawer).toBeHidden();
+  });
+
+  test('mobile cart is a bottom sheet below the header that closes with the X button and on backdrop tap', async ({ page }) => {
+    const { productId } = await seedBatch(50);
+    await seedCart(page, cartStorage(productId, 2));
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await page.goto('/');
+    await page.getByTestId('header-cart-trigger').click();
+
+    const sheet = page.getByRole('dialog', { name: 'Meu carrinho' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toHaveAttribute('data-placement', 'bottom');
+    await expect(sheet).toHaveAttribute('data-rough-edges', 'top');
+    await expect(async () => {
+      const edge = await headerEdgeBottom(page);
+      const panel = await sheet.boundingBox();
+      expect(edge).toBe(121);
+      expect(panel!.y).toBeGreaterThanOrEqual(edge + 32 - 1);
+      expect(panel!.x).toBeLessThanOrEqual(1);
+      expect(panel!.width).toBeGreaterThanOrEqual(389);
+    }).toPass();
+
+    const close = sheet.getByRole('button', { name: 'Fechar carrinho' });
+    expect((await close.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    await close.click();
+    await expect(sheet).toBeHidden();
+
+    await page.getByTestId('header-cart-trigger').click();
+    await expect(sheet).toBeVisible();
+    await page.getByTestId('rough-drawer-backdrop').click({ position: { x: 195, y: 110 } });
+    await expect(sheet).toBeHidden();
+  });
+
+  // The header paper has the same height on every screen of a device class (a 1180px-tall tablet used
+  // to get a 169px torn edge), so the panel always leaves the same visible gap below it.
+  for (const [name, viewport, edge, gap] of [
+    ['desktop', { width: 1440, height: 900 }, 129, 40],
+    ['desktop, short window', { width: 1440, height: 700 }, 129, 40],
+    ['tablet', { width: 820, height: 1180 }, 129, 32],
+    ['mobile', { width: 390, height: 844 }, 121, 32],
+    ['mobile, tall window', { width: 390, height: 1000 }, 121, 32],
+  ] as const) {
+    test(`${name}: the cart panel leaves a ${gap}px gap below the header paper`, async ({ page }) => {
+      const { productId } = await seedBatch(50);
+      await page.setViewportSize(viewport);
+
+      await page.goto(`/produtos/${productId}`);
+      await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
+      const panel = page.getByRole('dialog', { name: 'Meu carrinho' });
+      await expect(panel).toBeVisible();
+
+      await expect(async () => {
+        expect(await headerEdgeBottom(page)).toBe(edge);
+        const box = await panel.boundingBox();
+        expect(box!.y - edge).toBeGreaterThanOrEqual(gap - 1);
+        expect(box!.y - edge).toBeLessThanOrEqual(gap + 1);
+      }).toPass();
+    });
+  }
 
   test('expiry on checkout page (/carrinho) shows non-dismissable dialog until cart is emptied', async ({ page }) => {
     const email = `resv-e2e-exp-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;

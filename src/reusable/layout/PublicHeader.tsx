@@ -14,7 +14,13 @@ import { useTransition } from '@/reusable/providers/TransitionProvider';
 
 function HeaderBackground() {
   return (
-    <div className="fixed top-0 left-0 w-full h-[100vh] z-20 pointer-events-none overflow-hidden lg:translate-x-[0px]">
+    // The torn edge of tile_top.png sits at 11-14% of the image height. Drawn at the window height it
+    // sank lower on tall screens; `--header-paper-h` (globals.css) fixes it per device, and the cart
+    // panel starts below the matching `--header-edge-bottom`.
+    <div
+      data-testid="header-paper"
+      className="fixed top-0 left-0 w-full h-[var(--header-paper-h)] z-20 pointer-events-none overflow-hidden lg:translate-x-[0px]"
+    >
       <div
         className="w-full h-full"
         style={{
@@ -228,6 +234,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                 activeMenu={activeMenu === 'auth' ? 'auth' : 'none'}
                 onClose={() => handleSetActiveMenu('none')}
                 onOverlayEnter={startMenuTimer}
+                withCart={false}
               />
             </div>
           </div>

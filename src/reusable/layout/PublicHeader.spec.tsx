@@ -40,3 +40,15 @@ describe('PublicHeader cart drawer sync', () => {
     expect(screen.getAllByTestId('mock-dropdown')[0]).toHaveAttribute('data-active-menu', 'none');
   });
 });
+
+describe('PublicHeader paper', () => {
+  it('draws the torn header paper at a fixed height per device, not at the window height', () => {
+    render(<PublicHeader />);
+    const paper = screen.getByTestId('header-paper');
+    // `--header-paper-h` is set per breakpoint in globals.css. Tied to 100vh, the torn edge sank
+    // lower on tall screens (169px on a 1180px tablet vs 129px on a 900px desktop) and the cart
+    // panel, positioned from a fixed offset, ended up over it.
+    expect(paper).toHaveClass('h-[var(--header-paper-h)]');
+    expect(paper).not.toHaveClass('h-[100vh]');
+  });
+});
