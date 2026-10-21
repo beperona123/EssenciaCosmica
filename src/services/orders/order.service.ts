@@ -520,7 +520,6 @@ export class OrderService {
       ...reconciled,
       ...fresh,
       orderItems: mapOrderItems((order.orderItems as readonly Record<string, unknown>[] | undefined) ?? []),
-      rawOrderItems: order.orderItems,
       promotions: (order.promotions as readonly Record<string, unknown>[] | undefined) ?? [],
       shippingAddress: order.shippingAddress,
     };
