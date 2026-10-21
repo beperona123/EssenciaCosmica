@@ -88,6 +88,8 @@ export default defineConfig({
       MOCK_CEP_LOOKUP: '1',
       MOCK_DADOSJAH: '1',
       MOCK_S3: '1',
+      // The media bucket name the upload route requires; MOCK_S3 keeps it off the network.
+      S3_MEDIA_BUCKET: 'essencia-media-test',
       // Keeps this build/serve's `.next` output separate from `next dev`'s,
       // so the two can run concurrently in the same devcontainer without
       // clobbering each other's build cache.

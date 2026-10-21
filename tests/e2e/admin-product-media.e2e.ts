@@ -8,7 +8,9 @@ import { testCategoryId } from './category-fixture';
 
 /**
  * `admin-product-media`: add / reorder / delete a product's media from the
- * product detail page (`/admin/products/[id]`).
+ * product detail page (`/admin/products/[id]`), and upload an image file
+ * (`product-media-cdn`). The test tier runs with `MOCK_S3`, so the upload checks
+ * the stored URL and the rendered `src`, not the bytes (design D3).
  */
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
@@ -75,6 +77,18 @@ async function seedProduct(): Promise<string> {
   return id;
 }
 
+async function seedActiveBatch(productId: string): Promise<void> {
+  await db.orm.public.Batch.create({
+    id: crypto.randomUUID(),
+    productId,
+    totalQuantity: 10,
+    availableQuantity: 10,
+    preSalePrice: null,
+    regularPrice: '79.90',
+    status: 'ACTIVE',
+  });
+}
+
 async function seedMedia(
   productId: string,
   url: string,
@@ -96,6 +110,7 @@ function mediaRow(page: Page, url: string) {
 }
 
 test.afterAll(async () => {
+  await executeRawUnsafe(`DELETE FROM "Batch" WHERE "productId" IN (SELECT id FROM "Product" WHERE name LIKE '%${RUN}%');`);
   await executeRawUnsafe(`DELETE FROM "Product" WHERE name LIKE '%${RUN}%';`);
   await executeRawUnsafe(`DELETE FROM "User" WHERE email LIKE 'admin-media-e2e-${RUN}-%';`);
 });
@@ -192,4 +207,60 @@ test.describe('Admin Product Media', () => {
     await expect(mediaRow(page, url)).toHaveCount(0);
     await expect(mediaRow(page, keep)).toBeVisible();
   });
+
+  test('uploads a JPEG, and the product page shows it from its /media/... URL', async ({ page }) => {
+    const productId = await seedProduct();
+    await seedActiveBatch(productId);
+    // A JPEG signature plus run-unique bytes, so the content hash is new each run.
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), Buffer.from(`JFIF ${RUN}`)]);
+    const url = `/media/${crypto.createHash('sha256').update(jpeg).digest('hex')}.jpg`;
+    await signIn(page, await createAdmin());
+    await page.goto(`/admin/products/${productId}`);
+    await stillAnimations(page);
+
+    await page.getByRole('button', { name: /adicionar mídia/i }).click();
+    await page.getByLabel('Arquivo da mídia').setInputFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await expect(page.getByText('foto.jpg')).toBeVisible();
+    await expect(page.getByLabel('URL da mídia')).toBeDisabled();
+
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes(`/api/admin/products/${productId}/media/upload`) && r.status() === 201,
+      ),
+      page.getByRole('button', { name: /^salvar$/i }).click(),
+    ]);
+    await expect(page.getByText(/mídia adicionada com sucesso/i)).toBeVisible();
+    await expect(mediaRow(page, url)).toBeVisible();
+
+    const rows = await db.orm.public.ProductMedia.where({ productId }).all();
+    expect(rows.map((r) => r.url)).toEqual([url]);
+
+    await page.goto(`/produtos/${productId}`);
+    await expect(page.locator(`img[src="${url}"]`).first()).toBeAttached();
+  });
+
+  test('refuses an SVG in the browser and a disguised file on the server', async ({ page }) => {
+    const productId = await seedProduct();
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    await signIn(page, await createAdmin());
+    await page.goto(`/admin/products/${productId}`);
+    await stillAnimations(page);
+    await page.getByRole('button', { name: /adicionar mídia/i }).click();
+
+    await page.getByLabel('Arquivo da mídia').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: svg });
+    await expect(page.getByText(/envie uma imagem JPEG, PNG, WebP ou GIF/i)).toBeVisible();
+    await expect(page.getByLabel('URL da mídia')).toBeEnabled();
+
+    // An SVG renamed to .png passes the browser's type check; the server reads the content.
+    await page.getByLabel('Arquivo da mídia').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: svg });
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes(`/api/admin/products/${productId}/media/upload`) && r.status() === 400,
+      ),
+      page.getByRole('button', { name: /^salvar$/i }).click(),
+    ]);
+    await expect(page.getByText(/envie uma imagem JPEG, PNG, WebP ou GIF/i).first()).toBeVisible();
+    expect(await db.orm.public.ProductMedia.where({ productId }).all()).toEqual([]);
+  });
 });
+

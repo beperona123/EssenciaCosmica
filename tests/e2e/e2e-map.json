@@ -161,6 +161,7 @@
         "src/features/admin/hooks/**",
         "src/features/admin/schemas/category.schema.ts",
         "src/features/admin/schemas/product.schema.ts",
+        "src/features/admin/schemas/productMedia.schema.ts",
         "src/features/admin/components/ActiveCategoryGuard.tsx",
         "src/features/admin/components/CategoryForm.tsx",
         "src/features/admin/components/ProductForm.tsx",

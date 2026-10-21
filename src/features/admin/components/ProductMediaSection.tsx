@@ -1,5 +1,5 @@
 'use client';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import axios from 'axios';
 import { apiErrorMessage } from '@/lib/httpError';
 import { Typography } from '@/reusable/ui/typography';
@@ -14,9 +14,8 @@ import {
 } from '@/reusable/ui/select';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
 import { appToast } from '@/lib/toast';
-import { Trash2, Pencil, Check, X } from 'lucide-react';
-
-type MediaType = 'CATALOG_PHOTO' | 'CATALOG_GIF' | 'CAROUSEL_PHOTO';
+import { Trash2, Pencil, Check, X, Upload } from 'lucide-react';
+import { MEDIA_MAX_BYTES, MEDIA_UPLOAD_TYPES, type MediaType } from '@/features/admin/schemas/productMedia.schema';
 
 interface ProductMedia {
   id: string;
@@ -31,6 +30,17 @@ const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
   CAROUSEL_PHOTO: 'Foto Carrossel',
 };
 
+const UPLOAD_ACCEPT = Object.values(MEDIA_UPLOAD_TYPES).join(',');
+
+/** Browser-side pre-check (`product-media-cdn` 3.1); the server still checks the content. */
+function uploadFileError(file: File): string | null {
+  if (!(Object.values(MEDIA_UPLOAD_TYPES) as string[]).includes(file.type)) {
+    return 'Arquivo inválido: envie uma imagem JPEG, PNG, WebP ou GIF.';
+  }
+  if (file.size > MEDIA_MAX_BYTES) return 'Arquivo muito grande: o limite é 8 MB.';
+  return null;
+}
+
 interface ProductMediaSectionProps {
   productId: string;
   initialMedia: ProductMedia[];
@@ -42,6 +52,11 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
   const newOrderId = useId();
   const editOrderId = useId();
   const [newUrl, setNewUrl] = useState('');
+  const newFileId = useId();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [newFile, setNewFile] = useState<File | null>(null);
+  // Guards a second click before the pending state re-renders (double submit).
+  const isSavingNewRef = useRef(false);
   const [newType, setNewType] = useState<MediaType>('CATALOG_PHOTO');
   const [newOrder, setNewOrder] = useState('1');
   const [isSavingNew, setIsSavingNew] = useState(false);
@@ -54,27 +69,59 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
   const [deleteTarget, setDeleteTarget] = useState<ProductMedia | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const clearNewFile = () => {
+    setNewFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleFileChange = (file: File | undefined) => {
+    if (!file) return clearNewFile();
+    const error = uploadFileError(file);
+    if (error) {
+      appToast.error(error);
+      return clearNewFile();
+    }
+    setNewFile(file);
+  };
+
+  const resetAddForm = () => {
+    setNewUrl('');
+    clearNewFile();
+    setNewType('CATALOG_PHOTO');
+    setNewOrder('1');
+    setIsAdding(false);
+  };
+
+  /** An uploaded file, or the URL typed in; the file wins when both are set. */
+  const postNewMedia = () => {
+    const displayOrder = parseInt(newOrder, 10) || 1;
+    if (newFile) {
+      const form = new FormData();
+      form.append('file', newFile);
+      form.append('mediaType', newType);
+      form.append('displayOrder', String(displayOrder));
+      return axios.post(`/api/admin/products/${productId}/media/upload`, form);
+    }
+    return axios.post(`/api/admin/products/${productId}/media`, { url: newUrl, mediaType: newType, displayOrder });
+  };
+
   const handleAddSave = async () => {
-    if (!newUrl.trim()) {
-      appToast.error('URL é obrigatória.');
+    if (isSavingNewRef.current) return;
+    if (!newFile && !newUrl.trim()) {
+      appToast.error('Informe a URL ou envie um arquivo.');
       return;
     }
+    isSavingNewRef.current = true;
     setIsSavingNew(true);
     try {
-      const res = await axios.post(`/api/admin/products/${productId}/media`, {
-        url: newUrl,
-        mediaType: newType,
-        displayOrder: parseInt(newOrder, 10) || 1,
-      });
+      const res = await postNewMedia();
       setMedia((prev) => [...prev, res.data.data]);
-      setNewUrl('');
-      setNewType('CATALOG_PHOTO');
-      setNewOrder('1');
-      setIsAdding(false);
+      resetAddForm();
       appToast.success('Mídia adicionada com sucesso.');
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao adicionar mídia.'));
     } finally {
+      isSavingNewRef.current = false;
       setIsSavingNew(false);
     }
   };
@@ -172,6 +219,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
               aria-label="URL da mídia"
               value={newUrl}
               onChange={(e) => setNewUrl(e.target.value)}
+              disabled={!!newFile}
               className="text-umber border-umber md:col-span-2"
             />
             <Select value={newType} onValueChange={(v) => setNewType(v as MediaType)}>
@@ -184,6 +232,38 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              id={newFileId}
+              type="file"
+              accept={UPLOAD_ACCEPT}
+              aria-label="Arquivo da mídia"
+              className="sr-only"
+              disabled={isSavingNew}
+              onChange={(e) => handleFileChange(e.target.files?.[0])}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-umber border-umber"
+              disabled={isSavingNew}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className="w-3 h-3" />
+              Enviar arquivo
+            </Button>
+            {newFile ? (
+              <>
+                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber truncate max-w-48">{newFile.name}</Typography>
+                <Button variant="outline" size="sm" aria-label="Remover arquivo" className="text-umber border-umber" disabled={isSavingNew} onClick={clearNewFile}>
+                  <X className="w-3 h-3" />
+                </Button>
+              </>
+            ) : (
+              <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/60">JPEG, PNG, WebP ou GIF, até 8 MB</Typography>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <Typography asChild variant="label" color="light-bg" className="text-sm normal-case tracking-normal text-umber"><label htmlFor={newOrderId}>Ordem:</label></Typography>
@@ -201,7 +281,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
             <Button variant="default" size="sm" onClick={handleAddSave} isLoading={isSavingNew}>
               Salvar
             </Button>
-            <Button variant="outline" size="sm" className="text-umber border-umber" onClick={() => setIsAdding(false)}>
+            <Button variant="outline" size="sm" className="text-umber border-umber" disabled={isSavingNew} onClick={resetAddForm}>
               Cancelar
             </Button>
           </div>
