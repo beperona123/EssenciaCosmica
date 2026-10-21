@@ -1,5 +1,7 @@
 import type { AppliedPromotion } from '@/services/promotions/promotions.types';
 import type { QuoteForCartResult, ShippingQuoteOption } from '@/services/shipping/shipping-quote.service';
+import type { OrderStatus } from '@/lib/constants/order-status';
+import type { DiscountType } from '@/lib/constants/promotion';
 
 /** One requested cart line: which product, how many units. */
 export interface CartLineInput {
@@ -78,4 +80,61 @@ export interface CreateOrderInput {
   readonly shippingServiceId?: number;
   /** Required only when the buyer has no `User.cpf` on file yet. */
   readonly cpf?: string;
+}
+
+export interface CustomerOrderItem {
+  readonly productId: string;
+  readonly productName: string | null;
+  readonly productCategory: string | null;
+  readonly quantity: number;
+  readonly price: number;
+}
+
+export interface CustomerOrderPromotion {
+  readonly id: string;
+  readonly name: string;
+  readonly code: string | null;
+  readonly discountType: DiscountType;
+  readonly value: number;
+  readonly appliedAmount: number;
+}
+
+export interface CustomerShippingAddress {
+  readonly cep: string;
+  readonly street: string;
+  readonly number: string;
+  readonly complement: string | null;
+  readonly district: string;
+  readonly city: string;
+  readonly state: string;
+}
+
+export interface CustomerStatusHistoryEntry {
+  readonly status: OrderStatus;
+  readonly createdAt: Date | string;
+}
+
+export interface CustomerOrder {
+  readonly id: string;
+  readonly status: OrderStatus;
+  readonly createdAt: Date | string;
+  readonly subtotal: number;
+  readonly shipping: number;
+  readonly discount: number;
+  readonly total: number;
+  readonly cancellationReason: string | null;
+  readonly cancelledAt: Date | string | null;
+  readonly paymentExpiresAt: Date | string | null;
+  readonly replacedByOrderId: string | null;
+  readonly recreatedFromOrderId: string | null;
+  readonly trackingCode: string | null;
+  readonly trackingUrl: string | null;
+  readonly orderItems: readonly CustomerOrderItem[];
+  readonly promotions: readonly CustomerOrderPromotion[];
+  readonly shippingAddress: CustomerShippingAddress | null;
+}
+
+export interface CustomerOrderDetail extends CustomerOrder {
+  readonly statusHistory: readonly CustomerStatusHistoryEntry[];
+  readonly danfeUrl: string | null;
 }

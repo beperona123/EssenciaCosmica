@@ -15,5 +15,5 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
   const { id } = await context!.params;
 
   const order = await OrderService.getForUser(userId, id);
-  return NextResponse.json({ data: order }, { status: 200 });
+  return NextResponse.json({ data: order }, { status: 200, headers: { 'Cache-Control': 'private, no-store' } });
 });

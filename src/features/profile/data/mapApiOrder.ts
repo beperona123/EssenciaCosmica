@@ -10,8 +10,10 @@ interface ApiOrderItem {
 
 interface ApiOrderPromotion {
   id: string;
-  code: string | null;
   name: string;
+  code: string | null;
+  discountType?: string;
+  value?: number;
   appliedAmount: number;
 }
 
@@ -21,32 +23,35 @@ interface ApiOrderStatusHistoryEntry {
 }
 
 interface ApiShippingAddress {
+  cep: string;
   street: string;
   number: string;
   complement: string | null;
   district: string;
   city: string;
   state: string;
-  cep: string;
 }
 
 export interface ApiOrder {
   id: string;
   status: string;
+  createdAt: string;
   subtotal: number | string;
   shipping: number | string;
+  discount?: number | string;
   total: number | string;
-  createdAt: string;
+  cancellationReason?: string | null;
+  cancelledAt?: string | null;
+  paymentExpiresAt?: string | null;
+  replacedByOrderId?: string | null;
+  recreatedFromOrderId?: string | null;
+  trackingCode?: string | null;
+  trackingUrl?: string | null;
+  danfeUrl?: string | null;
   orderItems: ApiOrderItem[];
   promotions: ApiOrderPromotion[];
   statusHistory?: ApiOrderStatusHistoryEntry[];
   shippingAddress?: ApiShippingAddress | null;
-  trackingCode?: string | null;
-  trackingUrl?: string | null;
-  danfeUrl?: string | null;
-  replacedByOrderId?: string | null;
-  recreatedFromOrderId?: string | null;
-  cancellationReason?: string | null;
 }
 
 /**

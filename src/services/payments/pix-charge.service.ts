@@ -34,7 +34,7 @@ export class PixChargeService {
   static async getOrCreate(userId: string, orderId: string): Promise<PixChargeResult> {
     // Authoritative read: runs the expiry reconciliation, so an order whose
     // deadline has passed is cancelled (or confirmed) before we look at it.
-    const order = await OrderService.getForUser(userId, orderId);
+    const order = await OrderService.readOwnedOrder(userId, orderId);
     if (order.status !== INITIAL_ORDER_STATUS) {
       throw new ConflictError('Este pedido não está mais aguardando pagamento.', 'ORDER_NOT_AWAITING_PAYMENT');
     }

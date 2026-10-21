@@ -27,7 +27,7 @@ export const POST = apiHandler(async (req: NextRequest, context?: { params: Prom
   const { userId } = await requireAuth(req);
   const { id } = await context!.params;
 
-  const order = await OrderService.getForUser(userId, id);
+  const order = await OrderService.readOwnedOrder(userId, id);
   if (order.status !== INITIAL_ORDER_STATUS) {
     throw new ConflictError('Este pedido não está mais aguardando pagamento.', 'ORDER_NOT_AWAITING_PAYMENT');
   }
@@ -43,5 +43,5 @@ export const POST = apiHandler(async (req: NextRequest, context?: { params: Prom
     });
   }
 
-  return NextResponse.json({ data: order }, { status: 202 });
+  return NextResponse.json({ data: { id: order.id, status: order.status } }, { status: 202 });
 });

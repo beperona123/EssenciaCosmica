@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { INITIAL_ORDER_STATUS, OrderStatus } from '@/lib/constants/order-status';
-import type { DiscountType, PromotionTargetType } from '@/lib/constants/promotion';
+import type { DiscountType } from '@/lib/constants/promotion';
 import { isValidCpf } from '@/lib/cpf';
 import { PromotionService } from '@/services/promotions/promotion.service';
 import { toOrderPromotionInputs } from '@/services/promotions/mapping';
@@ -22,24 +22,33 @@ import {
   sendShippedEmail,
 } from '@/services/notifications/order-notification.service';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
-import type { CreateOrderInput, CreatedOrder, OwnedAddress, PriceCartInput, PriceCartResult, PricedLine } from './orders.types';
+import type {
+  CreateOrderInput,
+  CreatedOrder,
+  CustomerOrder,
+  CustomerOrderDetail,
+  CustomerOrderItem,
+  CustomerOrderPromotion,
+  CustomerShippingAddress,
+  OwnedAddress,
+  PriceCartInput,
+  PriceCartResult,
+  PricedLine,
+} from './orders.types';
 
 /**
- * Oldest-first, fully-typed view of an order's `OrderPromotion` snapshot.
- * `rows` comes straight off `.include('promotions')`, whose loosened
- * generated type carries an index signature rather than named fields.
+ * Oldest-first, minimal customer view of an order's `OrderPromotion` snapshot.
+ * Rows come off `.include('promotions')`.
  */
-function mapOrderPromotions(rows: readonly Record<string, unknown>[]) {
+function mapOrderPromotions(rows: readonly Record<string, unknown>[]): CustomerOrderPromotion[] {
   return [...rows]
     .sort((a, b) => new Date(String(a.createdAt)).getTime() - new Date(String(b.createdAt)).getTime())
     .map((p) => ({
       id: p.id as string,
-      promotionId: (p.promotionId as string | null) ?? null,
-      code: (p.code as string | null) ?? null,
       name: p.name as string,
+      code: (p.code as string | null) ?? null,
       discountType: p.discountType as DiscountType,
       value: Number(p.value),
-      targetType: p.targetType as PromotionTargetType,
       appliedAmount: Number(p.appliedAmount),
     }));
 }
@@ -50,33 +59,25 @@ function round2(n: number): number {
 }
 
 /**
- * Order items with their catalog name/category flattened on — from
- * `.include('orderItems', (items) => items.include('product', (p) => p.include('category')))`,
- * with `productCategory` read through `Product.category` → `Category.name`. Image/media
- * enrichment is out of scope (`storefront-live-data` owns full catalog data).
+ * Order items trimmed to D2 fields: productId, productName, productCategory, quantity, price.
  */
-function mapOrderItems(items: readonly Record<string, unknown>[]) {
+function mapOrderItems(items: readonly Record<string, unknown>[]): CustomerOrderItem[] {
   return items.map((item) => {
     const product = item.product as Record<string, unknown> | null | undefined;
     return {
-      id: item.id as string,
       productId: item.productId as string,
+      productName: (product?.name as string | undefined) ?? (item.productName as string | undefined) ?? null,
+      productCategory: ((product?.category as Record<string, unknown> | null | undefined)?.name as string | undefined) ?? (item.productCategory as string | undefined) ?? null,
       quantity: item.quantity as number,
       price: Number(item.price),
-      batchId: (item.batchId as string | null | undefined) ?? null,
-      productName: (product?.name as string | undefined) ?? null,
-      productCategory: ((product?.category as Record<string, unknown> | null | undefined)?.name as string | undefined) ?? null,
     };
   });
 }
 
-/** `.include('shippingAddress')`'s loosened row → a plain, typed snapshot (or `null` for an order predating this change). */
-function mapShippingAddress(row: Record<string, unknown> | null | undefined) {
+/** `.include('shippingAddress')`'s loosened row → a trimmed customer snapshot (or `null`). */
+function mapShippingAddress(row: Record<string, unknown> | null | undefined): CustomerShippingAddress | null {
   if (!row) return null;
   return {
-    recipientName: row.recipientName as string,
-    recipientCpf: (row.recipientCpf as string | null) ?? null,
-    recipientPhone: (row.recipientPhone as string | null) ?? null,
     cep: row.cep as string,
     street: row.street as string,
     number: row.number as string,
@@ -84,6 +85,66 @@ function mapShippingAddress(row: Record<string, unknown> | null | undefined) {
     district: row.district as string,
     city: row.city as string,
     state: row.state as string,
+  };
+}
+
+/**
+ * Explicit customer-view mapper for an order list item (D1, D2).
+ * Strictly produces the 17 customer-visible fields.
+ */
+function toCustomerOrder(
+  row: Record<string, unknown>,
+  extras: {
+    trackingCode?: string | null;
+    trackingUrl?: string | null;
+  } = {},
+): CustomerOrder {
+  return {
+    id: row.id as string,
+    status: row.status as OrderStatus,
+    createdAt: row.createdAt as Date | string,
+    subtotal: Number(row.subtotal),
+    shipping: Number(row.shipping),
+    discount: Number(row.discount),
+    total: Number(row.total),
+    cancellationReason: (row.cancellationReason as string | null) ?? null,
+    cancelledAt: (row.cancelledAt as Date | string | null) ?? null,
+    paymentExpiresAt: (row.paymentExpiresAt as Date | string | null) ?? null,
+    replacedByOrderId: (row.replacedByOrderId as string | null) ?? null,
+    recreatedFromOrderId: (row.recreatedFromOrderId as string | null) ?? null,
+    trackingCode: extras.trackingCode ?? null,
+    trackingUrl: extras.trackingUrl ?? null,
+    orderItems: mapOrderItems((row.orderItems as readonly Record<string, unknown>[] | undefined) ?? []),
+    promotions: mapOrderPromotions((row.promotions as readonly Record<string, unknown>[] | undefined) ?? []),
+    shippingAddress: mapShippingAddress(row.shippingAddress as Record<string, unknown> | null | undefined),
+  };
+}
+
+/**
+ * Explicit customer-view mapper for order detail (D1, D2).
+ * Adds statusHistory (status, createdAt only) and danfeUrl.
+ */
+function toCustomerOrderDetail(
+  row: Record<string, unknown>,
+  extras: {
+    statusHistory: readonly Record<string, unknown>[];
+    trackingCode?: string | null;
+    trackingUrl?: string | null;
+    danfeUrl?: string | null;
+  },
+): CustomerOrderDetail {
+  const base = toCustomerOrder(row, extras);
+  const sortedHistory = [...extras.statusHistory]
+    .sort((a, b) => new Date(String(a.createdAt)).getTime() - new Date(String(b.createdAt)).getTime())
+    .map((h) => ({
+      status: h.status as OrderStatus,
+      createdAt: h.createdAt as Date | string,
+    }));
+
+  return {
+    ...base,
+    danfeUrl: extras.danfeUrl ?? null,
+    statusHistory: sortedHistory,
   };
 }
 
@@ -433,15 +494,47 @@ export class OrderService {
   }
 
   /**
+   * Internal read of an authenticated user's order with fresh expiry & shipment
+   * reconcile applied. Returns the complete row with loaded items/relations
+   * for internal callers (`PixChargeService`, simulate route).
+   */
+  static async readOwnedOrder(userId: string, id: string) {
+    const order = await db.orm.public.Order
+      .where({ id, userId })
+      .include('orderItems', (items) => items.include('product', (product) => product.include('category')))
+      .include('promotions')
+      .include('shippingAddress')
+      .first();
+
+    if (!order) throw new NotFoundError('Pedido não encontrado.');
+
+    const reconciled = await PaymentExpiryService.reconcile(order);
+    await ShipmentService.reconcileOpenShipments([id]).catch((err) => {
+      console.error(`[order.service] reconcileOpenShipments failed for order ${id}:`, err);
+    });
+
+    const fresh = (await db.orm.public.Order.where({ id }).first()) ?? reconciled;
+
+    return {
+      ...order,
+      ...reconciled,
+      ...fresh,
+      orderItems: mapOrderItems((order.orderItems as readonly Record<string, unknown>[] | undefined) ?? []),
+      promotions: (order.promotions as readonly Record<string, unknown>[] | undefined) ?? [],
+      shippingAddress: order.shippingAddress,
+    };
+  }
+
+  /**
    * The authenticated buyer's own orders, newest first, paginated. Every
-   * order includes its items and `OrderPromotion` breakdown.
+   * order returns a minimal customer-view snapshot (D1, D2).
    *
    * Contract: `specs/customer-order-lifecycle/spec.md`.
    */
   static async listForUser(
     userId: string,
     opts: { page?: number; limit?: number } = {},
-  ) {
+  ): Promise<{ data: CustomerOrder[]; total: number; page: number; limit: number }> {
     const page = Math.max(1, opts.page ?? 1);
     const limit = Math.min(100, Math.max(1, opts.limit ?? 20));
 
@@ -473,15 +566,26 @@ export class OrderService {
     );
     const trackingByOrderId = await this.trackingByOrderId(pageOrders.map((o) => o.id));
 
-    const data = pageOrders.map((order, i) => ({
-      ...order,
-      ...reconciled[i],
-      ...(freshOrders[i] ?? {}),
-      orderItems: mapOrderItems(order.orderItems ?? []),
-      promotions: mapOrderPromotions(order.promotions ?? []),
-      shippingAddress: mapShippingAddress(order.shippingAddress),
-      ...trackingByOrderId.get(order.id),
-    }));
+    const data = pageOrders.map((order, i) => {
+      const mergedRow = {
+        ...order,
+        ...reconciled[i],
+        ...(freshOrders[i] ?? {}),
+      };
+      const tracking = trackingByOrderId.get(order.id);
+      return toCustomerOrder(
+        {
+          ...mergedRow,
+          orderItems: order.orderItems,
+          promotions: order.promotions,
+          shippingAddress: order.shippingAddress,
+        },
+        {
+          trackingCode: tracking?.trackingCode ?? null,
+          trackingUrl: tracking?.trackingUrl ?? null,
+        },
+      );
+    });
 
     return { data, total, page, limit };
   }
@@ -512,57 +616,27 @@ export class OrderService {
    *
    * Contract: `specs/customer-order-lifecycle/spec.md`.
    */
-  static async getForUser(userId: string, id: string) {
-    const order = await db.orm.public.Order
-      .where({ id, userId })
-      .include('orderItems', (items) => items.include('product', (product) => product.include('category')))
-      .include('promotions')
-      .include('shippingAddress')
-      .first();
+  static async getForUser(userId: string, id: string): Promise<CustomerOrderDetail> {
+    const owned = await this.readOwnedOrder(userId, id);
 
-    if (!order) throw new NotFoundError('Pedido não encontrado.');
-
-    // Best-effort: resolve the order here if its PIX deadline has passed, or
-    // if a carrier tracking event was missed (the lazy-on-read reconcile
-    // safety net — see `shipment-tracking`). Runs before the status-history
-    // read below so a fresh history row (appended by cancelOrder/
-    // confirmPayment/a caught-up carrier event) is picked up in the same
-    // response. Neither reconcile ever throws — a provider error leaves the
-    // order unchanged.
-    const reconciled = await PaymentExpiryService.reconcile(order);
-    await ShipmentService.reconcileOpenShipments([id]).catch((err) => {
-      console.error(`[order.service] reconcileOpenShipments failed for order ${id}:`, err);
-    });
-
-    // Re-read: the shipment reconcile above may have advanced the order's
-    // status/postedAt independently of `reconciled` (PIX-reconcile-only).
-    const fresh = (await db.orm.public.Order.where({ id }).first()) ?? reconciled;
     const shipment = await db.orm.public.Shipment.where({ orderId: id, type: 'ORIGINAL' }).first();
     const statusHistory = await db.orm.public.OrderStatusHistory.where({ orderId: id }).all();
-    const sortedHistory = [...statusHistory].sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    );
+
     // The nota fiscal reaches the buyer with the shipment (nfe-at-dispatch):
     // never exposed before SHIPPED; a lookup failure just omits the link.
-    const danfeUrl = fresh.status === 'SHIPPED' || fresh.status === 'DELIVERED'
+    const danfeUrl = owned.status === 'SHIPPED' || owned.status === 'DELIVERED'
       ? await FiscalService.authorizedDanfeUrl(id).catch((err) => {
           console.error(`[order.service] authorizedDanfeUrl failed for order ${id}:`, err);
           return null;
         })
       : null;
 
-    return {
-      ...order,
-      ...reconciled,
-      ...fresh,
-      orderItems: mapOrderItems(order.orderItems ?? []),
-      promotions: mapOrderPromotions(order.promotions ?? []),
-      shippingAddress: mapShippingAddress(order.shippingAddress),
-      statusHistory: sortedHistory,
+    return toCustomerOrderDetail(owned, {
+      statusHistory,
       trackingCode: shipment?.trackingCode ?? null,
       trackingUrl: shipment?.trackingUrl ?? null,
       danfeUrl,
-    };
+    });
   }
 
   /**

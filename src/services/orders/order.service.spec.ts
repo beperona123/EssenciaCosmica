@@ -15,7 +15,7 @@ const mockDb = {
     public: {
       User: { where: jest.fn() },
       Order: { where: jest.fn(), create: jest.fn() },
-      OrderStatusHistory: { create: jest.fn() },
+      OrderStatusHistory: { where: jest.fn(), create: jest.fn() },
       OrderItem: { where: jest.fn(), create: jest.fn() },
       OrderPromotion: { create: jest.fn() },
       PromotionRedemption: { where: jest.fn(), create: jest.fn() },
@@ -29,7 +29,10 @@ const mockDb = {
 jest.mock('@/prisma/db', () => ({ db: mockDb }));
 const mockCancelShipment = jest.fn();
 jest.mock('@/services/shipping/shipment.service', () => ({
-  ShipmentService: { cancelShipment: (...args: unknown[]) => mockCancelShipment(...args) },
+  ShipmentService: {
+    cancelShipment: (...args: unknown[]) => mockCancelShipment(...args),
+    reconcileOpenShipments: jest.fn().mockResolvedValue(undefined),
+  },
 }));
 const mockGetActiveDocument = jest.fn();
 const mockCancelForOrder = jest.fn();
@@ -39,6 +42,7 @@ jest.mock('@/services/fiscal/fiscal.service', () => ({
     getActiveDocument: (...args: unknown[]) => mockGetActiveDocument(...args),
     cancelForOrder: (...args: unknown[]) => mockCancelForOrder(...args),
     emitForOrder: (...args: unknown[]) => mockEmitForOrder(...args),
+    authorizedDanfeUrl: jest.fn().mockResolvedValue(null),
   },
 }));
 const mockRaiseAdminTask = jest.fn();
@@ -857,5 +861,217 @@ describe('OrderService.createOrder', () => {
     ).rejects.toThrow();
 
     expect(mockInvalidateCatalog).not.toHaveBeenCalled();
+  });
+});
+
+describe('OrderService.listForUser and OrderService.getForUser (customer-view mappers)', () => {
+  const EXPECTED_LIST_KEYS = [
+    'cancellationReason',
+    'cancelledAt',
+    'createdAt',
+    'discount',
+    'id',
+    'orderItems',
+    'paymentExpiresAt',
+    'promotions',
+    'recreatedFromOrderId',
+    'replacedByOrderId',
+    'shipping',
+    'shippingAddress',
+    'status',
+    'subtotal',
+    'total',
+    'trackingCode',
+    'trackingUrl',
+  ].sort();
+
+  const EXPECTED_DETAIL_KEYS = [
+    ...EXPECTED_LIST_KEYS,
+    'danfeUrl',
+    'statusHistory',
+  ].sort();
+
+  const EXPECTED_ITEM_KEYS = [
+    'price',
+    'productCategory',
+    'productId',
+    'productName',
+    'quantity',
+  ].sort();
+
+  const EXPECTED_PROMOTION_KEYS = [
+    'appliedAmount',
+    'code',
+    'discountType',
+    'id',
+    'name',
+    'value',
+  ].sort();
+
+  const EXPECTED_ADDRESS_KEYS = [
+    'cep',
+    'city',
+    'complement',
+    'district',
+    'number',
+    'state',
+    'street',
+  ].sort();
+
+  const EXPECTED_HISTORY_KEYS = [
+    'createdAt',
+    'status',
+  ].sort();
+
+  const RAW_ROW_WITH_EXTRAS = {
+    id: 'ord-1',
+    userId: 'usr-1',
+    status: 'AWAITING_PAYMENT',
+    subtotal: '100.00',
+    shipping: '10.00',
+    discount: '5.00',
+    total: '105.00',
+    cancellationReason: null,
+    cancelledAt: null,
+    paymentExpiresAt: null,
+    replacedByOrderId: null,
+    recreatedFromOrderId: null,
+    pixChargeId: 'chg-1',
+    pixBrCode: 'pix-code-123',
+    pixBrCodeBase64: 'pix-qr-base64',
+    shippingQuoteId: 'quote-1',
+    manualHandlingRequired: false,
+    paidViaRecreation: false,
+    freightEstimated: false,
+    postedAt: null,
+    updatedAt: new Date('2026-01-02T00:00:00Z'),
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    orderItems: [
+      {
+        id: 'item-1',
+        productId: 'prod-1',
+        batchId: 'batch-1',
+        quantity: 2,
+        price: '50.00',
+        product: {
+          name: 'Óleo Ritual',
+          category: { name: 'Óleo' },
+        },
+      },
+    ],
+    promotions: [
+      {
+        id: 'promo-1',
+        promotionId: 'prom-1',
+        code: 'PROMO',
+        name: 'Promo Teste',
+        discountType: 'FIXED',
+        value: '5.00',
+        targetType: 'CART_TOTAL',
+        appliedAmount: '5.00',
+        createdAt: new Date('2026-01-01T00:00:00Z'),
+      },
+    ],
+    shippingAddress: {
+      id: 'addr-1',
+      recipientName: 'Secret Recipient',
+      recipientCpf: '12345678909',
+      recipientPhone: '11999999999',
+      cep: '01001000',
+      street: 'Rua Direita',
+      number: '10',
+      complement: 'Apto 1',
+      district: 'Centro',
+      city: 'São Paulo',
+      state: 'SP',
+    },
+  };
+
+  const RAW_HISTORY_ROWS = [
+    {
+      id: 'hist-1',
+      orderId: 'ord-1',
+      status: 'AWAITING_PAYMENT',
+      actor: 'admin:admin-secret-id',
+      reason: 'Created manually by admin',
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+    },
+  ];
+
+  beforeEach(() => {
+    (mockDb.orm.public.Shipment.where as jest.Mock).mockReturnValue({
+      first: jest.fn().mockResolvedValue({
+        trackingCode: 'SF123456BR',
+        trackingUrl: 'https://rastreio.example/SF123456BR',
+      }),
+    });
+    (mockDb.orm.public.OrderStatusHistory.where as jest.Mock).mockReturnValue({
+      all: jest.fn().mockResolvedValue(RAW_HISTORY_ROWS),
+    });
+  });
+
+  it('getForUser returns exactly the D2 keys and strips extra columns including history actor/reason', async () => {
+    (mockDb.orm.public.Order.where as jest.Mock).mockImplementation((_query: unknown) => ({
+      include: () => ({
+        include: () => ({
+          include: () => ({
+            first: jest.fn().mockResolvedValue(RAW_ROW_WITH_EXTRAS),
+            all: jest.fn().mockResolvedValue([RAW_ROW_WITH_EXTRAS]),
+          }),
+        }),
+      }),
+      first: jest.fn().mockResolvedValue(RAW_ROW_WITH_EXTRAS),
+    }));
+
+    const result = await OrderService.getForUser('usr-1', 'ord-1');
+
+    expect(Object.keys(result).sort()).toEqual(EXPECTED_DETAIL_KEYS);
+    expect(Object.keys(result.orderItems[0]).sort()).toEqual(EXPECTED_ITEM_KEYS);
+    expect(Object.keys(result.promotions[0]).sort()).toEqual(EXPECTED_PROMOTION_KEYS);
+    expect(Object.keys(result.shippingAddress!).sort()).toEqual(EXPECTED_ADDRESS_KEYS);
+    expect(Object.keys(result.statusHistory[0]).sort()).toEqual(EXPECTED_HISTORY_KEYS);
+
+    expect(result).not.toHaveProperty('userId');
+    expect(result).not.toHaveProperty('pixBrCode');
+    expect(result).not.toHaveProperty('pixBrCodeBase64');
+    expect(result).not.toHaveProperty('pixChargeId');
+    expect(result.statusHistory[0]).not.toHaveProperty('actor');
+    expect(result.statusHistory[0]).not.toHaveProperty('reason');
+    expect(result.orderItems[0]).not.toHaveProperty('id');
+    expect(result.orderItems[0]).not.toHaveProperty('batchId');
+    expect(result.promotions[0]).not.toHaveProperty('promotionId');
+    expect(result.promotions[0]).not.toHaveProperty('targetType');
+    expect(result.shippingAddress).not.toHaveProperty('recipientName');
+  });
+
+  it('listForUser returns exactly the D2 keys and strips extra columns', async () => {
+    (mockDb.orm.public.Order.where as jest.Mock).mockImplementation(() => ({
+      include: () => ({
+        include: () => ({
+          include: () => ({
+            all: jest.fn().mockResolvedValue([RAW_ROW_WITH_EXTRAS]),
+          }),
+        }),
+      }),
+      first: jest.fn().mockResolvedValue(RAW_ROW_WITH_EXTRAS),
+    }));
+
+    const result = await OrderService.listForUser('usr-1');
+    const order = result.data[0];
+
+    expect(Object.keys(order).sort()).toEqual(EXPECTED_LIST_KEYS);
+    expect(Object.keys(order.orderItems[0]).sort()).toEqual(EXPECTED_ITEM_KEYS);
+    expect(Object.keys(order.promotions[0]).sort()).toEqual(EXPECTED_PROMOTION_KEYS);
+    expect(Object.keys(order.shippingAddress!).sort()).toEqual(EXPECTED_ADDRESS_KEYS);
+
+    expect(order).not.toHaveProperty('userId');
+    expect(order).not.toHaveProperty('pixBrCode');
+    expect(order).not.toHaveProperty('pixBrCodeBase64');
+    expect(order).not.toHaveProperty('pixChargeId');
+    expect(order.orderItems[0]).not.toHaveProperty('id');
+    expect(order.orderItems[0]).not.toHaveProperty('batchId');
+    expect(order.promotions[0]).not.toHaveProperty('promotionId');
+    expect(order.promotions[0]).not.toHaveProperty('targetType');
+    expect(order.shippingAddress).not.toHaveProperty('recipientName');
   });
 });

@@ -154,6 +154,7 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
 
     const res = await createPix(token, orderId);
     expect(res.status).toBe(201);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
     const body = await res.json();
     expect(body.data.id).toBe('pix_1');
     // The modal shows the amount and sizes its bar from the charge's lifetime.
@@ -288,6 +289,7 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
     const res = await createPix(token, orderId);
 
     expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(fetchCalls).toHaveLength(0);
     const body = await res.json();
     expect(body.data).toMatchObject({
@@ -362,6 +364,19 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
 
     const res = await createPix(token, orderId);
     expect(res.status).toBe(409);
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it('rejects charging a PAYMENT_APPROVED order with ORDER_NOT_AWAITING_PAYMENT and no code', async () => {
+    const { userId, token } = await customer();
+    const orderId = await seedOrder(userId, 'PAYMENT_APPROVED');
+    mockAbacatePayResponse({});
+
+    const res = await createPix(token, orderId);
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error?.code ?? body.code).toBe('ORDER_NOT_AWAITING_PAYMENT');
+    expect(body.data).toBeUndefined();
     expect(fetchCalls).toHaveLength(0);
   });
 
