@@ -13,7 +13,6 @@ export const NEVER_CACHE_PAGE_PATTERNS = [
   '/perfil/*',
   '/carrinho',
   '/completar-perfil',
-  '/pedido/*',
 ] as const;
 
 export const NEVER_CACHE_API_PATTERNS = [
@@ -50,9 +49,7 @@ export function isNeverCachePageRoute(pathname: string): boolean {
     pathname === '/carrinho' ||
     pathname.startsWith('/carrinho/') ||
     pathname === '/completar-perfil' ||
-    pathname.startsWith('/completar-perfil/') ||
-    pathname === '/pedido' ||
-    pathname.startsWith('/pedido/')
+    pathname.startsWith('/completar-perfil/')
   );
 }
 

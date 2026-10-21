@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import nextConfig from './next.config';
+import { NEVER_CACHE_PAGE_PATTERNS, isNeverCachePageRoute } from '@/lib/cache/never-cache-routes';
 
 describe('next.config', () => {
   it('allows the trycloudflare.com wildcard as a dev origin, so dev:remote sessions are not blocked by Next.js dev-server cross-origin protection', () => {
@@ -28,5 +31,23 @@ describe('next.config', () => {
   it('turns off dev logging of Server Action arguments (serverFunctions: false)', () => {
     const logging = typeof nextConfig.logging === 'object' ? nextConfig.logging : undefined;
     expect(logging?.serverFunctions).toBe(false);
+  });
+
+  // remove-legacy-pedido-route: `/pedido/<id>` (legacy email links) is gone; its server-component
+  // redirect intermittently crashed React streaming and hung requests.
+  describe('legacy /pedido route', () => {
+    it('has no redirect rule for /pedido', async () => {
+      const redirects = (await nextConfig.redirects?.()) ?? [];
+      expect(redirects.filter((r) => r.source.startsWith('/pedido'))).toEqual([]);
+    });
+
+    it('has no /pedido page left in the customer route group', () => {
+      expect(existsSync(path.join(__dirname, 'src/app/(customer)/pedido'))).toBe(false);
+    });
+
+    it('is no longer listed as a never-cache page route', () => {
+      expect(NEVER_CACHE_PAGE_PATTERNS).not.toContain('/pedido/*');
+      expect(isNeverCachePageRoute('/pedido/abc')).toBe(false);
+    });
   });
 });

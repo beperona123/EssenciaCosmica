@@ -310,8 +310,7 @@
         "src/app/api/webhooks/payment-confirmation/**",
         "src/features/checkout/**",
         "src/store/useCartStore.ts",
-        "src/app/(customer)/carrinho/**",
-        "src/app/(customer)/pedido/**"
+        "src/app/(customer)/carrinho/**"
       ],
       "tests": [
         "tests/e2e/orders.e2e.ts",
