@@ -1,17 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { createMediaSchema } from '@/features/admin/schemas/productMedia.schema';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
 import crypto from 'crypto';
-
-const createMediaSchema = z.object({
-  url: z.string().url('URL inválida'),
-  mediaType: z.enum(['CATALOG_PHOTO', 'CATALOG_GIF', 'CAROUSEL_PHOTO']),
-  displayOrder: z.number().int().min(1).default(1),
-});
 
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);

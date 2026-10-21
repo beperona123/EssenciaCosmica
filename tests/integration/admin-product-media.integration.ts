@@ -8,6 +8,10 @@ import {
   PATCH as mediaPATCH,
   DELETE as mediaDELETE,
 } from '@/app/api/admin/products/[id]/media/[mediaId]/route';
+import { POST as uploadPOST } from '@/app/api/admin/products/[id]/media/upload/route';
+import { S3Service } from '@/services/storage/s3.service';
+import { MEDIA_MAX_BYTES } from '@/features/admin/schemas/productMedia.schema';
+import { onCatalogInvalidate } from '@/lib/cache/catalogCache';
 import { testCategoryId } from './fixtures/category';
 
 /**
@@ -17,7 +21,10 @@ import { testCategoryId } from './fixtures/category';
  * operations are scoped to the `productId` in the path, and that `displayOrder`
  * is a non-unique, non-contiguous sort key.
  *
- * Contract: `openspec/changes/add-admin-product-media/specs/admin-product-media/spec.md`.
+ * Upload (`product-media-cdn`): runs with `MOCK_S3`, so it asserts the key written
+ * and the stored URL, not the bytes (design D3); real-app QA covers the bytes.
+ *
+ * Contract: `openspec/specs/admin-product-media/spec.md`.
  */
 
 const PASSWORD = 'Sup3r-S3cret!';
@@ -314,5 +321,189 @@ describe('mediaId operations are scoped to the productId in the path', () => {
     const { data } = await (await list(token, productA)).json();
     expect(data).toHaveLength(1);
     expect(data[0].id).toBe(mediaA.id);
+  });
+});
+
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), Buffer.from('JFIF\0 photo')]);
+const GIF = Buffer.from('GIF89a\x01\x00\x01\x00\x00\x00\x00 loop', 'latin1');
+const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+const sha256 = (bytes: Buffer) => crypto.createHash('sha256').update(bytes).digest('hex');
+
+function upload(
+  token: string,
+  productId: string,
+  file: { bytes: Buffer; name: string; type: string } | null,
+  fields: Record<string, string> = { mediaType: 'CATALOG_PHOTO', displayOrder: '1' },
+) {
+  const form = new FormData();
+  if (file) form.append('file', new File([new Uint8Array(file.bytes)], file.name, { type: file.type }));
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  return uploadPOST(
+    new NextRequest(`http://localhost/api/admin/products/${productId}/media/upload`, {
+      method: 'POST',
+      headers: { cookie: `adminAccessToken=${token}` },
+      body: form,
+    }),
+    listParams(productId),
+  );
+}
+
+/** Records every `S3Service.putMediaObject` call made while `fn` runs. */
+async function recordingMediaWrites(fn: () => Promise<void>): Promise<unknown[][]> {
+  const original = S3Service.putMediaObject;
+  const calls: unknown[][] = [];
+  S3Service.putMediaObject = (...args) => {
+    calls.push(args);
+    return original.apply(S3Service, args);
+  };
+  try {
+    await fn();
+    return calls;
+  } finally {
+    S3Service.putMediaObject = original;
+  }
+}
+
+describe('POST /api/admin/products/[id]/media/upload (product-media-cdn)', () => {
+  beforeAll(() => {
+    process.env.MOCK_S3 = '1';
+    process.env.S3_MEDIA_BUCKET = 'media-bucket';
+  });
+
+  afterAll(() => {
+    delete process.env.MOCK_S3;
+    delete process.env.S3_MEDIA_BUCKET;
+  });
+
+  it('stores an admin upload under its content hash and links a /media/... entry', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+
+    let res: Response;
+    const writes = await recordingMediaWrites(async () => {
+      res = await upload(token, productId, { bytes: JPEG, name: 'photo.jpg', type: 'image/jpeg' }, {
+        mediaType: 'CAROUSEL_PHOTO',
+        displayOrder: '3',
+      });
+    });
+
+    expect(res!.status).toBe(201);
+    const { data } = await res!.json();
+    expect(data).toEqual(expect.objectContaining({
+      productId,
+      url: `/media/${sha256(JPEG)}.jpg`,
+      mediaType: 'CAROUSEL_PHOTO',
+      displayOrder: 3,
+    }));
+    expect(writes).toEqual([[`media/${sha256(JPEG)}.jpg`, JPEG, 'image/jpeg']]);
+    const rows = await db.orm.public.ProductMedia.where({ productId }).all();
+    expect(rows.map((r) => r.url)).toEqual([`/media/${sha256(JPEG)}.jpg`]);
+  });
+
+  it('gives the same file the same URL on a second upload (double submit is harmless)', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const file = { bytes: GIF, name: 'loop.gif', type: 'image/gif' };
+    const fields = { mediaType: 'CATALOG_GIF', displayOrder: '1' };
+
+    const [first, second] = await Promise.all([upload(token, productId, file, fields), upload(token, productId, file, fields)]);
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    const urls = [(await first.json()).data.url, (await second.json()).data.url];
+    expect(urls).toEqual([`/media/${sha256(GIF)}.gif`, `/media/${sha256(GIF)}.gif`]);
+  });
+
+  it('invalidates the catalog cache for the product on upload, and not on a rejected file', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const invalidated: unknown[] = [];
+    const stop = onCatalogInvalidate((ids) => invalidated.push(ids));
+    try {
+      await upload(token, productId, { bytes: SVG, name: 'logo.svg', type: 'image/svg+xml' });
+      expect(invalidated).toEqual([]);
+      expect((await upload(token, productId, { bytes: JPEG, name: 'photo.jpg', type: 'image/jpeg' })).status).toBe(201);
+      expect(invalidated).toEqual([productId]);
+    } finally {
+      stop();
+    }
+  });
+
+  it('rejects a non-admin and stores nothing', async () => {
+    const productId = await seedProduct();
+    let res: Response;
+    const writes = await recordingMediaWrites(async () => {
+      res = await upload('not-a-token', productId, { bytes: JPEG, name: 'photo.jpg', type: 'image/jpeg' });
+    });
+    expect(res!.status).toBe(403);
+    expect(writes).toEqual([]);
+    expect(await db.orm.public.ProductMedia.where({ productId }).all()).toEqual([]);
+  });
+
+  it.each([
+    ['an SVG', { bytes: SVG, name: 'logo.svg', type: 'image/svg+xml' }],
+    ['an SVG renamed to .png', { bytes: SVG, name: 'logo.png', type: 'image/png' }],
+    ['a GIF declared as JPEG', { bytes: GIF, name: 'loop.jpg', type: 'image/jpeg' }],
+  ])('rejects %s with 400 and stores nothing', async (_name, file) => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    let res: Response;
+    const writes = await recordingMediaWrites(async () => {
+      res = await upload(token, productId, file);
+    });
+    expect(res!.status).toBe(400);
+    expect(writes).toEqual([]);
+    expect(await db.orm.public.ProductMedia.where({ productId }).all()).toEqual([]);
+  });
+
+  it('rejects an image larger than 8 MB with 400 and stores nothing', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const big = Buffer.concat([JPEG, Buffer.alloc(MEDIA_MAX_BYTES)]);
+    let res: Response;
+    const writes = await recordingMediaWrites(async () => {
+      res = await upload(token, productId, { bytes: big, name: 'big.jpg', type: 'image/jpeg' });
+    });
+    expect(res!.status).toBe(400);
+    expect((await res!.json()).error).toMatch(/8 MB/);
+    expect(writes).toEqual([]);
+    expect(await db.orm.public.ProductMedia.where({ productId }).all()).toEqual([]);
+  });
+
+  it.each([
+    ['no file', null, { mediaType: 'CATALOG_PHOTO' }],
+    ['an unknown mediaType', { bytes: JPEG, name: 'photo.jpg', type: 'image/jpeg' }, { mediaType: 'VIDEO' }],
+    ['a displayOrder below 1', { bytes: JPEG, name: 'photo.jpg', type: 'image/jpeg' }, { mediaType: 'CATALOG_PHOTO', displayOrder: '0' }],
+  ])('rejects %s with 400', async (_name, file, fields) => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    expect((await upload(token, productId, file, fields)).status).toBe(400);
+    expect(await db.orm.public.ProductMedia.where({ productId }).all()).toEqual([]);
+  });
+
+  it('404s for an unknown product and stores nothing', async () => {
+    const token = await adminToken();
+    let res: Response;
+    const writes = await recordingMediaWrites(async () => {
+      res = await upload(token, crypto.randomUUID(), { bytes: JPEG, name: 'photo.jpg', type: 'image/jpeg' });
+    });
+    expect(res!.status).toBe(404);
+    expect(writes).toEqual([]);
+  });
+
+  it('lets an uploaded entry be patched with its /media/... URL sent back unchanged', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const media = (await (await upload(token, productId, { bytes: JPEG, name: 'photo.jpg', type: 'image/jpeg' })).json()).data;
+
+    const res = await patch(token, productId, media.id, { url: media.url, mediaType: 'CAROUSEL_PHOTO', displayOrder: 2 });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual(expect.objectContaining({ url: media.url, mediaType: 'CAROUSEL_PHOTO', displayOrder: 2 }));
+  });
+
+  it('accepts a /media/<sha256>.<ext> URL when adding by URL, and rejects a made-up /media path', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    expect((await create(token, productId, { ...validMedia, url: `/media/${sha256(JPEG)}.jpg` })).status).toBe(201);
+    expect((await create(token, productId, { ...validMedia, url: '/media/../admin.jpg' })).status).toBe(400);
   });
 });

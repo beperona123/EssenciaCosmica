@@ -1,16 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { updateMediaSchema } from '@/features/admin/schemas/productMedia.schema';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
-
-const updateMediaSchema = z.object({
-  url: z.string().url().optional(),
-  mediaType: z.enum(['CATALOG_PHOTO', 'CATALOG_GIF', 'CAROUSEL_PHOTO']).optional(),
-  displayOrder: z.number().int().min(1).optional(),
-});
 
 export const PATCH = apiHandler(
   async (req: NextRequest, context?: { params: Promise<{ id: string; mediaId: string }> }) => {
