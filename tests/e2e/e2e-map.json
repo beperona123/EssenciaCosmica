@@ -62,6 +62,8 @@
     "init-test-db.sql",
     "entrypoint.sh",
     "fix-permissions.sh",
+    "scripts/git-credential-env.sh",
+    "scripts/gh-shim.sh",
     "antigravity_key.pub",
     ".gitignore",
     ".gitattributes",

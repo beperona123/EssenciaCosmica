@@ -80,6 +80,57 @@ EOF
   fi
 }
 
+setup_git_credentials() {
+  # Clean up any legacy credential-bearing insteadof or gh auth helpers
+  git config --global --unset-all credential.https://github.com.helper 2>/dev/null || true
+
+  # Remove any insteadOf configs embedding credentials
+  local pattern='^url\..*@.*\.insteadof'
+  for section in $(git config --global --name-only --get-regexp "$pattern" 2>/dev/null | sed -e 's/\.insteadof$//' || true); do
+    [ -n "$section" ] && git config --global --remove-section "$section" 2>/dev/null || true
+  done
+
+  # Configure git credential helper so git reads GH_TOKEN at call time from .env
+  # for github.com, keeping remote URLs clean and credential-free.
+  local helper="/home/node/app/scripts/git-credential-env.sh"
+  if [ -f "$helper" ]; then
+    git config --global credential.https://github.com.helper "$helper"
+    git config --global credential.helper "$helper"
+  fi
+
+  # Wire gh shim into ~/.local/bin so gh dynamically reads GH_TOKEN from .env
+  # on each call, picking up rotated tokens even in pre-existing sessions.
+  local shim="/home/node/app/scripts/gh-shim.sh"
+  if [ -f "$shim" ]; then
+    mkdir -p /home/node/.local/bin
+    ln -sf "$shim" /home/node/.local/bin/gh
+  fi
+}
+
+warn_if_credential_bearing_origin() {
+  local target="/home/node/app"
+  if [ ! -d "$target/.git" ]; then
+    return 0
+  fi
+  local origin_url
+  origin_url="$(git -C "$target" remote get-url origin 2>/dev/null || true)"
+  if [[ "$origin_url" =~ ^https?://[^/@]+@ ]]; then
+    echo "-----------------------------------------------------------------"
+    echo "WARNING: $target origin remote URL embeds credentials:"
+    echo "  $origin_url"
+    echo
+    echo "Credentials in the remote URL will not update when .env is rotated."
+    if [ -n "$GIT_REMOTE_URL" ]; then
+      echo "Reset it to the clean remote URL with:"
+      echo "  git remote set-url origin \"$GIT_REMOTE_URL\""
+    else
+      echo "Reset it to the clean remote URL with:"
+      echo "  git remote set-url origin https://github.com/beperona123/EssenciaCosmica.git"
+    fi
+    echo "-----------------------------------------------------------------"
+  fi
+}
+
 sync_playwright_browser() {
   # Installs the Chromium build matching the project's *pinned*
   # @playwright/test (node_modules/.bin/playwright), not whatever @latest the
@@ -151,8 +202,10 @@ sudo /usr/local/sbin/fix-permissions || echo "WARNING: fix-permissions failed â€
 
 echo "Checking source tree..."
 warn_if_source_empty || true
+warn_if_credential_bearing_origin || true
 
-echo "Wiring up GH_TOKEN for new shells..."
+echo "Wiring up git credentials and gh shim..."
+setup_git_credentials
 setup_gh_token_env
 
 sync_playwright_browser
