@@ -12,6 +12,7 @@ const PROVIDERS = {
   DADOSJAH_EMAIL: 'fiscal@example.com',
   DADOSJAH_PASSWORD: 'dj-pass',
   S3_BUCKET: 'bucket',
+  S3_MEDIA_BUCKET: 'media-bucket',
   S3_REGION: 'us-east-1',
   AWS_ACCESS_KEY_ID: 'key-id',
   AWS_SECRET_ACCESS_KEY: 'secret',

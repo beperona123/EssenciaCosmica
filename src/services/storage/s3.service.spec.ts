@@ -169,6 +169,55 @@ describe('S3Service', () => {
     });
   });
 
+  describe('putMediaObject (product-media-cdn D1, D5)', () => {
+    const KEY = `media/${'a'.repeat(64)}.gif`;
+
+    beforeEach(() => {
+      process.env.S3_MEDIA_BUCKET = 'media-bucket';
+      mockSend.mockResolvedValue({});
+    });
+
+    afterEach(() => {
+      delete process.env.S3_MEDIA_BUCKET;
+      delete process.env.MOCK_S3;
+    });
+
+    it('writes to the media bucket, never the private one, with SSE-S3 and the immutable header', async () => {
+      await S3Service.putMediaObject(KEY, Buffer.from('GIF89a'), 'image/gif');
+
+      expect(mockSend).toHaveBeenCalledTimes(1);
+      const [command] = mockSend.mock.calls[0];
+      expect(command.commandName).toBe('PutObjectCommand');
+      expect(command.input).toEqual({
+        Bucket: 'media-bucket',
+        Key: KEY,
+        Body: Buffer.from('GIF89a'),
+        ContentType: 'image/gif',
+        CacheControl: 'public, max-age=31536000, immutable',
+        ServerSideEncryption: 'AES256',
+      });
+    });
+
+    it('fails closed with InfrastructureError when S3_MEDIA_BUCKET is unset, mocked or not', async () => {
+      delete process.env.S3_MEDIA_BUCKET;
+      await expect(S3Service.putMediaObject(KEY, Buffer.from('x'), 'image/gif')).rejects.toThrow(InfrastructureError);
+      process.env.MOCK_S3 = '1';
+      await expect(S3Service.putMediaObject(KEY, Buffer.from('x'), 'image/gif')).rejects.toThrow(InfrastructureError);
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it('skips the network call under MOCK_S3', async () => {
+      process.env.MOCK_S3 = '1';
+      await S3Service.putMediaObject(KEY, Buffer.from('x'), 'image/gif');
+      expect(mockSend).not.toHaveBeenCalled();
+    });
+
+    it('wraps a failed write in ExternalServiceError', async () => {
+      mockSend.mockRejectedValue(new Error('network down'));
+      await expect(S3Service.putMediaObject(KEY, Buffer.from('x'), 'image/gif')).rejects.toThrow(ExternalServiceError);
+    });
+  });
+
   describe('MOCK_S3', () => {
     beforeEach(() => {
       process.env.MOCK_S3 = '1';

@@ -56,6 +56,7 @@ const providers = {
   DADOSJAH_EMAIL: required,
   DADOSJAH_PASSWORD: required,
   S3_BUCKET: required,
+  S3_MEDIA_BUCKET: required,
   S3_REGION: required,
   AWS_ACCESS_KEY_ID: required,
   AWS_SECRET_ACCESS_KEY: required,

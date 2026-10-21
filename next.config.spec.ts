@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import nextConfig from './next.config';
 import { NEVER_CACHE_PAGE_PATTERNS, isNeverCachePageRoute } from '@/lib/cache/never-cache-routes';
+import { mediaRewrites } from './src/lib/mediaRewrites';
 
 describe('next.config', () => {
   it('allows the trycloudflare.com wildcard as a dev origin, so dev:remote sessions are not blocked by Next.js dev-server cross-origin protection', () => {
@@ -49,5 +50,16 @@ describe('next.config', () => {
       expect(NEVER_CACHE_PAGE_PATTERNS).not.toContain('/pedido/*');
       expect(isNeverCachePageRoute('/pedido/abc')).toBe(false);
     });
+  });
+
+  // product-media-cdn D3: the app has no /media route; dev reaches the local bucket via a rewrite.
+  it('wires the media rewrites from the environment', async () => {
+    expect(typeof nextConfig.rewrites).toBe('function');
+    const rewrites = await nextConfig.rewrites!();
+    expect(rewrites).toEqual(mediaRewrites(process.env));
+  });
+
+  it('has no application route under /media in any tier', () => {
+    expect(existsSync(path.join(__dirname, 'src/app/media'))).toBe(false);
   });
 });

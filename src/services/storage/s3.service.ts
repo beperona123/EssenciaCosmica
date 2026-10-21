@@ -25,6 +25,16 @@ function config(): S3Config {
   return { bucket, region, accessKeyId, secretAccessKey };
 }
 
+/** The product media bucket (product-media-cdn D5): separate from the KMS bucket, SSE-S3. */
+function mediaConfig(): S3Config {
+  const bucket = process.env.S3_MEDIA_BUCKET;
+  if (!bucket) throw new InfrastructureError('Bucket de mídia S3 não configurado.');
+  return { ...config(), bucket };
+}
+
+/** Uploaded media keys are content-hashed, so a key's bytes never change (product-media-cdn D1). */
+const MEDIA_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+
 /**
  * `S3_ENDPOINT` points the client at an S3-compatible store (the devcontainer's
  * `s3-local` service, RustFS) — honoured in the dev tier only (`environment-tiers`);
@@ -57,7 +67,7 @@ function isMocked(): boolean {
 
 /**
  * Thin `@aws-sdk/client-s3` wrapper — durable storage for the NF-e XML/DANFE
- * (and reusable later for product media).
+ * and uploaded product media.
  */
 export class S3Service {
   static async putObject(key: string, body: Buffer | Uint8Array | string, contentType: string): Promise<void> {
@@ -68,6 +78,26 @@ export class S3Service {
       await s3.send(new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: body, ContentType: contentType }));
     } catch (cause) {
       throw new ExternalServiceError('Falha ao enviar arquivo para o armazenamento S3.', { cause });
+    }
+  }
+
+  /** Writes an uploaded product image to the media bucket, served as-is by the CDN. */
+  static async putMediaObject(key: string, body: Buffer, contentType: string): Promise<void> {
+    const cfg = mediaConfig();
+    if (isMocked()) return;
+    try {
+      await client(cfg).send(
+        new PutObjectCommand({
+          Bucket: cfg.bucket,
+          Key: key,
+          Body: body,
+          ContentType: contentType,
+          CacheControl: MEDIA_CACHE_CONTROL,
+          ServerSideEncryption: 'AES256',
+        }),
+      );
+    } catch (cause) {
+      throw new ExternalServiceError('Falha ao enviar mídia para o armazenamento S3.', { cause });
     }
   }
 

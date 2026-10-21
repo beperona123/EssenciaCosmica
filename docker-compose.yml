@@ -122,8 +122,10 @@ services:
           cpus: "0.5"
           memory: 512m
 
-  # One-shot: creates the dev bucket once the store answers (idempotent), then exits.
+  # One-shot: creates the dev buckets once the store answers (idempotent), then exits.
   # Uses AWS's own CLI image, so nothing here depends on a vendor's client tooling.
+  # essencia-media-dev holds uploaded product media; anyone may read media/*, the dev
+  # stand-in for production's CloudFront OAC read grant (product-media-cdn D3).
   s3-local-init:
     image: amazon/aws-cli:latest
     network_mode: "service:devenv"
@@ -137,7 +139,11 @@ services:
     command:
       - >
         until aws --endpoint-url http://localhost:9000 s3api head-bucket --bucket essencia-dev 2>/dev/null
-        || aws --endpoint-url http://localhost:9000 s3 mb s3://essencia-dev; do sleep 2; done
+        || aws --endpoint-url http://localhost:9000 s3 mb s3://essencia-dev; do sleep 2; done;
+        until aws --endpoint-url http://localhost:9000 s3api head-bucket --bucket essencia-media-dev 2>/dev/null
+        || aws --endpoint-url http://localhost:9000 s3 mb s3://essencia-media-dev; do sleep 2; done;
+        aws --endpoint-url http://localhost:9000 s3api put-bucket-policy --bucket essencia-media-dev
+        --policy '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::essencia-media-dev/media/*"}]}'
 
 volumes:
   app_source:

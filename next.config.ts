@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import fs from "node:fs";
 import path from "node:path";
+import { mediaRewrites } from "./src/lib/mediaRewrites";
 
 function findWorkspaceRoot(start: string): string {
   let curr = start;
@@ -57,6 +58,10 @@ const nextConfig: NextConfig = {
   cacheHandlers: {
     default: require.resolve('./src/lib/cache/cacheHandler.ts'),
   },
+  // Uploaded product media lives at /media/<sha256>.<ext>, served by CloudFront from the
+  // media bucket; in dev only, the same path proxies to the local S3 store
+  // (product-media-cdn D3). The app itself never serves /media.
+  rewrites: async () => mediaRewrites(process.env),
   cacheLife: {
     storefront: {
       stale: 300, // 5 minutes
