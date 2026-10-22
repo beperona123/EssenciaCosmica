@@ -18,10 +18,55 @@
  * the gate must never be the reason tests can't run.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import dotenv from 'dotenv';
 import pg from 'pg';
 import { waitForForeignDevOrQaLock } from './lib/devServerProbe.mjs';
+
+function writeGateStartSnapshot() {
+  try {
+    let loadavg = '0.00 0.00 0.00';
+    if (existsSync('/proc/loadavg')) {
+      loadavg = readFileSync('/proc/loadavg', 'utf8').trim().split(/\s+/).slice(0, 3).join(' ');
+    }
+    let max = 0;
+    let oom = 0;
+    let oom_kill = 0;
+    if (existsSync('/sys/fs/cgroup/memory.events')) {
+      const raw = readFileSync('/sys/fs/cgroup/memory.events', 'utf8');
+      max = Number.parseInt(raw.match(/^max\s+(\d+)/m)?.[1] ?? '0', 10);
+      oom = Number.parseInt(raw.match(/^oom\s+(\d+)/m)?.[1] ?? '0', 10);
+      oom_kill = Number.parseInt(raw.match(/^oom_kill\s+(\d+)/m)?.[1] ?? '0', 10);
+    }
+    let memoryPressureSomeAvg10 = 0;
+    if (existsSync('/sys/fs/cgroup/memory.pressure')) {
+      const raw = readFileSync('/sys/fs/cgroup/memory.pressure', 'utf8');
+      memoryPressureSomeAvg10 = Number.parseFloat(raw.match(/^some\s+avg10=([\d.]+)/m)?.[1] ?? '0');
+    }
+    let cpuNrThrottled = 0;
+    if (existsSync('/sys/fs/cgroup/cpu.stat')) {
+      const raw = readFileSync('/sys/fs/cgroup/cpu.stat', 'utf8');
+      cpuNrThrottled = Number.parseInt(raw.match(/^nr_throttled\s+(\d+)/m)?.[1] ?? '0', 10);
+    }
+    const snap = {
+      capturedAt: new Date().toISOString(),
+      loadavg,
+      memoryEvents: { max, oom, oom_kill },
+      memoryPressureSomeAvg10,
+      cpuNrThrottled,
+      memoryCurrentBytes: 0,
+      memoryMaxBytes: 0,
+    };
+    const dir = path.join(os.homedir(), '.orq', 'gate-start-snapshots');
+    mkdirSync(dir, { recursive: true });
+    const wtKey = path.basename(process.cwd()).replace(/[^a-zA-Z0-9_-]/g, '_');
+    writeFileSync(path.join(dir, `${wtKey}.json`), JSON.stringify(snap, null, 2), 'utf8');
+  } catch {
+    // non-fatal
+  }
+}
 
 const MAX_SESSIONS = 3;
 /** First key of the two-key advisory lock; the second is the slot index. */
@@ -121,6 +166,7 @@ let client = process.env.CI ? null : await connect();
 if (client) {
   try {
     await acquire(client);
+    writeGateStartSnapshot();
     const others = (await heldSlots(client)) - 1;
     if (others > 0 && !env.PLAYWRIGHT_WORKERS) {
       env.PLAYWRIGHT_WORKERS = '1';
