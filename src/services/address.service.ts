@@ -3,6 +3,7 @@ import { db } from '@/prisma/db';
 import { NotFoundError, ConflictError, ValidationError } from '@/lib/errors';
 import { CepService } from '@/services/address/cep.service';
 import { normalizePlace } from '@/lib/normalizePlace';
+import type { OwnedAddress } from '@/services/orders/orders.types';
 
 export interface CreateAddressDTO {
   cep: string;
@@ -13,6 +14,24 @@ export interface CreateAddressDTO {
   city: string;
   state: string;
   isMain?: boolean;
+}
+
+export type CustomerAddress = OwnedAddress & {
+  readonly isMain: boolean;
+};
+
+function toCustomerAddress(row: Record<string, unknown>): CustomerAddress {
+  return {
+    id: row.id as string,
+    cep: row.cep as string,
+    street: row.street as string,
+    number: row.number as string,
+    complement: (row.complement as string | null) ?? null,
+    district: row.district as string,
+    city: row.city as string,
+    state: row.state as string,
+    isMain: Boolean(row.isMain),
+  };
 }
 
 export class AddressService {
@@ -38,11 +57,13 @@ export class AddressService {
     }
   }
 
-  static async getUserAddresses(userId: string) {
+  static async getUserAddresses(userId: string): Promise<CustomerAddress[]> {
     // Main address first. Boolean columns aren't orderable in `db.orm`, and a
     // user has at most 6 addresses, so this sorts in memory.
     const addresses = await db.orm.public.Address.where({ userId }).all();
-    return [...addresses].sort((a, b) => Number(b.isMain) - Number(a.isMain));
+    return [...addresses]
+      .sort((a, b) => Number(b.isMain) - Number(a.isMain))
+      .map((row) => toCustomerAddress(row as unknown as Record<string, unknown>));
   }
 
   static async createAddress(userId: string, data: CreateAddressDTO) {

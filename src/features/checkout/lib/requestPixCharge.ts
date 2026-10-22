@@ -1,8 +1,6 @@
 import axios from 'axios';
 
 export interface PixCharge {
-  id: string;
-  status: string;
   brCode: string;
   brCodeBase64: string;
   devMode: boolean;

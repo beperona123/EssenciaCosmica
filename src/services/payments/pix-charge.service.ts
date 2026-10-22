@@ -3,15 +3,34 @@ import { ConflictError } from '@/lib/errors';
 import { isSandboxTier, pixExpiresInSeconds } from '@/lib/env';
 import { INITIAL_ORDER_STATUS } from '@/lib/constants/order-status';
 import { OrderService } from '@/services/orders/order.service';
-import { AbacatePayService, type PixCharge } from './abacatepay.service';
+import { AbacatePayService } from './abacatepay.service';
 
 /** The charge as the payment screen needs it: the amount and the charge's full lifetime too. */
-export type PixChargeView = PixCharge & {
-  /** Order total in BRL. */
-  amount: number;
+export interface PixChargeView {
+  readonly brCode: string;
+  readonly brCodeBase64: string;
+  readonly expiresAt: string;
   /** Lifetime the charge was issued with, so a reopened screen can size its bar correctly. */
-  expiresInSeconds: number;
-};
+  readonly expiresInSeconds: number;
+  /** Order total in BRL. */
+  readonly amount: number;
+  readonly devMode: boolean;
+}
+
+function toPixChargeView(
+  charge: { brCode: string; brCodeBase64: string; expiresAt: string; devMode: boolean },
+  amount: number,
+  expiresInSeconds: number,
+): PixChargeView {
+  return {
+    brCode: charge.brCode,
+    brCodeBase64: charge.brCodeBase64,
+    expiresAt: charge.expiresAt,
+    expiresInSeconds,
+    amount,
+    devMode: charge.devMode,
+  };
+}
 
 export interface PixChargeResult {
   charge: PixChargeView;
@@ -64,16 +83,16 @@ export class PixChargeService {
         }
         return {
           created: false,
-          charge: {
-            id: current.pixChargeId,
-            status: 'PENDING',
-            brCode: current.pixBrCode,
-            brCodeBase64: current.pixBrCodeBase64,
-            expiresAt: expiresAt.toISOString(),
-            devMode: isSandboxTier(),
+          charge: toPixChargeView(
+            {
+              brCode: current.pixBrCode,
+              brCodeBase64: current.pixBrCodeBase64,
+              expiresAt: expiresAt.toISOString(),
+              devMode: isSandboxTier(),
+            },
             amount,
             expiresInSeconds,
-          },
+          ),
         };
       }
 
@@ -93,7 +112,7 @@ export class PixChargeService {
         paymentExpiresAt: charge.expiresAt,
       });
 
-      return { created: true, charge: { ...charge, amount, expiresInSeconds } };
+      return { created: true, charge: toPixChargeView(charge, amount, expiresInSeconds) };
     });
   }
 }

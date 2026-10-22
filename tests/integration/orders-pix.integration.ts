@@ -150,13 +150,21 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
       brCodeBase64: 'data:...',
       expiresAt: FUTURE_1,
       devMode: true,
+      internalNote: 'must-not-leak',
     });
 
     const res = await createPix(token, orderId);
     expect(res.status).toBe(201);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const body = await res.json();
-    expect(body.data.id).toBe('pix_1');
+    expect(Object.keys(body.data).sort()).toEqual([
+      'amount',
+      'brCode',
+      'brCodeBase64',
+      'devMode',
+      'expiresAt',
+      'expiresInSeconds',
+    ]);
     // The modal shows the amount and sizes its bar from the charge's lifetime.
     expect(body.data.amount).toBe(110);
     expect(body.data.expiresInSeconds).toBe(Number(process.env.PIX_EXPIRES_IN_SECONDS || 900));
@@ -292,11 +300,17 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(fetchCalls).toHaveLength(0);
     const body = await res.json();
+    expect(Object.keys(body.data).sort()).toEqual([
+      'amount',
+      'brCode',
+      'brCodeBase64',
+      'devMode',
+      'expiresAt',
+      'expiresInSeconds',
+    ]);
     expect(body.data).toMatchObject({
-      id: 'pix_1',
       brCode: 'code',
       brCodeBase64: 'data:image/png;base64,QR',
-      status: 'PENDING',
     });
     expect(new Date(body.data.expiresAt).toISOString()).toBe(new Date(first.data.expiresAt).toISOString());
     expect(body.data.amount).toBe(110);
@@ -330,8 +344,7 @@ describe('POST /api/orders/[id]/pix (DB integration)', () => {
     const [bodyA, bodyB] = await Promise.all([a.json(), b.json()]);
 
     const order = await db.orm.public.Order.where({ id: orderId }).first();
-    expect(bodyA.data.id).toBe(order?.pixChargeId);
-    expect(bodyB.data.id).toBe(order?.pixChargeId);
+    expect(order?.pixChargeId).toMatch(/^pix_race_[12]$/);
     expect(bodyA.data.brCode).toBe(order?.pixBrCode);
     expect(bodyB.data.brCode).toBe(order?.pixBrCode);
   });

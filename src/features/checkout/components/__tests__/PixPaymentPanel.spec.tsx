@@ -22,8 +22,6 @@ const mockPost = axios.post as jest.Mock;
 const mockGet = axios.get as jest.Mock;
 
 const CHARGE = {
-  id: 'ch_1',
-  status: 'PENDING',
   brCode: '00020126BR-CODE',
   brCodeBase64: 'data:image/png;base64,AAAA',
   devMode: false,

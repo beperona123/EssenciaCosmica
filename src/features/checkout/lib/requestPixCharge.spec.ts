@@ -5,8 +5,6 @@ jest.mock('axios');
 const mockPost = axios.post as jest.Mock;
 
 const CHARGE_1 = {
-  id: 'ch_1',
-  status: 'PENDING',
   brCode: 'BR-CODE-1',
   brCodeBase64: 'data:image/png;base64,1111',
   devMode: false,
@@ -14,8 +12,6 @@ const CHARGE_1 = {
 };
 
 const CHARGE_2 = {
-  id: 'ch_2',
-  status: 'PENDING',
   brCode: 'BR-CODE-2',
   brCodeBase64: 'data:image/png;base64,2222',
   devMode: false,

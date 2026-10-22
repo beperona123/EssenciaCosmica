@@ -67,4 +67,32 @@ describe('AddressService Integration', () => {
       expect(dbAddr).toBeNull();
     });
   });
+
+  describe('getUserAddresses', () => {
+    it('returns each address with only customer fields (no userId), main address first', async () => {
+      const first = await AddressService.createAddress(userId, {
+        cep: '01001-000', street: 'A', number: '1', district: 'B', city: 'C', state: 'SP', isMain: false,
+      });
+      const second = await AddressService.createAddress(userId, {
+        cep: '02002-000', street: 'E', number: '2', complement: 'Bloco 2', district: 'F', city: 'G', state: 'SP', isMain: true,
+      });
+
+      const list = await AddressService.getUserAddresses(userId);
+      expect(list.map((a) => a.id)).toEqual([second.id, first.id]);
+      for (const addr of list) {
+        expect(Object.keys(addr).sort()).toEqual([
+          'cep',
+          'city',
+          'complement',
+          'district',
+          'id',
+          'isMain',
+          'number',
+          'state',
+          'street',
+        ]);
+        expect('userId' in addr).toBe(false);
+      }
+    });
+  });
 });

@@ -1,7 +1,19 @@
 import { ValidationError } from '@/lib/errors';
 import { AddressService } from './address.service';
 
-jest.mock('@/prisma/db', () => ({ db: {} }));
+const mockAddressAll = jest.fn();
+const mockAddressWhere = jest.fn((..._args: unknown[]) => ({ all: mockAddressAll }));
+jest.mock('@/prisma/db', () => ({
+  db: {
+    orm: {
+      public: {
+        Address: {
+          where: (...args: unknown[]) => mockAddressWhere(...args),
+        },
+      },
+    },
+  },
+}));
 
 const mockLookup = jest.fn();
 jest.mock('@/services/address/cep.service', () => ({
@@ -69,5 +81,61 @@ describe('AddressService.assertMatchesCep', () => {
     ).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe('AddressService.getUserAddresses', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('returns only customer address fields (no userId or extra columns), main address first', async () => {
+    mockAddressAll.mockResolvedValue([
+      {
+        id: 'addr-secondary',
+        userId: 'user-1',
+        cep: '02002-000',
+        street: 'Rua B',
+        number: '20',
+        complement: null,
+        district: 'Centro',
+        city: 'São Paulo',
+        state: 'SP',
+        isMain: false,
+        internalFlag: 'secret',
+      },
+      {
+        id: 'addr-main',
+        userId: 'user-1',
+        cep: '01001-000',
+        street: 'Praça da Sé',
+        number: '10',
+        complement: 'Ap 1',
+        district: 'Sé',
+        city: 'São Paulo',
+        state: 'SP',
+        isMain: true,
+        internalFlag: 'secret',
+      },
+    ]);
+
+    const result = await AddressService.getUserAddresses('user-1');
+
+    expect(mockAddressWhere).toHaveBeenCalledWith({ userId: 'user-1' });
+    expect(result).toHaveLength(2);
+    expect(result[0].id).toBe('addr-main');
+    expect(result[1].id).toBe('addr-secondary');
+    for (const addr of result) {
+      expect(Object.keys(addr).sort()).toEqual([
+        'cep',
+        'city',
+        'complement',
+        'district',
+        'id',
+        'isMain',
+        'number',
+        'state',
+        'street',
+      ]);
+      expect('userId' in addr).toBe(false);
+    }
   });
 });
