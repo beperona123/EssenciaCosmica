@@ -2,15 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { logServerError, toClientError } from './errors';
 import { isNeverCacheApiRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
 
-// `context`'s shape varies per route (no params, `{ id }`, `{ id, mediaId }`, …)
-// and Next.js's own generated per-route type check (`.next/types`) requires each
-// route's exported handler to keep its own concrete, non-optional `context`
-// shape — a generic here (even a permissive `unknown` default) makes that
-// optional `| undefined` visible and breaks Next's generated check across every
-// dynamic route. `any` is what lets each route's own more specific signature
-// (e.g. `context?: { params: Promise<{ id: string }> }`) pass through untouched.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type RouteHandler = (req: NextRequest, context?: any) => Promise<NextResponse> | NextResponse;
+export type RouteHandler<C = { params: Promise<Record<string, string | string[]>> }> = (
+  req: NextRequest,
+  context?: C,
+) => Promise<NextResponse> | NextResponse;
 
 /**
  * The request's path, without its query string: cron and webhook routes take
@@ -29,13 +24,14 @@ function pathOf(req: NextRequest): string {
  * Wraps an API route handler to catch and format ApplicationErrors and unhandled exceptions.
  * Personal API responses (orders, cart, auth) explicitly carry `Cache-Control: private, no-store`.
  */
-export function apiHandler(handler: RouteHandler): RouteHandler {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return async (req: NextRequest, context?: any) => {
+export function apiHandler<C = { params: Promise<Record<string, string | string[]>> }>(
+  handler: (req: NextRequest, context: C) => Promise<NextResponse> | NextResponse,
+): RouteHandler<C> {
+  return async (req: NextRequest, context?: C) => {
     const pathname = pathOf(req);
     const shouldNeverCache = isNeverCacheApiRoute(pathname);
     try {
-      const res = await handler(req, context);
+      const res = await handler(req, context as C);
       if (shouldNeverCache && res) {
         setNeverCacheHeaders(res);
       }
