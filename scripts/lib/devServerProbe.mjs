@@ -1,0 +1,350 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * Parse port from command-line arguments or environment variables.
+ * @param {readonly string[]} argv
+ * @param {Record<string, string>} envMap
+ * @returns {number}
+ */
+function parsePort(argv, envMap) {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? '';
+    if ((arg === '-p' || arg === '--port') && argv[i + 1]) {
+      const parsed = Number.parseInt(argv[i + 1], 10);
+      if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+    }
+    if (arg.startsWith('--port=')) {
+      const parsed = Number.parseInt(arg.slice('--port='.length), 10);
+      if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+    }
+  }
+  if (envMap.PORT) {
+    const parsed = Number.parseInt(envMap.PORT, 10);
+    if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+  }
+  return 3000;
+}
+
+/**
+ * Determine whether an argv array is an actual `next dev` or `next start` invocation.
+ * Rejects shells (`bash -c "..."`), `grep`, `pgrep`, etc.
+ * @param {readonly string[]} argv
+ * @returns {'dev' | 'start' | 'next-server' | null}
+ */
+function classifyArgv(argv) {
+  if (argv.length === 0) return null;
+  const exe = path.basename(argv[0] ?? '');
+
+  if (exe.startsWith('next-server')) {
+    return 'next-server';
+  }
+
+  // Never match shells or search tools whose script strings mention "next dev"
+  const ignoredExecutables = new Set([
+    'sh',
+    'bash',
+    'dash',
+    'zsh',
+    'grep',
+    'pgrep',
+    'pkill',
+    'rg',
+    'find',
+    'ps',
+    'sleep',
+  ]);
+  if (ignoredExecutables.has(exe)) {
+    return null;
+  }
+
+  const isNodeOrNext =
+    exe === 'node' ||
+    exe === 'nodejs' ||
+    exe === 'next' ||
+    (argv[0]?.endsWith('/next') ?? false);
+  if (!isNodeOrNext) {
+    return null;
+  }
+
+  // Find the `next` script argument if `exe` is `node`
+  let subcommandIndex = -1;
+  if (exe === 'next') {
+    subcommandIndex = 1;
+  } else {
+    for (let i = 1; i < argv.length; i++) {
+      const arg = argv[i] ?? '';
+      if (arg === '-e' || arg === '--eval' || arg === '-p' || arg === '--print') {
+        return null;
+      }
+      const base = path.basename(arg);
+      if (
+        base === 'next' ||
+        arg.endsWith('/node_modules/.bin/next') ||
+        arg.includes('/next/dist/bin/next')
+      ) {
+        subcommandIndex = i + 1;
+        break;
+      }
+    }
+  }
+
+  if (subcommandIndex === -1 || subcommandIndex >= argv.length) {
+    return null;
+  }
+
+  const sub = argv[subcommandIndex];
+  if (sub === 'dev') return 'dev';
+  if (sub === 'start') return 'start';
+  return null;
+}
+
+/**
+ * Scan `/proc` for live Next.js `dev` and `start` servers.
+ * @param {{ procRoot?: string }} [options]
+ */
+export function probeNextServers(options = {}) {
+  const procRoot = options.procRoot ?? '/proc';
+  if (!fs.existsSync(procRoot)) {
+    return [];
+  }
+
+  let entries = [];
+  try {
+    entries = fs.readdirSync(procRoot, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  /** @type {Map<number, { pid: number; ppid: number; kind: 'dev' | 'start' | 'next-server'; cwd: string; port: number; argv: string[] }>} */
+  const rawProcesses = new Map();
+
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !/^\d+$/.test(entry.name)) continue;
+    const pid = Number.parseInt(entry.name, 10);
+    const pidDir = path.join(procRoot, entry.name);
+
+    try {
+      const cmdlineRaw = fs.readFileSync(path.join(pidDir, 'cmdline'), 'utf8');
+      const argv = cmdlineRaw.split('\0').filter(Boolean);
+      const kind = classifyArgv(argv);
+      if (!kind) continue;
+
+      let ppid = 1;
+      try {
+        const statusRaw = fs.readFileSync(path.join(pidDir, 'status'), 'utf8');
+        const ppidMatch = statusRaw.match(/^PPid:\s*(\d+)/m);
+        if (ppidMatch?.[1]) {
+          ppid = Number.parseInt(ppidMatch[1], 10);
+        }
+      } catch {
+        // optional status
+      }
+
+      /** @type {Record<string, string>} */
+      const envMap = {};
+      try {
+        const envRaw = fs.readFileSync(path.join(pidDir, 'environ'), 'utf8');
+        for (const item of envRaw.split('\0')) {
+          const eqIdx = item.indexOf('=');
+          if (eqIdx > 0) {
+            envMap[item.slice(0, eqIdx)] = item.slice(eqIdx + 1);
+          }
+        }
+      } catch {
+        // optional environ
+      }
+
+      let cwd = 'unknown';
+      try {
+        cwd = fs.readlinkSync(path.join(pidDir, 'cwd'));
+      } catch {
+        // process may have vanished or permission denied
+      }
+
+      const port = parsePort(argv, envMap);
+      rawProcesses.set(pid, { pid, ppid, kind, cwd, port, argv });
+    } catch {
+      // PID vanished mid-scan; skip safely
+      continue;
+    }
+  }
+
+  /** @type {Array<{ pid: number; childPid?: number; kind: 'dev' | 'start'; cwd: string; port: number }>} */
+  const results = [];
+  const attachedChildren = new Set();
+
+  for (const proc of rawProcesses.values()) {
+    if (proc.kind === 'dev' || proc.kind === 'start') {
+      let childPid;
+      for (const candidate of rawProcesses.values()) {
+        if (candidate.kind === 'next-server' && candidate.ppid === proc.pid) {
+          childPid = candidate.pid;
+          attachedChildren.add(candidate.pid);
+          break;
+        }
+      }
+      results.push({
+        pid: proc.pid,
+        ...(childPid !== undefined ? { childPid } : {}),
+        kind: proc.kind,
+        cwd: proc.cwd,
+        port: proc.port,
+      });
+    }
+  }
+
+  // Any unattached next-server whose parent isn't a known `next start` is treated as a live dev server
+  for (const proc of rawProcesses.values()) {
+    if (proc.kind === 'next-server' && !attachedChildren.has(proc.pid)) {
+      const parent = rawProcesses.get(proc.ppid);
+      if (parent?.kind === 'start') continue;
+      results.push({
+        pid: proc.pid,
+        kind: 'dev',
+        cwd: proc.cwd,
+        port: proc.port,
+      });
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Return only live `next dev` servers.
+ * @param {{ procRoot?: string }} [options]
+ */
+export function findLiveNextDevServers(options = {}) {
+  return probeNextServers(options).filter((s) => s.kind === 'dev');
+}
+
+/**
+ * Format a clear refusal message naming each live `next dev` server's worktree, PID, and port.
+ * @param {ReadonlyArray<{ pid: number; childPid?: number; cwd: string; port: number }>} servers
+ * @param {string} [callerLabel]
+ */
+export function formatDevServerRefusal(servers, callerLabel = 'npm run pr:gate') {
+  const details = servers
+    .map(
+      (s) =>
+        `  • worktree: ${s.cwd} | PID ${s.pid}${s.childPid ? ` (child ${s.childPid})` : ''} | port ${s.port}`,
+    )
+    .join('\n');
+  return `✖ Live 'next dev' server(s) detected before running '${callerLabel}':\n${details}\nStop 'next dev' (or wait for the other worktree's QA session to finish) and retry (CLAUDE.md).`;
+}
+
+/**
+ * Read the QA lock file (`~/.orq/qa.lock`) if present.
+ * @param {string} [lockPath]
+ */
+export function readQaLock(
+  lockPath = process.env.ORQ_QA_LOCK_PATH || path.join(os.homedir(), '.orq', 'qa.lock'),
+) {
+  if (!fs.existsSync(lockPath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Default check whether a PID is alive.
+ * @param {number} pid
+ */
+export function isPidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Wait while a foreign worktree's `next dev` or foreign QA lock is active;
+ * refuse immediately if a `next dev` is running in the same worktree.
+ * @param {{
+ *   currentCwd?: string;
+ *   probeFn?: () => Array<{ pid: number; childPid?: number; kind: 'dev' | 'start'; cwd: string; port: number }>;
+ *   readQaLockFn?: () => { pid: number; worktree?: string; port?: number; acquiredAt?: string } | null;
+ *   isPidAliveFn?: (pid: number) => boolean;
+ *   sleepFn?: (ms: number) => Promise<void>;
+ *   nowFn?: () => number;
+ *   logFn?: (msg: string) => void;
+ *   pollMs?: number;
+ *   waitLogEveryMs?: number;
+ * }} [options]
+ */
+export async function waitForForeignDevOrQaLock(options = {}) {
+  const currentCwd = path.resolve(options.currentCwd ?? process.cwd());
+  const probeFn = options.probeFn ?? (() => findLiveNextDevServers());
+  const readQaLockFn = options.readQaLockFn ?? (() => readQaLock());
+  const isPidAliveFn = options.isPidAliveFn ?? isPidAlive;
+  const sleepFn = options.sleepFn ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const nowFn = options.nowFn ?? (() => Date.now());
+  const logFn = options.logFn ?? ((msg) => console.log(msg));
+  const pollMs = options.pollMs ?? 5_000;
+  const waitLogEveryMs = options.waitLogEveryMs ?? 30_000;
+
+  const startedAt = nowFn();
+  let lastLog = -waitLogEveryMs;
+
+  for (;;) {
+    const devServers = probeFn();
+    const sameWorktreeServer = devServers.find((s) => path.resolve(s.cwd) === currentCwd);
+    if (sameWorktreeServer) {
+      throw new Error(
+        `[test-session-gate] Recusado: 'next dev' está rodando no mesmo worktree (${currentCwd}, PID ${sameWorktreeServer.pid}, port ${sameWorktreeServer.port}). Pare o servidor antes de rodar testes (CLAUDE.md).`,
+      );
+    }
+
+    const foreignServer = devServers[0];
+    const qaLock = readQaLockFn();
+    const foreignLock =
+      qaLock &&
+      qaLock.pid !== process.pid &&
+      (!qaLock.worktree || path.resolve(qaLock.worktree) !== currentCwd) &&
+      isPidAliveFn(qaLock.pid)
+        ? qaLock
+        : null;
+
+    if (!foreignServer && !foreignLock) {
+      return;
+    }
+
+    const elapsedMs = nowFn() - startedAt;
+    if (nowFn() - lastLog >= waitLogEveryMs) {
+      const waitedSec = Math.round(elapsedMs / 1000);
+      if (foreignServer) {
+        logFn(
+          `[test-session-gate] Aguardando término de 'next dev' em outro worktree (${foreignServer.cwd}, PID ${foreignServer.pid}, port ${foreignServer.port}) há ${waitedSec}s…`,
+        );
+      } else if (foreignLock) {
+        logFn(
+          `[test-session-gate] Aguardando liberação do QA lock (${foreignLock.worktree ?? 'outro worktree'}, PID ${foreignLock.pid}) há ${waitedSec}s…`,
+        );
+      }
+      lastLog = nowFn();
+    }
+
+    await sleepFn(pollMs);
+  }
+}
+
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isDirectRun && process.argv.includes('--assert-no-dev')) {
+  const callerIdx = process.argv.indexOf('--assert-no-dev') + 1;
+  const caller = process.argv[callerIdx] ?? 'git push';
+  const servers = findLiveNextDevServers();
+  if (servers.length > 0) {
+    console.error(formatDevServerRefusal(servers, caller));
+    process.exit(1);
+  }
+}

@@ -21,6 +21,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import dotenv from 'dotenv';
 import pg from 'pg';
+import { waitForForeignDevOrQaLock } from './lib/devServerProbe.mjs';
 
 const MAX_SESSIONS = 3;
 /** First key of the two-key advisory lock; the second is the slot index. */
@@ -108,6 +109,14 @@ function run(env) {
 }
 
 const env = { ...process.env };
+if (!process.env.CI) {
+  try {
+    await waitForForeignDevOrQaLock();
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  }
+}
 let client = process.env.CI ? null : await connect();
 if (client) {
   try {
