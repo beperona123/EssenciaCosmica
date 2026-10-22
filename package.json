@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "rm -rf .next/types .next/dev/types .next-e2e/types .next-e2e/dev/types && next typegen && tsc --noEmit",
     "test:unit": "NODE_OPTIONS=--experimental-vm-modules dotenv -e .env.test -o -- node scripts/test-session-gate.mjs node scripts/run-tests-with-hang-guard.mjs jest --runInBand",
     "test:integration": "NODE_OPTIONS=--experimental-vm-modules dotenv -e .env.test -o -- node scripts/test-session-gate.mjs node scripts/run-tests-with-hang-guard.mjs jest --config jest.integration.config.ts --runInBand",
     "test:e2e": "node scripts/test-session-gate.mjs playwright test",
