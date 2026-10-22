@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/adminGuard';
 import { db } from '@/prisma/db';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';
+import { logError } from '@/lib/log';
 
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
@@ -70,7 +71,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   // Neither ever throws.
   const reconciled = await PaymentExpiryService.reconcileMany(pageOrders);
   await ShipmentService.reconcileOpenShipments(pageOrders.map((o) => o.id)).catch((err) => {
-    console.error('[admin/orders] reconcileOpenShipments failed:', err);
+    logError('admin/orders', 'reconcileOpenShipments failed', err);
   });
   const freshOrders = await Promise.all(
     pageOrders.map((o) => db.orm.public.Order.where({ id: o.id }).first()),

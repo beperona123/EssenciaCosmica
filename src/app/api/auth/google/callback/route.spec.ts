@@ -139,14 +139,20 @@ describe('GET /api/auth/google/callback — response contract (environment-tiers
       .mockResolvedValueOnce({ ok: true, json: async () => userInfo }) as unknown as typeof fetch;
   }
 
-  it('a token response without access_token fails before any userinfo call', async () => {
-    respondWith({ token_type: 'Bearer' }, { email: 'buyer@test.com' });
+  it('a token response without access_token fails before any userinfo call and logs no tokens', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    respondWith({ token_type: 'Bearer', id_token: 'secret-id-value' }, { email: 'buyer@test.com' });
 
     const res = (await GET(makeRequest())) as unknown as Res;
 
     expect(res.headers.get('location')).toContain('error=GOOGLE_AUTH_FAILED');
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(mockGoogleLoginOrRegister).not.toHaveBeenCalled();
+
+    const loggedText = errorSpy.mock.calls.flat().map((arg) => (typeof arg === 'object' ? JSON.stringify(arg) : String(arg))).join(' ');
+    expect(loggedText).not.toContain('secret-id-value');
+    expect(loggedText).not.toContain('buyer@test.com');
+    errorSpy.mockRestore();
   });
 
   it('a userinfo response whose email is not a string fails loudly', async () => {
@@ -178,7 +184,8 @@ describe('GET /api/auth/google/callback — response contract (environment-tiers
     expect(mockCookieStore.set).not.toHaveBeenCalled();
   });
 
-  it('redirects to GOOGLE_AUTH_FAILED and sets no cookie when googleLoginOrRegister rejects an admin account', async () => {
+  it('redirects to GOOGLE_AUTH_FAILED and sets no cookie when googleLoginOrRegister rejects an admin account, logging without personal values', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     respondWith({ access_token: 'google-access-token' }, { email: 'admin@test.com', name: 'Admin', verified_email: true });
     mockGoogleLoginOrRegister.mockRejectedValueOnce(new AuthenticationError('Acesso não permitido', 'GOOGLE_AUTH_FAILED'));
 
@@ -186,6 +193,11 @@ describe('GET /api/auth/google/callback — response contract (environment-tiers
 
     expect(res.headers.get('location')).toContain('error=GOOGLE_AUTH_FAILED');
     expect(mockCookieStore.set).not.toHaveBeenCalled();
+
+    const loggedText = errorSpy.mock.calls.flat().map((arg) => (typeof arg === 'object' ? JSON.stringify(arg) : String(arg))).join(' ');
+    expect(loggedText).not.toContain('google-access-token');
+    expect(loggedText).not.toContain('admin@test.com');
+    errorSpy.mockRestore();
   });
 
   describe('MOCK_GOOGLE_AUTH goes through the same userinfo contract', () => {

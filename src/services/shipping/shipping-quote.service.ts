@@ -7,6 +7,7 @@ import { flattenItems, solve, toCorreiosBounds } from './packing.service';
 import type { Box, CartLine, PackConfig, PackOverride, Package } from './packing.service';
 import { getActivePackagingOptions } from './packaging-catalog.service';
 import { SuperFreteService, type SuperFreteQuoteOption } from './superfrete.service';
+import { logError } from '@/lib/log';
 
 /** Round a monetary value to two decimal places. */
 function round2(n: number): number {
@@ -251,7 +252,7 @@ export class ShippingQuoteService {
     } catch (err) {
       // The buyer still gets a price, but the cause must stay visible: a swallowed
       // "CEP de destino inválido." once sent every quote to the fallback unnoticed.
-      console.error('[shipping-quote] SuperFrete quote failed; falling back (CARRIER_ERROR):', err);
+      logError('shipping-quote', 'SuperFrete quote failed; falling back (CARRIER_ERROR)', err);
       return flatFallback(input.toState, 'CARRIER_ERROR', fromCep, input.toCep, input.declaredValue);
     }
 

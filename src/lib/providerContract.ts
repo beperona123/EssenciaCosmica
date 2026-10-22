@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { ExternalServiceError } from './errors';
+import { logError } from './log';
 
 /**
  * Parses a provider response — real or mocked — against its response
@@ -12,7 +13,7 @@ export function parseProviderResponse<S extends z.ZodType>(provider: string, sch
   const parsed = schema.safeParse(data);
   if (!parsed.success) {
     const fields = parsed.error.issues.map((issue) => issue.path.join('.') || '(raiz)').join(', ');
-    console.error(`[${provider}] resposta fora do contrato esperado: ${fields}`);
+    logError(provider, `resposta fora do contrato esperado: ${fields}`);
     // Internal only — reaches a client as generic copy (`user-safe-error-messages` D5).
     throw new ExternalServiceError(`Resposta inesperada da ${provider} (campos: ${fields}).`);
   }

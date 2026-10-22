@@ -12,6 +12,7 @@ import {
 } from './emailImages';
 import { sendBrevoEmail, type BrevoSendResult } from './brevoSender';
 import { sendBrevoSmtpEmail } from './smtpSender';
+import { logError } from '@/lib/log';
 
 const TEMPLATES = {
   generic: LAYOUT_GENERIC_HTML,
@@ -39,7 +40,7 @@ export interface TransactionalEmail {
  */
 export async function sendTransactionalEmail(email: TransactionalEmail): Promise<BrevoSendResult | null> {
   if (isMockEnabled('MOCK_OTP')) {
-    console.warn(`[MOCK] Email "${email.subject}" to ${email.to} not sent (MOCK_OTP set)`);
+    logError('email', `[MOCK] Email "${email.subject}" not sent (MOCK_OTP set)`);
     return null;
   }
 
@@ -59,13 +60,13 @@ export async function sendTransactionalEmail(email: TransactionalEmail): Promise
   if (tier === 'test') return viaApi();
 
   if (!(await arePublicEmailImagesReachable())) {
-    console.warn(`[email] public images unreachable; sending "${email.subject}" via SMTP with inline images`);
+    logError('email', `public images unreachable; sending "${email.subject}" via SMTP with inline images`);
     return viaSmtp();
   }
   try {
     return await viaApi();
   } catch (error) {
-    console.error(`[email] Brevo API send failed for "${email.subject}"; retrying via SMTP`, error);
+    logError('email', `Brevo API send failed for "${email.subject}"; retrying via SMTP`, error);
     return viaSmtp();
   }
 }

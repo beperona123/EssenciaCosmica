@@ -1,7 +1,8 @@
 import { parseEnv } from '@/lib/env';
+import { logError } from '@/lib/log';
 
 function stop(message: string): void {
-  console.error(`\n[environment-tiers] ${message}\n`);
+  logError('environment-tiers', message);
   process.exit(1);
 }
 
@@ -25,7 +26,7 @@ export async function registerNode(): Promise<void> {
     const { seedDevData } = await import('@/prisma/seed/devSeed');
     const created = await seedDevData();
     const total = Object.values(created).reduce((sum, n) => sum + n, 0);
-    if (total > 0) console.log(`[environment-tiers] dev seed: ${JSON.stringify(created)}`);
+    if (total > 0) logError('environment-tiers', `dev seed: ${JSON.stringify(created)}`);
   } catch (error) {
     stop(`Falha ao garantir os dados de demonstração do dev: ${(error as Error).message}`);
   }

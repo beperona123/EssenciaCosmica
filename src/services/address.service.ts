@@ -4,6 +4,7 @@ import { NotFoundError, ConflictError, ValidationError } from '@/lib/errors';
 import { CepService } from '@/services/address/cep.service';
 import { normalizePlace } from '@/lib/normalizePlace';
 import type { OwnedAddress } from '@/services/orders/orders.types';
+import { logError } from '@/lib/log';
 
 export interface CreateAddressDTO {
   cep: string;
@@ -46,7 +47,7 @@ export class AddressService {
     const result = await CepService.lookup(address.cep);
     if (!result.ok) {
       if (result.error.kind === 'NOT_FOUND') throw new ValidationError('CEP não encontrado.');
-      console.warn(`[AddressService] CEP lookup unavailable for ${address.cep}; accepting the address unchecked.`);
+      logError('AddressService', 'CEP lookup unavailable; accepting the address unchecked.');
       return;
     }
     if (result.value.state !== address.state.trim().toUpperCase()) {

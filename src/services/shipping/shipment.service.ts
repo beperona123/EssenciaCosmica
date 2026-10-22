@@ -12,6 +12,7 @@ import type { SuperFreteCartAddress } from './superfrete.service';
 import { ShippingQuoteService } from './shipping-quote.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
+import { logError } from '@/lib/log';
 import { OrderService } from '@/services/orders/order.service';
 import { findUnlaunchedItem } from '@/services/orders/unlaunchedItem';
 import {
@@ -901,10 +902,10 @@ export class ShipmentService {
         if (changed) {
           orderStatusApplied = 'SHIPPED';
           sendShippedEmail(shipment.orderId).catch((err) => {
-            console.error(`[shipment.service] sendShippedEmail failed for order ${shipment.orderId}:`, err);
+            logError('shipment.service', `sendShippedEmail failed for order ${shipment.orderId}`, err);
           });
           sendAdminOrderShippedEmail(shipment.orderId).catch((err) => {
-            console.error(`[shipment.service] sendAdminOrderShippedEmail failed for order ${shipment.orderId}:`, err);
+            logError('shipment.service', `sendAdminOrderShippedEmail failed for order ${shipment.orderId}`, err);
           });
         }
       } else if (mapped === 'DELIVERED') {
@@ -912,10 +913,10 @@ export class ShipmentService {
         if (changed) {
           orderStatusApplied = 'DELIVERED';
           sendDeliveredEmail(shipment.orderId).catch((err) => {
-            console.error(`[shipment.service] sendDeliveredEmail failed for order ${shipment.orderId}:`, err);
+            logError('shipment.service', `sendDeliveredEmail failed for order ${shipment.orderId}`, err);
           });
           sendAdminOrderDeliveredEmail(shipment.orderId).catch((err) => {
-            console.error(`[shipment.service] sendAdminOrderDeliveredEmail failed for order ${shipment.orderId}:`, err);
+            logError('shipment.service', `sendAdminOrderDeliveredEmail failed for order ${shipment.orderId}`, err);
           });
         }
       }
@@ -965,7 +966,7 @@ export class ShipmentService {
         try {
           if (await ShipmentService.reconcileOne(shipment)) changed++;
         } catch (err) {
-          console.error(`[ShipmentService] reconcile failed for shipment ${shipment.id}:`, err);
+          logError('ShipmentService', `reconcile failed for shipment ${shipment.id}`, err);
         }
       }
     }

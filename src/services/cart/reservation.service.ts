@@ -1,6 +1,7 @@
 import { redis } from '@/lib/redis';
 import { db } from '@/prisma/db';
 import { ApplicationError, NotFoundError, ServiceUnavailableError } from '@/lib/errors';
+import { logError } from '@/lib/log';
 import {
   CART_RESERVATION_TTL_SECONDS,
   resvBatchKey,
@@ -151,7 +152,7 @@ async function failClosed<T>(op: string, fn: () => Promise<T>): Promise<T> {
     return await fn();
   } catch (err) {
     if (err instanceof ApplicationError) throw err;
-    console.error(`[reservation.service] ${op} failed:`, err);
+    logError('reservation.service', `${op} failed`, err);
     throw new ServiceUnavailableError(`Reservation store unavailable during ${op}`, {
       userMessage: 'Não foi possível reservar o estoque agora. Tente novamente.',
       cause: err,

@@ -14,6 +14,7 @@ import {
 } from '@/lib/auth/googleOAuthState';
 import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
 import { apiHandler } from '@/lib/apiHandler';
+import { logError } from '@/lib/log';
 
 /**
  * When set, the token/userinfo exchange below returns canned data (read off
@@ -86,7 +87,10 @@ export const GET = apiHandler(async (req: NextRequest) => {
       const token = googleTokenResponseSchema.safeParse(tokenData);
 
       if (!tokenResponse.ok || !token.success) {
-        console.error('Google Token Error:', tokenData);
+        const errorDetail = typeof tokenData === 'object' && tokenData !== null && 'error' in tokenData
+          ? String((tokenData as { error?: unknown }).error)
+          : 'invalid_shape';
+        logError('auth/google/callback', `Google token exchange failed (HTTP ${tokenResponse.status}, code: ${errorDetail})`);
         return NextResponse.redirect(new URL(loginError('GOOGLE_AUTH_FAILED', returnTo), req.url));
       }
 
@@ -103,7 +107,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
     // Real and mocked identities go through the same contract (environment-tiers D5).
     const userInfo = googleUserInfoSchema.safeParse(rawUserInfo);
     if (!userInfo.success) {
-      console.error('Google userinfo fora do contrato esperado:', userInfo.error.issues.map((i) => i.path.join('.')));
+      logError('auth/google/callback', `Google userinfo fora do contrato esperado: ${userInfo.error.issues.map((i) => i.path.join('.')).join(', ')}`);
       const isUnverified = userInfo.error.issues.every((i) => i.path.includes('verified_email'));
       const errorCode = isUnverified ? 'GOOGLE_AUTH_FAILED' : 'GOOGLE_USER_FETCH_FAILED';
       return NextResponse.redirect(new URL(loginError(errorCode, returnTo), req.url));
@@ -127,7 +131,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
     return NextResponse.redirect(new URL(returnTo, req.url));
 
   } catch (error) {
-    console.error('Google OAuth Error:', error);
+    logError('auth/google/callback', 'Google OAuth Error', error);
     if (error instanceof ConflictError && error.code === 'OAUTH_CONFLICT') {
       return NextResponse.redirect(new URL(loginError('OAUTH_CONFLICT', returnTo), req.url));
     }

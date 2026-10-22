@@ -2,6 +2,7 @@ import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service
 import { ShipmentService } from '@/services/shipping/shipment.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import type { AdminTaskType } from '@/services/admin/admin-task.service';
+import { logError } from '@/lib/log';
 
 /**
  * Best-effort fulfilment pipeline run once an order is `PAYMENT_APPROVED` —
@@ -16,7 +17,7 @@ export class FulfilmentOrchestrator {
     try {
       await fn();
     } catch (err) {
-      console.error(`[FulfilmentOrchestrator] ${title} (order ${orderId}):`, err);
+      logError('FulfilmentOrchestrator', `${title} (order ${orderId})`, err);
       await AdminTaskService.raise(taskType, {
         orderId,
         title,

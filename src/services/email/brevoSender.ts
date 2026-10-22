@@ -2,6 +2,7 @@ import { providerFailure } from '@/lib/errors';
 import { isMockEnabled } from '@/lib/env';
 import { parseProviderResponse } from '@/lib/providerContract';
 import { brevoSendResultSchema, type BrevoSendResult } from './brevo.schema';
+import { logError } from '@/lib/log';
 
 /** Brevo's `POST /v3/smtp/email` response body — carries the `messageId` a live-check polls for. */
 export type { BrevoSendResult } from './brevo.schema';
@@ -15,7 +16,7 @@ export async function sendBrevoEmail(params: {
 }): Promise<BrevoSendResult | null> {
   const apiKey = isMockEnabled('MOCK_OTP') ? undefined : process.env.BREVO_API_KEY;
   if (!apiKey) {
-    console.warn(`[DEV MODE] Email "${params.subject}" to ${params.to} not sent (no BREVO_API_KEY / MOCK_OTP set)`);
+    logError('brevoSender', `[DEV MODE] Email "${params.subject}" not sent (no BREVO_API_KEY / MOCK_OTP set)`);
     return null;
   }
 

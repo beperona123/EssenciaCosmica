@@ -5,6 +5,7 @@ import { AuthenticationError, InfrastructureError } from '@/lib/errors';
 import { db } from '@/prisma/db';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
 import { hasConflictingSellableBatch, planLaunchSweep, selectDueForLaunch } from '@/services/batches/batch-status.service';
+import { logError } from '@/lib/log';
 
 function timingSafeEqualStrings(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
@@ -51,9 +52,9 @@ export const GET = apiHandler(async (req: NextRequest) => {
     // (two PRE_SALE/ACTIVE rows for one product) — log and skip rather than
     // fail the whole sweep over one bad row (design D3).
     if (await hasConflictingSellableBatch(batch.productId, batch.id)) {
-      console.error(
-        '[batch-launch-sweep] skipping batch', batch.id,
-        '— product', batch.productId, 'already has a conflicting ACTIVE/PRE_SALE batch',
+      logError(
+        'batch-launch-sweep',
+        `skipping batch ${batch.id} — product ${batch.productId} already has a conflicting ACTIVE/PRE_SALE batch`,
       );
       skipped++;
       continue;

@@ -8,6 +8,7 @@ import { danfeMentionsChave, isPdf } from './danfePdf';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
 import { S3Service } from '@/services/storage/s3.service';
+import { logError } from '@/lib/log';
 
 const CANCEL_WINDOW_MS = 24 * 60 * 60 * 1000;
 const JUSTIFICATIVA_MIN_LENGTH = 15;
@@ -618,7 +619,7 @@ export class FiscalService {
     try {
       return await S3Service.getSignedUrl(key);
     } catch (err) {
-      console.error(`[fiscal.service] DANFE signing failed for order ${orderId}; using the provider URL:`, err);
+      logError('fiscal.service', `DANFE signing failed for order ${orderId}; using the provider URL`, err);
       return fallback;
     }
   }

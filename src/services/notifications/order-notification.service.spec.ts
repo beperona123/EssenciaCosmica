@@ -189,13 +189,13 @@ describe('OrderNotificationService', () => {
     it('dev-mode (no BREVO_API_KEY) logs instead of sending', async () => {
       delete process.env.BREVO_API_KEY;
       mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
-      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
       await sendOrderConfirmedEmail('order-1');
 
       expect(global.fetch).not.toHaveBeenCalled();
-      expect(warnSpy).toHaveBeenCalled();
-      warnSpy.mockRestore();
+      expect(errorSpy).toHaveBeenCalled();
+      errorSpy.mockRestore();
     });
 
     it('throws ExternalServiceError, not a bare Error, when Brevo responds non-ok', async () => {

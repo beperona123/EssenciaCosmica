@@ -1,3 +1,5 @@
+import { logError } from '@/lib/log';
+
 /**
  * Cache tags used across the application for tag-based server cache invalidation.
  */
@@ -25,6 +27,6 @@ export async function invalidateTagsServerFree(tags: string | readonly string[])
     }
     await pipeline.exec();
   } catch (error) {
-    console.warn('Failed to record tag invalidation timestamps in Redis:', error);
+    logError('serverFreeInvalidate', 'Failed to record tag invalidation timestamps in Redis', error);
   }
 }

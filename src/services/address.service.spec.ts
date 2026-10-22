@@ -73,14 +73,16 @@ describe('AddressService.assertMatchesCep', () => {
   });
 
   it('accepts when the lookup is unavailable, so an outage never blocks a buyer', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     mockLookup.mockResolvedValue({ ok: false, error: { kind: 'UNAVAILABLE' } });
 
     await expect(
       AddressService.assertMatchesCep({ cep: '01310-100', city: 'Qualquer', state: 'SP' }),
     ).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
+    expect(errorSpy).toHaveBeenCalled();
+    const logged = errorSpy.mock.calls.flat().join(' ');
+    expect(logged).not.toContain('01310-100');
+    errorSpy.mockRestore();
   });
 });
 
