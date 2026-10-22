@@ -52,7 +52,7 @@ export default defineConfig({
     command: webServerCommand,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
-    timeout: 180000,
+    timeout: process.env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS ? Number(process.env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS) : 180000,
     // AbacatePay stays mocked (no real network call, see AbacatePayService)
     // with a short PIX TTL, so `pix-payment-expiry`'s auto-cancel e2e
     // (tests/e2e/pix-expiry.e2e.ts) doesn't need a real sandbox account and

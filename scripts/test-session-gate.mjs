@@ -68,14 +68,29 @@ function writeGateStartSnapshot() {
   }
 }
 
-const MAX_SESSIONS = 3;
+const DEFAULT_MAX_SESSIONS = 3;
 /** First key of the two-key advisory lock; the second is the slot index. */
 const LOCK_NAMESPACE = 7_340_002;
 const POLL_MS = 5_000;
 const WAIT_LOG_EVERY_MS = 30_000;
 
+export function readContendedModeFromLedger(ledgerPath = process.env.ORQ_LEDGER_PATH || path.join(os.homedir(), '.orq', 'ledger.json'), now = new Date()) {
+  try {
+    if (!existsSync(ledgerPath)) return false;
+    const raw = readFileSync(ledgerPath, 'utf8');
+    const parsed = JSON.parse(raw);
+    const cm = parsed?.contendedMode;
+    if (!cm || !cm.until) return false;
+    return new Date(cm.until).getTime() > now.getTime();
+  } catch {
+    // Concurrent write or corrupt read is non-fatal; default to normal mode
+    return false;
+  }
+}
+
 const [command, ...args] = process.argv.slice(2);
-if (!command) {
+const isDirectExecution = process.argv[1] && path.resolve(process.argv[1]).endsWith('test-session-gate.mjs');
+if (isDirectExecution && !command) {
   console.error('[test-session-gate] usage: node scripts/test-session-gate.mjs <command> [...args]');
   process.exit(2);
 }
@@ -105,19 +120,19 @@ async function connect() {
   }
 }
 
-async function tryAcquire(client) {
-  for (let slot = 0; slot < MAX_SESSIONS; slot++) {
+async function tryAcquire(client, maxSessions) {
+  for (let slot = 0; slot < maxSessions; slot++) {
     const { rows } = await client.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [LOCK_NAMESPACE, slot]);
     if (rows[0].ok) return slot;
   }
   return null;
 }
 
-async function heldSlots(client) {
+async function heldSlots(client, maxSessions) {
   const { rows } = await client.query(
     `SELECT count(*)::int AS n FROM pg_locks
       WHERE locktype = 'advisory' AND granted AND classid = $1 AND objid < $2`,
-    [LOCK_NAMESPACE, MAX_SESSIONS],
+    [LOCK_NAMESPACE, maxSessions],
   );
   return rows[0].n;
 }
@@ -126,11 +141,13 @@ async function acquire(client) {
   const startedAt = Date.now();
   let lastLog = 0;
   for (;;) {
-    const slot = await tryAcquire(client);
-    if (slot !== null) return slot;
+    const contended = readContendedModeFromLedger();
+    const maxSessions = contended ? 1 : DEFAULT_MAX_SESSIONS;
+    const slot = await tryAcquire(client, maxSessions);
+    if (slot !== null) return { slot, contended, maxSessions };
     if (Date.now() - lastLog >= WAIT_LOG_EVERY_MS) {
       const waited = Math.round((Date.now() - startedAt) / 1000);
-      console.log(`[test-session-gate] ${MAX_SESSIONS} sessões já estão testando; aguardando a vez (${waited}s)…`);
+      console.log(`[test-session-gate] ${maxSessions} sessão(ões) já estão testando${contended ? ' (modo contended)' : ''}; aguardando a vez (${waited}s)…`);
       lastLog = Date.now();
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
@@ -153,31 +170,47 @@ function run(env) {
   });
 }
 
-const env = { ...process.env };
-if (!process.env.CI) {
-  try {
-    await waitForForeignDevOrQaLock();
-  } catch (err) {
-    console.error(err instanceof Error ? err.message : String(err));
-    process.exit(1);
-  }
-}
-let client = process.env.CI ? null : await connect();
-if (client) {
-  try {
-    await acquire(client);
-    writeGateStartSnapshot();
-    const others = (await heldSlots(client)) - 1;
-    if (others > 0 && !env.PLAYWRIGHT_WORKERS) {
-      env.PLAYWRIGHT_WORKERS = '1';
-      console.log(`[test-session-gate] ${others} outra(s) sessão(ões) testando; e2e com 1 worker.`);
+if (isDirectExecution) {
+  const env = { ...process.env };
+  if (!process.env.CI) {
+    try {
+      await waitForForeignDevOrQaLock();
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : String(err));
+      process.exit(1);
     }
-  } catch (err) {
-    console.warn(`[test-session-gate] falha no Postgres (${err.message}); rodando sem limite de sessões.`);
-    await client.end().catch(() => {});
-    client = null;
   }
+  const contendedNow = !process.env.CI && readContendedModeFromLedger();
+  if (contendedNow) {
+    env.PLAYWRIGHT_WORKERS = '1';
+    if (!env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS) {
+      env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS = '480000';
+    }
+  }
+  let client = process.env.CI ? null : await connect();
+  if (client) {
+    try {
+      const { contended } = await acquire(client);
+      writeGateStartSnapshot();
+      const others = (await heldSlots(client, DEFAULT_MAX_SESSIONS)) - 1;
+      if ((others > 0 || contended) && !env.PLAYWRIGHT_WORKERS) {
+        env.PLAYWRIGHT_WORKERS = '1';
+      }
+      if (contended) {
+        if (!env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS) {
+          env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS = '480000';
+        }
+        console.log('[test-session-gate] Modo contended ativo (1 vaga, PLAYWRIGHT_WORKERS=1, timeout 480s).');
+      } else if (others > 0) {
+        console.log(`[test-session-gate] ${others} outra(s) sessão(ões) testando; e2e com 1 worker.`);
+      }
+    } catch (err) {
+      console.warn(`[test-session-gate] falha no Postgres (${err.message}); rodando sem limite de sessões.`);
+      await client.end().catch(() => {});
+      client = null;
+    }
+  }
+  const code = await run(env);
+  await client?.end().catch(() => {});
+  process.exit(code);
 }
-const code = await run(env);
-await client?.end().catch(() => {});
-process.exit(code);
