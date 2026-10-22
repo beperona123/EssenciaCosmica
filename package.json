@@ -7,6 +7,7 @@
     "dev": "next dev",
     "dev:remote": "tsx scripts/dev-remote.ts",
     "dev:webhooks": "tsx scripts/dev-webhooks.ts",
+    "qa:dev": "tsx scripts/qa-dev.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
