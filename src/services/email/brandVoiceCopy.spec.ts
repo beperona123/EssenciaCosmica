@@ -43,7 +43,7 @@ jest.mock('@/services/storage/s3.service', () => ({
 
 import * as emailService from '@/services/email.service';
 import * as orderNotifications from '@/services/notifications/order-notification.service';
-import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail, sendEmailChangedNoticeEmail } from '@/services/email.service';
+import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail, sendEmailChangedNoticeEmail, sendPasswordAccountGoogleAttemptNoticeEmail, sendAdminStorefrontAttemptAlertEmail } from '@/services/email.service';
 import {
   sendOrderConfirmedEmail,
   sendCancelledEmail,
@@ -99,6 +99,8 @@ const EMAILS: Array<[string, () => Promise<unknown>]> = [
   ['código de acesso: novo e-mail', () => sendOTPEmail('nova@example.com', '123456', 'email-change')],
   ['aviso: conta vinculada ao Google', () => sendGoogleAccountNoticeEmail('ana@example.com')],
   ['aviso: conta já existente', () => sendExistingAccountNoticeEmail('ana@example.com')],
+  ['aviso: conta com senha, tentativa pelo Google', () => sendPasswordAccountGoogleAttemptNoticeEmail('ana@example.com')],
+  ['alerta: tentativa na loja com e-mail de admin', () => sendAdminStorefrontAttemptAlertEmail('admin@example.com', 'senha')],
   ['aviso: e-mail da conta alterado', () => sendEmailChangedNoticeEmail('ana@example.com', 'nova@example.com')],
   ['pedido confirmado', () => sendOrderConfirmedEmail('order-1')],
   ['pedido cancelado', () => sendCancelledEmail('order-1', 'Pagamento recusado pelo banco.')],
@@ -115,6 +117,8 @@ const COVERED_SENDERS = [
   'sendGoogleAccountNoticeEmail',
   'sendExistingAccountNoticeEmail',
   'sendEmailChangedNoticeEmail',
+  'sendPasswordAccountGoogleAttemptNoticeEmail',
+  'sendAdminStorefrontAttemptAlertEmail',
   'sendOrderConfirmedEmail',
   'sendCancelledEmail',
   'sendShippedEmail',
@@ -161,7 +165,7 @@ describe('transactional email copy follows the brand voice', () => {
   });
 
   it('covers all 14 transactional emails', () => {
-    expect(EMAILS).toHaveLength(14);
+    expect(EMAILS).toHaveLength(16);
   });
 
   it('covers every email sender the services export, so a new one cannot skip the check', () => {

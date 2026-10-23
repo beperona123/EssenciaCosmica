@@ -1,7 +1,14 @@
 import { redis } from '@/lib/redis';
 import { mockOtp } from '@/lib/env';
 import crypto from 'crypto';
-import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail } from './email.service';
+import {
+  sendOTPEmail,
+  sendGoogleAccountNoticeEmail,
+  sendExistingAccountNoticeEmail,
+  sendPasswordAccountGoogleAttemptNoticeEmail,
+  sendAdminStorefrontAttemptAlertEmail,
+} from './email.service';
+import { NoticeLimiter, type NoticeKind } from '@/lib/noticeLimiter';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
 import { signAccessToken, JwtPayload, SessionRealm } from '@/lib/auth/jwt';
 import { decodeJwt } from 'jose';
@@ -241,6 +248,25 @@ export class AuthService {
   }
 
   /**
+   * Best-effort, rate-limited notice about a wrong-method sign-in
+   * (`cross-provider-login-notices`). Whatever goes wrong here (limiter, delivery)
+   * is logged and never changes the auth response.
+   */
+  private static async sendLoginNotice(kind: NoticeKind, email: string, send: () => Promise<unknown>): Promise<void> {
+    try {
+      if (await NoticeLimiter.shouldSend(kind, email)) await send();
+    } catch (error) {
+      logServerError('Auth', `loginNotice ${kind}`, error);
+    }
+  }
+
+  private static alertAdminOfStorefrontAttempt(email: string, method: 'senha' | 'Google'): Promise<void> {
+    return this.sendLoginNotice('admin_account_storefront_attempt', email, () =>
+      sendAdminStorefrontAttemptAlertEmail(email, method, new Date()),
+    );
+  }
+
+  /**
    * An unknown email sends nothing and can't fail, so a failed send for a
    * known one is logged and swallowed rather than told apart
    * (`user-safe-error-messages` D4). The screen offers "Gerar novamente".
@@ -408,6 +434,12 @@ export class AuthService {
     const user = await db.orm.public.User.where({ email }).first();
     const provider = authProviderOf(user?.authProvider);
     const isAdmin = user?.role === 'ADMIN';
+
+    if (user && provider === 'GOOGLE' && user.role === 'CUSTOMER') {
+      await this.sendLoginNotice('google_account_password_attempt', email, () => sendGoogleAccountNoticeEmail(email));
+    } else if (isAdmin && !options?.allowAdmin) {
+      await this.alertAdminOfStorefrontAttempt(email, 'senha');
+    }
 
     if (
       !user ||
@@ -724,17 +756,25 @@ export class AuthService {
     email = email.trim().toLowerCase();
     let isNewUser = false;
 
+    // Notices go out after the transaction rolls back, never while it holds a connection.
+    const refusal: { notice?: () => Promise<void> } = {};
+
     const { accessToken, rawRefreshToken, isProfileComplete } = await db.transaction(async (tx) => {
       let user = await tx.orm.public.User.where({ email }).first();
 
       if (user) {
         if (user.role === 'ADMIN') {
           logError('AuthService', `Google sign-in refused for admin user id ${user.id}`);
+          refusal.notice = () => this.alertAdminOfStorefrontAttempt(email, 'Google');
           throw new AuthenticationError('Acesso não permitido', 'GOOGLE_AUTH_FAILED');
         }
 
         const provider = authProviderOf(user.authProvider);
         if (provider === 'LOCAL') {
+          refusal.notice = () =>
+            this.sendLoginNotice('password_account_google_attempt', email, () =>
+              sendPasswordAccountGoogleAttemptNoticeEmail(email),
+            );
           throw new ConflictError('Este e-mail já está em uso por uma conta local. Faça login com sua senha.', 'OAUTH_CONFLICT');
         }
 
@@ -775,6 +815,9 @@ export class AuthService {
       });
 
       return { accessToken: token, rawRefreshToken: raw, isProfileComplete: profileComplete };
+    }).catch(async (error: unknown) => {
+      await refusal.notice?.();
+      throw error;
     });
 
     // Note: expired session cleanup is handled by a scheduled background job.
