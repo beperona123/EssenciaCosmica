@@ -64,6 +64,26 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // `log-hygiene` "Server code logs only through the log module":
+  // Disallow direct console calls in server code, requiring `src/lib/log.ts`.
+  {
+    files: [
+      "src/services/**/*.{ts,tsx}",
+      "src/actions/**/*.{ts,tsx}",
+      "src/app/api/**/*.{ts,tsx}",
+      "src/lib/**/*.{ts,tsx}",
+      "src/proxy.ts",
+      "src/instrumentation*.ts",
+    ],
+    ignores: [
+      "src/lib/log.ts",
+      "**/*.spec.{ts,tsx}",
+      "**/*.test.{ts,tsx}",
+    ],
+    rules: {
+      "no-console": "error",
+    },
+  },
 ]);
 
 export default eslintConfig;

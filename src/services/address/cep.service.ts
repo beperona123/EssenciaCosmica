@@ -2,6 +2,7 @@ import { redis } from '@/lib/redis';
 import { isMockEnabled } from '@/lib/env';
 import { ok, err, type Result } from '@/lib/result';
 import { queryBrasilApi, queryViaCep, type CepAddress } from './cepProviders';
+import { logError } from '@/lib/log';
 
 export type { CepAddress };
 
@@ -44,7 +45,7 @@ async function readCache(cep: string): Promise<CachedAnswer | null> {
     return raw ? (JSON.parse(raw) as CachedAnswer) : null;
   } catch (error) {
     // The lookup still works without the cache; say so, or a dead cache goes unnoticed.
-    console.warn(`[CepService] cache read failed for ${cep}; looking it up:`, error);
+    logError('CepService', 'cache read failed; looking it up', error);
     return null;
   }
 }
@@ -55,7 +56,7 @@ async function writeCache(cep: string, answer: CachedAnswer): Promise<void> {
     await redis.set(cacheKey(cep), JSON.stringify(answer), 'EX', ttl);
   } catch (error) {
     // A cache miss next time is fine, but not a silent one.
-    console.warn(`[CepService] cache write failed for ${cep}:`, error);
+    logError('CepService', 'cache write failed', error);
   }
 }
 

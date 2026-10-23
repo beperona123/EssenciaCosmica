@@ -11,6 +11,7 @@ import { PaymentExpiryService } from '@/services/payments/payment-expiry.service
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { S3Service } from '@/services/storage/s3.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';
+import { logError } from '@/lib/log';
 
 /** Signed URL for a stored object, falling back to a provider-hosted URL (or `null`) when there's nothing to sign, or signing fails. */
 async function safeSignedUrl(key: string | null | undefined, fallback: string | null | undefined): Promise<string | null> {
@@ -57,7 +58,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
   // fresh history row is picked up in the same response. Neither ever throws.
   const reconciled = await PaymentExpiryService.reconcile(order);
   await ShipmentService.reconcileOpenShipments([id]).catch((err) => {
-    console.error(`[admin/orders/${id}] reconcileOpenShipments failed:`, err);
+    logError('admin/orders/[id]', `reconcileOpenShipments failed for order ${id}`, err);
   });
 
   // Re-read: the shipment reconcile above may have advanced the order's

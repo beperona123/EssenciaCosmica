@@ -14,6 +14,7 @@ import {
   NotFoundError,
   logServerError,
 } from '@/lib/errors';
+import { logError } from '@/lib/log';
 
 import { db } from '@/prisma/db';
 
@@ -63,6 +64,7 @@ async function deliverRegistrationEmail(send: () => Promise<unknown>): Promise<v
     await send();
   } catch (cause) {
     const detail = cause instanceof Error ? cause.message : String(cause);
+    logError('auth.service', `Registration email not delivered: ${detail}`, cause);
     throw new ExternalServiceError(`Registration email not delivered: ${detail}`, {
       code: 'EMAIL_DELIVERY_FAILED',
       userMessage: EMAIL_DELIVERY_FAILED_MESSAGE,
@@ -727,7 +729,7 @@ export class AuthService {
 
       if (user) {
         if (user.role === 'ADMIN') {
-          console.warn(`[AuthService] Google sign-in refused for admin user id ${user.id}`);
+          logError('AuthService', `Google sign-in refused for admin user id ${user.id}`);
           throw new AuthenticationError('Acesso não permitido', 'GOOGLE_AUTH_FAILED');
         }
 
@@ -737,7 +739,7 @@ export class AuthService {
         }
 
         if (provider !== 'GOOGLE' || user.role !== 'CUSTOMER') {
-          console.warn(`[AuthService] Google sign-in refused for user id ${user.id} with provider ${user.authProvider} and role ${user.role}`);
+          logError('AuthService', `Google sign-in refused for user id ${user.id} with provider ${user.authProvider} and role ${user.role}`);
           throw new AuthenticationError('Acesso não permitido', 'GOOGLE_AUTH_FAILED');
         }
       } else {

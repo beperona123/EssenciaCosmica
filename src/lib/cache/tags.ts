@@ -1,5 +1,6 @@
 import { revalidateTag } from 'next/cache';
 import { CACHE_TAGS, type CacheTag, invalidateTagsServerFree } from './serverFreeInvalidate';
+import { logError } from '@/lib/log';
 
 export { CACHE_TAGS, invalidateTagsServerFree };
 export type { CacheTag };
@@ -14,7 +15,7 @@ export async function invalidateTags(tags: string | readonly string[]): Promise<
     try {
       revalidateTag(tag, { expire: 0 });
     } catch (err) {
-      console.warn(`revalidateTag failed for tag "${tag}":`, err);
+      logError('cache/tags', `revalidateTag failed for tag "${tag}"`, err);
     }
   }
   await invalidateTagsServerFree(tagList);
@@ -28,6 +29,6 @@ export async function invalidateTags(tags: string | readonly string[]): Promise<
 export function invalidateCacheTag(tag: CacheTag): void {
   revalidateTag(tag, { expire: 0 });
   invalidateTagsServerFree([tag]).catch((err) => {
-    console.warn('Failed to coordinate cache tag invalidation via Redis:', err);
+    logError('cache/tags', 'Failed to coordinate cache tag invalidation via Redis', err);
   });
 }

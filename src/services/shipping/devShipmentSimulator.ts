@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { InfrastructureError } from '@/lib/errors';
 import { publicAppUrl } from '@/lib/env';
+import { logError } from '@/lib/log';
 
 export interface SuperFreteWebhookData {
   id: string;
@@ -182,7 +183,7 @@ async function defaultWebhookDispatcher(
     });
     return res;
   } catch (err) {
-    console.error(`[devShipmentSimulator] Failed to POST simulated webhook to ${url}:`, err);
+    logError('devShipmentSimulator', `Failed to POST simulated webhook to ${url}`, err);
     return null;
   }
 }
@@ -258,7 +259,7 @@ export function scheduleDevShipmentSimulation(
       const signature = signSuperFreteWebhookBody(event, secret);
       await dispatcher(event, signature);
     } catch (err) {
-      console.error(`[devShipmentSimulator] Error dispatching simulated step ${stepName}:`, err);
+      logError('devShipmentSimulator', `Error dispatching simulated step ${stepName}`, err);
     }
 
     if (state.cancelled) return;

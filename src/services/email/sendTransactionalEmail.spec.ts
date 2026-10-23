@@ -48,12 +48,16 @@ describe('sendTransactionalEmail (transactional-email-presentation "Email images
     global.fetch = originalFetch;
   });
 
-  it('sends nothing while the email mock is on (test tier)', async () => {
+  it('sends nothing while the email mock is on (test tier) and does not log recipient', async () => {
     process.env.APP_ENV = 'test';
     process.env.MOCK_OTP = '123456';
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(sendTransactionalEmail(EMAIL)).resolves.toBeNull();
     expect(global.fetch).not.toHaveBeenCalled();
     expect(mockSendSmtp).not.toHaveBeenCalled();
+    const logged = warnSpy.mock.calls.flat().join(' ');
+    expect(logged).not.toContain('a@test.com');
+    warnSpy.mockRestore();
   });
 
   it('dev sends through the SMTP relay with every image inline, never the HTTP API', async () => {

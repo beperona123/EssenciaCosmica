@@ -1,6 +1,7 @@
 import { AbacatePayService } from './abacatepay.service';
 import { OrderService } from '@/services/orders/order.service';
 import { PIX_EXPIRY_CANCELLATION_REASON } from '@/lib/constants/order-status';
+import { logError } from '@/lib/log';
 
 /** Loosest shape `reconcile` needs off an order row — real rows carry more. */
 export interface ReconcilableOrder {
@@ -44,7 +45,7 @@ export class PaymentExpiryService {
       );
       return cancelled as T;
     } catch (err) {
-      console.error(`[PaymentExpiryService] reconcile failed for order ${order.id}:`, err);
+      logError('PaymentExpiryService', `reconcile failed for order ${order.id}`, err);
       return order;
     }
   }

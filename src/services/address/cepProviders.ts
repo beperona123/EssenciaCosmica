@@ -4,6 +4,8 @@
  * (`scripts/cep-live-check.ts`) exercises exactly this parsing.
  */
 
+import { logError } from '@/lib/log';
+
 export interface CepAddress {
   /** 8 digits, no hyphen. */
   cep: string;
@@ -30,7 +32,17 @@ function address(raw: { cep: string; street?: string; neighborhood?: string; cit
   };
 }
 
+function sanitizeProviderUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname.replace(/\d{8}/g, '[REDACTED]')}`;
+  } catch {
+    return url.replace(/\d{8}/g, '[REDACTED]');
+  }
+}
+
 async function fetchJson(url: string): Promise<{ status: number; body: unknown } | null> {
+  const sanitizedUrl = sanitizeProviderUrl(url);
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { Accept: 'application/json' } });
     let body: unknown = null;
@@ -38,13 +50,13 @@ async function fetchJson(url: string): Promise<{ status: number; body: unknown }
       body = await res.json();
     } catch (error) {
       // A non-JSON answer reads as "no address"; the status still counts.
-      console.warn(`[cepProviders] ${url} answered ${res.status} without JSON:`, error);
+      logError('cepProviders', `${sanitizedUrl} answered ${res.status} without JSON`, error);
       body = null;
     }
     return { status: res.status, body };
   } catch (error) {
     // Network error or timeout: the lookup moves on to the next provider.
-    console.warn(`[cepProviders] ${url} failed:`, error);
+    logError('cepProviders', `${sanitizedUrl} failed`, error);
     return null;
   }
 }

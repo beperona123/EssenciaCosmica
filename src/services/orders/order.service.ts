@@ -22,6 +22,7 @@ import {
   sendShippedEmail,
 } from '@/services/notifications/order-notification.service';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
+import { logError } from '@/lib/log';
 import type {
   CreateOrderInput,
   CreatedOrder,
@@ -484,7 +485,7 @@ export class OrderService {
       try {
         await ReservationService.releaseCartHolds(cartToken);
       } catch (relErr) {
-        console.error('[order.service] releaseCartHolds after order', created.id, 'failed:', relErr);
+        logError('order.service', `releaseCartHolds after order ${created.id} failed`, relErr);
       }
     }
 
@@ -510,7 +511,7 @@ export class OrderService {
 
     const reconciled = await PaymentExpiryService.reconcile(order);
     await ShipmentService.reconcileOpenShipments([id]).catch((err) => {
-      console.error(`[order.service] reconcileOpenShipments failed for order ${id}:`, err);
+      logError('order.service', `reconcileOpenShipments failed for order ${id}`, err);
     });
 
     const fresh = (await db.orm.public.Order.where({ id }).first()) ?? reconciled;
@@ -556,7 +557,7 @@ export class OrderService {
     // Neither ever throws.
     const reconciled = await PaymentExpiryService.reconcileMany(pageOrders);
     await ShipmentService.reconcileOpenShipments(pageOrders.map((o) => o.id)).catch((err) => {
-      console.error('[order.service] reconcileOpenShipments failed for a page of orders:', err);
+      logError('order.service', 'reconcileOpenShipments failed for a page of orders', err);
     });
 
     // Re-read: the shipment reconcile above may have advanced an order's
@@ -626,7 +627,7 @@ export class OrderService {
     // never exposed before SHIPPED; a lookup failure just omits the link.
     const danfeUrl = owned.status === 'SHIPPED' || owned.status === 'DELIVERED'
       ? await FiscalService.authorizedDanfeUrl(id).catch((err) => {
-          console.error(`[order.service] authorizedDanfeUrl failed for order ${id}:`, err);
+          logError('order.service', `authorizedDanfeUrl failed for order ${id}`, err);
           return null;
         })
       : null;
@@ -689,10 +690,10 @@ export class OrderService {
 
     if (changed) {
       sendOrderConfirmedEmail(orderId).catch((err) => {
-        console.error(`[order.service] sendOrderConfirmedEmail failed for order ${orderId}:`, err);
+        logError('order.service', `sendOrderConfirmedEmail failed for order ${orderId}`, err);
       });
       sendAdminOrderConfirmedEmail(orderId).catch((err) => {
-        console.error(`[order.service] sendAdminOrderConfirmedEmail failed for order ${orderId}:`, err);
+        logError('order.service', `sendAdminOrderConfirmedEmail failed for order ${orderId}`, err);
       });
     }
 
@@ -753,7 +754,7 @@ export class OrderService {
     // fiscal (`order-lifecycle-notifications` "Shipped email with tracking").
     if (toStatus === 'SHIPPED') {
       sendShippedEmail(orderId).catch((err) => {
-        console.error(`[order.service] sendShippedEmail failed for order ${orderId}:`, err);
+        logError('order.service', `sendShippedEmail failed for order ${orderId}`, err);
       });
     }
 
@@ -782,7 +783,7 @@ export class OrderService {
 
       await FiscalService.emitForOrder(orderId);
     } catch (err) {
-      console.error(`[order.service] NF-e emission on separation failed for order ${orderId}:`, err);
+      logError('order.service', `NF-e emission on separation failed for order ${orderId}`, err);
       await AdminTaskService.raise('NFE_EMISSION_FAILED', {
         orderId,
         title: 'Falha ao emitir NF-e na separação do pedido',
@@ -917,7 +918,7 @@ export class OrderService {
       }
       await this.cascadeCancel(orderId, reason);
       sendCancelledEmail(orderId, reason).catch((err) => {
-        console.error(`[order.service] sendCancelledEmail failed for order ${orderId}:`, err);
+        logError('order.service', `sendCancelledEmail failed for order ${orderId}`, err);
       });
     }
 

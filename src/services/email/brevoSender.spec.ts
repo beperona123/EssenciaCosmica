@@ -22,11 +22,15 @@ describe('sendBrevoEmail', () => {
     process.env.MOCK_OTP = originalMockOtp;
   });
 
-  it('does not call fetch and returns null when BREVO_API_KEY is missing', async () => {
+  it('does not call fetch, returns null, and logs without recipient when BREVO_API_KEY is missing', async () => {
     delete process.env.BREVO_API_KEY;
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const result = await sendBrevoEmail({ to: 'a@test.com', subject: 'Subj', htmlContent: '<p>x</p>' });
     expect(result).toBeNull();
     expect(global.fetch).not.toHaveBeenCalled();
+    const logged = warnSpy.mock.calls.flat().join(' ');
+    expect(logged).not.toContain('a@test.com');
+    warnSpy.mockRestore();
   });
 
   it('does not call fetch and returns null when MOCK_OTP is set', async () => {

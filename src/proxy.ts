@@ -15,6 +15,7 @@ import {
 import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
 import { isNeverCachePageRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
 import type { SessionRealm } from '@/lib/auth/jwt';
+import { logError } from '@/lib/log';
 
 const REMOTE_PREVIEW_PATH = '/remote-preview';
 
@@ -95,7 +96,7 @@ async function resolveSession(
     }
     return { payload: refreshed.payload, realm, setCookies: refreshed.setCookies };
   } catch (error) {
-    console.error('Failed to refresh token in proxy:', error);
+    logError('proxy', 'Failed to refresh token in proxy', error);
     return { payload: null, realm };
   }
 }

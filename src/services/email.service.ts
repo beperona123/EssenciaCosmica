@@ -6,6 +6,7 @@ import { sendTransactionalEmail } from './email/sendTransactionalEmail';
 import { escapeHtml } from './email/renderEmail';
 import type { BrevoSendResult } from './email/brevoSender';
 import { OTP_TTL_SECONDS } from './otpConfig';
+import { logError } from '@/lib/log';
 
 export type { OtpPurpose } from './email/otpCopy';
 export type { BrevoSendResult } from './email/brevoSender';
@@ -17,7 +18,7 @@ export async function sendOTPEmail(email: string, code: string, purpose: OtpPurp
   // Kept as its own early mock bypass (rather than relying solely on
   // sendTransactionalEmail's) so the actual OTP code still shows up in the console.
   if (isMockEnabled('MOCK_OTP')) {
-    console.warn(`[MOCK] OTP for ${email} is ${code}`);
+    logError('email.service', `[MOCK] OTP code is ${code}`);
     return null;
   }
 
