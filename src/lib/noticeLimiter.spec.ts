@@ -1,7 +1,7 @@
 import { NoticeLimiter } from './noticeLimiter';
 import { redis } from '@/lib/redis';
 
-jest.mock('@/lib/redis', () => ({ redis: { set: jest.fn() } }));
+jest.mock('@/lib/redis', () => ({ redis: { set: jest.fn(), del: jest.fn() } }));
 
 const mockSet = redis.set as jest.Mock;
 
@@ -34,5 +34,12 @@ describe('NoticeLimiter.shouldSend', () => {
     await NoticeLimiter.shouldSend('admin_account_storefront_attempt', 'A@B.com ');
     await NoticeLimiter.shouldSend('admin_account_storefront_attempt', 'a@b.com');
     expect(mockSet.mock.calls[0][0]).toBe(mockSet.mock.calls[1][0]);
+  });
+
+  it('release deletes the same key shouldSend set', async () => {
+    mockSet.mockResolvedValue('OK');
+    await NoticeLimiter.shouldSend('admin_account_storefront_attempt', 'a@b.com');
+    await NoticeLimiter.release('admin_account_storefront_attempt', 'A@b.com');
+    expect(redis.del).toHaveBeenCalledWith(mockSet.mock.calls[0][0]);
   });
 });

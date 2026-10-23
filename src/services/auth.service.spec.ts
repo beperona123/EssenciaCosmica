@@ -30,7 +30,7 @@ jest.mock('./email.service', () => ({
 }));
 
 jest.mock('@/lib/noticeLimiter', () => ({
-  NoticeLimiter: { shouldSend: jest.fn().mockResolvedValue(true) },
+  NoticeLimiter: { shouldSend: jest.fn().mockResolvedValue(true), release: jest.fn().mockResolvedValue(undefined) },
 }));
 
 jest.mock('@/lib/auth/password', () => ({
@@ -1113,6 +1113,9 @@ describe('AuthService', () => {
 });
 
 
+// Notices run in the background: let them settle before asserting.
+const flushNotices = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 describe('AuthService cross-provider login notices', () => {
   const asUser = (user: Record<string, unknown>) =>
     mockedDb.orm.public.User.where.mockReturnValue({ first: jest.fn().mockResolvedValue(user) });
@@ -1131,6 +1134,7 @@ describe('AuthService cross-provider login notices', () => {
   it('password login on a Google account: wrong-password response plus the Google notice, once', async () => {
     asUser(googleCustomer);
     await expect(AuthService.login('g@test.com', 'x', '1.1.1.1')).rejects.toThrow('Credenciais inválidas');
+    await flushNotices();
     expect(NoticeLimiter.shouldSend).toHaveBeenCalledWith('google_account_password_attempt', 'g@test.com');
     expect(sendGoogleAccountNoticeEmail).toHaveBeenCalledTimes(1);
     expect(sendGoogleAccountNoticeEmail).toHaveBeenCalledWith('g@test.com');
@@ -1140,6 +1144,7 @@ describe('AuthService cross-provider login notices', () => {
     asUser(googleCustomer);
     (NoticeLimiter.shouldSend as jest.Mock).mockResolvedValue(false);
     await expect(AuthService.login('g@test.com', 'x', '1.1.1.1')).rejects.toThrow('Credenciais inválidas');
+    await flushNotices();
     expect(sendGoogleAccountNoticeEmail).not.toHaveBeenCalled();
   });
 
@@ -1148,7 +1153,9 @@ describe('AuthService cross-provider login notices', () => {
     (sendGoogleAccountNoticeEmail as jest.Mock).mockRejectedValueOnce(new ExternalServiceError('brevo down'));
     const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     await expect(AuthService.login('g@test.com', 'x', '1.1.1.1')).rejects.toThrow('Credenciais inválidas');
+    await flushNotices();
     expect(spy).toHaveBeenCalled();
+    expect(NoticeLimiter.release).toHaveBeenCalledWith('google_account_password_attempt', 'g@test.com');
     spy.mockRestore();
   });
 
@@ -1165,6 +1172,7 @@ describe('AuthService cross-provider login notices', () => {
     const { comparePassword } = await import('@/lib/auth/password');
     (comparePassword as jest.Mock).mockResolvedValueOnce(false);
     await expect(AuthService.login('l@test.com', 'x', '1.1.1.1')).rejects.toThrow('Credenciais inválidas');
+    await flushNotices();
     expect(NoticeLimiter.shouldSend).not.toHaveBeenCalled();
   });
 
@@ -1172,6 +1180,7 @@ describe('AuthService cross-provider login notices', () => {
     asUser(localCustomer);
     const err = await caught(AuthService.googleLoginOrRegister('l@test.com', 'L'));
     expect(err.code).toBe('OAUTH_CONFLICT');
+    await flushNotices();
     expect(NoticeLimiter.shouldSend).toHaveBeenCalledWith('password_account_google_attempt', 'l@test.com');
     expect(sendPasswordAccountGoogleAttemptNoticeEmail).toHaveBeenCalledTimes(1);
     expect(sendPasswordAccountGoogleAttemptNoticeEmail).toHaveBeenCalledWith('l@test.com');
@@ -1181,30 +1190,36 @@ describe('AuthService cross-provider login notices', () => {
     asUser(localCustomer);
     (NoticeLimiter.shouldSend as jest.Mock).mockResolvedValueOnce(false);
     expect((await caught(AuthService.googleLoginOrRegister('l@test.com', 'L'))).code).toBe('OAUTH_CONFLICT');
+    await flushNotices();
     expect(sendPasswordAccountGoogleAttemptNoticeEmail).not.toHaveBeenCalled();
 
     (sendPasswordAccountGoogleAttemptNoticeEmail as jest.Mock).mockRejectedValueOnce(new ExternalServiceError('brevo down'));
     const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     expect((await caught(AuthService.googleLoginOrRegister('l@test.com', 'L'))).code).toBe('OAUTH_CONFLICT');
+    await flushNotices();
     spy.mockRestore();
   });
 
   it('storefront password login with an ADMIN email: generic failure plus the admin alert', async () => {
     asUser(localAdmin);
     await expect(AuthService.login('a@test.com', 'x', '1.1.1.1')).rejects.toThrow('Credenciais inválidas');
+    await flushNotices();
     expect(NoticeLimiter.shouldSend).toHaveBeenCalledWith('admin_account_storefront_attempt', 'a@test.com');
+    await flushNotices();
     expect(sendAdminStorefrontAttemptAlertEmail).toHaveBeenCalledWith('a@test.com', 'senha', expect.any(Date));
   });
 
   it('admin login path (allowAdmin) sends no storefront alert', async () => {
     asUser(localAdmin);
     await AuthService.login('a@test.com', 'x', '1.1.1.1', { allowAdmin: true }).catch(() => undefined);
+    await flushNotices();
     expect(sendAdminStorefrontAttemptAlertEmail).not.toHaveBeenCalled();
   });
 
   it('Google sign-in with an ADMIN email: refused as before plus the admin alert', async () => {
     asUser(localAdmin);
     await expect(AuthService.googleLoginOrRegister('a@test.com', 'A')).rejects.toThrow(AuthenticationError);
+    await flushNotices();
     expect(sendAdminStorefrontAttemptAlertEmail).toHaveBeenCalledWith('a@test.com', 'Google', expect.any(Date));
   });
 
@@ -1212,6 +1227,7 @@ describe('AuthService cross-provider login notices', () => {
     asUser(localAdmin);
     (NoticeLimiter.shouldSend as jest.Mock).mockResolvedValue(false);
     await expect(AuthService.login('a@test.com', 'x', '1.1.1.1')).rejects.toThrow('Credenciais inválidas');
+    await flushNotices();
     expect(sendAdminStorefrontAttemptAlertEmail).not.toHaveBeenCalled();
   });
 });

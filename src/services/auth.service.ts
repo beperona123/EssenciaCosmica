@@ -250,18 +250,28 @@ export class AuthService {
   /**
    * Best-effort, rate-limited notice about a wrong-method sign-in
    * (`cross-provider-login-notices`). Whatever goes wrong here (limiter, delivery)
-   * is logged and never changes the auth response.
+   * is logged and never changes the auth response. Runs in the background so
+   * the response time doesn't depend on Redis or the mail provider. A failed
+   * send frees the hourly slot so the next attempt can retry.
    */
-  private static async sendLoginNotice(kind: NoticeKind, email: string, send: () => Promise<unknown>): Promise<void> {
-    try {
-      if (await NoticeLimiter.shouldSend(kind, email)) await send();
-    } catch (error) {
-      logServerError('Auth', `loginNotice ${kind}`, error);
-    }
+  private static sendLoginNotice(kind: NoticeKind, email: string, send: () => Promise<unknown>): void {
+    void (async () => {
+      try {
+        if (!(await NoticeLimiter.shouldSend(kind, email))) return;
+        try {
+          await send();
+        } catch (error) {
+          await NoticeLimiter.release(kind, email).catch(() => undefined);
+          throw error;
+        }
+      } catch (error) {
+        logServerError('Auth', `loginNotice ${kind}`, error);
+      }
+    })();
   }
 
-  private static alertAdminOfStorefrontAttempt(email: string, method: 'senha' | 'Google'): Promise<void> {
-    return this.sendLoginNotice('admin_account_storefront_attempt', email, () =>
+  private static alertAdminOfStorefrontAttempt(email: string, method: 'senha' | 'Google'): void {
+    this.sendLoginNotice('admin_account_storefront_attempt', email, () =>
       sendAdminStorefrontAttemptAlertEmail(email, method, new Date()),
     );
   }
@@ -436,9 +446,9 @@ export class AuthService {
     const isAdmin = user?.role === 'ADMIN';
 
     if (user && provider === 'GOOGLE' && user.role === 'CUSTOMER') {
-      await this.sendLoginNotice('google_account_password_attempt', email, () => sendGoogleAccountNoticeEmail(email));
+      this.sendLoginNotice('google_account_password_attempt', email, () => sendGoogleAccountNoticeEmail(email));
     } else if (isAdmin && !options?.allowAdmin) {
-      await this.alertAdminOfStorefrontAttempt(email, 'senha');
+      this.alertAdminOfStorefrontAttempt(email, 'senha');
     }
 
     if (
@@ -757,7 +767,7 @@ export class AuthService {
     let isNewUser = false;
 
     // Notices go out after the transaction rolls back, never while it holds a connection.
-    const refusal: { notice?: () => Promise<void> } = {};
+    const refusal: { notice?: () => void } = {};
 
     const { accessToken, rawRefreshToken, isProfileComplete } = await db.transaction(async (tx) => {
       let user = await tx.orm.public.User.where({ email }).first();
