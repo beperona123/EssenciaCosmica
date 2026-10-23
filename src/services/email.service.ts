@@ -57,6 +57,52 @@ export async function sendGoogleAccountNoticeEmail(email: string): Promise<void>
   });
 }
 
+export async function sendPasswordAccountGoogleAttemptNoticeEmail(email: string): Promise<void> {
+  const contentHtml = `
+    <p>Alguém tentou entrar com o Google usando este e-mail.</p>
+    <p>Sua conta usa senha: entre com ela ou redefina-a na página de login.</p>
+    <p>Se não foi você, pode ignorar este e-mail.</p>
+  `;
+  await sendTransactionalEmail({
+    to: email,
+    subject: 'Tentativa de entrada com o Google na sua conta',
+    template: 'generic',
+    vars: {
+      title: 'Sua conta usa senha',
+      previewText: 'Alguém tentou entrar com o Google usando este e-mail.',
+      content: contentHtml,
+    },
+    raw: ['content'],
+  });
+}
+
+export type StorefrontAttemptMethod = 'senha' | 'Google';
+
+/** Security alert to an admin whose email was used on the storefront sign-in. No sign-in link. */
+export async function sendAdminStorefrontAttemptAlertEmail(
+  email: string,
+  method: StorefrontAttemptMethod,
+  attemptedAt: Date = new Date(),
+): Promise<void> {
+  const when = attemptedAt.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  const contentHtml = `
+    <p>Alguém tentou entrar na loja com o e-mail da sua conta de administrador (${escapeHtml(method)}, ${escapeHtml(when)}).</p>
+    <p>O painel só é acessado por /admin/login.</p>
+    <p>Se não foi você, troque sua senha.</p>
+  `;
+  await sendTransactionalEmail({
+    to: email,
+    subject: 'Tentativa de entrada na loja com o e-mail de administrador',
+    template: 'generic',
+    vars: {
+      title: 'Alerta de segurança',
+      previewText: 'Alguém tentou entrar na loja com o e-mail da sua conta de administrador.',
+      content: contentHtml,
+    },
+    raw: ['content'],
+  });
+}
+
 export async function sendExistingAccountNoticeEmail(email: string): Promise<void> {
   const contentHtml = `
     <p>Alguém tentou criar uma conta na Essência Cósmica com este e-mail, mas ele já tem uma conta ativa.</p>

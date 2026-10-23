@@ -8,7 +8,7 @@ const originalFetch = global.fetch;
 const originalApiKey = process.env.BREVO_API_KEY;
 const originalMockOtp = process.env.MOCK_OTP;
 
-import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail, sendEmailChangedNoticeEmail } from './email.service';
+import { sendOTPEmail, sendGoogleAccountNoticeEmail, sendExistingAccountNoticeEmail, sendEmailChangedNoticeEmail, sendPasswordAccountGoogleAttemptNoticeEmail, sendAdminStorefrontAttemptAlertEmail } from './email.service';
 import { OTP_TTL_SECONDS } from './otpConfig';
 
 function lastRequestBody(): { subject: string; htmlContent: string; to: Array<{ email: string }> } {
@@ -155,6 +155,42 @@ describe('email.service', () => {
       await sendExistingAccountNoticeEmail('user@test.com');
       const body = lastRequestBody();
       expect(body.subject).toBe('Já existe uma conta com este e-mail');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
+    });
+  });
+
+  describe('sendPasswordAccountGoogleAttemptNoticeEmail', () => {
+    it('throws ExternalServiceError when Brevo responds non-ok', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
+      await expect(sendPasswordAccountGoogleAttemptNoticeEmail('user@test.com')).rejects.toThrow(ExternalServiceError);
+    });
+
+    it('says the account uses a password and how to reset it', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendPasswordAccountGoogleAttemptNoticeEmail('user@test.com');
+      const body = lastRequestBody();
+      expect(body.to).toEqual([expect.objectContaining({ email: 'user@test.com' })]);
+      expect(body.htmlContent).toContain('Sua conta usa senha');
+      expect(body.htmlContent).toContain('redefina-a');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
+    });
+  });
+
+  describe('sendAdminStorefrontAttemptAlertEmail', () => {
+    it('throws ExternalServiceError when Brevo responds non-ok', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
+      await expect(sendAdminStorefrontAttemptAlertEmail('admin@test.com', 'senha')).rejects.toThrow(ExternalServiceError);
+    });
+
+    it('names the method and /admin/login, and carries no sign-in link', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ messageId: 'msg-1' }) });
+      await sendAdminStorefrontAttemptAlertEmail('admin@test.com', 'Google', new Date('2026-10-23T15:00:00Z'));
+      const body = lastRequestBody();
+      expect(body.htmlContent).toContain('conta de administrador');
+      expect(body.htmlContent).toContain('Google');
+      expect(body.htmlContent).toContain('23/10/2026');
+      expect(body.htmlContent).toContain('/admin/login');
+      expect(body.htmlContent).not.toMatch(/href="[^"]*(login|entrar)/i);
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
     });
   });
