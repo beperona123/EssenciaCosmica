@@ -4,6 +4,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { updatePackagingOption } from '@/services/shipping/packaging-catalog.service';
 
 const updatePackagingSchema = z.object({
   name: z.string().min(1).optional(),
@@ -33,18 +34,11 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
   await requireAdmin(req);
   const { id } = await context!.params;
 
-  const existing = await db.orm.public.PackagingOption.where({ id }).first();
-  if (!existing) throw new NotFoundError('Embalagem não encontrada.');
-
   const body = await req.json();
   const parsed = updatePackagingSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
-  const updated = await db.orm.public.PackagingOption.where({ id }).update({
-    ...parsed.data,
-    isPlaceholder: false,
-    updatedAt: new Date(),
-  });
+  const updated = await updatePackagingOption(id, parsed.data);
 
   return NextResponse.json({ data: updated }, { status: 200 });
 });

@@ -6,6 +6,7 @@ import { db } from '@/prisma/db';
 import { productUpdateSchema } from '@/features/admin/schemas/product.schema';
 import { assertActiveCategory } from '@/services/products/category.service';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
+import { deleteProduct } from '@/services/products/product.service';
 
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);
@@ -65,14 +66,7 @@ export const DELETE = apiHandler(async (req: NextRequest, context?: { params: Pr
 
   const { id } = await context!.params;
 
-  const existing = await db.orm.public.Product.where({ id }).first();
-  if (!existing) {
-    throw new NotFoundError('Produto não encontrado.');
-  }
-
-  await db.orm.public.Product.where({ id }).delete();
-
-  await invalidateCatalog(id);
+  await deleteProduct(id);
 
   return NextResponse.json({ success: true }, { status: 200 });
 });

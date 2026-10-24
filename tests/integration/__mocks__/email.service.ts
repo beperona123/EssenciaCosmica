@@ -15,7 +15,17 @@ export function __setFailNextEmailSend(shouldFail: boolean | Error): void {
 }
 
 // Every send is recorded so a test can assert who was (and was not) emailed.
-export type SentEmail = { kind: 'otp' | 'google-notice' | 'existing-account-notice' | 'email-changed-notice'; to: string; detail?: string };
+export type SentEmail = {
+  kind:
+    | 'otp'
+    | 'google-notice'
+    | 'existing-account-notice'
+    | 'email-changed-notice'
+    | 'password-account-google-attempt-notice'
+    | 'admin-storefront-attempt-alert';
+  to: string;
+  detail?: string;
+};
 const sentEmails: SentEmail[] = [];
 
 export function __sentEmails(): readonly SentEmail[] {
@@ -45,6 +55,20 @@ export async function sendOTPEmail(email: string, _code: string, purpose: OtpPur
 export async function sendGoogleAccountNoticeEmail(email: string): Promise<void> {
   failIfArmed('Tentativa de cadastro - Conta Google');
   sentEmails.push({ kind: 'google-notice', to: email });
+}
+
+export async function sendPasswordAccountGoogleAttemptNoticeEmail(email: string): Promise<void> {
+  failIfArmed('Tentativa de entrada com Google em conta com senha');
+  sentEmails.push({ kind: 'password-account-google-attempt-notice', to: email });
+}
+
+export async function sendAdminStorefrontAttemptAlertEmail(
+  email: string,
+  method: string,
+  _attemptedAt?: Date,
+): Promise<void> {
+  failIfArmed('Tentativa de entrada na loja com o e-mail de administrador');
+  sentEmails.push({ kind: 'admin-storefront-attempt-alert', to: email, detail: method });
 }
 
 export async function sendExistingAccountNoticeEmail(email: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { db } from '@/prisma/db';
-import { InfrastructureError } from '@/lib/errors';
+import { ConflictError, InfrastructureError } from '@/lib/errors';
 
 /**
  * The single `StoreConfig` row's non-secret fiscal + carrier configuration
@@ -38,6 +38,8 @@ export interface StoreConfig {
   packingMaxBoxes: number;
   walletLowBalanceThreshold: string | number | null;
   concurrentLabelCap: number;
+  isLaunched: boolean;
+  launchedAt: string | Date | null;
   createdAt: string | Date;
   updatedAt: string | Date;
 }
@@ -96,6 +98,8 @@ const DEFAULTS: Omit<StoreConfig, 'id' | 'singleton' | 'createdAt' | 'updatedAt'
   packingMaxBoxes: 3,
   walletLowBalanceThreshold: null,
   concurrentLabelCap: 5,
+  isLaunched: false,
+  launchedAt: null,
 };
 
 /**
@@ -249,16 +253,8 @@ export async function update(patch: StoreConfigUpdateInput): Promise<StoreConfig
   return updated;
 }
 
-/**
- * Throws `InfrastructureError` when a field a shipping/fiscal operation
- * cannot proceed without (`cnpj`, `superFreteFromCep`, the fiscal identity/
- * address fields) is still blank, or when a SuperFrete identity field is
- * still its seeded placeholder — fails closed rather than letting an
- * operation run against an unconfigured store.
- */
-export async function assertConfigured(): Promise<void> {
-  const config = await get();
-  if (
+export function isConfigComplete(config: StoreConfig): boolean {
+  return !(
     !config.cnpj ||
     !config.superFreteFromCep ||
     !config.razaoSocial ||
@@ -271,7 +267,83 @@ export async function assertConfigured(): Promise<void> {
     !config.uf ||
     config.superFretePlatformName === PLACEHOLDER_SUPERFRETE_PLATFORM_NAME ||
     config.superFreteContactEmail === PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL
-  ) {
+  );
+}
+
+/**
+ * Throws `InfrastructureError` when a field a shipping/fiscal operation
+ * cannot proceed without (`cnpj`, `superFreteFromCep`, the fiscal identity/
+ * address fields) is still blank, or when a SuperFrete identity field is
+ * still its seeded placeholder — fails closed rather than letting an
+ * operation run against an unconfigured store.
+ */
+export async function assertConfigured(): Promise<void> {
+  const config = await get();
+  if (!isConfigComplete(config)) {
     throw new InfrastructureError('Configuração da loja incompleta.');
   }
+}
+
+export interface LaunchReadiness {
+  isReady: boolean;
+  isLaunched: boolean;
+  launchedAt: string | Date | null;
+  checks: {
+    config: boolean;
+    product: boolean;
+    category: boolean;
+    packaging: boolean;
+  };
+}
+
+/**
+ * Evaluates whether the store meets all readiness criteria required for launch:
+ * - Store configuration is complete and non-placeholder
+ * - At least one product exists
+ * - At least one active category exists
+ * - At least one active, non-placeholder packaging option exists
+ */
+export async function getLaunchReadiness(): Promise<LaunchReadiness> {
+  const config = await get();
+  const configReady = isConfigComplete(config);
+
+  const product = await db.orm.public.Product.first();
+  const productReady = Boolean(product);
+
+  const category = await db.orm.public.Category.where({ isActive: true }).first();
+  const categoryReady = Boolean(category);
+
+  const packaging = await db.orm.public.PackagingOption.where({ isActive: true }).first();
+  const packagingReady = Boolean(packaging && !packaging.isPlaceholder);
+
+  const isReady = configReady && productReady && categoryReady && packagingReady;
+
+  return {
+    isReady,
+    isLaunched: config.isLaunched,
+    launchedAt: config.launchedAt,
+    checks: {
+      config: configReady,
+      product: productReady,
+      category: categoryReady,
+      packaging: packagingReady,
+    },
+  };
+}
+
+/**
+ * Marks the store as officially launched if all readiness criteria pass.
+ * Rejects with `ConflictError` if any readiness check fails.
+ */
+export async function launchStore(): Promise<StoreConfig> {
+  const readiness = await getLaunchReadiness();
+  if (!readiness.isReady) {
+    throw new ConflictError('A loja não atende a todos os critérios para lançamento.');
+  }
+
+  const now = new Date();
+  return update({
+    isLaunched: true,
+    launchedAt: readiness.launchedAt ? String(readiness.launchedAt) : now.toISOString(),
+  });
 }

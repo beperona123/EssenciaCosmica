@@ -194,6 +194,7 @@
       "paths": [
         "src/app/admin/(dashboard)/config/**",
         "src/app/api/admin/config/**",
+        "src/app/api/admin/store/**",
         "src/services/config/**",
         "src/features/config/**",
         "src/features/admin/components/StoreConfigForm.tsx"

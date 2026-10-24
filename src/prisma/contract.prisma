@@ -539,6 +539,10 @@ namespace public {
     walletLowBalanceThreshold Numeric(10, 2)?
     concurrentLabelCap      Int                 @default(5)
 
+    // Launch state
+    isLaunched              Boolean             @default(false)
+    launchedAt              TimestampString(3)?
+
     createdAt               TimestampString(3) @default(now())
     updatedAt               TimestampString(3) @default(now())
 

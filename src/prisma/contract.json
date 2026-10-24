@@ -4555,6 +4555,23 @@
                   "kind": "scalar"
                 }
               },
+              "isLaunched": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/bool@1",
+                  "kind": "scalar"
+                }
+              },
+              "launchedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "logradouro": {
                 "nullable": false,
                 "type": {
@@ -4741,6 +4758,12 @@
                 },
                 "insuranceDefaultEnabled": {
                   "column": "insuranceDefaultEnabled"
+                },
+                "isLaunched": {
+                  "column": "isLaunched"
+                },
+                "launchedAt": {
+                  "column": "launchedAt"
                 },
                 "logradouro": {
                   "column": "logradouro"
@@ -8458,6 +8481,23 @@
                   "nativeType": "bool",
                   "nullable": false
                 },
+                "isLaunched": {
+                  "codecId": "pg/bool@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": false
+                  },
+                  "nativeType": "bool",
+                  "nullable": false
+                },
+                "launchedAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "logradouro": {
                   "codecId": "pg/text@1",
                   "default": {
@@ -8873,7 +8913,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "fe75a7cd9d185c23942bd7ce01e298129d74b7035e603808bc6a12a1c9de53bd"
+    "storageHash": "940bd2af69b9cfbece19ee49f478c0582dc59aa0d0821d4c9aedca75a226888c"
   },
   "execution": {
     "executionHash": "acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9",

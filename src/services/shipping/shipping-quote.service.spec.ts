@@ -80,6 +80,8 @@ function baseStoreConfig(overrides: Partial<StoreConfig> = {}): StoreConfig {
     packingMaxBoxes: 3,
     walletLowBalanceThreshold: null,
     concurrentLabelCap: 5,
+    isLaunched: false,
+    launchedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,

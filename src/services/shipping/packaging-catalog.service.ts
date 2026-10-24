@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
+import { ConflictError, NotFoundError } from '@/lib/errors';
 
 /**
  * Unmistakable placeholder box name — an admin replaces it via
@@ -36,4 +37,53 @@ export async function getActivePackagingOptions() {
     updatedAt: new Date(),
   });
   return [seeded];
+}
+
+export interface PackagingOptionUpdateInput {
+  name?: string;
+  innerHeightMm?: number;
+  innerWidthMm?: number;
+  innerLengthMm?: number;
+  maxWeightGrams?: number;
+  emptyWeightGrams?: number;
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
+/**
+ * Ensures that at least one other active packaging option exists before deactivating `id`.
+ * Throws `ConflictError` if `id` is the last remaining active packaging option.
+ */
+export async function assertCanDeactivatePackaging(id: string): Promise<void> {
+  const activeBoxes = await db.orm.public.PackagingOption.where({ isActive: true }).all();
+  const otherActive = activeBoxes.filter((box) => box.id !== id);
+  if (otherActive.length === 0) {
+    throw new ConflictError(
+      'Não é possível desativar a única embalagem ativa.',
+      'LAST_ACTIVE_PACKAGING',
+    );
+  }
+}
+
+/**
+ * Updates a packaging option by id, ensuring that the last active packaging box cannot
+ * be deactivated.
+ */
+export async function updatePackagingOption(id: string, input: PackagingOptionUpdateInput) {
+  const existing = await db.orm.public.PackagingOption.where({ id }).first();
+  if (!existing) {
+    throw new NotFoundError('Embalagem não encontrada.');
+  }
+
+  if (input.isActive === false && existing.isActive) {
+    await assertCanDeactivatePackaging(id);
+  }
+
+  const updated = await db.orm.public.PackagingOption.where({ id }).update({
+    ...input,
+    isPlaceholder: false,
+    updatedAt: new Date(),
+  });
+
+  return updated;
 }

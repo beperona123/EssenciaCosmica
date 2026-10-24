@@ -1,6 +1,10 @@
+import { ConflictError, NotFoundError } from '@/lib/errors';
+
 const mockWhere = jest.fn();
 const mockAll = jest.fn();
 const mockCreate = jest.fn();
+const mockFirst = jest.fn();
+const mockUpdate = jest.fn();
 
 jest.mock('@/prisma/db', () => ({
   db: {
@@ -16,14 +20,14 @@ jest.mock('@/prisma/db', () => ({
   },
 }));
 
-import { getActivePackagingOptions } from './packaging-catalog.service';
+import { getActivePackagingOptions, updatePackagingOption } from './packaging-catalog.service';
 
 const ACTIVE_BOX = { id: 'box-1', isActive: true, isPlaceholder: false };
 const INACTIVE_BOX = { id: 'box-2', isActive: false, isPlaceholder: false };
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockWhere.mockReturnValue({ all: mockAll });
+  mockWhere.mockReturnValue({ all: mockAll, first: mockFirst, update: mockUpdate });
 });
 
 describe('getActivePackagingOptions', () => {
@@ -66,5 +70,56 @@ describe('getActivePackagingOptions', () => {
     expect(mockCreate).not.toHaveBeenCalled();
     expect(mockWhere).toHaveBeenCalledWith({ isActive: true });
     expect(result).toEqual([ACTIVE_BOX]);
+  });
+});
+
+describe('updatePackagingOption — destructive-action guard', () => {
+  it('throws NotFoundError when the packaging option does not exist', async () => {
+    mockFirst.mockResolvedValueOnce(null);
+
+    await expect(updatePackagingOption('nonexistent', { name: 'Box' })).rejects.toThrow(NotFoundError);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('rejects deactivation with ConflictError when it is the last active packaging option', async () => {
+    mockFirst.mockResolvedValueOnce(ACTIVE_BOX);
+    mockAll.mockResolvedValueOnce([ACTIVE_BOX]);
+
+    await expect(updatePackagingOption('box-1', { isActive: false })).rejects.toThrow(ConflictError);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('allows deactivation when other active packaging options exist', async () => {
+    const box2 = { id: 'box-2', isActive: true, isPlaceholder: false };
+    mockFirst.mockResolvedValueOnce(ACTIVE_BOX);
+    mockAll.mockResolvedValueOnce([ACTIVE_BOX, box2]);
+    const updated = { ...ACTIVE_BOX, isActive: false, isPlaceholder: false };
+    mockUpdate.mockResolvedValueOnce(updated);
+
+    const result = await updatePackagingOption('box-1', { isActive: false });
+
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isActive: false,
+        isPlaceholder: false,
+      }),
+    );
+    expect(result).toEqual(updated);
+  });
+
+  it('allows updates to fields other than isActive even on the last active packaging option', async () => {
+    mockFirst.mockResolvedValueOnce(ACTIVE_BOX);
+    const updated = { ...ACTIVE_BOX, name: 'Nova Caixa', isPlaceholder: false };
+    mockUpdate.mockResolvedValueOnce(updated);
+
+    const result = await updatePackagingOption('box-1', { name: 'Nova Caixa' });
+
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Nova Caixa',
+        isPlaceholder: false,
+      }),
+    );
+    expect(result).toEqual(updated);
   });
 });

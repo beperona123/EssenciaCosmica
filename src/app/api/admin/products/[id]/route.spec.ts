@@ -20,6 +20,11 @@ jest.mock('@/lib/cache/catalogCache', () => ({
   invalidateCatalog: (...args: unknown[]) => mockInvalidateCatalog(...args),
 }));
 
+const mockDeleteProduct = jest.fn();
+jest.mock('@/services/products/product.service', () => ({
+  deleteProduct: (...args: unknown[]) => mockDeleteProduct(...args),
+}));
+
 const mockProductFirst = jest.fn();
 const mockProductUpdate = jest.fn();
 const mockProductDelete = jest.fn();
@@ -88,22 +93,20 @@ describe('/api/admin/products/[id]', () => {
   });
 
   describe('DELETE', () => {
-    it('deletes product and calls invalidateCatalog with product id', async () => {
-      mockProductFirst.mockResolvedValueOnce({ id: 'prod-1' });
-      mockProductDelete.mockResolvedValueOnce({});
+    it('deletes product via deleteProduct service', async () => {
+      mockDeleteProduct.mockResolvedValueOnce(undefined);
 
       const res = await DELETE(makeRequest({}), context);
       expect(res.status).toBe(200);
-      expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
-      expect(mockInvalidateCatalog).toHaveBeenCalledWith('prod-1');
+      expect(mockDeleteProduct).toHaveBeenCalledWith('prod-1');
     });
 
-    it('does not call invalidateCatalog if product not found', async () => {
-      mockProductFirst.mockResolvedValueOnce(null);
+    it('returns error status if deleteProduct throws', async () => {
+      const { NotFoundError } = await import('@/lib/errors');
+      mockDeleteProduct.mockRejectedValueOnce(new NotFoundError('Produto não encontrado.'));
 
       const res = await DELETE(makeRequest({}), context);
       expect(res.status).toBe(404);
-      expect(mockInvalidateCatalog).not.toHaveBeenCalled();
     });
   });
 });

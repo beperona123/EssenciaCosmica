@@ -1,6 +1,8 @@
 /**
  * @jest-environment node
  */
+jest.mock('@/prisma/db', () => ({}));
+
 import { ESLint } from 'eslint';
 import path from 'path';
 

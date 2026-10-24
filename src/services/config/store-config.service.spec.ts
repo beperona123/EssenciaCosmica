@@ -1,9 +1,14 @@
-import { InfrastructureError } from '@/lib/errors';
+import { ConflictError, InfrastructureError } from '@/lib/errors';
 
 const mockFirst = jest.fn();
 const mockCreate = jest.fn();
 const mockUpdate = jest.fn();
 const mockWhere = jest.fn(() => ({ update: mockUpdate }));
+const mockProductFirst = jest.fn();
+const mockCategoryWhere = jest.fn();
+const mockCategoryFirst = jest.fn();
+const mockPackagingWhere = jest.fn();
+const mockPackagingFirst = jest.fn();
 
 jest.mock('@/prisma/db', () => ({
   db: {
@@ -13,6 +18,15 @@ jest.mock('@/prisma/db', () => ({
           first: mockFirst,
           create: mockCreate,
           where: mockWhere,
+        },
+        Product: {
+          first: mockProductFirst,
+        },
+        Category: {
+          where: mockCategoryWhere,
+        },
+        PackagingOption: {
+          where: mockPackagingWhere,
         },
       },
     },
@@ -25,6 +39,8 @@ import {
   getStored,
   update,
   assertConfigured,
+  getLaunchReadiness,
+  launchStore,
   __CACHE_TTL_MS,
   PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
   PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL,
@@ -60,6 +76,8 @@ const defaultsRow = () => ({
   packingMaxBoxes: 3,
   walletLowBalanceThreshold: null,
   concurrentLabelCap: 5,
+  isLaunched: false,
+  launchedAt: null,
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
   updatedAt: new Date('2026-01-01T00:00:00.000Z'),
 });
@@ -99,6 +117,11 @@ beforeEach(() => {
   mockCreate.mockReset();
   mockUpdate.mockReset();
   mockWhere.mockClear();
+  mockProductFirst.mockReset();
+  mockCategoryFirst.mockReset();
+  mockPackagingFirst.mockReset();
+  mockCategoryWhere.mockReset().mockReturnValue({ first: mockCategoryFirst });
+  mockPackagingWhere.mockReset().mockReturnValue({ first: mockPackagingFirst });
   clock += __CACHE_TTL_MS * 10;
   jest.setSystemTime(clock);
 });
@@ -449,5 +472,145 @@ describe('StoreConfigService — environment fallbacks for blank fields', () => 
     expect(mockCreate).not.toHaveBeenCalled();
     expect(config.superFretePlatformName).toBe('Essência Cósmica');
     expect(config.superFreteContactEmail).toBe('ops@example.com');
+  });
+
+  describe('getLaunchReadiness', () => {
+    const validConfig = () => ({
+      ...defaultsRow(),
+      cnpj: '12345678000195',
+      razaoSocial: 'Essência Cosmica Ltda',
+      inscricaoEstadual: '123456789',
+      logradouro: 'Rua das Flores',
+      numero: '123',
+      bairro: 'Centro',
+      municipio: 'São Paulo',
+      cep: '01001000',
+      uf: 'SP',
+      superFreteFromCep: '01001000',
+      superFretePlatformName: 'EssenciaCosmica',
+      superFreteContactEmail: 'contato@essenciacosmica.com.br',
+    });
+
+    it('returns isReady: true when all 4 readiness checks pass', async () => {
+      mockFirst.mockResolvedValue(validConfig());
+      mockProductFirst.mockResolvedValue({ id: 'prod-1' });
+      mockCategoryFirst.mockResolvedValue({ id: 'cat-1', isActive: true });
+      mockPackagingFirst.mockResolvedValue({ id: 'pack-1', isActive: true, isPlaceholder: false });
+
+      const readiness = await getLaunchReadiness();
+
+      expect(readiness.isReady).toBe(true);
+      expect(readiness.checks).toEqual({
+        config: true,
+        product: true,
+        category: true,
+        packaging: true,
+      });
+      expect(readiness.isLaunched).toBe(false);
+      expect(readiness.launchedAt).toBeNull();
+    });
+
+    it('returns checks.config: false when store configuration is incomplete', async () => {
+      mockFirst.mockResolvedValue({ ...validConfig(), cnpj: '' });
+      mockProductFirst.mockResolvedValue({ id: 'prod-1' });
+      mockCategoryFirst.mockResolvedValue({ id: 'cat-1', isActive: true });
+      mockPackagingFirst.mockResolvedValue({ id: 'pack-1', isActive: true, isPlaceholder: false });
+
+      const readiness = await getLaunchReadiness();
+
+      expect(readiness.isReady).toBe(false);
+      expect(readiness.checks.config).toBe(false);
+    });
+
+    it('returns checks.product: false when no products exist', async () => {
+      mockFirst.mockResolvedValue(validConfig());
+      mockProductFirst.mockResolvedValue(null);
+      mockCategoryFirst.mockResolvedValue({ id: 'cat-1', isActive: true });
+      mockPackagingFirst.mockResolvedValue({ id: 'pack-1', isActive: true, isPlaceholder: false });
+
+      const readiness = await getLaunchReadiness();
+
+      expect(readiness.isReady).toBe(false);
+      expect(readiness.checks.product).toBe(false);
+    });
+
+    it('returns checks.category: false when no active category exists', async () => {
+      mockFirst.mockResolvedValue(validConfig());
+      mockProductFirst.mockResolvedValue({ id: 'prod-1' });
+      mockCategoryFirst.mockResolvedValue(null);
+      mockPackagingFirst.mockResolvedValue({ id: 'pack-1', isActive: true, isPlaceholder: false });
+
+      const readiness = await getLaunchReadiness();
+
+      expect(readiness.isReady).toBe(false);
+      expect(readiness.checks.category).toBe(false);
+    });
+
+    it('returns checks.packaging: false when no active packaging box exists or only placeholder', async () => {
+      mockFirst.mockResolvedValue(validConfig());
+      mockProductFirst.mockResolvedValue({ id: 'prod-1' });
+      mockCategoryFirst.mockResolvedValue({ id: 'cat-1', isActive: true });
+      mockPackagingFirst.mockResolvedValue(null);
+
+      const readinessNoBox = await getLaunchReadiness();
+      expect(readinessNoBox.isReady).toBe(false);
+      expect(readinessNoBox.checks.packaging).toBe(false);
+
+      mockPackagingFirst.mockResolvedValue({ id: 'pack-placeholder', isActive: true, isPlaceholder: true });
+      const readinessPlaceholder = await getLaunchReadiness();
+      expect(readinessPlaceholder.isReady).toBe(false);
+      expect(readinessPlaceholder.checks.packaging).toBe(false);
+    });
+  });
+
+  describe('launchStore', () => {
+    const validConfig = () => ({
+      ...defaultsRow(),
+      cnpj: '12345678000195',
+      razaoSocial: 'Essência Cosmica Ltda',
+      inscricaoEstadual: '123456789',
+      logradouro: 'Rua das Flores',
+      numero: '123',
+      bairro: 'Centro',
+      municipio: 'São Paulo',
+      cep: '01001000',
+      uf: 'SP',
+      superFreteFromCep: '01001000',
+      superFretePlatformName: 'EssenciaCosmica',
+      superFreteContactEmail: 'contato@essenciacosmica.com.br',
+    });
+
+    it('rejects with ConflictError when store is not ready to launch', async () => {
+      mockFirst.mockResolvedValue({ ...validConfig(), cnpj: '' });
+      mockProductFirst.mockResolvedValue(null);
+      mockCategoryFirst.mockResolvedValue(null);
+      mockPackagingFirst.mockResolvedValue(null);
+
+      await expect(launchStore()).rejects.toThrow(ConflictError);
+    });
+
+    it('sets isLaunched to true and returns updated config when ready', async () => {
+      mockFirst.mockResolvedValue(validConfig());
+      mockProductFirst.mockResolvedValue({ id: 'prod-1' });
+      mockCategoryFirst.mockResolvedValue({ id: 'cat-1', isActive: true });
+      mockPackagingFirst.mockResolvedValue({ id: 'pack-1', isActive: true, isPlaceholder: false });
+
+      const updatedRow = {
+        ...validConfig(),
+        isLaunched: true,
+        launchedAt: new Date().toISOString(),
+      };
+      mockUpdate.mockResolvedValue(updatedRow);
+
+      const result = await launchStore();
+
+      expect(mockUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          isLaunched: true,
+          launchedAt: expect.any(String),
+        }),
+      );
+      expect(result.isLaunched).toBe(true);
+    });
   });
 });

@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'fe75a7cd9d185c23942bd7ce01e298129d74b7035e603808bc6a12a1c9de53bd'>;
+  StorageHashBase<'940bd2af69b9cfbece19ee49f478c0582dc59aa0d0821d4c9aedca75a226888c'>;
 export type ExecutionHash =
   ExecutionHashBase<'acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9'>;
 export type ProfileHash =
@@ -684,6 +684,8 @@ export type FieldOutputTypes = {
       readonly packingMaxBoxes: CodecTypes['pg/int4@1']['output'];
       readonly walletLowBalanceThreshold: Numeric<10, 2> | null;
       readonly concurrentLabelCap: CodecTypes['pg/int4@1']['output'];
+      readonly isLaunched: CodecTypes['pg/bool@1']['output'];
+      readonly launchedAt: TimestampString<3> | null;
       readonly createdAt: TimestampString<3>;
       readonly updatedAt: TimestampString<3>;
     };
@@ -1142,6 +1144,8 @@ export type FieldInputTypes = {
       readonly packingMaxBoxes: CodecTypes['pg/int4@1']['input'];
       readonly walletLowBalanceThreshold: CodecTypes['pg/numeric@1']['input'] | null;
       readonly concurrentLabelCap: CodecTypes['pg/int4@1']['input'];
+      readonly isLaunched: CodecTypes['pg/bool@1']['input'];
+      readonly launchedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
@@ -1583,6 +1587,8 @@ export type StorageColumnTypes = {
       readonly inscricaoEstadual: CodecTypes['pg/text@1']['output'];
       readonly instagramUrl: CodecTypes['pg/text@1']['output'] | null;
       readonly insuranceDefaultEnabled: CodecTypes['pg/bool@1']['output'];
+      readonly isLaunched: CodecTypes['pg/bool@1']['output'];
+      readonly launchedAt: TimestampString<3> | null;
       readonly logradouro: CodecTypes['pg/text@1']['output'];
       readonly municipio: CodecTypes['pg/text@1']['output'];
       readonly municipioIbge: CodecTypes['pg/text@1']['output'] | null;
@@ -2041,6 +2047,8 @@ export type StorageColumnInputTypes = {
       readonly inscricaoEstadual: CodecTypes['pg/text@1']['input'];
       readonly instagramUrl: CodecTypes['pg/text@1']['input'] | null;
       readonly insuranceDefaultEnabled: CodecTypes['pg/bool@1']['input'];
+      readonly isLaunched: CodecTypes['pg/bool@1']['input'];
+      readonly launchedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly logradouro: CodecTypes['pg/text@1']['input'];
       readonly municipio: CodecTypes['pg/text@1']['input'];
       readonly municipioIbge: CodecTypes['pg/text@1']['input'] | null;
@@ -4789,6 +4797,21 @@ type ContractBase = Omit<
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/int4@1', 5>;
                   };
+                };
+                readonly isLaunched: {
+                  readonly nativeType: 'bool';
+                  readonly codecId: 'pg/bool@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/bool@1', false>;
+                  };
+                };
+                readonly launchedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
                 };
                 readonly createdAt: {
                   readonly nativeType: 'timestamp';
@@ -7869,6 +7892,18 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
               };
+              readonly isLaunched: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
+              };
+              readonly launchedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -7923,6 +7958,8 @@ type ContractBase = Omit<
                   readonly column: 'walletLowBalanceThreshold';
                 };
                 readonly concurrentLabelCap: { readonly column: 'concurrentLabelCap' };
+                readonly isLaunched: { readonly column: 'isLaunched' };
+                readonly launchedAt: { readonly column: 'launchedAt' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
