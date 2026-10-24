@@ -12,6 +12,13 @@ describe('AdminSidebar', () => {
     expect(link).toHaveAttribute('href', '/admin/nfe');
   });
 
+  it('renders a "Lançamento" nav entry linking to /admin/lancamento', () => {
+    render(<AdminSidebar />);
+
+    const link = screen.getByRole('link', { name: /lançamento/i });
+    expect(link).toHaveAttribute('href', '/admin/lancamento');
+  });
+
   it('renders a "Categorias" nav entry linking to /admin/categories, right after "Produtos"', () => {
     render(<AdminSidebar />);
 

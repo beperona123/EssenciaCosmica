@@ -90,6 +90,8 @@ const AUDITED = [
   // manual-fulfilment
   'src/features/admin/components/ManualNfeAttach.tsx',
   'src/features/admin/components/ExternalDispatchForm.tsx',
+  // storefront-launch-checklist-and-e2e
+  'src/app/admin/(dashboard)/lancamento/page.tsx',
 ];
 
 /**

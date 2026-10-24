@@ -1,5 +1,6 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { apiHandler } from '@/lib/apiHandler';
+import { assertStoreLaunched } from '@/lib/adminGuard';
 import { listStorefrontProducts } from '@/services/products/storefront-product.service';
 
 /**
@@ -10,7 +11,8 @@ import { listStorefrontProducts } from '@/services/products/storefront-product.s
  *
  * Contract: `specs/storefront-live-data/spec.md` "Product listing reads live data".
  */
-export const GET = apiHandler(async () => {
+export const GET = apiHandler(async (req: NextRequest) => {
+  await assertStoreLaunched(req);
   const data = await listStorefrontProducts();
   return NextResponse.json({ data }, { status: 200 });
 });

@@ -331,6 +331,11 @@ export async function getLaunchReadiness(): Promise<LaunchReadiness> {
   };
 }
 
+export async function isStoreLaunched(): Promise<boolean> {
+  const config = await get();
+  return Boolean(config.isLaunched);
+}
+
 /**
  * Marks the store as officially launched if all readiness criteria pass.
  * Rejects with `ConflictError` if any readiness check fails.

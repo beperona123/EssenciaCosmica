@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/apiHandler';
 import { ValidationError, ServiceUnavailableError } from '@/lib/errors';
+import { assertStoreLaunched } from '@/lib/adminGuard';
 import { verifyAccessToken } from '@/lib/auth/jwt';
 import { resolveSellableBatch } from '@/services/orders/resolveBatch';
 import { ReservationService } from '@/services/cart/reservation.service';
@@ -50,6 +51,7 @@ async function userIdFromRequest(req: NextRequest): Promise<string | null> {
 }
 
 export const PUT = apiHandler(async (req: NextRequest) => {
+  await assertStoreLaunched(req);
   const body = await req.json().catch(() => null);
   const parsed = putSchema.safeParse(body);
   if (!parsed.success) {
@@ -83,6 +85,7 @@ export const PUT = apiHandler(async (req: NextRequest) => {
 });
 
 export const GET = apiHandler(async (req: NextRequest) => {
+  await assertStoreLaunched(req);
   const existingToken = req.cookies.get(CART_TOKEN_COOKIE)?.value;
   // `ttlSeconds` lets the checkout name the hold length in its copy.
   const ttlSeconds = CART_RESERVATION_TTL_SECONDS;
