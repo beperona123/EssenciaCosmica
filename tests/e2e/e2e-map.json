@@ -122,7 +122,18 @@
         "tests/e2e/shipment-dispatch.e2e.ts",
         "tests/e2e/shipment-packaging-review.e2e.ts",
         "tests/e2e/shipment-tracking.e2e.ts",
-        "tests/e2e/manual-fulfilment.e2e.ts"
+        "tests/e2e/manual-fulfilment.e2e.ts",
+        "tests/e2e/admin-launch.e2e.ts"
+      ]
+    },
+    "admin-launch": {
+      "paths": [
+        "src/app/admin/(dashboard)/lancamento/**",
+        "src/app/api/admin/store/launch/**",
+        "src/app/(customer)/em-breve/**"
+      ],
+      "tests": [
+        "tests/e2e/admin-launch.e2e.ts"
       ]
     },
     "admin-dashboard": {

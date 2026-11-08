@@ -4,6 +4,7 @@ import { AuthorizationError } from '@/lib/errors';
 import { getClientIp } from '@/lib/getClientIp';
 import { isAllowedAdminIp } from '@/lib/adminIpAllowlist';
 import { ADMIN_ACCESS_TOKEN_COOKIE } from '@/lib/auth/sessionCookie';
+import { isStoreLaunched } from '@/services/config/store-config.service';
 
 /**
  * Reads and verifies the adminAccessToken cookie on an incoming request.
@@ -33,4 +34,33 @@ export async function requireAdmin(req: NextRequest): Promise<{ userId: string }
   }
 
   return { userId: payload.userId };
+}
+
+/**
+ * Asserts that the store is launched before allowing public access to storefront APIs.
+ * If the store is not yet launched, only requests from an allowlisted admin IP or carrying
+ * a valid admin session are permitted through; all other requests are rejected with
+ * AuthorizationError.
+ */
+export async function assertStoreLaunched(req: NextRequest): Promise<void> {
+  if (isAllowedAdminIp(getClientIp(req))) {
+    return;
+  }
+
+  const token = req.cookies.get(ADMIN_ACCESS_TOKEN_COOKIE)?.value;
+  if (token) {
+    try {
+      const payload = await verifyAccessToken(token, { audience: 'admin' });
+      if (payload && payload.role === 'ADMIN') {
+        return;
+      }
+    } catch {
+      // not a valid admin token, proceed to check store status
+    }
+  }
+
+  const launched = await isStoreLaunched();
+  if (!launched) {
+    throw new AuthorizationError('Loja em pré-lançamento.', 'STORE_NOT_LAUNCHED');
+  }
 }

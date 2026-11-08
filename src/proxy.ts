@@ -14,6 +14,7 @@ import {
 } from '@/lib/auth/sessionCookie';
 import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
 import { isNeverCachePageRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
+import { isStoreLaunched } from '@/services/config/store-config.service';
 import type { SessionRealm } from '@/lib/auth/jwt';
 import { logError } from '@/lib/log';
 
@@ -235,6 +236,27 @@ export async function proxy(request: NextRequest) {
     session,
   ));
   const redirect = (to: string | URL) => withCache(withSession(NextResponse.redirect(new URL(to, request.url)), session));
+
+  const storeLaunched = await isStoreLaunched();
+  if (storeLaunched && pathname === '/em-breve') {
+    return redirect('/');
+  }
+
+  if (!storeLaunched) {
+    const adminToken = request.cookies.get(ADMIN_ACCESS_TOKEN_COOKIE)?.value;
+    const adminPayload = adminToken
+      ? await verifyAccessToken(adminToken, { audience: 'admin', checkBlocklist: false })
+      : null;
+    const hasAdminSession = adminPayload?.role === 'ADMIN';
+    const isAllowlistedIp = isAllowedAdminIp(getClientIp(request));
+
+    if (!hasAdminSession && !isAllowlistedIp) {
+      if (pathname === '/em-breve') {
+        return next();
+      }
+      return redirect('/em-breve');
+    }
+  }
 
   if (isGuestOnly) {
     return payload ? redirect(safeReturnTo(request.nextUrl.searchParams?.get('returnTo'))) : next();

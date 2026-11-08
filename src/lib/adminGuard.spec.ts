@@ -9,7 +9,12 @@ jest.mock('@/lib/auth/jwt', () => ({
   verifyAccessToken: (...args: unknown[]) => verifyAccessToken(...args),
 }));
 
-import { requireAdmin } from './adminGuard';
+const isStoreLaunched = jest.fn();
+jest.mock('@/services/config/store-config.service', () => ({
+  isStoreLaunched: () => isStoreLaunched(),
+}));
+
+import { requireAdmin, assertStoreLaunched } from './adminGuard';
 import { AuthorizationError } from './errors';
 
 const ALLOWED_IP = '1.2.3.4';
@@ -27,6 +32,7 @@ const ORIGINAL_ALLOWLIST = process.env.ADMIN_IP_ALLOWLIST;
 
 beforeEach(() => {
   verifyAccessToken.mockReset();
+  isStoreLaunched.mockReset();
   process.env.ADMIN_IP_ALLOWLIST = ALLOWED_IP;
 });
 
@@ -90,5 +96,39 @@ describe('requireAdmin', () => {
     await expect(requireAdmin(makeRequest({ adminAccessToken: 't' }, ALLOWED_IP))).rejects.toThrow(
       AuthorizationError,
     );
+  });
+});
+
+describe('assertStoreLaunched', () => {
+  it('allows access without error when the store is launched', async () => {
+    isStoreLaunched.mockResolvedValue(true);
+    await expect(assertStoreLaunched(makeRequest({}, DISALLOWED_IP))).resolves.toBeUndefined();
+  });
+
+  it('allows access before launch if the request IP is in the admin allowlist', async () => {
+    isStoreLaunched.mockResolvedValue(false);
+    await expect(assertStoreLaunched(makeRequest({}, ALLOWED_IP))).resolves.toBeUndefined();
+    expect(isStoreLaunched).not.toHaveBeenCalled();
+  });
+
+  it('allows access before launch if a valid admin session is present', async () => {
+    isStoreLaunched.mockResolvedValue(false);
+    verifyAccessToken.mockResolvedValue({ userId: 'admin-1', role: 'ADMIN' });
+    await expect(
+      assertStoreLaunched(makeRequest({ adminAccessToken: 'valid-admin' }, DISALLOWED_IP)),
+    ).resolves.toBeUndefined();
+  });
+
+  it('throws AuthorizationError before launch for non-allowlisted IP and no admin token', async () => {
+    isStoreLaunched.mockResolvedValue(false);
+    await expect(assertStoreLaunched(makeRequest({}, DISALLOWED_IP))).rejects.toThrow(AuthorizationError);
+  });
+
+  it('throws AuthorizationError before launch for non-allowlisted IP and storefront token', async () => {
+    isStoreLaunched.mockResolvedValue(false);
+    verifyAccessToken.mockResolvedValue(null);
+    await expect(
+      assertStoreLaunched(makeRequest({ accessToken: 'customer-token' }, DISALLOWED_IP)),
+    ).rejects.toThrow(AuthorizationError);
   });
 });

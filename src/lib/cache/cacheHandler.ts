@@ -1,6 +1,5 @@
 import Redis from 'ioredis';
 import type { CacheEntry, CacheHandler } from 'next/dist/server/lib/cache-handlers/types';
-import { logError } from '@/lib/log';
 
 export interface RedisTagCacheHandlerOptions {
   redis?: Redis;
@@ -67,7 +66,8 @@ export function createRedisTagCacheHandler(options: RedisTagCacheHandlerOptions 
         lastRefresh = Date.now();
       } catch (error) {
         // Fail open per D3: keep previous tag view, don't throw to visitor
-        logError('RedisTagCacheHandler', 'failed to refresh tags from Redis', error);
+        // eslint-disable-next-line no-console
+        console.warn('RedisTagCacheHandler: failed to refresh tags from Redis', error);
       } finally {
         refreshPromise = null;
       }
@@ -146,7 +146,8 @@ export function createRedisTagCacheHandler(options: RedisTagCacheHandlerOptions 
 
         memoryCache.set(cacheKey, entry);
       } catch (error) {
-        logError('RedisTagCacheHandler', 'failed to store cache entry', error);
+        // eslint-disable-next-line no-console
+        console.warn('RedisTagCacheHandler: failed to store cache entry', error);
       } finally {
         resolvePending();
         pendingSets.delete(cacheKey);
@@ -188,7 +189,8 @@ export function createRedisTagCacheHandler(options: RedisTagCacheHandlerOptions 
         }
         await pipeline.exec();
       } catch (error) {
-        logError('RedisTagCacheHandler', 'failed to write tag invalidation to Redis', error);
+        // eslint-disable-next-line no-console
+        console.warn('RedisTagCacheHandler: failed to write tag invalidation to Redis', error);
       }
     },
   };

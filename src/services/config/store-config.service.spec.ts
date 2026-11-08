@@ -41,6 +41,7 @@ import {
   assertConfigured,
   getLaunchReadiness,
   launchStore,
+  isStoreLaunched,
   __CACHE_TTL_MS,
   PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
   PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL,
@@ -611,6 +612,28 @@ describe('StoreConfigService — environment fallbacks for blank fields', () => 
         }),
       );
       expect(result.isLaunched).toBe(true);
+    });
+  });
+
+  describe('isStoreLaunched', () => {
+    it('returns false when isLaunched is false in store config', async () => {
+      mockFirst.mockResolvedValue({
+        ...defaultsRow(),
+        isLaunched: false,
+      });
+
+      const launched = await isStoreLaunched();
+      expect(launched).toBe(false);
+    });
+
+    it('returns true when isLaunched is true in store config', async () => {
+      mockFirst.mockResolvedValue({
+        ...defaultsRow(),
+        isLaunched: true,
+      });
+
+      const launched = await isStoreLaunched();
+      expect(launched).toBe(true);
     });
   });
 });
