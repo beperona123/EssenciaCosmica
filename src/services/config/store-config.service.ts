@@ -313,8 +313,8 @@ export async function getLaunchReadiness(): Promise<LaunchReadiness> {
   const category = await db.orm.public.Category.where({ isActive: true }).first();
   const categoryReady = Boolean(category);
 
-  const packaging = await db.orm.public.PackagingOption.where({ isActive: true }).first();
-  const packagingReady = Boolean(packaging && !packaging.isPlaceholder);
+  const packaging = await db.orm.public.PackagingOption.where({ isActive: true, isPlaceholder: false }).first();
+  const packagingReady = Boolean(packaging);
 
   const isReady = configReady && productReady && categoryReady && packagingReady;
 
