@@ -557,10 +557,35 @@ describe('StoreConfigService — environment fallbacks for blank fields', () => 
       expect(readinessNoBox.isReady).toBe(false);
       expect(readinessNoBox.checks.packaging).toBe(false);
 
-      mockPackagingFirst.mockResolvedValue({ id: 'pack-placeholder', isActive: true, isPlaceholder: true });
+      // Only an active placeholder exists: the query (which filters like the DB) finds nothing.
+      const onlyPlaceholder = [{ id: 'pack-placeholder', isActive: true, isPlaceholder: true }];
+      mockPackagingWhere.mockImplementation((filter: Record<string, unknown>) => ({
+        first: async () =>
+          onlyPlaceholder.find((b) => Object.entries(filter).every(([k, v]) => b[k as keyof typeof b] === v)) ?? null,
+      }));
       const readinessPlaceholder = await getLaunchReadiness();
       expect(readinessPlaceholder.isReady).toBe(false);
       expect(readinessPlaceholder.checks.packaging).toBe(false);
+    });
+
+    it('looks for an active non-placeholder box, so an active placeholder listed first does not hide a real one', async () => {
+      mockFirst.mockResolvedValue(validConfig());
+      mockProductFirst.mockResolvedValue({ id: 'prod-1' });
+      mockCategoryFirst.mockResolvedValue({ id: 'cat-1', isActive: true });
+      // The DB holds an active placeholder and an active real box; `.first()`
+      // must be asked for the real one, not handed whichever comes first.
+      const boxes = [
+        { id: 'pack-placeholder', isActive: true, isPlaceholder: true },
+        { id: 'pack-real', isActive: true, isPlaceholder: false },
+      ];
+      mockPackagingWhere.mockImplementation((filter: Record<string, unknown>) => ({
+        first: async () => boxes.find((b) => Object.entries(filter).every(([k, v]) => b[k as keyof typeof b] === v)) ?? null,
+      }));
+
+      const readiness = await getLaunchReadiness();
+
+      expect(readiness.checks.packaging).toBe(true);
+      expect(readiness.isReady).toBe(true);
     });
   });
 

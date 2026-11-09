@@ -84,6 +84,22 @@ test.describe('Admin Packaging', () => {
     const boxName = `Caixa E2E ${RUN}`;
     const productName = `Óleo Embalagem ${RUN}`;
     await seedProduct(productName);
+    // The last active box can't be deactivated (LAST_ACTIVE_PACKAGING), and a
+    // fresh e2e database has no other: keep a second active box around so this
+    // spec's box is deactivatable. Named with RUN, so afterAll removes it.
+    await db.orm.public.PackagingOption.create({
+      id: crypto.randomUUID(),
+      name: `Caixa Reserva E2E ${RUN}`,
+      innerHeightMm: 160,
+      innerWidthMm: 160,
+      innerLengthMm: 250,
+      maxWeightGrams: 5000,
+      emptyWeightGrams: 80,
+      isActive: true,
+      sortOrder: 99,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
 
     await signIn(page, await createAdmin());
     await page.goto('/admin/packaging');

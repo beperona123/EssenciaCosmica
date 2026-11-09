@@ -52,12 +52,18 @@ describe('sendTransactionalEmail (transactional-email-presentation "Email images
     process.env.APP_ENV = 'test';
     process.env.MOCK_OTP = '123456';
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     await expect(sendTransactionalEmail(EMAIL)).resolves.toBeNull();
     expect(global.fetch).not.toHaveBeenCalled();
     expect(mockSendSmtp).not.toHaveBeenCalled();
     const logged = warnSpy.mock.calls.flat().join(' ');
+    // A deliberate skip is a warning naming the subject (the integration suites
+    // read it), never an error — errors mean a real send failure.
+    expect(logged).toContain(EMAIL.subject);
     expect(logged).not.toContain('a@test.com');
+    expect(errorSpy).not.toHaveBeenCalled();
     warnSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 
   it('dev sends through the SMTP relay with every image inline, never the HTTP API', async () => {

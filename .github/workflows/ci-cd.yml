@@ -357,6 +357,12 @@ jobs:
       # Chromium install.
       - uses: ./.github/actions/install-deps
 
+      # Each shard's Postgres starts empty, and Playwright starts the webServer
+      # (whose readiness URL `/` reads StoreConfig) before global-setup runs
+      # `db update`. Apply the schema first so the server can become ready.
+      - name: Apply migrations
+        run: npx dotenv -e .env.test -o -- npx prisma db migrate
+
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 

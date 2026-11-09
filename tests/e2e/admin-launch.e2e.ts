@@ -3,6 +3,9 @@ import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 import { executeRawUnsafe } from './raw-sql';
 import { hashPassword } from '../../src/lib/auth/password';
+import { db } from '../../src/prisma/db';
+import { seedProduct } from './buyer-fixtures';
+import { setStoreLaunched, waitForStorefrontGate } from './store-launch';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -35,23 +38,53 @@ async function signIn(page: Page, email: string): Promise<void> {
   ]);
 }
 
+/**
+ * Runs in its own Playwright project after every other spec (see
+ * playwright.config.ts): un-launching the store gates every storefront spec
+ * that browses from a fake `x-forwarded-for`. It leaves the store launched.
+ */
 test.describe('Admin Store Launch & Pre-Launch Gating', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test.afterAll(async () => {
+  test.afterAll(async ({ baseURL }) => {
     await executeRawUnsafe(`DELETE FROM "User" WHERE email LIKE 'admin-launch-e2e-${RUN}-%';`);
+    for (const p of await db.orm.public.Product.where({ name: `Óleo Lançamento E2E ${RUN}` }).all()) {
+      await db.orm.public.Batch.where({ productId: p.id }).delete().catch(() => {});
+      await db.orm.public.Product.where({ id: p.id }).delete().catch(() => {});
+    }
+    await db.orm.public.PackagingOption.where({ name: `Caixa Lançamento E2E ${RUN}` }).delete().catch(() => {});
+    await setStoreLaunched(baseURL!, true);
+    await waitForStorefrontGate(baseURL!, true);
   });
 
   test('gates unauthenticated public traffic before launch, coordinates launch checklist, and opens storefront gate', async ({
     browser,
     page,
+    baseURL,
   }) => {
+    // Its own readiness inputs — a fresh database has no product, category or real box.
+    await seedProduct(`Óleo Lançamento E2E ${RUN}`);
+    await db.orm.public.PackagingOption.create({
+      id: crypto.randomUUID(),
+      name: `Caixa Lançamento E2E ${RUN}`,
+      innerHeightMm: 160,
+      innerWidthMm: 160,
+      innerLengthMm: 250,
+      maxWeightGrams: 5000,
+      emptyWeightGrams: 80,
+      isActive: true,
+      isPlaceholder: false,
+      sortOrder: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
     // 1. Ensure store is configured and unlaunched initially
+    await setStoreLaunched(baseURL!, false);
+    await waitForStorefrontGate(baseURL!, false);
     await executeRawUnsafe(`
       UPDATE "StoreConfig"
-      SET "isLaunched" = false,
-          "launchedAt" = null,
-          "cnpj" = '12345678000190',
+      SET "cnpj" = '12345678000190',
           "razaoSocial" = 'Essência Cósmica LTDA',
           "inscricaoEstadual" = '123456789',
           "logradouro" = 'Rua das Flores',
@@ -64,13 +97,6 @@ test.describe('Admin Store Launch & Pre-Launch Gating', () => {
           "superFretePlatformName" = 'EssenciaCosmica',
           "superFreteContactEmail" = 'contato@essenciacosmica.com'
       WHERE id = 'store';
-    `);
-
-    // Ensure at least one packaging option is non-placeholder
-    await executeRawUnsafe(`
-      UPDATE "PackagingOption"
-      SET "isPlaceholder" = false, "isActive" = true
-      WHERE id = (SELECT id FROM "PackagingOption" WHERE "isActive" = true LIMIT 1);
     `);
 
     // 2. Anonymous visitor from external IP visits storefront before launch
@@ -126,7 +152,9 @@ test.describe('Admin Store Launch & Pre-Launch Gating', () => {
     await expect(page.getByText(/loja oficialmente lançada/i)).toBeVisible();
     await expect(page.locator('#launch-store-button')).toBeHidden();
 
-    // 5. Public visitor now visits storefront - gate is open!
+    // 5. Public visitor now visits storefront - gate is open! (once the gate's
+    // 30s cache, which the launch API can't bust from its bundle, catches up)
+    await waitForStorefrontGate(baseURL!, true);
     await publicPage.goto('/');
     await expect(publicPage).toHaveURL(/\/(?!em-breve)/);
     await expect(publicPage.getByTestId('coming-soon-container')).toBeHidden();

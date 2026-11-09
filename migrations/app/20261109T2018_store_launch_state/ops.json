@@ -1,0 +1,86 @@
+[
+  {
+    "id": "column.public.StoreConfig.isLaunched",
+    "label": "Add column \"isLaunched\" to \"StoreConfig\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "isLaunched",
+        "table": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"isLaunched\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "isLaunched"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"isLaunched\"",
+        "sql": "ALTER TABLE \"public\".\"StoreConfig\" ADD COLUMN \"isLaunched\" bool DEFAULT false NOT NULL"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"isLaunched\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "isLaunched"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.StoreConfig.launchedAt",
+    "label": "Add column \"launchedAt\" to \"StoreConfig\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "launchedAt",
+        "table": "StoreConfig"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"launchedAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "launchedAt"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"launchedAt\"",
+        "sql": "ALTER TABLE \"public\".\"StoreConfig\" ADD COLUMN \"launchedAt\" timestamp(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"launchedAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "StoreConfig",
+          "launchedAt"
+        ]
+      }
+    ]
+  }
+]

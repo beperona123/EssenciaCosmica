@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
 import { e2eAppUrl } from './scripts/lib/e2eServerUrl';
+import { E2E_STORE_LAUNCH_SPEC, E2E_TEST_DIR, E2E_TEST_IGNORE, E2E_TEST_MATCH } from './playwright.collection';
 
 // Load test env for the runner and every worker (seeding needs DATABASE_URL etc.),
 // so `npx playwright test` works without an external `dotenv -e .env.test` wrapper.
@@ -21,8 +22,9 @@ const webServerCommand = process.env.PLAYWRIGHT_SKIP_BUILD
   : `dotenv -e .env.test -- npm run build && ${startCommand}`;
 
 export default defineConfig({
-  testDir: './tests',
-  testMatch: /.*\.(spec|e2e)\.ts/,
+  testDir: E2E_TEST_DIR,
+  testMatch: E2E_TEST_MATCH,
+  testIgnore: E2E_TEST_IGNORE,
   timeout: 120 * 1000,
   expect: {
     timeout: 15000
@@ -46,6 +48,16 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
+      testIgnore: [...E2E_TEST_IGNORE, E2E_STORE_LAUNCH_SPEC],
+    },
+    // admin-launch.e2e.ts un-launches the store, which sends every storefront
+    // spec browsing from a fake x-forwarded-for to /em-breve: it runs alone,
+    // after the rest, and leaves the store launched.
+    {
+      name: 'store-launch',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: E2E_STORE_LAUNCH_SPEC,
+      dependencies: ['chromium'],
     },
   ],
   webServer: {

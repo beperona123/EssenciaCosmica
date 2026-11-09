@@ -1,4 +1,20 @@
-import { logError } from './log';
+import { logError, logWarn } from './log';
+
+describe('logWarn', () => {
+  it('calls console.warn once with the prefixed, redacted message and never console.error', () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    logWarn('email', 'skipped for ana@example.com (CPF 529.982.247-25)');
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const line = String(warnSpy.mock.calls[0]![0]);
+    expect(line.startsWith('[email] ')).toBe(true);
+    expect(line).not.toContain('ana@example.com');
+    expect(line).not.toContain('529.982.247-25');
+    expect(errorSpy).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+});
 
 describe('logError', () => {
   let consoleSpy: jest.SpyInstance;
