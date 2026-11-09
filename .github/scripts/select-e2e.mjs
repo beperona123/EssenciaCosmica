@@ -4,8 +4,9 @@
  *
  *   git diff --name-only … | EVENT_NAME=pull_request node select-e2e.mjs [--map tests/e2e/e2e-map.json]
  *
- * Prints `$GITHUB_OUTPUT` lines: `e2e_mode` (`full` | `selected` | `none`), `e2e_files`
- * (space-separated, empty unless `selected`) and `e2e_shards` (a JSON array for the matrix).
+ * Prints `$GITHUB_OUTPUT` lines: `e2e_mode` (`full` | `selected` | `none`) and `e2e_files`
+ * (space-separated, empty unless `selected`). CI runs the selection on one runner, after the
+ * build, in the same job (openspec ci-minutes-audit), so there is no shard count to pick.
  *
  * Fail-safe by construction: anything but a pull request, any unreadable input, any
  * global file and any file the map doesn't know means `full`. Per changed file, the first
@@ -22,7 +23,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-const SINGLE_SHARD_MAX_FILES = 12;
 const FULL = { mode: 'full', files: [] };
 
 /** `**` matches any number of path segments (including none), `*` stays inside one. */
@@ -75,10 +75,6 @@ export function selectE2e(changedFiles, map) {
     for (const area of hits) for (const test of area.tests) selected.add(test);
   }
   return selected.size === 0 ? { mode: 'none', files: [] } : { mode: 'selected', files: [...selected].sort() };
-}
-
-function shardsFor(selection) {
-  return selection.mode === 'selected' && selection.files.length <= SINGLE_SHARD_MAX_FILES ? [1] : [1, 2];
 }
 
 const WALK_SKIP = new Set(['node_modules', '.git', '.next', '.next-e2e', 'test-results', 'playwright-report', 'blob-report']);
@@ -135,7 +131,6 @@ function main() {
   }
   console.log(`e2e_mode=${selection.mode}`);
   console.log(`e2e_files=${selection.files.join(' ')}`);
-  console.log(`e2e_shards=${JSON.stringify(shardsFor(selection))}`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main();

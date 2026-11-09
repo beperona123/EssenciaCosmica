@@ -12,7 +12,7 @@
  * like a clean pass. This wrapper still fails loudly and non-zero when a
  * hang is detected — it just bounds how long "loudly" takes to arrive.
  *
- * Usage (see package.json's `test:unit` / `test:integration`, and the e2e shard
+ * Usage (see package.json's `test:unit` / `test:integration`, and the e2e step
  * jobs in .github/workflows/ci-cd.yml):
  *   node scripts/run-tests-with-hang-guard.mjs <command> [...args]
  * Playwright must run with a reporter that prints a summary (`list`, `line` or

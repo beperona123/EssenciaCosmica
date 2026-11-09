@@ -49,16 +49,16 @@ function select(files: string[], { event = 'pull_request', map = MAP } = {}) {
       .filter((line) => line.includes('='))
       .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
   );
-  return { status: result.status, mode: out.e2e_mode, files: out.e2e_files, shards: out.e2e_shards };
+  return { status: result.status, mode: out.e2e_mode, files: out.e2e_files, outputs: Object.keys(out) };
 }
 
 describe('select-e2e', () => {
-  it('selects one area’s tests on one shard', () => {
+  it('selects one area’s tests', () => {
     expect(select(['src/services/shipping/quote.service.ts'])).toEqual({
       status: 0,
       mode: 'selected',
       files: 'tests/e2e/admin-shipping.e2e.ts tests/e2e/orders.e2e.ts',
-      shards: '[1]',
+      outputs: ['e2e_mode', 'e2e_files'],
     });
   });
 
@@ -85,7 +85,15 @@ describe('select-e2e', () => {
     ['an unmapped application file', ['src/services/unknown/x.ts']],
     ['a global file next to a mapped one', ['src/services/shipping/a.ts', 'package-lock.json']],
   ])('runs the full suite for %s', (_name, files) => {
-    expect(select(files)).toMatchObject({ mode: 'full', files: '', shards: '[1,2]' });
+    expect(select(files)).toMatchObject({ mode: 'full', files: '' });
+  });
+
+  it.each([
+    ['the agent orchestrator', 'scripts/orchestrator/cli.ts'],
+    ['the local PR gate', 'scripts/pr-gate.ts'],
+    ['the QA dev-server helper', 'scripts/qa-dev.ts'],
+  ])('selects nothing for developer tooling: %s', (_name, file) => {
+    expect(select([file], { map: path.resolve(__dirname, '../../tests/e2e/e2e-map.json') }).mode).toBe('none');
   });
 
   it('selects nothing when only ignored files changed', () => {
@@ -102,10 +110,6 @@ describe('select-e2e', () => {
 
   it('treats an empty change list as unknown (full suite)', () => {
     expect(select([]).mode).toBe('full');
-  });
-
-  it('uses 2 shards above 12 selected files', () => {
-    expect(select(['src/features/many/x.ts']).shards).toBe('[1,2]');
   });
 
   it.each(['push', 'workflow_dispatch', 'schedule'])('always runs the full suite on %s', (event) => {
