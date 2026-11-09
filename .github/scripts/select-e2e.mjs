@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
- * Picks the e2e spec files a pull request needs (openspec e2e-affected-selection).
+ * Picks the e2e spec files a change needs (openspec e2e-affected-selection). The local merge
+ * gate (`npm run pr:gate`, openspec ci-minutes-audit) pipes it the changes against
+ * `origin/main` and runs `npm run test:e2e` with the result:
  *
- *   git diff --name-only … | EVENT_NAME=pull_request node select-e2e.mjs [--map tests/e2e/e2e-map.json] [--root .]
+ *   git diff --name-only origin/main... | EVENT_NAME=pull_request node select-e2e.mjs [--map tests/e2e/e2e-map.json] [--root .]
  *
- * Prints `$GITHUB_OUTPUT` lines: `e2e_mode` (`full` | `selected` | `none`) and `e2e_files`
- * (space-separated, empty unless `selected`). CI runs the selection on one runner, after the
- * build, in the same job (openspec ci-minutes-audit), so there is no shard count to pick.
+ * Prints `e2e_mode` (`full` | `selected` | `none`) and `e2e_files` (space-separated, empty
+ * unless `selected`) as `key=value` lines. Without EVENT_NAME=pull_request it always prints
+ * `full`.
  *
  * Fail-safe by construction: anything but a pull request, any unreadable input, any
  * global file and any file the map doesn't know means `full`. Per changed file, the first
@@ -24,7 +26,7 @@
  *      ignored or derived file adds nothing, and a global or unknown importer runs the full
  *      suite. Nobody maintains which areas use a shared file, so the answer can't go stale.
  *   6. anything else runs the full suite
- * Node built-ins only: the `changes` job runs without `npm ci`.
+ * Node built-ins only.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
