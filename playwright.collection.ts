@@ -9,3 +9,5 @@ export const E2E_TEST_MATCH = /.*\.(spec|e2e)\.ts/;
 // tests/journey/support/*.spec.ts are Jest unit specs: loading them here
 // aborts the whole run with "describe is not defined".
 export const E2E_TEST_IGNORE = ['**/journey/**'];
+// Flips the global launch flag, so it runs in its own project after the rest.
+export const E2E_STORE_LAUNCH_SPEC = '**/admin-launch.e2e.ts';
