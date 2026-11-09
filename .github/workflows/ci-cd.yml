@@ -26,6 +26,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Container jobs default to `sh` (dash), but the steps use bash (`[[ … ]]`, `=~`).
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # Recurring, non-blocking verification that AbacatePay/SuperFrete/Brevo/Google OAuth's real
   # sandbox (or real-send, for Brevo) APIs — plus Dados Jah's login — still behave the way this
