@@ -1,50 +1,37 @@
-name: PR checks
+name: CI (weekly & manual)
 
+# GitHub CI is a safety net, not the merge gate (openspec ci-minutes-audit): every PR must
+# pass `npm run pr:gate` locally and quote its summary in the PR body. This workflow runs
+# the full gate weekly and on demand ("Run workflow"). No `pull_request` / `push` triggers.
 on:
   schedule:
-    # Daily, 09:00 UTC (~06:00 America/Sao_Paulo) — a human-friendly time to review overnight
-    # results, not a load-sensitive cadence.
-    - cron: '0 9 * * *'
-    # Weekly, Mondays 06:00 UTC: the full e2e suite as a safety net for gaps in
-    # tests/e2e/e2e-map.json (openspec e2e-affected-selection). Only `changes`, `build`,
-    # `e2e` and the report run on it.
+    # Weekly, Mondays 06:00 UTC (~03:00 America/Sao_Paulo): the full gate (OpenSpec, lint,
+    # types, migrations on an empty DB, unit, integration, build, the FULL e2e suite) and
+    # the live external API checks.
     - cron: '0 6 * * 1'
   workflow_dispatch: {}
-  # The CI merge gate (openspec e2e-ci-sharding). `ready_for_review` starts the gate for a
-  # PR that was opened as a draft.
-  pull_request:
-    branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review]
-  push:
-    branches: [main]
 
-# A newer commit on a PR cancels that PR's in-flight gate. Every other run (push to `main`,
-# schedule, manual dispatch) gets its own group keyed on the run id, so it is never
-# cancelled or replaced while queued — the CD jobs will depend on `main`'s runs.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# Container jobs default to `sh` (dash); the steps are written for bash.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   # Recurring, non-blocking verification that AbacatePay/SuperFrete/Brevo/Google OAuth's real
   # sandbox (or real-send, for Brevo) APIs — plus Dados Jah's login — still behave the way this
   # codebase's mocked test suite assumes. See openspec/changes/api-live-checks.
   #
-  # Deliberately triggered only by `schedule`/`workflow_dispatch`: never `push`/`pull_request`,
-  # and never `needs:` (or needed by) any deploy job, so a sandbox outage or transient Brevo
-  # delay here can never block or delay shipping to production. This job is additive to
-  # whichever other jobs land in this same file (e.g. `e2e-ci-sharding`'s build/test jobs) —
-  # it has no ordering dependency on them in either direction.
+  # Never `needs:` (or needed by) any other job, so a sandbox outage or transient Brevo delay
+  # can never block or delay anything else; it has no ordering dependency on the gate.
   api-live-checks:
     name: Scheduled · Live external APIs
-    if: (github.event_name == 'schedule' && github.event.schedule == '0 9 * * *') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     container: node:22-bookworm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install dependencies
-        run: npm ci
+      # The gate's node_modules cache (same container image), instead of a bare `npm ci`.
+      - uses: ./.github/actions/install-deps
 
       - name: Run live checks
         run: npm run live-check:all
@@ -68,109 +55,24 @@ jobs:
           DADOSJAH_PASSWORD: ${{ secrets.DADOSJAH_PASSWORD }}
           DADOSJAH_API_BASE: ${{ secrets.DADOSJAH_API_BASE }}
 
-  # ─── CI merge gate ─────────────────────────────────────────────────────────────────────
-  # Every gating job skips the daily schedule (that run belongs to api-live-checks alone)
-  # and draft PRs. `ci-passed` aggregates the gate into one check (advisory: this private
-  # repo's GitHub plan has no branch protection) — add every new gating job to its
-  # `needs:`. Every gating job except `changes` and `openspec` is a code check: give it
-  # `needs: changes` and the `needs.changes.outputs.code == 'true'` condition, so docs-only
-  # PRs skip it (openspec ci-docs-only-fast-path). The e2e jobs use `outputs.e2e` instead:
-  # also false on a push to `main`, whose PR already ran e2e (openspec e2e-ci-sharding).
+  # ─── The full gate ─────────────────────────────────────────────────────────────────────
+  # Two runners plus the verdict, because every runner repeats its setup and each job is
+  # billed rounded up to the whole minute. Kept as jobs (not one script) so the future deploy
+  # pipeline can `needs:` them.
+  #   `changes`   OpenSpec validation; saves the node_modules cache.
+  #   `checks`    lint, types, migrations on an empty DB, unit, integration, build and the
+  #               full e2e suite, one after another, cheapest first, one install and one
+  #               Postgres/Redis. The first red step stops the job.
+  #   `ci-passed` the one aggregate check.
 
   changes:
-    name: '0 · Plan: what needs to run'
-    if: (github.event_name != 'schedule' || github.event.schedule == '0 6 * * 1') && github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
-    outputs:
-      code: ${{ steps.classify.outputs.code }}
-      e2e: ${{ steps.classify.outputs.code == 'true' && github.event_name != 'push' && steps.select.outputs.e2e_mode != 'none' }}
-      e2e_mode: ${{ steps.select.outputs.e2e_mode }}
-      e2e_files: ${{ steps.select.outputs.e2e_files }}
-      e2e_shards: ${{ steps.select.outputs.e2e_shards }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Classify
-        id: classify
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          # Only pull requests can take the docs-only fast path. Pushes to `main`, manual
-          # runs and any diff failure run the full gate.
-          if [ "$EVENT_NAME" = "pull_request" ] && files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA"); then
-            echo "$files"
-            result=$(printf '%s\n' "$files" | .github/scripts/classify-changes.sh)
-          else
-            result=code=true
-          fi
-          echo "$result"
-          echo "$result" >> "$GITHUB_OUTPUT"
-
-      - name: Select e2e specs
-        id: select
-        # tests/e2e/e2e-map.json decides which specs this PR needs (openspec
-        # e2e-affected-selection). Anything but a pull request, or any doubt, is `full`.
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA") || files=""
-          else
-            files=""
-          fi
-          selection=$(printf '%s\n' "$files" | node .github/scripts/select-e2e.mjs)
-          echo "$selection"
-          echo "$selection" >> "$GITHUB_OUTPUT"
-
-      - name: Explain the plan
-        # Shown on the run's Summary page, so a skipped stage never looks like an error.
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          CODE: ${{ steps.classify.outputs.code }}
-          E2E_MODE: ${{ steps.select.outputs.e2e_mode }}
-          E2E_FILES: ${{ steps.select.outputs.e2e_files }}
-        run: |
-          {
-            echo "## What this run checks"
-            if [ "$CODE" = "false" ]; then
-              echo "Only documentation or specs changed (\`openspec/\`, \`docs/\`, \`*.md\`), so only **1 · OpenSpec specs** runs."
-              echo "Lint, tests, build and e2e are skipped on purpose."
-            elif [ "$EVENT_NAME" = "push" ]; then
-              echo "Push to \`main\`: stages 0–1 run. E2E (stages 2–3) is skipped on purpose; this commit's PR already ran it."
-            else
-              echo "Code changed: every stage runs (0 · plan, 1 · specs, lint, unit/integration and build, 2 · e2e, 3 · report)."
-            fi
-            if [ "$CODE" = "true" ] && [ "$EVENT_NAME" != "push" ]; then
-              echo
-              case "$E2E_MODE" in
-                full) echo "**E2E:** full suite (a shared or unmapped file changed, or this isn't a PR)." ;;
-                none) echo "**E2E:** skipped. No changed file maps to an e2e flow (\`tests/e2e/e2e-map.json\`)." ;;
-                selected)
-                  echo "**E2E:** only the specs mapped from this PR's changes (\`tests/e2e/e2e-map.json\`):"
-                  for f in $E2E_FILES; do echo "- \`$f\`"; done ;;
-              esac
-            fi
-            echo
-            echo "The **✅ Verdict** check is the one to read: green means everything that should run passed."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  openspec:
-    name: 1 · OpenSpec specs
-    if: github.event_name != 'schedule' && github.event.pull_request.draft != true
-    needs: changes
+    name: '0 · OpenSpec specs'
     runs-on: ubuntu-latest
     container: node:22-bookworm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Also installs the pinned OpenSpec CLI that `spec:check` runs (a devDependency).
-      # This job saves the node_modules cache: it runs on every event, docs-only PRs too.
       - uses: ./.github/actions/install-deps
         with:
           save: 'true'
@@ -180,14 +82,42 @@ jobs:
         env:
           OPENSPEC_TELEMETRY: '0'
 
-  lint-typecheck:
-    name: 1 · Lint & types
+  checks:
+    name: 1 · Lint, tests & build
     needs: changes
-    if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 75
+    # Running in a container puts the job on the services' network, so .env.test's
+    # `db`/`redis` hostnames resolve to them as-is — no DATABASE_URL/REDIS_URL override
+    # (the test scripts load .env.test with `-o`, which would win over one anyway).
     container: node:22-bookworm
+    # One Postgres and Redis for every step, used in turn as they are locally: integration
+    # tests and e2e global setup each reset the tables they use.
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: user
+          POSTGRES_PASSWORD: pass
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd "pg_isready -U user -d testdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/provision-env-test
+        with:
+          env-test-file: ${{ secrets.ENV_TEST_FILE }}
 
       - uses: ./.github/actions/install-deps
 
@@ -197,46 +127,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-  unit-integration:
-    name: 1 · Unit & integration tests
-    needs: changes
-    if: github.event_name != 'schedule' && github.event.pull_request.draft != true && needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    # Running in a container puts the job on the services' network, so .env.test's
-    # `db`/`redis` hostnames resolve to them as-is — no DATABASE_URL/REDIS_URL override
-    # (the test scripts load .env.test with `-o`, which would win over one anyway).
-    container: node:22-bookworm
-    services:
-      db:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: user
-          POSTGRES_PASSWORD: pass
-          POSTGRES_DB: testdb
-        options: >-
-          --health-cmd "pg_isready -U user -d testdb"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/provision-env-test
-        with:
-          env-test-file: ${{ secrets.ENV_TEST_FILE }}
-
-      - uses: ./.github/actions/install-deps
-
       - name: Apply migrations
         # The committed migration history, applied to this job's empty Postgres — never
-        # `db update` / `db push`.
+        # `db update` / `db push`. Catches a contract change without a planned migration.
         run: npx dotenv -e .env.test -o -- npx prisma db migrate
 
       - name: Unit tests
@@ -245,52 +138,10 @@ jobs:
       - name: Integration tests
         run: npm run test:integration
 
-  # ─── E2E: build once, run 2 isolated shards, merge their reports ──────────────────────
-  # Only on PRs and manual runs (`outputs.e2e`). The build doesn't wait for lint or
-  # unit/integration: running alongside them takes ~6 min off the gate's wall clock.
-
-  build:
-    name: 1 · Build app (for e2e)
-    needs: changes
-    if: (github.event_name != 'schedule' || github.event.schedule == '0 6 * * 1') && github.event.pull_request.draft != true && needs.changes.outputs.e2e == 'true'
-    runs-on: ubuntu-latest
-    container: node:22-bookworm
-    # The build may read the database while prerendering, as it does locally.
-    services:
-      db:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: user
-          POSTGRES_PASSWORD: pass
-          POSTGRES_DB: testdb
-        options: >-
-          --health-cmd "pg_isready -U user -d testdb"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/provision-env-test
-        with:
-          env-test-file: ${{ secrets.ENV_TEST_FILE }}
-
-      - uses: ./.github/actions/install-deps
-
-      - name: Apply migrations
-        run: npx dotenv -e .env.test -o -- npx prisma db migrate
-
-      - name: Build
+      - name: Build app
         # The same command and env as playwright.config.ts's webServer build — keep the
         # two in sync. NEXT_DIST_DIR puts the output in `.next-e2e/`, where `npm start`
-        # looks for it.
+        # looks for it, so the e2e steps below reuse it (PLAYWRIGHT_SKIP_BUILD).
         run: npx dotenv -e .env.test -- npm run build
         env:
           APP_ENV: test
@@ -304,127 +155,30 @@ jobs:
           MOCK_S3: '1'
           NEXT_DIST_DIR: .next-e2e
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-build
-          path: |
-            .next-e2e/
-            !.next-e2e/cache/
-          include-hidden-files: true
-          retention-days: 1
-
-  e2e:
-    name: 2 · E2E tests (part ${{ matrix.shardIndex }} of ${{ strategy.job-total }})
-    needs: [changes, build]
-    if: (github.event_name != 'schedule' || github.event.schedule == '0 6 * * 1') && github.event.pull_request.draft != true && needs.changes.outputs.e2e == 'true'
-    runs-on: ubuntu-latest
-    # Each shard is its own runner with its own Postgres and Redis.
-    container: node:22-bookworm
-    strategy:
-      fail-fast: false
-      matrix:
-        # 1 runner for a selection of up to 12 specs, 2 for more or for the full suite
-        # (select-e2e.mjs). At 4 shards, PR #33 measured ~3.5 min of setup per runner
-        # against ~2 min of tests.
-        shardIndex: ${{ fromJSON(needs.changes.outputs.e2e_shards) }}
-    services:
-      db:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: user
-          POSTGRES_PASSWORD: pass
-          POSTGRES_DB: testdb
-        options: >-
-          --health-cmd "pg_isready -U user -d testdb"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      redis:
-        image: redis:7-alpine
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: ./.github/actions/provision-env-test
-        with:
-          env-test-file: ${{ secrets.ENV_TEST_FILE }}
+      # E2E on the same runner, after the build: no build artifact to upload or download.
+      - name: Apply migrations (e2e)
+        # Playwright's webServer readiness URL `/` reads StoreConfig before global setup runs
+        # `db update`, so the schema must already exist when the server starts. Idempotent.
+        run: npx dotenv -e .env.test -o -- npx prisma db migrate
 
       # No browser cache: measured on PR #33, a warm cache saved nothing on the ~20s
       # Chromium install.
-      - uses: ./.github/actions/install-deps
-
-      # Each shard's Postgres starts empty, and Playwright starts the webServer
-      # (whose readiness URL `/` reads StoreConfig) before global-setup runs
-      # `db update`. Apply the schema first so the server can become ready.
-      - name: Apply migrations
-        run: npx dotenv -e .env.test -o -- npx prisma db migrate
-
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: e2e-build
-          path: .next-e2e
-
-      - name: Run e2e shard
-        # Playwright shards by whole file, so a file's serial tests stay together. The
-        # hang guard needs the `list` reporter's summary; `blob` feeds e2e-merge-report.
-        # E2E_FILES is empty for the full suite. It is word-split on purpose (one spec per
-        # word) and never pasted into the script text.
-        run: >-
-          node scripts/run-tests-with-hang-guard.mjs npx playwright test $E2E_FILES
-          --shard=${{ matrix.shardIndex }}/${{ strategy.job-total }} --reporter=list,blob
+      - name: E2E tests
+        id: e2e
+        # The full suite: this run is the weekly safety net for the local gate's selection
+        # (tests/e2e/e2e-map.json). The hang guard needs the `list` reporter's summary.
+        run: node scripts/run-tests-with-hang-guard.mjs npx playwright test --reporter=list,html
         env:
           PLAYWRIGHT_SKIP_BUILD: '1'
-          E2E_FILES: ${{ needs.changes.outputs.e2e_files }}
+          PLAYWRIGHT_HTML_OPEN: never
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: blob-report-${{ matrix.shardIndex }}
-          path: blob-report/
-          # Only e2e-merge-report reads it, minutes later. The private free plan's artifact
-          # storage is ~0.5 GB, so nothing is kept longer than it's needed.
-          retention-days: 1
-
-  e2e-merge-report:
-    name: 3 · E2E report (info only)
-    # Informational: not in `ci-passed`'s `needs:`.
-    needs: e2e
-    if: always() && needs.e2e.result != 'skipped'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: package-lock.json
-          sparse-checkout-cone-mode: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: blob-report-*
-          path: all-blob-reports
-          merge-multiple: true
-
-      - name: Merge shard reports
-        # Only the Playwright CLI, at the lockfile's exact version (blob reports are
-        # version-specific), instead of a full `npm ci` (~90s). Guarded: no shard may have
-        # uploaded a report (e.g. every shard failed before running tests).
-        run: |
-          version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
-          if [ -d all-blob-reports ] && [ -n "$(ls -A all-blob-reports)" ]; then
-            npx -y "playwright@$version" merge-reports --reporter=html ./all-blob-reports
-          else
-            echo "No blob reports found, skipping merge"
-            mkdir -p playwright-report
-            echo '<html><body><p>No e2e results: no shard uploaded a report.</p></body></html>' > playwright-report/index.html
-          fi
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        # Only a failed run's report is worth reading (traces are kept only for failed tests),
+        # and the private free plan's artifact storage is ~0.5 GB.
+        if: failure() && steps.e2e.outcome == 'failure'
         with:
           name: e2e-report
           path: playwright-report/
@@ -433,64 +187,19 @@ jobs:
   ci-passed:
     name: '✅ Verdict: all required checks'
     # `always()` so this job still runs — and fails — when an upstream job fails or is
-    # cancelled. Without it GitHub would skip it, and a skipped required check counts as
-    # passing.
-    if: always() && github.event_name != 'schedule' && github.event.pull_request.draft != true
-    needs: [changes, openspec, lint-typecheck, unit-integration, build, e2e]
+    # cancelled, instead of being skipped.
+    if: always()
+    needs: [changes, checks]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/scripts
 
-      - name: Require every gating job that should have run to succeed
+      - name: Require every gating job to succeed
         env:
           RESULTS: ${{ toJSON(needs) }}
-          CODE: ${{ needs.changes.outputs.code }}
-          E2E: ${{ needs.changes.outputs.e2e }}
         run: .github/scripts/ci-passed.sh
 
-  # ─── Staging Gate & Production Promotion ───────────────────────────────────────────────
-  # Runs on push to `main` once `ci-passed` succeeds. Builds the release container image
-  # tagged immutably with the commit SHA, executes the full staging journey and k6 load gate,
-  # and gates production deployment strictly on staging gate success with the identical image tag.
-
-  build-release-image:
-    name: '4 · Build release container image'
-    needs: ci-passed
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    outputs:
-      image_tag: ${{ steps.meta.outputs.image_tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Compute immutable image tag
-        id: meta
-        run: |
-          IMAGE_TAG="sha-${{ github.sha }}"
-          echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
-          echo "Release candidate image tag: $IMAGE_TAG"
-
-  staging-gate:
-    name: '5 · Staging gate (journey & load)'
-    needs: [ci-passed, build-release-image]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/staging-gate.yml
-    with:
-      image_tag: ${{ needs.build-release-image.outputs.image_tag }}
-    secrets: inherit
-
-  deploy-production:
-    name: '6 · Deploy to production'
-    needs: staging-gate
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.staging-gate.result == 'success'
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Deploy release container to production
-        run: |
-          echo "Deploying immutable image tag ${{ needs.build-release-image.outputs.image_tag }} to production"
-
+  # No release stages here: until production, the staging gate and promotion run only by hand
+  # (`.github/workflows/staging-gate.yml`, "Run workflow"; openspec ci-minutes-audit).
