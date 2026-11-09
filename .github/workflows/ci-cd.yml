@@ -21,7 +21,7 @@ on:
 
 # A newer commit on a PR cancels that PR's in-flight gate. Every other run (push to `main`,
 # schedule, manual dispatch) gets its own group keyed on the run id, so it is never
-# cancelled or replaced while queued — the CD jobs will depend on `main`'s runs.
+# cancelled or replaced while queued: each push to `main` classifies only its own commits.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -105,8 +105,6 @@ jobs:
       build: ${{ steps.decide.outputs.build }}
       e2e: ${{ steps.decide.outputs.e2e }}
       e2e_files: ${{ steps.select.outputs.e2e_files }}
-      # Something besides docs changed: a push to `main` builds a release candidate.
-      changed: ${{ steps.classify.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -184,7 +182,7 @@ jobs:
           build=false
           e2e=false
           # The build and e2e run on pull requests, manual runs and the weekly schedule. A push
-          # to `main` doesn't: its PR built and ran e2e, and the staging gate builds again.
+          # to `main` doesn't: its PR built and ran e2e.
           if [ "$EVENT_NAME" != "push" ] && [ "$CHANGED" = "true" ]; then
             if [ "$E2E_MODE" != "none" ]; then e2e=true; fi
             if [ "$APP" = "true" ] || [ "$e2e" = "true" ]; then build=true; fi
@@ -198,11 +196,11 @@ jobs:
             echo "## What this run checks"
             if [ "$CHANGED" = "false" ]; then
               echo "Only documentation, specs or agent instructions changed (\`openspec/\`, \`docs/\`, \`.claude/\`, \`.agents/\`, \`*.md\`), so only **OpenSpec validation** runs."
-              echo "Lint, tests, build, e2e and the release stages are skipped on purpose."
+              echo "Lint, tests, build and e2e are skipped on purpose."
             elif [ "$EVENT_NAME" = "push" ] && [ "$code" = "false" ]; then
-              echo "Push to \`main\`: its pull request was up to date with \`main\` and already passed lint, types, tests and build on this exact code, so they are skipped on purpose. OpenSpec validation and the release stages run."
+              echo "Push to \`main\`: its pull request was up to date with \`main\` and already passed lint, types, tests and build on this exact code, so they are skipped on purpose. Only OpenSpec validation runs."
             elif [ "$EVENT_NAME" = "push" ]; then
-              echo "Push to \`main\`: the merged code may differ from what its pull request tested (e.g. the branch was behind \`main\`), so lint, types, migrations, unit and integration tests run again. Build and e2e are skipped on purpose: the PR ran them and the staging gate builds again."
+              echo "Push to \`main\`: the merged code may differ from what its pull request tested (e.g. the branch was behind \`main\`), so lint, types, migrations, unit and integration tests run again. Build and e2e are skipped on purpose: the PR ran them."
             elif [ "$EVENT_NAME" = "schedule" ]; then
               echo "Weekly safety net: build and the full e2e suite only."
             elif [ "$APP" = "false" ] && [ "$e2e" = "false" ]; then
@@ -373,49 +371,5 @@ jobs:
           CODE: ${{ needs.changes.outputs.checks }}
         run: .github/scripts/ci-passed.sh
 
-  # ─── Staging Gate & Production Promotion ───────────────────────────────────────────────
-  # Runs on push to `main` once `ci-passed` succeeds, unless the push changed only docs,
-  # specs or agent instructions (nothing to release). Builds the release container image
-  # tagged immutably with the commit SHA, executes the full staging journey and k6 load gate,
-  # and gates production deployment strictly on staging gate success with the identical image tag.
-
-  build-release-image:
-    name: '4 · Build release container image'
-    needs: [changes, ci-passed]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.changed == 'true'
-    runs-on: ubuntu-latest
-    outputs:
-      image_tag: ${{ steps.meta.outputs.image_tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Compute immutable image tag
-        id: meta
-        run: |
-          IMAGE_TAG="sha-${{ github.sha }}"
-          echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
-          echo "Release candidate image tag: $IMAGE_TAG"
-
-  staging-gate:
-    name: '5 · Staging gate (journey & load)'
-    needs: [ci-passed, build-release-image]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/staging-gate.yml
-    with:
-      image_tag: ${{ needs.build-release-image.outputs.image_tag }}
-    secrets: inherit
-
-  deploy-production:
-    name: '6 · Deploy to production'
-    # build-release-image too: the deploy step reads its `image_tag` output, and `needs`
-    # only exposes the outputs of jobs listed here (it was empty before ci-minutes-audit).
-    needs: [build-release-image, staging-gate]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.staging-gate.result == 'success'
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Deploy release container to production
-        run: |
-          echo "Deploying immutable image tag ${{ needs.build-release-image.outputs.image_tag }} to production"
+  # No release stages here: until production, the staging gate and promotion run only by hand
+  # (`.github/workflows/staging-gate.yml`, "Run workflow"; openspec ci-minutes-audit).

@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -22,10 +22,6 @@ const FIXTURE_MAP = {
       paths: ['src/features/profile/**'],
       tests: ['tests/e2e/profile.e2e.ts', 'tests/e2e/orders.e2e.ts'],
     },
-    many: {
-      paths: ['src/features/many/**'],
-      tests: Array.from({ length: 13 }, (_, i) => `tests/e2e/m${i}.e2e.ts`),
-    },
   },
 };
 
@@ -37,8 +33,8 @@ function writeMap(contents: string): string {
 }
 const MAP = writeMap(JSON.stringify(FIXTURE_MAP));
 
-function select(files: string[], { event = 'pull_request', map = MAP } = {}) {
-  const result = spawnSync(process.execPath, [SCRIPT, '--map', map], {
+function select(files: string[], { event = 'pull_request', map = MAP, root = '.' } = {}) {
+  const result = spawnSync(process.execPath, [SCRIPT, '--map', map, '--root', root], {
     input: files.join('\n') + '\n',
     env: { ...process.env, EVENT_NAME: event },
     encoding: 'utf8',
@@ -122,5 +118,124 @@ describe('select-e2e', () => {
     ['a map without areas', writeMap('{"global": []}')],
   ])('falls back to the full suite on %s', (_name, map) => {
     expect(select(['src/services/shipping/a.ts'], { map })).toMatchObject({ status: 0, mode: 'full' });
+  });
+});
+
+// Rule 5 (ci-minutes-audit): a shared file is resolved through the import graph of a
+// throwaway repository, so every case states exactly who imports what.
+describe('select-e2e: derived (shared) files', () => {
+  const DERIVED_MAP = writeMap(
+    JSON.stringify({
+      global: ['src/lib/errors.ts', 'src/app/layout.tsx', 'tests/e2e/*.ts'],
+      derived: ['src/lib/**', 'src/reusable/**', 'public/**'],
+      ignore: ['**/*.spec.ts', 'src/app/tarot/**'],
+      areas: {
+        shipping: { paths: ['src/services/shipping/**'], tests: ['tests/e2e/admin-shipping.e2e.ts'] },
+        profile: { paths: ['src/features/profile/**'], tests: ['tests/e2e/profile.e2e.ts'] },
+      },
+    }),
+  );
+  const repo = (files: Record<string, string>) => {
+    const root = mkdtempSync(path.join(tmpdir(), 'select-e2e-repo-'));
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), text);
+    }
+    return root;
+  };
+  const derive = (changed: string, files: Record<string, string>) =>
+    select([changed], { map: DERIVED_MAP, root: repo(files) });
+
+  it('runs the areas whose files import it, directly or through other shared files', () => {
+    expect(
+      derive('src/lib/cep.ts', {
+        'src/lib/cep.ts': 'export const cep = 1;',
+        'src/lib/address.ts': "export * from './cep';",
+        'src/services/shipping/quote.ts': "import { cep } from '@/lib/address';",
+        'src/features/profile/Form.tsx': "import { cep } from '../../lib/cep';",
+      }),
+    ).toMatchObject({ mode: 'selected', files: 'tests/e2e/admin-shipping.e2e.ts tests/e2e/profile.e2e.ts' });
+  });
+
+  it('runs an e2e spec that imports it', () => {
+    expect(
+      derive('src/lib/cache.ts', {
+        'src/lib/cache.ts': '',
+        'tests/e2e/catalog.e2e.ts': "import { x } from '../../src/lib/cache';",
+      }),
+    ).toMatchObject({ mode: 'selected', files: 'tests/e2e/catalog.e2e.ts' });
+  });
+
+  it('runs the full suite when a global file uses it', () => {
+    expect(
+      derive('src/reusable/Footer.tsx', {
+        'src/reusable/Footer.tsx': '',
+        'src/app/layout.tsx': "import Footer from '@/reusable/Footer';",
+      }).mode,
+    ).toBe('full');
+  });
+
+  it('runs the full suite when a file the map does not know uses it', () => {
+    expect(
+      derive('src/lib/cep.ts', {
+        'src/lib/cep.ts': '',
+        'src/app/(customer)/sobre/page.tsx': "import { cep } from '@/lib/cep';",
+      }).mode,
+    ).toBe('full');
+  });
+
+  it('selects nothing when only unit specs and ignored code use it', () => {
+    expect(
+      derive('src/lib/cep.ts', {
+        'src/lib/cep.ts': '',
+        'src/lib/cep.spec.ts': "import { cep } from './cep';",
+        'src/app/tarot/page.tsx': "import { cep } from '@/lib/cep';",
+      }).mode,
+    ).toBe('none');
+  });
+
+  it('resolves a public asset through the files that name its URL', () => {
+    expect(
+      derive('public/images/box.png', {
+        'public/images/box.png': '',
+        'src/features/profile/Avatar.tsx': 'const src = "/images/box.png";',
+      }),
+    ).toMatchObject({ mode: 'selected', files: 'tests/e2e/profile.e2e.ts' });
+  });
+
+  it('keeps a global shared file global', () => {
+    expect(derive('src/lib/errors.ts', { 'src/lib/errors.ts': '' }).mode).toBe('full');
+  });
+});
+
+describe('select-e2e: the real map', () => {
+  const REAL_MAP = path.resolve(__dirname, '../../tests/e2e/e2e-map.json');
+  const real = (file: string) => select([file], { map: REAL_MAP, root: path.resolve(__dirname, '../..') });
+
+  it.each([
+    'src/lib/auth/password.ts',
+    'src/lib/apiHandler.ts',
+    'src/lib/redis.ts',
+    'src/lib/errors.ts',
+    'src/lib/env.ts',
+    'src/proxy.ts',
+    'src/prisma/contract.prisma',
+    'package.json',
+    'next.config.ts',
+    'playwright.config.ts',
+    'tests/e2e/global-setup.ts',
+    '.github/workflows/ci-cd.yml',
+  ])('runs the full suite for the truly global %s', (file) => {
+    expect(real(file).mode).toBe('full');
+  });
+
+  it('resolves a narrow src/lib helper to the areas that use it, not the full suite', () => {
+    const result = real('src/lib/cepToState.ts');
+    expect(result.mode).toBe('selected');
+    expect(result.files).toContain('tests/e2e/admin-shipping.e2e.ts');
+  });
+
+  it('treats the map itself as selection data, not a global change', () => {
+    expect(real('tests/e2e/e2e-map.json').mode).toBe('none');
   });
 });
