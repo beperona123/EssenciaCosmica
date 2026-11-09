@@ -12,7 +12,7 @@ import {
 } from './emailImages';
 import { sendBrevoEmail, type BrevoSendResult } from './brevoSender';
 import { sendBrevoSmtpEmail } from './smtpSender';
-import { logError } from '@/lib/log';
+import { logError, logWarn } from '@/lib/log';
 
 const TEMPLATES = {
   generic: LAYOUT_GENERIC_HTML,
@@ -40,7 +40,7 @@ export interface TransactionalEmail {
  */
 export async function sendTransactionalEmail(email: TransactionalEmail): Promise<BrevoSendResult | null> {
   if (isMockEnabled('MOCK_OTP')) {
-    logError('email', `[MOCK] Email "${email.subject}" not sent (MOCK_OTP set)`);
+    logWarn('email', `[MOCK] Email "${email.subject}" not sent (MOCK_OTP set)`);
     return null;
   }
 
