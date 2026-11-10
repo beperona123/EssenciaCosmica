@@ -93,6 +93,8 @@
     "scripts/orchestrator/**",
     "scripts/pr-gate.ts",
     "scripts/lib/prGate.ts",
+    "scripts/check-db-schema.ts",
+    "scripts/lib/dbSchemaDrift.ts",
     "scripts/qa-dev.ts",
     "scripts/lib/devServerProbe.*",
     "scripts/test-session-gate.mjs",
