@@ -4,7 +4,7 @@
  * gate (`npm run pr:gate`, openspec ci-minutes-audit) pipes it the changes against
  * `origin/main` and runs `npm run test:e2e` with the result:
  *
- *   git diff --name-only origin/main... | EVENT_NAME=pull_request node select-e2e.mjs [--map tests/e2e/e2e-map.json] [--root .]
+ *   git -c core.quotePath=false diff --name-only origin/main... | EVENT_NAME=pull_request node select-e2e.mjs [--map tests/e2e/e2e-map.json] [--root .]
  *
  * Prints `e2e_mode` (`full` | `selected` | `none`) and `e2e_files` (space-separated, empty
  * unless `selected`) as `key=value` lines. Without EVENT_NAME=pull_request it always prints
