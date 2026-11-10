@@ -162,8 +162,13 @@ From a terminal inside the container:
 
 ```bash
 npm install
+npm run db:migrate   # bring your dev database (mydb) to the code's schema
 npm run dev
 ```
+
+`npm run dev` checks the database schema first and refuses to start if migrations are
+pending, listing them. After pulling a PR that changed the schema, run
+`npm run db:migrate` again.
 
 Open [http://localhost:3000](http://localhost:3000). Everything is ready! You can now
 begin developing the magic of Essência Cósmica. 🔮

@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "tsx scripts/check-db-schema.ts",
     "dev": "next dev",
+    "predev:remote": "tsx scripts/check-db-schema.ts",
     "dev:remote": "tsx scripts/dev-remote.ts",
     "dev:webhooks": "tsx scripts/dev-webhooks.ts",
     "qa:dev": "tsx scripts/qa-dev.ts",
@@ -26,6 +28,7 @@
     "generate:email-templates": "tsx scripts/generate-email-templates.ts",
     "seed": "tsx scripts/seed.ts",
     "seed:reset": "tsx scripts/seed.ts --reset",
+    "db:migrate": "prisma db migrate",
     "seed:test": "dotenv -e .env.test -o -- tsx scripts/seed.ts --reset",
     "seed:store-config": "tsx scripts/seed-store-config.ts",
     "seed:store-config:test": "dotenv -e .env.test -o -- tsx scripts/seed-store-config.ts",
