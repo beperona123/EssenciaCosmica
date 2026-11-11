@@ -30,6 +30,9 @@ function isGoogleAuthMocked(): boolean {
   return isMockEnabled('MOCK_GOOGLE_AUTH');
 }
 
+// Every redirect below is built on publicAppUrl(), never req.url: behind a proxy (the
+// dev:remote ngrok tunnel, CloudFront) req.url carries the server's own host, which sent
+// the browser to localhost after Google. /api/auth/google already keeps visitors on this host.
 export const GET = apiHandler(async (req: NextRequest) => {
   const searchParams = req.nextUrl.searchParams;
   const code = searchParams.get('code');
@@ -46,13 +49,13 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const loginError = (code: string, destination: string) => withReturnTo('/login', destination, { error: code });
 
   if (searchParams.get('error') === 'access_denied') {
-    return NextResponse.redirect(new URL(loginError('GOOGLE_CANCELLED', returnTo), req.url));
+    return NextResponse.redirect(new URL(loginError('GOOGLE_CANCELLED', returnTo), publicAppUrl()));
   }
   if (!isMatchingState(searchParams.get('state'), storedState)) {
-    return NextResponse.redirect(new URL(loginError('GOOGLE_STATE_MISMATCH', returnTo), req.url));
+    return NextResponse.redirect(new URL(loginError('GOOGLE_STATE_MISMATCH', returnTo), publicAppUrl()));
   }
   if (!code) {
-    return NextResponse.redirect(new URL(loginError('NO_CODE', returnTo), req.url));
+    return NextResponse.redirect(new URL(loginError('NO_CODE', returnTo), publicAppUrl()));
   }
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -91,7 +94,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
           ? String((tokenData as { error?: unknown }).error)
           : 'invalid_shape';
         logError('auth/google/callback', `Google token exchange failed (HTTP ${tokenResponse.status}, code: ${errorDetail})`);
-        return NextResponse.redirect(new URL(loginError('GOOGLE_AUTH_FAILED', returnTo), req.url));
+        return NextResponse.redirect(new URL(loginError('GOOGLE_AUTH_FAILED', returnTo), publicAppUrl()));
       }
 
       const userResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
@@ -99,7 +102,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
       });
 
       if (!userResponse.ok) {
-        return NextResponse.redirect(new URL(loginError('GOOGLE_USER_FETCH_FAILED', returnTo), req.url));
+        return NextResponse.redirect(new URL(loginError('GOOGLE_USER_FETCH_FAILED', returnTo), publicAppUrl()));
       }
       rawUserInfo = await userResponse.json();
     }
@@ -110,7 +113,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
       logError('auth/google/callback', `Google userinfo fora do contrato esperado: ${userInfo.error.issues.map((i) => i.path.join('.')).join(', ')}`);
       const isUnverified = userInfo.error.issues.every((i) => i.path.includes('verified_email'));
       const errorCode = isUnverified ? 'GOOGLE_AUTH_FAILED' : 'GOOGLE_USER_FETCH_FAILED';
-      return NextResponse.redirect(new URL(loginError(errorCode, returnTo), req.url));
+      return NextResponse.redirect(new URL(loginError(errorCode, returnTo), publicAppUrl()));
     }
     const userData = userInfo.data;
 
@@ -126,18 +129,18 @@ export const GET = apiHandler(async (req: NextRequest) => {
     // /completar-perfil. Neither it nor a returning buyer gets a notice. Both
     // end up on the page that asked for the login, when there was one.
     if (isNewUser || !isProfileComplete) {
-      return NextResponse.redirect(new URL(withReturnTo('/completar-perfil', returnTo), req.url));
+      return NextResponse.redirect(new URL(withReturnTo('/completar-perfil', returnTo), publicAppUrl()));
     }
-    return NextResponse.redirect(new URL(returnTo, req.url));
+    return NextResponse.redirect(new URL(returnTo, publicAppUrl()));
 
   } catch (error) {
     logError('auth/google/callback', 'Google OAuth Error', error);
     if (error instanceof ConflictError && error.code === 'OAUTH_CONFLICT') {
-      return NextResponse.redirect(new URL(loginError('OAUTH_CONFLICT', returnTo), req.url));
+      return NextResponse.redirect(new URL(loginError('OAUTH_CONFLICT', returnTo), publicAppUrl()));
     }
     if (error instanceof AuthenticationError && error.code === 'GOOGLE_AUTH_FAILED') {
-      return NextResponse.redirect(new URL(loginError('GOOGLE_AUTH_FAILED', returnTo), req.url));
+      return NextResponse.redirect(new URL(loginError('GOOGLE_AUTH_FAILED', returnTo), publicAppUrl()));
     }
-    return NextResponse.redirect(new URL(loginError('INTERNAL_ERROR', returnTo), req.url));
+    return NextResponse.redirect(new URL(loginError('INTERNAL_ERROR', returnTo), publicAppUrl()));
   }
 });
