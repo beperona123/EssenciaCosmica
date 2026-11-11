@@ -25,6 +25,13 @@ services:
       # container runs as `node` (Dockerfile), so this is node's home, not
       # /root; CLAUDE_CONFIG_DIR below keeps all of Claude's state in here.
       - claude_config:/home/node/.claude
+      # Home state that used to die on every `up --force-recreate`
+      # (openspec/changes/persist-devenv-home-state, incident 2026-11-11):
+      # Gemini/Antigravity CLI history + OAuth token + agy binary, the AO
+      # engine's state and worktrees, and the orchestrator's ledger/inbox.
+      - gemini_data:/home/node/.gemini
+      - ao_data:/home/node/.ao
+      - orq_data:/home/node/.orq
       # AWS CLI profiles and the `aws login` session (short-lived credentials),
       # kept across rebuilds the same way. The CLI itself is in the image.
       - aws_config:/home/node/.aws
@@ -180,6 +187,9 @@ volumes:
   node_modules:
   antigravity_data:
   claude_config:
+  gemini_data:
+  ao_data:
+  orq_data:
   aws_config:
   playwright_browsers:
   next_cache:
