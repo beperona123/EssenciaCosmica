@@ -1,25 +1,16 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
-import { fetchStorefrontProducts, type StorefrontProduct } from '../hooks/useProducts';
+import type { StorefrontProduct } from '../hooks/useProducts';
 import { SearchBar } from '../components/SearchBar';
 import { ProductsSidebar } from '../components/ProductsSidebar';
 import { ProductCard } from '../components/ProductCard';
 
-export function ProductsPage() {
-  const [products, setProducts] = useState<StorefrontProduct[]>([]);
+export function ProductsPage({ products }: { products: StorefrontProduct[] }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchStorefrontProducts()
-      .then((data) => { if (!cancelled) setProducts(data); })
-      .catch(() => { if (!cancelled) setProducts([]); });
-    return () => { cancelled = true; };
-  }, []);
 
   const categories = useMemo(() => {
     const cats = new Set(products.map(p => p.category));

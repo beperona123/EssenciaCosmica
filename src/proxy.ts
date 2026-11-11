@@ -14,7 +14,6 @@ import {
 } from '@/lib/auth/sessionCookie';
 import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
 import { isNeverCachePageRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
-import { isStoreLaunched } from '@/services/config/store-config.service';
 import type { SessionRealm } from '@/lib/auth/jwt';
 import { logError } from '@/lib/log';
 
@@ -32,6 +31,10 @@ const GUEST_ONLY_ROUTES = ['/login', '/cadastro'];
 // `/public` files (images, fonts, textures) need no session; resolving one for
 // each would fire a refresh per asset on a returning buyer's first page load.
 const STATIC_FILE = /\.[a-z0-9]+$/i;
+const PRODUCT_DETAIL_PATH = /^\/produtos\/([^/]+)\/?$/;
+const PRODUCT_NOT_FOUND_PATH = '/produtos/nao-encontrado';
+// Set on the proxy's own fetch of the not-found page, so that request isn't checked again (recursion).
+const NOT_FOUND_RENDER_HEADER = 'x-product-not-found-render';
 const CLIENT_IP_HEADERS = ['x-forwarded-for', 'cf-connecting-ip'];
 
 /**
@@ -144,6 +147,42 @@ function profileGateDestination(request: NextRequest, payload: { isProfileComple
   return null;
 }
 
+/**
+ * The detail page streams (Cache Components), so `notFound()` inside it cannot change an
+ * already-sent 200. The status has to be decided before rendering: ask the cached product
+ * read through the API. Fails open: any non-404 answer or error lets the page render.
+ */
+async function isUnknownProduct(request: NextRequest, id: string): Promise<boolean> {
+  try {
+    const res = await fetch(new URL(`/api/products/${id}`, request.url).toString(), {
+      signal: AbortSignal.timeout(3000),
+    });
+    return res.status === 404;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Next ignores a status on a page rewrite, so the proxy serves the rendered not-found page
+ * itself with a real 404. Returns null (render the page normally) if that page can't be fetched.
+ */
+async function renderProductNotFound(request: NextRequest): Promise<NextResponse | null> {
+  try {
+    const res = await fetch(new URL(PRODUCT_NOT_FOUND_PATH, request.url).toString(), {
+      headers: { [NOT_FOUND_RENDER_HEADER]: '1' },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return null;
+    return new NextResponse(await res.text(), {
+      status: 404,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -237,31 +276,14 @@ export async function proxy(request: NextRequest) {
   ));
   const redirect = (to: string | URL) => withCache(withSession(NextResponse.redirect(new URL(to, request.url)), session));
 
-  const storeLaunched = await isStoreLaunched();
-  if (storeLaunched && pathname === '/em-breve') {
-    return redirect('/');
-  }
-
-  if (!storeLaunched) {
-    const adminToken = request.cookies.get(ADMIN_ACCESS_TOKEN_COOKIE)?.value;
-    const adminPayload = adminToken
-      ? await verifyAccessToken(adminToken, { audience: 'admin', checkBlocklist: false })
-      : null;
-    const hasAdminSession = adminPayload?.role === 'ADMIN';
-    const isAllowlistedIp = isAllowedAdminIp(getClientIp(request));
-
-    if (!hasAdminSession && !isAllowlistedIp) {
-      // The passcode page must stay reachable, or the remote preview gate and this lock
-      // redirect /remote-preview <-> /em-breve forever on a phone that isn't allow-listed.
-      if (pathname === '/em-breve' || (pathname === REMOTE_PREVIEW_PATH && isRemotePreviewEnabled())) {
-        return next();
-      }
-      return redirect('/em-breve');
-    }
-  }
-
   if (isGuestOnly) {
     return payload ? redirect(safeReturnTo(request.nextUrl.searchParams?.get('returnTo'))) : next();
+  }
+
+  const productId = PRODUCT_DETAIL_PATH.exec(pathname)?.[1];
+  if (productId && !request.headers.get(NOT_FOUND_RENDER_HEADER) && (await isUnknownProduct(request, productId))) {
+    const notFoundPage = await renderProductNotFound(request);
+    if (notFoundPage) return withCache(withSession(notFoundPage, session));
   }
 
   if (!isProtectedRoute) {

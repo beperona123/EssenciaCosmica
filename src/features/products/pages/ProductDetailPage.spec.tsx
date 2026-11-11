@@ -4,9 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { StorefrontProductDetail } from '../hooks/useProducts';
 
 const push = jest.fn();
-let paramId = 'prod-1';
 jest.mock('next/navigation', () => ({
-  useParams: () => ({ id: paramId }),
   useRouter: () => ({ push }),
 }));
 
@@ -48,12 +46,8 @@ const toastSuccess = jest.fn();
 const toastError = jest.fn();
 jest.mock('@/lib/toast', () => ({ appToast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m) } }));
 
-const fetchStorefrontProduct = jest.fn();
-jest.mock('../hooks/useProducts', () => ({
-  fetchStorefrontProduct: (...args: unknown[]) => fetchStorefrontProduct(...args),
-}));
-
 import { ProductDetailPage } from './ProductDetailPage';
+import { ProductNotFound } from './ProductNotFound';
 
 const baseProduct = (over: Partial<StorefrontProductDetail> = {}): StorefrontProductDetail => ({
   id: over.id ?? 'prod-1',
@@ -79,13 +73,11 @@ const baseProduct = (over: Partial<StorefrontProductDetail> = {}): StorefrontPro
 beforeEach(() => {
   jest.clearAllMocks();
   cartItems = [];
-  paramId = 'prod-1';
 });
 
 async function renderLoaded(product: StorefrontProductDetail) {
-  fetchStorefrontProduct.mockResolvedValue(product);
-  render(<ProductDetailPage />);
-  await waitFor(() => expect(screen.getAllByRole('button', { name: /adicionar ao carrinho/i })[0]).toBeInTheDocument());
+  render(<ProductDetailPage product={product} />);
+  expect(screen.getAllByRole('button', { name: /adicionar ao carrinho/i })[0]).toBeInTheDocument();
 }
 
 describe('ProductDetailPage add-to-cart reservation', () => {
@@ -158,55 +150,32 @@ describe('ProductDetailPage add-to-cart reservation', () => {
   });
 });
 
-describe('ProductDetailPage unknown id', () => {
-  it('renders a not-found state, not another product', async () => {
-    paramId = 'nope-does-not-exist';
-    fetchStorefrontProduct.mockResolvedValue(null);
-    render(<ProductDetailPage />);
+describe('ProductDetailPage server-provided content', () => {
+  it('renders name, price and description from props on first render, without fetching', () => {
+    const fetchSpy = jest.fn();
+    global.fetch = fetchSpy;
+    render(
+      <ProductDetailPage
+        product={baseProduct({
+          name: 'Desejo',
+          description: 'Descrição única do blend.',
+          pricing: { basePrice: 120, finalPrice: 99.9, isDiscounted: true, discountPercentage: 17 },
+        })}
+      />,
+    );
 
-    await waitFor(() => expect(screen.getByText('Produto não encontrado')).toBeInTheDocument());
-    expect(screen.getByRole('link', { name: /ver todos os produtos/i })).toHaveAttribute('href', '/produtos');
-    expect(screen.queryByRole('button', { name: /adicionar ao carrinho/i })).not.toBeInTheDocument();
+    expect(screen.getAllByText('Desejo').length).toBeGreaterThan(0);
+    expect(screen.getByText('Descrição única do blend.')).toBeInTheDocument();
+    expect(screen.getByText('R$ 99,90')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 
-describe('ProductDetailPage — descriptive content always renders (product-content-completeness)', () => {
-  it('renders every descriptive block for a fully-populated product', async () => {
-    await renderLoaded(baseProduct());
+describe('ProductNotFound', () => {
+  it('renders the not-found state with a link back to the catalog', () => {
+    render(<ProductNotFound />);
 
-    expect(screen.getAllByText('Aplique respirando fundo.').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Óleos vegetais e essenciais.').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Lavandula angustifolia oil').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Evite contato com os olhos.').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Lavanda').length).toBeGreaterThan(0);
-    expect(screen.getByText('Calmante.')).toBeInTheDocument();
-    expect(screen.getByText('Antes de aplicar,')).toBeInTheDocument();
-    expect(screen.getByText('respire fundo.')).toBeInTheDocument();
-    expect(screen.getByText('Que seja.')).toBeInTheDocument();
-    expect(screen.getAllByText('Notas de aroma').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Ritual').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Conteúdo').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Modo de Uso').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Precauções').length).toBeGreaterThan(0);
-  });
-
-  it('always renders the desktop bottom info card (Conteúdo/Modo de Uso/Precauções section)', async () => {
-    await renderLoaded(baseProduct());
-    // Two renders of "Conteúdo" are expected: the mobile-only block and the
-    // desktop bottom info card — both always present now that the fields
-    // that used to gate them can no longer be null through the real API.
-    expect(screen.getAllByText('Conteúdo').length).toBe(2);
-  });
-
-  it('renders both volume and net weight in the Conteúdo block, and never the shipping weight', async () => {
-    await renderLoaded(baseProduct({ volume: '30ml', netWeight: '50g' }));
-    // Both fields render (mobile + desktop copies of the block).
-    expect(screen.getAllByText('30ml').length).toBe(2);
-    expect(screen.getAllByText('50g').length).toBe(2);
-    expect(screen.getAllByText('Peso líquido').length).toBe(2);
-    // `weightGrams` (packaged shipping weight) is not part of the storefront
-    // type and must never surface — assert none of its admin-only wording leaks in.
-    expect(screen.queryByText(/peso \(g\)/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/peso bruto/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Produto não encontrado')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /ver todos os produtos/i })).toHaveAttribute('href', '/produtos');
   });
 });

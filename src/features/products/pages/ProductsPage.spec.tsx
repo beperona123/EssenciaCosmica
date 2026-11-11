@@ -22,11 +22,6 @@ jest.mock('framer-motion', () => {
   };
 });
 
-const fetchStorefrontProducts = jest.fn();
-jest.mock('../hooks/useProducts', () => ({
-  fetchStorefrontProducts: (...args: unknown[]) => fetchStorefrontProducts(...args),
-}));
-
 import { ProductsPage } from './ProductsPage';
 
 const product = (over: Partial<StorefrontProduct>): StorefrontProduct => ({
@@ -40,29 +35,27 @@ const product = (over: Partial<StorefrontProduct>): StorefrontProduct => ({
   pricing: over.pricing ?? { basePrice: 100, finalPrice: 100, isDiscounted: false },
 });
 
-beforeEach(() => {
-  fetchStorefrontProducts.mockReset();
-});
-
-describe('ProductsPage — live data', () => {
-  it('fetches and renders the live product list', async () => {
-    fetchStorefrontProducts.mockResolvedValue([
+describe('ProductsPage — server-provided data', () => {
+  it('renders the product list from props on first render, without fetching', () => {
+    const fetchSpy = jest.fn();
+    global.fetch = fetchSpy;
+    render(<ProductsPage products={[
       product({ id: 'p1', name: 'Desejo', category: 'Blend' }),
       product({ id: 'p2', name: 'Calma', category: 'Óleo' }),
-    ]);
-    render(<ProductsPage />);
+    ]} />);
 
-    await waitFor(() => expect(screen.getByText('Desejo')).toBeInTheDocument());
+    expect(screen.getByText('Desejo')).toBeInTheDocument();
     expect(screen.getByText('Calma')).toBeInTheDocument();
+    expect(screen.getAllByText('R$ 100,00')).toHaveLength(2);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('filters by search query against name, category, and aroma names', async () => {
-    fetchStorefrontProducts.mockResolvedValue([
+    render(<ProductsPage products={[
       product({ id: 'p1', name: 'Desejo', category: 'Blend', aromaNotesJson: [{ name: 'Baunilha', description: '' }] }),
       product({ id: 'p2', name: 'Calma', category: 'Óleo', aromaNotesJson: [{ name: 'Camomila', description: '' }] }),
-    ]);
-    render(<ProductsPage />);
-    await waitFor(() => expect(screen.getByText('Desejo')).toBeInTheDocument());
+    ]} />);
+    expect(screen.getByText('Desejo')).toBeInTheDocument();
 
     const input = screen.getByPlaceholderText(/Pesquisar produtos/i);
     fireEvent.change(input, { target: { value: 'camomila' } });
@@ -73,9 +66,8 @@ describe('ProductsPage — live data', () => {
   });
 
   it('shows the empty state when no product matches', async () => {
-    fetchStorefrontProducts.mockResolvedValue([product({ id: 'p1', name: 'Desejo' })]);
-    render(<ProductsPage />);
-    await waitFor(() => expect(screen.getByText('Desejo')).toBeInTheDocument());
+    render(<ProductsPage products={[product({ id: 'p1', name: 'Desejo' })]} />);
+    expect(screen.getByText('Desejo')).toBeInTheDocument();
 
     const input = screen.getByPlaceholderText(/Pesquisar produtos/i);
     fireEvent.change(input, { target: { value: 'nada-encontra-isso' } });

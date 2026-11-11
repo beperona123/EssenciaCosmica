@@ -133,7 +133,7 @@ test.describe('Catalog Data Cache & Freshness', () => {
     const visitorPage = await visitorContext.newPage();
 
     await visitorPage.goto(`/produtos/${productId}`);
-    await expect(visitorPage.getByText(productName).last()).toBeVisible();
+    await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible();
     await expect(visitorPage.getByText('Restam 4 unidades').last()).toBeVisible();
 
     await visitorContext.close();
@@ -166,7 +166,7 @@ test.describe('Catalog Data Cache & Freshness', () => {
     await expect(updatedCard.getByText('R$ 150,00').first()).toBeVisible();
 
     await visitorPage.goto(`/produtos/${productId}`);
-    await expect(visitorPage.getByText(productName).last()).toBeVisible();
+    await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible();
     await expect(visitorPage.getByText('R$ 150,00').last()).toBeVisible();
 
     await visitorContext.close();
@@ -187,7 +187,7 @@ test.describe('Catalog Data Cache & Freshness', () => {
 
     // Warm cache: visitor sees pre-sale
     await visitorPage.goto(`/produtos/${productId}`);
-    await expect(visitorPage.getByText(productName).last()).toBeVisible();
+    await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible();
     await expect(visitorPage.getByText('Pré-venda').last()).toBeVisible();
     await expect(visitorPage.getByText('R$ 80,00').last()).toBeVisible();
 
@@ -202,7 +202,7 @@ test.describe('Catalog Data Cache & Freshness', () => {
 
     // Visitor reloads: now regular price and no pre-sale badge
     await visitorPage.goto(`/produtos/${productId}`);
-    await expect(visitorPage.getByText(productName).last()).toBeVisible();
+    await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible();
     await expect(visitorPage.getByText('Pré-venda')).toHaveCount(0);
     await expect(visitorPage.getByText('R$ 120,00').last()).toBeVisible();
 
@@ -218,7 +218,7 @@ test.describe('Catalog Data Cache & Freshness', () => {
 
     // Warm cache on detail page
     await visitorPage.goto(`/produtos/${productId}`);
-    await expect(visitorPage.getByText(productName).last()).toBeVisible();
+    await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible();
 
     // Admin adds a carousel photo
     const adminEmail = await createAdmin();
@@ -235,7 +235,7 @@ test.describe('Catalog Data Cache & Freshness', () => {
 
     // Visitor reloads detail page and verifies new media is in the DOM
     await visitorPage.goto(`/produtos/${productId}`);
-    await expect(visitorPage.getByText(productName).last()).toBeVisible();
+    await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible();
     await expect(visitorPage.locator(`img[src*="${RUN}"]`).first()).toBeAttached();
 
     await visitorContext.close();
