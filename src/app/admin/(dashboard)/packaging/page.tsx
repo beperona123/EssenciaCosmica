@@ -54,7 +54,7 @@ export default function PackagingListPage() {
   }, [load]);
 
   const handleToggleConfirm = async () => {
-    if (!toggleTarget) return;
+    if (!toggleTarget || isToggling) return;
     setIsToggling(true);
     try {
       await axios.patch(`/api/admin/packaging/${toggleTarget.id}`, { isActive: !toggleTarget.isActive });

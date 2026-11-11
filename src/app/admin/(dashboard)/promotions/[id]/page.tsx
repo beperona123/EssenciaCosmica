@@ -53,7 +53,7 @@ export default function EditPromotionPage() {
   }, [id]);
 
   const handleConfirm = async () => {
-    if (!pendingData) return;
+    if (!pendingData || isSubmitting) return;
     setIsSubmitting(true);
     try {
       const payload = {

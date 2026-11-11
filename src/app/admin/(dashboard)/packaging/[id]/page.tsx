@@ -69,7 +69,7 @@ export default function EditPackagingPage() {
   };
 
   const handleSaveConfirm = async () => {
-    if (!pendingData) return;
+    if (!pendingData || isSubmitting) return;
     setIsSubmitting(true);
     try {
       const res = await axios.patch(`/api/admin/packaging/${id}`, pendingData);

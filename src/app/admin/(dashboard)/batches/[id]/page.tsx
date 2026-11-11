@@ -67,7 +67,7 @@ export default function EditBatchPage() {
   };
 
   const handleSaveConfirm = async () => {
-    if (!pendingData) return;
+    if (!pendingData || isSubmitting) return;
     setIsSubmitting(true);
     try {
       const payload = {
@@ -88,7 +88,7 @@ export default function EditBatchPage() {
   };
 
   const handlePublishConfirm = async () => {
-    if (!batch) return;
+    if (!batch || isPublishing) return;
     const nextStatus = STATUS_FLOW[batch.status];
     if (!nextStatus) return;
     setIsPublishing(true);

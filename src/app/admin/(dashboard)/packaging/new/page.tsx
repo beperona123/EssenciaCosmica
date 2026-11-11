@@ -13,17 +13,20 @@ export default function NewPackagingPage() {
   const router = useRouter();
   const [pendingData, setPendingData] = useState<PackagingFormValues | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formKey, setFormKey] = useState(0);
 
   const handleFormSubmit = (data: PackagingFormValues) => {
     setPendingData(data);
   };
 
   const handleConfirm = async () => {
-    if (!pendingData) return;
+    if (!pendingData || isSubmitting) return;
     setIsSubmitting(true);
     try {
       await axios.post('/api/admin/packaging', pendingData);
       appToast.success('Embalagem criada com sucesso.');
+      setPendingData(null);
+      setFormKey((k) => k + 1);
       router.push('/admin/packaging');
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao criar embalagem.'));
@@ -38,7 +41,7 @@ export default function NewPackagingPage() {
       <AdminPageHeader title="Nova Embalagem" backHref="/admin/packaging" />
 
       <RoughCard className="p-8">
-        <PackagingForm onSubmit={handleFormSubmit} submitLabel="Salvar Embalagem" />
+        <PackagingForm key={formKey} onSubmit={handleFormSubmit} submitLabel="Salvar Embalagem" />
       </RoughCard>
 
       <ConfirmDialog

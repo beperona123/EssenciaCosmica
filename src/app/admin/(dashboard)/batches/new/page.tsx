@@ -19,6 +19,7 @@ export default function NewBatchPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [pendingData, setPendingData] = useState<BatchFormValues | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formKey, setFormKey] = useState(0);
 
   useEffect(() => {
     axios.get('/api/admin/products', { params: { limit: 200 } })
@@ -31,7 +32,7 @@ export default function NewBatchPage() {
   };
 
   const handleConfirm = async () => {
-    if (!pendingData) return;
+    if (!pendingData || isSubmitting) return;
     setIsSubmitting(true);
     try {
       const payload = {
@@ -41,6 +42,8 @@ export default function NewBatchPage() {
       };
       await axios.post('/api/admin/batches', payload);
       appToast.success('Lote criado com sucesso.');
+      setPendingData(null);
+      setFormKey((k) => k + 1);
       router.push('/admin/batches');
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao criar lote.'));
@@ -56,6 +59,7 @@ export default function NewBatchPage() {
 
       <RoughCard className="p-8">
         <BatchForm
+          key={formKey}
           products={products}
           initialData={{ productId: preselectedProductId, status: 'DRAFT' }}
           onSubmit={handleFormSubmit}

@@ -62,7 +62,7 @@ export default function BatchesListPage() {
   const totalPages = Math.max(1, Math.ceil(total / limit));
 
   const handleDeleteConfirm = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || isDeleting) return;
     setIsDeleting(true);
     try {
       await axios.delete(`/api/admin/batches/${deleteTarget.id}`);

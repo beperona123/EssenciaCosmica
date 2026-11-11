@@ -6,7 +6,7 @@ import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 interface ConfirmDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<unknown>;
   title: string;
   description?: string;
   confirmText?: string;

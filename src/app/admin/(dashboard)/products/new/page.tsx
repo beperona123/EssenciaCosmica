@@ -13,17 +13,20 @@ export default function NewProductPage() {
   const router = useRouter();
   const [pendingData, setPendingData] = useState<ProductFormValues | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formKey, setFormKey] = useState(0);
 
   const handleFormSubmit = (data: ProductFormValues) => {
     setPendingData(data);
   };
 
   const handleConfirm = async () => {
-    if (!pendingData) return;
+    if (!pendingData || isSubmitting) return;
     setIsSubmitting(true);
     try {
       await createAdminProduct(pendingData);
       appToast.success('Produto criado com sucesso.');
+      setPendingData(null);
+      setFormKey((k) => k + 1);
       router.push('/admin/products');
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Erro ao criar produto.';
@@ -46,6 +49,7 @@ export default function NewProductPage() {
         <ActiveCategoryGuard>
           {(categories) => (
             <ProductForm
+              key={formKey}
               categories={categories}
               onSubmit={handleFormSubmit}
               submitLabel="Salvar Produto"

@@ -53,7 +53,7 @@ export default function ProductsListPage() {
   }, [search, page, limit, load]);
 
   const handleDeleteConfirm = async () => {
-    if (!confirmDelete) return;
+    if (!confirmDelete || isDeleting) return;
     setIsDeleting(true);
     try {
       await deleteAdminProduct(confirmDelete.id);
