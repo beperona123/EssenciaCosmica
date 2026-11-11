@@ -53,11 +53,13 @@ RUN npm install -g @fission-ai/openspec@1.14.0
 # `git config --global` run by hand inside a running container.
 RUN git config --system --add safe.directory '*'
 
-# Create node's home dirs with proper permissions. /home/node/.claude and
-# /home/node/.aws are named volumes (docker-compose.yml) — creating them here,
-# node-owned, means Docker initializes a fresh volume with node ownership
-# instead of root.
-RUN mkdir -p /home/node/app /home/node/.claude /home/node/.aws && chown -R node:node /home/node
+# Create node's home dirs with proper permissions. /home/node/.claude,
+# .aws, .gemini, .ao and .orq are named volumes (docker-compose.yml) —
+# creating them here, node-owned, means Docker initializes a fresh volume with
+# node ownership instead of root (Gemini/AO could not write otherwise).
+RUN mkdir -p /home/node/app /home/node/.claude /home/node/.aws \
+    /home/node/.gemini /home/node/.ao /home/node/.orq \
+  && chown -R node:node /home/node
 
 # Fixes ownership of bind mounts and named volumes (which Docker creates
 # root-owned by default, and which a root shell can still write root-owned
@@ -75,8 +77,8 @@ RUN chmod +x /entrypoint.sh
 
 # Login shells (`bash -l`, IDEs that resolve the user env via one) get PATH
 # reset by Debian's /etc/profile, dropping the ENV PATH entry below — this
-# re-adds node's npm prefix so `claude` stays on PATH there too.
-RUN echo 'case ":$PATH:" in *:/home/node/.npm-global/bin:*) ;; *) PATH="/home/node/.npm-global/bin:$PATH" ;; esac' \
+# re-adds node's npm prefix (`claude`) and the Gemini CLI bin dir (`agy`).
+RUN echo 'for d in /home/node/.npm-global/bin /home/node/.gemini/bin; do case ":$PATH:" in *:"$d":*) ;; *) PATH="$d:$PATH" ;; esac; done' \
   > /etc/profile.d/npm-global.sh
 
 # Everything from here on — the entrypoint, `docker compose exec`, and IDE
@@ -91,7 +93,8 @@ USER node
 # auto-updater can replace itself without root. Its config/credentials/memory
 # live in the claude_config volume (CLAUDE_CONFIG_DIR, docker-compose.yml).
 ENV NPM_CONFIG_PREFIX=/home/node/.npm-global
-ENV PATH=/home/node/.npm-global/bin:$PATH
+# .gemini/bin: `agy` (Antigravity CLI) lives in the gemini_data volume.
+ENV PATH=/home/node/.gemini/bin:/home/node/.npm-global/bin:$PATH
 RUN npm install -g @anthropic-ai/claude-code
 
 WORKDIR /home/node/app
