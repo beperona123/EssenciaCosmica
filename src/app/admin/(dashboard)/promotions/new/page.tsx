@@ -16,6 +16,7 @@ export default function NewPromotionPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [pendingData, setPendingData] = useState<PromotionFormValues | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formKey, setFormKey] = useState(0);
 
   useEffect(() => {
     axios.get('/api/admin/products', { params: { limit: 200 } })
@@ -28,7 +29,7 @@ export default function NewPromotionPage() {
   };
 
   const handleConfirm = async () => {
-    if (!pendingData) return;
+    if (!pendingData || isSubmitting) return;
     setIsSubmitting(true);
     try {
       const payload = {
@@ -44,6 +45,8 @@ export default function NewPromotionPage() {
       };
       await axios.post('/api/admin/promotions', payload);
       appToast.success('Promoção criada com sucesso.');
+      setPendingData(null);
+      setFormKey((k) => k + 1);
       router.push('/admin/promotions');
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao criar promoção.'));
@@ -57,7 +60,7 @@ export default function NewPromotionPage() {
     <div className="max-w-3xl mx-auto space-y-6">
       <AdminPageHeader title="Nova Promoção" backHref="/admin/promotions" />
       <RoughCard className="p-8">
-        <PromotionForm products={products} onSubmit={handleFormSubmit} submitLabel="Salvar Promoção" />
+        <PromotionForm key={formKey} products={products} onSubmit={handleFormSubmit} submitLabel="Salvar Promoção" />
       </RoughCard>
       <ConfirmDialog
         isOpen={!!pendingData}

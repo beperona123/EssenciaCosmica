@@ -63,7 +63,7 @@ export default function EditProductPage() {
   };
 
   const handleConfirm = async () => {
-    if (!pendingData) return;
+    if (!pendingData || isSubmitting) return;
     setIsSubmitting(true);
     try {
       const updated = await updateAdminProduct(id, pendingData);

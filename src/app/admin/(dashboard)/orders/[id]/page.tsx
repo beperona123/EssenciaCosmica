@@ -195,7 +195,7 @@ export default function OrderDetailPage() {
   };
 
   const handleStatusUpdate = async () => {
-    if (!newStatus) return;
+    if (!newStatus || isUpdating) return;
     setIsUpdating(true);
     try {
       const payload: { status: string; reason?: string } = { status: newStatus };
@@ -250,6 +250,7 @@ export default function OrderDetailPage() {
   };
 
   const handleCancelNfe = async () => {
+    if (isCancelingNfe) return;
     setIsCancelingNfe(true);
     try {
       const res = await axios.delete(`/api/admin/orders/${id}/nfe`, { data: { justificativa: nfeCancelReason } });
@@ -266,6 +267,7 @@ export default function OrderDetailPage() {
   };
 
   const handleRecreate = async () => {
+    if (isRecreating) return;
     setIsRecreating(true);
     try {
       const body =

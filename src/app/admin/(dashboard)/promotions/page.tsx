@@ -69,7 +69,7 @@ export default function PromotionsListPage() {
   const totalPages = Math.max(1, Math.ceil(total / limit));
 
   const handleToggleConfirm = async () => {
-    if (!toggleTarget) return;
+    if (!toggleTarget || isToggling) return;
     setIsToggling(true);
     try {
       await axios.patch(`/api/admin/promotions/${toggleTarget.id}`, { isActive: !toggleTarget.isActive });
@@ -84,7 +84,7 @@ export default function PromotionsListPage() {
   };
 
   const handleDeleteConfirm = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || isDeleting) return;
     setIsDeleting(true);
     try {
       await axios.delete(`/api/admin/promotions/${deleteTarget.id}`);

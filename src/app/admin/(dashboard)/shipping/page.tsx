@@ -63,7 +63,7 @@ export default function ShippingPage() {
   };
 
   const handleToggleConfirm = async () => {
-    if (!toggleTarget) return;
+    if (!toggleTarget || isToggling) return;
     setIsToggling(true);
     try {
       await axios.patch(`/api/admin/shipping/${toggleTarget.id}`, { isActive: !toggleTarget.isActive });
@@ -78,6 +78,7 @@ export default function ShippingPage() {
   };
 
   const handleSaveAll = async () => {
+    if (isSaving) return;
     setIsSaving(true);
     try {
       const updates = rules.map((r) => ({

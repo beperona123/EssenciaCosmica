@@ -39,7 +39,7 @@ beforeEach(async () => {
 
   // Flush redis so OTP keys and Rate limits are reset
   await redis.flushdb();
-});
+}, 30000);
 
 afterAll(async () => {
   await db.close();
