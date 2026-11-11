@@ -119,6 +119,33 @@ describe('GET /api/auth/google/callback', () => {
     const [, init] = (global.fetch as jest.Mock).mock.calls[0];
     expect((init.body as URLSearchParams).get('redirect_uri')).toBe('https://essencia.example/api/auth/google/callback');
   });
+
+  // Behind a proxy (the dev:remote ngrok tunnel; CloudFront in production) a Route Handler's
+  // req.url carries the server's own host (https://localhost:3000 under next dev), so every
+  // redirect built on it sent the phone to localhost after Google. They must use the public URL.
+  describe('redirects land on the public app URL, not on req.url\'s host', () => {
+    const original = process.env.NEXT_PUBLIC_APP_URL;
+    beforeEach(() => {
+      process.env.NEXT_PUBLIC_APP_URL = 'https://my-app.ngrok-free.dev';
+    });
+    afterEach(() => {
+      process.env.NEXT_PUBLIC_APP_URL = original;
+    });
+
+    it('on success', async () => {
+      mockGoogleLoginOrRegister.mockResolvedValue({
+        accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: true,
+      });
+      const res = (await GET(makeRequest())) as unknown as { headers: { get: (k: string) => string | null } };
+      expect(res.headers.get('location')).toBe('https://my-app.ngrok-free.dev/');
+    });
+
+    it('on a state mismatch', async () => {
+      holdStateCookie('other-state');
+      const res = (await GET(makeRequest())) as unknown as { headers: { get: (k: string) => string | null } };
+      expect(new URL(res.headers.get('location')!).origin).toBe('https://my-app.ngrok-free.dev');
+    });
+  });
 });
 
 describe('GET /api/auth/google/callback — response contract (environment-tiers D5)', () => {
@@ -336,7 +363,7 @@ describe('GET /api/auth/google/callback — state and outcome feedback (google-s
       holdStateCookie(STATE, '//evil.test/');
       mockGoogleLoginOrRegister.mockResolvedValue({ accessToken: 'at', refreshToken: 'rt', isNewUser: false, isProfileComplete: true });
       const location = await locationOf(makeRequest());
-      expect(location.origin).toBe('http://localhost');
+      expect(location.origin).toBe(new URL(process.env.NEXT_PUBLIC_APP_URL!).origin);
       expect(location.pathname).toBe('/');
     });
   });

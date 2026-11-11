@@ -665,6 +665,15 @@ describe('proxy route gating', () => {
       expect(verifyRemotePreviewToken).not.toHaveBeenCalled();
     });
 
+    // Before launch, a phone (not an allow-listed IP) was sent /remote-preview -> /em-breve by the
+    // launch lock and /em-breve -> /remote-preview by this gate: ERR_TOO_MANY_REDIRECTS.
+    it('serves /remote-preview before launch to a non-allowlisted visitor (no redirect loop with /em-breve)', async () => {
+      isRemotePreviewEnabled.mockReturnValue(true);
+      isStoreLaunched.mockResolvedValue(false);
+      const res = (await proxy(makeRequest('/remote-preview', {}, DISALLOWED_IP))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+    });
+
     it('falls through to existing logic with a valid cookie (public route)', async () => {
       isRemotePreviewEnabled.mockReturnValue(true);
       verifyRemotePreviewToken.mockResolvedValue(true);

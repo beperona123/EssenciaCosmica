@@ -251,7 +251,9 @@ export async function proxy(request: NextRequest) {
     const isAllowlistedIp = isAllowedAdminIp(getClientIp(request));
 
     if (!hasAdminSession && !isAllowlistedIp) {
-      if (pathname === '/em-breve') {
+      // The passcode page must stay reachable, or the remote preview gate and this lock
+      // redirect /remote-preview <-> /em-breve forever on a phone that isn't allow-listed.
+      if (pathname === '/em-breve' || (pathname === REMOTE_PREVIEW_PATH && isRemotePreviewEnabled())) {
         return next();
       }
       return redirect('/em-breve');
