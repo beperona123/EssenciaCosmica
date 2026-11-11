@@ -68,3 +68,6 @@ dist/
 # Personal per-checkout permission approvals (project config is .claude/settings.json).
 # Ignored so it doesn't count as "uncommitted work" for `npm run worktree:prune-merged`.
 .claude/settings.local.json
+
+# Real NF-e samples (CNPJ, access keys): local only
+docs/fiscal/nfe-samples/
