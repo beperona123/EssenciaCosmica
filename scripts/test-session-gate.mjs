@@ -24,6 +24,7 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import pg from 'pg';
 import { waitForForeignDevOrQaLock } from './lib/devServerProbe.mjs';
+import { HEAVY_LOCK_NAMESPACE, acquireHeavySlot, heavySlotCount, isHeavyCommand } from './lib/heavySlot.mjs';
 
 function writeGateStartSnapshot() {
   try {
@@ -190,6 +191,15 @@ if (isDirectExecution) {
   let client = process.env.CI ? null : await connect();
   if (client) {
     try {
+      if (isHeavyCommand(command, args)) {
+        // Heavy slot first, then a session slot: a waiting heavy run never holds a session.
+        const { waitedMs } = await acquireHeavySlot({
+          slots: heavySlotCount(),
+          tryLock: async (slot) =>
+            (await client.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [HEAVY_LOCK_NAMESPACE, slot])).rows[0].ok,
+        });
+        if (waitedMs > 1_000) console.log(`[test-session-gate] heavy slot acquired after ${Math.round(waitedMs / 1000)}s.`);
+      }
       const { contended } = await acquire(client);
       writeGateStartSnapshot();
       const others = (await heldSlots(client, DEFAULT_MAX_SESSIONS)) - 1;
