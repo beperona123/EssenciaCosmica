@@ -11,12 +11,12 @@ and Redis.
   [`CLAUDE.md`](CLAUDE.md).
 - **Known incidents, root causes, and host/Docker troubleshooting:**
   [`INCIDENTS.md`](INCIDENTS.md).
-- **Product requirements / business context:** [`docs/PROJECT.md`](docs/PROJECT.md),
-  [`docs/BACK_AUTH_REQUIREMENTS.md`](docs/BACK_AUTH_REQUIREMENTS.md),
-  [`docs/FRONT_ADMIN_REQUIREMENTS.md`](docs/FRONT_ADMIN_REQUIREMENTS.md) — original SRS
+- **Product requirements / business context:** [`docs/product/PROJECT.md`](docs/product/PROJECT.md),
+  [`docs/requirements/BACK_AUTH_REQUIREMENTS.md`](docs/requirements/BACK_AUTH_REQUIREMENTS.md),
+  [`docs/requirements/FRONT_ADMIN_REQUIREMENTS.md`](docs/requirements/FRONT_ADMIN_REQUIREMENTS.md) — original SRS
   documents; see each one's status banner for how it relates to the current implementation.
-- **Current architecture:** [`docs/BACK_ARCHITECTURE.md`](docs/BACK_ARCHITECTURE.md),
-  [`docs/FRONT_ARCHITECTURE.md`](docs/FRONT_ARCHITECTURE.md).
+- **Current architecture:** [`docs/architecture/BACK_ARCHITECTURE.md`](docs/architecture/BACK_ARCHITECTURE.md),
+  [`docs/architecture/FRONT_ARCHITECTURE.md`](docs/architecture/FRONT_ARCHITECTURE.md).
 - **Capabilities:** `openspec list --specs` (shipped), `openspec list` (in-flight),
   [`openspec/project.md`](openspec/project.md) (planned; see [`openspec/WORKFLOW.md`](openspec/WORKFLOW.md) for how
   to run a change end-to-end).
