@@ -136,7 +136,7 @@ describe('httpClient — auth refresh interceptor', () => {
     expect(redirectMock.mock.calls[0][0]).toMatch(/\/login\?(returnTo|next)=%2Fcheckout%2Fpix/);
   });
 
-  it('does not retry on /api/auth/refresh or /api/auth/login 401s', async () => {
+  it('does not intercept /api/auth/* or /api/admin/* 401s', async () => {
     let callCount = 0;
     client.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
       callCount++;
@@ -158,5 +158,13 @@ describe('httpClient — auth refresh interceptor', () => {
 
     await expect(client.post('/api/auth/login')).rejects.toBeDefined();
     expect(refreshMock).not.toHaveBeenCalled();
+
+    await expect(client.post('/api/admin/auth/request-otp')).rejects.toBeDefined();
+    expect(refreshMock).not.toHaveBeenCalled();
+    expect(redirectMock).not.toHaveBeenCalled();
+
+    await expect(client.get('/api/admin/batches')).rejects.toBeDefined();
+    expect(refreshMock).not.toHaveBeenCalled();
+    expect(redirectMock).not.toHaveBeenCalled();
   });
 });

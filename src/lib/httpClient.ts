@@ -57,8 +57,8 @@ export function attachAuthRefreshInterceptor(
       }
 
       const url = config.url || '';
-      // Never intercept refresh or login calls to avoid infinite loops
-      if (url.includes('/api/auth/refresh') || url.includes('/api/auth/login')) {
+      // Never intercept admin requests or auth endpoints (they manage their own credentials/session flows)
+      if (url.includes('/api/admin/') || url.includes('/api/auth/')) {
         return Promise.reject(error);
       }
 
