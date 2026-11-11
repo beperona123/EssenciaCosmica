@@ -363,7 +363,8 @@
         "tests/e2e/shipment-packaging-review.e2e.ts",
         "tests/e2e/shipment-tracking.e2e.ts",
         "tests/e2e/manual-fulfilment.e2e.ts",
-        "tests/e2e/catalog-data-cache.e2e.ts"
+        "tests/e2e/catalog-data-cache.e2e.ts",
+        "tests/e2e/customer-session-refresh.e2e.ts"
       ]
     },
     "email": {
@@ -401,7 +402,8 @@
         "tests/e2e/complete-profile.e2e.ts",
         "tests/e2e/admin-auth.e2e.ts",
         "tests/e2e/dev-tool-gating.e2e.ts",
-        "tests/e2e/profile.e2e.ts"
+        "tests/e2e/profile.e2e.ts",
+        "tests/e2e/customer-session-refresh.e2e.ts"
       ]
     },
     "profile-address": {

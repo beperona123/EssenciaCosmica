@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { apiErrorMessage } from '@/lib/httpError';
+import '@/lib/httpClient';
 
 interface User {
   id: string;

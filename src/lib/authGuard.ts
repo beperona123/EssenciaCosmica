@@ -18,12 +18,12 @@ export interface AuthenticatedUser {
 export async function requireAuth(req: NextRequest): Promise<AuthenticatedUser> {
   const token = req.cookies.get('accessToken')?.value;
   if (!token) {
-    throw new AuthenticationError('Autenticação necessária.');
+    throw new AuthenticationError('Autenticação necessária.', 'TOKEN_EXPIRED');
   }
 
   const payload = await verifyAccessToken(token, { audience: 'storefront' });
   if (!payload) {
-    throw new AuthenticationError('Autenticação necessária.');
+    throw new AuthenticationError('Autenticação necessária.', 'TOKEN_EXPIRED');
   }
 
   return { userId: payload.userId, role: payload.role };
