@@ -98,6 +98,7 @@
     "scripts/lib/prGate.ts",
     "scripts/lib/gateVerdict.ts",
     "scripts/lib/gateConcurrency.ts",
+    "scripts/lib/gateImpact.ts",
     "scripts/lib/testIntegrity.ts",
     "scripts/lib/heavySlot.mjs",
     "scripts/cleanup-admin-sessions.ts",
