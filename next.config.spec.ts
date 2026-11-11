@@ -5,8 +5,39 @@ import { NEVER_CACHE_PAGE_PATTERNS, isNeverCachePageRoute } from '@/lib/cache/ne
 import { mediaRewrites } from './src/lib/mediaRewrites';
 
 describe('next.config', () => {
-  it('allows the trycloudflare.com wildcard as a dev origin, so dev:remote sessions are not blocked by Next.js dev-server cross-origin protection', () => {
-    expect(nextConfig.allowedDevOrigins).toContain('*.trycloudflare.com');
+  describe('dev:remote (remote-preview-access on the ngrok dev domain)', () => {
+    const saved = { mode: process.env.REMOTE_PREVIEW_MODE, domain: process.env.NGROK_DEV_DOMAIN };
+    const restore = (name: string, value: string | undefined) => {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    };
+    afterEach(() => {
+      restore('REMOTE_PREVIEW_MODE', saved.mode);
+      restore('NGROK_DEV_DOMAIN', saved.domain);
+    });
+
+    // Next's dev-only cross-origin protection blocks HMR and the dev overlay for any origin
+    // but localhost unless it is listed here.
+    it('allows the ngrok dev domain as a dev origin (host only, even if pasted as a URL)', () => {
+      process.env.NGROK_DEV_DOMAIN = 'https://my-app.ngrok-free.dev/';
+      expect(nextConfig.allowedDevOrigins).toEqual(['my-app.ngrok-free.dev']);
+    });
+
+    it('allows no extra dev origin when NGROK_DEV_DOMAIN is unset, and never the old Cloudflare wildcard', () => {
+      delete process.env.NGROK_DEV_DOMAIN;
+      expect(nextConfig.allowedDevOrigins).toEqual([]);
+    });
+
+    // The image optimizer fetches local sources internally without the visitor's cookies, so the
+    // passcode gate answers it with the /remote-preview redirect instead of the image.
+    it('turns images.unoptimized on only when REMOTE_PREVIEW_MODE=1', () => {
+      process.env.REMOTE_PREVIEW_MODE = '1';
+      expect(nextConfig.images?.unoptimized).toBe(true);
+      for (const value of [undefined, '0', 'true']) {
+        restore('REMOTE_PREVIEW_MODE', value);
+        expect(Boolean(nextConfig.images?.unoptimized)).toBe(false);
+      }
+    });
   });
 
   // abacatepay-webhook-signature-verification D7: AbacatePay appends ?webhookSecret= to every

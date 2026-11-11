@@ -55,7 +55,7 @@ node_modules/
 dist/
 .env
 
-# cloudflared binary downloaded on first `npm run dev:remote` run
+# ngrok agent downloaded on first `npm run dev:remote` / `npm run dev:webhooks` run
 .cache/
 
 # AWS CLI config/credentials. The real ~/.aws lives outside the repo (aws_config
