@@ -168,3 +168,74 @@ describe('httpClient — auth refresh interceptor', () => {
     expect(redirectMock).not.toHaveBeenCalled();
   });
 });
+
+describe('httpClient — refused refresh on auth pages and concurrent 401s', () => {
+  let client: AxiosInstance;
+  let refreshMock: jest.Mock<Promise<void>, []>;
+  let redirectMock: jest.Mock<void, [string]>;
+  let callCount: number;
+
+  // A fresh module per test: the one-redirect-per-page-load guard is module state.
+  const attachFresh = (currentPath: string) => {
+    let attach!: typeof attachAuthRefreshInterceptor;
+    jest.isolateModules(() => {
+      ({ attachAuthRefreshInterceptor: attach } = jest.requireActual<typeof import('./httpClient')>('./httpClient'));
+    });
+    attach(client, { refreshFn: refreshMock, onRedirect: redirectMock, getCurrentPath: () => currentPath });
+  };
+
+  beforeEach(() => {
+    client = axios.create();
+    refreshMock = jest.fn().mockRejectedValue(new Error('Refresh token revoked'));
+    redirectMock = jest.fn();
+    callCount = 0;
+    client.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
+      callCount++;
+      return Promise.reject({
+        config,
+        response: {
+          status: 401,
+          data: { error: 'Autenticação necessária.', code: 'AUTHENTICATION_ERROR' },
+          headers: {},
+          statusText: 'Unauthorized',
+          config,
+        },
+      });
+    };
+  });
+
+  it.each(['/login?returnTo=%2Fperfil%2Fpedidos%2F123', '/cadastro', '/recuperar-senha?token=abc'])(
+    'on %s: rejects without redirecting or retrying (no nested returnTo)',
+    async (currentPath) => {
+      attachFresh(currentPath);
+
+      await expect(client.get('/api/orders/123')).rejects.toBeDefined();
+
+      expect(refreshMock).toHaveBeenCalledTimes(1);
+      expect(callCount).toBe(1);
+      expect(redirectMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('two concurrent 401s on a normal page trigger exactly one redirect, to a single-level returnTo', async () => {
+    attachFresh('/perfil/pedidos/123');
+
+    await Promise.all([
+      expect(client.get('/api/orders/1')).rejects.toBeDefined(),
+      expect(client.get('/api/orders/2')).rejects.toBeDefined(),
+    ]);
+
+    expect(redirectMock).toHaveBeenCalledTimes(1);
+    const returnTo = new URL(redirectMock.mock.calls[0][0], 'http://x.invalid').searchParams.get('returnTo');
+    expect(returnTo).toBe('/perfil/pedidos/123');
+  });
+
+  it('a 401 arriving after the first refused refresh does not redirect again', async () => {
+    attachFresh('/carrinho');
+
+    await expect(client.get('/api/orders/1')).rejects.toBeDefined();
+    await expect(client.get('/api/orders/2')).rejects.toBeDefined();
+
+    expect(redirectMock).toHaveBeenCalledTimes(1);
+  });
+});

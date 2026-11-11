@@ -11,6 +11,23 @@ export interface AuthRefreshOptions {
 const refreshClient: AxiosInstance =
   typeof axios.create === 'function' ? axios.create() : (axios as unknown as AxiosInstance);
 
+/** Public authentication pages under `src/app/(customer)`: never a `returnTo` target, never redirected away from. */
+const AUTH_PAGE_PATHS = ['/login', '/cadastro', '/recuperar-senha'];
+
+function isAuthPage(path: string): boolean {
+  let pathname: string;
+  try {
+    pathname = new URL(path, 'http://same-site.invalid').pathname;
+  } catch {
+    return false;
+  }
+  return AUTH_PAGE_PATHS.some((authPath) => pathname === authPath || pathname.startsWith(`${authPath}/`));
+}
+
+// One redirect per page load: concurrent 401s (or ones arriving after the first
+// refused refresh) must not stack navigations to `/login`.
+let isRedirectingToLogin = false;
+
 async function defaultRefresh(): Promise<void> {
   if (typeof refreshClient.post === 'function') {
     await refreshClient.post('/api/auth/refresh');
@@ -25,7 +42,8 @@ async function defaultRefresh(): Promise<void> {
  * share a single in-flight refresh.
  *
  * When the refresh is refused, the user is redirected to `/login` with the return path,
- * and the request is not retried.
+ * and the request is not retried. No redirect happens when the current page already is an
+ * authentication page, and at most one redirect happens per page load.
  */
 export function attachAuthRefreshInterceptor(
   instance: AxiosInstance = axios,
@@ -88,6 +106,13 @@ export function attachAuthRefreshInterceptor(
           : typeof window !== 'undefined'
             ? `${window.location.pathname}${window.location.search}`
             : '/';
+
+        // Already on an auth page (e.g. a background poll fired on `/login`):
+        // redirecting would nest `/login?returnTo=/login?...` forever.
+        if (isAuthPage(currentPath) || isRedirectingToLogin) {
+          return Promise.reject(error);
+        }
+        isRedirectingToLogin = true;
 
         const redirectUrl = withReturnTo('/login', currentPath);
 

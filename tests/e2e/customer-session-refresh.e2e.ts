@@ -6,10 +6,14 @@ import {
   seedProduct,
   seedShippingRule,
   placeOrder,
+  BUYER_PASSWORD,
 } from './buyer-fixtures';
 
 const RUN = crypto.randomUUID().slice(0, 8);
 const newEmail = (suffix: string) => `refresh-e2e-${RUN}-${suffix}-${crypto.randomUUID().slice(0, 8)}@test.com`;
+
+// Every test seeds the shared SP ShippingRule row (`seedShippingRule` is a non-atomic upsert).
+test.describe.configure({ mode: 'serial' });
 
 test.describe('Customer session API refresh on access token expiry', () => {
   test('Pix "Simular pagamento" on order page succeeds when access token has expired', async ({ page }) => {
@@ -78,5 +82,55 @@ test.describe('Customer session API refresh on access token expiry', () => {
     const simulateButton = page.getByRole('button', { name: 'Simular pagamento (modo de testes)' });
     await expect(simulateButton).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Autenticação necessária.')).toHaveCount(0);
+  });
+});
+
+test.describe('Customer session revoked (both cookies gone) with a pending order in the browser', () => {
+  test('lands once on /login with a single-level returnTo, stays there, and sign-in returns to the order page', async ({ page }) => {
+    const email = newEmail('revoked');
+    const { userId } = await registerCustomer(page, email, `Cliente Revogado ${RUN}`);
+    await seedAddress(userId);
+    const productId = await seedProduct(`Óleo Revogado ${RUN}`);
+    await seedShippingRule();
+
+    // Place the order through the real checkout so the cart store persists it as pending.
+    await page.goto(`/produtos/${productId}`);
+    await page.getByRole('button', { name: 'Comprar agora' }).click();
+    await expect(page).toHaveURL(/\/carrinho$/);
+    const payButton = page.getByRole('button', { name: 'Realizar Pagamento' });
+    await expect(payButton).toBeEnabled({ timeout: 15000 });
+    await payButton.click();
+    await expect(page.getByRole('button', { name: 'Simular pagamento (modo de testes)' })).toBeVisible({ timeout: 15000 });
+    const orderPagePath = new URL(page.url()).pathname;
+
+    // Document loads of /login (framenavigated also fires for Next's same-document history updates).
+    let loginNavigations = 0;
+    page.on('request', (req) => {
+      if (req.isNavigationRequest() && req.frame() === page.mainFrame() && new URL(req.url()).pathname === '/login') {
+        loginNavigations++;
+      }
+    });
+
+    // Logout elsewhere: both session cookies are gone.
+    await page.context().clearCookies();
+    await page.context().addCookies([CONSENT_COOKIE]);
+
+    // Longer than the 4 s Pix poll interval.
+    await expect(page).toHaveURL(/\/login\?/, { timeout: 15000 });
+    await page.waitForTimeout(10000);
+
+    const url = new URL(page.url());
+    expect(url.pathname).toBe('/login');
+    const returnTo = url.searchParams.get('returnTo');
+    expect(returnTo).toBe(orderPagePath);
+    expect(returnTo).not.toContain('login');
+    expect(loginNavigations).toBe(1);
+
+    await page.getByPlaceholder('joao@yahoo.com').fill(email);
+    await page.getByPlaceholder('Sua senha').fill(BUYER_PASSWORD);
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await page.getByTestId('feedback-modal').getByRole('button', { name: 'OK' }).click();
+
+    await expect(page).toHaveURL(new RegExp(`${orderPagePath}$`));
   });
 });
