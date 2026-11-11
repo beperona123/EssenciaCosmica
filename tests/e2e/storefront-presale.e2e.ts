@@ -127,14 +127,18 @@ test.describe('Storefront pre-sale pricing and display', () => {
     const productId = await seedProduct({ name });
     await seedBatch(productId, { status: 'PRE_SALE', preSalePrice: '59.90', regularPrice: '99.90' });
 
-    await page.goto('/produtos');
     const card = page.locator('div.group').filter({ hasText: name }).first();
-    await expect(card).toBeVisible();
+    // The listing is rendered on the server from the cached catalog; the cache picks up an
+    // out-of-process invalidation within its 3s tag-refresh throttle, so reload until it does.
+    await expect(async () => {
+      await page.goto('/produtos');
+      await expect(card).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
     await expect(card.getByText('Pré-venda').first()).toBeVisible();
     await expect(card.getByText(/59,90/).first()).toBeVisible();
 
     await page.goto(`/produtos/${productId}`);
-    await expect(page.getByText(name).last()).toBeVisible();
+    await expect(page.locator('main').getByText(name).last()).toBeVisible();
     await expect(page.getByText('Pré-venda').first()).toBeVisible();
     await expect(page.getByText(/59,90/).first()).toBeVisible();
 
@@ -152,7 +156,7 @@ test.describe('Storefront pre-sale pricing and display', () => {
     await seedBatch(productId, { status: 'ACTIVE', regularPrice: '79.90' });
 
     await page.goto(`/produtos/${productId}`);
-    await expect(page.getByText(name).last()).toBeVisible();
+    await expect(page.locator('main').getByText(name).last()).toBeVisible();
     await expect(page.getByText(/79,90/).first()).toBeVisible();
     await expect(page.getByText('Pré-venda')).toHaveCount(0);
   });
@@ -173,7 +177,7 @@ test.describe('Storefront pre-sale pricing and display', () => {
     await seedBatch(productId, { status: 'ACTIVE', regularPrice: '89.90' });
 
     await page.goto(`/produtos/${productId}`);
-    await expect(page.getByText(name).last()).toBeVisible();
+    await expect(page.locator('main').getByText(name).last()).toBeVisible();
 
     await expect(page.getByText('Notas de aroma')).toBeVisible();
     await expect(page.getByText('Calmante e relaxante.')).toBeVisible();

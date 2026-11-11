@@ -1,6 +1,4 @@
-import axios from 'axios';
-import { apiErrorMessage } from '@/lib/httpError';
-
+/** Storefront product shapes, as returned by `storefront-product.service`. Rendered server-side and passed to pages as props. */
 export type SaleState = 'PRE_SALE' | 'AVAILABLE' | 'OUT_OF_STOCK';
 
 export interface AromaNote {
@@ -43,30 +41,4 @@ export interface StorefrontProductDetail extends StorefrontProduct {
   ritualPrePhrase: string;
   ritualPhrase: string;
   ritualComplementaryText: string;
-}
-
-/**
- * Live replacement for `mockProducts.ts` — `ProductsPage`/`ProductDetailPage`
- * fetch through these instead of importing the fixture.
- *
- * Contract: `specs/storefront-live-data/spec.md`.
- */
-export async function fetchStorefrontProducts(): Promise<StorefrontProduct[]> {
-  try {
-    const res = await axios.get('/api/products');
-    return res.data.data;
-  } catch (err) {
-    throw new Error(apiErrorMessage(err, 'Erro ao carregar produtos'));
-  }
-}
-
-/** Returns `null` (not a thrown error) for an unknown id, so callers render the not-found state. */
-export async function fetchStorefrontProduct(id: string): Promise<StorefrontProductDetail | null> {
-  try {
-    const res = await axios.get(`/api/products/${id}`);
-    return res.data.data;
-  } catch (err) {
-    if (axios.isAxiosError(err) && err.response?.status === 404) return null;
-    throw new Error(apiErrorMessage(err, 'Erro ao carregar produto'));
-  }
 }

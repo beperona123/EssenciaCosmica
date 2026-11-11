@@ -1,55 +1,21 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { RoughCard } from '@/reusable/ui/RoughCard';
 import Image from 'next/image';
-import { fetchStorefrontProduct, type StorefrontProductDetail } from '../hooks/useProducts';
+import type { StorefrontProductDetail } from '../hooks/useProducts';
 import { ShoppingCart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCartStore } from '@/store/useCartStore';
 import { useCartReservations } from '@/features/checkout/hooks/useCartReservations';
 import { capToGrant } from '@/features/checkout/lib/reservationCap';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
-import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { appToast as toast } from '@/lib/toast';
 
-/** Not-found state for `/produtos/[id]` with an unknown id. */
-function ProductNotFound() {
-  return (
-    <main className="min-h-screen flex flex-col">
-      <PublicHeader animateIntro={false} />
-      <div className="flex-1 flex flex-col items-center justify-center gap-6 px-page-margin text-center pt-[23vh] pb-[10vh]">
-        <Typography variant="h1" color="light-bg">Produto não encontrado</Typography>
-        <Typography variant="body" color="light-bg" className="opacity-70 max-w-md">
-          O produto que você procura não existe ou saiu do catálogo.
-        </Typography>
-        <Link href="/produtos"><Button size="lg">Ver todos os produtos</Button></Link>
-      </div>
-    </main>
-  );
-}
-
-export function ProductDetailPage() {
-  const { id } = useParams<{ id: string }>();
-  const [product, setProduct] = useState<StorefrontProductDetail | null | undefined>(undefined);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchStorefrontProduct(id)
-      .then((data) => { if (!cancelled) setProduct(data); })
-      .catch(() => { if (!cancelled) setProduct(null); });
-    return () => { cancelled = true; };
-  }, [id]);
-
-  if (product === undefined) return null;
-  if (product === null) return <ProductNotFound />;
-  return <ProductDetailView product={product} />;
-}
-
-function ProductDetailView({ product }: { product: StorefrontProductDetail }) {
+export function ProductDetailPage({ product }: { product: StorefrontProductDetail }) {
   const router = useRouter();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [lastInteractionTime, setLastInteractionTime] = useState<number>(0);

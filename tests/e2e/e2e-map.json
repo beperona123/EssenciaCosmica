@@ -211,6 +211,7 @@
         "tests/e2e/admin-products-crud.e2e.ts",
         "tests/e2e/admin-product-media.e2e.ts",
         "tests/e2e/storefront-presale.e2e.ts",
+        "tests/e2e/catalog-server-rendering.e2e.ts",
         "tests/e2e/cart-reservation.e2e.ts",
         "tests/e2e/orders.e2e.ts",
         "tests/e2e/catalog-data-cache.e2e.ts"
@@ -451,6 +452,7 @@
       ],
       "tests": [
         "tests/e2e/storefront-presale.e2e.ts",
+        "tests/e2e/catalog-server-rendering.e2e.ts",
         "tests/e2e/cart-reservation.e2e.ts",
         "tests/e2e/cookie-consent.e2e.ts",
         "tests/e2e/page-transition.e2e.ts",

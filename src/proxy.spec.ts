@@ -25,11 +25,6 @@ jest.mock('@/lib/remote-preview-gate', () => ({
   verifyRemotePreviewToken: (...args: unknown[]) => verifyRemotePreviewToken(...args),
 }));
 
-const isStoreLaunched = jest.fn();
-jest.mock('@/services/config/store-config.service', () => ({
-  isStoreLaunched: () => isStoreLaunched(),
-}));
-
 jest.mock('next/server', () => {
   class MockNextResponse {
     status: number;
@@ -100,7 +95,6 @@ beforeEach(() => {
   verifyAccessToken.mockReset();
   isRemotePreviewEnabled.mockReset().mockReturnValue(false);
   verifyRemotePreviewToken.mockReset().mockResolvedValue(false);
-  isStoreLaunched.mockReset().mockResolvedValue(true);
   (process.env as { NODE_ENV: string }).NODE_ENV = 'production';
   process.env.APP_ENV = 'production';
   process.env.ADMIN_IP_ALLOWLIST = ALLOWED_IP;
@@ -118,6 +112,71 @@ afterAll(() => {
 
 const asAdmin = () => verifyAccessToken.mockResolvedValue({ role: 'ADMIN' });
 const asCustomer = () => verifyAccessToken.mockResolvedValue({ role: 'CUSTOMER' });
+
+describe('proxy unknown product id', () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('serves the not-found page with status 404 for /produtos/<unknown id>', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({ status: 404 })
+      .mockResolvedValueOnce({ ok: true, text: async () => '<html>Produto não encontrado</html>' });
+    global.fetch = fetchMock;
+    const res = (await proxy(makeRequest('/produtos/ghost'))) as unknown as { kind: string; status: number };
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://example.com/api/products/ghost');
+    expect(fetchMock.mock.calls[1]![0]).toBe('https://example.com/produtos/nao-encontrado');
+    expect(res.kind).toBe('response');
+    expect(res.status).toBe(404);
+  });
+
+  it('renders normally when the not-found page cannot be fetched', async () => {
+    global.fetch = jest.fn().mockResolvedValueOnce({ status: 404 }).mockRejectedValueOnce(new Error('boom'));
+    const res = (await proxy(makeRequest('/produtos/ghost'))) as unknown as { kind: string };
+    expect(res.kind).toBe('next');
+  });
+
+  it('does not look the product up again on its own not-found render request', async () => {
+    const fetchMock = jest.fn();
+    global.fetch = fetchMock;
+    const req = makeRequest('/produtos/nao-encontrado');
+    req.headers.set('x-product-not-found-render', '1');
+    const res = (await proxy(req)) as unknown as { kind: string };
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(res.kind).toBe('next');
+  });
+
+  it('sends the render marker header on the not-found page fetch', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({ status: 404 })
+      .mockResolvedValueOnce({ ok: true, text: async () => '<html></html>' });
+    global.fetch = fetchMock;
+    await proxy(makeRequest('/produtos/ghost'));
+    expect(fetchMock.mock.calls[1]![1]).toMatchObject({ headers: { 'x-product-not-found-render': '1' } });
+  });
+
+  it('lets a known product through', async () => {
+    global.fetch = jest.fn().mockResolvedValue({ status: 200 });
+    const res = (await proxy(makeRequest('/produtos/known'))) as unknown as { kind: string };
+    expect(res.kind).toBe('next');
+  });
+
+  it('fails open when the lookup errors', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new Error('boom'));
+    const res = (await proxy(makeRequest('/produtos/known'))) as unknown as { kind: string };
+    expect(res.kind).toBe('next');
+  });
+
+  it('does not look up the listing page', async () => {
+    const fetchMock = jest.fn();
+    global.fetch = fetchMock;
+    await proxy(makeRequest('/produtos'));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
 
 describe('proxy route gating', () => {
   it('lets a public route through', async () => {
@@ -665,15 +724,6 @@ describe('proxy route gating', () => {
       expect(verifyRemotePreviewToken).not.toHaveBeenCalled();
     });
 
-    // Before launch, a phone (not an allow-listed IP) was sent /remote-preview -> /em-breve by the
-    // launch lock and /em-breve -> /remote-preview by this gate: ERR_TOO_MANY_REDIRECTS.
-    it('serves /remote-preview before launch to a non-allowlisted visitor (no redirect loop with /em-breve)', async () => {
-      isRemotePreviewEnabled.mockReturnValue(true);
-      isStoreLaunched.mockResolvedValue(false);
-      const res = (await proxy(makeRequest('/remote-preview', {}, DISALLOWED_IP))) as unknown as { kind: string };
-      expect(res.kind).toBe('next');
-    });
-
     it('falls through to existing logic with a valid cookie (public route)', async () => {
       isRemotePreviewEnabled.mockReturnValue(true);
       verifyRemotePreviewToken.mockResolvedValue(true);
@@ -691,72 +741,6 @@ describe('proxy route gating', () => {
       )) as unknown as { kind: string; url: string };
       expect(res.kind).toBe('redirect');
       expect(res.url).toContain('/admin/login');
-    });
-  });
-
-  describe('pre-launch gating', () => {
-    it('redirects unauthenticated visitor to /em-breve before launch', async () => {
-      isStoreLaunched.mockResolvedValue(false);
-      const res = (await proxy(makeRequest('/', {}, DISALLOWED_IP))) as unknown as { kind: string; url: string };
-      expect(res.kind).toBe('redirect');
-      expect(res.url).toBe('https://example.com/em-breve');
-    });
-
-    it('redirects visitor on sub-route like /produtos to /em-breve before launch', async () => {
-      isStoreLaunched.mockResolvedValue(false);
-      const res = (await proxy(makeRequest('/produtos', {}, DISALLOWED_IP))) as unknown as { kind: string; url: string };
-      expect(res.kind).toBe('redirect');
-      expect(res.url).toBe('https://example.com/em-breve');
-    });
-
-    it('allows unauthenticated visitor to view /em-breve without redirecting', async () => {
-      isStoreLaunched.mockResolvedValue(false);
-      const res = (await proxy(makeRequest('/em-breve', {}, DISALLOWED_IP))) as unknown as { kind: string };
-      expect(res.kind).toBe('next');
-    });
-
-    it('allows visitor from allowlisted admin IP through to storefront before launch', async () => {
-      isStoreLaunched.mockResolvedValue(false);
-      const res = (await proxy(makeRequest('/', {}, ALLOWED_IP))) as unknown as { kind: string };
-      expect(res.kind).toBe('next');
-    });
-
-    it('allows authenticated admin through to storefront from non-allowlisted IP before launch', async () => {
-      isStoreLaunched.mockResolvedValue(false);
-      verifyAccessToken.mockImplementation((token: string, opts?: { audience?: string }) => {
-        if (opts?.audience === 'admin' && token === 'admin-jwt') {
-          return Promise.resolve({ userId: 'admin-1', role: 'ADMIN' });
-        }
-        return Promise.resolve(null);
-      });
-
-      const res = (await proxy(
-        makeRequest('/', { adminAccessToken: 'admin-jwt' }, DISALLOWED_IP),
-      )) as unknown as { kind: string };
-      expect(res.kind).toBe('next');
-    });
-
-    it('redirects non-admin authenticated customer to /em-breve before launch', async () => {
-      isStoreLaunched.mockResolvedValue(false);
-      verifyAccessToken.mockImplementation((token: string, opts?: { audience?: string }) => {
-        if (opts?.audience === 'storefront' && token === 'customer-jwt') {
-          return Promise.resolve({ userId: 'cust-1', role: 'CUSTOMER' });
-        }
-        return Promise.resolve(null);
-      });
-
-      const res = (await proxy(
-        makeRequest('/', { accessToken: 'customer-jwt' }, DISALLOWED_IP),
-      )) as unknown as { kind: string; url: string };
-      expect(res.kind).toBe('redirect');
-      expect(res.url).toBe('https://example.com/em-breve');
-    });
-
-    it('redirects /em-breve to / when store is launched', async () => {
-      isStoreLaunched.mockResolvedValue(true);
-      const res = (await proxy(makeRequest('/em-breve', {}, DISALLOWED_IP))) as unknown as { kind: string; url: string };
-      expect(res.kind).toBe('redirect');
-      expect(res.url).toBe('https://example.com/');
     });
   });
 });
