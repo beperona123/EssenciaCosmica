@@ -24,6 +24,14 @@ jest.mock('@/lib/toast', () => ({
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
+jest.mock('framer-motion', () => {
+  const Div = (props: React.ComponentPropsWithoutRef<'div'>) => <div {...props} />;
+  return {
+    AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    motion: new Proxy({}, { get: () => Div }),
+  };
+});
+
 beforeAll(() => {
   window.HTMLElement.prototype.scrollIntoView = jest.fn();
   window.HTMLElement.prototype.hasPointerCapture = jest.fn();

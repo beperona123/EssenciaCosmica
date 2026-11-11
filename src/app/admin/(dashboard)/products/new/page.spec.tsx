@@ -30,6 +30,14 @@ jest.mock('@/features/admin/hooks/useAdminCategories', () => ({
   fetchAdminCategories: jest.fn(),
 }));
 
+jest.mock('framer-motion', () => {
+  const Div = (props: React.ComponentPropsWithoutRef<'div'>) => <div {...props} />;
+  return {
+    AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    motion: new Proxy({}, { get: () => Div }),
+  };
+});
+
 const mockedCreateAdminProduct = createAdminProduct as jest.Mock;
 const mockedFetchAdminCategories = fetchAdminCategories as jest.Mock;
 
