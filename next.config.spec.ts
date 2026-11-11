@@ -93,4 +93,9 @@ describe('next.config', () => {
   it('has no application route under /media in any tier', () => {
     expect(existsSync(path.join(__dirname, 'src/app/media'))).toBe(false);
   });
+
+  it('bounds Turbopack native memory target via experimental.turbopackMemoryLimit (2 GB)', () => {
+    const experimental = nextConfig.experimental as Record<string, unknown> | undefined;
+    expect(experimental?.turbopackMemoryLimit).toBe(2048 * 1024 * 1024);
+  });
 });

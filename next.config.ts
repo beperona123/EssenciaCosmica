@@ -67,6 +67,10 @@ const nextConfig: NextConfig = {
     incomingRequests: { ignore: [/^\/api\/webhooks\//] },
     serverFunctions: false,
   },
+  experimental: {
+    // 2 GB target limit for Turbopack (Rust) native memory usage in dev/build
+    turbopackMemoryLimit: 2048 * 1024 * 1024,
+  },
   // Next.js 16 Cache Components ('use cache', cacheTag, cacheLife).
   // Request-time fill for dynamic data, tag-based invalidation, and React Activity.
   cacheComponents: true,

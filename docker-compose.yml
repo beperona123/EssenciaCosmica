@@ -53,16 +53,23 @@ services:
     depends_on:
       - db
       - redis
-    # Resource ceiling (openspec/changes/devcontainer-resource-guardrails):
-    # bounds a lint+build+test burst so it throttles instead of starving the
-    # WSL2 VM / Docker Desktop backend. Requires Compose V2 (`docker compose`)
-    # — `deploy.resources.limits` is a no-op on legacy `docker-compose` v1
-    # outside Swarm mode; confirm with `docker compose version` if unsure.
+    # Resource ceiling (openspec/changes/fix-devcontainer-resource-guardrails):
+    # devenv limited to 6g RAM, 0 swap, 4096 pids and 3.5 CPUs so all compose services
+    # sum to <= 8.0 GB RAM and 5.0 CPUs, reserving at least 2.0 GB RAM and 1.0 CPU
+    # exclusively for the WSL2 kernel, Docker Desktop backend, and IDE.
+    memswap_limit: 6g
+    pids_limit: 4096
     deploy:
       resources:
         limits:
-          cpus: "4"
-          memory: 8g
+          cpus: "3.5"
+          memory: 6g
+          pids: 4096
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   db:
     image: postgres:16-alpine
@@ -78,8 +85,13 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1"
+          cpus: "0.5"
           memory: 1g
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   redis:
     image: redis:7-alpine
@@ -95,6 +107,11 @@ services:
         limits:
           cpus: "0.5"
           memory: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   # Dev-tier object storage (environment-tiers): an S3-compatible stand-in for the NF-e
   # XML/DANFE bucket. RustFS (Apache-2.0) rather than MinIO, whose free images were
@@ -124,6 +141,11 @@ services:
         limits:
           cpus: "0.5"
           memory: 512m
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   # One-shot: creates the dev buckets once the store answers (idempotent), then exits.
   # Uses AWS's own CLI image, so nothing here depends on a vendor's client tooling.
@@ -147,6 +169,11 @@ services:
         || aws --endpoint-url http://localhost:9000 s3 mb s3://essencia-media-dev; do sleep 2; done;
         aws --endpoint-url http://localhost:9000 s3api put-bucket-policy --bucket essencia-media-dev
         --policy '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::essencia-media-dev/media/*"}]}'
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   app_source:
