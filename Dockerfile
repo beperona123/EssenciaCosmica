@@ -77,8 +77,9 @@ RUN chmod +x /entrypoint.sh
 
 # Login shells (`bash -l`, IDEs that resolve the user env via one) get PATH
 # reset by Debian's /etc/profile, dropping the ENV PATH entry below — this
-# re-adds node's npm prefix (`claude`) and the Gemini CLI bin dir (`agy`).
-RUN echo 'for d in /home/node/.npm-global/bin /home/node/.gemini/bin; do case ":$PATH:" in *:"$d":*) ;; *) PATH="$d:$PATH" ;; esac; done' \
+# re-adds node's npm prefix (`claude`), the Gemini CLI bin dir (`agy`), and
+# the AO daemon bin dir.
+RUN echo 'for d in /home/node/.npm-global/bin /home/node/.gemini/bin /home/node/.ao/bin /home/node/.ao/host/current/resources/daemon; do case ":$PATH:" in *:"$d":*) ;; *) PATH="$d:$PATH" ;; esac; done' \
   > /etc/profile.d/npm-global.sh
 
 # Everything from here on — the entrypoint, `docker compose exec`, and IDE
@@ -93,8 +94,8 @@ USER node
 # auto-updater can replace itself without root. Its config/credentials/memory
 # live in the claude_config volume (CLAUDE_CONFIG_DIR, docker-compose.yml).
 ENV NPM_CONFIG_PREFIX=/home/node/.npm-global
-# .gemini/bin: `agy` (Antigravity CLI) lives in the gemini_data volume.
-ENV PATH=/home/node/.gemini/bin:/home/node/.npm-global/bin:$PATH
+# .gemini/bin: `agy` (Antigravity CLI) in gemini_data volume. .ao/bin & host daemon in ao_data volume.
+ENV PATH=/home/node/.ao/bin:/home/node/.ao/host/current/resources/daemon:/home/node/.gemini/bin:/home/node/.npm-global/bin:$PATH
 RUN npm install -g @anthropic-ai/claude-code
 
 WORKDIR /home/node/app

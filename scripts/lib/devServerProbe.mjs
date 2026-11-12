@@ -341,8 +341,16 @@ const isDirectRun =
 
 if (isDirectRun && process.argv.includes('--assert-no-dev')) {
   const callerIdx = process.argv.indexOf('--assert-no-dev') + 1;
-  const caller = process.argv[callerIdx] ?? 'git push';
-  const servers = findLiveNextDevServers();
+  const caller =
+    callerIdx < process.argv.length && !process.argv[callerIdx].startsWith('--')
+      ? process.argv[callerIdx]
+      : 'git push';
+  const procRootIdx = process.argv.indexOf('--proc-root');
+  const procRoot =
+    procRootIdx !== -1 && process.argv[procRootIdx + 1]
+      ? process.argv[procRootIdx + 1]
+      : process.env.DEV_SERVER_PROBE_PROC_ROOT;
+  const servers = findLiveNextDevServers({ procRoot });
   if (servers.length > 0) {
     console.error(formatDevServerRefusal(servers, caller));
     process.exit(1);
