@@ -315,7 +315,7 @@ test.describe('Shipment packaging review', () => {
     await popup.getByLabel('Altura *').fill('120');
     await popup.getByLabel('Largura *').fill('120');
     await popup.getByLabel('Comprimento *').fill('200');
-    await popup.getByLabel('Peso máximo do conteúdo (g) *').fill('4000');
+    await popup.getByLabel('Peso máximo (caixa + itens) *').fill('4000');
     await popup.getByRole('button', { name: /salvar embalagem/i }).click();
     const createDialog = popup.getByRole('dialog');
     await expect(createDialog).toContainText(/criar embalagem/i);

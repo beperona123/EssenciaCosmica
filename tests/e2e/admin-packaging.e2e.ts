@@ -113,7 +113,7 @@ test.describe('Admin Packaging', () => {
     await page.getByLabel('Altura *').fill('100');
     await page.getByLabel('Largura *').fill('150');
     await page.getByLabel('Comprimento *').fill('200');
-    await page.getByLabel('Peso máximo do conteúdo (g) *').fill('5000');
+    await page.getByLabel('Peso máximo (caixa + itens) *').fill('5000');
 
     await page.getByRole('button', { name: /salvar embalagem/i }).click();
     const createDialog = page.getByRole('dialog');

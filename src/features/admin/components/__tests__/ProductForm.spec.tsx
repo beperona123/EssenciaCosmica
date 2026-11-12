@@ -41,9 +41,9 @@ const fillMandatoryDescriptive = () => {
 
 const fillPhysicalFiscal = () => {
   fireEvent.change(screen.getByLabelText('Peso total da embalagem do produto (g) *'), { target: { value: '150' } });
-  fireEvent.change(screen.getByLabelText('Altura total (mm) *'), { target: { value: '110' } });
-  fireEvent.change(screen.getByLabelText('Largura total (mm) *'), { target: { value: '60' } });
-  fireEvent.change(screen.getByLabelText('Comprimento total (mm) *'), { target: { value: '60' } });
+  fireEvent.change(screen.getByLabelText('Altura (mm) *'), { target: { value: '110' } });
+  fireEvent.change(screen.getByLabelText('Largura (mm) *'), { target: { value: '60' } });
+  fireEvent.change(screen.getByLabelText('Comprimento (mm) *'), { target: { value: '60' } });
   fireEvent.change(screen.getByLabelText('NCM *'), { target: { value: '33030010' } });
   fireEvent.change(screen.getByLabelText('CFOP *'), { target: { value: '5102' } });
   fireEvent.change(screen.getByLabelText('Origem (ICMS) *'), { target: { value: '0' } });
@@ -55,9 +55,9 @@ describe('ProductForm — Envio e Fiscal section', () => {
     render(<ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />);
     for (const label of [
       'Peso total da embalagem do produto (g) *',
-      'Altura total (mm) *',
-      'Largura total (mm) *',
-      'Comprimento total (mm) *',
+      'Altura (mm) *',
+      'Largura (mm) *',
+      'Comprimento (mm) *',
       'NCM *',
       'CFOP *',
       'Origem (ICMS) *',

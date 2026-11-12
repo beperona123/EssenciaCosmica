@@ -475,7 +475,7 @@ export function ProductForm({
               name="heightMm"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-umber">Altura total (mm) *</FormLabel>
+                  <FormLabel className="text-umber">Altura (mm) *</FormLabel>
                   <div className="relative flex items-center">
                     <FormControl>
                       <Input
@@ -501,7 +501,7 @@ export function ProductForm({
               name="widthMm"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-umber">Largura total (mm) *</FormLabel>
+                  <FormLabel className="text-umber">Largura (mm) *</FormLabel>
                   <div className="relative flex items-center">
                     <FormControl>
                       <Input
@@ -527,7 +527,7 @@ export function ProductForm({
               name="lengthMm"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-umber">Comprimento total (mm) *</FormLabel>
+                  <FormLabel className="text-umber">Comprimento (mm) *</FormLabel>
                   <div className="relative flex items-center">
                     <FormControl>
                       <Input
@@ -619,9 +619,9 @@ export function ProductForm({
                       content="Origem da mercadoria conforme a tabela nacional de ICMS (código 0 a 8)."
                     />
                   </div>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <Select onValueChange={field.onChange} value={field.value} defaultValue={field.value}>
                     <FormControl>
-                      <SelectTrigger>
+                      <SelectTrigger className="text-umber border-umber" aria-label="Origem (ICMS) *">
                         <SelectValue placeholder="Selecione a origem..." />
                       </SelectTrigger>
                     </FormControl>

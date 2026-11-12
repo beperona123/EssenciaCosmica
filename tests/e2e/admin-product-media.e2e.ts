@@ -123,8 +123,8 @@ test.describe('Admin Product Media', () => {
     await page.goto(`/admin/products/${productId}`);
     await stillAnimations(page);
 
-    // Scope to the page heading — the sidebar nav also has a "Product Media" link.
-    await expect(page.getByRole('main').getByText('Product Media')).toBeVisible();
+    // Scope to the page heading — the sidebar nav also has a "Mídias do Produto" link.
+    await expect(page.getByRole('main').getByText('Mídias do Produto')).toBeVisible();
     await page.getByRole('button', { name: /adicionar mídia/i }).click();
 
     await page.getByLabel('URL da mídia').fill(url);
@@ -158,7 +158,7 @@ test.describe('Admin Product Media', () => {
     // preview image) so admin-sidebar list items can't leak in.
     const urls = page
       .getByRole('listitem')
-      .filter({ has: page.locator('img[alt="preview"]') })
+      .filter({ has: page.locator('img[alt*="Pré-visualização da mídia"]') })
       .locator('p.truncate');
     await expect(urls).toHaveText([alpha, beta]);
 
