@@ -127,13 +127,11 @@ export default function EditProductPage() {
               initialData={{
                 name: product.name,
                 categoryId: product.categoryId,
-                tarotCard: product.tarotCard,
                 subtitle: product.subtitle ?? undefined,
                 description: product.description,
                 ingredients: product.ingredients ?? undefined,
                 volume: product.volume ?? undefined,
                 netWeight: product.netWeight ?? undefined,
-                fragrance: product.fragrance ?? undefined,
                 ritualGuidance: product.ritualGuidance ?? undefined,
                 aromaNotesJson: product.aromaNotesJson ?? undefined,
                 ritualPrePhrase: product.ritualPrePhrase ?? undefined,

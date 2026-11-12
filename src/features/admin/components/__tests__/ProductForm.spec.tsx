@@ -17,7 +17,6 @@ const CATEGORIES = [
 
 const fillDescriptive = () => {
   fireEvent.change(screen.getByLabelText('Nome *'), { target: { value: 'Óleo da Estrela' } });
-  fireEvent.change(screen.getByLabelText('Tarot Card *'), { target: { value: 'A Estrela' } });
   fireEvent.change(screen.getByLabelText('Descrição *'), { target: { value: 'Um óleo essencial.' } });
 };
 
@@ -41,10 +40,10 @@ const fillMandatoryDescriptive = () => {
 };
 
 const fillPhysicalFiscal = () => {
-  fireEvent.change(screen.getByLabelText('Peso (g) *'), { target: { value: '150' } });
-  fireEvent.change(screen.getByLabelText('Altura (mm) *'), { target: { value: '110' } });
-  fireEvent.change(screen.getByLabelText('Largura (mm) *'), { target: { value: '60' } });
-  fireEvent.change(screen.getByLabelText('Comprimento (mm) *'), { target: { value: '60' } });
+  fireEvent.change(screen.getByLabelText('Peso total da embalagem do produto (g) *'), { target: { value: '150' } });
+  fireEvent.change(screen.getByLabelText('Altura total (mm) *'), { target: { value: '110' } });
+  fireEvent.change(screen.getByLabelText('Largura total (mm) *'), { target: { value: '60' } });
+  fireEvent.change(screen.getByLabelText('Comprimento total (mm) *'), { target: { value: '60' } });
   fireEvent.change(screen.getByLabelText('NCM *'), { target: { value: '33030010' } });
   fireEvent.change(screen.getByLabelText('CFOP *'), { target: { value: '5102' } });
   fireEvent.change(screen.getByLabelText('Origem (ICMS) *'), { target: { value: '0' } });
@@ -52,13 +51,13 @@ const fillPhysicalFiscal = () => {
 };
 
 describe('ProductForm — Envio e Fiscal section', () => {
-  it('renders the eight physical/fiscal inputs', () => {
+  it('renders the eight physical/fiscal inputs with clear labels', () => {
     render(<ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />);
     for (const label of [
-      'Peso (g) *',
-      'Altura (mm) *',
-      'Largura (mm) *',
-      'Comprimento (mm) *',
+      'Peso total da embalagem do produto (g) *',
+      'Altura total (mm) *',
+      'Largura total (mm) *',
+      'Comprimento total (mm) *',
       'NCM *',
       'CFOP *',
       'Origem (ICMS) *',
@@ -68,11 +67,45 @@ describe('ProductForm — Envio e Fiscal section', () => {
     }
   });
 
+  it('does not render tarotCard or fragrance inputs', () => {
+    render(<ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />);
+    expect(screen.queryByLabelText(/Tarot Card/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Fragrance/i)).not.toBeInTheDocument();
+  });
+
+  it('filters out non-digits in digit-only numeric and code fields', () => {
+    render(<ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />);
+    const weight = screen.getByLabelText('Peso total da embalagem do produto (g) *');
+    fireEvent.change(weight, { target: { value: '1a 2 b 3' } });
+    expect(weight).toHaveValue('123');
+
+    const ncm = screen.getByLabelText('NCM *');
+    fireEvent.change(ncm, { target: { value: '33.03-0010 abc' } });
+    expect(ncm).toHaveValue('33030010');
+
+    const cfop = screen.getByLabelText('CFOP *');
+    fireEvent.change(cfop, { target: { value: '5 1 0 2 x' } });
+    expect(cfop).toHaveValue('5102');
+  });
+
+  it('renders help popover triggers for NCM, CFOP, origem, and unidade comercial', () => {
+    render(<ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />);
+    expect(screen.getByRole('button', { name: /ajuda ncm/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /ajuda cfop/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /ajuda origem/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /ajuda unidade comercial/i })).toBeInTheDocument();
+  });
+
+  it('renders unit suffixes for weight and dimensions', () => {
+    render(<ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />);
+    expect(screen.getByText('g', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getAllByText('mm', { selector: 'span' }).length).toBeGreaterThanOrEqual(3);
+  });
+
   it('blocks save while the section is empty', async () => {
     const onSubmit = jest.fn();
     render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} />);
     fillDescriptive();
-    // categoryId via the Select is left unset too, but the point here is the new group
     fireEvent.click(screen.getByRole('button', { name: /salvar/i }));
     await waitFor(() => {
       expect(screen.getAllByText('Deve ser um número inteiro positivo').length).toBeGreaterThan(0);
@@ -86,7 +119,7 @@ describe('ProductForm — Envio e Fiscal section', () => {
     fillDescriptive();
     fillPhysicalFiscal();
     fireEvent.change(screen.getByLabelText('NCM *'), { target: { value: '123' } });
-    fireEvent.change(screen.getByLabelText('CFOP *'), { target: { value: '99999' } });
+    fireEvent.change(screen.getByLabelText('CFOP *'), { target: { value: '999' } });
     fireEvent.change(screen.getByLabelText('Origem (ICMS) *'), { target: { value: '9' } });
     fireEvent.click(screen.getByRole('button', { name: /salvar/i }));
     await waitFor(() => {
@@ -110,7 +143,7 @@ describe('ProductForm — Envio e Fiscal section', () => {
         }}
       />,
     );
-    expect(screen.getByLabelText('Peso (g) *')).toHaveValue('250');
+    expect(screen.getByLabelText('Peso total da embalagem do produto (g) *')).toHaveValue('250');
     expect(screen.getByLabelText('NCM *')).toHaveValue('33049900');
     expect(screen.getByLabelText('Unidade comercial *')).toHaveValue('CX');
   });
@@ -146,7 +179,13 @@ describe('ProductForm — new descriptive fields (D6)', () => {
 
   it('submits all nine mandatory descriptive fields', async () => {
     const onSubmit = jest.fn();
-    render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} initialData={{ categoryId: 'cat-oleo' }} />);
+    render(
+      <ProductForm
+        categories={CATEGORIES}
+        onSubmit={onSubmit}
+        initialData={{ categoryId: 'cat-oleo', originCode: '0' }}
+      />,
+    );
     fillDescriptive();
     fillPhysicalFiscal();
     fillMandatoryDescriptive();
@@ -195,7 +234,13 @@ describe('ProductForm — mandatory descriptive fields are required (product-con
     'blocks save and does not call onSubmit when %s is left blank',
     async (_label, matcher) => {
       const onSubmit = jest.fn();
-      render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} initialData={{ categoryId: 'cat-oleo' }} />);
+      render(
+        <ProductForm
+          categories={CATEGORIES}
+          onSubmit={onSubmit}
+          initialData={{ categoryId: 'cat-oleo', originCode: '0' }}
+        />,
+      );
       fillDescriptive();
       fillPhysicalFiscal();
       fillMandatoryDescriptive();
@@ -212,7 +257,13 @@ describe('ProductForm — mandatory descriptive fields are required (product-con
 
   it('blocks save and does not call onSubmit when the only aroma-note row is left blank', async () => {
     const onSubmit = jest.fn();
-    render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} initialData={{ categoryId: 'cat-oleo' }} />);
+    render(
+      <ProductForm
+        categories={CATEGORIES}
+        onSubmit={onSubmit}
+        initialData={{ categoryId: 'cat-oleo', originCode: '0' }}
+      />,
+    );
     fillDescriptive();
     fillPhysicalFiscal();
     fillMandatoryDescriptive();
@@ -240,13 +291,19 @@ describe('ProductForm — category select (product-categories)', () => {
     const { container } = render(
       <ProductForm categories={[{ id: 'cat-x', name: 'Categoria X' }]} onSubmit={jest.fn()} />,
     );
-    const options = nativeOptions(container).filter((o) => o.value !== '');
+    const options = nativeOptions(container).filter((o) => o.value === 'cat-x');
     expect(options).toEqual([{ value: 'cat-x', label: 'Categoria X' }]);
   });
 
   it('submits the selected categoryId', async () => {
     const onSubmit = jest.fn();
-    render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} initialData={{ categoryId: 'cat-blend' }} />);
+    render(
+      <ProductForm
+        categories={CATEGORIES}
+        onSubmit={onSubmit}
+        initialData={{ categoryId: 'cat-blend', originCode: '0' }}
+      />,
+    );
     fillDescriptive();
     fillPhysicalFiscal();
     fillMandatoryDescriptive();
@@ -259,7 +316,7 @@ describe('ProductForm — category select (product-categories)', () => {
 
   it('blocks save when no category is selected', async () => {
     const onSubmit = jest.fn();
-    render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} />);
+    render(<ProductForm categories={CATEGORIES} onSubmit={onSubmit} initialData={{ originCode: '0' }} />);
     fillDescriptive();
     fillPhysicalFiscal();
     fillMandatoryDescriptive();
@@ -268,5 +325,25 @@ describe('ProductForm — category select (product-categories)', () => {
 
     await waitFor(() => expect(screen.getByText('Categoria é obrigatória')).toBeInTheDocument());
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProductForm — origem select', () => {
+  const nativeOptions = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('select option')).map((o) => ({
+      value: (o as HTMLOptionElement).value,
+      label: o.textContent,
+    }));
+
+  it('offers all 9 origins (0-8) with descriptive names', () => {
+    const { container } = render(
+      <ProductForm categories={CATEGORIES} onSubmit={jest.fn()} />,
+    );
+    const options = nativeOptions(container).filter((o) =>
+      ['0', '1', '2', '3', '4', '5', '6', '7', '8'].includes(o.value),
+    );
+    expect(options).toHaveLength(9);
+    expect(options[0]).toEqual({ value: '0', label: '0 - Nacional' });
+    expect(options[8]).toEqual({ value: '8', label: '8 - Nacional (Importação > 70%)' });
   });
 });

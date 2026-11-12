@@ -88,6 +88,7 @@ type AdminProductInput = Omit<
   AdminProduct,
   | 'id'
   | 'category'
+  | 'tarotCard'
   | 'price'
   | 'stock'
   | 'createdAt'
@@ -113,6 +114,7 @@ type AdminProductInput = Omit<
   | 'originCode'
   | 'unidadeComercial'
 > & {
+  tarotCard?: string | null;
   subtitle?: string | null;
   ingredients?: string | null;
   volume?: string | null;
