@@ -8,7 +8,7 @@ Por onde começar: **[board/](board/)**, o que falta para o lançamento e quem f
 | [qa/](qa/) | Testes manuais e checkups | `owner-reports/`: seus relatos de bugs (10/11) · `checkups/`: [2026-11-09-checkup-lancamento.md](qa/checkups/2026-11-09-checkup-lancamento.md) |
 | [product/](product/) | O negócio e a marca | [PROJECT.md](product/PROJECT.md) · [brand-voice.md](product/brand-voice.md) |
 | [requirements/](requirements/) | Requisitos originais | [BACK_AUTH_REQUIREMENTS.md](requirements/BACK_AUTH_REQUIREMENTS.md) · [FRONT_ADMIN_REQUIREMENTS.md](requirements/FRONT_ADMIN_REQUIREMENTS.md) |
-| [architecture/](architecture/) | Arquitetura (layouts antigos; a fonte atual é o `CLAUDE.md`) | [BACK_ARCHITECTURE.md](architecture/BACK_ARCHITECTURE.md) · [FRONT_ARCHITECTURE.md](architecture/FRONT_ARCHITECTURE.md) · [WELL_ARCHITECTED_REVIEW.md](architecture/WELL_ARCHITECTED_REVIEW.md) |
+| [architecture/](architecture/) | Arquitetura (layouts antigos; a fonte atual é o `AGENTS.md`) | [BACK_ARCHITECTURE.md](architecture/BACK_ARCHITECTURE.md) · [FRONT_ARCHITECTURE.md](architecture/FRONT_ARCHITECTURE.md) · [WELL_ARCHITECTED_REVIEW.md](architecture/WELL_ARCHITECTED_REVIEW.md) |
 | [deploy/](deploy/) | CI/CD e deploy | [CI_CD_AND_DEPLOYMENT.md](deploy/CI_CD_AND_DEPLOYMENT.md) · [DEPLOYMENT_BASICS.md](deploy/DEPLOYMENT_BASICS.md) |
 | [testing/](testing/) | Testes de integração com as APIs | [api-integration-testing.md](testing/api-integration-testing.md) |
 | [legal/](legal/) | Termos e políticas | [legal-files-revision.md](legal/legal-files-revision.md) |

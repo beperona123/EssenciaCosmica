@@ -8,7 +8,7 @@ and Redis.
 - **Day-to-day development reference (admin access, store config, fiscal/shipping
   integrations, resource limits):** [`DEVENVIRONMENT.md`](DEVENVIRONMENT.md).
 - **Stack, architecture, commands, conventions (the file Claude Code reads):**
-  [`CLAUDE.md`](CLAUDE.md).
+  [`AGENTS.md`](AGENTS.md).
 - **Known incidents, root causes, and host/Docker troubleshooting:**
   [`INCIDENTS.md`](INCIDENTS.md).
 - **Product requirements / business context:** [`docs/product/PROJECT.md`](docs/product/PROJECT.md),
