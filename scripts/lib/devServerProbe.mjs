@@ -166,7 +166,7 @@ export function probeNextServers(options = {}) {
       }
 
       const port = parsePort(argv, envMap);
-      rawProcesses.set(pid, { pid, ppid, kind, cwd, port, argv });
+      rawProcesses.set(pid, { pid, ppid, kind, cwd, port, argv, envMap });
     } catch {
       // PID vanished mid-scan; skip safely
       continue;
@@ -202,6 +202,55 @@ export function probeNextServers(options = {}) {
     if (proc.kind === 'next-server' && !attachedChildren.has(proc.pid)) {
       const parent = rawProcesses.get(proc.ppid);
       if (parent?.kind === 'start') continue;
+
+      // Check environment variables of next-server (e.g. npm start / playwright webServer)
+      const env = proc.envMap ?? {};
+      const isStartEnv =
+        env.npm_lifecycle_script === 'next start' ||
+        env.npm_command === 'start' ||
+        env.NEXT_DIST_DIR === '.next-e2e' ||
+        env.NEXT_PUBLIC_E2E_TEST === 'true';
+      if (isStartEnv) {
+        results.push({
+          pid: proc.pid,
+          kind: 'start',
+          cwd: proc.cwd,
+          port: proc.port,
+        });
+        continue;
+      }
+
+      // Check parent / ancestor cmdline for `next start` or `npm start` (e.g. shell wrappers)
+      let isAncestorStart = false;
+      let currPpid = proc.ppid;
+      for (let i = 0; i < 3 && currPpid > 1; i++) {
+        try {
+          const parentCmdline = fs.readFileSync(path.join(procRoot, String(currPpid), 'cmdline'), 'utf8');
+          if (
+            parentCmdline.includes('next start') ||
+            parentCmdline.includes('npm\0start') ||
+            parentCmdline.includes('npm start')
+          ) {
+            isAncestorStart = true;
+            break;
+          }
+          const parentStatus = fs.readFileSync(path.join(procRoot, String(currPpid), 'status'), 'utf8');
+          const ppidMatch = parentStatus.match(/^PPid:\s*(\d+)/m);
+          currPpid = ppidMatch?.[1] ? Number.parseInt(ppidMatch[1], 10) : 1;
+        } catch {
+          break;
+        }
+      }
+      if (isAncestorStart) {
+        results.push({
+          pid: proc.pid,
+          kind: 'start',
+          cwd: proc.cwd,
+          port: proc.port,
+        });
+        continue;
+      }
+
       results.push({
         pid: proc.pid,
         kind: 'dev',

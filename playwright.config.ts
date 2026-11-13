@@ -1,6 +1,9 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
+import { collectBuildInputs, e2eBuildFingerprint, planE2eWebServer } from './scripts/lib/e2eBuildCache';
 import { e2eAppUrl } from './scripts/lib/e2eServerUrl';
 import { E2E_STORE_LAUNCH_SPEC, E2E_TEST_DIR, E2E_TEST_IGNORE, E2E_TEST_MATCH } from './playwright.collection';
 
@@ -13,13 +16,92 @@ dotenv.config({ path: fileURLToPath(new URL('.env.test', import.meta.url)), over
 // and CI keep 3001.
 const port = process.env.E2E_PORT || '3001';
 
+// The webServer's own env (build and serve). AbacatePay stays mocked (no real network call,
+// see AbacatePayService) with a short PIX TTL, so `pix-payment-expiry`'s auto-cancel e2e
+// (tests/e2e/pix-expiry.e2e.ts) doesn't need a real sandbox account and doesn't have to
+// wait out a real provider-default deadline. SuperFrete stays mocked too (see
+// SuperFreteService) so checkout e2e specs (tests/e2e/orders.e2e.ts) can choose between
+// multiple real-looking carrier services without a real sandbox account. Google's OAuth
+// token/userinfo exchange stays mocked too (see the google/callback route) so e2e can drive
+// its real profile-completeness redirect end-to-end without a real OAuth app — Playwright
+// can't intercept that leg since it's a server-side fetch, not a browser request. Dados Jah
+// (NF-e emission) and S3 (XML/DANFE storage) stay mocked too — see DadosJahService/S3Service
+// — so `tests/e2e/nfe-emission.e2e.ts` can drive a full authorize → store → sign round trip
+// without a real sandbox account or bucket. None of these are in `.env.test` itself so the
+// Jest integration suite — which mocks each provider's HTTP boundary directly and asserts
+// against it — is unaffected.
+const webServerEnv = {
+  // The test tier is the only one that allows the MOCK_* flags below
+  // (`environment-tiers`); set here too so it never depends on .env.test.
+  APP_ENV: 'test',
+  // The server's own origin (a worktree's E2E_PORT differs from .env.test's 3001);
+  // /api/auth/google redirects to the configured host, dropping the state.
+  NEXT_PUBLIC_APP_URL: e2eAppUrl(port),
+  CART_RESERVATION_TTL_SECONDS: '1800',
+  // `next start` also loads the developer's .env, which in the dev tier points
+  // S3_ENDPOINT at the local S3 store; the test tier refuses it, so blank it (empty is kept).
+  S3_ENDPOINT: '',
+  MOCK_ABACATEPAY: '1',
+  PIX_EXPIRES_IN_SECONDS: '5',
+  MOCK_SUPERFRETE: '1',
+  MOCK_GOOGLE_AUTH: '1',
+  MOCK_CEP_LOOKUP: '1',
+  MOCK_DADOSJAH: '1',
+  MOCK_S3: '1',
+  // The media bucket name the upload route requires; MOCK_S3 keeps it off the network.
+  S3_MEDIA_BUCKET: 'essencia-media-test',
+  // Keeps this build/serve's `.next` output separate from `next dev`'s,
+  // so the two can run concurrently in the same devcontainer without
+  // clobbering each other's build cache.
+  NEXT_DIST_DIR: '.next-e2e',
+};
+
 // CI's `checks` job builds `.next-e2e/` in an earlier step, then sets
-// PLAYWRIGHT_SKIP_BUILD so the webServer only starts it. Unset, the server is built
-// and started exactly as before.
+// PLAYWRIGHT_SKIP_BUILD so the webServer only starts it. Locally the last build is reused
+// when its fingerprint (build inputs, .env files, build env, Node) still matches
+// (`scripts/lib/e2eBuildCache.ts`); E2E_FORCE_BUILD=1 always rebuilds.
 const startCommand = `PORT=${port} dotenv -e .env.test -- npm start`;
-const webServerCommand = process.env.PLAYWRIGHT_SKIP_BUILD
-  ? startCommand
-  : `dotenv -e .env.test -- npm run build && ${startCommand}`;
+const webServerPlan = planWebServer();
+
+function planWebServer() {
+  const root = fileURLToPath(new URL('.', import.meta.url));
+  const distDir = path.join(root, webServerEnv.NEXT_DIST_DIR);
+  const fingerprintFile = path.join(webServerEnv.NEXT_DIST_DIR, 'e2e-build-fingerprint');
+  let current: string | null = null;
+  try {
+    const buildEnv = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => key.startsWith('NEXT_') || key === 'NODE_ENV'),
+    );
+    current = e2eBuildFingerprint({
+      ...collectBuildInputs(root),
+      env: { ...buildEnv, ...webServerEnv },
+      nodeVersion: process.version,
+    });
+  } catch {
+    current = null; // not a git checkout, git missing: build as before
+  }
+  let recorded: string | null = null;
+  try {
+    recorded = readFileSync(path.join(root, fingerprintFile), 'utf8').trim() || null;
+  } catch {
+    recorded = null;
+  }
+  return planE2eWebServer({
+    skipBuild: Boolean(process.env.PLAYWRIGHT_SKIP_BUILD),
+    forceBuild: Boolean(process.env.E2E_FORCE_BUILD),
+    current,
+    recorded,
+    buildIdPresent: existsSync(path.join(distDir, 'BUILD_ID')),
+    buildCommand: 'dotenv -e .env.test -- npm run build',
+    startCommand,
+    fingerprintFile,
+  });
+}
+
+// Config is loaded by the runner and by every worker; only the runner reports the decision.
+if (process.env.TEST_WORKER_INDEX === undefined && !process.env.PLAYWRIGHT_SKIP_BUILD) {
+  console.log(`[e2e] ${webServerPlan.reused ? 'reusing the last build' : 'building'}: ${webServerPlan.reason}`);
+}
 
 export default defineConfig({
   testDir: E2E_TEST_DIR,
@@ -60,51 +142,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: webServerCommand,
+    command: webServerPlan.command,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
     timeout: process.env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS ? Number(process.env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS) : 180000,
-    // AbacatePay stays mocked (no real network call, see AbacatePayService)
-    // with a short PIX TTL, so `pix-payment-expiry`'s auto-cancel e2e
-    // (tests/e2e/pix-expiry.e2e.ts) doesn't need a real sandbox account and
-    // doesn't have to wait out a real provider-default deadline. SuperFrete
-    // stays mocked too (see SuperFreteService) so checkout e2e specs
-    // (tests/e2e/orders.e2e.ts) can choose between multiple real-looking
-    // carrier services without a real sandbox account. Google's OAuth
-    // token/userinfo exchange stays mocked too (see the google/callback
-    // route) so e2e can drive its real profile-completeness redirect
-    // end-to-end without a real OAuth app — Playwright can't intercept that
-    // leg since it's a server-side fetch, not a browser request. Dados Jah
-    // (NF-e emission) and S3 (XML/DANFE storage) stay mocked too — see
-    // DadosJahService/S3Service — so `tests/e2e/nfe-emission.e2e.ts` can
-    // drive a full authorize → store → sign round trip without a real
-    // sandbox account or bucket. None of these are in `.env.test` itself so
-    // the Jest integration suite — which mocks each provider's HTTP boundary
-    // directly and asserts against it — is unaffected.
-    env: {
-      // The test tier is the only one that allows the MOCK_* flags below
-      // (`environment-tiers`); set here too so it never depends on .env.test.
-      APP_ENV: 'test',
-      // The server's own origin (a worktree's E2E_PORT differs from .env.test's 3001);
-      // /api/auth/google redirects to the configured host, dropping the state.
-      NEXT_PUBLIC_APP_URL: e2eAppUrl(port),
-      CART_RESERVATION_TTL_SECONDS: '1800',
-      // `next start` also loads the developer's .env, which in the dev tier points
-      // S3_ENDPOINT at the local S3 store; the test tier refuses it, so blank it (empty is kept).
-      S3_ENDPOINT: '',
-      MOCK_ABACATEPAY: '1',
-      PIX_EXPIRES_IN_SECONDS: '5',
-      MOCK_SUPERFRETE: '1',
-      MOCK_GOOGLE_AUTH: '1',
-      MOCK_CEP_LOOKUP: '1',
-      MOCK_DADOSJAH: '1',
-      MOCK_S3: '1',
-      // The media bucket name the upload route requires; MOCK_S3 keeps it off the network.
-      S3_MEDIA_BUCKET: 'essencia-media-test',
-      // Keeps this build/serve's `.next` output separate from `next dev`'s,
-      // so the two can run concurrently in the same devcontainer without
-      // clobbering each other's build cache.
-      NEXT_DIST_DIR: '.next-e2e',
-    },
+    // See `webServerEnv` above (mocked providers, test tier, separate dist dir).
+    env: webServerEnv,
   },
 });
