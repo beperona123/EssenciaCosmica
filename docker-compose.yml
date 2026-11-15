@@ -49,6 +49,12 @@ services:
       # restart policy retries) until the socket is visible — see INCIDENTS.md.
       - /mnt/wslg:/mnt/wslg
     command: sleep infinity
+    # PID 1 must reap orphans: with `sleep infinity` as PID 1, every child reparented to it
+    # (Chromium, next, npm, esbuild...) stays a zombie forever, eating the pids_limit until
+    # nothing can fork (openspec fix-devcontainer-zombie-reaping; INCIDENTS.md 2026-11-13 and
+    # 2026-11-15). Docker's init (tini) reaps them. Applied on recreate (`docker compose up -d`),
+    # not on `docker restart`.
+    init: true
     environment:
       - DATABASE_URL=postgresql://user:pass@db:5432/mydb
       - REDIS_URL=redis://redis:6379
