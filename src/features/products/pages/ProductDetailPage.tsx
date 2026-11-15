@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
+import { useOptionalTransition } from '@/reusable/providers/TransitionProvider';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { RoughCard } from '@/reusable/ui/RoughCard';
@@ -17,6 +18,7 @@ import { appToast as toast } from '@/lib/toast';
 
 export function ProductDetailPage({ product }: { product: StorefrontProductDetail }) {
   const router = useRouter();
+  const transition = useOptionalTransition();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [lastInteractionTime, setLastInteractionTime] = useState<number>(0);
 
@@ -92,12 +94,18 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
     }
   };
 
-  // Single-fire: a double-tap while the reservation request is in flight is a
-  // no-op, so it can't issue a second reserve or add the unit twice.
+  // Single-fire: a double-tap while the reservation request or transition is in
+  // flight is a no-op, so it can't issue a second reserve or add the unit twice.
   const handleBuyNow = () =>
     runReservation(async () => {
       const outcome = await reserveOneMore();
-      if (outcome !== 'none') router.push('/carrinho');
+      if (outcome !== 'none') {
+        if (transition) {
+          await transition.navigate('/carrinho');
+        } else {
+          router.push('/carrinho');
+        }
+      }
     });
 
   const handleAddToCart = () =>

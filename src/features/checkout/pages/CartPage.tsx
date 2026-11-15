@@ -15,21 +15,33 @@ import { useOrderQuote } from '../hooks/useOrderQuote';
 import { useCartStore, type PendingOrder } from '@/store/useCartStore';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
+import { useOptionalTransition, useTransitionReady } from '@/reusable/providers/TransitionProvider';
 import { useRouter } from 'next/navigation';
 
 export function CartPage() {
   const { items, setIsCheckoutFlow, setPendingOrder, clearPendingOrder, resolvePendingOrder } = useCartStore();
   const { isAuthenticated } = useAuth();
-  const { refresh } = useCartReservations();
+  const { status: reservationStatus, refresh } = useCartReservations();
   const quote = useOrderQuote(isAuthenticated);
   const router = useRouter();
+  const transition = useOptionalTransition();
   const [pixOrderId, setPixOrderId] = useState<string | null>(null);
+  const [isClosingPix, setIsClosingPix] = useState(false);
+
+  useTransitionReady(reservationStatus !== 'loading');
+
+  // Hide the Pix modal once the curtain overlay rises so `FeedbackModal` (z-[100])
+  // yields to the overlay instead of floating above it.
+  const visiblePixOrderId = isClosingPix && transition?.showOverlay ? null : pixOrderId;
+
+  const navigateTo = (href: string) =>
+    transition ? transition.navigate(href) : Promise.resolve(router.push(href));
 
   const isEmpty = items.length === 0;
 
   const handleNotAuthenticated = () => {
     setIsCheckoutFlow(true);
-    router.push('/cadastro');
+    void navigateTo('/cadastro');
   };
 
   // The order released the cart's holds; its items stay in the cart, owned by
@@ -50,15 +62,21 @@ export function CartPage() {
   const handlePaymentConfirmed = (orderId: string) => {
     // Removes the ordered lines; anything added meanwhile in another tab stays.
     resolvePendingOrder(orderId, 'PAYMENT_APPROVED');
-    router.push(`/perfil/pedidos/${orderId}`);
+    void navigateTo(`/perfil/pedidos/${orderId}`);
   };
 
-  // "Fechar e pagar depois" (or Escape): straight to the order page, which
-  // shows the same Pix code inline and states its deadline.
-  const handlePayLater = () => {
+  // "Fechar e pagar depois" (or Escape): keep feedback until the order page is
+  // ready or the transition overlay takes over.
+  const handlePayLater = async () => {
     const orderId = pixOrderId;
-    setPixOrderId(null);
-    if (orderId) router.push(`/perfil/pedidos/${orderId}`);
+    if (!orderId || isClosingPix) return;
+    setIsClosingPix(true);
+    try {
+      await navigateTo(`/perfil/pedidos/${orderId}`);
+      setPixOrderId(null);
+    } finally {
+      setIsClosingPix(false);
+    }
   };
 
   return (
@@ -111,8 +129,9 @@ export function CartPage() {
       </div>
 
       <PixModal
-        orderId={pixOrderId}
+        orderId={visiblePixOrderId}
         mode="new"
+        isClosing={isClosingPix}
         onClose={handlePayLater}
         onNewOrder={handleNewOrder}
         onConfirmed={handlePaymentConfirmed}

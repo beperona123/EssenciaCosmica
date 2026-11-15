@@ -13,6 +13,7 @@ import { PixPaymentPanel } from '@/features/checkout/components/PixPaymentPanel'
 import { useCartStore } from '@/store/useCartStore';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
+import { useOptionalTransition, useTransitionReady } from '@/reusable/providers/TransitionProvider';
 import { OrderDetailsSection } from '../components/OrderDetailsSection';
 import { PROFILE_PATHS } from '../components/ProfileSidebar';
 import { mapApiOrder, ApiOrder } from '../data/mapApiOrder';
@@ -55,8 +56,21 @@ function PaymentOutcome({
  */
 export function ProfileOrderPage({ orderId }: { orderId: string }) {
   const router = useRouter();
+  const transition = useOptionalTransition();
   const { logout } = useAuth();
   const [state, setState] = React.useState<LoadState>({ kind: 'loading' });
+  useTransitionReady(state.kind !== 'loading');
+
+  const navigateTo = React.useCallback(
+    (href: string) => {
+      if (transition) {
+        void transition.navigate(href);
+      } else {
+        router.push(href);
+      }
+    },
+    [transition, router],
+  );
   // A failed charge request shows a retry; each retry mounts a fresh panel.
   const [chargeFailed, setChargeFailed] = React.useState(false);
   const [panelKey, setPanelKey] = React.useState(0);
@@ -81,14 +95,14 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
       .catch((err: unknown) => {
         const status = errorStatus(err);
         if (status === 401) {
-          router.push(withReturnTo('/login', here));
+          navigateTo(withReturnTo('/login', here));
         } else if (status === 404) {
           setState({ kind: 'notFound' });
         } else {
           setState({ kind: 'error' });
         }
       });
-  }, [orderId, router, here]);
+  }, [orderId, navigateTo, here]);
 
   React.useEffect(() => {
     // Data fetch; `load` only calls its own setter.
@@ -97,7 +111,7 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
 
   const signInWithAnotherAccount = async () => {
     await logout();
-    router.push(withReturnTo('/login', here));
+    navigateTo(withReturnTo('/login', here));
   };
 
   // Clear the cart's pending-order hold synchronously before navigating so
@@ -105,7 +119,7 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
   // not resolved yet.
   const startNewOrder = () => {
     useCartStore.getState().clearPendingOrder();
-    router.push('/carrinho');
+    navigateTo('/carrinho');
   };
 
   if (state.kind === 'loading') {
@@ -207,7 +221,7 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
       order={order}
       backHref={backHref}
       payment={payment}
-      onViewReplacement={order.replacedByOrderId ? () => router.push(withList(`${PROFILE_PATHS.orders}/${order.replacedByOrderId}`)) : undefined}
+      onViewReplacement={order.replacedByOrderId ? () => navigateTo(withList(`${PROFILE_PATHS.orders}/${order.replacedByOrderId}`)) : undefined}
     />
   );
 }

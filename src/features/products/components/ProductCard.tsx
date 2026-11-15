@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { TransitionLink } from '@/reusable/ui/TransitionLink';
+import { useOptionalTransition } from '@/reusable/providers/TransitionProvider';
 import { motion } from 'framer-motion';
 import type { StorefrontProduct } from '../hooks/useProducts';
 import { Typography } from '@/reusable/ui/typography';
@@ -13,6 +14,9 @@ interface ProductCardProps {
 
 export function ProductCard({ product }: ProductCardProps) {
   const [isHovered, setIsHovered] = useState(false);
+  const transition = useOptionalTransition();
+  const detailHref = `/produtos/${product.id}`;
+  const isOpening = transition?.pendingHref === detailHref;
   const isOutOfStock = product.saleState === 'OUT_OF_STOCK';
   const isPreSale = product.saleState === 'PRE_SALE';
 
@@ -104,10 +108,11 @@ export function ProductCard({ product }: ProductCardProps) {
               )}
             </div>
           )}
-          <TransitionLink href={`/produtos/${product.id}`} className="w-full mt-2">
+          <TransitionLink href={detailHref} className="w-full mt-2">
             <Button
               variant={isOutOfStock ? "disabled" : "main"}
               size="lg"
+              isLoading={isOpening}
             >
               {isOutOfStock ? 'Indisponível' : 'Conhecer o produto'}
             </Button>

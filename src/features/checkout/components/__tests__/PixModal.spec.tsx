@@ -357,4 +357,18 @@ describe('PixModal', () => {
       expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/não foi possível copiar/i)),
     );
   });
+
+  it('shows pending feedback and blocks duplicate closes when isClosing is true', async () => {
+    const onClose = jest.fn();
+    render(<PixModal orderId="order-1" mode="new" onClose={onClose} onConfirmed={jest.fn()} isClosing />);
+
+    await waitFor(() => expect(screen.getByText('R$ 187,40')).toBeInTheDocument());
+    const closeButton = screen.getByRole('button', { name: /fechar e pagar depois/i });
+    expect(closeButton).toBeDisabled();
+    expect(closeButton).toHaveAttribute('aria-busy', 'true');
+
+    fireEvent.click(closeButton);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

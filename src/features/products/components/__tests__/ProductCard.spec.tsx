@@ -4,17 +4,25 @@ import { render, screen } from '@testing-library/react';
 import { ProductCard } from '../ProductCard';
 import type { StorefrontProduct } from '../../hooks/useProducts';
 
+let mockPendingHref: string | null = null;
+jest.mock('@/reusable/providers/TransitionProvider', () => ({
+  useOptionalTransition: () => ({ navigate: jest.fn(), showOverlay: false, pendingHref: mockPendingHref }),
+}));
+
 jest.mock('@/reusable/ui/TransitionLink', () => ({
   TransitionLink: ({ href, children }: { href: string; children: React.ReactNode }) => (
     <a href={href}>{children}</a>
   ),
 }));
 jest.mock('framer-motion', () => {
-  // Test-only mock standing in for framer-motion's `motion.img`, not real UI —
+  // Test-only mock standing in for framer-motion's `motion.img` / `motion.div`, not real UI —
   // `next/image` optimization doesn't apply here.
   // eslint-disable-next-line @next/next/no-img-element
   const Img = (props: React.ComponentPropsWithoutRef<'img'>) => <img {...props} alt={props.alt ?? ''} />;
-  return { motion: new Proxy({}, { get: () => Img }) };
+  const Div = (props: React.ComponentPropsWithoutRef<'div'>) => <div {...props} />;
+  return {
+    motion: new Proxy({}, { get: (_target, prop) => (prop === 'img' ? Img : Div) }),
+  };
 });
 
 const baseProduct: StorefrontProduct = {
@@ -64,5 +72,14 @@ describe('ProductCard', () => {
   it('renders the aroma names from aromaNotesJson', () => {
     render(<ProductCard product={baseProduct} />);
     expect(screen.getByText('Baunilha • Rosa')).toBeInTheDocument();
+  });
+
+  it('shows immediate pending feedback on the CTA when its href is navigating', () => {
+    mockPendingHref = '/produtos/prod-1';
+    render(<ProductCard product={baseProduct} />);
+    const button = screen.getByRole('button', { name: /conhecer o produto/i });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    mockPendingHref = null;
   });
 });

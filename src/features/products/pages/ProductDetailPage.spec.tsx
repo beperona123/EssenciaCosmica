@@ -8,6 +8,12 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
 }));
 
+const navigate = jest.fn().mockResolvedValue(undefined);
+jest.mock('@/reusable/providers/TransitionProvider', () => ({
+  useOptionalTransition: () => ({ navigate, showOverlay: false, pendingHref: null }),
+  useTransitionReady: jest.fn(),
+}));
+
 jest.mock('@/reusable/layout/PublicHeader', () => ({ PublicHeader: () => null }));
 jest.mock('@/reusable/ui/RoughCard', () => ({
   RoughCard: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -121,13 +127,37 @@ describe('ProductDetailPage add-to-cart reservation', () => {
     expect(updateQuantity).not.toHaveBeenCalled();
   });
 
-  it('routes to the cart after "Comprar agora" when something is reserved', async () => {
+  it('routes to the cart through TransitionProvider after "Comprar agora" when something is reserved', async () => {
     reserve.mockResolvedValue({ batchId: 'b1', granted: 1, requested: 1, expiresAt: 'x', shortfall: 0 });
     await renderLoaded(baseProduct());
 
     fireEvent.click(screen.getAllByRole('button', { name: /comprar agora/i })[0]);
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/carrinho'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/carrinho'));
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('keeps "Comprar agora" in pending state until cart navigation settles, and double-click makes one reservation', async () => {
+    let resolveNav!: () => void;
+    navigate.mockImplementation(() => new Promise<void>((r) => { resolveNav = r; }));
+    reserve.mockResolvedValue({ batchId: 'b1', granted: 1, requested: 1, expiresAt: 'x', shortfall: 0 });
+    await renderLoaded(baseProduct());
+
+    const buyButtons = screen.getAllByRole('button', { name: /comprar agora/i });
+    fireEvent.click(buyButtons[0]);
+    fireEvent.click(buyButtons[0]);
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/carrinho'));
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(buyButtons[0]).toBeDisabled();
+    expect(buyButtons[0]).toHaveAttribute('aria-busy', 'true');
+
+    fireEvent.click(buyButtons[0]);
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledTimes(1);
+
+    resolveNav();
+    await waitFor(() => expect(buyButtons[0]).not.toBeDisabled());
   });
 
   it('single-fires: a double-tap while the reservation is in flight issues one reserve and one add', async () => {

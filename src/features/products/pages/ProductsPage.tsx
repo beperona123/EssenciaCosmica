@@ -3,14 +3,25 @@
 import React, { useState, useMemo } from 'react';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
+import { Button } from '@/reusable/ui/button';
+import { useTransitionReady } from '@/reusable/providers/TransitionProvider';
 import type { StorefrontProduct } from '../hooks/useProducts';
 import { SearchBar } from '../components/SearchBar';
 import { ProductsSidebar } from '../components/ProductsSidebar';
 import { ProductCard } from '../components/ProductCard';
 
-export function ProductsPage({ products }: { products: StorefrontProduct[] }) {
+export interface ProductsPageProps {
+  products: StorefrontProduct[];
+  isLoading?: boolean;
+  hasError?: boolean;
+  onRetry?: () => void;
+}
+
+export function ProductsPage({ products, isLoading = false, hasError = false, onRetry }: ProductsPageProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+
+  useTransitionReady(!isLoading);
 
   const categories = useMemo(() => {
     const cats = new Set(products.map(p => p.category));
@@ -69,7 +80,20 @@ export function ProductsPage({ products }: { products: StorefrontProduct[] }) {
 
           {/* Main Content */}
           <div className="flex-1 px-6 md:px-12 py-12 flex flex-col gap-10">
-            {filteredProducts.length === 0 ? (
+            {isLoading ? (
+              <div role="status" aria-live="polite" className="flex-1 flex flex-col items-center justify-center py-20">
+                <Typography variant="h3" color="light-bg">Carregando produtos...</Typography>
+              </div>
+            ) : hasError ? (
+              <div className="flex-1 flex flex-col items-center justify-center py-20 gap-4">
+                <Typography variant="h3" color="light-bg">Não foi possível carregar os produtos.</Typography>
+                {onRetry && (
+                  <Button variant="outline" onClick={onRetry}>
+                    Tentar novamente
+                  </Button>
+                )}
+              </div>
+            ) : filteredProducts.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center py-20 opacity-60">
                 <Typography variant="h3">Nenhum produto encontrado.</Typography>
                 <Typography variant="body" className="mt-2">Tente buscar por outro aroma ou categoria.</Typography>

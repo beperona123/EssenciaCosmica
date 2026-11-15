@@ -10,7 +10,6 @@ import { HeaderDropdownWindow, MenuType } from '@/reusable/layout/HeaderDropdown
 import { Typography } from '@/reusable/ui/typography';
 import { motion, AnimatePresence } from "framer-motion";
 import { useCartStore } from '@/store/useCartStore';
-import { useTransition } from '@/reusable/providers/TransitionProvider';
 
 function HeaderBackground() {
   return (
@@ -49,8 +48,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
   const { items, isCartDrawerOpen, openCartDrawer, closeCartDrawer } = useCartStore();
   const totalQuantity = items.reduce((acc, item) => acc + item.quantity, 0);
   const [activeMenu, setActiveMenu] = useState<MenuType>('none');
-  const { showOverlay } = useTransition();
-  const isHidden = showOverlay || (animateIntro && !isRevealed);
+  const isHidden = animateIntro && !isRevealed;
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const lastCartHoverRef = useRef<number>(0);
@@ -101,9 +99,9 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
       <HeaderBackground />
 
       <motion.header
-        initial={{ opacity: 0, y: -20 }}
+        initial={animateIntro ? { opacity: 0, y: -20 } : false}
         animate={isHidden ? { opacity: 0, y: -20 } : { opacity: 1, y: 0 }}
-        transition={{ duration: 0.8, delay: isHidden ? 0 : (animateIntro ? 0.6 : 0.2), ease: "easeOut" }}
+        transition={{ duration: 0.8, delay: isHidden ? 0 : (animateIntro ? 0.6 : 0), ease: "easeOut" }}
         className="fixed top-0 left-0 w-full flex justify-between items-center px-page-margin py-4 z-[60]"
       >
         {/* Left: Logo */}

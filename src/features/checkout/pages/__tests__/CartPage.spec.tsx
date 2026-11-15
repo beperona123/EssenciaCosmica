@@ -7,6 +7,12 @@ import { useCartReservations } from '../../hooks/useCartReservations';
 
 const push = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+const navigate = jest.fn().mockResolvedValue(undefined);
+let mockShowOverlay = false;
+jest.mock('@/reusable/providers/TransitionProvider', () => ({
+  useOptionalTransition: () => ({ navigate, showOverlay: mockShowOverlay, pendingHref: null }),
+  useTransitionReady: jest.fn(),
+}));
 jest.mock('@/store/useCartStore');
 jest.mock('../../hooks/useCartReservations');
 jest.mock('../../hooks/useOrderQuote', () => ({ useOrderQuote: () => ({ quote: null }) }));
@@ -20,8 +26,11 @@ jest.mock('../../components/AddressSelector', () => ({ AddressSelector: () => <d
 jest.mock('../../components/ShippingOptions', () => ({ ShippingOptions: () => <div>entrega</div> }));
 jest.mock('../../components/ShippingCalculator', () => ({ ShippingCalculator: () => null }));
 jest.mock('../../components/OrderSummary', () => ({
-  OrderSummary: ({ onOrderPlaced }: { onOrderPlaced: (id: string, lines: Array<{ productId: string; quantity: number }>) => void }) => (
-    <button type="button" onClick={() => onOrderPlaced('order-1', [{ productId: 'p1', quantity: 1 }])}>place</button>
+  OrderSummary: ({ onOrderPlaced, onFinish }: { onOrderPlaced: (id: string, lines: Array<{ productId: string; quantity: number }>) => void; onFinish: () => void }) => (
+    <>
+      <button type="button" onClick={() => onOrderPlaced('order-1', [{ productId: 'p1', quantity: 1 }])}>place</button>
+      <button type="button" onClick={onFinish}>finish</button>
+    </>
   ),
 }));
 const pixProps: Array<Record<string, unknown>> = [];
@@ -53,6 +62,8 @@ function reservations(status: string) {
 beforeEach(() => {
   jest.clearAllMocks();
   pixProps.length = 0;
+  mockShowOverlay = false;
+  navigate.mockResolvedValue(undefined);
   (useCartStore as unknown as jest.Mock).mockReturnValue({
     items: [{ productId: 'p1', name: 'Óleo', category: 'c', image: '/i.jpg', price: 100, quantity: 1 }],
     setIsCheckoutFlow: jest.fn(),
@@ -103,7 +114,9 @@ describe('CartPage — Pix modal wiring', () => {
     expect(pixProps.at(-1)?.orderId).toBeNull();
   });
 
-  it('closing to pay later goes to the order page, where payment can be reopened', async () => {
+  it('closing to pay later goes through TransitionProvider and keeps pending feedback until settled', async () => {
+    let resolveNav!: () => void;
+    navigate.mockImplementation(() => new Promise<void>((r) => { resolveNav = r; }));
     reservations('reserved');
     render(<CartPage />);
     fireEvent.click(screen.getByRole('button', { name: 'place' }));
@@ -112,10 +125,23 @@ describe('CartPage — Pix modal wiring', () => {
     act(() => {
       (pixProps.at(-1)!.onClose as () => void)();
     });
-    expect(push).toHaveBeenCalledWith('/perfil/pedidos/order-1');
+    expect(navigate).toHaveBeenCalledWith('/perfil/pedidos/order-1');
+    expect(push).not.toHaveBeenCalled();
+    expect(pixProps.at(-1)?.isClosing).toBe(true);
+
+    // Double-click while closing does not trigger a second navigation.
+    act(() => {
+      (pixProps.at(-1)!.onClose as () => void)();
+    });
+    expect(navigate).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveNav();
+    });
+    await waitFor(() => expect(pixProps.at(-1)?.orderId).toBeNull());
   });
 
-  it('a confirmed payment removes the ordered lines and opens the order page', async () => {
+  it('a confirmed payment removes the ordered lines and opens the order page through TransitionProvider', async () => {
     reservations('reserved');
     render(<CartPage />);
     fireEvent.click(screen.getByRole('button', { name: 'place' }));
@@ -126,12 +152,20 @@ describe('CartPage — Pix modal wiring', () => {
     });
     expect(resolvePendingOrder).toHaveBeenCalledWith('order-1', 'PAYMENT_APPROVED');
     expect(clearCart).not.toHaveBeenCalled();
-    expect(push).toHaveBeenCalledWith('/perfil/pedidos/order-1');
+    expect(navigate).toHaveBeenCalledWith('/perfil/pedidos/order-1');
   });
 
   it('shows the Entrega section in the left column for a signed-in buyer', () => {
     reservations('reserved');
     render(<CartPage />);
     expect(screen.getByText('entrega')).toBeInTheDocument();
+  });
+
+  it('routes unauthenticated checkout through TransitionProvider', () => {
+    reservations('reserved');
+    render(<CartPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'finish' }));
+    expect(navigate).toHaveBeenCalledWith('/cadastro');
+    expect(push).not.toHaveBeenCalled();
   });
 });

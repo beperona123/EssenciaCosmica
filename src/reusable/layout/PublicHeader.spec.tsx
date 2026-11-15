@@ -8,8 +8,10 @@ jest.mock('@/features/auth/providers/AuthProvider', () => ({
   useAuth: () => ({ isAuthenticated: false, user: null }),
 }));
 
+let mockShowOverlay = false;
 jest.mock('@/reusable/providers/TransitionProvider', () => ({
-  useTransition: () => ({ showOverlay: false }),
+  useTransition: () => ({ showOverlay: mockShowOverlay }),
+  useOptionalTransition: () => ({ showOverlay: mockShowOverlay, pendingHref: null }),
 }));
 
 jest.mock('./HeaderDropdownWindow', () => ({
@@ -42,6 +44,10 @@ describe('PublicHeader cart drawer sync', () => {
 });
 
 describe('PublicHeader paper', () => {
+  beforeEach(() => {
+    mockShowOverlay = false;
+  });
+
   it('draws the torn header paper at a fixed height per device, not at the window height', () => {
     render(<PublicHeader />);
     const paper = screen.getByTestId('header-paper');
@@ -50,5 +56,13 @@ describe('PublicHeader paper', () => {
     // panel, positioned from a fixed offset, ended up over it.
     expect(paper).toHaveClass('h-[var(--header-paper-h)]');
     expect(paper).not.toHaveClass('h-[100vh]');
+  });
+
+  it('keeps the header visible when the transition overlay is active', () => {
+    mockShowOverlay = true;
+    render(<PublicHeader animateIntro={false} />);
+    const header = document.querySelector('header');
+    expect(header).not.toBeNull();
+    expect(header).toHaveStyle({ opacity: '1' });
   });
 });
