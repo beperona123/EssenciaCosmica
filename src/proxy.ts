@@ -16,7 +16,9 @@ import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
 import { isNeverCachePageRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
 import type { SessionRealm } from '@/lib/auth/jwt';
 import { logError } from '@/lib/log';
+import { isStoreLaunched } from '@/services/config/store-config.service';
 
+const HEALTH_PREFIX = '/api/health';
 const REMOTE_PREVIEW_PATH = '/remote-preview';
 
 const PROTECTED_ROUTES = ['/perfil', '/carrinho', '/completar-perfil']; // Adjust as needed
@@ -186,6 +188,10 @@ async function renderProductNotFound(request: NextRequest): Promise<NextResponse
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  if (pathname === HEALTH_PREFIX || pathname.startsWith(`${HEALTH_PREFIX}/`)) {
+    return NextResponse.next();
+  }
+
   // `remote-preview-access`: opt-in passcode gate for reaching the dev server through
   // a public tunnel (see scripts/dev-remote.ts). No-op unless REMOTE_PREVIEW_MODE=1 —
   // never set outside an explicit `dev:remote` session. Runs before every other check
@@ -275,6 +281,27 @@ export async function proxy(request: NextRequest) {
     session,
   ));
   const redirect = (to: string | URL) => withCache(withSession(NextResponse.redirect(new URL(to, request.url)), session));
+
+  const storeLaunched = await isStoreLaunched();
+  if (storeLaunched && pathname === '/em-breve') {
+    return redirect('/');
+  }
+
+  if (!storeLaunched) {
+    const adminToken = request.cookies.get(ADMIN_ACCESS_TOKEN_COOKIE)?.value;
+    const adminPayload = adminToken
+      ? await verifyAccessToken(adminToken, { audience: 'admin', checkBlocklist: false })
+      : null;
+    const hasAdminSession = adminPayload?.role === 'ADMIN';
+    const isAllowlistedIp = isAllowedAdminIp(getClientIp(request));
+
+    if (!hasAdminSession && !isAllowlistedIp) {
+      if (pathname === '/em-breve' || (pathname === REMOTE_PREVIEW_PATH && isRemotePreviewEnabled())) {
+        return next();
+      }
+      return redirect('/em-breve');
+    }
+  }
 
   if (isGuestOnly) {
     return payload ? redirect(safeReturnTo(request.nextUrl.searchParams?.get('returnTo'))) : next();

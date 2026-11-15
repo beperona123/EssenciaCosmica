@@ -3,6 +3,7 @@ const config = {
   testEnvironment: "jsdom",
   verbose: true,
   maxWorkers: 2,
+  modulePathIgnorePatterns: ["<rootDir>/.next/", "<rootDir>/.next-e2e/"],
   testPathIgnorePatterns: ["/node_modules/", "/tests/e2e/", "/tests/integration/", "tarot"],
   transformIgnorePatterns: [
     "/node_modules/(?!(jose)/)"

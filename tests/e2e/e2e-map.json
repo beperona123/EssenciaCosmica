@@ -80,6 +80,7 @@
     ".gitignore",
     ".gitattributes",
     ".dockerignore",
+    "railway.json",
     ".env.example",
     "scripts/*-live-check.ts",
     "scripts/live-check-all.ts",

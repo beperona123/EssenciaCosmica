@@ -25,6 +25,11 @@ jest.mock('@/lib/remote-preview-gate', () => ({
   verifyRemotePreviewToken: (...args: unknown[]) => verifyRemotePreviewToken(...args),
 }));
 
+const isStoreLaunched = jest.fn();
+jest.mock('@/services/config/store-config.service', () => ({
+  isStoreLaunched: () => isStoreLaunched(),
+}));
+
 jest.mock('next/server', () => {
   class MockNextResponse {
     status: number;
@@ -53,7 +58,7 @@ jest.mock('next/server', () => {
 });
 
 import { RequestCookies } from 'next/dist/compiled/@edge-runtime/cookies';
-import { proxy } from './proxy';
+import { config, proxy } from './proxy';
 
 type Cookies = Record<string, string>;
 
@@ -95,6 +100,7 @@ beforeEach(() => {
   verifyAccessToken.mockReset();
   isRemotePreviewEnabled.mockReset().mockReturnValue(false);
   verifyRemotePreviewToken.mockReset().mockResolvedValue(false);
+  isStoreLaunched.mockReset().mockResolvedValue(true);
   (process.env as { NODE_ENV: string }).NODE_ENV = 'production';
   process.env.APP_ENV = 'production';
   process.env.ADMIN_IP_ALLOWLIST = ALLOWED_IP;
@@ -741,6 +747,99 @@ describe('proxy route gating', () => {
       )) as unknown as { kind: string; url: string };
       expect(res.kind).toBe('redirect');
       expect(res.url).toContain('/admin/login');
+    });
+
+    it('serves /remote-preview before launch to a non-allowlisted visitor (no redirect loop with /em-breve)', async () => {
+      isRemotePreviewEnabled.mockReturnValue(true);
+      isStoreLaunched.mockResolvedValue(false);
+      const res = (await proxy(makeRequest('/remote-preview', {}, DISALLOWED_IP))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+    });
+  });
+
+  describe('pre-launch gating', () => {
+    it('redirects unauthenticated visitor to /em-breve before launch', async () => {
+      isStoreLaunched.mockResolvedValue(false);
+      const res = (await proxy(makeRequest('/', {}, DISALLOWED_IP))) as unknown as { kind: string; url: string };
+      expect(res.kind).toBe('redirect');
+      expect(res.url).toBe('https://example.com/em-breve');
+    });
+
+    it('redirects visitor on sub-route like /produtos to /em-breve before launch', async () => {
+      isStoreLaunched.mockResolvedValue(false);
+      const res = (await proxy(makeRequest('/produtos', {}, DISALLOWED_IP))) as unknown as { kind: string; url: string };
+      expect(res.kind).toBe('redirect');
+      expect(res.url).toBe('https://example.com/em-breve');
+    });
+
+    it('allows unauthenticated visitor to view /em-breve without redirecting', async () => {
+      isStoreLaunched.mockResolvedValue(false);
+      const res = (await proxy(makeRequest('/em-breve', {}, DISALLOWED_IP))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+    });
+
+    it('allows visitor from allowlisted admin IP through to storefront before launch', async () => {
+      isStoreLaunched.mockResolvedValue(false);
+      const res = (await proxy(makeRequest('/', {}, ALLOWED_IP))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+    });
+
+    it('allows authenticated admin through to storefront from non-allowlisted IP before launch', async () => {
+      isStoreLaunched.mockResolvedValue(false);
+      verifyAccessToken.mockImplementation((token: string, opts?: { audience?: string }) => {
+        if (opts?.audience === 'admin' && token === 'admin-jwt') {
+          return Promise.resolve({ userId: 'admin-1', role: 'ADMIN' });
+        }
+        return Promise.resolve(null);
+      });
+
+      const res = (await proxy(
+        makeRequest('/', { adminAccessToken: 'admin-jwt' }, DISALLOWED_IP),
+      )) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
+    });
+
+    it('redirects non-admin authenticated customer to /em-breve before launch', async () => {
+      isStoreLaunched.mockResolvedValue(false);
+      verifyAccessToken.mockImplementation((token: string, opts?: { audience?: string }) => {
+        if (opts?.audience === 'storefront' && token === 'customer-jwt') {
+          return Promise.resolve({ userId: 'cust-1', role: 'CUSTOMER' });
+        }
+        return Promise.resolve(null);
+      });
+
+      const res = (await proxy(
+        makeRequest('/', { accessToken: 'customer-jwt' }, DISALLOWED_IP),
+      )) as unknown as { kind: string; url: string };
+      expect(res.kind).toBe('redirect');
+      expect(res.url).toBe('https://example.com/em-breve');
+    });
+
+    it('redirects /em-breve to / when store is launched', async () => {
+      isStoreLaunched.mockResolvedValue(true);
+      const res = (await proxy(makeRequest('/em-breve', {}, DISALLOWED_IP))) as unknown as { kind: string; url: string };
+      expect(res.kind).toBe('redirect');
+      expect(res.url).toBe('https://example.com/');
+    });
+  });
+
+  describe('health endpoint exemptions', () => {
+    it.each(['/api/health/live', '/api/health/ready'])(
+      'lets %s pass through without auth, coming-soon, or remote-preview gates',
+      async (path) => {
+        isStoreLaunched.mockResolvedValue(false);
+        isRemotePreviewEnabled.mockReturnValue(true);
+
+        const res = (await proxy(makeRequest(path, {}, DISALLOWED_IP))) as unknown as { kind: string };
+        expect(res.kind).toBe('next');
+        expect(verifyAccessToken).not.toHaveBeenCalled();
+        expect(verifyRemotePreviewToken).not.toHaveBeenCalled();
+        expect(isStoreLaunched).not.toHaveBeenCalled();
+      },
+    );
+
+    it('excludes /api/health/* in proxy config.matcher', () => {
+      expect(config.matcher).toEqual(['/((?!api|_next/static|_next/image|favicon.ico).*)']);
     });
   });
 });

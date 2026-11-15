@@ -39,6 +39,9 @@ function ngrokDevHost(raw: string | undefined): string[] {
 }
 
 const nextConfig: NextConfig = {
+  // Standalone output traces the runtime closure into `.next/standalone` for
+  // minimal production container images (`Dockerfile.prod`).
+  output: 'standalone',
   // e2e's webServer runs a production `next build && next start` (see
   // playwright.config.ts) alongside `next dev` in the same devcontainer.
   // Without this, both write to `.next` and clobber each other's build cache.

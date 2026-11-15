@@ -3,6 +3,7 @@ const config = {
   testEnvironment: "node",
   verbose: true,
   maxWorkers: 2,
+  modulePathIgnorePatterns: ["<rootDir>/.next/", "<rootDir>/.next-e2e/"],
   testMatch: ["<rootDir>/tests/integration/**/*.integration.ts"],
   transformIgnorePatterns: [
     "/node_modules/(?!(jose|@prisma)/)"
