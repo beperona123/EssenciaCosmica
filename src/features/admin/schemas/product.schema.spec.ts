@@ -39,14 +39,13 @@ const validDescriptive = {
 const validCreate = {
   name: 'Óleo da Estrela',
   categoryId: 'cat-oleo',
-  tarotCard: 'A Estrela',
   description: 'Um óleo essencial para rituais noturnos.',
   ...validPhysicalFiscal,
   ...validDescriptive,
 };
 
 describe('productCreateSchema', () => {
-  it('accepts the four required fields and trims them', () => {
+  it('accepts the required fields without tarotCard and trims them', () => {
     const parsed = productCreateSchema.parse({
       ...validCreate,
       name: '  Óleo da Estrela  ',
@@ -54,12 +53,12 @@ describe('productCreateSchema', () => {
     expect(parsed).toMatchObject({
       name: 'Óleo da Estrela',
       categoryId: 'cat-oleo',
-      tarotCard: 'A Estrela',
       description: 'Um óleo essencial para rituais noturnos.',
     });
+    expect(parsed).not.toHaveProperty('tarotCard');
   });
 
-  it.each(['name', 'categoryId', 'tarotCard', 'description'] as const)(
+  it.each(['name', 'categoryId', 'description'] as const)(
     'rejects a missing required field: %s',
     (field) => {
       const body: Record<string, unknown> = { ...validCreate };
@@ -68,12 +67,27 @@ describe('productCreateSchema', () => {
     },
   );
 
-  it.each(['name', 'tarotCard', 'description'] as const)(
+  it.each(['name', 'description'] as const)(
     'rejects a blank / whitespace-only %s',
     (field) => {
       expect(productCreateSchema.safeParse({ ...validCreate, [field]: '   ' }).success).toBe(false);
     },
   );
+
+  it('rejects text fields exceeding maximum length', () => {
+    expect(productCreateSchema.safeParse({ ...validCreate, name: 'a'.repeat(121) }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...validCreate, subtitle: 'a'.repeat(161) }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...validCreate, description: 'a'.repeat(2001) }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...validCreate, ingredients: 'a'.repeat(1001) }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...validCreate, volume: 'a'.repeat(31) }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...validCreate, netWeight: 'a'.repeat(31) }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...validCreate, ritualGuidance: 'a'.repeat(1001) }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...validCreate, ritualPrePhrase: 'a'.repeat(201) }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...validCreate, ritualPhrase: 'a'.repeat(301) }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...validCreate, ritualComplementaryText: 'a'.repeat(501) }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...validCreate, precautions: 'a'.repeat(1001) }).success).toBe(false);
+    expect(productCreateSchema.safeParse({ ...validCreate, compositionInci: 'a'.repeat(1001) }).success).toBe(false);
+  });
 
   // Whether the id names a real, active `Category` is checked against the
   // database by the route (`assertActiveCategory`), not by this schema.

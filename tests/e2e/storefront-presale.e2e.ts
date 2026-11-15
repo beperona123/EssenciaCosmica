@@ -131,7 +131,9 @@ test.describe('Storefront pre-sale pricing and display', () => {
     // The listing is rendered on the server from the cached catalog; the cache picks up an
     // out-of-process invalidation within its 3s tag-refresh throttle, so reload until it does.
     await expect(async () => {
-      await page.goto('/produtos');
+      // Do not wait for external seeded product images (`load` hangs when picsum.photos stalls);
+      // `expect(card).toBeVisible()` below waits for SSR/hydration rendering.
+      await page.goto('/produtos', { waitUntil: 'domcontentloaded' });
       await expect(card).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 15000 });
     await expect(card.getByText('Pré-venda').first()).toBeVisible();

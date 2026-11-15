@@ -43,13 +43,14 @@ async function fillEnvioEFiscal(
   page: Page,
   over: Partial<Record<'peso' | 'altura' | 'largura' | 'comprimento' | 'ncm' | 'cfop' | 'origem' | 'unidade', string>> = {},
 ): Promise<void> {
-  await page.getByLabel('Peso (g) *').fill(over.peso ?? '150');
+  await page.getByLabel('Peso total da embalagem do produto (g) *').fill(over.peso ?? '150');
   await page.getByLabel('Altura (mm) *').fill(over.altura ?? '110');
   await page.getByLabel('Largura (mm) *').fill(over.largura ?? '60');
   await page.getByLabel('Comprimento (mm) *').fill(over.comprimento ?? '60');
   await page.getByLabel('NCM *').fill(over.ncm ?? '33030010');
   await page.getByLabel('CFOP *').fill(over.cfop ?? '5102');
-  await page.getByLabel('Origem (ICMS) *').fill(over.origem ?? '0');
+  await page.getByRole('combobox', { name: /origem/i }).click();
+  await page.getByRole('option', { name: new RegExp(`^${over.origem ?? '0'} -`) }).click();
   await page.getByLabel('Unidade comercial *').fill(over.unidade ?? 'UN');
 }
 
@@ -162,11 +163,10 @@ test.describe('Admin Products CRUD', () => {
     await expect(page.getByRole('heading', { name: /novo produto/i })).toBeVisible();
 
     await page.getByLabel(/nome \*/i).fill(name);
-    await page.getByLabel(/tarot card/i).fill('A Estrela');
     await page.getByLabel('Descrição *').fill('Descrição do produto de teste');
 
     // Categoria is a Select, not a text field.
-    await page.getByRole('combobox').click();
+    await page.getByRole('combobox', { name: /categoria/i }).click();
     await page.getByRole('option', { name: 'Óleo', exact: true }).click();
 
     // Envio e Fiscal — required for every new product.
@@ -215,7 +215,7 @@ test.describe('Admin Products CRUD', () => {
     // Round-trips: reload the edit page and the section shows the saved values.
     await page.goto(`/admin/products/${id}`);
     await stillAnimations(page);
-    await expect(page.getByLabel('Peso (g) *')).toHaveValue('175');
+    await expect(page.getByLabel('Peso total da embalagem do produto (g) *')).toHaveValue('175');
     await expect(page.getByLabel('NCM *')).toHaveValue('33049900');
     await expect(page.getByLabel('Unidade comercial *')).toHaveValue('CX');
   });

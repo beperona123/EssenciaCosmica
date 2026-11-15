@@ -16,14 +16,14 @@ import { Checkbox } from '@/reusable/ui/checkbox';
 import { Typography } from '@/reusable/ui/typography';
 
 export const packagingSchema = z.object({
-  name: z.string().min(1, 'Nome é obrigatório'),
+  name: z.string().trim().min(1, 'Nome é obrigatório').max(100, 'Nome deve ter no máximo 100 caracteres'),
   innerHeightMm: z.coerce.number().int().positive('Altura interna deve ser maior que 0'),
   innerWidthMm: z.coerce.number().int().positive('Largura interna deve ser maior que 0'),
   innerLengthMm: z.coerce.number().int().positive('Comprimento interno deve ser maior que 0'),
   maxWeightGrams: z.coerce.number().int().positive('Peso máximo deve ser maior que 0'),
   emptyWeightGrams: z.coerce.number().int().min(0, 'Peso da embalagem vazia não pode ser negativo'),
   isActive: z.boolean(),
-  sortOrder: z.coerce.number().int(),
+  sortOrder: z.coerce.number().int().default(0),
 });
 
 export type PackagingFormValues = z.infer<typeof packagingSchema>;
@@ -45,11 +45,11 @@ export function PackagingForm({
     resolver: zodResolver(packagingSchema),
     defaultValues: {
       name: initialData?.name ?? '',
-      innerHeightMm: initialData?.innerHeightMm ?? 0,
-      innerWidthMm: initialData?.innerWidthMm ?? 0,
-      innerLengthMm: initialData?.innerLengthMm ?? 0,
-      maxWeightGrams: initialData?.maxWeightGrams ?? 0,
-      emptyWeightGrams: initialData?.emptyWeightGrams ?? 0,
+      innerHeightMm: initialData?.innerHeightMm !== undefined ? String(initialData.innerHeightMm) : '',
+      innerWidthMm: initialData?.innerWidthMm !== undefined ? String(initialData.innerWidthMm) : '',
+      innerLengthMm: initialData?.innerLengthMm !== undefined ? String(initialData.innerLengthMm) : '',
+      maxWeightGrams: initialData?.maxWeightGrams !== undefined ? String(initialData.maxWeightGrams) : '',
+      emptyWeightGrams: initialData?.emptyWeightGrams !== undefined ? String(initialData.emptyWeightGrams) : '0',
       isActive: initialData?.isActive ?? true,
       sortOrder: initialData?.sortOrder ?? 0,
     },
@@ -86,9 +86,19 @@ export function PackagingForm({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel className="text-umber">Altura *</FormLabel>
-                  <FormControl>
-                    <Input type="number" min="1" {...field} value={field.value as string | number} className="text-umber border-umber" />
-                  </FormControl>
+                  <div className="relative flex items-center">
+                    <FormControl>
+                      <Input
+                        inputMode="numeric"
+                        placeholder="Ex: 100"
+                        {...field}
+                        value={field.value !== undefined ? String(field.value) : ''}
+                        onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                        className="text-umber border-umber pr-10"
+                      />
+                    </FormControl>
+                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">mm</span>
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}
@@ -99,9 +109,19 @@ export function PackagingForm({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel className="text-umber">Largura *</FormLabel>
-                  <FormControl>
-                    <Input type="number" min="1" {...field} value={field.value as string | number} className="text-umber border-umber" />
-                  </FormControl>
+                  <div className="relative flex items-center">
+                    <FormControl>
+                      <Input
+                        inputMode="numeric"
+                        placeholder="Ex: 150"
+                        {...field}
+                        value={field.value !== undefined ? String(field.value) : ''}
+                        onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                        className="text-umber border-umber pr-10"
+                      />
+                    </FormControl>
+                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">mm</span>
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}
@@ -112,9 +132,19 @@ export function PackagingForm({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel className="text-umber">Comprimento *</FormLabel>
-                  <FormControl>
-                    <Input type="number" min="1" {...field} value={field.value as string | number} className="text-umber border-umber" />
-                  </FormControl>
+                  <div className="relative flex items-center">
+                    <FormControl>
+                      <Input
+                        inputMode="numeric"
+                        placeholder="Ex: 200"
+                        {...field}
+                        value={field.value !== undefined ? String(field.value) : ''}
+                        onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                        className="text-umber border-umber pr-10"
+                      />
+                    </FormControl>
+                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">mm</span>
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}
@@ -129,10 +159,20 @@ export function PackagingForm({
             name="maxWeightGrams"
             render={({ field }) => (
               <FormItem>
-                <FormLabel className="text-umber">Peso máximo do conteúdo (g) *</FormLabel>
-                <FormControl>
-                  <Input type="number" min="1" {...field} value={field.value as string | number} className="text-umber border-umber" />
-                </FormControl>
+                <FormLabel className="text-umber">Peso máximo (caixa + itens) *</FormLabel>
+                <div className="relative flex items-center">
+                  <FormControl>
+                    <Input
+                      inputMode="numeric"
+                      placeholder="Ex: 2000"
+                      {...field}
+                      value={field.value !== undefined ? String(field.value) : ''}
+                      onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                      className="text-umber border-umber pr-8"
+                    />
+                  </FormControl>
+                  <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">g</span>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
@@ -143,17 +183,27 @@ export function PackagingForm({
             render={({ field }) => (
               <FormItem>
                 <FormLabel className="text-umber">Peso da embalagem vazia (g)</FormLabel>
-                <FormControl>
-                  <Input type="number" min="0" {...field} value={field.value as string | number} className="text-umber border-umber" />
-                </FormControl>
+                <div className="relative flex items-center">
+                  <FormControl>
+                    <Input
+                      inputMode="numeric"
+                      placeholder="Ex: 100"
+                      {...field}
+                      value={field.value !== undefined ? String(field.value) : ''}
+                      onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                      className="text-umber border-umber pr-8"
+                    />
+                  </FormControl>
+                  <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">g</span>
+                </div>
                 <FormMessage />
               </FormItem>
             )}
           />
         </div>
 
-        {/* Ativa + Ordem */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+        {/* Status */}
+        <div>
           <FormField
             control={form.control}
             name="isActive"
@@ -173,22 +223,9 @@ export function PackagingForm({
               </FormItem>
             )}
           />
-          <FormField
-            control={form.control}
-            name="sortOrder"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-umber">Ordem de exibição</FormLabel>
-                <FormControl>
-                  <Input type="number" {...field} value={field.value as string | number} className="text-umber border-umber" />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
         </div>
 
-        <Button type="submit" disabled={isLoading} isLoading={isLoading}>
+        <Button type="submit" disabled={isLoading || form.formState.isSubmitting} isLoading={isLoading}>
           {submitLabel}
         </Button>
       </form>

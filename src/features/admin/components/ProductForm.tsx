@@ -20,11 +20,48 @@ import {
   SelectValue,
 } from '@/reusable/ui/select';
 import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from '@/reusable/ui/popover';
+import {
   productFormSchema,
   type ProductFormValues,
 } from '@/features/admin/schemas/product.schema';
 
 export { productFormSchema, type ProductFormValues };
+
+export const ORIGIN_OPTIONS = [
+  { value: '0', label: '0 - Nacional' },
+  { value: '1', label: '1 - Estrangeira (Importação direta)' },
+  { value: '2', label: '2 - Estrangeira (Adquirida no mercado interno)' },
+  { value: '3', label: '3 - Nacional (Importação > 40% e <= 70%)' },
+  { value: '4', label: '4 - Nacional (Processos produtivos básicos)' },
+  { value: '5', label: '5 - Nacional (Importação <= 40%)' },
+  { value: '6', label: '6 - Estrangeira (Importação direta sem similar)' },
+  { value: '7', label: '7 - Estrangeira (Mercado interno sem similar)' },
+  { value: '8', label: '8 - Nacional (Importação > 70%)' },
+];
+
+function HelpTooltip({ title, content, label }: { title: string; content: string; label: string }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          className="inline-flex items-center justify-center w-4 h-4 rounded-full border border-umber/60 text-[10px] font-semibold text-umber hover:bg-umber/10 ml-1.5 focus:outline-none"
+        >
+          ?
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-64 p-3 bg-surface text-umber border-umber text-xs space-y-1">
+        <Typography variant="label" className="font-semibold block">{title}</Typography>
+        <Typography variant="body" className="text-xs">{content}</Typography>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 /** A category the operator may assign — the active ones, fetched by `ActiveCategoryGuard`. */
 export interface CategoryOption {
@@ -52,13 +89,11 @@ export function ProductForm({
     defaultValues: {
       name: initialData?.name ?? '',
       categoryId: initialData?.categoryId ?? '',
-      tarotCard: initialData?.tarotCard ?? '',
       subtitle: initialData?.subtitle ?? '',
       description: initialData?.description ?? '',
       ingredients: initialData?.ingredients ?? '',
       volume: initialData?.volume ?? '',
       netWeight: initialData?.netWeight ?? '',
-      fragrance: initialData?.fragrance ?? '',
       ritualGuidance: initialData?.ritualGuidance ?? '',
       aromaNotesJson: initialData?.aromaNotesJson?.length ? initialData.aromaNotesJson : [{ name: '', description: '' }],
       ritualPrePhrase: initialData?.ritualPrePhrase ?? '',
@@ -86,54 +121,24 @@ export function ProductForm({
     onSubmit({ ...data, aromaNotesJson: cleanedAromaNotes });
   };
 
-  const physicalFiscalFields: Array<{
-    name: 'weightGrams' | 'heightMm' | 'widthMm' | 'lengthMm' | 'ncm' | 'cfop' | 'originCode' | 'unidadeComercial';
-    label: string;
-    placeholder: string;
-  }> = [
-    { name: 'weightGrams', label: 'Peso (g) *', placeholder: 'Ex: 150' },
-    { name: 'heightMm', label: 'Altura (mm) *', placeholder: 'Ex: 110' },
-    { name: 'widthMm', label: 'Largura (mm) *', placeholder: 'Ex: 60' },
-    { name: 'lengthMm', label: 'Comprimento (mm) *', placeholder: 'Ex: 60' },
-    { name: 'ncm', label: 'NCM *', placeholder: '8 dígitos' },
-    { name: 'cfop', label: 'CFOP *', placeholder: '4 dígitos (venda no estado)' },
-    { name: 'originCode', label: 'Origem (ICMS) *', placeholder: '0 a 8' },
-    { name: 'unidadeComercial', label: 'Unidade comercial *', placeholder: 'Ex: UN' },
-  ];
-
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-5 max-w-2xl">
 
-        {/* Row: Nome + Tarot Card */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormField
-            control={form.control}
-            name="name"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-umber">Nome *</FormLabel>
-                <FormControl>
-                  <Input variant="onLightBG" placeholder="Nome do produto" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="tarotCard"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-umber">Tarot Card *</FormLabel>
-                <FormControl>
-                  <Input variant="onLightBG" placeholder="Ex: A Estrela" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        </div>
+        {/* Nome */}
+        <FormField
+          control={form.control}
+          name="name"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel className="text-umber">Nome *</FormLabel>
+              <FormControl>
+                <Input variant="onLightBG" placeholder="Nome do produto" {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
 
         {/* Row: Categoria + Subtitle */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -375,8 +380,8 @@ export function ProductForm({
           />
         </fieldset>
 
-        {/* Row: Volume + Net weight + Fragrance */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* Row: Volume + Net weight */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField
             control={form.control}
             name="volume"
@@ -398,19 +403,6 @@ export function ProductForm({
                 <FormLabel className="text-umber">Peso líquido *</FormLabel>
                 <FormControl>
                   <Input variant="onLightBG" placeholder="Ex: 50g" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="fragrance"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel className="text-umber">Fragrance</FormLabel>
-                <FormControl>
-                  <Input variant="onLightBG" placeholder="Ex: Floral" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -451,26 +443,231 @@ export function ProductForm({
             </Typography>
           </legend>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {physicalFiscalFields.map(({ name, label, placeholder }) => (
-              <FormField
-                key={name}
-                control={form.control}
-                name={name}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-umber">{label}</FormLabel>
+            {/* Peso */}
+            <FormField
+              control={form.control}
+              name="weightGrams"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-umber">Peso total da embalagem do produto (g) *</FormLabel>
+                  <div className="relative flex items-center">
                     <FormControl>
-                      <Input variant="onLightBG" placeholder={placeholder} {...field} />
+                      <Input
+                        variant="onLightBG"
+                        inputMode="numeric"
+                        maxLength={7}
+                        placeholder="Ex: 150"
+                        {...field}
+                        onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                        className="pr-8"
+                      />
                     </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            ))}
+                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">g</span>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* Altura */}
+            <FormField
+              control={form.control}
+              name="heightMm"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-umber">Altura (mm) *</FormLabel>
+                  <div className="relative flex items-center">
+                    <FormControl>
+                      <Input
+                        variant="onLightBG"
+                        inputMode="numeric"
+                        maxLength={5}
+                        placeholder="Ex: 110"
+                        {...field}
+                        onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                        className="pr-10"
+                      />
+                    </FormControl>
+                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">mm</span>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* Largura */}
+            <FormField
+              control={form.control}
+              name="widthMm"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-umber">Largura (mm) *</FormLabel>
+                  <div className="relative flex items-center">
+                    <FormControl>
+                      <Input
+                        variant="onLightBG"
+                        inputMode="numeric"
+                        maxLength={5}
+                        placeholder="Ex: 60"
+                        {...field}
+                        onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                        className="pr-10"
+                      />
+                    </FormControl>
+                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">mm</span>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* Comprimento */}
+            <FormField
+              control={form.control}
+              name="lengthMm"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-umber">Comprimento (mm) *</FormLabel>
+                  <div className="relative flex items-center">
+                    <FormControl>
+                      <Input
+                        variant="onLightBG"
+                        inputMode="numeric"
+                        maxLength={5}
+                        placeholder="Ex: 60"
+                        {...field}
+                        onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                        className="pr-10"
+                      />
+                    </FormControl>
+                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">mm</span>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* NCM */}
+            <FormField
+              control={form.control}
+              name="ncm"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-center">
+                    <FormLabel className="text-umber">NCM *</FormLabel>
+                    <HelpTooltip
+                      label="Ajuda NCM"
+                      title="NCM (8 dígitos)"
+                      content="Nomenclatura Comum do Mercosul. Código numérico de 8 dígitos para classificação fiscal."
+                    />
+                  </div>
+                  <FormControl>
+                    <Input
+                      variant="onLightBG"
+                      inputMode="numeric"
+                      maxLength={8}
+                      placeholder="8 dígitos"
+                      {...field}
+                      onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* CFOP */}
+            <FormField
+              control={form.control}
+              name="cfop"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-center">
+                    <FormLabel className="text-umber">CFOP *</FormLabel>
+                    <HelpTooltip
+                      label="Ajuda CFOP"
+                      title="CFOP (4 dígitos)"
+                      content="Código Fiscal de Operações e Prestações (ex: 5102 para venda dentro do estado)."
+                    />
+                  </div>
+                  <FormControl>
+                    <Input
+                      variant="onLightBG"
+                      inputMode="numeric"
+                      maxLength={4}
+                      placeholder="4 dígitos (venda no estado)"
+                      {...field}
+                      onChange={(e) => field.onChange(e.target.value.replace(/\D/g, ''))}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* Origem (ICMS) */}
+            <FormField
+              control={form.control}
+              name="originCode"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-center">
+                    <FormLabel className="text-umber">Origem (ICMS) *</FormLabel>
+                    <HelpTooltip
+                      label="Ajuda Origem"
+                      title="Origem da mercadoria"
+                      content="Origem da mercadoria conforme a tabela nacional de ICMS (código 0 a 8)."
+                    />
+                  </div>
+                  <Select onValueChange={field.onChange} value={field.value} defaultValue={field.value}>
+                    <FormControl>
+                      <SelectTrigger className="text-umber border-umber" aria-label="Origem (ICMS) *">
+                        <SelectValue placeholder="Selecione a origem..." />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {ORIGIN_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* Unidade comercial */}
+            <FormField
+              control={form.control}
+              name="unidadeComercial"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-center">
+                    <FormLabel className="text-umber">Unidade comercial *</FormLabel>
+                    <HelpTooltip
+                      label="Ajuda Unidade comercial"
+                      title="Unidade comercial"
+                      content="Unidade de medida para tributação e nota fiscal (ex: UN, CX, ML, G)."
+                    />
+                  </div>
+                  <FormControl>
+                    <Input
+                      variant="onLightBG"
+                      maxLength={6}
+                      placeholder="Ex: UN"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
           </div>
         </fieldset>
 
-        <Button type="submit" disabled={isLoading} isLoading={isLoading}>
+        <Button type="submit" disabled={isLoading || form.formState.isSubmitting} isLoading={isLoading}>
           {submitLabel}
         </Button>
       </form>

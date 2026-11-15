@@ -34,6 +34,25 @@ function buildMedia(overrides: {
   return rows;
 }
 
+describe('ProductMediaSection — presentation in pt-BR on light surface (AD14)', () => {
+  it('renders section title in pt-BR as "Mídias do Produto"', () => {
+    render(<ProductMediaSection productId="p1" initialMedia={[]} />);
+    expect(screen.getByRole('heading', { name: /mídias do produto/i })).toBeInTheDocument();
+    expect(screen.queryByText('Product Media')).not.toBeInTheDocument();
+  });
+
+  it('renders image preview with pt-BR alt text', () => {
+    render(
+      <ProductMediaSection
+        productId="p1"
+        initialMedia={buildMedia({ catalogPhoto: true })}
+      />,
+    );
+    expect(screen.getByAltText(/pré-visualização da mídia foto catálogo/i)).toBeInTheDocument();
+    expect(screen.queryByAltText('preview')).not.toBeInTheDocument();
+  });
+});
+
 describe('ProductMediaSection — media completeness indicator', () => {
   it('shows an incomplete-state indicator naming what is missing (0 photo / 0 gif / 4 gallery)', () => {
     render(

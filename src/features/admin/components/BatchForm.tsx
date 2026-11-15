@@ -1,5 +1,5 @@
 'use client';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Button } from '@/reusable/ui/button';
@@ -75,6 +75,9 @@ export function BatchForm({
       status: initialData?.status ?? 'DRAFT',
     },
   });
+
+  const currentStatus = useWatch({ control: form.control, name: 'status' }) ?? initialData?.status ?? 'DRAFT';
+  const isPreSale = currentStatus === 'PRE_SALE';
 
   return (
     <Form {...form}>
@@ -177,7 +180,12 @@ export function BatchForm({
               <FormItem>
                 <FormLabel className="text-umber">Data de Lançamento</FormLabel>
                 <FormControl>
-                  <Input type="datetime-local" {...field} className="text-umber border-umber" />
+                  <Input
+                    type="datetime-local"
+                    {...field}
+                    disabled={!isPreSale}
+                    className="text-umber border-umber disabled:opacity-50 disabled:cursor-not-allowed"
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -207,7 +215,7 @@ export function BatchForm({
           />
         </div>
 
-        <Button type="submit" disabled={isLoading} isLoading={isLoading}>
+        <Button type="submit" disabled={isLoading || form.formState.isSubmitting} isLoading={isLoading}>
           {submitLabel}
         </Button>
       </form>

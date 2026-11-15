@@ -60,7 +60,6 @@ function makeRequest(body: unknown) {
 const validProductBody = {
   name: 'Novo Produto',
   categoryId: 'c1111111-1111-1111-1111-111111111111',
-  tarotCard: 'O Mago',
   description: 'Descrição do produto',
   ingredients: 'Ingredientes naturais',
   volume: '50ml',
@@ -87,11 +86,18 @@ describe('POST /api/admin/products', () => {
     jest.clearAllMocks();
   });
 
-  it('creates product and calls invalidateCatalog with new product id', async () => {
-    mockProductCreate.mockResolvedValueOnce({ id: 'prod-new', ...validProductBody });
+  it('creates product without tarotCard/fragrance and defaults tarotCard to empty string', async () => {
+    mockProductCreate.mockResolvedValueOnce({ id: 'prod-new', ...validProductBody, tarotCard: '', fragrance: null });
 
     const res = await POST(makeRequest(validProductBody));
     expect(res.status).toBe(201);
+    expect(mockProductCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tarotCard: '',
+        fragrance: null,
+        name: 'Novo Produto',
+      }),
+    );
     expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
     expect(mockInvalidateCatalog).toHaveBeenCalledWith('prod-new');
   });

@@ -175,7 +175,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <Typography variant="h3" color="light-bg" className="text-umber">Product Media</Typography>
+        <Typography as="h3" variant="h3" color="light-bg" className="text-umber">Mídias do Produto</Typography>
         <Button
           variant="outline"
           size="sm"
@@ -211,7 +211,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
 
       {/* Add form */}
       {isAdding && (
-        <div className="border border-umber rounded-lg p-4 bg-surface-container/30 space-y-3">
+        <div className="border border-umber/30 rounded-lg p-4 bg-surface space-y-3">
           <Typography variant="body" color="light-bg" className="font-medium text-sm text-umber">Nova Mídia</Typography>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <Input
@@ -299,9 +299,14 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
               className="flex items-center gap-3 border border-umber rounded-lg p-3 bg-surface"
             >
               {/* Preview */}
-              <div className="w-14 h-14 shrink-0 rounded overflow-hidden border border-umber bg-surface-container">
+              <div className="w-14 h-14 shrink-0 rounded overflow-hidden border border-umber/40 bg-surface">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={m.url} alt="preview" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                <img
+                  src={m.url}
+                  alt={`Pré-visualização da mídia ${MEDIA_TYPE_LABELS[m.mediaType]}`}
+                  className="w-full h-full object-cover"
+                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                />
               </div>
 
               {editingId === m.id ? (
