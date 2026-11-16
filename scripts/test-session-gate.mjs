@@ -156,11 +156,10 @@ async function acquire(client) {
 }
 
 function run(env) {
-  // The wrapped command gets its own process group, and each signal reaches it exactly once.
-  // Before, a group SIGTERM (pr-gate's `process.kill(-pid)`, `ao session kill`) hit Playwright
-  // directly AND through `child.kill`: the second signal is Playwright's forced quit, which skips
-  // the `webServer` teardown and leaves `next start` running, holding its port and memory
-  // (openspec fix-gate-orphan-webserver; INCIDENTS.md 2026-11-15).
+  // The wrapped command gets its own process group, and any stop request reaches it once, as
+  // SIGINT: Playwright tears its `webServer` down only on SIGINT. A SIGTERM (pr-gate's
+  // `process.kill(-pid)`, a killed agent session) killed it on the spot and left `next start`
+  // running with its port and memory (openspec fix-gate-orphan-webserver; INCIDENTS.md 2026-11-15).
   const detached = process.platform !== 'win32';
   const child = spawn(command, args, { stdio: 'inherit', env, shell: false, detached });
   installSignalForwarding(process, child, { detached });
