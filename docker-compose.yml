@@ -67,18 +67,18 @@ services:
       - db
       - redis
     # Resource ceiling (openspec/changes/fix-devcontainer-resource-guardrails):
-    # devenv limited to 5g RAM, 0 swap, 4096 pids and 3.5 CPUs so all compose services
-    # sum to <= 7.0 GB RAM and 5.0 CPUs inside the 8 GB WSL2 VM, reserving 1.0 GB RAM and
+    # devenv limited to 5632m (5.5g) RAM, 0 swap, 4096 pids and 3.5 CPUs so all compose services
+    # sum to <= 7.5 GB RAM and 5.0 CPUs inside the 8 GB WSL2 VM, reserving 0.5 GB RAM and
     # 1.0 CPU for the VM kernel and Docker Desktop's backend. The VM itself stays at 8 GB on a
     # 16 GB host because Windows uses ~9 GB on its own (DEVENVIRONMENT.md, "Host memory for
     # the WSL2 VM"; INCIDENTS.md 2026-11-15).
-    memswap_limit: 5g
+    memswap_limit: 5632m
     pids_limit: 4096
     deploy:
       resources:
         limits:
           cpus: "3.5"
-          memory: 5g
+          memory: 5632m
           pids: 4096
     logging:
       driver: "json-file"

@@ -192,7 +192,7 @@ wait_for_wslg_socket() {
 
 warn_if_vm_memory_tight() {
   # Every compose service draws from ONE VM (Docker Desktop's WSL2 VM), sized outside Docker by
-  # %UserProfile%\.wslconfig. The services' memory limits sum to 7 GB (docker-compose.yml,
+  # %UserProfile%\.wslconfig. The services' memory limits sum to 7.5 GB (docker-compose.yml,
   # guarded by scripts/devenv-compose.spec.ts), so the VM needs at least 8 GB. On the 16 GB
   # reference host it must also stay at or below 8 GB: Windows uses ~9 GB on its own, and a
   # bigger VM makes Windows page itself to a standstill under a long agent run
@@ -206,7 +206,7 @@ warn_if_vm_memory_tight() {
   # .wslconfig's memory= is decimal-ish and the kernel keeps some for itself: allow 5% slack.
   if [ "$total_kib" -lt $(( min_gib * 1024 * 1024 * 95 / 100 )) ]; then
     echo "-----------------------------------------------------------------"
-    echo "WARNING: this Docker VM has $(( total_kib / 1024 / 1024 )) GiB of RAM; the compose services alone may use 7 GB."
+    echo "WARNING: this Docker VM has $(( total_kib / 1024 / 1024 )) GiB of RAM; the compose services alone may use 7.5 GB."
     echo "Give WSL2 ${min_gib} GB in %UserProfile%\\.wslconfig ([wsl2] memory=${min_gib}GB),"
     echo "then 'wsl --shutdown' from PowerShell. See DEVENVIRONMENT.md, 'Host memory for the WSL2 VM'."
     echo "-----------------------------------------------------------------"
