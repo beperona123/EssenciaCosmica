@@ -65,7 +65,7 @@ describe('NewPackagingPage (fix-admin-create-stale-confirm)', () => {
     fireEvent.change(screen.getByLabelText('Altura *'), { target: { value: '100' } });
     fireEvent.change(screen.getByLabelText('Largura *'), { target: { value: '100' } });
     fireEvent.change(screen.getByLabelText('Comprimento *'), { target: { value: '150' } });
-    fireEvent.change(screen.getByLabelText(/Peso máximo do conteúdo/), { target: { value: '2000' } });
+    fireEvent.change(screen.getByLabelText(/Peso máximo \(caixa \+ itens\)/), { target: { value: '2000' } });
     fireEvent.change(screen.getByLabelText(/Peso da embalagem vazia/), { target: { value: '50' } });
 
     fireEvent.click(screen.getByRole('button', { name: /salvar embalagem/i }));
@@ -103,7 +103,7 @@ describe('NewPackagingPage (fix-admin-create-stale-confirm)', () => {
     fireEvent.change(screen.getByLabelText('Altura *'), { target: { value: '100' } });
     fireEvent.change(screen.getByLabelText('Largura *'), { target: { value: '100' } });
     fireEvent.change(screen.getByLabelText('Comprimento *'), { target: { value: '150' } });
-    fireEvent.change(screen.getByLabelText(/Peso máximo do conteúdo/), { target: { value: '2000' } });
+    fireEvent.change(screen.getByLabelText(/Peso máximo \(caixa \+ itens\)/), { target: { value: '2000' } });
     fireEvent.change(screen.getByLabelText(/Peso da embalagem vazia/), { target: { value: '50' } });
 
     fireEvent.click(screen.getByRole('button', { name: /salvar embalagem/i }));
