@@ -97,7 +97,7 @@ export function PackagingForm({
                         className="text-umber border-umber pr-10"
                       />
                     </FormControl>
-                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">mm</span>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">mm</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -120,7 +120,7 @@ export function PackagingForm({
                         className="text-umber border-umber pr-10"
                       />
                     </FormControl>
-                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">mm</span>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">mm</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -143,7 +143,7 @@ export function PackagingForm({
                         className="text-umber border-umber pr-10"
                       />
                     </FormControl>
-                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">mm</span>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">mm</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -171,7 +171,7 @@ export function PackagingForm({
                       className="text-umber border-umber pr-8"
                     />
                   </FormControl>
-                  <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">g</span>
+                  <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">g</Typography>
                 </div>
                 <FormMessage />
               </FormItem>
@@ -194,7 +194,7 @@ export function PackagingForm({
                       className="text-umber border-umber pr-8"
                     />
                   </FormControl>
-                  <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">g</span>
+                  <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">g</Typography>
                 </div>
                 <FormMessage />
               </FormItem>

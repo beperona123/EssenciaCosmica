@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import NewProductPage from './page';
 import { createAdminProduct } from '@/features/admin/hooks/useAdminProducts';
 import { fetchAdminCategories } from '@/features/admin/hooks/useAdminCategories';
@@ -51,10 +52,9 @@ const CATEGORIES = [
   { id: 'cat-oleo', name: 'Óleo', isActive: true, sortOrder: 0, createdAt: '', updatedAt: '' },
 ];
 
-const fillForm = (container: HTMLElement) => {
+const fillForm = async (container: HTMLElement) => {
   // Descriptive
   fireEvent.change(screen.getByLabelText('Nome *'), { target: { value: 'Óleo da Estrela' } });
-  fireEvent.change(screen.getByLabelText('Tarot Card *'), { target: { value: 'A Estrela' } });
   fireEvent.change(screen.getByLabelText('Descrição *'), { target: { value: 'Um óleo essencial.' } });
 
   // Category: set the hidden native select mirrored by Radix
@@ -64,13 +64,16 @@ const fillForm = (container: HTMLElement) => {
   }
 
   // Physical/Fiscal
-  fireEvent.change(screen.getByLabelText('Peso (g) *'), { target: { value: '150' } });
+  fireEvent.change(screen.getByLabelText('Peso total da embalagem do produto (g) *'), { target: { value: '150' } });
   fireEvent.change(screen.getByLabelText('Altura (mm) *'), { target: { value: '110' } });
   fireEvent.change(screen.getByLabelText('Largura (mm) *'), { target: { value: '60' } });
   fireEvent.change(screen.getByLabelText('Comprimento (mm) *'), { target: { value: '60' } });
   fireEvent.change(screen.getByLabelText('NCM *'), { target: { value: '33030010' } });
   fireEvent.change(screen.getByLabelText('CFOP *'), { target: { value: '5102' } });
-  fireEvent.change(screen.getByLabelText('Origem (ICMS) *'), { target: { value: '0' } });
+  // Origem is a Radix Select (a combobox, not an input): open it and pick the option.
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('combobox', { name: 'Origem (ICMS) *' }));
+  await user.click(await screen.findByRole('option', { name: '0 - Nacional' }));
   fireEvent.change(screen.getByLabelText('Unidade comercial *'), { target: { value: 'UN' } });
 
   // Mandatory descriptive
@@ -111,7 +114,7 @@ describe('NewProductPage (fix-admin-create-stale-confirm)', () => {
     // Wait for categories to load and form to render
     await waitFor(() => expect(screen.getByLabelText('Nome *')).toBeInTheDocument());
 
-    fillForm(container);
+    await fillForm(container);
 
     fireEvent.click(screen.getByRole('button', { name: /salvar produto/i }));
 
@@ -151,7 +154,7 @@ describe('NewProductPage (fix-admin-create-stale-confirm)', () => {
 
     await waitFor(() => expect(screen.getByLabelText('Nome *')).toBeInTheDocument());
 
-    fillForm(container);
+    await fillForm(container);
 
     fireEvent.click(screen.getByRole('button', { name: /salvar produto/i }));
 

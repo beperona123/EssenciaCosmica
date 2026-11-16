@@ -52,7 +52,9 @@ function HelpTooltip({ title, content, label }: { title: string; content: string
           aria-label={label}
           className="inline-flex items-center justify-center w-4 h-4 rounded-full border border-umber/60 text-[10px] font-semibold text-umber hover:bg-umber/10 ml-1.5 focus:outline-none"
         >
-          ?
+          <Typography as="span" variant="body" color="light-bg" className="text-[10px] lg:text-[10px] font-semibold leading-none text-umber">
+            ?
+          </Typography>
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-64 p-3 bg-surface text-umber border-umber text-xs space-y-1">
@@ -462,7 +464,7 @@ export function ProductForm({
                         className="pr-8"
                       />
                     </FormControl>
-                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">g</span>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">g</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -488,7 +490,7 @@ export function ProductForm({
                         className="pr-10"
                       />
                     </FormControl>
-                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">mm</span>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">mm</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -514,7 +516,7 @@ export function ProductForm({
                         className="pr-10"
                       />
                     </FormControl>
-                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">mm</span>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">mm</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -540,7 +542,7 @@ export function ProductForm({
                         className="pr-10"
                       />
                     </FormControl>
-                    <span className="absolute right-3 text-sm text-umber/70 pointer-events-none select-none">mm</span>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">mm</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
