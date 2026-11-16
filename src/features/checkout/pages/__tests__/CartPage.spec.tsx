@@ -34,9 +34,17 @@ jest.mock('../../components/OrderSummary', () => ({
   ),
 }));
 const pixProps: Array<Record<string, unknown>> = [];
+// Whether the PixModal component itself is mounted. Unmounting it (rather than
+// passing `orderId={null}`) removes its portal at once, with no exit animation.
+let pixMounted = false;
 jest.mock('../../components/PixModal', () => ({
   PixModal: (props: Record<string, unknown>) => {
     pixProps.push(props);
+    const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    useEffect(() => {
+      pixMounted = true;
+      return () => { pixMounted = false; };
+    }, []);
     return props.orderId ? <div data-testid="pix-modal" /> : null;
   },
 }));
@@ -62,6 +70,7 @@ function reservations(status: string) {
 beforeEach(() => {
   jest.clearAllMocks();
   pixProps.length = 0;
+  pixMounted = false;
   mockShowOverlay = false;
   navigate.mockResolvedValue(undefined);
   (useCartStore as unknown as jest.Mock).mockReturnValue({
@@ -138,7 +147,42 @@ describe('CartPage — Pix modal wiring', () => {
     await act(async () => {
       resolveNav();
     });
-    await waitFor(() => expect(pixProps.at(-1)?.orderId).toBeNull());
+    // Unmounted, not just closed: Next keeps this route alive hidden
+    // (`cacheComponents`), where an exit animation never finishes and the stale
+    // panel would come back when the buyer returns to /carrinho.
+    await waitFor(() => expect(pixMounted).toBe(false));
+  });
+
+  it('unmounts the Pix modal as soon as the transition overlay covers a pay-later close', async () => {
+    navigate.mockImplementation(() => new Promise<void>(() => {}));
+    reservations('reserved');
+    const { rerender } = render(<CartPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'place' }));
+    await waitFor(() => expect(pixMounted).toBe(true));
+
+    act(() => {
+      (pixProps.at(-1)!.onClose as () => void)();
+    });
+    expect(pixMounted).toBe(true);
+
+    mockShowOverlay = true;
+    rerender(<CartPage />);
+    expect(pixMounted).toBe(false);
+  });
+
+  it('a new order after a pay-later close mounts the Pix modal again', async () => {
+    reservations('reserved');
+    render(<CartPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'place' }));
+    await waitFor(() => expect(pixMounted).toBe(true));
+    await act(async () => {
+      (pixProps.at(-1)!.onClose as () => void)();
+    });
+    await waitFor(() => expect(pixMounted).toBe(false));
+
+    fireEvent.click(screen.getByRole('button', { name: 'place' }));
+    await waitFor(() => expect(pixMounted).toBe(true));
+    expect(pixProps.at(-1)?.orderId).toBe('order-1');
   });
 
   it('a confirmed payment removes the ordered lines and opens the order page through TransitionProvider', async () => {
@@ -153,6 +197,18 @@ describe('CartPage — Pix modal wiring', () => {
     expect(resolvePendingOrder).toHaveBeenCalledWith('order-1', 'PAYMENT_APPROVED');
     expect(clearCart).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith('/perfil/pedidos/order-1');
+  });
+
+  it('a confirmed payment unmounts the Pix modal once the order page is reached', async () => {
+    reservations('reserved');
+    render(<CartPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'place' }));
+    await waitFor(() => expect(pixMounted).toBe(true));
+
+    await act(async () => {
+      (pixProps.at(-1)!.onConfirmed as (id: string) => void)('order-1');
+    });
+    await waitFor(() => expect(pixMounted).toBe(false));
   });
 
   it('shows the Entrega section in the left column for a signed-in buyer', () => {

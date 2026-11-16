@@ -27,12 +27,18 @@ export function CartPage() {
   const transition = useOptionalTransition();
   const [pixOrderId, setPixOrderId] = useState<string | null>(null);
   const [isClosingPix, setIsClosingPix] = useState(false);
+  // True once the buyer left for the order page with the Pix modal open.
+  const [hasLeftForOrder, setHasLeftForOrder] = useState(false);
 
   useTransitionReady(reservationStatus !== 'loading');
 
-  // Hide the Pix modal once the curtain overlay rises so `FeedbackModal` (z-[100])
-  // yields to the overlay instead of floating above it.
-  const visiblePixOrderId = isClosingPix && transition?.showOverlay ? null : pixOrderId;
+  // Leaving for the order page unmounts the Pix modal instead of closing it.
+  // With `cacheComponents`, Next keeps this route alive in a hidden <Activity>,
+  // where effects (and so the modal's exit animation) never run: a closing
+  // modal would stay mounted and come back, stale, when the buyer returns to
+  // /carrinho. It goes as soon as the overlay covers the page (the modal sits
+  // above it otherwise), and stays gone until a new order opens it.
+  const isPixModalMounted = !hasLeftForOrder && !(isClosingPix && transition?.showOverlay);
 
   const navigateTo = (href: string) =>
     transition ? transition.navigate(href) : Promise.resolve(router.push(href));
@@ -48,6 +54,7 @@ export function CartPage() {
   // the order until it is paid or cancelled, so no expiry dialog asks about them.
   const handleOrderPlaced = (orderId: string, lines: PendingOrder['lines']) => {
     setPendingOrder(orderId, lines);
+    setHasLeftForOrder(false);
     setPixOrderId(orderId);
     void refresh();
   };
@@ -59,24 +66,32 @@ export function CartPage() {
     setPixOrderId(null);
   };
 
-  const handlePaymentConfirmed = (orderId: string) => {
-    // Removes the ordered lines; anything added meanwhile in another tab stays.
-    resolvePendingOrder(orderId, 'PAYMENT_APPROVED');
-    void navigateTo(`/perfil/pedidos/${orderId}`);
-  };
-
-  // "Fechar e pagar depois" (or Escape): keep feedback until the order page is
-  // ready or the transition overlay takes over.
-  const handlePayLater = async () => {
-    const orderId = pixOrderId;
-    if (!orderId || isClosingPix) return;
+  // Opens the order page with the Pix modal still up as pending feedback, until
+  // the transition overlay takes over or the page is ready; then the modal is
+  // unmounted (see `isPixModalMounted`).
+  const leaveForOrder = async (orderId: string) => {
     setIsClosingPix(true);
     try {
       await navigateTo(`/perfil/pedidos/${orderId}`);
-      setPixOrderId(null);
     } finally {
+      setHasLeftForOrder(true);
+      setPixOrderId(null);
       setIsClosingPix(false);
     }
+  };
+
+  const handlePaymentConfirmed = (orderId: string) => {
+    // Removes the ordered lines; anything added meanwhile in another tab stays.
+    resolvePendingOrder(orderId, 'PAYMENT_APPROVED');
+    if (isClosingPix) return;
+    void leaveForOrder(orderId);
+  };
+
+  // "Fechar e pagar depois" (or Escape): the same exit, once.
+  const handlePayLater = () => {
+    const orderId = pixOrderId;
+    if (!orderId || isClosingPix) return;
+    void leaveForOrder(orderId);
   };
 
   return (
@@ -128,14 +143,16 @@ export function CartPage() {
         )}
       </div>
 
-      <PixModal
-        orderId={visiblePixOrderId}
-        mode="new"
-        isClosing={isClosingPix}
-        onClose={handlePayLater}
-        onNewOrder={handleNewOrder}
-        onConfirmed={handlePaymentConfirmed}
-      />
+      {isPixModalMounted && (
+        <PixModal
+          orderId={pixOrderId}
+          mode="new"
+          isClosing={isClosingPix}
+          onClose={handlePayLater}
+          onNewOrder={handleNewOrder}
+          onConfirmed={handlePaymentConfirmed}
+        />
+      )}
     </main>
   );
 }
