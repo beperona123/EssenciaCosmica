@@ -32,9 +32,9 @@ services:
       - gemini_data:/home/node/.gemini
       - ao_data:/home/node/.ao
       - orq_data:/home/node/.orq
-      # AWS CLI profiles and the `aws login` session (short-lived credentials),
-      # kept across rebuilds the same way. The CLI itself is in the image.
+      # AWS CLI and Railway CLI sessions, kept across rebuilds. The CLIs themselves live in the image.
       - aws_config:/home/node/.aws
+      - railway_config:/home/node/.railway
       # Playwright's Chromium, matched to the pinned @playwright/test by
       # entrypoint.sh on each start — a volume so it survives rebuilds.
       - playwright_browsers:/ms-playwright
@@ -199,6 +199,7 @@ volumes:
   ao_data:
   orq_data:
   aws_config:
+  railway_config:
   playwright_browsers:
   next_cache:
   e2e_next_cache:

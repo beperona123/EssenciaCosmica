@@ -57,7 +57,7 @@ RUN git config --system --add safe.directory '*'
 # .aws, .gemini, .ao and .orq are named volumes (docker-compose.yml) —
 # creating them here, node-owned, means Docker initializes a fresh volume with
 # node ownership instead of root (Gemini/AO could not write otherwise).
-RUN mkdir -p /home/node/app /home/node/.claude /home/node/.aws \
+RUN mkdir -p /home/node/app /home/node/.claude /home/node/.aws /home/node/.railway \
     /home/node/.gemini /home/node/.ao /home/node/.orq \
   && chown -R node:node /home/node
 
@@ -89,14 +89,15 @@ RUN echo 'for d in /home/node/.npm-global/bin /home/node/.gemini/bin /home/node/
 # the rare root task.
 USER node
 
-# --- Install Claude Code into node's own npm prefix ---
+# --- Install Claude Code + Railway & Cloudflare CLIs into node's own npm prefix ---
 # Not /usr/local (root-owned): installed here, as node, so Claude Code's
-# auto-updater can replace itself without root. Its config/credentials/memory
-# live in the claude_config volume (CLAUDE_CONFIG_DIR, docker-compose.yml).
+# auto-updater can replace itself without root and `@railway/cli` / `wrangler`
+# survive container rebuilds. Config/credentials/MCP state live in named volumes
+# (`claude_config`, `gemini_data`, `railway_config`, docker-compose.yml).
 ENV NPM_CONFIG_PREFIX=/home/node/.npm-global
 # .gemini/bin: `agy` (Antigravity CLI) in gemini_data volume. .ao/bin & host daemon in ao_data volume.
 ENV PATH=/home/node/.ao/bin:/home/node/.ao/host/current/resources/daemon:/home/node/.gemini/bin:/home/node/.npm-global/bin:$PATH
-RUN npm install -g @anthropic-ai/claude-code
+RUN npm install -g @anthropic-ai/claude-code @railway/cli@5.74.1 wrangler
 
 WORKDIR /home/node/app
 
