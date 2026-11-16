@@ -190,8 +190,32 @@ wait_for_wslg_socket() {
   echo "WARNING: WSLg audio socket $socket still missing after $max attempts — starting anyway. Claude Code's voice mode won't work until you run 'docker restart devenv-container' from the host."
 }
 
+warn_if_vm_memory_tight() {
+  # Every compose service draws from ONE VM (Docker Desktop's WSL2 VM), sized outside Docker by
+  # %UserProfile%\.wslconfig. The services' memory limits sum to 8 GB
+  # (docker-compose.yml, guarded by scripts/devenv-compose.spec.ts); the VM also needs ~2 GB for
+  # its kernel, page cache and Docker's backend. A smaller VM thrashes under load and drags the
+  # Windows host down with it (INCIDENTS.md 2026-11-15). Warn only, never block the boot.
+  local meminfo="${DEVENV_MEMINFO_PATH:-/proc/meminfo}"
+  local need_gib="${DEVENV_VM_MIN_GIB:-10}"
+  local total_kib
+  total_kib=$(awk '/^MemTotal:/ {print $2}' "$meminfo" 2>/dev/null || true)
+  [ -n "$total_kib" ] || return 0
+  # .wslconfig's memory= is decimal-ish and the kernel keeps some for itself: allow 5% slack.
+  if [ "$total_kib" -lt $(( need_gib * 1024 * 1024 * 95 / 100 )) ]; then
+    echo "-----------------------------------------------------------------"
+    echo "WARNING: this Docker VM has $(( total_kib / 1024 / 1024 )) GiB of RAM; the compose services alone may use 8 GB."
+    echo "Under a long agent run the VM can run out of memory and freeze Windows."
+    echo "Give WSL2 at least ${need_gib} GB in %UserProfile%\\.wslconfig ([wsl2] memory=${need_gib}GB),"
+    echo "then 'wsl --shutdown' from PowerShell. See DEVENVIRONMENT.md, 'Host memory for the WSL2 VM'."
+    echo "-----------------------------------------------------------------"
+  fi
+}
+
 echo "Checking WSLg audio socket..."
 wait_for_wslg_socket
+
+warn_if_vm_memory_tight
 
 echo "Fixing permissions for node user..."
 # First, and on every start: repairs root-owned volumes (fresh ones, or files a
