@@ -23,7 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import pg from 'pg';
-import { waitForForeignDevOrQaLock } from './lib/devServerProbe.mjs';
+import { installSignalForwarding, reapWorktreeStartServers, waitForForeignDevOrQaLock } from './lib/devServerProbe.mjs';
 import { HEAVY_LOCK_NAMESPACE, acquireHeavySlot, heavySlotCount, isHeavyCommand } from './lib/heavySlot.mjs';
 
 function writeGateStartSnapshot() {
@@ -156,12 +156,14 @@ async function acquire(client) {
 }
 
 function run(env) {
-  const child = spawn(command, args, { stdio: 'inherit', env, shell: false });
-  // Ctrl-C already reaches the child from the terminal (same process group);
-  // forwarding it too would make Playwright/Jest treat it as a second, forced quit.
-  // Stay alive until the child exits so its exit code comes through.
-  process.on('SIGINT', () => {});
-  process.on('SIGTERM', () => child.kill('SIGTERM'));
+  // The wrapped command gets its own process group, and each signal reaches it exactly once.
+  // Before, a group SIGTERM (pr-gate's `process.kill(-pid)`, `ao session kill`) hit Playwright
+  // directly AND through `child.kill`: the second signal is Playwright's forced quit, which skips
+  // the `webServer` teardown and leaves `next start` running, holding its port and memory
+  // (openspec fix-gate-orphan-webserver; INCIDENTS.md 2026-11-15).
+  const detached = process.platform !== 'win32';
+  const child = spawn(command, args, { stdio: 'inherit', env, shell: false, detached });
+  installSignalForwarding(process, child, { detached });
   return new Promise((resolve) => {
     child.on('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)));
     child.on('error', (err) => {
@@ -169,6 +171,17 @@ function run(env) {
       resolve(1);
     });
   });
+}
+
+async function reapLeftoverWebServers(when) {
+  try {
+    const reaped = await reapWorktreeStartServers(process.cwd());
+    for (const s of reaped) {
+      console.log(`[test-session-gate] ${when}: parado webServer órfão deste worktree (PID ${s.pid}, grupo ${s.pgid}, porta ${s.port}).`);
+    }
+  } catch (err) {
+    console.warn(`[test-session-gate] limpeza de webServer órfão falhou: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 if (isDirectExecution) {
@@ -220,7 +233,12 @@ if (isDirectExecution) {
       client = null;
     }
   }
+  // Playwright runs: stop any `next start` this worktree still has from a killed earlier run (it
+  // would hold the e2e port and 0.5-1 GB) and anything this run leaves behind.
+  const runsPlaywright = path.basename(command) === 'playwright';
+  if (runsPlaywright) await reapLeftoverWebServers('antes do e2e');
   const code = await run(env);
+  if (runsPlaywright) await reapLeftoverWebServers('depois do e2e');
   await client?.end().catch(() => {});
   process.exit(code);
 }
