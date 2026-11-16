@@ -271,6 +271,142 @@ export function findLiveNextDevServers(options = {}) {
   return probeNextServers(options).filter((s) => s.kind === 'dev');
 }
 
+/*
+ * Process-group signalling for the test gates (openspec fix-gate-orphan-webserver).
+ *
+ * Playwright runs its `webServer` (`next start`) in a detached process group and tears it down
+ * only on SIGINT. A SIGTERM kills Playwright on the spot, and a second SIGINT is a forced quit;
+ * both skip the teardown and leave the server running with its port and 0.5-1 GB (verified
+ * against @playwright/test, INCIDENTS.md 2026-11-15). So the wrapped runner gets its own group,
+ * any stop request reaches it once as SIGINT, and only a repeated request escalates to SIGKILL.
+ */
+
+const FORWARDED_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
+/**
+ * Forwards SIGINT/SIGTERM/SIGHUP received by `proc` to `child`: the first one as SIGINT (the
+ * graceful stop of Playwright and Jest), any later one as SIGKILL (someone insists; a second
+ * graceful signal would only skip the teardown).
+ * With `detached` the target is the child's whole group (`-pid`); otherwise the child itself.
+ * Returns a function that removes the listeners.
+ * @param {{ on: Function; off?: Function; removeListener?: Function }} proc
+ * @param {{ pid?: number; kill: (signal: string) => unknown }} child
+ * @param {{ detached: boolean; kill?: (pid: number, signal: string) => unknown }} options
+ */
+export function installSignalForwarding(proc, child, { detached, kill = (pid, signal) => process.kill(pid, signal) }) {
+  let forwarded = false;
+  const send = (signal) => {
+    try {
+      if (detached && child.pid) kill(-child.pid, signal);
+      else child.kill(signal);
+    } catch {
+      // already gone
+    }
+  };
+  const handlers = FORWARDED_SIGNALS.map((signal) => {
+    const handler = () => {
+      send(forwarded ? 'SIGKILL' : 'SIGINT');
+      forwarded = true;
+    };
+    proc.on(signal, handler);
+    return [signal, handler];
+  });
+  return () => {
+    for (const [signal, handler] of handlers) (proc.off ?? proc.removeListener).call(proc, signal, handler);
+  };
+}
+
+/** True while any process of group `pgid` exists. */
+export function isGroupAlive(pgid) {
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * SIGTERM to group `pgid`, then SIGKILL if it is still alive after `graceMs`.
+ * Never touches PGID 0/1 or our own group.
+ * @param {number} pgid
+ * @param {{
+ *   kill?: (pid: number, signal: string) => unknown;
+ *   isGroupAlive?: (pgid: number) => boolean;
+ *   sleep?: (ms: number) => Promise<void>;
+ *   graceMs?: number;
+ *   pollMs?: number;
+ *   ownPgid?: number;
+ * }} [deps]
+ */
+export async function terminateGroup(pgid, deps = {}) {
+  const kill = deps.kill ?? ((pid, signal) => process.kill(pid, signal));
+  const alive = deps.isGroupAlive ?? isGroupAlive;
+  const sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const graceMs = deps.graceMs ?? 5_000;
+  const pollMs = deps.pollMs ?? 100;
+  if (!Number.isInteger(pgid) || pgid <= 1 || pgid === deps.ownPgid) return;
+  try {
+    kill(-pgid, 'SIGTERM');
+  } catch {
+    return;
+  }
+  for (let waited = 0; waited < graceMs; waited += pollMs) {
+    if (!alive(pgid)) return;
+    await sleep(pollMs);
+  }
+  if (!alive(pgid)) return;
+  try {
+    kill(-pgid, 'SIGKILL');
+  } catch {
+    // gone in between
+  }
+}
+
+/**
+ * Process group of `pid`, from `/proc/<pid>/stat` (the field after state and ppid). The `comm`
+ * field can hold spaces and parentheses, so parse from its last `)`.
+ * @param {number} pid
+ * @param {string} [procRoot]
+ * @returns {number | null}
+ */
+export function readPgid(pid, procRoot = '/proc') {
+  try {
+    const stat = fs.readFileSync(path.join(procRoot, String(pid), 'stat'), 'utf8');
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    const pgid = Number.parseInt(fields[2] ?? '', 10);
+    return Number.isInteger(pgid) ? pgid : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Safety net for Playwright `webServer`s left behind by a killed test run (openspec
+ * fix-gate-orphan-webserver): stops every `next start` whose cwd is `worktreeRoot`, by its
+ * process group (SIGTERM, then SIGKILL after the grace period). Never touches `next dev`, other
+ * worktrees, PGID 0/1 or our own group. Returns what it stopped.
+ * @param {string} worktreeRoot
+ * @param {{ procRoot?: string; ownPgid?: number; kill?: (pid: number, signal: string) => unknown; isGroupAlive?: (pgid: number) => boolean; sleep?: (ms: number) => Promise<void>; graceMs?: number; pollMs?: number }} [options]
+ * @returns {Promise<Array<{ pid: number; pgid: number; port: number }>>}
+ */
+export async function reapWorktreeStartServers(worktreeRoot, options = {}) {
+  const procRoot = options.procRoot ?? '/proc';
+  const root = path.resolve(worktreeRoot);
+  const ownPgid = options.ownPgid ?? readPgid(process.pid) ?? undefined;
+  const reaped = [];
+  const seen = new Set();
+  for (const server of probeNextServers({ procRoot })) {
+    if (server.kind !== 'start' || path.resolve(server.cwd) !== root) continue;
+    const pgid = readPgid(server.pid, procRoot);
+    if (pgid === null || pgid <= 1 || pgid === ownPgid || seen.has(pgid)) continue;
+    seen.add(pgid);
+    await terminateGroup(pgid, { ...options, ownPgid });
+    reaped.push({ pid: server.pid, pgid, port: server.port });
+  }
+  return reaped;
+}
+
 /**
  * Format a clear refusal message naming each live `next dev` server's worktree, PID, and port.
  * @param {ReadonlyArray<{ pid: number; childPid?: number; cwd: string; port: number }>} servers

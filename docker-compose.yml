@@ -49,6 +49,12 @@ services:
       # restart policy retries) until the socket is visible — see INCIDENTS.md.
       - /mnt/wslg:/mnt/wslg
     command: sleep infinity
+    # PID 1 must reap orphans: with `sleep infinity` as PID 1, every child reparented to it
+    # (Chromium, next, npm, esbuild...) stays a zombie forever, eating the pids_limit until
+    # nothing can fork (openspec fix-devcontainer-zombie-reaping; INCIDENTS.md 2026-11-13 and
+    # 2026-11-15). Docker's init (tini) reaps them. Applied on recreate (`docker compose up -d`),
+    # not on `docker restart`.
+    init: true
     environment:
       - DATABASE_URL=postgresql://user:pass@db:5432/mydb
       - REDIS_URL=redis://redis:6379
@@ -61,16 +67,18 @@ services:
       - db
       - redis
     # Resource ceiling (openspec/changes/fix-devcontainer-resource-guardrails):
-    # devenv limited to 6g RAM, 0 swap, 4096 pids and 3.5 CPUs so all compose services
-    # sum to <= 8.0 GB RAM and 5.0 CPUs, reserving at least 2.0 GB RAM and 1.0 CPU
-    # exclusively for the WSL2 kernel, Docker Desktop backend, and IDE.
-    memswap_limit: 6g
+    # devenv limited to 5632m (5.5g) RAM, 0 swap, 4096 pids and 3.5 CPUs so all compose services
+    # sum to <= 7.5 GB RAM and 5.0 CPUs inside the 8 GB WSL2 VM, reserving 0.5 GB RAM and
+    # 1.0 CPU for the VM kernel and Docker Desktop's backend. The VM itself stays at 8 GB on a
+    # 16 GB host because Windows uses ~9 GB on its own (DEVENVIRONMENT.md, "Host memory for
+    # the WSL2 VM"; INCIDENTS.md 2026-11-15).
+    memswap_limit: 5632m
     pids_limit: 4096
     deploy:
       resources:
         limits:
           cpus: "3.5"
-          memory: 6g
+          memory: 5632m
           pids: 4096
     logging:
       driver: "json-file"
