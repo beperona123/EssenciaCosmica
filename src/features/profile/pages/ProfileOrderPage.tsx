@@ -100,6 +100,14 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
     router.push(withReturnTo('/login', here));
   };
 
+  // Clear the cart's pending-order hold synchronously before navigating so
+  // `/carrinho` sees the cart as unreserved even if an in-flight `load()` has
+  // not resolved yet.
+  const startNewOrder = () => {
+    useCartStore.getState().clearPendingOrder();
+    router.push('/carrinho');
+  };
+
   if (state.kind === 'loading') {
     return (
       <Typography variant="body" color="light-bg" className="w-full text-center py-12">
@@ -162,7 +170,7 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
         variant="inline"
         showDeadline
         onConfirmed={load}
-        onNewOrder={() => router.push('/carrinho')}
+        onNewOrder={startNewOrder}
         onExpired={() => {
           // The panel keeps its "O tempo para pagar acabou" screen while the rest
           // of the order refreshes; any other cancellation arrives through
@@ -188,7 +196,7 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
       <PaymentOutcome tone="error" title="Pedido cancelado">
         <Typography variant="body" color="light-bg" className="!text-sm">Seus itens continuam no carrinho.</Typography>
         <div className="pt-2">
-          <Button variant="outline" size="sm" onClick={() => router.push('/carrinho')}>Fazer novo pedido</Button>
+          <Button variant="outline" size="sm" onClick={startNewOrder}>Fazer novo pedido</Button>
         </div>
       </PaymentOutcome>
     );

@@ -13,8 +13,15 @@ import { useIsPixScreenOpen } from '../hooks/usePixScreen';
 const PENDING_ORDER_GRACE_MS = 2 * 60_000;
 /** Deadline assumed while the Pix charge (and so the real deadline) isn't known yet. */
 const PENDING_ORDER_FALLBACK_MS = 60 * 60_000;
-/** Re-read the pending order this long after its deadline, while a page stays open. */
+/** Re-read the pending order at these offsets after its deadline while a page stays open. */
 const DEADLINE_RECHECK_DELAY_MS = 3_000;
+const DEADLINE_RECHECK_OFFSETS_MS = [
+  DEADLINE_RECHECK_DELAY_MS,
+  8_000,
+  20_000,
+  45_000,
+  PENDING_ORDER_GRACE_MS + DEADLINE_RECHECK_DELAY_MS,
+] as const;
 
 /** The Pix deadline, or the fallback window while the charge isn't known. */
 function pendingOrderDeadline(order: PendingOrder): number {
@@ -123,16 +130,16 @@ export function ReservationExpiryHost() {
     void checkPendingOrder();
   }, [pendingOrderId, checkPendingOrder]);
 
-  // While a page stays open: re-read just after the deadline (the usual
-  // cancellation), and again once the grace period is over (an unreadable
-  // order is let go only then).
+  // While a page stays open: re-read just after the deadline (and retry
+  // transiently failed/raced reads before the grace period ends), then once
+  // the grace period is over (an unreadable order is let go only then).
   useEffect(() => {
     if (!pendingOrderId || pendingDeadline === null) return;
-    const untilDeadline = Math.max(0, pendingDeadline - Date.now());
-    const ids = [
-      untilDeadline + DEADLINE_RECHECK_DELAY_MS,
-      untilDeadline + PENDING_ORDER_GRACE_MS + DEADLINE_RECHECK_DELAY_MS,
-    ].map((delay) => setTimeout(() => void checkPendingOrder(), delay));
+    const now = Date.now();
+    const ids = DEADLINE_RECHECK_OFFSETS_MS
+      .map((offset) => pendingDeadline + offset - now)
+      .filter((delay) => delay > 0)
+      .map((delay) => setTimeout(() => void checkPendingOrder(), delay));
     return () => ids.forEach(clearTimeout);
   }, [pendingOrderId, pendingDeadline, checkPendingOrder]);
 

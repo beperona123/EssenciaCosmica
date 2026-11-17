@@ -232,4 +232,37 @@ describe('ProfileOrderPage — the cart waiting on this order (cart-stock-reserv
     await waitFor(() => expect(useCartStore.getState().pendingOrder).toBeNull());
     expect(useCartStore.getState().items).toHaveLength(1);
   });
+
+  it('clears pendingOrder when "Fazer novo pedido" (onNewOrder) is clicked while GET /api/orders/:id is in flight', async () => {
+    useCartStore.setState({ items: [LINE], pendingOrder: pending });
+    mockGet
+      .mockResolvedValueOnce(order('AWAITING_PAYMENT'))
+      .mockReturnValueOnce(new Promise(() => {}));
+    render(<ProfileOrderPage orderId="order-1" />);
+    await screen.findByTestId('pix-panel');
+
+    act(() => {
+      (panelProps.at(-1)!.onExpired as () => void)();
+    });
+    act(() => {
+      (panelProps.at(-1)!.onNewOrder as () => void)();
+    });
+
+    expect(useCartStore.getState().pendingOrder).toBeNull();
+    expect(useCartStore.getState().items).toHaveLength(1);
+    expect(mockPush).toHaveBeenCalledWith('/carrinho');
+  });
+
+  it('clears pendingOrder when the CANCELLED "Fazer novo pedido" button is clicked', async () => {
+    mockGet.mockResolvedValueOnce(order('CANCELLED', { cancellationReason: 'Cancelado' }));
+    render(<ProfileOrderPage orderId="order-1" />);
+    const newOrderButton = await screen.findByRole('button', { name: 'Fazer novo pedido' });
+
+    useCartStore.setState({ items: [LINE], pendingOrder: pending });
+    fireEvent.click(newOrderButton);
+
+    expect(useCartStore.getState().pendingOrder).toBeNull();
+    expect(useCartStore.getState().items).toHaveLength(1);
+    expect(mockPush).toHaveBeenCalledWith('/carrinho');
+  });
 });
