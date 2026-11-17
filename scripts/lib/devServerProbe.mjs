@@ -465,11 +465,35 @@ export function isPidAlive(pid) {
  *   waitLogEveryMs?: number;
  * }} [options]
  */
-export async function waitForForeignDevOrQaLock(options = {}) {
+/**
+ * One look, no waiting: `{ server }` for a live `next dev` in another worktree, `{ lock }` for a live
+ * QA lock held by another worktree, or null. Throws when `next dev` runs in this worktree.
+ */
+export function findForeignDevOrQaLock(options = {}) {
   const currentCwd = path.resolve(options.currentCwd ?? process.cwd());
   const probeFn = options.probeFn ?? (() => findLiveNextDevServers());
   const readQaLockFn = options.readQaLockFn ?? (() => readQaLock());
   const isPidAliveFn = options.isPidAliveFn ?? isPidAlive;
+  const devServers = probeFn();
+  const sameWorktreeServer = devServers.find((s) => path.resolve(s.cwd) === currentCwd);
+  if (sameWorktreeServer) {
+    throw new Error(
+      `[test-session-gate] Recusado: 'next dev' está rodando no mesmo worktree (${currentCwd}, PID ${sameWorktreeServer.pid}, port ${sameWorktreeServer.port}). Pare o servidor antes de rodar testes (CLAUDE.md).`,
+    );
+  }
+  if (devServers[0]) return { server: devServers[0] };
+  const qaLock = readQaLockFn();
+  const foreignLock =
+    qaLock &&
+    qaLock.pid !== process.pid &&
+    (!qaLock.worktree || path.resolve(qaLock.worktree) !== currentCwd) &&
+    isPidAliveFn(qaLock.pid)
+      ? qaLock
+      : null;
+  return foreignLock ? { lock: foreignLock } : null;
+}
+
+export async function waitForForeignDevOrQaLock(options = {}) {
   const sleepFn = options.sleepFn ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const nowFn = options.nowFn ?? (() => Date.now());
   const logFn = options.logFn ?? ((msg) => console.log(msg));
@@ -480,23 +504,9 @@ export async function waitForForeignDevOrQaLock(options = {}) {
   let lastLog = -waitLogEveryMs;
 
   for (;;) {
-    const devServers = probeFn();
-    const sameWorktreeServer = devServers.find((s) => path.resolve(s.cwd) === currentCwd);
-    if (sameWorktreeServer) {
-      throw new Error(
-        `[test-session-gate] Recusado: 'next dev' está rodando no mesmo worktree (${currentCwd}, PID ${sameWorktreeServer.pid}, port ${sameWorktreeServer.port}). Pare o servidor antes de rodar testes (CLAUDE.md).`,
-      );
-    }
-
-    const foreignServer = devServers[0];
-    const qaLock = readQaLockFn();
-    const foreignLock =
-      qaLock &&
-      qaLock.pid !== process.pid &&
-      (!qaLock.worktree || path.resolve(qaLock.worktree) !== currentCwd) &&
-      isPidAliveFn(qaLock.pid)
-        ? qaLock
-        : null;
+    const found = findForeignDevOrQaLock(options);
+    const foreignServer = found?.server;
+    const foreignLock = found?.lock;
 
     if (!foreignServer && !foreignLock) {
       return;

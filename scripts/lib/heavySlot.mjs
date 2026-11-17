@@ -3,8 +3,26 @@
  * fix-devenv-memory-freeze). Every test suite (unit, integration, e2e) takes one machine-wide heavy
  * slot (`GATE_HEAVY_SLOTS`, default 1), a second advisory-lock key space in the same Postgres, and
  * then waits until the devenv cgroup has the memory its class needs. Lint and typecheck are not
- * suites and are not gated. `qa:dev start` refuses while a heavy slot is held.
+ * suites and are not gated. `qa:dev start` try-locks the heavy slots until it has written the QA lock.
  */
+
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import dotenv from 'dotenv';
+
+/**
+ * The `postgres` admin database next to the worktree's test database (`.env.test`, else
+ * `env.DATABASE_URL`), where the advisory locks live. Null without any URL. Shared by the gate and
+ * `qa:dev` (fix-devenv-memory-followups).
+ */
+export function adminDatabaseUrl({ cwd = process.cwd(), env = process.env } = {}) {
+  const envTest = path.join(cwd, '.env.test');
+  const url = (existsSync(envTest) ? dotenv.parse(readFileSync(envTest)).DATABASE_URL : undefined) || env.DATABASE_URL;
+  if (!url) return null;
+  const admin = new URL(url);
+  admin.pathname = '/postgres';
+  return admin.toString();
+}
 
 /** First key of the heavy two-key advisory lock (the session gate uses 7_340_002). */
 export const HEAVY_LOCK_NAMESPACE = 7_340_003;
@@ -39,11 +57,15 @@ export function memoryNeedBytes(cls, env = process.env) {
 
 const fmt = (bytes) => (bytes / GIB).toFixed(2);
 
-/** `max - anon - safety >= need`; an unlimited cgroup always admits. */
-export function headroomVerdict({ maxBytes, anonBytes }, needBytes) {
+/**
+ * `max - anon - swap - safety >= need`; an unlimited cgroup always admits. Swapped-out anon still
+ * counts: it comes back into RAM while the suite runs, and swap capacity is the anti-freeze buffer,
+ * not room for a suite (fix-devenv-memory-followups).
+ */
+export function headroomVerdict({ maxBytes, anonBytes, swapBytes = 0 }, needBytes) {
   if (maxBytes === null || !Number.isFinite(maxBytes)) return { ok: true, reason: 'no cgroup memory limit' };
-  const free = maxBytes - anonBytes - SAFETY_BYTES;
-  const reason = `${fmt(free)} GiB free for tests (max ${fmt(maxBytes)}, anon ${fmt(anonBytes)}), needs ${fmt(needBytes)} GiB (after ${fmt(SAFETY_BYTES)} GiB safety)`;
+  const free = maxBytes - anonBytes - swapBytes - SAFETY_BYTES;
+  const reason = `${fmt(free)} GiB free for tests (max ${fmt(maxBytes)}, anon ${fmt(anonBytes)}, swap ${fmt(swapBytes)}), needs ${fmt(needBytes)} GiB (after ${fmt(SAFETY_BYTES)} GiB safety)`;
   return { ok: free >= needBytes, reason };
 }
 
@@ -74,9 +96,26 @@ export async function waitForHeadroom({
   }
 }
 
+/** Heavy slots `qa:dev start` try-locks; `GATE_HEAVY_SLOTS` is capped to it so no suite hides above. */
+export const MAX_HEAVY_SLOTS = 16;
+
 export function heavySlotCount(env = process.env) {
   const parsed = Number.parseInt(env.GATE_HEAVY_SLOTS ?? '', 10);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, MAX_HEAVY_SLOTS) : 1;
+}
+
+/**
+ * Takes a heavy slot, then checks for a dev server or QA lock that started meanwhile
+ * (`qa:dev start` claims the slots until its QA lock is written). If one is there, gives the slot
+ * back before waiting, so an idle wait never holds the machine-wide slot (fix-devenv-memory-followups).
+ */
+export async function acquireHeavySlotClear({ acquire, release, blocked, waitClear }) {
+  for (;;) {
+    const slot = await acquire();
+    if (!(await blocked())) return slot;
+    await release(slot);
+    await waitClear();
+  }
 }
 
 /**

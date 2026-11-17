@@ -5,6 +5,9 @@
  * which process groups may be stopped; `scripts/devenv-watchdog.mjs` does the I/O.
  */
 
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 export const DEFAULT_THRESHOLDS = Object.freeze({
   /** Share of memory.max held as anonymous memory that counts as a strike. */
   anonShare: 0.92,
@@ -28,6 +31,31 @@ export function parseCgroup({ max, stat, pressure }) {
   const anonBytes = Number(/^anon\s+(\d+)/m.exec(stat)?.[1] ?? 0);
   const psiFull10 = Number.parseFloat(/^full\s+avg10=([\d.]+)/m.exec(pressure)?.[1] ?? '0');
   return { maxBytes: Number.isFinite(maxBytes) ? maxBytes : null, anonBytes, psiFull10 };
+}
+
+/**
+ * Reads the devenv cgroup (`root`, default `/sys/fs/cgroup`): the one reader shared by the watchdog
+ * and the test-session gate (fix-devenv-memory-followups). Missing `memory.pressure` or
+ * `memory.swap.current` count as 0. An unreadable `memory.max`/`memory.stat` reports no limit, or
+ * throws with `strict` (the watchdog: blind must be loud).
+ */
+export function readCgroupMemory(root = '/sys/fs/cgroup', { strict = false } = {}) {
+  const read = (file, fallback) => {
+    try {
+      return readFileSync(path.join(root, file), 'utf8');
+    } catch {
+      return fallback;
+    }
+  };
+  const max = read('memory.max', null);
+  const stat = read('memory.stat', null);
+  if (max === null || stat === null) {
+    if (strict) throw new Error(`cannot read ${path.join(root, max === null ? 'memory.max' : 'memory.stat')}`);
+    return { maxBytes: null, anonBytes: 0, psiFull10: 0, swapBytes: 0 };
+  }
+  const sample = parseCgroup({ max, stat, pressure: read('memory.pressure', '') });
+  const swapBytes = Number(read('memory.swap.current', '0').trim());
+  return { ...sample, swapBytes: Number.isFinite(swapBytes) ? swapBytes : 0 };
 }
 
 export function initialState() {

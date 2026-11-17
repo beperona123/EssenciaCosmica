@@ -39,6 +39,9 @@ export function formatDevServerRefusal(
 export function readQaLock(lockPath?: string): QaLockSnapshot | null;
 export function isPidAlive(pid: number): boolean;
 export function waitForForeignDevOrQaLock(options?: WaitForForeignDevOptions): Promise<void>;
+export function findForeignDevOrQaLock(
+  options?: WaitForForeignDevOptions,
+): { server: NextServerProbeEntry; lock?: undefined } | { lock: QaLockSnapshot; server?: undefined } | null;
 export function readPgid(pid: number, procRoot?: string): number | null;
 export function reapWorktreeStartServers(
   worktreeRoot: string,
