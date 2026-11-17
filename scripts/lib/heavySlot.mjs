@@ -41,13 +41,29 @@ export function suiteClass(command, args) {
  * 2.5 GB in band, and three could overlap; now one suite runs at a time in the container.
  */
 export function isHeavyCommand(command, args) {
-  return suiteClass(command, args) !== null;
+  const cls = suiteClass(command, args);
+  if (cls === null) return false;
+  if (cls !== 'unit') return true;
+  // A targeted unit run (a few explicit spec files, no graph lookup) uses little memory: it must not
+  // queue behind an e2e for the machine-wide slot (fix-test-gate-slot-deadlock: one wrangler spec
+  // waited 10 min). The whole unit suite and impact-selected subsets stay heavy.
+  const list = args.map(String);
+  if (list.includes('--findRelatedTests')) return true;
+  const specs = list.filter((arg) => /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(arg));
+  return specs.length === 0 || specs.length > LIGHT_UNIT_MAX_FILES;
 }
+
+/** Explicit spec files a unit run may name and still be light (fix-test-gate-slot-deadlock). */
+export const LIGHT_UNIT_MAX_FILES = 5;
 
 const GIB = 1024 ** 3;
 /** Measured in openspec fix-devenv-memory-freeze design.md ("Measurements"). */
 const DEFAULT_NEED_GIB = { unit: 1.1, integration: 1.1, e2e: 3.1 };
 export const SAFETY_BYTES = 0.5 * GIB;
+/** PSI full avg10 at or above which swapped-out anon counts in full. */
+export const SWAP_PRESSURE_PSI = 1;
+/** Idle swap (no pressure) not counted against the headroom. */
+export const IDLE_SWAP_ALLOWANCE_BYTES = 1 * GIB;
 
 /** Anonymous memory a suite class needs free in the devenv cgroup (`GATE_MEMORY_NEED_<CLASS>_GIB` overrides). */
 export function memoryNeedBytes(cls, env = process.env) {
@@ -62,10 +78,13 @@ const fmt = (bytes) => (bytes / GIB).toFixed(2);
  * counts: it comes back into RAM while the suite runs, and swap capacity is the anti-freeze buffer,
  * not room for a suite (fix-devenv-memory-followups).
  */
-export function headroomVerdict({ maxBytes, anonBytes, swapBytes = 0 }, needBytes) {
+export function headroomVerdict({ maxBytes, anonBytes, swapBytes = 0, psiFull10 = 0 }, needBytes) {
   if (maxBytes === null || !Number.isFinite(maxBytes)) return { ok: true, reason: 'no cgroup memory limit' };
-  const free = maxBytes - anonBytes - swapBytes - SAFETY_BYTES;
-  const reason = `${fmt(free)} GiB free for tests (max ${fmt(maxBytes)}, anon ${fmt(anonBytes)}, swap ${fmt(swapBytes)}), needs ${fmt(needBytes)} GiB (after ${fmt(SAFETY_BYTES)} GiB safety)`;
+  // Idle swap (pages nobody touches, e.g. VS Code's after a past spike) is not pressure: without PSI,
+  // up to IDLE_SWAP_ALLOWANCE of it is not counted (fix-test-gate-slot-deadlock). Under pressure it all counts.
+  const counted = psiFull10 >= SWAP_PRESSURE_PSI ? swapBytes : Math.max(0, swapBytes - IDLE_SWAP_ALLOWANCE_BYTES);
+  const free = maxBytes - anonBytes - counted - SAFETY_BYTES;
+  const reason = `${fmt(free)} GiB free for tests (max ${fmt(maxBytes)}, anon ${fmt(anonBytes)}, swap ${fmt(swapBytes)}${counted < swapBytes ? ` idle, ${fmt(counted)} counted` : ''}), needs ${fmt(needBytes)} GiB (after ${fmt(SAFETY_BYTES)} GiB safety)`;
   return { ok: free >= needBytes, reason };
 }
 
@@ -141,5 +160,20 @@ export async function acquireHeavySlot({
       lastLog = now();
     }
     await sleep(pollMs);
+  }
+}
+
+/**
+ * Waits for memory WITHOUT the heavy slot, then takes the slot and checks again; if the memory went
+ * to someone else meanwhile, gives the slot back and waits again (fix-test-gate-slot-deadlock: an e2e
+ * held the slot 20 min waiting for memory that only the queued runs behind it could free).
+ */
+export async function acquireSlotWithHeadroom({ waitHeadroom, acquire, release, headroomOk }) {
+  for (;;) {
+    const memory = await waitHeadroom();
+    if (!memory.ok) return memory;
+    const slot = await acquire();
+    if (headroomOk()) return { ok: true, slot };
+    await release(slot);
   }
 }
