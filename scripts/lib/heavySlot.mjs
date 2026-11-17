@@ -1,18 +1,77 @@
 /**
- * Heavy-step slot for `scripts/test-session-gate.mjs` (openspec orchestrator-gate-concurrency-guard).
- * Integration and e2e load the database and browsers; lint, typecheck and unit overlap freely
- * (3 sessions). Integration/e2e additionally take one machine-wide heavy slot
- * (`GATE_HEAVY_SLOTS`, default 1), a second advisory-lock key space in the same Postgres.
+ * Heavy-step slot for `scripts/test-session-gate.mjs` (openspec orchestrator-gate-concurrency-guard,
+ * fix-devenv-memory-freeze). Every test suite (unit, integration, e2e) takes one machine-wide heavy
+ * slot (`GATE_HEAVY_SLOTS`, default 1), a second advisory-lock key space in the same Postgres, and
+ * then waits until the devenv cgroup has the memory its class needs. Lint and typecheck are not
+ * suites and are not gated. `qa:dev start` refuses while a heavy slot is held.
  */
 
 /** First key of the heavy two-key advisory lock (the session gate uses 7_340_002). */
 export const HEAVY_LOCK_NAMESPACE = 7_340_003;
 
-/** True for a Jest integration run or a Playwright (e2e) run. */
-export function isHeavyCommand(command, args) {
+/** `unit`, `integration` or `e2e` for a wrapped test command; null for anything else. */
+export function suiteClass(command, args) {
   const base = String(command).split('/').pop();
-  if (base === 'playwright') return true;
-  return args.some((arg) => String(arg).includes('jest.integration.config'));
+  if (base === 'playwright') return 'e2e';
+  const all = [base, ...args.map(String)];
+  if (!all.some((arg) => arg === 'jest' || arg.endsWith('/jest') || arg.endsWith('/.bin/jest'))) return null;
+  return all.some((arg) => arg.includes('jest.integration.config')) ? 'integration' : 'unit';
+}
+
+/**
+ * True for every test suite. Unit counts too since fix-devenv-memory-freeze: one unit run took
+ * 2.5 GB in band, and three could overlap; now one suite runs at a time in the container.
+ */
+export function isHeavyCommand(command, args) {
+  return suiteClass(command, args) !== null;
+}
+
+const GIB = 1024 ** 3;
+/** Measured in openspec fix-devenv-memory-freeze design.md ("Measurements"). */
+const DEFAULT_NEED_GIB = { unit: 1.1, integration: 1.1, e2e: 2.5 };
+export const SAFETY_BYTES = 0.5 * GIB;
+
+/** Anonymous memory a suite class needs free in the devenv cgroup (`GATE_MEMORY_NEED_<CLASS>_GIB` overrides). */
+export function memoryNeedBytes(cls, env = process.env) {
+  const parsed = Number.parseFloat(env[`GATE_MEMORY_NEED_${cls.toUpperCase()}_GIB`] ?? '');
+  return (Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_NEED_GIB[cls]) * GIB;
+}
+
+const fmt = (bytes) => (bytes / GIB).toFixed(2);
+
+/** `max - anon - safety >= need`; an unlimited cgroup always admits. */
+export function headroomVerdict({ maxBytes, anonBytes }, needBytes) {
+  if (maxBytes === null || !Number.isFinite(maxBytes)) return { ok: true, reason: 'no cgroup memory limit' };
+  const free = maxBytes - anonBytes - SAFETY_BYTES;
+  const reason = `${fmt(free)} GiB free for tests (max ${fmt(maxBytes)}, anon ${fmt(anonBytes)}), needs ${fmt(needBytes)} GiB (after ${fmt(SAFETY_BYTES)} GiB safety)`;
+  return { ok: free >= needBytes, reason };
+}
+
+/**
+ * Polls `read()` until the cgroup has room for `needBytes`, logging every 30 s. Gives up after
+ * `maxWaitMs` with the reason: starting a suite without room is what froze the container.
+ */
+export async function waitForHeadroom({
+  read,
+  needBytes,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now = () => Date.now(),
+  log = (message) => console.log(message),
+  pollMs = 5_000,
+  maxWaitMs = 20 * 60_000,
+}) {
+  const startedAt = now();
+  let lastLog = -Infinity;
+  for (;;) {
+    const verdict = headroomVerdict(read(), needBytes);
+    if (verdict.ok) return { ok: true, waitedMs: now() - startedAt };
+    if (now() - startedAt >= maxWaitMs) return { ok: false, waitedMs: now() - startedAt, reason: verdict.reason };
+    if (now() - lastLog >= 30_000) {
+      log(`[test-session-gate] waiting for memory: ${verdict.reason}; stop a dev server or another session to free it.`);
+      lastLog = now();
+    }
+    await sleep(pollMs);
+  }
 }
 
 export function heavySlotCount(env = process.env) {
