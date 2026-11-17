@@ -28,7 +28,7 @@ export function isHeavyCommand(command, args) {
 
 const GIB = 1024 ** 3;
 /** Measured in openspec fix-devenv-memory-freeze design.md ("Measurements"). */
-const DEFAULT_NEED_GIB = { unit: 1.1, integration: 1.1, e2e: 2.5 };
+const DEFAULT_NEED_GIB = { unit: 1.1, integration: 1.1, e2e: 3.1 };
 export const SAFETY_BYTES = 0.5 * GIB;
 
 /** Anonymous memory a suite class needs free in the devenv cgroup (`GATE_MEMORY_NEED_<CLASS>_GIB` overrides). */
