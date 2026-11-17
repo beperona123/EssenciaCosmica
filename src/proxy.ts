@@ -17,6 +17,7 @@ import { isNeverCachePageRoute, setNeverCacheHeaders } from '@/lib/cache/never-c
 import type { SessionRealm } from '@/lib/auth/jwt';
 import { logError } from '@/lib/log';
 import { isStoreLaunched } from '@/services/config/store-config.service';
+import { productExists } from '@/services/products/product.service';
 
 const HEALTH_PREFIX = '/api/health';
 const REMOTE_PREVIEW_PATH = '/remote-preview';
@@ -37,6 +38,8 @@ const PRODUCT_DETAIL_PATH = /^\/produtos\/([^/]+)\/?$/;
 const PRODUCT_NOT_FOUND_PATH = '/produtos/nao-encontrado';
 // Set on the proxy's own fetch of the not-found page, so that request isn't checked again (recursion).
 const NOT_FOUND_RENDER_HEADER = 'x-product-not-found-render';
+const PRODUCT_LOOKUP_TIMEOUT_MS = process.env.NODE_ENV === 'development' ? 15_000 : 3_000;
+const PRODUCT_NOT_FOUND_RENDER_TIMEOUT_MS = process.env.NODE_ENV === 'development' ? 15_000 : 5_000;
 const CLIENT_IP_HEADERS = ['x-forwarded-for', 'cf-connecting-ip'];
 
 /**
@@ -152,14 +155,23 @@ function profileGateDestination(request: NextRequest, payload: { isProfileComple
 /**
  * The detail page streams (Cache Components), so `notFound()` inside it cannot change an
  * already-sent 200. The status has to be decided before rendering: ask the cached product
- * read through the API. Fails open: any non-404 answer or error lets the page render.
+ * read through the API, falling back to a direct DB existence check when the API route is
+ * cold-compiling, timed out, or unavailable so an unknown id does not degrade into a soft 404.
+ * Fails open only if both lookups error.
  */
 async function isUnknownProduct(request: NextRequest, id: string): Promise<boolean> {
   try {
     const res = await fetch(new URL(`/api/products/${id}`, request.url).toString(), {
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(PRODUCT_LOOKUP_TIMEOUT_MS),
     });
-    return res.status === 404;
+    if (res.status === 404) return true;
+    if (res.status === 200) return false;
+  } catch {
+    // Fall back to direct product existence lookup below.
+  }
+
+  try {
+    return !(await productExists(id));
   } catch {
     return false;
   }
@@ -173,7 +185,7 @@ async function renderProductNotFound(request: NextRequest): Promise<NextResponse
   try {
     const res = await fetch(new URL(PRODUCT_NOT_FOUND_PATH, request.url).toString(), {
       headers: { [NOT_FOUND_RENDER_HEADER]: '1' },
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(PRODUCT_NOT_FOUND_RENDER_TIMEOUT_MS),
     });
     if (!res.ok) return null;
     return new NextResponse(await res.text(), {

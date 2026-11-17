@@ -65,6 +65,11 @@ test.afterAll(async () => {
 
 test.describe('Catalog server rendering', () => {
   test('the raw HTML of the detail page and the listing holds name, price and description', async ({ request }) => {
+    // Pre-warm /produtos so the running server's memoryCache holds a pre-seed catalog snapshot
+    // within RedisTagCacheHandler's 3s refresh throttle (reproduces the parallel-worker race).
+    const prewarm = await request.get('/produtos');
+    expect(prewarm.status()).toBe(200);
+
     const name = `Servidor E2E ${RUN}`;
     const description = `Descrição renderizada no servidor ${RUN}.`;
     const productId = await seedProduct(name, description);

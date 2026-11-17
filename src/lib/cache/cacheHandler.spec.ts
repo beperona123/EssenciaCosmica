@@ -149,6 +149,21 @@ describe('RedisTagCacheHandler', () => {
     expect(await streamToString(result!.value)).toBe('resilient-content');
   });
 
+  it('marks an entry stale when performance-clock entry.timestamp is slightly ahead of Date.now() invalidation', async () => {
+    const handler = createRedisTagCacheHandler();
+    const now = Date.now();
+    // Next.js sets entry.timestamp via `performance.timeOrigin + performance.now()`, which can
+    // sit ~1ms ahead of `Date.now()` in the same wall-clock window.
+    const entry = createEntry({ value: 'stale-catalog', tags: ['catalog'], timestamp: now + 2 });
+
+    await handler.set('catalog-list', Promise.resolve(entry));
+
+    (redis.mget as jest.Mock).mockResolvedValue([String(now + 1)]);
+
+    const refreshed = await handler.get('catalog-list', []);
+    expect(refreshed).toBeUndefined();
+  });
+
   it('never writes cache entries or payload to Redis (scenario: Redis keys are inspected)', async () => {
     const handler = createRedisTagCacheHandler();
     const payload = 'secret-rendered-html-do-not-store-in-redis';
