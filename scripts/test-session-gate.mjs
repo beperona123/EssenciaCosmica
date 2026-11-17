@@ -25,39 +25,19 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import dotenv from 'dotenv';
 import pg from 'pg';
 import { installSignalForwarding, reapWorktreeStartServers, waitForForeignDevOrQaLock } from './lib/devServerProbe.mjs';
+import { readCgroupMemory } from './lib/memoryWatchdog.mjs';
 import {
   HEAVY_LOCK_NAMESPACE,
   acquireHeavySlot,
+  adminDatabaseUrl,
   heavySlotCount,
   isHeavyCommand,
   memoryNeedBytes,
   suiteClass,
   waitForHeadroom,
 } from './lib/heavySlot.mjs';
-
-/** The devenv cgroup's limit and anonymous memory (fix-devenv-memory-freeze, design D1). */
-function readCgroupMemory() {
-  try {
-    const maxText = readFileSync('/sys/fs/cgroup/memory.max', 'utf8').trim();
-    const stat = readFileSync('/sys/fs/cgroup/memory.stat', 'utf8');
-    let swapBytes = 0;
-    try {
-      swapBytes = Number(readFileSync('/sys/fs/cgroup/memory.swap.current', 'utf8').trim()) || 0;
-    } catch {
-      // no swap accounting
-    }
-    return {
-      maxBytes: maxText === 'max' ? null : Number(maxText),
-      anonBytes: Number(/^anon\s+(\d+)/m.exec(stat)?.[1] ?? 0),
-      swapBytes,
-    };
-  } catch {
-    return { maxBytes: null, anonBytes: 0 };
-  }
-}
 
 /** Exit code when a suite never got the memory it needs (EX_TEMPFAIL: retry later, not a test failure). */
 const NO_MEMORY_EXIT = 75;
@@ -132,20 +112,10 @@ if (isDirectExecution && !command) {
   process.exit(2);
 }
 
-function databaseUrl() {
-  if (existsSync('.env.test')) {
-    const fromFile = dotenv.parse(readFileSync('.env.test')).DATABASE_URL;
-    if (fromFile) return fromFile;
-  }
-  return process.env.DATABASE_URL;
-}
-
 async function connect() {
-  const url = databaseUrl();
-  if (!url) return null;
-  const admin = new URL(url);
-  admin.pathname = '/postgres';
-  const client = new pg.Client({ connectionString: admin.toString(), connectionTimeoutMillis: 5_000 });
+  const adminUrl = adminDatabaseUrl();
+  if (!adminUrl) return null;
+  const client = new pg.Client({ connectionString: adminUrl, connectionTimeoutMillis: 5_000 });
   // A dropped connection mid-run only frees the slot early; never take the test run down with it.
   client.on('error', (err) => console.warn(`[test-session-gate] conexão perdida (${err.message}); vaga liberada.`));
   try {
@@ -269,7 +239,7 @@ if (isDirectExecution) {
         // Holding the slot, wait for the memory this suite class needs (design D2).
         const cls = suiteClass(command, args);
         const memory = await waitForHeadroom({
-          read: readCgroupMemory,
+          read: () => readCgroupMemory(),
           needBytes: memoryNeedBytes(cls),
           maxWaitMs: Number(process.env.GATE_MEMORY_WAIT_MIN ?? 20) * 60_000,
         });

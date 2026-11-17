@@ -3,8 +3,26 @@
  * fix-devenv-memory-freeze). Every test suite (unit, integration, e2e) takes one machine-wide heavy
  * slot (`GATE_HEAVY_SLOTS`, default 1), a second advisory-lock key space in the same Postgres, and
  * then waits until the devenv cgroup has the memory its class needs. Lint and typecheck are not
- * suites and are not gated. `qa:dev start` refuses while a heavy slot is held.
+ * suites and are not gated. `qa:dev start` try-locks the heavy slots until it has written the QA lock.
  */
+
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import dotenv from 'dotenv';
+
+/**
+ * The `postgres` admin database next to the worktree's test database (`.env.test`, else
+ * `env.DATABASE_URL`), where the advisory locks live. Null without any URL. Shared by the gate and
+ * `qa:dev` (fix-devenv-memory-followups).
+ */
+export function adminDatabaseUrl({ cwd = process.cwd(), env = process.env } = {}) {
+  const envTest = path.join(cwd, '.env.test');
+  const url = (existsSync(envTest) ? dotenv.parse(readFileSync(envTest)).DATABASE_URL : undefined) || env.DATABASE_URL;
+  if (!url) return null;
+  const admin = new URL(url);
+  admin.pathname = '/postgres';
+  return admin.toString();
+}
 
 /** First key of the heavy two-key advisory lock (the session gate uses 7_340_002). */
 export const HEAVY_LOCK_NAMESPACE = 7_340_003;

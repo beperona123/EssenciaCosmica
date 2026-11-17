@@ -12,6 +12,7 @@ export type WatchdogState = {
 };
 export const DEFAULT_THRESHOLDS: WatchdogThresholds;
 export function parseCgroup(files: { max: string; stat: string; pressure: string }): CgroupSample;
+export function readCgroupMemory(root?: string): CgroupSample & { readonly swapBytes: number };
 export function initialState(): WatchdogState;
 export function nextState(
   state: WatchdogState,

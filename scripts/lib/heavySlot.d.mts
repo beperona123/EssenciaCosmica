@@ -1,4 +1,5 @@
 export const HEAVY_LOCK_NAMESPACE: number;
+export function adminDatabaseUrl(options?: { cwd?: string; env?: Record<string, string | undefined> }): string | null;
 export type SuiteClass = 'unit' | 'integration' | 'e2e';
 export type CgroupMemory = { readonly maxBytes: number | null; readonly anonBytes: number; readonly swapBytes?: number };
 export const SAFETY_BYTES: number;
