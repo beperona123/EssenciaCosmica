@@ -4898,6 +4898,23 @@
                   }
                 }
               },
+              "termsAcceptedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "termsVersion": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "updatedAt": {
                 "nullable": false,
                 "type": {
@@ -5014,6 +5031,12 @@
                 },
                 "role": {
                   "column": "role"
+                },
+                "termsAcceptedAt": {
+                  "column": "termsAcceptedAt"
+                },
+                "termsVersion": {
+                  "column": "termsVersion"
                 },
                 "updatedAt": {
                   "column": "updatedAt"
@@ -8743,6 +8766,19 @@
                     "plane": "storage"
                   }
                 },
+                "termsAcceptedAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
+                "termsVersion": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
                 "updatedAt": {
                   "codecId": "pg/timestamp-string@1",
                   "nativeType": "timestamp",
@@ -8913,7 +8949,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "940bd2af69b9cfbece19ee49f478c0582dc59aa0d0821d4c9aedca75a226888c"
+    "storageHash": "f5e5ad52be64d4d7ffef8f9c30a80332e30a6c352e30c81e7b7a9c30d264bc8c"
   },
   "execution": {
     "executionHash": "acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9",

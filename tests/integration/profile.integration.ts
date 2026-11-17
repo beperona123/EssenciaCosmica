@@ -17,6 +17,7 @@ describe('ProfileService Integration', () => {
     await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
     
     const data = {
+      agreeToTerms: true as const,
       email: testEmail,
       password: 'password123',
       name: 'Profile User',

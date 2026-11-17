@@ -22,6 +22,7 @@ async function registerCustomer(page: Page, email: string): Promise<{ userId: st
   await redis.set(`register_token:mock-token-${email}`, email, 'EX', 1800);
   const res = await page.request.post('/api/auth/register', {
     data: {
+      agreeToTerms: true,
       registerToken: `mock-token-${email}`,
       email,
       password,

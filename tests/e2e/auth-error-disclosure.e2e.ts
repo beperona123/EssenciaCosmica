@@ -24,6 +24,7 @@ test.describe('Auth error disclosure', () => {
     await redis.set(`register_token:${token}`, email, 'EX', 1800);
     const res = await request.post('/api/auth/register', {
       data: {
+        agreeToTerms: true,
         registerToken: token,
         email,
         password: PASSWORD,

@@ -1,3 +1,4 @@
+import { CURRENT_TERMS_VERSION } from '@/lib/legal/termsVersion';
 import { ProfileService } from './profile.service';
 import { db } from '@/prisma/db';
 import { NotFoundError } from '@/lib/errors';
@@ -25,6 +26,7 @@ describe('ProfileService', () => {
   };
 
   const VALID_INPUT = {
+    agreeToTerms: true as const,
     cpf: '529.982.247-25',
     phone: '(11) 98765-4321',
     cep: '01310-100',
@@ -62,6 +64,9 @@ describe('ProfileService', () => {
       expect(userUpdateMock).toHaveBeenCalledWith({
         phone: '(11) 98765-4321',
         cpf: '52998224725',
+        // auth-terms-and-entry-fixes: the acceptance is recorded in the same write.
+        termsAcceptedAt: expect.any(Date),
+        termsVersion: CURRENT_TERMS_VERSION,
       });
       expect(addressUpdateMock).toHaveBeenCalledWith(
         expect.objectContaining({

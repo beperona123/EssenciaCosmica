@@ -77,6 +77,7 @@ const VALID_DATA = {
     city: 'São Paulo',
     state: 'SP',
   },
+  agreeToTerms: true,
 };
 
 describe('completeProfileAction', () => {
@@ -128,6 +129,17 @@ describe('completeProfileAction', () => {
     expect(mockCompleteProfile).not.toHaveBeenCalled();
     expect(mockUpdatePersonalData).not.toHaveBeenCalled();
     expect(mockCreateOrUpdateMainAddress).not.toHaveBeenCalled();
+    expect(mockCookieStore.set).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['missing agreeToTerms', (({ agreeToTerms: _omit, ...rest }) => rest)(VALID_DATA)],
+    ['agreeToTerms: false', { ...VALID_DATA, agreeToTerms: false }],
+  ])('rejects %s with VALIDATION_ERROR before anything is written (auth-terms-and-entry-fixes)', async (_label, data) => {
+    const result = await completeProfileAction(data as typeof VALID_DATA);
+
+    expect(result).toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(mockCompleteProfile).not.toHaveBeenCalled();
     expect(mockCookieStore.set).not.toHaveBeenCalled();
   });
 

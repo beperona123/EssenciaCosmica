@@ -17,6 +17,7 @@ async function registerBuyer(email: string): Promise<string> {
   await redis.set('register_token:tok', email, 'EX', 1800);
   await AuthService.register(
     {
+      agreeToTerms: true as const,
       email,
       password: PASSWORD,
       name: 'Buyer Test',

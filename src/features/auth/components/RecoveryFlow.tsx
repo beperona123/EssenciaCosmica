@@ -1,5 +1,6 @@
 "use client";
 
+import Link from 'next/link';
 import React, { useState } from 'react';
 import axios from 'axios';
 import { apiErrorCode, apiErrorMessage, hasErrorResponse } from '@/lib/httpError';
@@ -322,12 +323,21 @@ export function RecoveryFlow() {
 
   return (
     <div className="w-full flex flex-col items-center relative">
+      {currentStep === 0 && (
+        <Link
+          href="/login"
+          aria-label="Voltar ao login"
+          className="absolute -top-11 lg:top-0 left-0 p-2 text-gray-200 hover:text-white transition-colors cursor-pointer z-10"
+        >
+          <ArrowLeft className="w-6 h-6" />
+        </Link>
+      )}
       {currentStep > 0 && (
         <button
           type="button"
           onClick={() => setCurrentStep(prev => prev - 1)}
           aria-label="Voltar"
-          className="absolute top-0 left-0 p-2 text-gray-200 hover:text-white transition-colors cursor-pointer z-10"
+          className="absolute -top-11 lg:top-0 left-0 p-2 text-gray-200 hover:text-white transition-colors cursor-pointer z-10"
         >
           <ArrowLeft className="w-6 h-6" />
         </button>

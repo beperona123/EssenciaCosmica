@@ -17,7 +17,7 @@ import { Button } from '@/reusable/ui/button';
 import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
 import { CodeInput } from '@/reusable/ui/form-inputs/CodeInput';
 import { PasswordRequirements } from '@/features/auth/components/PasswordRequirements';
-import { Checkbox } from '@/reusable/ui/checkbox';
+import { TermsAcceptanceField } from './TermsAcceptanceField';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { useCartStore } from '@/store/useCartStore';
 import { useRegisterStore } from '@/store/useRegisterStore';
@@ -380,6 +380,7 @@ function PasswordForm({ setModalState, closeModal }: StepProps) {
 
     try {
       await axios.post('/api/auth/register', {
+        agreeToTerms: data.agreeToTerms,
         registerToken: fullData.registerToken,
         email: fullData.email,
         password: data.password,
@@ -439,39 +440,7 @@ function PasswordForm({ setModalState, closeModal }: StepProps) {
           <FormItem><FormLabel>Confirme a senha</FormLabel><FormControl><PasswordInput placeholder="Repita a senha" {...field} /></FormControl><FormMessage /></FormItem>
         )} />
 
-        <FormField
-          control={form.control}
-          name="agreeToTerms"
-          render={({ field }) => (
-            <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-4 shadow-sm bg-white">
-              <FormControl>
-                <Checkbox checked={field.value} onCheckedChange={field.onChange} className="cursor-pointer" />
-              </FormControl>
-              <div className="space-y-1 leading-none">
-                <FormLabel className="text-gray-900">
-                  Li e concordo com os{' '}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModalState({
-                        isOpen: true,
-                        title: 'Termos de Uso',
-                        type: 'info',
-                        message: 'Este é um texto longo dos termos de uso. (No futuro, carregar de um arquivo markdown ou componente específico).',
-                        onConfirm: closeModal,
-                        confirmText: 'Li e Aceito'
-                      });
-                    }}
-                    className="text-primary hover:underline cursor-pointer"
-                  >
-                    Termos de Uso
-                  </button>
-                </FormLabel>
-                <FormMessage />
-              </div>
-            </FormItem>
-          )}
-        />
+        <TermsAcceptanceField />
 
         <Button
           type="submit"
@@ -517,7 +486,7 @@ export function RegisterFlow() {
           type="button"
           onClick={() => setCurrentStep(prev => prev - 1)}
           aria-label="Voltar"
-          className="absolute top-0 left-0 p-2 text-gray-200 hover:text-white transition-colors cursor-pointer z-10"
+          className="absolute -top-11 lg:top-0 left-0 p-2 text-gray-200 hover:text-white transition-colors cursor-pointer z-10"
         >
           <ArrowLeft className="w-6 h-6" />
         </button>

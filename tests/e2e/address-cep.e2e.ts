@@ -17,6 +17,7 @@ async function registerAndSignIn(page: Page, request: APIRequestContext, email: 
   await redis.set(`register_token:${registerToken}`, email, 'EX', 1800);
   const res = await request.post('/api/auth/register', {
     data: {
+      agreeToTerms: true,
       registerToken,
       email,
       password: 'StrongPassword123!',

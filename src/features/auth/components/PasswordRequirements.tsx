@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check, X } from 'lucide-react';
 import { Typography } from '@/reusable/ui/typography';
+import { PASSWORD_SPECIAL_CHAR_REGEX } from '@/schemas/auth.schema';
 
 interface PasswordRequirementsProps {
   variant?: "default" | "onLightBG";
@@ -13,7 +14,7 @@ export function PasswordRequirements({ variant = "default", password = '' }: Pas
     { label: 'Uma letra maiúscula', test: (p: string) => /[A-Z]/.test(p) },
     { label: 'Uma letra minúscula', test: (p: string) => /[a-z]/.test(p) },
     { label: 'Um número', test: (p: string) => /\d/.test(p) },
-    { label: 'Um caractere especial (@$!%*?&)', test: (p: string) => /[@$!%*?&]/.test(p) },
+    { label: 'Um caractere especial (ex: !@#$%&*)', test: (p: string) => PASSWORD_SPECIAL_CHAR_REGEX.test(p) },
   ];
 
   return (

@@ -55,6 +55,7 @@ describe('log-hygiene integration', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
+        agreeToTerms: true,
         email: FIXTURE_EMAIL,
         password: 'SenhaForte123!',
         name: 'Novo Usuario',

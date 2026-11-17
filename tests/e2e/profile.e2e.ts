@@ -11,6 +11,7 @@ async function registerAndSignIn(page: Page, request: APIRequestContext, email: 
   await redis.set(`register_token:${registerToken}`, email, 'EX', 1800);
   const res = await request.post('/api/auth/register', {
     data: {
+      agreeToTerms: true,
       registerToken,
       email, password, name: 'Profile User', phone: '(11) 99999-9999', cpf: VALID_CPF,
       address: { cep: '01001-000', street: 'X', number: '1', district: 'Bairro', city: 'Cidade', state: 'SP' }

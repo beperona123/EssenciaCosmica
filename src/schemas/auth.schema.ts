@@ -18,8 +18,25 @@ export const validateCPF = (cpf: string): boolean => {
   return true;
 };
 
+/**
+ * Any printable, non-alphanumeric ASCII symbol counts as a special character
+ * (`#` included). Shared with `PasswordRequirements` so the live checklist and
+ * the Zod rule never disagree (`auth-terms-and-entry-fixes` D4).
+ */
+export const PASSWORD_SPECIAL_CHAR_REGEX = /[\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]/;
+
 // A senha deve ter no mínimo 8 caracteres, uma maiúscula, uma minúscula, um número e um caractere especial.
-const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E])[\x21-\x7E]{8,}$/;
+
+const AGREE_TO_TERMS_MESSAGE = 'Você deve aceitar os termos de uso e a política de privacidade';
+
+/**
+ * Required acceptance of the Terms of Use and Privacy Policy on every sign-up
+ * path: a form's unticked `false` is a valid input, only `true` passes.
+ */
+export const agreeToTermsField = z
+  .boolean({ error: AGREE_TO_TERMS_MESSAGE })
+  .pipe(z.literal(true, { error: AGREE_TO_TERMS_MESSAGE }));
 
 
 export const loginSchema = z.object({
@@ -39,7 +56,7 @@ export const baseRegisterSchema = z.object({
   complement: z.string().optional(),
   password: z.string().regex(passwordRegex, 'A senha deve conter pelo menos 8 caracteres, uma letra maiúscula, uma minúscula, um número e um caractere especial'),
   confirmPassword: z.string().min(1, 'Confirmação de senha é obrigatória'),
-  agreeToTerms: z.boolean().refine(val => val === true, 'Você deve aceitar os termos de uso'),
+  agreeToTerms: agreeToTermsField,
   receiveNews: z.boolean().optional(),
   city: addressTextField('Cidade é obrigatória'),
   state: ufSchema,
@@ -60,6 +77,7 @@ export const resetSchema = baseRegisterSchema.pick({
 
 export const backendRegisterSchema = z.object({
   registerToken: z.string().optional(),
+  agreeToTerms: agreeToTermsField,
   email: z.string().email('E-mail inválido'),
   password: z.string().regex(passwordRegex, 'A senha deve conter pelo menos 8 caracteres, uma letra maiúscula, uma minúscula, um número e um caractere especial'),
   name: z.string().min(2, 'Nome inválido'),

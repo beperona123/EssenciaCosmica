@@ -107,6 +107,7 @@ describe('address book (AddressService)', () => {
 describe('registration (AuthService.register)', () => {
   const email = 'cep-register@test.com';
   const data = (address: typeof PAULISTA) => ({
+    agreeToTerms: true as const,
     email,
     password: 'Password123!',
     name: 'CEP Register',
