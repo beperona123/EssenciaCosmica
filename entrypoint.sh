@@ -242,6 +242,18 @@ setup_gh_token_env
 
 sync_playwright_browser
 
+# Devenv memory watchdog (openspec fix-devenv-memory-freeze, DEVENVIRONMENT.md "Memory watchdog"):
+# stops test suites, then qa:dev, then pauses the orchestrator before the cgroup freezes. Detached so
+# it outlives this script; it refuses to start twice. Never fatal.
+start_memory_watchdog() {
+  local script=/home/node/app/scripts/devenv-watchdog.mjs
+  [ -f "$script" ] || { echo "Memory watchdog not started: $script missing (empty source tree?)."; return 0; }
+  mkdir -p /home/node/.orq
+  setsid nohup node "$script" >> /home/node/.orq/watchdog.log 2>&1 < /dev/null &
+  echo "Memory watchdog started (log: ~/.orq/watchdog.log, incidents: ~/.orq/incidents/watchdog.jsonl)."
+}
+start_memory_watchdog || true
+
 echo "Container ready."
 
 exec "$@"

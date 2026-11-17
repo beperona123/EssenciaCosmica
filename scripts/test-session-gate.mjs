@@ -14,6 +14,10 @@
  * When another session already holds a lock and PLAYWRIGHT_WORKERS isn't set, the
  * command gets PLAYWRIGHT_WORKERS=1 (e2e's default is 3; Jest ignores it).
  *
+ * Every test suite (unit, integration, e2e) first takes the machine-wide heavy slot, then waits
+ * until the devenv cgroup has the memory its class needs, and exits 75 if it never does
+ * (fix-devenv-memory-freeze: one suite at a time; the container froze at its limit on 2026-11-17).
+ *
  * Skipped (command runs directly) under CI, or when Postgres can't be reached —
  * the gate must never be the reason tests can't run.
  */
@@ -24,7 +28,32 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import pg from 'pg';
 import { installSignalForwarding, reapWorktreeStartServers, waitForForeignDevOrQaLock } from './lib/devServerProbe.mjs';
-import { HEAVY_LOCK_NAMESPACE, acquireHeavySlot, heavySlotCount, isHeavyCommand } from './lib/heavySlot.mjs';
+import {
+  HEAVY_LOCK_NAMESPACE,
+  acquireHeavySlot,
+  heavySlotCount,
+  isHeavyCommand,
+  memoryNeedBytes,
+  suiteClass,
+  waitForHeadroom,
+} from './lib/heavySlot.mjs';
+
+/** The devenv cgroup's limit and anonymous memory (fix-devenv-memory-freeze, design D1). */
+function readCgroupMemory() {
+  try {
+    const maxText = readFileSync('/sys/fs/cgroup/memory.max', 'utf8').trim();
+    const stat = readFileSync('/sys/fs/cgroup/memory.stat', 'utf8');
+    return {
+      maxBytes: maxText === 'max' ? null : Number(maxText),
+      anonBytes: Number(/^anon\s+(\d+)/m.exec(stat)?.[1] ?? 0),
+    };
+  } catch {
+    return { maxBytes: null, anonBytes: 0 };
+  }
+}
+
+/** Exit code when a suite never got the memory it needs (EX_TEMPFAIL: retry later, not a test failure). */
+const NO_MEMORY_EXIT = 75;
 
 function writeGateStartSnapshot() {
   try {
@@ -200,6 +229,11 @@ if (isDirectExecution) {
       env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS = '480000';
     }
   }
+  // Playwright runs: stop any `next start` this worktree still has from a killed earlier run (it
+  // would hold the e2e port and 0.5-1 GB) and anything this run leaves behind. Before the memory
+  // check, so an orphan of this worktree does not count against the headroom.
+  const runsPlaywright = path.basename(command) === 'playwright';
+  let reapedBefore = false;
   let client = process.env.CI ? null : await connect();
   if (client) {
     try {
@@ -211,6 +245,26 @@ if (isDirectExecution) {
             (await client.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [HEAVY_LOCK_NAMESPACE, slot])).rows[0].ok,
         });
         if (waitedMs > 1_000) console.log(`[test-session-gate] heavy slot acquired after ${Math.round(waitedMs / 1000)}s.`);
+        if (runsPlaywright) {
+          await reapLeftoverWebServers('antes do e2e');
+          reapedBefore = true;
+        }
+        // Holding the slot, wait for the memory this suite class needs (design D2).
+        const cls = suiteClass(command, args);
+        const memory = await waitForHeadroom({
+          read: readCgroupMemory,
+          needBytes: memoryNeedBytes(cls),
+          maxWaitMs: Number(process.env.GATE_MEMORY_WAIT_MIN ?? 20) * 60_000,
+        });
+        if (!memory.ok) {
+          console.error(
+            `[test-session-gate] not enough memory for the ${cls} suite after ${Math.round(memory.waitedMs / 60_000)} min: ${memory.reason}. ` +
+              'Not starting it (that is how the container froze on 2026-11-17). Stop qa:dev or another session and retry.',
+          );
+          await client.end().catch(() => {});
+          process.exit(NO_MEMORY_EXIT);
+        }
+        if (memory.waitedMs > 1_000) console.log(`[test-session-gate] memory available after ${Math.round(memory.waitedMs / 1000)}s.`);
       }
       const { contended } = await acquire(client);
       writeGateStartSnapshot();
@@ -232,10 +286,7 @@ if (isDirectExecution) {
       client = null;
     }
   }
-  // Playwright runs: stop any `next start` this worktree still has from a killed earlier run (it
-  // would hold the e2e port and 0.5-1 GB) and anything this run leaves behind.
-  const runsPlaywright = path.basename(command) === 'playwright';
-  if (runsPlaywright) await reapLeftoverWebServers('antes do e2e');
+  if (runsPlaywright && !reapedBefore) await reapLeftoverWebServers('antes do e2e');
   const code = await run(env);
   if (runsPlaywright) await reapLeftoverWebServers('depois do e2e');
   await client?.end().catch(() => {});
