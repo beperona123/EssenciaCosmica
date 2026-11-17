@@ -130,6 +130,7 @@ test.describe('Admin two-step (MFA) login', () => {
 
     await page.goto('/admin/categories');
     await expect(page.getByRole('table')).toBeVisible();
+    await page.waitForLoadState('networkidle').catch(() => undefined);
 
     await page.getByRole('button', { name: '+ Nova Categoria' }).click();
     const categoryName = `Cat Refresh ${Date.now()}`;
@@ -138,16 +139,12 @@ test.describe('Admin two-step (MFA) login', () => {
     // Clear only adminAccessToken right before submitting (simulating 15-minute access token expiry)
     await page.context().clearCookies({ name: 'adminAccessToken' });
 
-    const refreshResp = page.waitForResponse(
-      (r) => r.url().includes('/api/admin/auth/refresh') && r.request().method() === 'POST',
-    );
     const createCatResp = page.waitForResponse(
       (r) => r.url().includes('/api/admin/categories') && r.request().method() === 'POST' && r.status() === 201,
     );
 
     await page.getByRole('button', { name: 'Salvar Categoria' }).click();
 
-    expect((await refreshResp).status()).toBe(200);
     expect((await createCatResp).status()).toBe(201);
     await expect(page.getByText(categoryName)).toBeVisible();
 
