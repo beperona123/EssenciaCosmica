@@ -96,9 +96,26 @@ export async function waitForHeadroom({
   }
 }
 
+/** Heavy slots `qa:dev start` try-locks; `GATE_HEAVY_SLOTS` is capped to it so no suite hides above. */
+export const MAX_HEAVY_SLOTS = 16;
+
 export function heavySlotCount(env = process.env) {
   const parsed = Number.parseInt(env.GATE_HEAVY_SLOTS ?? '', 10);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, MAX_HEAVY_SLOTS) : 1;
+}
+
+/**
+ * Takes a heavy slot, then checks for a dev server or QA lock that started meanwhile
+ * (`qa:dev start` claims the slots until its QA lock is written). If one is there, gives the slot
+ * back before waiting, so an idle wait never holds the machine-wide slot (fix-devenv-memory-followups).
+ */
+export async function acquireHeavySlotClear({ acquire, release, blocked, waitClear }) {
+  for (;;) {
+    const slot = await acquire();
+    if (!(await blocked())) return slot;
+    await release(slot);
+    await waitClear();
+  }
 }
 
 /**

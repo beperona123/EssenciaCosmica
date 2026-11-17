@@ -36,9 +36,10 @@ export function parseCgroup({ max, stat, pressure }) {
 /**
  * Reads the devenv cgroup (`root`, default `/sys/fs/cgroup`): the one reader shared by the watchdog
  * and the test-session gate (fix-devenv-memory-followups). Missing `memory.pressure` or
- * `memory.swap.current` count as 0; an unreadable cgroup reports no limit.
+ * `memory.swap.current` count as 0. An unreadable `memory.max`/`memory.stat` reports no limit, or
+ * throws with `strict` (the watchdog: blind must be loud).
  */
-export function readCgroupMemory(root = '/sys/fs/cgroup') {
+export function readCgroupMemory(root = '/sys/fs/cgroup', { strict = false } = {}) {
   const read = (file, fallback) => {
     try {
       return readFileSync(path.join(root, file), 'utf8');
@@ -48,7 +49,10 @@ export function readCgroupMemory(root = '/sys/fs/cgroup') {
   };
   const max = read('memory.max', null);
   const stat = read('memory.stat', null);
-  if (max === null || stat === null) return { maxBytes: null, anonBytes: 0, psiFull10: 0, swapBytes: 0 };
+  if (max === null || stat === null) {
+    if (strict) throw new Error(`cannot read ${path.join(root, max === null ? 'memory.max' : 'memory.stat')}`);
+    return { maxBytes: null, anonBytes: 0, psiFull10: 0, swapBytes: 0 };
+  }
   const sample = parseCgroup({ max, stat, pressure: read('memory.pressure', '') });
   const swapBytes = Number(read('memory.swap.current', '0').trim());
   return { ...sample, swapBytes: Number.isFinite(swapBytes) ? swapBytes : 0 };

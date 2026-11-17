@@ -16,7 +16,14 @@ export function waitForHeadroom(options: {
   pollMs?: number;
   maxWaitMs?: number;
 }): Promise<{ ok: boolean; waitedMs: number; reason?: string }>;
+export const MAX_HEAVY_SLOTS: number;
 export function heavySlotCount(env?: Record<string, string | undefined>): number;
+export function acquireHeavySlotClear(options: {
+  acquire: () => Promise<number>;
+  release: (slot: number) => Promise<void>;
+  blocked: () => Promise<boolean>;
+  waitClear: () => Promise<void>;
+}): Promise<number>;
 export function acquireHeavySlot(options: {
   tryLock: (slot: number) => Promise<boolean>;
   slots: number;

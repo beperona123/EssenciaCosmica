@@ -26,11 +26,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
-import { installSignalForwarding, reapWorktreeStartServers, waitForForeignDevOrQaLock } from './lib/devServerProbe.mjs';
+import { findForeignDevOrQaLock, installSignalForwarding, reapWorktreeStartServers, waitForForeignDevOrQaLock } from './lib/devServerProbe.mjs';
 import { readCgroupMemory } from './lib/memoryWatchdog.mjs';
 import {
   HEAVY_LOCK_NAMESPACE,
   acquireHeavySlot,
+  acquireHeavySlotClear,
   adminDatabaseUrl,
   heavySlotCount,
   isHeavyCommand,
@@ -58,9 +59,12 @@ function writeGateStartSnapshot() {
       oom_kill = Number.parseInt(raw.match(/^oom_kill\s+(\d+)/m)?.[1] ?? '0', 10);
     }
     let memoryPressureSomeAvg10 = 0;
+    let memoryPressureFullTotalUs = 0;
     if (existsSync('/sys/fs/cgroup/memory.pressure')) {
       const raw = readFileSync('/sys/fs/cgroup/memory.pressure', 'utf8');
       memoryPressureSomeAvg10 = Number.parseFloat(raw.match(/^some\s+avg10=([\d.]+)/m)?.[1] ?? '0');
+      // Full-stall time so far: triage compares it with its own reading to see the run's stall.
+      memoryPressureFullTotalUs = Number.parseInt(raw.match(/^full\s.*?total=(\d+)/m)?.[1] ?? '0', 10);
     }
     let cpuNrThrottled = 0;
     if (existsSync('/sys/fs/cgroup/cpu.stat')) {
@@ -72,6 +76,7 @@ function writeGateStartSnapshot() {
       loadavg,
       memoryEvents: { max, oom, oom_kill },
       memoryPressureSomeAvg10,
+      memoryPressureFullTotalUs,
       cpuNrThrottled,
       memoryCurrentBytes: 0,
       memoryMaxBytes: 0,
@@ -215,23 +220,35 @@ if (isDirectExecution) {
   if (client) {
     try {
       if (isHeavyCommand(command, args)) {
-        // Heavy slot first, then a session slot: a waiting heavy run never holds a session.
-        const { waitedMs } = await acquireHeavySlot({
-          slots: heavySlotCount(),
-          tryLock: async (slot) =>
-            (await client.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [HEAVY_LOCK_NAMESPACE, slot])).rows[0].ok,
-        });
-        if (waitedMs > 1_000) console.log(`[test-session-gate] heavy slot acquired after ${Math.round(waitedMs / 1000)}s.`);
-        // Check again now that the slot is ours: `qa:dev start` claims the heavy slots until it has
-        // written the QA lock, so a dev server that passed its check before we took the slot shows up
-        // here (fix-devenv-memory-followups). Without this, both checks could pass in one window.
+        // Heavy slot first, then a session slot: a waiting heavy run never holds a session. Holding
+        // the slot, look again for a dev server or QA lock: `qa:dev start` claims the slots until its
+        // QA lock is written, so one that passed its check before we took the slot shows up here; if
+        // so, give the slot back and wait without it (fix-devenv-memory-followups).
+        const heavyStartedAt = Date.now();
         try {
-          await waitForForeignDevOrQaLock();
+          await acquireHeavySlotClear({
+            acquire: async () =>
+              (
+                await acquireHeavySlot({
+                  slots: heavySlotCount(),
+                  tryLock: async (slot) =>
+                    (await client.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [HEAVY_LOCK_NAMESPACE, slot])).rows[0].ok,
+                })
+              ).slot,
+            release: async (slot) => {
+              await client.query('SELECT pg_advisory_unlock($1, $2)', [HEAVY_LOCK_NAMESPACE, slot]);
+            },
+            blocked: async () => findForeignDevOrQaLock() !== null,
+            waitClear: () => waitForForeignDevOrQaLock(),
+          });
         } catch (err) {
-          console.error(err instanceof Error ? err.message : String(err));
+          if (!(err instanceof Error && err.message.startsWith('[test-session-gate] Recusado'))) throw err;
+          console.error(err.message);
           await client.end().catch(() => {});
           process.exit(1);
         }
+        const waitedMs = Date.now() - heavyStartedAt;
+        if (waitedMs > 1_000) console.log(`[test-session-gate] heavy slot acquired after ${Math.round(waitedMs / 1000)}s.`);
         if (runsPlaywright) {
           await reapLeftoverWebServers('antes do e2e');
           reapedBefore = true;
