@@ -347,6 +347,30 @@ describe('<ReservationExpiryHost />', () => {
       await waitFor(() => expect(useCartStore.getState().pendingOrder).toBeNull());
       expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument();
     });
+
+    it('recovers from a transient error right after the deadline without stalling for the full grace period', async () => {
+      jest.useFakeTimers();
+      try {
+        mockGet
+          .mockResolvedValueOnce({ data: { data: { id: 'ord-1', status: 'AWAITING_PAYMENT' } } })
+          .mockRejectedValueOnce({ response: { status: 503 } })
+          .mockResolvedValueOnce({ data: { data: { id: 'ord-1', status: 'CANCELLED' } } });
+        useCartStore.setState({
+          pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 1_000).toISOString(), lines: [{ productId: 'p1', quantity: 2 }] },
+        });
+        reservations('unreserved');
+        render(<ReservationExpiryHost />);
+
+        await act(async () => { await jest.advanceTimersByTimeAsync(5_000); });
+        expect(useCartStore.getState().pendingOrder?.id).toBe('ord-1');
+
+        await act(async () => { await jest.advanceTimersByTimeAsync(15_000); });
+        expect(useCartStore.getState().pendingOrder).toBeNull();
+        expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   describe('outside checkout (/carrinho) — calm UX', () => {
