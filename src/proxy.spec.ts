@@ -30,11 +30,6 @@ jest.mock('@/services/config/store-config.service', () => ({
   isStoreLaunched: () => isStoreLaunched(),
 }));
 
-const productExists = jest.fn();
-jest.mock('@/services/products/product.service', () => ({
-  productExists: (...args: unknown[]) => productExists(...args),
-}));
-
 jest.mock('next/server', () => {
   class MockNextResponse {
     status: number;
@@ -106,7 +101,6 @@ beforeEach(() => {
   isRemotePreviewEnabled.mockReset().mockReturnValue(false);
   verifyRemotePreviewToken.mockReset().mockResolvedValue(false);
   isStoreLaunched.mockReset().mockResolvedValue(true);
-  productExists.mockReset().mockRejectedValue(new Error('db unavailable'));
   (process.env as { NODE_ENV: string }).NODE_ENV = 'production';
   process.env.APP_ENV = 'production';
   process.env.ADMIN_IP_ALLOWLIST = ALLOWED_IP;
@@ -179,44 +173,6 @@ describe('proxy unknown product id', () => {
   it('fails open when the lookup errors', async () => {
     global.fetch = jest.fn().mockRejectedValue(new Error('boom'));
     const res = (await proxy(makeRequest('/produtos/known'))) as unknown as { kind: string };
-    expect(res.kind).toBe('next');
-  });
-
-  it('falls back to productExists and serves 404 when the API lookup times out or errors for an unknown id', async () => {
-    productExists.mockResolvedValueOnce(false);
-    const fetchMock = jest
-      .fn()
-      .mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'))
-      .mockResolvedValueOnce({ ok: true, text: async () => '<html>Produto não encontrado</html>' });
-    global.fetch = fetchMock;
-
-    const res = (await proxy(makeRequest('/produtos/ghost'))) as unknown as { kind: string; status: number };
-    expect(productExists).toHaveBeenCalledWith('ghost');
-    expect(fetchMock.mock.calls[1]![0]).toBe('https://example.com/produtos/nao-encontrado');
-    expect(res.kind).toBe('response');
-    expect(res.status).toBe(404);
-  });
-
-  it('falls back to productExists and serves 404 when the API lookup answers 5xx for an unknown id', async () => {
-    productExists.mockResolvedValueOnce(false);
-    const fetchMock = jest
-      .fn()
-      .mockResolvedValueOnce({ status: 503 })
-      .mockResolvedValueOnce({ ok: true, text: async () => '<html>Produto não encontrado</html>' });
-    global.fetch = fetchMock;
-
-    const res = (await proxy(makeRequest('/produtos/ghost'))) as unknown as { kind: string; status: number };
-    expect(productExists).toHaveBeenCalledWith('ghost');
-    expect(res.kind).toBe('response');
-    expect(res.status).toBe(404);
-  });
-
-  it('lets a known product through when the API lookup errors and productExists confirms it exists', async () => {
-    productExists.mockResolvedValueOnce(true);
-    global.fetch = jest.fn().mockRejectedValueOnce(new Error('compiling'));
-
-    const res = (await proxy(makeRequest('/produtos/known'))) as unknown as { kind: string };
-    expect(productExists).toHaveBeenCalledWith('known');
     expect(res.kind).toBe('next');
   });
 

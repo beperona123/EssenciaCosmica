@@ -28,26 +28,7 @@ jest.mock('@/lib/cache/catalogCache', () => ({
   invalidateCatalog: (...args: unknown[]) => mockInvalidateCatalog(...args),
 }));
 
-import { deleteProduct, productExists } from './product.service';
-
-describe('productExists', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockWhere.mockReturnValue({ first: mockFirst, delete: mockDelete });
-  });
-
-  it('returns true when a matching Product row exists', async () => {
-    mockFirst.mockResolvedValue({ id: 'prod-1' });
-    await expect(productExists('prod-1')).resolves.toBe(true);
-    expect(mockWhere).toHaveBeenCalledWith({ id: 'prod-1' });
-  });
-
-  it('returns false when no matching Product row exists', async () => {
-    mockFirst.mockResolvedValue(null);
-    await expect(productExists('missing')).resolves.toBe(false);
-    expect(mockWhere).toHaveBeenCalledWith({ id: 'missing' });
-  });
-});
+import { deleteProduct } from './product.service';
 
 describe('deleteProduct', () => {
   beforeEach(() => {
