@@ -14,6 +14,11 @@ export const DEFAULT_THRESHOLDS = Object.freeze({
   strikes: 3,
   /** Without strikes for this long, the level goes back to 0. */
   quietResetMs: 60_000,
+  /**
+   * Minimum time between two actions: longer than level 1's SIGINT-to-SIGKILL grace (10 s) plus
+   * the time the kernel needs to reclaim, so a level only fires if the previous one did not help.
+   */
+  escalateAfterMs: 20_000,
 });
 
 /** Parses cgroup v2 `memory.max`, `memory.stat` and `memory.pressure` contents. */
@@ -26,7 +31,7 @@ export function parseCgroup({ max, stat, pressure }) {
 }
 
 export function initialState() {
-  return { strikes: 0, level: 0, lastStrikeAt: null };
+  return { strikes: 0, level: 0, lastStrikeAt: null, lastActionAt: null };
 }
 
 function isStrike(sample, t) {
@@ -40,14 +45,18 @@ function isStrike(sample, t) {
 export function nextState(state, sample, nowMs, t = DEFAULT_THRESHOLDS) {
   if (isStrike(sample, t)) {
     const strikes = state.strikes + 1;
-    if (strikes >= t.strikes) {
-      const level = Math.min(state.level + 1, 3);
-      return { state: { strikes: 0, level, lastStrikeAt: nowMs }, action: level };
+    const settled = state.lastActionAt === null || nowMs - state.lastActionAt >= t.escalateAfterMs;
+    if (strikes >= t.strikes && settled && state.level < 3) {
+      const level = state.level + 1;
+      return { state: { strikes: 0, level, lastStrikeAt: nowMs, lastActionAt: nowMs }, action: level };
     }
     return { state: { ...state, strikes, lastStrikeAt: nowMs }, action: null };
   }
   const quiet = state.lastStrikeAt === null || nowMs - state.lastStrikeAt >= t.quietResetMs;
-  return { state: { strikes: 0, level: quiet ? 0 : state.level, lastStrikeAt: state.lastStrikeAt }, action: null };
+  return {
+    state: quiet ? initialState() : { ...state, strikes: 0 },
+    action: null,
+  };
 }
 
 const base = (file) => String(file ?? '').split('/').pop();
@@ -83,7 +92,6 @@ export function classifyProcess(argv) {
     script.includes('/jest-worker/') ||
     (script.endsWith('/.bin/playwright') && sub === 'test') ||
     (script.endsWith('/.bin/next') && (sub === 'build' || sub === 'start')) ||
-    /^next-server\b/.test(exe) ||
     ((/chrom|headless_shell/.test(exeName)) && argv.some((arg) => String(arg).startsWith('--headless')))
   ) {
     return 'test';

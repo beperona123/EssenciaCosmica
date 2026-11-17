@@ -229,6 +229,11 @@ if (isDirectExecution) {
       env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS = '480000';
     }
   }
+  // Playwright runs: stop any `next start` this worktree still has from a killed earlier run (it
+  // would hold the e2e port and 0.5-1 GB) and anything this run leaves behind. Before the memory
+  // check, so an orphan of this worktree does not count against the headroom.
+  const runsPlaywright = path.basename(command) === 'playwright';
+  let reapedBefore = false;
   let client = process.env.CI ? null : await connect();
   if (client) {
     try {
@@ -240,6 +245,10 @@ if (isDirectExecution) {
             (await client.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [HEAVY_LOCK_NAMESPACE, slot])).rows[0].ok,
         });
         if (waitedMs > 1_000) console.log(`[test-session-gate] heavy slot acquired after ${Math.round(waitedMs / 1000)}s.`);
+        if (runsPlaywright) {
+          await reapLeftoverWebServers('antes do e2e');
+          reapedBefore = true;
+        }
         // Holding the slot, wait for the memory this suite class needs (design D2).
         const cls = suiteClass(command, args);
         const memory = await waitForHeadroom({
@@ -277,10 +286,7 @@ if (isDirectExecution) {
       client = null;
     }
   }
-  // Playwright runs: stop any `next start` this worktree still has from a killed earlier run (it
-  // would hold the e2e port and 0.5-1 GB) and anything this run leaves behind.
-  const runsPlaywright = path.basename(command) === 'playwright';
-  if (runsPlaywright) await reapLeftoverWebServers('antes do e2e');
+  if (runsPlaywright && !reapedBefore) await reapLeftoverWebServers('antes do e2e');
   const code = await run(env);
   if (runsPlaywright) await reapLeftoverWebServers('depois do e2e');
   await client?.end().catch(() => {});
