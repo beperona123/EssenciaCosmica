@@ -252,6 +252,16 @@ if (isDirectExecution) {
             (await client.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [HEAVY_LOCK_NAMESPACE, slot])).rows[0].ok,
         });
         if (waitedMs > 1_000) console.log(`[test-session-gate] heavy slot acquired after ${Math.round(waitedMs / 1000)}s.`);
+        // Check again now that the slot is ours: `qa:dev start` claims the heavy slots until it has
+        // written the QA lock, so a dev server that passed its check before we took the slot shows up
+        // here (fix-devenv-memory-followups). Without this, both checks could pass in one window.
+        try {
+          await waitForForeignDevOrQaLock();
+        } catch (err) {
+          console.error(err instanceof Error ? err.message : String(err));
+          await client.end().catch(() => {});
+          process.exit(1);
+        }
         if (runsPlaywright) {
           await reapLeftoverWebServers('antes do e2e');
           reapedBefore = true;
