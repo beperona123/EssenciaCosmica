@@ -120,6 +120,7 @@
     "scripts/qa-capture.ts",
     "scripts/lib/qaCapture.ts",
     "scripts/lib/visualEvidence.ts",
+    "scripts/lib/codeReviewRecord.ts",
     "scripts/lib/devServerProbe.*",
     "scripts/agents-check.ts",
     "scripts/agents-sync.ts",
