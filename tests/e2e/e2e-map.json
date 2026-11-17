@@ -100,6 +100,7 @@
     "scripts/lib/gateVerdict.ts",
     "scripts/lib/gateConcurrency.ts",
     "scripts/lib/gateImpact.ts",
+    "scripts/lib/e2eFlake.ts",
     "scripts/lib/testIntegrity.ts",
     "scripts/lib/heavySlot.mjs",
     "scripts/devenv-watchdog.mjs",
