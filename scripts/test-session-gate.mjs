@@ -35,6 +35,8 @@ import {
   adminDatabaseUrl,
   heavySlotCount,
   isHeavyCommand,
+  acquireSlotWithHeadroom,
+  headroomVerdict,
   memoryNeedBytes,
   suiteClass,
   waitForHeadroom,
@@ -224,22 +226,40 @@ if (isDirectExecution) {
         // the slot, look again for a dev server or QA lock: `qa:dev start` claims the slots until its
         // QA lock is written, so one that passed its check before we took the slot shows up here; if
         // so, give the slot back and wait without it (fix-devenv-memory-followups).
+        // Memory first, without the slot; then the slot, then memory again (fix-test-gate-slot-deadlock:
+        // an e2e that held the slot while waiting 20 min for memory blocked the very runs that would free it).
         const heavyStartedAt = Date.now();
+        const cls = suiteClass(command, args);
+        const needBytes = memoryNeedBytes(cls);
+        let admitted;
         try {
-          await acquireHeavySlotClear({
-            acquire: async () =>
-              (
-                await acquireHeavySlot({
-                  slots: heavySlotCount(),
-                  tryLock: async (slot) =>
-                    (await client.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [HEAVY_LOCK_NAMESPACE, slot])).rows[0].ok,
-                })
-              ).slot,
+          admitted = await acquireSlotWithHeadroom({
+            waitHeadroom: () =>
+              waitForHeadroom({
+                read: () => readCgroupMemory(),
+                needBytes,
+                maxWaitMs: Number(process.env.GATE_MEMORY_WAIT_MIN ?? 20) * 60_000,
+              }),
+            acquire: () =>
+              acquireHeavySlotClear({
+                acquire: async () =>
+                  (
+                    await acquireHeavySlot({
+                      slots: heavySlotCount(),
+                      tryLock: async (slot) =>
+                        (await client.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [HEAVY_LOCK_NAMESPACE, slot])).rows[0].ok,
+                    })
+                  ).slot,
+                release: async (slot) => {
+                  await client.query('SELECT pg_advisory_unlock($1, $2)', [HEAVY_LOCK_NAMESPACE, slot]);
+                },
+                blocked: async () => findForeignDevOrQaLock() !== null,
+                waitClear: () => waitForForeignDevOrQaLock(),
+              }),
             release: async (slot) => {
               await client.query('SELECT pg_advisory_unlock($1, $2)', [HEAVY_LOCK_NAMESPACE, slot]);
             },
-            blocked: async () => findForeignDevOrQaLock() !== null,
-            waitClear: () => waitForForeignDevOrQaLock(),
+            headroomOk: () => headroomVerdict(readCgroupMemory(), needBytes).ok,
           });
         } catch (err) {
           if (!(err instanceof Error && err.message.startsWith('[test-session-gate] Recusado'))) throw err;
@@ -247,28 +267,20 @@ if (isDirectExecution) {
           await client.end().catch(() => {});
           process.exit(1);
         }
-        const waitedMs = Date.now() - heavyStartedAt;
-        if (waitedMs > 1_000) console.log(`[test-session-gate] heavy slot acquired after ${Math.round(waitedMs / 1000)}s.`);
-        if (runsPlaywright) {
-          await reapLeftoverWebServers('antes do e2e');
-          reapedBefore = true;
-        }
-        // Holding the slot, wait for the memory this suite class needs (design D2).
-        const cls = suiteClass(command, args);
-        const memory = await waitForHeadroom({
-          read: () => readCgroupMemory(),
-          needBytes: memoryNeedBytes(cls),
-          maxWaitMs: Number(process.env.GATE_MEMORY_WAIT_MIN ?? 20) * 60_000,
-        });
-        if (!memory.ok) {
+        if (!admitted.ok) {
           console.error(
-            `[test-session-gate] not enough memory for the ${cls} suite after ${Math.round(memory.waitedMs / 60_000)} min: ${memory.reason}. ` +
+            `[test-session-gate] not enough memory for the ${cls} suite after ${Math.round(admitted.waitedMs / 60_000)} min: ${admitted.reason}. ` +
               'Not starting it (that is how the container froze on 2026-11-17). Stop qa:dev or another session and retry.',
           );
           await client.end().catch(() => {});
           process.exit(NO_MEMORY_EXIT);
         }
-        if (memory.waitedMs > 1_000) console.log(`[test-session-gate] memory available after ${Math.round(memory.waitedMs / 1000)}s.`);
+        const waitedMs = Date.now() - heavyStartedAt;
+        if (waitedMs > 1_000) console.log(`[test-session-gate] heavy slot and memory acquired after ${Math.round(waitedMs / 1000)}s.`);
+        if (runsPlaywright) {
+          await reapLeftoverWebServers('antes do e2e');
+          reapedBefore = true;
+        }
       }
       const { contended } = await acquire(client);
       writeGateStartSnapshot();
