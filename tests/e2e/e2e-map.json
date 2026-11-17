@@ -76,6 +76,8 @@
     "fix-permissions.sh",
     "scripts/git-credential-env.sh",
     "scripts/gh-shim.sh",
+    "scripts/wrangler-shim.sh",
+    "scripts/wrangler-shim.spec.ts",
     "antigravity_key.pub",
     ".gitignore",
     ".gitattributes",
