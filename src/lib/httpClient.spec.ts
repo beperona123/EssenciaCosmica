@@ -136,7 +136,7 @@ describe('httpClient — auth refresh interceptor', () => {
     expect(redirectMock.mock.calls[0][0]).toMatch(/\/login\?(returnTo|next)=%2Fcheckout%2Fpix/);
   });
 
-  it('does not intercept /api/auth/* or /api/admin/* 401s', async () => {
+  it('does not intercept /api/auth/* or /api/admin/auth/* 401s, and never uses the storefront refresh for admin calls', async () => {
     let callCount = 0;
     client.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
       callCount++;
@@ -237,5 +237,136 @@ describe('httpClient — refused refresh on auth pages and concurrent 401s', () 
     await expect(client.get('/api/orders/2')).rejects.toBeDefined();
 
     expect(redirectMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('httpClient — admin session refresh (fix-admin-session-api-refresh)', () => {
+  let client: AxiosInstance;
+  let refreshMock: jest.Mock<Promise<void>, []>;
+  let adminRefreshMock: jest.Mock<Promise<void>, []>;
+  let redirectMock: jest.Mock<void, [string]>;
+  let calls: string[];
+  let expiredUntil: number;
+
+  const attachFresh = (currentPath: string) => {
+    let attach!: typeof attachAuthRefreshInterceptor;
+    jest.isolateModules(() => {
+      ({ attachAuthRefreshInterceptor: attach } = jest.requireActual<typeof import('./httpClient')>('./httpClient'));
+    });
+    attach(client, {
+      refreshFn: refreshMock,
+      adminRefreshFn: adminRefreshMock,
+      onRedirect: redirectMock,
+      getCurrentPath: () => currentPath,
+    });
+  };
+
+  beforeEach(() => {
+    client = axios.create();
+    refreshMock = jest.fn().mockResolvedValue(undefined);
+    adminRefreshMock = jest.fn().mockResolvedValue(undefined);
+    redirectMock = jest.fn();
+    calls = [];
+    expiredUntil = Infinity;
+    // The first `expiredUntil` calls answer like requireAdmin with an expired token.
+    client.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
+      calls.push(config.url ?? '');
+      if (calls.length <= expiredUntil) {
+        return Promise.reject({
+          config,
+          response: {
+            status: 401,
+            data: { error: 'Sessão expirada.', code: 'TOKEN_EXPIRED' },
+            headers: {},
+            statusText: 'Unauthorized',
+            config,
+          },
+        });
+      }
+      return { data: { ok: true, url: config.url }, status: 200, statusText: 'OK', headers: {}, config };
+    };
+  });
+
+  it('refreshes the admin session once and retries the admin call', async () => {
+    attachFresh('/admin/products/1');
+    expiredUntil = 1;
+
+    const res = await client.put('/api/admin/products/1', { name: 'x' });
+
+    expect(res.data).toEqual({ ok: true, url: '/api/admin/products/1' });
+    expect(adminRefreshMock).toHaveBeenCalledTimes(1);
+    expect(refreshMock).not.toHaveBeenCalled();
+    expect(calls).toEqual(['/api/admin/products/1', '/api/admin/products/1']);
+    expect(redirectMock).not.toHaveBeenCalled();
+  });
+
+  it('three admin calls expiring together share one refresh and are all retried', async () => {
+    attachFresh('/admin');
+    expiredUntil = 3;
+
+    const results = await Promise.all([
+      client.get('/api/admin/dashboard'),
+      client.get('/api/admin/tasks'),
+      client.get('/api/admin/batches'),
+    ]);
+
+    expect(adminRefreshMock).toHaveBeenCalledTimes(1);
+    expect(results.map((r) => r.data.ok)).toEqual([true, true, true]);
+    expect(calls).toHaveLength(6);
+  });
+
+  it('retries only once: a second 401 after the refresh is returned to the caller', async () => {
+    attachFresh('/admin');
+
+    await expect(client.get('/api/admin/dashboard')).rejects.toBeDefined();
+
+    expect(adminRefreshMock).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('sends the admin to /admin/login with the session-ended reason when the refresh fails, once', async () => {
+    attachFresh('/admin/products/1');
+    adminRefreshMock.mockRejectedValue(new Error('refresh refused'));
+
+    await Promise.all([
+      expect(client.get('/api/admin/products/1')).rejects.toBeDefined(),
+      expect(client.get('/api/admin/categories')).rejects.toBeDefined(),
+    ]);
+
+    expect(calls).toHaveLength(2);
+    expect(redirectMock).toHaveBeenCalledTimes(1);
+    expect(redirectMock).toHaveBeenCalledWith('/admin/login?reason=session-expired');
+  });
+
+  it('does not redirect when already on /admin/login', async () => {
+    attachFresh('/admin/login?reason=session-expired');
+    adminRefreshMock.mockRejectedValue(new Error('refresh refused'));
+
+    await expect(client.get('/api/admin/dashboard')).rejects.toBeDefined();
+
+    expect(redirectMock).not.toHaveBeenCalled();
+  });
+
+  it('leaves a 403 (forbidden: IP or role) alone', async () => {
+    attachFresh('/admin');
+    client.defaults.adapter = async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> =>
+      Promise.reject({
+        config,
+        response: { status: 403, data: { error: 'Acesso não autorizado.', code: 'AUTHORIZATION_ERROR' }, headers: {}, statusText: 'Forbidden', config },
+      });
+
+    await expect(client.get('/api/admin/dashboard')).rejects.toBeDefined();
+
+    expect(adminRefreshMock).not.toHaveBeenCalled();
+    expect(redirectMock).not.toHaveBeenCalled();
+  });
+
+  it('never refreshes for the admin auth endpoints themselves', async () => {
+    attachFresh('/admin/login');
+
+    await expect(client.post('/api/admin/auth/refresh')).rejects.toBeDefined();
+    await expect(client.post('/api/admin/auth/verify-otp')).rejects.toBeDefined();
+
+    expect(adminRefreshMock).not.toHaveBeenCalled();
   });
 });

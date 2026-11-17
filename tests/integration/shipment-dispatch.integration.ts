@@ -252,7 +252,7 @@ function print(token: string | null, shipmentId: string) {
 describe('POST /api/admin/shipments/dispatch (DB integration)', () => {
   it('rejects a request with no admin token', async () => {
     const res = await dispatch(null, [crypto.randomUUID()]);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('dispatches a batch of eligible shipments and returns per-shipment results', async () => {
@@ -314,7 +314,7 @@ describe('POST /api/admin/shipments/dispatch (DB integration)', () => {
 describe('POST /api/admin/shipments/[id]/print (DB integration)', () => {
   it('rejects a request with no admin token', async () => {
     const res = await print(null, crypto.randomUUID());
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('prints a LABEL_PURCHASED shipment, storing the label URL and moving it to PRINTED', async () => {

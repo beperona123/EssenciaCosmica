@@ -152,7 +152,7 @@ describe('POST /api/admin/orders/[id]/nfe/manual (DB integration)', () => {
   it('refuses a request without an admin token', async () => {
     const orderId = await seedPaidOrder();
     const res = await upload('', orderId);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('records an AUTHORIZED MANUAL document from a valid XML + DANFE and stores both files in S3', async () => {

@@ -105,7 +105,7 @@ describe('Admin Auth MFA Integration (DB + Redis)', () => {
 
   it('rejects the dashboard route when no admin token is present', async () => {
     const res = await dashboardGET(dashboardRequest());
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('rejects the dashboard route for a non-admin token', async () => {
@@ -120,7 +120,7 @@ describe('Admin Auth MFA Integration (DB + Redis)', () => {
     const { accessToken } = await AuthService.login('customer-mfa@test.com', ADMIN_PASSWORD, '127.0.0.1');
 
     const res = await dashboardGET(dashboardRequest(accessToken));
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('returns 429 (RateLimitError) after repeated MFA verification failures for one email', async () => {

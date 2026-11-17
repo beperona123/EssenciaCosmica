@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import axios from 'axios';
 import { apiErrorMessage, hasErrorResponse } from '@/lib/httpError';
 import { Typography } from '@/reusable/ui/typography';
@@ -11,6 +11,8 @@ import { appToast } from '@/lib/toast';
 
 export default function AdminLogin() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const sessionExpired = searchParams?.get('reason') === 'session-expired';
   const [step, setStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -74,6 +76,12 @@ export default function AdminLogin() {
             Acesso restrito ao painel administrativo.
           </Typography>
         </div>
+
+        {sessionExpired && (
+          <Typography variant="body" color="light-bg" className="mb-4 text-center text-error">
+            Sua sessão terminou. Entre novamente.
+          </Typography>
+        )}
 
         {step === 1 ? (
           <form onSubmit={handleRequestOTP} className="space-y-4">

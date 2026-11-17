@@ -106,7 +106,7 @@ afterAll(async () => {
 describe('GET /api/admin/users — DB-level customer list', () => {
   it('rejects a non-admin', async () => {
     const res = await usersGET(authedGET('http://localhost/api/admin/users', 'not-a-token'));
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('caps limit at 100', async () => {

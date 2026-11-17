@@ -113,4 +113,48 @@ test.describe('Admin two-step (MFA) login', () => {
     await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
     await expect(page.locator('#admin-mfa-code')).toHaveCount(0);
   });
+
+  test('refreshes an expired adminAccessToken on an admin API call and redirects to /admin/login when refresh fails', async ({ page }) => {
+    const email = await createUser('ADMIN');
+    await page.goto('/admin/login');
+
+    await page.locator('#admin-email').fill(email);
+    await page.locator('#admin-password').fill(ADMIN_PASSWORD);
+    await page.locator('#admin-login-submit').click();
+
+    await expect(page.locator('#admin-mfa-code')).toBeVisible();
+    await page.locator('#admin-mfa-code').fill(MFA_CODE);
+    await page.locator('#admin-mfa-submit').click();
+    // Session cookies are set and the app leaves the login screen.
+    await expect(page).toHaveURL(/\/admin(\/)?$/);
+
+    await page.goto('/admin/categories');
+    await expect(page.getByRole('table')).toBeVisible();
+    await page.waitForLoadState('networkidle').catch(() => undefined);
+
+    await page.getByRole('button', { name: '+ Nova Categoria' }).click();
+    const categoryName = `Cat Refresh ${Date.now()}`;
+    await page.getByPlaceholder('Ex: Óleos essenciais').fill(categoryName);
+
+    // Clear only adminAccessToken right before submitting (simulating 15-minute access token expiry)
+    await page.context().clearCookies({ name: 'adminAccessToken' });
+
+    const createCatResp = page.waitForResponse(
+      (r) => r.url().includes('/api/admin/categories') && r.request().method() === 'POST' && r.status() === 201,
+    );
+
+    await page.getByRole('button', { name: 'Salvar Categoria' }).click();
+
+    expect((await createCatResp).status()).toBe(201);
+    await expect(page.getByText(categoryName)).toBeVisible();
+
+    // Now clear all cookies (simulating expired refresh session) and trigger an admin API call
+    await page.context().clearCookies();
+    await page.getByRole('button', { name: '+ Nova Categoria' }).click();
+    await page.getByPlaceholder('Ex: Óleos essenciais').fill(`Cat Expired ${Date.now()}`);
+    await page.getByRole('button', { name: 'Salvar Categoria' }).click();
+
+    await expect(page).toHaveURL(/\/admin\/login\?reason=session-expired/);
+    await expect(page.getByText('Sua sessão terminou. Entre novamente.')).toBeVisible();
+  });
 });

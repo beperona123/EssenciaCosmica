@@ -129,7 +129,7 @@ afterAll(async () => {
 describe('GET /api/admin/products — DB-level filter + pagination', () => {
   it('rejects a non-admin', async () => {
     const res = await productsGET(authedGET('http://localhost/api/admin/products', 'not-a-token'));
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('caps limit at 100', async () => {

@@ -15,7 +15,10 @@ jest.mock('@/services/config/store-config.service', () => ({
 }));
 
 import { requireAdmin, assertStoreLaunched } from './adminGuard';
-import { AuthorizationError } from './errors';
+import { AuthenticationError, AuthorizationError } from './errors';
+
+/** A missing or unusable admin token is a session problem (401 + TOKEN_EXPIRED), not a permission one. */
+const sessionError = expect.objectContaining({ statusCode: 401, code: 'TOKEN_EXPIRED' });
 
 const ALLOWED_IP = '1.2.3.4';
 const DISALLOWED_IP = '9.9.9.9';
@@ -64,29 +67,42 @@ describe('requireAdmin', () => {
   it('rejects a storefront accessToken cookie (only adminAccessToken is accepted)', async () => {
     verifyAccessToken.mockResolvedValue({ userId: 'u1', role: 'ADMIN' });
     await expect(requireAdmin(makeRequest({ accessToken: 't' }, ALLOWED_IP))).rejects.toThrow(
-      AuthorizationError,
+      AuthenticationError,
     );
     expect(verifyAccessToken).not.toHaveBeenCalled();
   });
 
   it('rejects a storefront-audience token placed in adminAccessToken', async () => {
     verifyAccessToken.mockResolvedValue(null);
-    await expect(requireAdmin(makeRequest({ adminAccessToken: 'storefront-token' }, ALLOWED_IP))).rejects.toThrow(
-      AuthorizationError,
+    await expect(requireAdmin(makeRequest({ adminAccessToken: 'storefront-token' }, ALLOWED_IP))).rejects.toEqual(
+      sessionError,
     );
     expect(verifyAccessToken).toHaveBeenCalledWith('storefront-token', { audience: 'admin' });
   });
 
   it('throws for a missing token even when NODE_ENV=development (no synthetic admin identity)', async () => {
     (process.env as { NODE_ENV: string }).NODE_ENV = 'development';
-    await expect(requireAdmin(makeRequest({}, ALLOWED_IP))).rejects.toThrow(AuthorizationError);
+    await expect(requireAdmin(makeRequest({}, ALLOWED_IP))).rejects.toEqual(sessionError);
   });
 
   it('throws for an invalid token even when NODE_ENV=development', async () => {
     (process.env as { NODE_ENV: string }).NODE_ENV = 'development';
     verifyAccessToken.mockResolvedValue(null);
-    await expect(requireAdmin(makeRequest({ adminAccessToken: 'bad' }, ALLOWED_IP))).rejects.toThrow(
-      AuthorizationError,
+    await expect(requireAdmin(makeRequest({ adminAccessToken: 'bad' }, ALLOWED_IP))).rejects.toEqual(
+      sessionError,
+    );
+  });
+
+  it('answers 403 (not the session code) for a valid admin-audience token whose role is not ADMIN', async () => {
+    verifyAccessToken.mockResolvedValue({ userId: 'u1', role: 'CUSTOMER' });
+    await expect(requireAdmin(makeRequest({ adminAccessToken: 't' }, ALLOWED_IP))).rejects.toEqual(
+      expect.objectContaining({ statusCode: 403 }),
+    );
+  });
+
+  it('answers 403 for a disallowed IP, never the session code', async () => {
+    await expect(requireAdmin(makeRequest({}, DISALLOWED_IP))).rejects.toEqual(
+      expect.objectContaining({ statusCode: 403 }),
     );
   });
 

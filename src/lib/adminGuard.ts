@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { verifyAccessToken } from '@/lib/auth/jwt';
-import { AuthorizationError } from '@/lib/errors';
+import { AuthenticationError, AuthorizationError } from '@/lib/errors';
 import { getClientIp } from '@/lib/getClientIp';
 import { isAllowedAdminIp } from '@/lib/adminIpAllowlist';
 import { ADMIN_ACCESS_TOKEN_COOKIE } from '@/lib/auth/sessionCookie';
@@ -8,11 +8,11 @@ import { isStoreLaunched } from '@/services/config/store-config.service';
 
 /**
  * Reads and verifies the adminAccessToken cookie on an incoming request.
- * Throws AuthorizationError (HTTP 403) when:
- *  - the request's IP is not in ADMIN_IP_ALLOWLIST, or
- *  - no admin token is present, or
- *  - the token is invalid / expired / not admin audience, or
- *  - the decoded role is not ADMIN.
+ * Throws AuthenticationError (HTTP 401, code `TOKEN_EXPIRED`) when no admin token is present
+ * or it is invalid / expired / blocklisted / not admin audience: the admin HTTP client
+ * refreshes the session once and retries (fix-admin-session-api-refresh).
+ * Throws AuthorizationError (HTTP 403) when the request's IP is not in ADMIN_IP_ALLOWLIST
+ * or the decoded role is not ADMIN: refreshing cannot fix those.
  * This check applies identically in every environment — no NODE_ENV bypass
  * ever returns a synthetic admin identity.
  */
@@ -24,12 +24,16 @@ export async function requireAdmin(req: NextRequest): Promise<{ userId: string }
   const token = req.cookies.get(ADMIN_ACCESS_TOKEN_COOKIE)?.value;
 
   if (!token) {
-    throw new AuthorizationError('Acesso não autorizado.');
+    throw new AuthenticationError('Sessão expirada.', 'TOKEN_EXPIRED');
   }
 
   const payload = await verifyAccessToken(token, { audience: 'admin' });
 
-  if (!payload || payload.role !== 'ADMIN') {
+  if (!payload) {
+    throw new AuthenticationError('Sessão expirada.', 'TOKEN_EXPIRED');
+  }
+
+  if (payload.role !== 'ADMIN') {
     throw new AuthorizationError('Acesso não autorizado.');
   }
 

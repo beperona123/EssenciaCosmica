@@ -131,7 +131,7 @@ describe('POST /api/admin/orders/[id]/dispatch-external — "Despachei por fora"
   it('refuses a request without an admin token', async () => {
     const { orderId } = await seedPaidOrder();
     const res = await dispatchExternal('', orderId, { carrier: 'Correios', trackingCode: 'AA1' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('with a SuperFrete order id: links it, marks the shipment posted and the order SHIPPED through SEPARATING, and emails the buyer', async () => {

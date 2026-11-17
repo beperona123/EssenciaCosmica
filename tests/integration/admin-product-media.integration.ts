@@ -138,10 +138,10 @@ afterAll(async () => {
 describe('admin-only guard', () => {
   it('rejects a non-admin on every verb', async () => {
     const productId = await seedProduct();
-    expect((await list('not-a-token', productId)).status).toBe(403);
-    expect((await create('not-a-token', productId, validMedia)).status).toBe(403);
-    expect((await patch('not-a-token', productId, crypto.randomUUID(), { displayOrder: 2 })).status).toBe(403);
-    expect((await remove('not-a-token', productId, crypto.randomUUID())).status).toBe(403);
+    expect((await list('not-a-token', productId)).status).toBe(401);
+    expect((await create('not-a-token', productId, validMedia)).status).toBe(401);
+    expect((await patch('not-a-token', productId, crypto.randomUUID(), { displayOrder: 2 })).status).toBe(401);
+    expect((await remove('not-a-token', productId, crypto.randomUUID())).status).toBe(401);
   });
 });
 
@@ -434,7 +434,7 @@ describe('POST /api/admin/products/[id]/media/upload (product-media-cdn)', () =>
     const writes = await recordingMediaWrites(async () => {
       res = await upload('not-a-token', productId, { bytes: JPEG, name: 'photo.jpg', type: 'image/jpeg' });
     });
-    expect(res!.status).toBe(403);
+    expect(res!.status).toBe(401);
     expect(writes).toEqual([]);
     expect(await db.orm.public.ProductMedia.where({ productId }).all()).toEqual([]);
   });

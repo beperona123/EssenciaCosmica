@@ -110,6 +110,14 @@ const brl = (n: number) =>
 /** Parent statuses eligible for `OrderRecreationService.recreate` — see `order-recreation` spec. */
 const RECREATE_ELIGIBLE_STATUSES = ['PAYMENT_APPROVED', 'SEPARATING', 'CANCELLED'];
 
+function orderLoadErrorMessage(err: unknown): string {
+  const status = (err as { response?: { status?: number } })?.response?.status;
+  if (status === 404) return 'Pedido não encontrado.';
+  if (status === 403) return 'Você não tem acesso a este pedido.';
+  if (status === 401) return 'Sua sessão terminou. Entre novamente.';
+  return 'Não foi possível carregar o pedido. Tente novamente.';
+}
+
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <>
@@ -127,6 +135,7 @@ export default function OrderDetailPage() {
   const router = useRouter();
 
   const [order, setOrder] = useState<Order | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const [recreateMode, setRecreateMode] = useState<'plain' | 'corrected' | null>(null);
@@ -182,8 +191,11 @@ export default function OrderDetailPage() {
 
   useEffect(() => {
     axios.get(`/api/admin/orders/${id}`)
-      .then((res) => setOrder(res.data.data))
-      .catch(() => {})
+      .then((res) => {
+        setLoadError(null);
+        setOrder(res.data.data);
+      })
+      .catch((err: unknown) => setLoadError(orderLoadErrorMessage(err)))
       .finally(() => setIsLoading(false));
   }, [id]);
 
@@ -299,7 +311,9 @@ export default function OrderDetailPage() {
   if (!order) {
     return (
       <Card className="border-umber bg-surface p-8 text-center">
-        <Typography variant="body" color="light-bg" className="text-error">Pedido não encontrado.</Typography>
+        <Typography variant="body" color="light-bg" className="text-error">
+          {loadError ?? 'Pedido não encontrado.'}
+        </Typography>
       </Card>
     );
   }
