@@ -140,10 +140,10 @@ test.describe('Authentication Flows', () => {
       
       // auth-terms-and-entry-fixes: the terms open the real pages in a new tab,
       // and sign-up is refused until they are accepted.
-      const terms = page.getByRole('link', { name: 'Termos de Uso' });
+      const terms = page.getByRole('link', { name: 'Termos de Uso', exact: true });
       await expect(terms).toHaveAttribute('href', '/termos');
       await expect(terms).toHaveAttribute('target', '_blank');
-      await expect(page.getByRole('link', { name: 'Política de Privacidade' })).toHaveAttribute('href', '/privacidade');
+      await expect(page.getByRole('link', { name: 'Política de Privacidade', exact: true })).toHaveAttribute('href', '/privacidade');
       await page.getByRole('button', { name: /concluir cadastro/i }).click();
       await expect(page.getByText('Você deve aceitar os termos de uso e a política de privacidade')).toBeVisible();
       await expect(page.locator('input[name="password"]')).toHaveValue('StrongPass123!');
