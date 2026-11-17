@@ -78,6 +78,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         className={cn(buttonVariants({ variant, size, className }), isLoading && "relative pointer-events-none")}
         ref={ref}
         disabled={isLoading || disabled}
+        aria-busy={isLoading ? true : undefined}
         {...props}
       >
         {isLoading && (

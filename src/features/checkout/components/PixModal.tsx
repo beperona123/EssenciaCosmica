@@ -25,18 +25,20 @@ interface PixModalProps {
    * confirmed paid. Defaults to `onClose`.
    */
   onConfirmed?: (orderId: string) => void;
+  /** True while closing to pay later triggers navigation to the order page. */
+  isClosing?: boolean;
 }
 
 /** The checkout's Pix payment: `PixPaymentPanel` in the store's feedback modal. */
-export function PixModal({ orderId, mode = 'new', onClose, onNewOrder, onConfirmed }: PixModalProps) {
+export function PixModal({ orderId, mode = 'new', onClose, onNewOrder, onConfirmed, isClosing = false }: PixModalProps) {
   const [phase, setPhase] = useState<PixPanelPhase>('loading');
   const newOrder = onNewOrder ?? onClose;
 
-  // Escape / backdrop: during the confirmation moment it does nothing; once
-  // expired it means "Fazer novo pedido"; otherwise it leaves like "Fechar e
-  // pagar depois".
+  // Escape / backdrop: during the confirmation moment or pending close it does
+  // nothing; once expired it means "Fazer novo pedido"; otherwise it leaves like
+  // "Fechar e pagar depois".
   const handleDismiss = () => {
-    if (phase === 'confirmed') return;
+    if (phase === 'confirmed' || isClosing) return;
     if (phase === 'expired') {
       newOrder();
       return;
@@ -60,7 +62,12 @@ export function PixModal({ orderId, mode = 'new', onClose, onNewOrder, onConfirm
             onUnexpectedStatus={onClose}
             onPhaseChange={setPhase}
             footer={
-              <Button variant="outline" onClick={onClose} className="w-[min(72vw,300px)] max-w-full">
+              <Button
+                variant="outline"
+                isLoading={isClosing}
+                onClick={() => { if (!isClosing) onClose(); }}
+                className="w-[min(72vw,300px)] max-w-full"
+              >
                 Fechar e pagar depois
               </Button>
             }

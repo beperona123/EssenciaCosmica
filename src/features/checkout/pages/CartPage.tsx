@@ -15,27 +15,46 @@ import { useOrderQuote } from '../hooks/useOrderQuote';
 import { useCartStore, type PendingOrder } from '@/store/useCartStore';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
+import { useOptionalTransition, useTransitionReady } from '@/reusable/providers/TransitionProvider';
 import { useRouter } from 'next/navigation';
 
 export function CartPage() {
   const { items, setIsCheckoutFlow, setPendingOrder, clearPendingOrder, resolvePendingOrder } = useCartStore();
   const { isAuthenticated } = useAuth();
-  const { refresh } = useCartReservations();
+  const { status: reservationStatus, refresh } = useCartReservations();
   const quote = useOrderQuote(isAuthenticated);
   const router = useRouter();
+  const transition = useOptionalTransition();
   const [pixOrderId, setPixOrderId] = useState<string | null>(null);
+  const [isClosingPix, setIsClosingPix] = useState(false);
+  // True once the buyer left for the order page with the Pix modal open.
+  const [hasLeftForOrder, setHasLeftForOrder] = useState(false);
+
+  useTransitionReady(reservationStatus !== 'loading');
+
+  // Leaving for the order page unmounts the Pix modal instead of closing it.
+  // With `cacheComponents`, Next keeps this route alive in a hidden <Activity>,
+  // where effects (and so the modal's exit animation) never run: a closing
+  // modal would stay mounted and come back, stale, when the buyer returns to
+  // /carrinho. It goes as soon as the overlay covers the page (the modal sits
+  // above it otherwise), and stays gone until a new order opens it.
+  const isPixModalMounted = !hasLeftForOrder && !(isClosingPix && transition?.showOverlay);
+
+  const navigateTo = (href: string) =>
+    transition ? transition.navigate(href) : Promise.resolve(router.push(href));
 
   const isEmpty = items.length === 0;
 
   const handleNotAuthenticated = () => {
     setIsCheckoutFlow(true);
-    router.push('/cadastro');
+    void navigateTo('/cadastro');
   };
 
   // The order released the cart's holds; its items stay in the cart, owned by
   // the order until it is paid or cancelled, so no expiry dialog asks about them.
   const handleOrderPlaced = (orderId: string, lines: PendingOrder['lines']) => {
     setPendingOrder(orderId, lines);
+    setHasLeftForOrder(false);
     setPixOrderId(orderId);
     void refresh();
   };
@@ -47,18 +66,32 @@ export function CartPage() {
     setPixOrderId(null);
   };
 
+  // Opens the order page with the Pix modal still up as pending feedback, until
+  // the transition overlay takes over or the page is ready; then the modal is
+  // unmounted (see `isPixModalMounted`).
+  const leaveForOrder = async (orderId: string) => {
+    setIsClosingPix(true);
+    try {
+      await navigateTo(`/perfil/pedidos/${orderId}`);
+    } finally {
+      setHasLeftForOrder(true);
+      setPixOrderId(null);
+      setIsClosingPix(false);
+    }
+  };
+
   const handlePaymentConfirmed = (orderId: string) => {
     // Removes the ordered lines; anything added meanwhile in another tab stays.
     resolvePendingOrder(orderId, 'PAYMENT_APPROVED');
-    router.push(`/perfil/pedidos/${orderId}`);
+    if (isClosingPix) return;
+    void leaveForOrder(orderId);
   };
 
-  // "Fechar e pagar depois" (or Escape): straight to the order page, which
-  // shows the same Pix code inline and states its deadline.
+  // "Fechar e pagar depois" (or Escape): the same exit, once.
   const handlePayLater = () => {
     const orderId = pixOrderId;
-    setPixOrderId(null);
-    if (orderId) router.push(`/perfil/pedidos/${orderId}`);
+    if (!orderId || isClosingPix) return;
+    void leaveForOrder(orderId);
   };
 
   return (
@@ -110,13 +143,16 @@ export function CartPage() {
         )}
       </div>
 
-      <PixModal
-        orderId={pixOrderId}
-        mode="new"
-        onClose={handlePayLater}
-        onNewOrder={handleNewOrder}
-        onConfirmed={handlePaymentConfirmed}
-      />
+      {isPixModalMounted && (
+        <PixModal
+          orderId={pixOrderId}
+          mode="new"
+          isClosing={isClosingPix}
+          onClose={handlePayLater}
+          onNewOrder={handleNewOrder}
+          onConfirmed={handlePaymentConfirmed}
+        />
+      )}
     </main>
   );
 }

@@ -55,7 +55,8 @@ test.describe('Profile Page Access Control', () => {
 
     await page.goto('/completar-perfil');
 
-    await expect(page).toHaveURL(/\/perfil$/);
+    // `/completar-perfil` redirects to `/perfil`, which immediately redirects to `/perfil/dados`.
+    await expect(page).toHaveURL(/\/perfil(?:\/dados)?$/);
     await expect(page.getByRole('heading', { name: 'Dados pessoais' })).toBeVisible();
   });
 

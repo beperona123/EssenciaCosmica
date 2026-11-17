@@ -76,3 +76,23 @@ describe('ProductsPage — server-provided data', () => {
     await waitFor(() => expect(screen.getByText('Nenhum produto encontrado.')).toBeInTheDocument());
   });
 });
+
+describe('ProductsPage — loading, empty and error states', () => {
+  it('shows a loading state instead of the empty message when isLoading is true', () => {
+    render(<ProductsPage products={[]} isLoading />);
+
+    expect(screen.getByText(/carregando produtos/i)).toBeInTheDocument();
+    expect(screen.queryByText('Nenhum produto encontrado.')).not.toBeInTheDocument();
+  });
+
+  it('shows an error state with "Tentar novamente" instead of the empty message when hasError is true', () => {
+    const onRetry = jest.fn();
+    render(<ProductsPage products={[]} hasError onRetry={onRetry} />);
+
+    expect(screen.getByText(/não foi possível carregar os produtos/i)).toBeInTheDocument();
+    expect(screen.queryByText('Nenhum produto encontrado.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});

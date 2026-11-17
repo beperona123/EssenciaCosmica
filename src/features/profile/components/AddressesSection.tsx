@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Typography } from '@/reusable/ui/typography';
+import { useOptionalTransition, useTransitionReady } from '@/reusable/providers/TransitionProvider';
 import { Plus, ArrowLeft } from 'lucide-react';
 import { AddressData } from '../schemas/profile.schema';
 import { AddressCard } from './AddressCard';
@@ -62,9 +63,12 @@ type ViewState = 'list' | 'add' | 'edit';
 
 export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
   const router = useRouter();
+  const transition = useOptionalTransition();
   const searchParams = useSearchParams();
   const origin = searchParams.get('origin');
   const [addresses, setAddresses] = useState<AddressData[]>(initialAddresses ?? []);
+  const [isLoading, setIsLoading] = useState(!initialAddresses);
+  useTransitionReady(!isLoading);
   const [viewState, setViewState] = useState<ViewState>('list');
   const guard = useEditingGuard();
   const [editingAddress, setEditingAddress] = useState<AddressData | null>(null);
@@ -83,15 +87,17 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
   const [initialFormData, setInitialFormData] = useState<Partial<AddressData>>({});
 
   const load = useCallback(async () => {
-    const res = await getUserAddressesAction();
-    const rows = ((res as { data?: AddressRow[] }).data ?? []).map(fromRow);
-    setAddresses(rows);
+    try {
+      const res = await getUserAddressesAction();
+      const rows = ((res as { data?: AddressRow[] }).data ?? []).map(fromRow);
+      setAddresses(rows);
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     if (initialAddresses) return;
-    // Data fetch on mount; `load` only calls its own setters.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [initialAddresses, load]);
 
@@ -206,7 +212,11 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
             setModalState(prev => ({ ...prev, isOpen: false }));
             handleBack();
             if (origin === 'cart') {
-              router.push('/carrinho');
+              if (transition) {
+                void transition.navigate('/carrinho');
+              } else {
+                router.push('/carrinho');
+              }
             }
           },
           onCancel: undefined,
