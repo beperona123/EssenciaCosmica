@@ -270,11 +270,8 @@ test.describe('Cart stock reservation', () => {
     await seedCart(page, cartStorage(productId, 2));
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto('/');
-    await page.getByTestId('header-cart-trigger').click();
-
-    const sheet = page.getByRole('dialog', { name: 'Meu carrinho' });
-    await expect(sheet).toBeVisible();
+    await page.goto('/privacidade');
+    const sheet = await openHeaderCart(page);
     await expect(sheet).toHaveAttribute('data-placement', 'bottom');
     await expect(sheet).toHaveAttribute('data-rough-edges', 'top');
     await expect(async () => {
@@ -291,8 +288,7 @@ test.describe('Cart stock reservation', () => {
     await close.click();
     await expect(sheet).toBeHidden();
 
-    await page.getByTestId('header-cart-trigger').click();
-    await expect(sheet).toBeVisible();
+    await openHeaderCart(page);
     await page.getByTestId('rough-drawer-backdrop').click({ position: { x: 195, y: 110 } });
     await expect(sheet).toBeHidden();
   });
