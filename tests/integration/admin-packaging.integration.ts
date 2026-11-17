@@ -193,7 +193,7 @@ describe('POST /api/admin/packaging — create (DB integration)', () => {
 
   it('rejects an unauthenticated / non-admin request', async () => {
     const res = await createNoAuth(baseBox);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 });
 

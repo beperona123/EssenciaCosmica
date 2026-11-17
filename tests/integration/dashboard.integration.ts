@@ -132,7 +132,7 @@ beforeEach(async () => {
 describe('GET /api/admin/dashboard (DB integration)', () => {
   it('rejects a request with no admin token', async () => {
     const res = await dashboardGET(new NextRequest('http://localhost/api/admin/dashboard'));
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('reports the action-required snapshot from current data, ignoring date params', async () => {

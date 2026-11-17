@@ -175,7 +175,7 @@ describe('PATCH /api/admin/shipments/[id]/packages/[packageId] (DB integration)'
   it('rejects a request with no admin token', async () => {
     const { shipmentId, packageId } = await seedShipmentWithPackage();
     const res = await patchPackage(null, shipmentId, packageId, { packagingOptionId: crypto.randomUUID() });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('reassigns the package to a different catalog box, pulling its dims/weight', async () => {
@@ -244,7 +244,7 @@ describe('POST /api/admin/shipments/[id]/confirm-packaging (DB integration)', ()
   it('rejects a request with no admin token', async () => {
     const { shipmentId } = await seedShipmentWithPackage();
     const res = await confirmPackaging(null, shipmentId);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('sets packagingConfirmedAt and packagingConfirmedByUserId', async () => {

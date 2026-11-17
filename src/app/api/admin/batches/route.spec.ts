@@ -22,6 +22,8 @@ jest.mock('@/lib/cache/catalogCache', () => ({
 
 const mockProductFirst = jest.fn();
 const mockBatchCreate = jest.fn();
+const mockBatchLimit = jest.fn();
+const mockBatchOffset = jest.fn();
 
 jest.mock('@/prisma/db', () => ({
   db: {
@@ -34,6 +36,22 @@ jest.mock('@/prisma/db', () => ({
         },
         Batch: {
           create: (...args: unknown[]) => mockBatchCreate(...args),
+          orderBy: () => {
+            const query = {
+              where: () => query,
+              aggregate: async () => ({ count: 0 }),
+              limit: (n: number) => {
+                mockBatchLimit(n);
+                return {
+                  offset: (o: number) => {
+                    mockBatchOffset(o);
+                    return { all: async () => [] };
+                  },
+                };
+              },
+            };
+            return query;
+          },
         },
       },
     },
@@ -49,7 +67,7 @@ jest.mock('@/services/batches/batch-status.service', () => ({
 }));
 
 import { NextRequest } from 'next/server';
-import { POST } from './route';
+import { GET, POST } from './route';
 
 function makeRequest(body: unknown) {
   return {
@@ -89,5 +107,24 @@ describe('POST /api/admin/batches', () => {
     const res = await POST(makeRequest(validBatch));
     expect(res.status).toBe(404);
     expect(mockInvalidateCatalog).not.toHaveBeenCalled();
+  });
+});
+
+// AD29 (fix-admin-session-api-refresh): `?page=abc` produced NaN limit/offset and a failed first load.
+describe('GET /api/admin/batches — pagination params', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it.each([
+    ['page=abc&limit=xyz', 20, 0],
+    ['page=&limit=', 20, 0],
+    ['page=2&limit=10', 10, 10],
+  ])('?%s queries limit %i offset %i', async (query, limit, offset) => {
+    const req = { url: `http://localhost:3000/api/admin/batches?${query}` } as unknown as NextRequest;
+    const res = (await GET(req)) as unknown as { status: number };
+    expect(res.status).toBe(200);
+    expect(mockBatchLimit).toHaveBeenCalledWith(limit);
+    expect(mockBatchOffset).toHaveBeenCalledWith(offset);
   });
 });

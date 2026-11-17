@@ -181,7 +181,7 @@ describe('PATCH /api/admin/orders/[id] (DB integration)', () => {
       }),
       params(id),
     );
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('applies an allowed fulfilment transition and appends a history row', async () => {
@@ -360,7 +360,7 @@ describe('POST /api/admin/orders/[id]/reprocess (DB integration)', () => {
       new NextRequest(`http://localhost/api/admin/orders/${id}/reprocess`, { method: 'POST' }),
       params(id),
     );
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('returns 404 for an unknown order id', async () => {

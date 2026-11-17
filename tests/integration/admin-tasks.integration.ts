@@ -109,7 +109,7 @@ describe('admin tasks routes', () => {
 
   it('rejects a non-admin caller on both routes', async () => {
     const listRes = await list(null);
-    expect(listRes.status).toBe(403);
+    expect(listRes.status).toBe(401);
 
     const orderId = crypto.randomUUID();
     const task = await AdminTaskService.raise('FREIGHT_REESTIMATE_NEEDED', { orderId, title: 'Reestimar frete' });
@@ -124,6 +124,6 @@ describe('admin tasks routes', () => {
         { params: Promise.resolve({ id: task.id }) },
       ),
     );
-    expect(patchRes.status).toBe(403);
+    expect(patchRes.status).toBe(401);
   });
 });

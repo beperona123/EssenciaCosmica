@@ -163,7 +163,7 @@ describe('POST /api/admin/orders/[id]/recreate (DB integration)', () => {
   it('rejects a request with no admin token', async () => {
     const { orderId } = await seedOrder('CANCELLED');
     const res = await recreate(null, orderId);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('clones a CANCELLED order into a new PAYMENT_APPROVED order and links both', async () => {

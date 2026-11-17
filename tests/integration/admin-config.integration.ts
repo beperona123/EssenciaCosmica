@@ -96,7 +96,7 @@ describe('GET /api/admin/config (DB integration)', () => {
 
   it('rejects a non-admin / unauthenticated request', async () => {
     const res = await get(undefined);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 });
 
@@ -190,7 +190,7 @@ describe('PATCH /api/admin/config (DB integration)', () => {
 
   it('rejects an unauthenticated / non-admin request', async () => {
     const res = await patch(undefined, { uf: 'SP' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
   });
 
   it('accepts a valid adminNotificationEmail and persists it', async () => {

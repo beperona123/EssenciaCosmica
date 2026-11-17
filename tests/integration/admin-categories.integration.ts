@@ -150,8 +150,8 @@ describe('GET/POST /api/admin/categories (DB integration)', () => {
   });
 
   it('requires an admin (requireAdmin) on both GET and POST', async () => {
-    expect((await list(null)).status).toBe(403);
-    expect((await create(null, { name: uniqueName('Anon') })).status).toBe(403);
+    expect((await list(null)).status).toBe(401);
+    expect((await create(null, { name: uniqueName('Anon') })).status).toBe(401);
   });
 });
 
@@ -220,7 +220,7 @@ describe('PATCH /api/admin/categories/[id] (DB integration)', () => {
   it('requires an admin (requireAdmin)', async () => {
     const token = await adminToken();
     const { data } = await create(token, { name: uniqueName('Protegida') }).then((r) => r.json());
-    expect((await patch(null, data.id, { isActive: false })).status).toBe(403);
+    expect((await patch(null, data.id, { isActive: false })).status).toBe(401);
   });
 
   it('exposes no DELETE handler (retire via isActive instead)', () => {

@@ -310,7 +310,7 @@ describe('DELETE /api/admin/orders/[id]/nfe (DB integration)', () => {
 describe('GET /api/admin/nfe (DB integration)', () => {
   it('rejects a non-admin request and returns no fiscal document data', async () => {
     const res = await nfeSearchGET(authedGET('http://localhost/api/admin/nfe', 'not-a-token'));
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
     const body = await res.json();
     expect(body.data).toBeUndefined();
   });

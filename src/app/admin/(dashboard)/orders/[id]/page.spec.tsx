@@ -419,3 +419,25 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
     });
   });
 });
+
+// AD24 (fix-admin-session-api-refresh): any fetch error used to read "Pedido não encontrado."
+describe('/admin/orders/[id] — load errors', () => {
+  const failWith = (status: number, code: string, error: string) =>
+    Object.assign(new Error(error), { isAxiosError: true, response: { status, data: { error, code } } });
+
+  beforeEach(() => {
+    mockedAxios.get.mockReset();
+  });
+
+  it.each([
+    [404, 'NOT_FOUND', 'Pedido não encontrado.', 'Pedido não encontrado.'],
+    [403, 'AUTHORIZATION_ERROR', 'Acesso não autorizado.', 'Você não tem acesso a este pedido.'],
+    [401, 'TOKEN_EXPIRED', 'Sessão expirada.', 'Sua sessão terminou. Entre novamente.'],
+    [500, 'INTERNAL_SERVER_ERROR', 'Erro interno.', 'Não foi possível carregar o pedido. Tente novamente.'],
+  ])('a %i says what went wrong', async (status, code, error, shown) => {
+    mockedAxios.get.mockRejectedValue(failWith(status, code, error));
+    render(<OrderDetailPage />);
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    if (status !== 404) expect(screen.queryByText('Pedido não encontrado.')).not.toBeInTheDocument();
+  });
+});
