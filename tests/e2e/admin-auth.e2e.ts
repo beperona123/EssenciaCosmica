@@ -129,17 +129,14 @@ test.describe('Admin two-step (MFA) login', () => {
     await expect(page).toHaveURL(/\/admin(\/)?$/);
 
     await page.goto('/admin/categories');
-    await expect(page.getByRole('button', { name: '+ Nova Categoria' })).toBeVisible();
-
-    // Clear only adminAccessToken (simulating 15-minute access token expiry while adminRefreshToken is valid)
-    const allCookies = await page.context().cookies();
-    const refreshOnly = allCookies.filter((c) => c.name !== 'adminAccessToken');
-    await page.context().clearCookies();
-    await page.context().addCookies(refreshOnly);
+    await expect(page.getByRole('table')).toBeVisible();
 
     await page.getByRole('button', { name: '+ Nova Categoria' }).click();
     const categoryName = `Cat Refresh ${Date.now()}`;
     await page.getByPlaceholder('Ex: Óleos essenciais').fill(categoryName);
+
+    // Clear only adminAccessToken right before submitting (simulating 15-minute access token expiry)
+    await page.context().clearCookies({ name: 'adminAccessToken' });
 
     const refreshResp = page.waitForResponse(
       (r) => r.url().includes('/api/admin/auth/refresh') && r.request().method() === 'POST',
