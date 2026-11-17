@@ -1,6 +1,6 @@
 export const HEAVY_LOCK_NAMESPACE: number;
 export type SuiteClass = 'unit' | 'integration' | 'e2e';
-export type CgroupMemory = { readonly maxBytes: number | null; readonly anonBytes: number };
+export type CgroupMemory = { readonly maxBytes: number | null; readonly anonBytes: number; readonly swapBytes?: number };
 export const SAFETY_BYTES: number;
 export function suiteClass(command: string, args: readonly string[]): SuiteClass | null;
 export function isHeavyCommand(command: string, args: readonly string[]): boolean;

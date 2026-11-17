@@ -43,9 +43,16 @@ function readCgroupMemory() {
   try {
     const maxText = readFileSync('/sys/fs/cgroup/memory.max', 'utf8').trim();
     const stat = readFileSync('/sys/fs/cgroup/memory.stat', 'utf8');
+    let swapBytes = 0;
+    try {
+      swapBytes = Number(readFileSync('/sys/fs/cgroup/memory.swap.current', 'utf8').trim()) || 0;
+    } catch {
+      // no swap accounting
+    }
     return {
       maxBytes: maxText === 'max' ? null : Number(maxText),
       anonBytes: Number(/^anon\s+(\d+)/m.exec(stat)?.[1] ?? 0),
+      swapBytes,
     };
   } catch {
     return { maxBytes: null, anonBytes: 0 };

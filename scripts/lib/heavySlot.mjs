@@ -39,11 +39,15 @@ export function memoryNeedBytes(cls, env = process.env) {
 
 const fmt = (bytes) => (bytes / GIB).toFixed(2);
 
-/** `max - anon - safety >= need`; an unlimited cgroup always admits. */
-export function headroomVerdict({ maxBytes, anonBytes }, needBytes) {
+/**
+ * `max - anon - swap - safety >= need`; an unlimited cgroup always admits. Swapped-out anon still
+ * counts: it comes back into RAM while the suite runs, and swap capacity is the anti-freeze buffer,
+ * not room for a suite (fix-devenv-memory-followups).
+ */
+export function headroomVerdict({ maxBytes, anonBytes, swapBytes = 0 }, needBytes) {
   if (maxBytes === null || !Number.isFinite(maxBytes)) return { ok: true, reason: 'no cgroup memory limit' };
-  const free = maxBytes - anonBytes - SAFETY_BYTES;
-  const reason = `${fmt(free)} GiB free for tests (max ${fmt(maxBytes)}, anon ${fmt(anonBytes)}), needs ${fmt(needBytes)} GiB (after ${fmt(SAFETY_BYTES)} GiB safety)`;
+  const free = maxBytes - anonBytes - swapBytes - SAFETY_BYTES;
+  const reason = `${fmt(free)} GiB free for tests (max ${fmt(maxBytes)}, anon ${fmt(anonBytes)}, swap ${fmt(swapBytes)}), needs ${fmt(needBytes)} GiB (after ${fmt(SAFETY_BYTES)} GiB safety)`;
   return { ok: free >= needBytes, reason };
 }
 
