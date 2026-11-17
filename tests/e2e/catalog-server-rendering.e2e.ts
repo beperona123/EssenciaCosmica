@@ -65,6 +65,11 @@ test.afterAll(async () => {
 
 test.describe('Catalog server rendering', () => {
   test('the raw HTML of the detail page and the listing holds name, price and description', async ({ request }) => {
+    // Pre-warm /produtos so the running server's memoryCache holds a pre-seed catalog snapshot
+    // within RedisTagCacheHandler's 3s refresh throttle (reproduces the parallel-worker race).
+    const prewarm = await request.get('/produtos');
+    expect(prewarm.status()).toBe(200);
+
     const name = `Servidor E2E ${RUN}`;
     const description = `Descrição renderizada no servidor ${RUN}.`;
     const productId = await seedProduct(name, description);
@@ -77,11 +82,16 @@ test.describe('Catalog server rendering', () => {
     expect(detailHtml).toMatch(/99,90/);
     expect(detailHtml).toContain('og:title');
 
-    const list = await request.get('/produtos');
-    expect(list.status()).toBe(200);
-    const listHtml = await list.text();
-    expect(listHtml).toContain(name);
-    expect(listHtml).toMatch(/99,90/);
+    // Out-of-process invalidation (`invalidateCatalogServerFree`) is observed by the live
+    // `next start` server within `RedisTagCacheHandler`'s 3s tag-refresh throttle, so poll
+    // `/produtos` until the newly seeded product converges into the server-rendered HTML.
+    await expect(async () => {
+      const list = await request.get('/produtos');
+      expect(list.status()).toBe(200);
+      const listHtml = await list.text();
+      expect(listHtml).toContain(name);
+      expect(listHtml).toMatch(/99,90/);
+    }).toPass({ timeout: 10_000, intervals: [500, 1000] });
   });
 
   test('an unknown product id answers 404 and shows the not-found state', async ({ page }) => {

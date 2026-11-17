@@ -125,6 +125,7 @@ export function createRedisTagCacheHandler(options: RedisTagCacheHandlerOptions 
     },
 
     async set(cacheKey: string, pendingEntry: Promise<CacheEntry>): Promise<void> {
+      const setStartedAt = Date.now();
       let resolvePending: () => void = () => {};
       const pendingPromise = new Promise<void>((resolve) => {
         resolvePending = resolve;
@@ -144,7 +145,14 @@ export function createRedisTagCacheHandler(options: RedisTagCacheHandlerOptions 
           }
         }
 
-        memoryCache.set(cacheKey, entry);
+        // Next.js records `entry.timestamp` with `performance.timeOrigin + performance.now()`,
+        // which can sit ~1ms ahead of `Date.now()` used by `updateTags` and `invalidateTagsServerFree`.
+        // Clamping to `setStartedAt` keeps entries in the same `Date.now()` domain so same-window
+        // invalidations are never skipped.
+        memoryCache.set(cacheKey, {
+          ...entry,
+          timestamp: Math.min(entry.timestamp, setStartedAt),
+        });
       } catch (error) {
         // eslint-disable-next-line no-console
         console.warn('RedisTagCacheHandler: failed to store cache entry', error);
