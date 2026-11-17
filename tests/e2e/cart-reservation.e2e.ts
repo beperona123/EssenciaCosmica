@@ -147,6 +147,36 @@ async function shortenHold(batchId: string, cartToken: string, seconds: number):
   await redis.expire(`resv:cart:${cartToken}`, seconds);
 }
 
+/**
+ * Opens the header cart drawer after PublicHeader's entrance settles and waits for
+ * RoughDrawer (`role="dialog"`) to finish sliding before interacting with its contents.
+ */
+async function openHeaderCart(page: Page) {
+  const trigger = page.getByTestId('header-cart-trigger');
+  await expect(trigger).toBeVisible();
+  const header = trigger.locator('xpath=ancestor::header[1]');
+  await expect(async () => {
+    const settled = await header.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return style.opacity === '1' && (style.transform === 'none' || style.transform === 'matrix(1, 0, 0, 1, 0, 0)');
+    });
+    expect(settled).toBe(true);
+  }).toPass();
+
+  await trigger.click();
+
+  const drawer = page.getByRole('dialog', { name: 'Meu carrinho' });
+  await expect(drawer).toBeVisible();
+  await expect(async () => {
+    const settled = await drawer.evaluate((el) => {
+      const transform = getComputedStyle(el).transform;
+      return transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)';
+    });
+    expect(settled).toBe(true);
+  }).toPass();
+  return drawer;
+}
+
 const EXPIRED_TITLE = 'Infelizmente, o tempo do seu carrinho expirou';
 const RETURNED_TITLE = 'Você tinha itens no seu carrinho';
 
@@ -189,10 +219,10 @@ test.describe('Cart stock reservation', () => {
     await expect(page.getByText(/estimad/i)).toHaveCount(0);
     await expect(page.getByText(/pode mudar/i)).toHaveCount(0);
 
-    // Text countdown in the header mini-cart (home is not auth-gated).
-    await page.goto('/');
-    await page.getByTestId('header-cart-trigger').click();
-    await expect(page.getByTestId('reservation-countdown').first()).toHaveText(/Seus itens estão reservados por \d{2}:\d{2}/);
+    // Text countdown in the header mini-cart (lightweight public route without WebGL).
+    await page.goto('/privacidade');
+    const drawer = await openHeaderCart(page);
+    await expect(drawer.getByTestId('reservation-countdown').first()).toHaveText(/Seus itens estão reservados por \d{2}:\d{2}/);
   });
 
   test('active expiry on the home page smoothly opens the cart drawer with calm reassurance and no modal', async ({ page }) => {
@@ -215,11 +245,8 @@ test.describe('Cart stock reservation', () => {
     await seedCart(page, cartStorage(productId, 2));
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    await page.goto('/');
-    await page.getByTestId('header-cart-trigger').click();
-
-    const drawer = page.getByRole('dialog', { name: 'Meu carrinho' });
-    await expect(drawer).toBeVisible();
+    await page.goto('/privacidade');
+    const drawer = await openHeaderCart(page);
     await expect(drawer).toHaveAttribute('data-placement', 'right');
     await expect(drawer).toHaveAttribute('data-rough-edges', 'left top');
     // Never over the header: its top edge is at or below the header's bottom edge.
@@ -324,7 +351,7 @@ test.describe('Cart stock reservation', () => {
     const { productId } = await seedBatch(50);
     await seedCart(page, cartStorage(productId, 1));
 
-    await page.goto('/');
+    await page.goto('/privacidade');
     // No modal dialog
     await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
     await expect(page.getByText(RETURNED_TITLE)).toHaveCount(0);
@@ -332,9 +359,9 @@ test.describe('Cart stock reservation', () => {
     await expect(page.getByRole('button', { name: 'Reservar novamente' })).toHaveCount(0);
 
     // Opening the drawer manually shows the calm unreserved state
-    await page.getByTestId('header-cart-trigger').click();
-    await expect(page.getByText('A reserva temporária dos seus itens expirou')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Reservar novamente' })).toBeVisible();
+    const drawer = await openHeaderCart(page);
+    await expect(drawer.getByText('A reserva temporária dos seus itens expirou')).toBeVisible();
+    await expect(drawer.getByRole('button', { name: 'Reservar novamente' })).toBeVisible();
   });
 
   test('empty cart, complete profile, "Comprar agora" leads to /carrinho with countdown and no expiry modal', async ({ page }) => {
@@ -461,9 +488,12 @@ test.describe('Cart stock reservation', () => {
       expect((await taken.json()).granted).toBe(4);
       await seedCart(page, cartStorage(productId, 3));
 
-      await page.goto('/');
-      await page.getByTestId('header-cart-trigger').click();
-      await page.getByRole('button', { name: 'Reservar novamente' }).click();
+      await page.goto('/privacidade');
+      const drawer = await openHeaderCart(page);
+      const reserveAgain = drawer.getByRole('button', { name: 'Reservar novamente' });
+      await expect(reserveAgain).toBeVisible();
+      await expect(reserveAgain).toBeEnabled();
+      await reserveAgain.click();
 
       await expect(page.getByText('Alguns itens foram ajustados de acordo com o estoque disponível:')).toBeVisible();
       await expect(page.getByText(`${PRODUCT_NAME}: você queria 3, restam 1`)).toBeVisible();
