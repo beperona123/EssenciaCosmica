@@ -6,6 +6,14 @@ import { useRegisterStore } from '@/store/useRegisterStore';
 import axios from 'axios';
 
 jest.mock('axios');
+
+// Radix Checkbox (password step) measures itself; jsdom has no ResizeObserver.
+class ResizeObserverMock {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+global.ResizeObserver = ResizeObserverMock as unknown as typeof ResizeObserver;
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
 // Mock AuthLayout context
@@ -186,5 +194,98 @@ describe('RegisterFlow error copy', () => {
     await waitFor(() =>
       expect(screen.getByText('Não foi possível enviar o e-mail agora. Tente novamente em instantes.')).toBeInTheDocument(),
     );
+  });
+});
+
+describe('RegisterFlow terms acceptance and links (auth-terms-and-entry-fixes)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useRegisterStore.getState().clearState();
+  });
+
+  async function advanceToPasswordStep() {
+    useRegisterStore.getState().updateState({
+      email: 'user@example.com',
+      registerToken: 'reg-token-123',
+      firstName: 'Maria',
+      lastName: 'Silva',
+      phone: '(11) 99999-9999',
+      cpf: '529.982.247-25',
+      cep: '01001-000',
+      street: 'Praça da Sé',
+      number: '100',
+      neighborhood: 'Sé',
+      city: 'São Paulo',
+      state: 'SP',
+    });
+
+    render(<RegisterFlow />);
+
+    // Step 0 -> Step 1
+    mockedAxios.post.mockResolvedValueOnce({ data: { success: true } });
+    fireEvent.click(screen.getByRole('button', { name: /cadastrar email/i }));
+    await waitFor(() => expect(screen.getByText('Verifique seu e-mail')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(screen.getByText('Insira o Código')).toBeInTheDocument());
+
+    // Step 1 -> Step 2
+    const digitInputs = document.querySelectorAll('input[autocomplete="one-time-code"]');
+    fireEvent.change(digitInputs[0], { target: { value: '123456' } });
+    mockedAxios.post.mockResolvedValueOnce({ data: { registerToken: 'reg-token-123' } });
+    fireEvent.click(screen.getByRole('button', { name: /confirmar código/i }));
+    await waitFor(() => expect(screen.getByText('Código Confirmado')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(screen.getByText('Insira suas Informações')).toBeInTheDocument());
+
+    // Step 2 -> Step 3
+    fireEvent.click(screen.getByRole('button', { name: /continuar/i }));
+    await waitFor(() => expect(screen.getByText('Crie uma senha')).toBeInTheDocument());
+  }
+
+  it('renders "Termos de Uso" and "Política de Privacidade" as new-tab links with no placeholder modal', async () => {
+    await advanceToPasswordStep();
+
+    const termsLink = screen.getByRole('link', { name: 'Termos de Uso' });
+    expect(termsLink).toHaveAttribute('href', '/termos');
+    expect(termsLink).toHaveAttribute('target', '_blank');
+    expect(termsLink).toHaveAttribute('rel', expect.stringContaining('noopener'));
+
+    const privacyLink = screen.getByRole('link', { name: 'Política de Privacidade' });
+    expect(privacyLink).toHaveAttribute('href', '/privacidade');
+    expect(privacyLink).toHaveAttribute('target', '_blank');
+    expect(privacyLink).toHaveAttribute('rel', expect.stringContaining('noopener'));
+
+    expect(screen.queryByRole('button', { name: /termos de uso/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/texto longo dos termos/i)).not.toBeInTheDocument();
+  });
+
+  it('blocks submission without checking terms and sends agreeToTerms: true once checked', async () => {
+    await advanceToPasswordStep();
+
+    const passwordInput = screen.getByPlaceholderText('Sua senha');
+    const confirmInput = screen.getByPlaceholderText('Repita a senha');
+    fireEvent.change(passwordInput, { target: { value: 'Abcdef1#' } });
+    fireEvent.change(confirmInput, { target: { value: 'Abcdef1#' } });
+
+    mockedAxios.post.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /concluir cadastro/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/você deve aceitar/i)).toBeInTheDocument();
+    });
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+
+    // Form state is preserved; check the box and submit
+    expect(passwordInput).toHaveValue('Abcdef1#');
+    fireEvent.click(screen.getByRole('checkbox'));
+    mockedAxios.post.mockResolvedValueOnce({ data: { success: true } });
+    fireEvent.click(screen.getByRole('button', { name: /concluir cadastro/i }));
+
+    await waitFor(() => {
+      expect(mockedAxios.post).toHaveBeenCalledWith(
+        '/api/auth/register',
+        expect.objectContaining({ agreeToTerms: true }),
+      );
+    });
   });
 });

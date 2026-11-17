@@ -12,6 +12,8 @@ namespace public {
     updatedAt    TimestampString(3)
     cpf          String?
     authProvider String        @default("LOCAL")
+    termsAcceptedAt TimestampString(3)?
+    termsVersion    String?
     role         pg.enum(Role) @default("CUSTOMER")
     addresses    Address[]
     orders       Order[]

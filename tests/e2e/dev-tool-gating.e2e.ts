@@ -48,6 +48,7 @@ async function signInCustomer(page: Page, request: import('@playwright/test').AP
   await redis.set(`register_token:mock-token-${RUN}`, email, 'EX', 1800);
   const res = await request.post('/api/auth/register', {
     data: {
+      agreeToTerms: true,
       registerToken: `mock-token-${RUN}`,
       email,
       password: PASSWORD,

@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState } from 'react';
+import React from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import type { z } from 'zod';
 import { useRouter } from 'next/navigation';
-import { toast } from 'sonner';
 
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
@@ -15,7 +15,10 @@ import { completeProfileAction } from '@/actions/profileActions';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { AuthLayout } from '@/features/auth/components/AuthLayout';
 import { ProfileDetailsFields } from '@/features/profile/components/ProfileDetailsFields';
-import { profileDetailsSchema, type ProfileDetailsValues } from '@/features/profile/schemas/profileDetails.schema';
+import { completeProfileSchema } from '@/features/profile/schemas/profileDetails.schema';
+import { TermsAcceptanceField } from '@/features/auth/components/TermsAcceptanceField';
+import { appToast } from '@/lib/toast';
+import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { postSaveDestination } from '@/lib/auth/returnTo';
 import { useCepAutofill } from '@/features/address/hooks/useCepAutofill';
 import { useCartStore } from '@/store/useCartStore';
@@ -29,10 +32,11 @@ export default function CompleteProfilePage() {
   const router = useRouter();
   const { refreshUser } = useAuth();
   const isCheckoutFlow = useCartStore((s) => s.isCheckoutFlow);
-  const [isLoading, setIsLoading] = useState(false);
+  // Synchronous guard: two clicks in the same tick submit once.
+  const { pending: isLoading, run } = useAsyncGuard();
 
-  const form = useForm<ProfileDetailsValues>({
-    resolver: zodResolver(profileDetailsSchema),
+  const form = useForm<z.input<typeof completeProfileSchema>, unknown, z.output<typeof completeProfileSchema>>({
+    resolver: zodResolver(completeProfileSchema),
     defaultValues: {
       cpf: '',
       phone: '',
@@ -43,14 +47,15 @@ export default function CompleteProfilePage() {
       neighborhood: '',
       city: '',
       state: '',
+      agreeToTerms: false,
     },
   });
 
   const cepAutofill = useCepAutofill(form);
 
-  const onSubmit = cepAutofill.guardSubmit(async (data: ProfileDetailsValues) => {
-    setIsLoading(true);
+  const onSubmit = cepAutofill.guardSubmit((data: z.output<typeof completeProfileSchema>) => run(async () => {
     const result = await completeProfileAction({
+      agreeToTerms: data.agreeToTerms,
       cpf: data.cpf,
       phone: data.phone,
       address: {
@@ -63,10 +68,9 @@ export default function CompleteProfilePage() {
         state: data.state,
       },
     });
-    setIsLoading(false);
 
     if ('error' in result) {
-      toast.error(result.error);
+      appToast.error(result.error);
       return;
     }
     // completeProfileAction reissued the accessToken cookie server-side,
@@ -74,9 +78,9 @@ export default function CompleteProfilePage() {
     // this, a page checking isProfileComplete would see the stale value
     // and bounce straight back here.
     await refreshUser();
-    toast.success('Cadastro completo.');
+    appToast.success('Cadastro completo.');
     router.push(postSaveDestination(new URLSearchParams(window.location.search).get('returnTo'), isCheckoutFlow));
-  });
+  }));
 
   return (
     <>
@@ -94,6 +98,8 @@ export default function CompleteProfilePage() {
             </div>
 
             <ProfileDetailsFields cepAutofill={cepAutofill} />
+
+            <TermsAcceptanceField />
 
             <Button type="submit" variant="auth" size="auth" isLoading={isLoading}>
               Salvar e continuar

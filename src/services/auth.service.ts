@@ -29,6 +29,7 @@ import { RateLimiter } from '@/lib/rateLimiter';
 import { OTP_TTL_SECONDS } from './otpConfig';
 import { AddressService } from '@/services/address.service';
 import { authProviderOf } from '@/lib/auth/authProvider';
+import { termsAcceptanceRecord } from '@/lib/legal/termsVersion';
 import { normalizeCpf } from '@/lib/cpf';
 
 /** How long a just-rotated refresh token is still honoured (design D4). */
@@ -350,7 +351,7 @@ export class AuthService {
   }
 
   static async register(
-    data: { email: string; password: string; name: string; phone: string; cpf?: string; address: { cep: string; street: string; number: string; complement?: string; district: string; city: string; state: string } },
+    data: { agreeToTerms: true; email: string; password: string; name: string; phone: string; cpf?: string; address: { cep: string; street: string; number: string; complement?: string; district: string; city: string; state: string } },
     registerToken: string
   ): Promise<{ accessToken: string, refreshToken: string }> {
     data.email = data.email.trim().toLowerCase();
@@ -383,6 +384,7 @@ export class AuthService {
         name,
         phone,
         updatedAt: new Date(),
+        ...termsAcceptanceRecord(),
         ...(cpf && { cpf: normalizeCpf(cpf) }),
       });
 

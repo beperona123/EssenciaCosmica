@@ -3,10 +3,13 @@ import { db } from '@/prisma/db';
 import { NotFoundError, AuthorizationError } from '@/lib/errors';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
 import { normalizeCpf } from '@/lib/cpf';
+import { termsAcceptanceRecord } from '@/lib/legal/termsVersion';
 
 type DbClient = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export interface CompleteProfileInput {
+  /** Validated at the boundary (`completeProfileSchema`); recorded with its version. */
+  agreeToTerms: true;
   cpf: string;
   phone: string;
   cep: string;
@@ -41,6 +44,7 @@ export class ProfileService {
       await tx.orm.public.User.where({ id: userId }).update({
         phone: input.phone,
         cpf: normalizedCpf,
+        ...termsAcceptanceRecord(),
       });
 
       await this.createOrUpdateMainAddress(

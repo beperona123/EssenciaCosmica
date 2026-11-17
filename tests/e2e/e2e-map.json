@@ -424,7 +424,8 @@
         "src/store/useRegisterStore.ts",
         "src/app/(customer)/cadastro/**",
         "src/app/(customer)/login/**",
-        "src/app/(customer)/recuperar-senha/**"
+        "src/app/(customer)/recuperar-senha/**",
+        "src/lib/legal/**"
       ],
       "tests": [
         "tests/e2e/auth.e2e.ts",

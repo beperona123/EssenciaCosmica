@@ -138,6 +138,16 @@ test.describe('Authentication Flows', () => {
       await page.fill('input[name="password"]', 'StrongPass123!');
       await page.fill('input[name="confirmPassword"]', 'StrongPass123!');
       
+      // auth-terms-and-entry-fixes: the terms open the real pages in a new tab,
+      // and sign-up is refused until they are accepted.
+      const terms = page.getByRole('link', { name: 'Termos de Uso' });
+      await expect(terms).toHaveAttribute('href', '/termos');
+      await expect(terms).toHaveAttribute('target', '_blank');
+      await expect(page.getByRole('link', { name: 'Política de Privacidade' })).toHaveAttribute('href', '/privacidade');
+      await page.getByRole('button', { name: /concluir cadastro/i }).click();
+      await expect(page.getByText('Você deve aceitar os termos de uso e a política de privacidade')).toBeVisible();
+      await expect(page.locator('input[name="password"]')).toHaveValue('StrongPass123!');
+
       await page.locator('button[role="checkbox"]').click();
       
       const registerResponsePromise = page.waitForResponse(res => res.url().includes('/api/auth/register') && res.request().method() === 'POST');
@@ -234,6 +244,7 @@ test.describe('Authentication Flows', () => {
       
       const res = await request.post('/api/auth/register', {
         data: {
+          agreeToTerms: true,
           registerToken: 'mock-token',
           email,
           password,
@@ -276,6 +287,7 @@ test.describe('Authentication Flows', () => {
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
         data: {
+          agreeToTerms: true,
           registerToken: 'mock-token',
           email,
           password: pass,
@@ -346,6 +358,7 @@ test.describe('Authentication Flows', () => {
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
         data: {
+          agreeToTerms: true,
           registerToken: 'mock-token', email, password: 'StrongPass123!', name: 'Retorno Buyer',
           phone: '(11) 99999-9999', cpf: VALID_CPF,
           address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' },
@@ -411,6 +424,12 @@ test.describe('Authentication Flows', () => {
   });
 
   test.describe('Password Reset Flow', () => {
+    test('the first step offers a way back to /login (auth-terms-and-entry-fixes)', async ({ page }) => {
+      await page.goto('/recuperar-senha');
+      await page.getByRole('link', { name: 'Voltar ao login' }).click();
+      await expect(page).toHaveURL(/\/login/);
+    });
+
     test('Should return HTTP 429 when spamming reset OTP request', async ({ page, request }) => {
       await page.goto('/recuperar-senha');
       
@@ -421,6 +440,7 @@ test.describe('Authentication Flows', () => {
       
       await request.post('/api/auth/register', {
         data: {
+          agreeToTerms: true,
           registerToken: 'mock-token-spam',
           email: uniqueEmail,
           password: pass,
@@ -481,6 +501,7 @@ test.describe('Authentication Flows', () => {
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
       const registerRes = await request.post('/api/auth/register', {
         data: {
+          agreeToTerms: true,
           registerToken: 'mock-token',
           email, password, name: 'Reset User', phone: '(11) 99999-9999', cpf: VALID_CPF,
           address: { cep: '01001-000', street: 'R', number: '1', district: 'B', city: 'Cid', state: 'SP' }
@@ -546,7 +567,7 @@ test.describe('Authentication Flows', () => {
       const pass = 'StrongPass123!';
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
-        data: { registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '(11) 99999-9999', cpf: VALID_CPF, address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' } }
+        data: { agreeToTerms: true, registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '(11) 99999-9999', cpf: VALID_CPF, address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' } }
       });
       const headersArr = res.headersArray();
       const setCookies = headersArr.filter(h => h.name.toLowerCase() === 'set-cookie').map(h => h.value);
@@ -573,7 +594,7 @@ test.describe('Authentication Flows', () => {
       const pass = 'StrongPass123!';
       await redis.set(`register_token:mock-token`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
-        data: { registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '(11) 99999-9999', cpf: VALID_CPF, address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' } }
+        data: { agreeToTerms: true, registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '(11) 99999-9999', cpf: VALID_CPF, address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' } }
       });
       const headersArr = res.headersArray();
       const setCookies = headersArr.filter(h => h.name.toLowerCase() === 'set-cookie').map(h => h.value);

@@ -38,6 +38,13 @@ describe('RecoveryFlow', () => {
     jest.clearAllMocks();
   });
 
+  it('step 0 offers a back control that leads to /login (auth-terms-and-entry-fixes)', () => {
+    render(<RecoveryFlow />);
+
+    const back = screen.getByRole('link', { name: 'Voltar ao login' });
+    expect(back).toHaveAttribute('href', '/login');
+  });
+
   it('an unknown email gets the neutral "Se este e-mail estiver cadastrado…" message', async () => {
     // The server answers an unknown email exactly as a known one.
     mockedAxios.post.mockResolvedValueOnce({ data: { success: true } });

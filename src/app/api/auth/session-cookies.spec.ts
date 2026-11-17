@@ -42,6 +42,7 @@ function makeRequest(body: unknown) {
 }
 
 const VALID_REGISTRATION = {
+  agreeToTerms: true,
   registerToken: 'reg-token',
   email: 'ana@example.com',
   password: 'Senha@1234',

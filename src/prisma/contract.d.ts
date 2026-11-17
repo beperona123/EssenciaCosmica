@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'940bd2af69b9cfbece19ee49f478c0582dc59aa0d0821d4c9aedca75a226888c'>;
+  StorageHashBase<'f5e5ad52be64d4d7ffef8f9c30a80332e30a6c352e30c81e7b7a9c30d264bc8c'>;
 export type ExecutionHash =
   ExecutionHashBase<'acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9'>;
 export type ProfileHash =
@@ -699,6 +699,8 @@ export type FieldOutputTypes = {
       readonly updatedAt: TimestampString<3>;
       readonly cpf: CodecTypes['pg/text@1']['output'] | null;
       readonly authProvider: CodecTypes['pg/text@1']['output'];
+      readonly termsAcceptedAt: TimestampString<3> | null;
+      readonly termsVersion: CodecTypes['pg/text@1']['output'] | null;
       readonly role: 'CUSTOMER' | 'ADMIN';
     };
   };
@@ -1159,6 +1161,8 @@ export type FieldInputTypes = {
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly cpf: CodecTypes['pg/text@1']['input'] | null;
       readonly authProvider: CodecTypes['pg/text@1']['input'];
+      readonly termsAcceptedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly termsVersion: CodecTypes['pg/text@1']['input'] | null;
       readonly role: 'CUSTOMER' | 'ADMIN';
     };
   };
@@ -1619,6 +1623,8 @@ export type StorageColumnTypes = {
       readonly passwordHash: CodecTypes['pg/text@1']['output'] | null;
       readonly phone: CodecTypes['pg/text@1']['output'] | null;
       readonly role: 'CUSTOMER' | 'ADMIN';
+      readonly termsAcceptedAt: TimestampString<3> | null;
+      readonly termsVersion: CodecTypes['pg/text@1']['output'] | null;
       readonly updatedAt: TimestampString<3>;
     };
   };
@@ -2079,6 +2085,8 @@ export type StorageColumnInputTypes = {
       readonly passwordHash: CodecTypes['pg/text@1']['input'] | null;
       readonly phone: CodecTypes['pg/text@1']['input'] | null;
       readonly role: 'CUSTOMER' | 'ADMIN';
+      readonly termsAcceptedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly termsVersion: CodecTypes['pg/text@1']['input'] | null;
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
   };
@@ -4886,6 +4894,17 @@ type ContractBase = Omit<
                     readonly kind: 'literal';
                     readonly value: DefaultLiteralValue<'pg/text@1', 'LOCAL'>;
                   };
+                };
+                readonly termsAcceptedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly termsVersion: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                 };
                 readonly role: {
                   readonly nativeType: 'Role';
@@ -8011,6 +8030,18 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly termsAcceptedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly termsVersion: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly role: {
                 readonly nullable: false;
                 readonly type: {
@@ -8090,6 +8121,8 @@ type ContractBase = Omit<
                 readonly updatedAt: { readonly column: 'updatedAt' };
                 readonly cpf: { readonly column: 'cpf' };
                 readonly authProvider: { readonly column: 'authProvider' };
+                readonly termsAcceptedAt: { readonly column: 'termsAcceptedAt' };
+                readonly termsVersion: { readonly column: 'termsVersion' };
                 readonly role: { readonly column: 'role' };
               };
             };

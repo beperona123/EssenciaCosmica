@@ -13,7 +13,7 @@ import { EmailChangeService } from '@/services/auth/emailChange.service';
 import { getClientIp } from '@/lib/getClientIp';
 import { db } from '@/prisma/db';
 import { ACCESS_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
-import { profileDetailsSchema } from '@/features/profile/schemas/profileDetails.schema';
+import { completeProfileSchema } from '@/features/profile/schemas/profileDetails.schema';
 import { formatCpf } from '@/lib/cpf';
 
 /**
@@ -148,7 +148,7 @@ export async function confirmEmailChangeAction(data: { code: string }) {
   }
 }
 
-export async function completeProfileAction(data: { cpf: string; phone: string; address: { cep: string; street: string; number: string; complement?: string; neighborhood: string; city: string; state: string } }) {
+export async function completeProfileAction(data: { cpf: string; phone: string; address: { cep: string; street: string; number: string; complement?: string; neighborhood: string; city: string; state: string }; agreeToTerms: boolean }) {
   try {
     const user = await getUserAction();
     if (!user || !user.userId) {
@@ -156,8 +156,9 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
     }
 
     // Same schema as the /completar-perfil form, so a direct call can't store
-    // data the form would refuse (complete-profile-page-redesign D2).
-    const parsed = profileDetailsSchema.safeParse({ cpf: data?.cpf, phone: data?.phone, ...data?.address });
+    // data the form would refuse (complete-profile-page-redesign D2), and
+    // nothing is saved without the terms acceptance (auth-terms-and-entry-fixes).
+    const parsed = completeProfileSchema.safeParse({ cpf: data?.cpf, phone: data?.phone, ...data?.address, agreeToTerms: data?.agreeToTerms });
     if (!parsed.success) {
       throw validationErrorFromZod(parsed.error);
     }

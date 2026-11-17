@@ -1,3 +1,4 @@
+import { CURRENT_TERMS_VERSION } from '@/lib/legal/termsVersion';
 import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { AuthService } from '@/services/auth.service';
@@ -24,6 +25,7 @@ describe('AuthService Integration (Database)', () => {
     await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
     
     const data = {
+      agreeToTerms: true as const,
       email: testEmail,
       password: 'password123',
       name: 'Integration Test User',
@@ -52,6 +54,9 @@ describe('AuthService Integration (Database)', () => {
     expect(user).not.toBeNull();
     expect(user?.name).toBe('Integration Test User');
     expect(user?.addresses).toHaveLength(1);
+    // auth-terms-and-entry-fixes: the acceptance is recorded with its version.
+    expect(user?.termsAcceptedAt).toBeTruthy();
+    expect(user?.termsVersion).toBe(CURRENT_TERMS_VERSION);
     
     expect(user?.sessions).toHaveLength(1);
     const session = await db.orm.public.Session
@@ -66,6 +71,7 @@ describe('AuthService Integration (Database)', () => {
     await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
     
     const data = {
+      agreeToTerms: true as const,
       email: testEmail,
       password: 'password123',
       name: 'User One',
@@ -84,6 +90,7 @@ describe('AuthService Integration (Database)', () => {
     await redis.set('register_token:tok1', 'buyer1@test.com', 'EX', 1800);
     await AuthService.register(
       {
+        agreeToTerms: true as const,
         email: 'buyer1@test.com',
         password: 'password123',
         name: 'Buyer One',
@@ -100,6 +107,7 @@ describe('AuthService Integration (Database)', () => {
     await redis.set('register_token:tok2', 'buyer2@test.com', 'EX', 1800);
     await AuthService.register(
       {
+        agreeToTerms: true as const,
         email: 'buyer2@test.com',
         password: 'password123',
         name: 'Buyer Two',
@@ -118,6 +126,7 @@ describe('AuthService Integration (Database)', () => {
     await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
     
     const data = {
+      agreeToTerms: true as const,
       email: testEmail,
       password: 'password123',
       name: 'Refresh Test User',
@@ -144,6 +153,7 @@ describe('AuthService Integration (Database)', () => {
   it('should deny refresh if session is expired in DB', async () => {
     await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
     const data = {
+      agreeToTerms: true as const,
       email: testEmail, password: 'password123', name: 'Refresh Expired User', phone: '11999999999',
       address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
     };
@@ -163,6 +173,7 @@ describe('AuthService Integration (Database)', () => {
   describe('Action Token Security (Registration)', () => {
     it('should reject registration if token is missing', async () => {
       const data = {
+        agreeToTerms: true as const,
         email: 'hacker@test.com', password: 'password', name: 'Hacker', phone: '1199',
         address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
       };
@@ -172,6 +183,7 @@ describe('AuthService Integration (Database)', () => {
     it('should reject registration if email in payload does not match token', async () => {
       await redis.set('register_token:valid-token', 'victim@test.com', 'EX', 1800);
       const data = {
+        agreeToTerms: true as const,
         email: 'hacker@test.com', password: 'password', name: 'Hacker', phone: '1199',
         address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
       };
@@ -181,6 +193,7 @@ describe('AuthService Integration (Database)', () => {
     it('should consume and delete token after registration', async () => {
       await redis.set('register_token:single-use', testEmail, 'EX', 1800);
       const data = {
+        agreeToTerms: true as const,
         email: testEmail, password: 'password', name: 'User', phone: '1199',
         address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'W' }
       };
@@ -197,6 +210,7 @@ describe('AuthService Integration (Database)', () => {
       // Cria um usuário para o teste
       await redis.set(`register_token:mock-token`, resetEmail, 'EX', 1800);
       const data = {
+        agreeToTerms: true as const,
         email: resetEmail,
         password: 'oldPassword123',
         name: 'Reset Test User',

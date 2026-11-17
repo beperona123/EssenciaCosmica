@@ -15,6 +15,7 @@ test.describe('Complete Profile Flow', () => {
     await redis.set(`register_token:mock-token`, email, 'EX', 1800);
     const res = await request.post('/api/auth/register', {
       data: {
+        agreeToTerms: true,
         registerToken: 'mock-token',
         email,
         password,
@@ -72,6 +73,7 @@ test.describe('Complete Profile Flow', () => {
     await page.fill('input[name="city"]', 'Nova Cidade');
     await page.locator('select[name="state"]').selectOption('RJ');
 
+    await page.getByRole('checkbox', { name: /Li e concordo/ }).click();
     await page.getByRole('button', { name: 'Salvar e continuar' }).click();
 
     // 7. Opened directly (no returnTo), a successful save goes home. Under
@@ -119,8 +121,23 @@ test.describe('Complete Profile Flow', () => {
     await page.fill('input[name="city"]', 'Nova Cidade');
     await page.locator('select[name="state"]').selectOption('RJ');
 
+    // auth-terms-and-entry-fixes: without the acceptance the form shows the
+    // requirement and the server stores nothing.
+    await page.getByRole('button', { name: 'Salvar e continuar' }).click();
+    await expect(page.getByText('Você deve aceitar os termos de uso e a política de privacidade')).toBeVisible();
+    await expect(page).toHaveURL(/\/completar-perfil/);
+    expect(await executeRawUnsafe('SELECT 1 FROM "public"."User" WHERE email = $1 AND cpf IS NOT NULL', email)).toBe(0);
+
+    const terms = page.getByRole('link', { name: 'Termos de Uso' });
+    await expect(terms).toHaveAttribute('href', '/termos');
+    await expect(terms).toHaveAttribute('target', '_blank');
+
+    await page.getByRole('checkbox', { name: /Li e concordo/ }).click();
     await page.getByRole('button', { name: 'Salvar e continuar' }).click();
     await expect(page).toHaveURL(/\/$/, { timeout: 25000 });
+    expect(
+      await executeRawUnsafe('SELECT 1 FROM "public"."User" WHERE email = $1 AND "termsAcceptedAt" IS NOT NULL AND "termsVersion" IS NOT NULL', email),
+    ).toBe(1);
 
     // 3. The access-token reissue on completion takes effect immediately — the
     // very next request to /carrinho must not bounce back to /completar-perfil.
@@ -140,6 +157,7 @@ test.describe('Complete Profile Flow', () => {
     await redis.set(`register_token:${registerToken}`, email, 'EX', 1800);
     const res = await request.post('/api/auth/register', {
       data: {
+        agreeToTerms: true,
         registerToken,
         email,
         password,
@@ -199,6 +217,7 @@ test.describe('Complete Profile Flow', () => {
     await page.fill('input[name="city"]', 'Nova Cidade');
     await page.locator('select[name="state"]').selectOption('RJ');
 
+    await page.getByRole('checkbox', { name: /Li e concordo/ }).click();
     await page.getByRole('button', { name: 'Salvar e continuar' }).click();
     await expect(page).toHaveURL(/\/carrinho$/, { timeout: 25000 });
   });
@@ -230,6 +249,7 @@ test.describe('Complete Profile Flow', () => {
     await page.fill('input[name="city"]', 'Nova Cidade');
     await page.locator('select[name="state"]').selectOption('RJ');
 
+    await page.getByRole('checkbox', { name: /Li e concordo/ }).click();
     await page.getByRole('button', { name: 'Salvar e continuar' }).click();
     await expect(page).toHaveURL(/\/carrinho$/, { timeout: 25000 });
 
@@ -258,6 +278,7 @@ test.describe('Complete Profile Flow', () => {
     await page.fill('input[name="city"]', 'Nova Cidade');
     await page.locator('select[name="state"]').selectOption('RJ');
 
+    await page.getByRole('checkbox', { name: /Li e concordo/ }).click();
     await page.getByRole('button', { name: 'Salvar e continuar' }).click();
     await expect(page).toHaveURL(/\/$/, { timeout: 25000 });
   });

@@ -355,6 +355,7 @@ describe('AuthService', () => {
 
   describe('register', () => {
     const validData = {
+      agreeToTerms: true as const,
       email: 'new@test.com',
       password: 'pass123',
       name: 'User',

@@ -1,3 +1,4 @@
+import { CURRENT_TERMS_VERSION } from '@/lib/legal/termsVersion';
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { __mockCookieStore } from './__mocks__/next-headers';
@@ -8,6 +9,7 @@ import { ProfileService } from '@/services/profile.service';
 const VALID_CPF = '529.982.247-25';
 const NORMALIZED_CPF = '52998224725';
 const VALID_PAYLOAD = {
+  agreeToTerms: true as const,
   cpf: VALID_CPF,
   phone: '(11) 98765-4321',
   address: {
@@ -55,6 +57,30 @@ async function signInAs(userId: string) {
 describe('completeProfileAction integration (real PostgreSQL + Redis)', () => {
   beforeEach(async () => {
     __mockCookieStore.clear();
+  });
+
+  it('records the terms acceptance and its version (auth-terms-and-entry-fixes)', async () => {
+    const customer = await createTestUser({ email: 'terms-accept@test.com', role: 'CUSTOMER' });
+    await signInAs(customer.id);
+
+    expect(await completeProfileAction(VALID_PAYLOAD)).toEqual({ success: true });
+
+    const saved = await db.orm.public.User.where({ id: customer.id }).first();
+    expect(saved?.termsAcceptedAt).toBeTruthy();
+    expect(saved?.termsVersion).toBe(CURRENT_TERMS_VERSION);
+  });
+
+  it('without the acceptance → VALIDATION_ERROR and nothing is stored', async () => {
+    const customer = await createTestUser({ email: 'terms-missing@test.com', role: 'CUSTOMER' });
+    await signInAs(customer.id);
+
+    const result = await completeProfileAction({ ...VALID_PAYLOAD, agreeToTerms: false });
+    expect(result).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+    const saved = await db.orm.public.User.where({ id: customer.id }).first();
+    expect(saved?.cpf).toBeNull();
+    expect(saved?.termsAcceptedAt).toBeNull();
+    expect(await db.orm.public.Address.where({ userId: customer.id }).all()).toHaveLength(0);
   });
 
   it('a customer completes with a CPF that another customer and an admin hold → success and stored as 11 digits', async () => {
