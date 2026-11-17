@@ -105,6 +105,14 @@ setup_git_credentials() {
     mkdir -p /home/node/.local/bin
     ln -sf "$shim" /home/node/.local/bin/gh
   fi
+
+  # Wire wrangler shim into ~/.local/bin so wrangler dynamically reads
+  # CLOUDFLARE_API_TOKEN or CLOUDFLARE_MANAGE_TOKEN from .env on each call.
+  local wrangler_shim="/home/node/app/scripts/wrangler-shim.sh"
+  if [ -f "$wrangler_shim" ]; then
+    mkdir -p /home/node/.local/bin
+    ln -sf "$wrangler_shim" /home/node/.local/bin/wrangler
+  fi
 }
 
 warn_if_credential_bearing_origin() {
