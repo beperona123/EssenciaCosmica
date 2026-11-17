@@ -125,13 +125,21 @@ test.describe('Admin two-step (MFA) login', () => {
     await expect(page.locator('#admin-mfa-code')).toBeVisible();
     await page.locator('#admin-mfa-code').fill(MFA_CODE);
     await page.locator('#admin-mfa-submit').click();
+    // Session cookies are set and the app leaves the login screen.
     await expect(page).toHaveURL(/\/admin(\/)?$/);
+
+    await page.goto('/admin/categories');
+    await expect(page.getByRole('button', { name: '+ Nova Categoria' })).toBeVisible();
 
     // Clear only adminAccessToken (simulating 15-minute access token expiry while adminRefreshToken is valid)
     const allCookies = await page.context().cookies();
     const refreshOnly = allCookies.filter((c) => c.name !== 'adminAccessToken');
     await page.context().clearCookies();
     await page.context().addCookies(refreshOnly);
+
+    await page.getByRole('button', { name: '+ Nova Categoria' }).click();
+    const categoryName = `Cat Refresh ${Date.now()}`;
+    await page.getByPlaceholder('Ex: Óleos essenciais').fill(categoryName);
 
     const refreshResp = page.waitForResponse(
       (r) => r.url().includes('/api/admin/auth/refresh') && r.request().method() === 'POST',
@@ -140,25 +148,17 @@ test.describe('Admin two-step (MFA) login', () => {
       (r) => r.url().includes('/api/admin/categories') && r.request().method() === 'POST' && r.status() === 201,
     );
 
-    // Trigger an admin API write from the client while adminAccessToken is missing
-    await page.evaluate(async () => {
-      const { default: axios } = await import('axios');
-      await axios.post('/api/admin/categories', {
-        name: `Cat Refresh ${Date.now()}`,
-        slug: `cat-refresh-${Date.now()}`,
-        displayOrder: 1,
-      });
-    });
+    await page.getByRole('button', { name: 'Salvar Categoria' }).click();
 
     expect((await refreshResp).status()).toBe(200);
     expect((await createCatResp).status()).toBe(201);
+    await expect(page.getByText(categoryName)).toBeVisible();
 
     // Now clear all cookies (simulating expired refresh session) and trigger an admin API call
     await page.context().clearCookies();
-    await page.evaluate(async () => {
-      const { default: axios } = await import('axios');
-      await axios.get('/api/admin/batches').catch(() => {});
-    });
+    await page.getByRole('button', { name: '+ Nova Categoria' }).click();
+    await page.getByPlaceholder('Ex: Óleos essenciais').fill(`Cat Expired ${Date.now()}`);
+    await page.getByRole('button', { name: 'Salvar Categoria' }).click();
 
     await expect(page).toHaveURL(/\/admin\/login\?reason=session-expired/);
     await expect(page.getByText('Sua sessão terminou. Entre novamente.')).toBeVisible();
