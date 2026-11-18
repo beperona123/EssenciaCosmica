@@ -8,6 +8,8 @@ import { PageCurlOverlay } from "@/reusable/effects/PageCurlEffect";
 import { Typography } from "@/reusable/ui/typography";
 import { Button } from "@/reusable/ui/button";
 import { useHeroTexture } from "@/hooks/useHeroTexture";
+import { BOTTOM_PAPER_STYLE } from '@/reusable/layout/bottomPaperStyle';
+import { LogoIcon } from '@/reusable/brand/LogoIcon';
 import { PublicHeader } from "@/reusable/layout/PublicHeader";
 
 export function HeroSection() {
@@ -58,11 +60,11 @@ export function HeroSection() {
   };
 
   return (
-    <section className="relative h-screen w-full flex items-center justify-center overflow-hidden bg-surface">
+    <section className="relative h-svh w-full flex items-center justify-center overflow-hidden bg-surface">
       {/* 1. Background Layer (z-10) */}
       <div className="absolute inset-0 z-10 flex flex-col justify-end">
         {/* Product Image: full width, stuck to bottom, smaller than screen height (e.g., 85vh) */}
-        <div className="hidden md:block relative w-full h-[95vh]">
+        <div className="hidden md:block relative w-full h-[95svh]">
           <Image
             src="/images/ref_frame_final.png"
             alt="Essência Cósmica Desejo"
@@ -80,7 +82,7 @@ export function HeroSection() {
         </div>
 
         {/* Mobile Background Image */}
-        <div className="block md:hidden relative w-full h-[95vh]">
+        <div className="block md:hidden relative w-full h-[95svh]">
           <Image
             src="/images/ref_frame_final_mobile.png"
             alt="Essência Cósmica Desejo"
@@ -125,16 +127,14 @@ export function HeroSection() {
 
       {/* 2.5 Static Fallback Image while WebGL loads (z-[31]) */}
       {!isWebGLReady && !isBottomPaperRemoved && (
-        <div className="absolute inset-0 z-[31] pointer-events-none">
-          <Image
-            src="/images/main_background_with_logo.png"
-            alt="Bottom Paper Overlay Fallback"
-            fill
-            sizes="100vw"
-            className="object-cover object-top"
-            priority
-            unoptimized
-          />
+        // C1: the same torn-paper geometry as the WebGL canvas and the header,
+        // so the hand-off from this fallback never shifts the tear or the logo.
+        <div
+          data-testid="hero-paper-fallback"
+          className="absolute inset-0 z-[31] pointer-events-none flex items-center justify-center"
+          style={BOTTOM_PAPER_STYLE}
+        >
+          <LogoIcon className="w-[46svh] h-[46svh] text-[color:var(--color-logo-color)]" />
         </div>
       )}
 
