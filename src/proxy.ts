@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { verifyAccessToken } from '@/lib/auth/jwt';
-import { getClientIp } from '@/lib/getClientIp';
+import { getClientIp, hasValidOriginVerify } from '@/lib/getClientIp';
 import { isAllowedAdminIp } from '@/lib/adminIpAllowlist';
 import { isRemotePreviewEnabled, verifyRemotePreviewToken } from '@/lib/remote-preview-gate';
 import {
@@ -20,6 +20,7 @@ import { logError } from '@/lib/log';
 import { isStoreLaunched } from '@/services/config/store-config.service';
 
 const HEALTH_PREFIX = '/api/health';
+const CRON_PREFIX = '/api/cron';
 const REMOTE_PREVIEW_PATH = '/remote-preview';
 
 const PROTECTED_ROUTES = ['/perfil', '/carrinho', '/completar-perfil']; // Adjust as needed
@@ -197,6 +198,17 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname === HEALTH_PREFIX || pathname.startsWith(`${HEALTH_PREFIX}/`)) {
+    return NextResponse.next();
+  }
+
+  const isCronRoute = pathname === CRON_PREFIX || pathname.startsWith(`${CRON_PREFIX}/`);
+  const tier = process.env.APP_ENV?.trim();
+  const isEdgeLockedTier = tier === 'staging' || tier === 'production';
+  if (isEdgeLockedTier && !isCronRoute && !hasValidOriginVerify(request.headers)) {
+    return new NextResponse('Forbidden', { status: 403 });
+  }
+
+  if (isCronRoute) {
     return NextResponse.next();
   }
 

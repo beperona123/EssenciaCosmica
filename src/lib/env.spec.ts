@@ -27,6 +27,7 @@ const PROVIDERS = {
 const WEBHOOK_SECRETS = {
   ABACATEPAY_WEBHOOK_SECRET: 'abacate-webhook',
   SUPERFRETE_WEBHOOK_SECRET: 'superfrete-webhook',
+  ORIGIN_VERIFY_SECRET: 'origin-verify-secret',
 };
 
 const FULL = { ...PROVIDERS, ...WEBHOOK_SECRETS };
@@ -136,6 +137,14 @@ describe('parseEnv — per-tier required settings', () => {
   it('test only requires the core settings', () => {
     const { DATABASE_URL, REDIS_URL, JWT_SECRET, NEXT_PUBLIC_APP_URL } = PROVIDERS;
     expect(parseEnv({ DATABASE_URL, REDIS_URL, JWT_SECRET, NEXT_PUBLIC_APP_URL, APP_ENV: 'test' }).APP_ENV).toBe('test');
+  });
+
+  it('requires ORIGIN_VERIFY_SECRET in staging and production, while keeping it optional in dev and test', () => {
+    const { ORIGIN_VERIFY_SECRET: _unused, ...withoutOrigin } = FULL;
+    expect(messageOf(() => parseEnv({ ...withoutOrigin, APP_ENV: 'staging' }))).toContain('ORIGIN_VERIFY_SECRET');
+    expect(messageOf(() => parseEnv({ ...withoutOrigin, APP_ENV: 'production' }))).toContain('ORIGIN_VERIFY_SECRET');
+    expect(() => parseEnv({ ...withoutOrigin, APP_ENV: 'dev' })).not.toThrow();
+    expect(() => parseEnv({ DATABASE_URL: 'x', REDIS_URL: 'r', JWT_SECRET: 'j', NEXT_PUBLIC_APP_URL: 'http://localhost:3000', APP_ENV: 'test' })).not.toThrow();
   });
 });
 

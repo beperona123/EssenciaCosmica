@@ -76,13 +76,29 @@ type NextRes = {
 // a different IP explicitly.
 const ALLOWED_IP = '1.2.3.4';
 const DISALLOWED_IP = '9.9.9.9';
+const ORIGIN_SECRET = 'test-origin-verify-secret';
 
 // Real `Headers` + Next's own `RequestCookies`, so `request.cookies.set(...)`
 // rewrites the request's `Cookie` header exactly as it does at runtime. `path`
 // may carry a query (`/completar-perfil?returnTo=...`).
-function makeRequest(path: string, cookies: Cookies = {}, ip: string = ALLOWED_IP) {
+function makeRequest(
+  path: string,
+  cookies: Cookies = {},
+  ip: string = ALLOWED_IP,
+  extraHeaders?: Record<string, string | null>,
+) {
   const { pathname, search, searchParams } = new URL(path, 'https://example.com');
-  const headers = new Headers({ 'x-forwarded-for': ip });
+  const headers = new Headers({
+    'x-forwarded-for': ip,
+    'cf-connecting-ip': ip,
+    'x-origin-verify': ORIGIN_SECRET,
+  });
+  if (extraHeaders) {
+    for (const [key, value] of Object.entries(extraHeaders)) {
+      if (value === null) headers.delete(key);
+      else headers.set(key, value);
+    }
+  }
   const cookieHeader = Object.entries(cookies).map(([name, value]) => `${name}=${value}`).join('; ');
   if (cookieHeader) headers.set('cookie', cookieHeader);
   return {
@@ -96,6 +112,7 @@ function makeRequest(path: string, cookies: Cookies = {}, ip: string = ALLOWED_I
 const ORIGINAL_ENV = process.env.NODE_ENV;
 const ORIGINAL_APP_ENV = process.env.APP_ENV;
 const ORIGINAL_ALLOWLIST = process.env.ADMIN_IP_ALLOWLIST;
+const ORIGINAL_ORIGIN_VERIFY_SECRET = process.env.ORIGIN_VERIFY_SECRET;
 
 beforeEach(() => {
   verifyAccessToken.mockReset();
@@ -105,6 +122,7 @@ beforeEach(() => {
   (process.env as { NODE_ENV: string }).NODE_ENV = 'production';
   process.env.APP_ENV = 'production';
   process.env.ADMIN_IP_ALLOWLIST = ALLOWED_IP;
+  process.env.ORIGIN_VERIFY_SECRET = ORIGIN_SECRET;
 });
 
 afterAll(() => {
@@ -114,6 +132,11 @@ afterAll(() => {
     delete process.env.ADMIN_IP_ALLOWLIST;
   } else {
     process.env.ADMIN_IP_ALLOWLIST = ORIGINAL_ALLOWLIST;
+  }
+  if (ORIGINAL_ORIGIN_VERIFY_SECRET === undefined) {
+    delete process.env.ORIGIN_VERIFY_SECRET;
+  } else {
+    process.env.ORIGIN_VERIFY_SECRET = ORIGINAL_ORIGIN_VERIFY_SECRET;
   }
 });
 
@@ -894,5 +917,54 @@ describe('proxy route gating', () => {
     it('excludes /api/health/* in proxy config.matcher', () => {
       expect(config.matcher).toEqual(['/((?!api|_next/static|_next/image|favicon.ico).*)']);
     });
+  });
+
+  describe('edge origin lock (X-Origin-Verify)', () => {
+    it.each(['staging', 'production'] as const)(
+      'returns 403 in %s when X-Origin-Verify is missing or wrong',
+      async (tier) => {
+        process.env.APP_ENV = tier;
+
+        const missing = (await proxy(
+          makeRequest('/produtos', {}, DISALLOWED_IP, { 'x-origin-verify': null }),
+        )) as unknown as { status: number };
+        expect(missing.status).toBe(403);
+
+        const wrong = (await proxy(
+          makeRequest('/produtos', {}, DISALLOWED_IP, { 'x-origin-verify': 'wrong-secret' }),
+        )) as unknown as { status: number };
+        expect(wrong.status).toBe(403);
+      },
+    );
+
+    it.each(['staging', 'production'] as const)(
+      'allows requests in %s when X-Origin-Verify matches ORIGIN_VERIFY_SECRET',
+      async (tier) => {
+        process.env.APP_ENV = tier;
+        const res = (await proxy(makeRequest('/produtos', {}, DISALLOWED_IP))) as unknown as { kind: string };
+        expect(res.kind).toBe('next');
+      },
+    );
+
+    it.each(['/api/health/live', '/api/health/ready', '/api/cron/nfe-reconcile', '/api/cron/shipment-reconcile'])(
+      'exempts %s even without X-Origin-Verify',
+      async (path) => {
+        const res = (await proxy(
+          makeRequest(path, {}, DISALLOWED_IP, { 'x-origin-verify': null }),
+        )) as unknown as { kind: string };
+        expect(res.kind).toBe('next');
+      },
+    );
+
+    it.each(['dev', 'test'] as const)(
+      'skips X-Origin-Verify in %s',
+      async (tier) => {
+        process.env.APP_ENV = tier;
+        const res = (await proxy(
+          makeRequest('/produtos', {}, DISALLOWED_IP, { 'x-origin-verify': null }),
+        )) as unknown as { kind: string };
+        expect(res.kind).toBe('next');
+      },
+    );
   });
 });
