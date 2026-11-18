@@ -56,11 +56,12 @@ describe('resolveSellableBatch', () => {
     expect(result.id).toBe('active');
   });
 
-  it('still resolves a SOLD_OUT batch when nothing else is sellable (fails later on stock)', async () => {
-    mockAll.mockResolvedValue([batch({ id: 'sold-out', status: 'SOLD_OUT', availableQuantity: 0 })]);
-    const result = await resolveSellableBatch('prod-1');
-    expect(result.id).toBe('sold-out');
-    expect(result.availableQuantity).toBe(0);
+  // fix-sold-out-batch-still-sells (U-08): only PRE_SALE and ACTIVE batches sell.
+  // "Marcar como Esgotado" leaves the stock as it was, so a SOLD_OUT batch with
+  // units used to resolve and sell. Test gap: fixtures paired SOLD_OUT with 0 units.
+  it.each([0, 25])('refuses a SOLD_OUT batch as OUT_OF_STOCK (with %i units left)', async (units) => {
+    mockAll.mockResolvedValue([batch({ id: 'sold-out', status: 'SOLD_OUT', availableQuantity: units })]);
+    await expect(resolveSellableBatch('prod-1')).rejects.toMatchObject({ code: 'OUT_OF_STOCK' });
   });
 
   it('breaks ties between same-status batches by the most recent launchDate', async () => {

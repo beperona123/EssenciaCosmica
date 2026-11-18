@@ -12,12 +12,12 @@ export interface SellableBatch {
 }
 
 /**
- * "Current-ness" of a non-DRAFT batch: an `ACTIVE` batch beats a `PRE_SALE`
- * one, which beats `SOLD_OUT` (still selected, so an out-of-stock product
- * fails the normal insufficient-stock path instead of silently resolving to
- * a different batch).
+ * Only `PRE_SALE` and `ACTIVE` batches sell (fix-sold-out-batch-still-sells):
+ * "Marcar como Esgotado" moves a batch to `SOLD_OUT` without zeroing its stock,
+ * so stock alone cannot tell. An `ACTIVE` batch beats a `PRE_SALE` one.
  */
-const STATUS_PRIORITY: Record<string, number> = { ACTIVE: 0, PRE_SALE: 1, SOLD_OUT: 2 };
+export const SELLABLE_BATCH_STATUSES: readonly string[] = ['ACTIVE', 'PRE_SALE'];
+const STATUS_PRIORITY: Record<string, number> = { ACTIVE: 0, PRE_SALE: 1 };
 
 /**
  * Picks "the" sellable batch for a product: centralises the seed's
@@ -35,7 +35,7 @@ export async function resolveSellableBatch(productId: string): Promise<SellableB
   }
 
   const rows = await db.orm.public.Batch.where({ productId }).all();
-  const sellable = rows.filter((b) => b.status !== 'DRAFT');
+  const sellable = rows.filter((b) => SELLABLE_BATCH_STATUSES.includes(b.status));
 
   if (sellable.length === 0) {
     throw new ConflictError(

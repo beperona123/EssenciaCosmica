@@ -38,7 +38,7 @@ function fakeChain(queued: Array<[unknown, unknown]>) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  batchFirst.mockResolvedValue({ availableQuantity: 10 });
+  batchFirst.mockResolvedValue({ availableQuantity: 10, status: 'ACTIVE' });
   redisMock.multi.mockReturnValue(fakeChain([]));
 });
 
@@ -54,6 +54,20 @@ describe('ReservationService.grant', () => {
     expect(chain.hdel).toHaveBeenCalledWith('resv:batch:batch-1', 'cart-1');
     expect(chain.srem).toHaveBeenCalledWith('resv:cart:cart-1', 'batch-1');
     expect(redisMock.eval).not.toHaveBeenCalled();
+  });
+
+  // fix-sold-out-batch-still-sells (U-08): a batch that is not PRE_SALE/ACTIVE
+  // takes no hold, whatever stock it still records; the cart's own hold goes.
+  it.each(['SOLD_OUT', 'DRAFT'])('grants nothing on a %s batch and drops the cart\'s hold', async (status) => {
+    batchFirst.mockResolvedValue({ availableQuantity: 25, status });
+    const chain = fakeChain([]);
+    redisMock.multi.mockReturnValue(chain);
+
+    const result = await ReservationService.grant('cart-1', 'user-1', 'batch-1', 2);
+
+    expect(result).toEqual({ granted: 0, requested: 2, expiresAt: null });
+    expect(redisMock.eval).not.toHaveBeenCalled();
+    expect(chain.del).toHaveBeenCalled();
   });
 
   it('returns a full grant with an ISO expiresAt', async () => {
@@ -87,7 +101,7 @@ describe('ReservationService.grant', () => {
   });
 
   it('passes the batch availableQuantity and userId through to the script', async () => {
-    batchFirst.mockResolvedValue({ availableQuantity: 42 });
+    batchFirst.mockResolvedValue({ availableQuantity: 42, status: 'ACTIVE' });
     redisMock.eval.mockResolvedValue([1, 123]);
 
     await ReservationService.grant('cart-9', 'user-9', 'batch-9', 1);
@@ -184,7 +198,7 @@ describe('ReservationService.availableToPromise', () => {
   it('subtracts other carts’ live holds but not the requesting cart’s', async () => {
     redisMock.hgetall.mockResolvedValue({ other: '4:0:u', me: '3:0:u' });
     redisMock.pipeline.mockReturnValue(fakeChain([[null, 1], [null, 1]]));
-    batchFirst.mockResolvedValue({ availableQuantity: 10 });
+    batchFirst.mockResolvedValue({ availableQuantity: 10, status: 'ACTIVE' });
 
     const atp = await ReservationService.availableToPromise('batch-1', 'me');
     expect(atp).toBe(6);
@@ -194,7 +208,7 @@ describe('ReservationService.availableToPromise', () => {
     redisMock.hgetall.mockResolvedValue({ ghost: '9:0:u' });
     redisMock.pipeline.mockReturnValue(fakeChain([[null, 0]]));
     redisMock.hdel.mockResolvedValue(1);
-    batchFirst.mockResolvedValue({ availableQuantity: 10 });
+    batchFirst.mockResolvedValue({ availableQuantity: 10, status: 'ACTIVE' });
 
     const atp = await ReservationService.availableToPromise('batch-1', 'me');
     expect(atp).toBe(10);
@@ -204,7 +218,7 @@ describe('ReservationService.availableToPromise', () => {
   it('never returns a negative number', async () => {
     redisMock.hgetall.mockResolvedValue({ other: '99:0:u' });
     redisMock.pipeline.mockReturnValue(fakeChain([[null, 1]]));
-    batchFirst.mockResolvedValue({ availableQuantity: 10 });
+    batchFirst.mockResolvedValue({ availableQuantity: 10, status: 'ACTIVE' });
 
     expect(await ReservationService.availableToPromise('batch-1', 'me')).toBe(0);
   });

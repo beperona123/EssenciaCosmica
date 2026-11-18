@@ -6,7 +6,7 @@ import type { DiscountType } from '@/lib/constants/promotion';
 import { isValidCpf, normalizeCpf } from '@/lib/cpf';
 import { PromotionService } from '@/services/promotions/promotion.service';
 import { toOrderPromotionInputs } from '@/services/promotions/mapping';
-import { resolveSellableBatch, selectSellablePrice } from './resolveBatch';
+import { resolveSellableBatch, selectSellablePrice, SELLABLE_BATCH_STATUSES } from './resolveBatch';
 import { ReservationService } from '@/services/cart/reservation.service';
 import { assertCanTransition, Actor } from './orderStatusMachine';
 import { findUnlaunchedItem } from './unlaunchedItem';
@@ -323,13 +323,19 @@ export class OrderService {
       // own-writes within the transaction makes this correct even if two
       // lines resolve to the same batch.
       for (const line of pricing.lines) {
-        const plan = db.raw.sql`SELECT "availableQuantity" FROM "Batch" WHERE id = ${line.batchId} FOR UPDATE`
-          .returnsRow({ availableQuantity: 'pg/int4@1' })
+        const plan = db.raw.sql`SELECT "availableQuantity", "status"::text AS "status" FROM "Batch" WHERE id = ${line.batchId} FOR UPDATE`
+          .returnsRow({ availableQuantity: 'pg/int4@1', status: 'pg/text@1' })
           .build();
         let current: number | null = null;
-        for await (const row of tx.query(plan)) current = row.availableQuantity;
+        let status: string | null = null;
+        for await (const row of tx.query(plan)) {
+          current = row.availableQuantity;
+          status = row.status;
+        }
 
-        if (current === null || current < line.quantity) {
+        // fix-sold-out-batch-still-sells: re-read under the lock, so a batch the
+        // admin marked sold out while this checkout ran is refused too.
+        if (current === null || current < line.quantity || !status || !SELLABLE_BATCH_STATUSES.includes(status)) {
           throw new ConflictError('Estoque insuficiente para um ou mais itens do carrinho.', 'OUT_OF_STOCK');
         }
         await tx.orm.public.Batch.where({ id: line.batchId }).update({
