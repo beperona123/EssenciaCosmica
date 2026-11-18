@@ -62,7 +62,8 @@ describe('ProductMediaSection — media completeness indicator', () => {
       />,
     );
     expect(screen.getByText(/foto principal/i)).toBeInTheDocument();
-    expect(screen.getByText(/gif principal/i)).toBeInTheDocument();
+    // Owner decision 3: the hover slot takes a GIF or a still photo.
+    expect(screen.getByText(/imagem de hover/i)).toBeInTheDocument();
     expect(screen.getByText(/4\s*\/\s*6/)).toBeInTheDocument();
     expect(screen.getByText(/mídia incompleta/i)).toBeInTheDocument();
   });
