@@ -31,6 +31,7 @@ jest.mock('@/prisma/db', () => ({
       public: {
         Product: {
           create: (...args: unknown[]) => mockProductCreate(...args),
+          where: jest.fn(() => ({ all: jest.fn().mockResolvedValue([]) })),
         },
       },
     },
