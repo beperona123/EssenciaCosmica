@@ -967,4 +967,18 @@ describe('proxy route gating', () => {
       },
     );
   });
+
+  describe('staging X-Robots-Tag', () => {
+    it('sets X-Robots-Tag: noindex, nofollow, noarchive when APP_ENV=staging', async () => {
+      process.env.APP_ENV = 'staging';
+      const res = (await proxy(makeRequest('/produtos', {}, DISALLOWED_IP))) as unknown as NextRes;
+      expect(res.headers.set).toHaveBeenCalledWith('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    });
+
+    it('does not set X-Robots-Tag when APP_ENV=production', async () => {
+      process.env.APP_ENV = 'production';
+      const res = (await proxy(makeRequest('/produtos', {}, DISALLOWED_IP))) as unknown as NextRes;
+      expect(res.headers.set).not.toHaveBeenCalledWith('X-Robots-Tag', expect.anything());
+    });
+  });
 });
