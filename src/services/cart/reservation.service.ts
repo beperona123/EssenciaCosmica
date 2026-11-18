@@ -1,6 +1,6 @@
 import { redis } from '@/lib/redis';
 import { db } from '@/prisma/db';
-import { SELLABLE_BATCH_STATUSES } from '@/services/orders/resolveBatch';
+import { SELLABLE_BATCH_STATUSES } from '@/lib/constants/batch-status';
 import { ApplicationError, NotFoundError, ServiceUnavailableError } from '@/lib/errors';
 import { logError } from '@/lib/log';
 import {

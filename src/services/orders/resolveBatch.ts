@@ -1,5 +1,6 @@
 import { db } from '@/prisma/db';
 import { ConflictError } from '@/lib/errors';
+import { SELLABLE_BATCH_STATUSES } from '@/lib/constants/batch-status';
 
 /** A `Batch` row shaped for pricing/order creation. */
 export interface SellableBatch {
@@ -11,12 +12,8 @@ export interface SellableBatch {
   readonly status: string;
 }
 
-/**
- * Only `PRE_SALE` and `ACTIVE` batches sell (fix-sold-out-batch-still-sells):
- * "Marcar como Esgotado" moves a batch to `SOLD_OUT` without zeroing its stock,
- * so stock alone cannot tell. An `ACTIVE` batch beats a `PRE_SALE` one.
- */
-export const SELLABLE_BATCH_STATUSES: readonly string[] = ['ACTIVE', 'PRE_SALE'];
+/** An `ACTIVE` batch beats a `PRE_SALE` one (only those two sell, `SELLABLE_BATCH_STATUSES`). */
+export { SELLABLE_BATCH_STATUSES };
 const STATUS_PRIORITY: Record<string, number> = { ACTIVE: 0, PRE_SALE: 1 };
 
 /**
