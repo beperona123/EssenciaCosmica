@@ -1,4 +1,5 @@
 import { db } from '@/prisma/db';
+import { hasSellableProductWithCompleteData } from '@/services/products/sellability.service';
 import { ConflictError, InfrastructureError } from '@/lib/errors';
 
 /**
@@ -293,13 +294,20 @@ export interface LaunchReadiness {
     product: boolean;
     category: boolean;
     packaging: boolean;
+    contact: boolean;
   };
+}
+
+/** AD35: the storefront shows how to reach the store (e-mail plus a social or WhatsApp link). */
+export function isContactComplete(config: StoreConfig): boolean {
+  return Boolean(config.contactEmail?.trim()) && Boolean(config.whatsappUrl || config.instagramUrl || config.tiktokUrl);
 }
 
 /**
  * Evaluates whether the store meets all readiness criteria required for launch:
  * - Store configuration is complete and non-placeholder
- * - At least one product exists
+ * - A product is on sale with complete media and fiscal fields (product-media-required-to-sell)
+ * - A contact e-mail and at least one social or WhatsApp link (AD35)
  * - At least one active category exists
  * - At least one active, non-placeholder packaging option exists
  */
@@ -307,8 +315,8 @@ export async function getLaunchReadiness(): Promise<LaunchReadiness> {
   const config = await get();
   const configReady = isConfigComplete(config);
 
-  const product = await db.orm.public.Product.first();
-  const productReady = Boolean(product);
+  const productReady = await hasSellableProductWithCompleteData();
+  const contactReady = isContactComplete(config);
 
   const category = await db.orm.public.Category.where({ isActive: true }).first();
   const categoryReady = Boolean(category);
@@ -316,7 +324,7 @@ export async function getLaunchReadiness(): Promise<LaunchReadiness> {
   const packaging = await db.orm.public.PackagingOption.where({ isActive: true, isPlaceholder: false }).first();
   const packagingReady = Boolean(packaging);
 
-  const isReady = configReady && productReady && categoryReady && packagingReady;
+  const isReady = configReady && productReady && categoryReady && packagingReady && contactReady;
 
   return {
     isReady,
@@ -327,6 +335,7 @@ export async function getLaunchReadiness(): Promise<LaunchReadiness> {
       product: productReady,
       category: categoryReady,
       packaging: packagingReady,
+      contact: contactReady,
     },
   };
 }

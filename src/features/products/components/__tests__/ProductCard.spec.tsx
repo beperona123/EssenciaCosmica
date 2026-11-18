@@ -82,4 +82,12 @@ describe('ProductCard', () => {
     expect(button).toHaveAttribute('aria-busy', 'true');
     mockPendingHref = null;
   });
+
+  it('shows the brand placeholder when the product has no card image (C4)', () => {
+    const product: StorefrontProduct = { ...baseProduct, media: { cardImage: null, cardHoverGif: null, galleryImages: [] } };
+    const { container } = render(<ProductCard product={product} />);
+    expect(screen.getByTestId('product-image-placeholder')).toBeInTheDocument();
+    expect(container.querySelector('img')).toBeNull();
+  });
 });
+

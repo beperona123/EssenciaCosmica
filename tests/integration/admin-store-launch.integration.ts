@@ -77,6 +77,9 @@ describe('POST /api/admin/store/launch', () => {
       superFreteFromCep: '01001000',
       superFretePlatformName: 'EssenciaCosmica',
       superFreteContactEmail: 'contato@essenciacosmica.com.br',
+      // AD35: readiness requires the store's contact.
+      contactEmail: 'contato@essenciacosmica.com.br',
+      whatsappUrl: 'https://wa.me/5511999999999',
     });
 
     // 2. Ensure active category exists
@@ -102,7 +105,28 @@ describe('POST /api/admin/store/launch', () => {
       compositionInci: 'Salvia officinalis',
       price: 50,
       stock: 10,
+      ncm: '33029019',
+      cfop: '5102',
+      originCode: 0,
       updatedAt: new Date(),
+    });
+    // product-media-required-to-sell: on sale, with complete media.
+    const mediaRows: Array<['CATALOG_PHOTO' | 'CATALOG_GIF' | 'CAROUSEL_PHOTO', number]> = [
+      ['CATALOG_PHOTO', 0],
+      ['CATALOG_GIF', 0],
+      ...Array.from({ length: 6 }, (_, i): ['CAROUSEL_PHOTO', number] => ['CAROUSEL_PHOTO', i]),
+    ];
+    for (const [mediaType, displayOrder] of mediaRows) {
+      await db.orm.public.ProductMedia.create({ id: crypto.randomUUID(), productId: prodId, url: '/images/tile_bottom.png', mediaType, displayOrder });
+    }
+    await db.orm.public.Batch.create({
+      id: crypto.randomUUID(),
+      productId: prodId,
+      totalQuantity: 10,
+      availableQuantity: 10,
+      preSalePrice: null,
+      regularPrice: '50.00',
+      status: 'ACTIVE',
     });
 
     // 4. Ensure active, non-placeholder packaging exists

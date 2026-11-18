@@ -1,4 +1,5 @@
 'use client';
+import { mediaCompleteness, MIN_CAROUSEL_PHOTOS } from '@/lib/products/sellability';
 import { useId, useRef, useState } from 'react';
 import axios from 'axios';
 import { apiErrorMessage } from '@/lib/httpError';
@@ -26,7 +27,8 @@ interface ProductMedia {
 
 const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
   CATALOG_PHOTO: 'Foto Catálogo',
-  CATALOG_GIF: 'GIF Catálogo',
+  // Owner decision 3 (product-media-required-to-sell): the hover slot takes a GIF or a still photo.
+  CATALOG_GIF: 'Imagem de hover (GIF ou foto)',
   CAROUSEL_PHOTO: 'Foto Carrossel',
 };
 
@@ -165,12 +167,12 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
 
   const sorted = [...media].sort((a, b) => a.displayOrder - b.displayOrder);
 
-  // Non-blocking completeness signal (design: soft-enforced media rules) —
-  // derived purely from the already-loaded media state, no extra API calls.
+  // Same rule the server enforces before a batch goes on sale
+  // (product-media-required-to-sell), derived from the loaded media.
   const hasCatalogPhoto = media.some((m) => m.mediaType === 'CATALOG_PHOTO');
   const hasCatalogGif = media.some((m) => m.mediaType === 'CATALOG_GIF');
   const carouselCount = media.filter((m) => m.mediaType === 'CAROUSEL_PHOTO').length;
-  const isMediaComplete = hasCatalogPhoto && hasCatalogGif && carouselCount >= 6;
+  const isMediaComplete = mediaCompleteness(media).complete;
 
   return (
     <div className="space-y-4">
@@ -187,7 +189,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
         </Button>
       </div>
 
-      {/* Media completeness indicator — soft-enforced, purely informational */}
+      {/* Media completeness: required before a batch can go on sale */}
       <div
         className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border px-3 py-2 text-xs ${
           isMediaComplete
@@ -196,16 +198,16 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
         }`}
       >
         <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal font-medium">
-          {isMediaComplete ? 'Mídia completa' : 'Mídia incompleta'}
+          {isMediaComplete ? 'Mídia completa' : 'Mídia incompleta: o produto não pode ser vendido'}
         </Typography>
         <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
           {`Foto principal: ${hasCatalogPhoto ? '✓' : '✗'}`}
         </Typography>
         <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
-          {`GIF principal: ${hasCatalogGif ? '✓' : '✗'}`}
+          {`Imagem de hover: ${hasCatalogGif ? '✓' : '✗'}`}
         </Typography>
         <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
-          {`Galeria: ${carouselCount}/6`}
+          {`Galeria: ${carouselCount}/${MIN_CAROUSEL_PHOTOS}`}
         </Typography>
       </div>
 

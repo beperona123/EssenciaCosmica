@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ReservationExpiryHost } from "@/features/checkout/components/ReservationExpiryHost";
+import { PrelaunchBanner } from "@/features/storefront/components/PrelaunchBanner";
 
 // Unlike `template.tsx`, a layout persists across navigations within the
 // group, so the reservation countdown and an open expiry dialog survive
@@ -9,6 +10,7 @@ export default function CustomerLayout({ children }: { children: ReactNode }) {
     <>
       {children}
       <ReservationExpiryHost />
+      <PrelaunchBanner />
     </>
   );
 }

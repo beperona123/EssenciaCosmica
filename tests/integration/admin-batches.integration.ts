@@ -28,7 +28,7 @@ async function adminToken(): Promise<string> {
   return accessToken;
 }
 
-async function seedProduct(): Promise<string> {
+async function seedProduct({ sellable = true }: { sellable?: boolean } = {}): Promise<string> {
   const id = crypto.randomUUID();
   await db.orm.public.Product.create({
     id,
@@ -48,8 +48,27 @@ async function seedProduct(): Promise<string> {
     compositionInci: 'Lavandula angustifolia oil',
     price: 0,
     stock: 0,
+    ...(sellable ? { ncm: '33029019', cfop: '5102', originCode: 0 } : {}),
     updatedAt: new Date(),
   });
+  // product-media-required-to-sell: a batch goes on sale only for a product with
+  // complete media (1 catalog photo, 1 hover image, 6 carousel photos) and fiscal fields.
+  if (sellable) {
+    const rows = [
+      ['CATALOG_PHOTO', 0],
+      ['CATALOG_GIF', 0],
+      ...Array.from({ length: 6 }, (_, i) => ['CAROUSEL_PHOTO', i] as const),
+    ] as const;
+    for (const [mediaType, displayOrder] of rows) {
+      await db.orm.public.ProductMedia.create({
+        id: crypto.randomUUID(),
+        productId: id,
+        url: `https://cdn.example.test/${id}/${mediaType}-${displayOrder}.jpg`,
+        mediaType,
+        displayOrder,
+      });
+    }
+  }
   return id;
 }
 
@@ -355,3 +374,22 @@ describe('GET /api/admin/batches — DB-level filtering and pagination (DB integ
     expect(page1.total).toBe(3);
   });
 });
+
+// product-media-required-to-sell 1.2: the real route refuses to put a product on
+// sale without its media and fiscal fields, and nothing is created.
+describe('POST /api/admin/batches — a product that is not sellable', () => {
+  it('answers 409 naming what is missing, and creates no batch', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct({ sellable: false });
+
+    const res = await create(token, { ...baseBatch, productId, status: 'ACTIVE' });
+
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toContain('Para vender este produto, falta:');
+    expect(body.error).toContain('a foto do catálogo');
+    expect(body.error).toContain('NCM');
+    expect(await db.orm.public.Batch.where({ productId }).all()).toHaveLength(0);
+  });
+});
+

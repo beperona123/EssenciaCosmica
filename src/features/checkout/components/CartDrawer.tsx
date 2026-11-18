@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Image from 'next/image';
+import { ProductImagePlaceholder } from '@/reusable/ui/ProductImagePlaceholder';
 import { Lock, RefreshCw, X } from 'lucide-react';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { Typography } from '@/reusable/ui/typography';
@@ -51,14 +52,18 @@ function CartDrawerItem({ item, isUnreserved }: { item: CartItem; isUnreserved: 
     <li className="grid grid-cols-[72px_1fr] gap-4 border-b border-white/10 py-4 last:border-b-0 lg:grid-cols-[80px_1fr]">
       {/* Product media is served straight from the CDN (`/media/<hash>.<ext>`, immutable cache) or a pasted
           URL from any host: `unoptimized` skips `/_next/image`, so no host ever needs `remotePatterns`. */}
-      <Image
-        src={item.image}
-        alt={item.name}
-        width={96}
-        height={96}
-        unoptimized
-        className="h-[72px] w-[72px] shrink-0 rounded-md object-cover lg:h-20 lg:w-20"
-      />
+      {item.image ? (
+        <Image
+          src={item.image}
+          alt={item.name}
+          width={96}
+          height={96}
+          unoptimized
+          className="h-[72px] w-[72px] shrink-0 rounded-md object-cover lg:h-20 lg:w-20"
+        />
+      ) : (
+        <ProductImagePlaceholder label={item.name} className="h-[72px] w-[72px] shrink-0 rounded-md lg:h-20 lg:w-20" />
+      )}
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex items-center gap-2">
           <Typography variant="label" color="dark-bg" className="!text-xs opacity-70">

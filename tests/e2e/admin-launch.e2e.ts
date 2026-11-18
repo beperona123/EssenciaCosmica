@@ -50,6 +50,7 @@ test.describe('Admin Store Launch & Pre-Launch Gating', () => {
     await executeRawUnsafe(`DELETE FROM "User" WHERE email LIKE 'admin-launch-e2e-${RUN}-%';`);
     for (const p of await db.orm.public.Product.where({ name: `Óleo Lançamento E2E ${RUN}` }).all()) {
       await db.orm.public.Batch.where({ productId: p.id }).delete().catch(() => {});
+      await db.orm.public.ProductMedia.where({ productId: p.id }).delete().catch(() => {});
       await db.orm.public.Product.where({ id: p.id }).delete().catch(() => {});
     }
     await db.orm.public.PackagingOption.where({ name: `Caixa Lançamento E2E ${RUN}` }).delete().catch(() => {});
@@ -95,7 +96,9 @@ test.describe('Admin Store Launch & Pre-Launch Gating', () => {
           "uf" = 'SP',
           "superFreteFromCep" = '01001000',
           "superFretePlatformName" = 'EssenciaCosmica',
-          "superFreteContactEmail" = 'contato@essenciacosmica.com'
+          "superFreteContactEmail" = 'contato@essenciacosmica.com',
+          "contactEmail" = 'contato@essenciacosmica.com',
+          "whatsappUrl" = 'https://wa.me/5511999999999'
       WHERE id = 'store';
     `);
 

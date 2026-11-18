@@ -6,6 +6,7 @@ import { useCartReservations } from '../hooks/useCartReservations';
 import { capToGrant } from '../lib/reservationCap';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import Image from 'next/image';
+import { ProductImagePlaceholder } from '@/reusable/ui/ProductImagePlaceholder';
 import {
   Table,
   TableBody,
@@ -92,8 +93,10 @@ function CartItemRow({ item }: CartItemRowProps) {
       <TableCell className="p-1 lg:p-4 align-bottom">
         <div className="flex gap-2 lg:gap-4 items-end flex-1">
           <div className="relative w-16 h-16 lg:w-64 lg:h-64 rounded-md overflow-hidden flex-shrink-0 bg-surface-container">
-            {item.image && (
+            {item.image ? (
               <Image src={item.image} alt={item.name} fill className="object-cover" unoptimized />
+            ) : (
+              <ProductImagePlaceholder label={item.name} className="h-full w-full" />
             )}
           </div>
           <div className="flex flex-col gap-0.5 lg:gap-1 overflow-hidden min-w-0">

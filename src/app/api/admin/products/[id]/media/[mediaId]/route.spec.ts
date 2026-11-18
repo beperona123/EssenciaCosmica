@@ -45,6 +45,13 @@ jest.mock('@/lib/adminGuard', () => ({
 }));
 
 import { NextRequest } from 'next/server';
+const mockAssertSellable = jest.fn().mockResolvedValue(undefined);
+const mockAssertMediaDeletion = jest.fn().mockResolvedValue(undefined);
+jest.mock('@/services/products/sellability.service', () => ({
+  assertProductSellable: (...args: unknown[]) => mockAssertSellable(...args),
+  assertMediaDeletionKeepsSellable: (...args: unknown[]) => mockAssertMediaDeletion(...args),
+}));
+
 import { PATCH, DELETE } from './route';
 
 function makeRequest(body: unknown) {
@@ -84,6 +91,17 @@ describe('/api/admin/products/[id]/media/[mediaId]', () => {
   });
 
   describe('DELETE', () => {
+    // product-media-required-to-sell: a product on sale keeps its minimum media.
+    it('refuses deleting media a product on sale needs, and deletes nothing', async () => {
+      const { ConflictError } = jest.requireActual('@/lib/errors');
+      mockMediaFirst.mockResolvedValueOnce({ id: 'media-1', productId: 'prod-1' });
+      mockAssertMediaDeletion.mockRejectedValueOnce(new ConflictError('Este produto está à venda; sem esta mídia faltaria 1 foto do carrossel. Adicione outra antes de excluir.', 'PRODUCT_MEDIA_REQUIRED'));
+
+      const res = await DELETE(makeRequest({}), context);
+      expect(res.status).toBe(409);
+      expect(mockMediaDelete).not.toHaveBeenCalled();
+    });
+
     it('deletes media and calls invalidateCatalog with product id', async () => {
       mockMediaFirst.mockResolvedValueOnce({ id: 'media-1', productId: 'prod-1' });
       mockMediaDelete.mockResolvedValueOnce({});
@@ -103,3 +121,4 @@ describe('/api/admin/products/[id]/media/[mediaId]', () => {
     });
   });
 });
+

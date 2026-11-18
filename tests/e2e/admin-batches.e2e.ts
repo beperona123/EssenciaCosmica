@@ -65,13 +65,28 @@ async function seedProduct(name: string): Promise<string> {
     compositionInci: 'Lavandula angustifolia oil',
     price: '80',
     stock: 100,
+    ncm: '33029019',
+    cfop: '5102',
+    originCode: 0,
     updatedAt: new Date(),
   });
+  // product-media-required-to-sell: publishing needs complete media.
+  const rows: Array<[string, number]> = [['CATALOG_PHOTO', 0], ['CATALOG_GIF', 0], ...Array.from({ length: 6 }, (_, i): [string, number] => ['CAROUSEL_PHOTO', i])];
+  for (const [mediaType, displayOrder] of rows) {
+    await db.orm.public.ProductMedia.create({
+      id: crypto.randomUUID(),
+      productId: id,
+      url: `https://cdn.example.test/${id}/${mediaType}-${displayOrder}.jpg`,
+      mediaType: mediaType as 'CATALOG_PHOTO' | 'CATALOG_GIF' | 'CAROUSEL_PHOTO',
+      displayOrder,
+    });
+  }
   return id;
 }
 
 test.afterAll(async () => {
   await executeRawUnsafe(`DELETE FROM "Batch" WHERE "productId" IN (SELECT id FROM "Product" WHERE name LIKE '%${RUN}');`);
+  await executeRawUnsafe(`DELETE FROM "ProductMedia" WHERE "productId" IN (SELECT id FROM "Product" WHERE name LIKE '%${RUN}');`);
   await executeRawUnsafe(`DELETE FROM "Product" WHERE name LIKE '%${RUN}';`);
   await executeRawUnsafe(`DELETE FROM "User" WHERE email LIKE 'admin-batches-e2e-${RUN}-%';`);
 });

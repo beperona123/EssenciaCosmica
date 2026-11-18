@@ -182,4 +182,14 @@ describe('CartDrawer empty states', () => {
     render(<CartDrawer isOpen onClose={jest.fn()} />);
     expect(screen.getByText('Que pena, os produtos do seu carrinho esgotaram no estoque')).toBeInTheDocument();
   });
+
+  // product-media-required-to-sell C4: a line without an image shows the brand
+  // placeholder, never an <img> with an empty src.
+  it('shows the brand placeholder for a line without an image', () => {
+    mockCart([{ ...ITEMS[0], image: '' }]);
+    const { container } = render(<CartDrawer isOpen onClose={jest.fn()} />);
+    expect(screen.getByTestId('product-image-placeholder')).toHaveAccessibleName('Desejo');
+    expect(container.querySelector('img[src=""], img:not([src])')).toBeNull();
+  });
 });
+

@@ -37,6 +37,7 @@ describe('AdminLaunchPage', () => {
             product: false,
             category: true,
             packaging: false,
+            contact: false,
           },
         },
       },
@@ -49,7 +50,10 @@ describe('AdminLaunchPage', () => {
     });
 
     expect(screen.getByText('Configurações da Loja')).toBeInTheDocument();
-    expect(screen.getByText('Catálogo de Produtos')).toBeInTheDocument();
+    // product-media-required-to-sell: the product item now asks for complete media
+    // and fiscal fields, and the store's contact is a new item (AD35).
+    expect(screen.getByText('Produto à venda com mídia completa')).toBeInTheDocument();
+    expect(screen.getByText('Contato da Loja')).toBeInTheDocument();
     expect(screen.getByText('Categorias de Produtos')).toBeInTheDocument();
     expect(screen.getByText('Embalagens de Envio')).toBeInTheDocument();
 
@@ -69,6 +73,7 @@ describe('AdminLaunchPage', () => {
             product: true,
             category: true,
             packaging: true,
+            contact: true,
           },
         },
       },
@@ -110,6 +115,7 @@ describe('AdminLaunchPage', () => {
             product: true,
             category: true,
             packaging: true,
+            contact: true,
           },
         },
       },

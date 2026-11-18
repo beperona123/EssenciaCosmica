@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { TransitionLink } from '@/reusable/ui/TransitionLink';
 import { useOptionalTransition } from '@/reusable/providers/TransitionProvider';
 import { motion } from 'framer-motion';
+import { ProductImagePlaceholder } from '@/reusable/ui/ProductImagePlaceholder';
 import type { StorefrontProduct } from '../hooks/useProducts';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
@@ -32,7 +33,8 @@ export function ProductCard({ product }: ProductCardProps) {
     >
       <TransitionLink href={`/produtos/${product.id}`} className="block relative w-full lg:w-[55%] shrink-0 aspect-[16/9] overflow-hidden rounded-lg bg-surface-container">
         {/* Imagem Estática ou GIF animado */}
-        <motion.img
+{product.media.cardImage ? (
+                <motion.img
           src={(isHovered ? product.media.cardHoverGif : product.media.cardImage) ?? undefined}
           alt={product.name}
           className={isOutOfStock ? "object-cover w-full h-full cursor-default" : "object-cover w-full h-full cursor-pointer"}
@@ -40,6 +42,9 @@ export function ProductCard({ product }: ProductCardProps) {
           animate={{ opacity: 1 }}
           transition={{ duration: 0.3 }}
         />
+        ) : (
+          <ProductImagePlaceholder label={product.name} className="w-full h-full" />
+        )}
 
         {(isOutOfStock) && (
           <div className="absolute top-0 left-0 w-full h-full bg-gray-600/50 mix-blend-darken pointer-events-none z-10" />
