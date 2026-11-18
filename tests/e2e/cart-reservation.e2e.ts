@@ -523,35 +523,9 @@ test.describe('Cart stock reservation', () => {
     }
   });
 
-  test('an order awaiting payment suppresses the expiry dialog on every page', async ({ page }) => {
-    const email = `resv-e2e-pending-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
-    await registerCustomer(page, email);
-    const { productId } = await seedBatch(50);
-    const user = await db.orm.public.User.where({ email }).first();
-    const address = await db.orm.public.Address.where({ userId: user!.id }).first();
-    const orderRes = await page.request.post('/api/orders', {
-      data: { addressId: address!.id, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 },
-    });
-    expect(orderRes.status()).toBe(201);
-    const { data: order } = await orderRes.json();
-
-    try {
-      // Items, no holds (the order took the stock), and the order still unpaid.
-      await seedCart(page, cartStorage(productId, 1, { id: order.id }));
-      const orderRead = page.waitForResponse((r) => r.url().endsWith(`/api/orders/${order.id}`));
-      await page.goto('/');
-      expect((await orderRead).status()).toBe(200);
-      await expect(page.getByTestId('header-cart-trigger')).toBeVisible();
-      await expect(page.getByText(EXPIRED_TITLE)).toHaveCount(0);
-      await expect(page.getByText(RETURNED_TITLE)).toHaveCount(0);
-    } finally {
-      // Its Pix charge was never issued, so nothing would ever cancel it: don't
-      // leave an unpaid order behind for the admin specs sharing this database.
-      await db.orm.public.Order.where({ id: order.id }).update({ status: 'CANCELLED', cancelledAt: new Date().toISOString() });
-    }
-  });
-
-  test('"Fechar e pagar depois", then the order is cancelled at its deadline: "Fazer novo pedido" asks to reserve again', async ({ page }) => {
+  // checkout-order-handoff: placing an order frees the cart; a cancelled order
+  // can be bought again.
+  test('"Fechar e pagar depois" frees the cart for a new order, and the cancelled order can be bought again', async ({ page }) => {
     const email = `resv-e2e-paylater-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
     await registerCustomer(page, email);
     const { productId, batchId } = await seedBatch(50);
@@ -564,22 +538,45 @@ test.describe('Cart stock reservation', () => {
     await pay.click();
     await page.getByRole('button', { name: 'Fechar e pagar depois' }).click();
 
-    // The order page, with the cart marked as belonging to the unpaid order:
-    // no expiry dialog although the cart has items and no holds.
+    // The order took its line out of the cart at once.
     await expect(page).toHaveURL(/\/perfil\/pedidos\/[^/]+$/);
-    const orderId = page.url().split('/').pop()!;
-    expect((await persistedCart(page)).pendingOrder?.id).toBe(orderId);
-    await expect(page.getByText(EXPIRED_TITLE)).toHaveCount(0);
-    await expect(page.getByText(RETURNED_TITLE)).toHaveCount(0);
+    const firstOrderId = page.url().split('/').pop()!;
+    const afterOrder = await persistedCart(page);
+    expect(afterOrder.items).toEqual([]);
+    expect(afterOrder.pendingOrder?.id).toBe(firstOrderId);
 
-    // MOCK_ABACATEPAY's 5s deadline passes and the order is cancelled.
-    const newOrder = page.getByRole('button', { name: 'Fazer novo pedido' }).first();
-    await expect(newOrder).toBeVisible({ timeout: 20000 });
-    await newOrder.click();
-
+    // Back to the cart: empty, nothing about an expired reservation, and a
+    // notice pointing to the order still awaiting payment.
+    await page.goBack();
     await expect(page).toHaveURL(/\/carrinho$/);
-    await expect(page.getByTestId('feedback-modal').getByText(EXPIRED_TITLE)).toBeVisible();
-    expect((await persistedCart(page)).items).toHaveLength(1);
+    const notice = page.getByTestId('pending-order-notice').first();
+    await expect(notice).toContainText('Seu último pedido está te esperando');
+    await expect(notice.getByRole('link', { name: 'Pagar pedido' })).toHaveAttribute('href', `/perfil/pedidos/${firstOrderId}`);
+    await expect(page.getByText(EXPIRED_TITLE)).toHaveCount(0);
+
+    // A new purchase goes through while the first order still awaits payment.
+    await page.goto(`/produtos/${productId}`);
+    await page.getByRole('button', { name: 'Comprar agora' }).click();
+    await expect(page).toHaveURL(/\/carrinho$/);
+    const payAgain = page.getByRole('button', { name: 'Realizar Pagamento' });
+    await expect(payAgain).toBeEnabled({ timeout: 15000 });
+    await payAgain.click();
+    await page.getByRole('button', { name: 'Fechar e pagar depois' }).click();
+    await expect(page).toHaveURL(/\/perfil\/pedidos\/[^/]+$/);
+    const secondOrderId = page.url().split('/').pop()!;
+    expect(secondOrderId).not.toBe(firstOrderId);
+
+    // MOCK_ABACATEPAY's 5s deadline passes: the first order is cancelled and
+    // its page offers "Comprar novamente", which reserves its line again.
+    await page.goto(`/perfil/pedidos/${firstOrderId}`);
+    const buyAgain = page.getByRole('button', { name: 'Comprar novamente' }).first();
+    await expect(buyAgain).toBeVisible({ timeout: 30000 });
+    await buyAgain.dblclick();
+    await expect(page).toHaveURL(/\/carrinho$/, { timeout: 15000 });
+    const rebought = await persistedCart(page);
+    expect(rebought.items.map((i) => [i.productId, i.quantity])).toEqual([[productId, 1]]);
+    await expect(page.getByTestId('reservation-ring').getByText('Seus itens estão reservados')).toBeVisible();
+    await expect(page.getByText(EXPIRED_TITLE)).toHaveCount(0);
   });
 
   test('when the hold lapses server-side, focus brings the expiry dialog instead of re-reserving silently', async ({ page }) => {
