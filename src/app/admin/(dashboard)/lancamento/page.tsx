@@ -16,6 +16,7 @@ interface LaunchChecklist {
   product: boolean;
   category: boolean;
   packaging: boolean;
+  contact: boolean;
 }
 
 interface LaunchReadinessData {
@@ -43,8 +44,8 @@ const CHECKLIST_ITEMS: ChecklistItemConfig[] = [
   },
   {
     key: 'product',
-    title: 'Catálogo de Produtos',
-    description: 'Pelo menos um produto ativo cadastrado no catálogo.',
+    title: 'Produto à venda com mídia completa',
+    description: 'Um produto com lote em pré-venda ou ativo, com foto do catálogo, imagem de hover, 6 fotos do carrossel e NCM, CFOP e origem.',
     linkHref: '/admin/products',
     linkText: 'Produtos',
   },
@@ -61,6 +62,13 @@ const CHECKLIST_ITEMS: ChecklistItemConfig[] = [
     description: 'Pelo menos uma embalagem de envio personalizada ativa (não placeholder).',
     linkHref: '/admin/packaging',
     linkText: 'Embalagens',
+  },
+  {
+    key: 'contact',
+    title: 'Contato da Loja',
+    description: 'E-mail de contato e pelo menos um link de WhatsApp, Instagram ou TikTok.',
+    linkHref: '/admin/config',
+    linkText: 'Configurações',
   },
 ];
 

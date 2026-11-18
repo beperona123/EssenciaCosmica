@@ -36,3 +36,20 @@ export async function assertMediaDeletionKeepsSellable(productId: string, mediaI
     );
   }
 }
+
+/**
+ * Launch readiness (product-media-required-to-sell): some product is on sale
+ * (a `PRE_SALE` or `ACTIVE` batch) with complete media and fiscal fields.
+ */
+export async function hasSellableProductWithCompleteData(): Promise<boolean> {
+  const batches = await db.orm.public.Batch.all();
+  const productIds = [...new Set(batches.filter((b) => b.status === 'ACTIVE' || b.status === 'PRE_SALE').map((b) => b.productId))];
+  for (const productId of productIds) {
+    const product = await db.orm.public.Product.where({ id: productId }).first();
+    if (!product) continue;
+    const media = await db.orm.public.ProductMedia.where({ productId }).all();
+    const gaps = sellabilityGaps({ media, ncm: product.ncm, cfop: product.cfop, originCode: product.originCode });
+    if (gaps.length === 0) return true;
+  }
+  return false;
+}

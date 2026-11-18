@@ -1,3 +1,8 @@
+const mockHasSellable = jest.fn().mockResolvedValue(true);
+jest.mock('@/services/products/sellability.service', () => ({
+  hasSellableProductWithCompleteData: () => mockHasSellable(),
+}));
+
 import { ConflictError, InfrastructureError } from '@/lib/errors';
 
 const mockFirst = jest.fn();
@@ -490,9 +495,15 @@ describe('StoreConfigService — environment fallbacks for blank fields', () => 
       superFreteFromCep: '01001000',
       superFretePlatformName: 'EssenciaCosmica',
       superFreteContactEmail: 'contato@essenciacosmica.com.br',
+      contactEmail: 'contato@essenciacosmica.com.br',
+      whatsappUrl: 'https://wa.me/5511999999999',
     });
 
-    it('returns isReady: true when all 4 readiness checks pass', async () => {
+    beforeEach(() => {
+      mockHasSellable.mockResolvedValue(true);
+    });
+
+    it('returns isReady: true when all readiness checks pass', async () => {
       mockFirst.mockResolvedValue(validConfig());
       mockProductFirst.mockResolvedValue({ id: 'prod-1' });
       mockCategoryFirst.mockResolvedValue({ id: 'cat-1', isActive: true });
@@ -506,6 +517,7 @@ describe('StoreConfigService — environment fallbacks for blank fields', () => 
         product: true,
         category: true,
         packaging: true,
+        contact: true,
       });
       expect(readiness.isLaunched).toBe(false);
       expect(readiness.launchedAt).toBeNull();
@@ -523,9 +535,11 @@ describe('StoreConfigService — environment fallbacks for blank fields', () => 
       expect(readiness.checks.config).toBe(false);
     });
 
-    it('returns checks.product: false when no products exist', async () => {
+    // product-media-required-to-sell: "a product exists" became "a product is on
+    // sale with complete media and fiscal fields".
+    it('returns checks.product: false when no product is on sale with complete data', async () => {
       mockFirst.mockResolvedValue(validConfig());
-      mockProductFirst.mockResolvedValue(null);
+      mockHasSellable.mockResolvedValue(false);
       mockCategoryFirst.mockResolvedValue({ id: 'cat-1', isActive: true });
       mockPackagingFirst.mockResolvedValue({ id: 'pack-1', isActive: true, isPlaceholder: false });
 
@@ -533,6 +547,20 @@ describe('StoreConfigService — environment fallbacks for blank fields', () => 
 
       expect(readiness.isReady).toBe(false);
       expect(readiness.checks.product).toBe(false);
+    });
+
+    it.each([
+      ['no contact e-mail', { contactEmail: null }],
+      ['no social or WhatsApp link', { whatsappUrl: null, instagramUrl: null, tiktokUrl: null }],
+    ])('returns checks.contact: false with %s (AD35)', async (_label, over) => {
+      mockFirst.mockResolvedValue({ ...validConfig(), ...over });
+      mockCategoryFirst.mockResolvedValue({ id: 'cat-1', isActive: true });
+      mockPackagingFirst.mockResolvedValue({ id: 'pack-1', isActive: true, isPlaceholder: false });
+
+      const readiness = await getLaunchReadiness();
+
+      expect(readiness.isReady).toBe(false);
+      expect(readiness.checks.contact).toBe(false);
     });
 
     it('returns checks.category: false when no active category exists', async () => {
