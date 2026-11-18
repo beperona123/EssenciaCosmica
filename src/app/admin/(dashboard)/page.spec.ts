@@ -96,6 +96,11 @@ const AUDITED = [
   'src/app/admin/(dashboard)/layout.tsx',
   'src/app/admin/login/page.tsx',
   'src/features/admin/components/CustomerAddress.tsx',
+  'src/features/admin/components/AdminLoading.tsx',
+  'src/app/admin/(dashboard)/loading.tsx',
+  'src/app/admin/(dashboard)/products/new/loading.tsx',
+  'src/app/admin/(dashboard)/products/[id]/loading.tsx',
+  'src/app/admin/(dashboard)/orders/[id]/loading.tsx',
 ];
 
 /**
