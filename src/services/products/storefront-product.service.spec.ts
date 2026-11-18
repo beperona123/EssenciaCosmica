@@ -10,6 +10,7 @@ const mockProductAll = jest.fn();
 const mockMediaAll = jest.fn();
 const mockMediaWhere = jest.fn();
 const mockProductFirst = jest.fn();
+const mockProductWhere = jest.fn();
 const mockResolveSellableBatch = jest.fn();
 const mockSelectSellablePrice = jest.fn();
 const mockUnitsSoldByProduct = jest.fn();
@@ -27,11 +28,7 @@ jest.mock('@/prisma/db', () => ({
           include: jest.fn().mockReturnThis(),
           orderBy: jest.fn().mockReturnThis(),
           all: (...args: unknown[]) => mockProductAll(...args),
-          where: jest.fn().mockReturnValue({
-            include: jest.fn().mockReturnValue({
-              first: (...args: unknown[]) => mockProductFirst(...args),
-            }),
-          }),
+          where: (...args: unknown[]) => mockProductWhere(...args),
         },
         ProductMedia: {
           all: (...args: unknown[]) => mockMediaAll(...args),
@@ -55,10 +52,14 @@ describe('storefront-product.service (cached reads)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     clearStorefrontProductTestCache();
+    mockProductWhere.mockReturnValue({
+      include: jest.fn().mockReturnValue({ first: (...args: unknown[]) => mockProductFirst(...args) }),
+    });
 
     mockProductAll.mockResolvedValue([
       {
         id: 'prod-1',
+        slug: 'oleo-essencial-cosmico',
         name: 'Óleo Essencial Cósmico',
         category: { name: 'Óleo' },
         createdAt: new Date(),
@@ -125,8 +126,14 @@ describe('storefront-product.service (cached reads)', () => {
 
       expect(JSON.stringify(first)).not.toMatch(/sold|units/i);
       expect(Object.keys(first).sort()).toEqual(
-        ['aromaNotesJson', 'availableQuantity', 'category', 'id', 'media', 'name', 'pricing', 'saleState'].sort(),
+        ['aromaNotesJson', 'availableQuantity', 'category', 'id', 'media', 'name', 'pricing', 'saleState', 'slug'].sort(),
       );
+    });
+
+    it('Scenario: every list item carries its slug, for building /produtos/<slug> links', async () => {
+      const list = await listStorefrontProducts();
+
+      expect(list[0]).toMatchObject({ id: 'prod-1', slug: 'oleo-essencial-cosmico' });
     });
 
     it('sets cache tags and cacheLife profile', async () => {
@@ -165,6 +172,7 @@ describe('storefront-product.service (cached reads)', () => {
     beforeEach(() => {
       mockProductFirst.mockResolvedValue({
         id: 'prod-1',
+        slug: 'oleo-essencial-cosmico',
         name: 'Óleo Essencial Cósmico',
         category: { name: 'Óleo' },
         description: 'Descrição completa',
@@ -191,6 +199,26 @@ describe('storefront-product.service (cached reads)', () => {
       expect(result?.id).toBe('prod-1');
       expect(cacheLife).toHaveBeenCalledWith('storefront');
       expect(cacheTag).toHaveBeenCalledWith('catalog', 'product:prod-1');
+    });
+
+    it('Scenario: reads by slug - a non-UUID reference is looked up by slug and the detail carries it', async () => {
+      const result = await getStorefrontProduct('oleo-essencial-cosmico');
+
+      expect(mockProductWhere).toHaveBeenCalledWith({ slug: 'oleo-essencial-cosmico' });
+      expect(result).toMatchObject({ id: 'prod-1', slug: 'oleo-essencial-cosmico' });
+    });
+
+    it('Scenario: legacy link - a UUID-shaped reference is looked up by id', async () => {
+      const uuid = '123e4567-e89b-12d3-a456-426614174000';
+      await getStorefrontProduct(uuid);
+
+      expect(mockProductWhere).toHaveBeenCalledWith({ id: uuid });
+    });
+
+    it('Scenario: unknown reference - returns null', async () => {
+      mockProductFirst.mockResolvedValue(null);
+
+      expect(await getStorefrontProduct('nope')).toBeNull();
     });
   });
 });

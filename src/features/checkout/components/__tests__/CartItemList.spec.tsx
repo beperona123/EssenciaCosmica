@@ -17,11 +17,12 @@ const mockReserve = jest.fn();
 const mockUpdateQuantity = jest.fn();
 const mockRemoveItem = jest.fn();
 
-function setCart(quantity: number) {
+function setCart(quantity: number, slug: string | null = 'produto-1') {
   (useCartStore as unknown as jest.Mock).mockReturnValue({
     items: [
       {
         productId: '1',
+        slug: slug ?? undefined,
         name: 'Product 1',
         category: 'Cat 1',
         image: '/img.jpg',
@@ -144,6 +145,13 @@ describe('CartItemList', () => {
     render(<CartItemList />);
     const links = screen.getAllByRole('link', { name: 'Product 1' });
     expect(links.length).toBeGreaterThanOrEqual(2);
+    for (const link of links) expect(link).toHaveAttribute('href', '/produtos/produto-1');
+  });
+
+  it('Scenario: line saved before slugs existed - links by id', () => {
+    setCart(1, null);
+    render(<CartItemList />);
+    const links = screen.getAllByRole('link', { name: 'Product 1' });
     for (const link of links) expect(link).toHaveAttribute('href', '/produtos/1');
   });
 

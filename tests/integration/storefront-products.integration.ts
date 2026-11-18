@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { GET as productsGET } from '@/app/api/products/route';
-import { GET as productGET } from '@/app/api/products/[id]/route';
+import { GET as productGET } from '@/app/api/products/[ref]/route';
 import { testCategoryId } from './fixtures/category';
 import { invalidateCatalogServerFree } from '@/lib/cache/catalogCache';
 import { resolveSellableBatch } from '@/services/orders/resolveBatch';
@@ -31,6 +31,7 @@ async function seedProduct(over: {
   const id = crypto.randomUUID();
   await db.orm.public.Product.create({
     id,
+    slug: `slug-${id}`,
     name: over.name ?? `Produto ${id.slice(0, 8)}`,
     categoryId: await testCategoryId(over.category ?? 'Óleo'),
     tarotCard: 'A Estrela',
@@ -96,9 +97,9 @@ function list() {
   return Promise.resolve(productsGET(new NextRequest('http://localhost/api/products')));
 }
 
-function detail(id: string) {
+function detail(ref: string) {
   return Promise.resolve(
-    productGET(new NextRequest(`http://localhost/api/products/${id}`), { params: Promise.resolve({ id }) }),
+    productGET(new NextRequest(`http://localhost/api/products/${ref}`), { params: Promise.resolve({ ref }) }),
   );
 }
 
@@ -177,7 +178,7 @@ describe('GET /api/products (DB integration)', () => {
   });
 });
 
-describe('GET /api/products/[id] (DB integration)', () => {
+describe('GET /api/products/[ref] (DB integration)', () => {
   it('requires no authentication', async () => {
     const productId = await seedProduct();
     const res = await detail(productId);
@@ -186,6 +187,29 @@ describe('GET /api/products/[id] (DB integration)', () => {
 
   it('returns 404 for an unknown id', async () => {
     const res = await detail(crypto.randomUUID());
+    expect(res.status).toBe(404);
+  });
+
+  it('Scenario: product by slug - a slug reference returns the product and its slug', async () => {
+    const productId = await seedProduct();
+    await seedBatch(productId, { status: 'ACTIVE' });
+
+    const res = await detail(`slug-${productId}`);
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data).toMatchObject({ id: productId, slug: `slug-${productId}` });
+  });
+
+  it('Scenario: legacy link - the product id still resolves to the same product', async () => {
+    const productId = await seedProduct();
+
+    const res = await detail(productId);
+    const { data } = await res.json();
+    expect(data).toMatchObject({ id: productId, slug: `slug-${productId}` });
+  });
+
+  it('Scenario: unknown slug - returns 404', async () => {
+    const res = await detail('nao-existe-mesmo');
     expect(res.status).toBe(404);
   });
 

@@ -115,6 +115,7 @@ async function seedSharedProduct(): Promise<string> {
   const id = crypto.randomUUID();
   await db.orm.public.Product.create({
     id,
+    slug: `slug-${id}`,
     name: 'Óleo Teste',
     // A name distinct from every other fixture's, so `productCategory` below
     // can only have come through the Product → Category relation.

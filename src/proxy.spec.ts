@@ -47,10 +47,11 @@ jest.mock('next/server', () => {
       r.init = init;
       return r;
     }
-    static redirect(url: URL | string) {
+    static redirect(url: URL | string, status?: number) {
       const r = new MockNextResponse();
       r.kind = 'redirect';
       r.url = String(url);
+      if (status) r.status = status;
       return r;
     }
   }
@@ -181,6 +182,58 @@ describe('proxy unknown product id', () => {
     global.fetch = fetchMock;
     await proxy(makeRequest('/produtos'));
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('proxy product slug URLs (product-slugs)', () => {
+  const UUID = '123e4567-e89b-12d3-a456-426614174000';
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  const found = (slug: string) => ({ status: 200, json: async () => ({ data: { id: UUID, slug } }) });
+
+  it('Scenario: old UUID link - redirects 308 to /produtos/<slug>', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(found('desejo'));
+    global.fetch = fetchMock;
+    const res = (await proxy(makeRequest(`/produtos/${UUID}`))) as unknown as { kind: string; status: number; url: string };
+    expect(fetchMock.mock.calls[0]![0]).toBe(`https://example.com/api/products/${UUID}`);
+    expect(res).toMatchObject({ kind: 'redirect', status: 308, url: 'https://example.com/produtos/desejo' });
+  });
+
+  it('keeps the query string on the redirect', async () => {
+    global.fetch = jest.fn().mockResolvedValue(found('desejo'));
+    const res = (await proxy(makeRequest(`/produtos/${UUID}?utm_source=email`))) as unknown as { url: string };
+    expect(res.url).toBe('https://example.com/produtos/desejo?utm_source=email');
+  });
+
+  it('Scenario: unknown UUID - serves the real 404, not a redirect', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ status: 404 })
+      .mockResolvedValueOnce({ ok: true, text: async () => '<html>Produto não encontrado</html>' });
+    const res = (await proxy(makeRequest(`/produtos/${UUID}`))) as unknown as { kind: string; status: number };
+    expect(res).toMatchObject({ kind: 'response', status: 404 });
+  });
+
+  it('a slug URL is served as is, without reading the response body', async () => {
+    const json = jest.fn();
+    global.fetch = jest.fn().mockResolvedValue({ status: 200, json });
+    const res = (await proxy(makeRequest('/produtos/desejo'))) as unknown as { kind: string };
+    expect(res.kind).toBe('next');
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  it('fails open when the UUID lookup answers with an unreadable body', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      status: 200,
+      json: async () => {
+        throw new Error('bad json');
+      },
+    });
+    const res = (await proxy(makeRequest(`/produtos/${UUID}`))) as unknown as { kind: string };
+    expect(res.kind).toBe('next');
   });
 });
 

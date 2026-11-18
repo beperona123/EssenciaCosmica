@@ -21,6 +21,7 @@ export interface StorefrontMedia {
 
 export interface StorefrontProduct {
   id: string;
+  slug: string;
   name: string;
   category: string;
   aromaNotesJson: AromaNote[];

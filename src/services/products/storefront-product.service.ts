@@ -6,6 +6,7 @@ import { onCatalogInvalidate } from '@/lib/cache/catalogCache';
 import { resolveSellableBatch, selectSellablePrice } from '@/services/orders/resolveBatch';
 import { sortBrowse } from './catalogOrder';
 import { unitsSoldByProduct } from './product-sales.service';
+import { isUuidShaped } from '@/lib/products/slug';
 
 const isTestEnv = process.env.NODE_ENV === 'test' || process.env.JEST_WORKER_ID !== undefined;
 let testCachedListing: StorefrontProductListItem[] | null = null;
@@ -42,6 +43,8 @@ export interface StorefrontMedia {
 
 export interface StorefrontProductListItem {
   id: string;
+  /** Stable public URL segment: the storefront links to `/produtos/<slug>`. */
+  slug: string;
   name: string;
   category: string;
   aromaNotesJson: AromaNote[];
@@ -166,6 +169,7 @@ export async function listStorefrontProducts(): Promise<StorefrontProductListIte
       const saleInfo = await resolveSaleInfo(p.id);
       return {
         id: p.id,
+        slug: p.slug,
         name: p.name,
         category: categoryNameOf(p),
         aromaNotesJson: (p.aromaNotesJson as AromaNote[] | null) ?? [],
@@ -187,29 +191,33 @@ export async function listStorefrontProducts(): Promise<StorefrontProductListIte
 }
 
 /**
- * The single-product read (`GET /api/products/[id]`): same identity/price/
+ * The single-product read (`GET /api/products/[ref]`): same identity/price/
  * state as the list, plus every descriptive field the detail page renders.
- * Returns `null` for an unknown id (route maps that to a 404).
+ * Takes a slug or a legacy id. Returns `null` for an unknown reference (route maps that to a 404).
  *
  * Contract: `specs/storefront-live-data/spec.md` "Product detail reads live data".
  */
-export async function getStorefrontProduct(id: string): Promise<StorefrontProductDetail | null> {
+export async function getStorefrontProduct(ref: string): Promise<StorefrontProductDetail | null> {
   'use cache';
   cacheLife('storefront');
-  cacheTag(CACHE_TAGS.CATALOG, `product:${id}`);
+  cacheTag(CACHE_TAGS.CATALOG, `product:${ref}`);
 
-  if (isTestEnv && testCachedProducts.has(id)) {
-    return testCachedProducts.get(id)!;
+  if (isTestEnv && testCachedProducts.has(ref)) {
+    return testCachedProducts.get(ref)!;
   }
 
-  const p = await db.orm.public.Product.where({ id }).include('category').first();
+  // A reference is a slug, or a legacy product id (UUID-shaped; slugs never are).
+  const p = await db.orm.public.Product.where(isUuidShaped(ref) ? { id: ref } : { slug: ref })
+    .include('category')
+    .first();
   if (!p || !isInActiveCategory(p)) return null;
 
-  const media = await db.orm.public.ProductMedia.where({ productId: id }).all();
+  const media = await db.orm.public.ProductMedia.where({ productId: p.id }).all();
   const saleInfo = await resolveSaleInfo(p.id);
 
   const result: StorefrontProductDetail = {
     id: p.id,
+    slug: p.slug,
     name: p.name,
     category: categoryNameOf(p),
     aromaNotesJson: (p.aromaNotesJson as AromaNote[] | null) ?? [],
@@ -228,7 +236,7 @@ export async function getStorefrontProduct(id: string): Promise<StorefrontProduc
   };
 
   if (isTestEnv) {
-    testCachedProducts.set(id, result);
+    testCachedProducts.set(ref, result);
   }
 
   return result;

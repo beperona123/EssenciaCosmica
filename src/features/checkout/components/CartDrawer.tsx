@@ -12,6 +12,7 @@ import { ReservationCountdown } from '@/reusable/ui/ReservationCountdown';
 import { useCartStore, CartItem } from '@/store/useCartStore';
 import { useCartReservations } from '@/features/checkout/hooks/useCartReservations';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { productHref } from '@/features/products/lib/productHref';
 
 const formatPrice = (price: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(price);
@@ -53,7 +54,7 @@ function CartDrawerItem({ item, isUnreserved, onNavigate }: { item: CartItem; is
       {/* Product media is served straight from the CDN (`/media/<hash>.<ext>`, immutable cache) or a pasted
           URL from any host: `unoptimized` skips `/_next/image`, so no host ever needs `remotePatterns`. */}
       {/* U-18: the image and the name open the product; the drawer closes on the way. */}
-      <Link href={`/produtos/${item.productId}`} onClick={onNavigate} className="shrink-0">
+      <Link href={productHref({ slug: item.slug, id: item.productId })} onClick={onNavigate} className="shrink-0">
         {item.image ? (
         <Image
           src={item.image}
@@ -78,7 +79,7 @@ function CartDrawerItem({ item, isUnreserved, onNavigate }: { item: CartItem; is
             </span>
           )}
         </div>
-        <Link href={`/produtos/${item.productId}`} onClick={onNavigate} className="w-fit hover:underline underline-offset-4">
+        <Link href={productHref({ slug: item.slug, id: item.productId })} onClick={onNavigate} className="w-fit hover:underline underline-offset-4">
           <Typography variant="h3" color="dark-bg" className="!text-base break-words">
             {item.name}
           </Typography>

@@ -3,7 +3,7 @@ import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 
-/** Not-found state for `/produtos/[id]` with an unknown id. */
+/** Not-found state for `/produtos/[slug]` with an unknown reference. */
 export function ProductNotFound() {
   return (
     <main className="min-h-screen flex flex-col">

@@ -20,6 +20,7 @@ import crypto from 'node:crypto';
 import { subDays } from 'date-fns';
 import { db } from '@/prisma/db';
 import { hashPassword } from '@/lib/auth/password';
+import { slugify } from '@/lib/products/slug';
 
 const uid = () => crypto.randomUUID();
 const rand = (min: number, max: number) => Math.floor(Math.random() * (max - min + 1)) + min;
@@ -244,6 +245,7 @@ export async function seedDevData(): Promise<DevSeedSummary> {
       const prod = await tx.orm.public.Product.create({
         id: uid(),
         name: p.name,
+        slug: slugify(p.name),
         categoryId: categoryIdByName.get(p.category)!,
         tarotCard: p.tarotCard,
         description: `${p.name}: um ritual de cuidado guiado pela carta ${p.tarotCard}.`,

@@ -79,10 +79,12 @@ describe('Admin list endpoints order newest first (DB integration)', () => {
     productIds.push(older, newer);
     await db.orm.public.Product.create({
       id: older, name: `Older ${RUN}`, categoryId: await testCategoryId('Óleo'), tarotCard: 'A Estrela', ...DESCRIPTIVE_FIELDS,
+      slug: `slug-${older}`,
       description: 'x', price: 0, stock: 0, createdAt: OLDER, updatedAt: OLDER,
     });
     await db.orm.public.Product.create({
       id: newer, name: `Newer ${RUN}`, categoryId: await testCategoryId('Óleo'), tarotCard: 'A Estrela', ...DESCRIPTIVE_FIELDS,
+      slug: `slug-${newer}`,
       description: 'x', price: 0, stock: 0, createdAt: NEWER, updatedAt: NEWER,
     });
 
@@ -98,6 +100,7 @@ describe('Admin list endpoints order newest first (DB integration)', () => {
     productIds.push(productId);
     await db.orm.public.Product.create({
       id: productId, name: `Batch Product ${RUN}`, categoryId: await testCategoryId('Óleo'), tarotCard: 'A Estrela', ...DESCRIPTIVE_FIELDS,
+      slug: `slug-${productId}`,
       description: 'x', price: 0, stock: 0, updatedAt: new Date(),
     });
     const older = crypto.randomUUID();

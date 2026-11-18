@@ -7,6 +7,7 @@ import { or } from '@prisma/orm-postgres/orm-client';
 import crypto from 'crypto';
 import { productCreateSchema } from '@/features/admin/schemas/product.schema';
 import { assertActiveCategory } from '@/services/products/category.service';
+import { createProductWithUniqueSlug } from '@/services/products/productSlug.service';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
 
 /** Escape LIKE/ILIKE metacharacters so `q` matches as a literal substring. */
@@ -96,7 +97,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
   const category = await assertActiveCategory(categoryId);
   if (!category.ok) throw category.error;
 
-  const product = await db.orm.public.Product.create({
+  const product = await createProductWithUniqueSlug({
     id: crypto.randomUUID(),
     name,
     categoryId,

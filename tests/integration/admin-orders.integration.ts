@@ -410,6 +410,7 @@ describe('GET /api/admin/orders/[id] (DB integration)', () => {
     const productId = crypto.randomUUID();
     await db.orm.public.Product.create({
       id: productId,
+      slug: `slug-${productId}`,
       categoryId: await testCategoryId(),
       tarotCard: 'A Lua',
       name: 'Essência Lua Cheia',

@@ -57,6 +57,7 @@ import { ProductNotFound } from './ProductNotFound';
 
 const baseProduct = (over: Partial<StorefrontProductDetail> = {}): StorefrontProductDetail => ({
   id: over.id ?? 'prod-1',
+  slug: over.slug ?? 'desejo',
   name: over.name ?? 'Desejo',
   category: over.category ?? 'Blend de Óleos Essenciais',
   aromaNotesJson: over.aromaNotesJson ?? [{ name: 'Lavanda', description: 'Calmante.' }],

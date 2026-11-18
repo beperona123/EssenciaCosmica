@@ -15,6 +15,7 @@ import {
 import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
 import { isNeverCachePageRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
 import type { SessionRealm } from '@/lib/auth/jwt';
+import { isUuidShaped } from '@/lib/products/slug';
 import { logError } from '@/lib/log';
 import { isStoreLaunched } from '@/services/config/store-config.service';
 
@@ -153,15 +154,22 @@ function profileGateDestination(request: NextRequest, payload: { isProfileComple
  * The detail page streams (Cache Components), so `notFound()` inside it cannot change an
  * already-sent 200. The status has to be decided before rendering: ask the cached product
  * read through the API. Fails open: any non-404 answer or error lets the page render.
+ * A UUID-shaped reference is a legacy link: the answer also carries the product's slug,
+ * so the caller can send the visitor to the canonical `/produtos/<slug>` URL.
  */
-async function isUnknownProduct(request: NextRequest, id: string): Promise<boolean> {
+type ProductLookup = { unknown: true } | { unknown: false; slug: string | null };
+
+async function lookupProduct(request: NextRequest, ref: string): Promise<ProductLookup> {
   try {
-    const res = await fetch(new URL(`/api/products/${id}`, request.url).toString(), {
+    const res = await fetch(new URL(`/api/products/${ref}`, request.url).toString(), {
       signal: AbortSignal.timeout(3000),
     });
-    return res.status === 404;
+    if (res.status === 404) return { unknown: true };
+    if (res.status !== 200 || !isUuidShaped(ref)) return { unknown: false, slug: null };
+    const body = (await res.json()) as { data?: { slug?: unknown } };
+    return { unknown: false, slug: typeof body.data?.slug === 'string' ? body.data.slug : null };
   } catch {
-    return false;
+    return { unknown: false, slug: null };
   }
 }
 
@@ -280,7 +288,8 @@ export async function proxy(request: NextRequest) {
     session.setCookies ? NextResponse.next({ request: { headers: request.headers } }) : NextResponse.next(),
     session,
   ));
-  const redirect = (to: string | URL) => withCache(withSession(NextResponse.redirect(new URL(to, request.url)), session));
+  const redirect = (to: string | URL, status?: 307 | 308) =>
+    withCache(withSession(NextResponse.redirect(new URL(to, request.url), status), session));
 
   const storeLaunched = await isStoreLaunched();
   if (storeLaunched && pathname === '/em-breve') {
@@ -307,10 +316,16 @@ export async function proxy(request: NextRequest) {
     return payload ? redirect(safeReturnTo(request.nextUrl.searchParams?.get('returnTo'))) : next();
   }
 
-  const productId = PRODUCT_DETAIL_PATH.exec(pathname)?.[1];
-  if (productId && !request.headers.get(NOT_FOUND_RENDER_HEADER) && (await isUnknownProduct(request, productId))) {
-    const notFoundPage = await renderProductNotFound(request);
-    if (notFoundPage) return withCache(withSession(notFoundPage, session));
+  const productRef = PRODUCT_DETAIL_PATH.exec(pathname)?.[1];
+  if (productRef && !request.headers.get(NOT_FOUND_RENDER_HEADER)) {
+    const product = await lookupProduct(request, productRef);
+    if (product.unknown) {
+      const notFoundPage = await renderProductNotFound(request);
+      if (notFoundPage) return withCache(withSession(notFoundPage, session));
+    } else if (product.slug && product.slug !== productRef) {
+      // A legacy `/produtos/<uuid>` link (cart, e-mail, order) keeps working: permanent redirect to the slug URL.
+      return redirect(`/produtos/${product.slug}${request.nextUrl.search ?? ''}`, 308);
+    }
   }
 
   if (!isProtectedRoute) {

@@ -70,6 +70,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
     const desired = existing + 1;
     const line = {
       productId: product.id,
+      slug: product.slug,
       name: product.name,
       price: product.pricing?.finalPrice ?? 0,
       // C4: the cart line falls back to the card image, then to a placeholder (empty string).

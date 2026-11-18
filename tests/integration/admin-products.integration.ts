@@ -102,6 +102,7 @@ async function seedProduct(over: {
   const id = crypto.randomUUID();
   await db.orm.public.Product.create({
     id,
+    slug: `slug-${id}`,
     name: over.name,
     categoryId: over.categoryId ?? oleoCategoryId,
     tarotCard: 'A Estrela',
@@ -515,6 +516,42 @@ describe('DELETE /api/admin/products/[id] — a product with history', () => {
     } finally {
       await db.orm.public.Batch.where({ id: batchId }).delete().catch(() => {});
     }
+  });
+});
+
+describe('POST/PATCH /api/admin/products: product slug (product-slugs)', () => {
+  const body = { tarotCard: 'O Sol', description: 'ok', ...validPhysicalFiscal, ...validDescriptive };
+  const slugName = `Ólèo Slug ${TAG}`;
+  const baseSlug = `oleo-slug-${TAG}`.toLowerCase();
+
+  async function create(token: string, name: string): Promise<{ id: string; slug: string }> {
+    const res = await postProduct(token, { ...body, name, categoryId: oleoCategoryId });
+    expect(res.status).toBe(201);
+    const { data } = await res.json();
+    createdProductIds.push(data.id);
+    return data;
+  }
+
+  it('assigns a slug from the name, with -2 for a repeated name', async () => {
+    const token = await adminToken();
+    const first = await create(token, slugName);
+    expect(first.slug).toBe(baseSlug);
+    const second = await create(token, slugName);
+    expect(second.slug).toBe(`${baseSlug}-2`);
+  });
+
+  it('keeps the slug when the product is renamed, and ignores a slug in the PATCH body', async () => {
+    const token = await adminToken();
+    const { id, slug } = await create(token, `Rename ${TAG}`);
+    expect((await patchProduct(token, id, { name: `Renamed ${TAG}`, slug: 'hijacked' })).status).toBe(200);
+    expect((await db.orm.public.Product.where({ id }).first())?.slug).toBe(slug);
+  });
+
+  it('gives concurrent creates of the same name distinct slugs', async () => {
+    const token = await adminToken();
+    const name = `Race ${TAG}`;
+    const created = await Promise.all([create(token, name), create(token, name), create(token, name)]);
+    expect(new Set(created.map((c) => c.slug)).size).toBe(3);
   });
 });
 

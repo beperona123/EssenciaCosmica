@@ -26,6 +26,7 @@ import { ProductsPage } from './ProductsPage';
 
 const product = (over: Partial<StorefrontProduct>): StorefrontProduct => ({
   id: over.id ?? 'p1',
+  slug: over.slug ?? 'desejo',
   name: over.name ?? 'Desejo',
   category: over.category ?? 'Blend',
   aromaNotesJson: over.aromaNotesJson ?? [{ name: 'Baunilha', description: 'doce' }],

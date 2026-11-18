@@ -2,6 +2,7 @@ import React from 'react';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { buttonVariants } from '@/reusable/ui/button';
 import { Typography } from '@/reusable/ui/typography';
+import { productHref } from '@/features/products/lib/productHref';
 import type { FeaturedProduct } from '@/services/products/featured-product.service';
 
 /** The hero's remaining-units line (home-featured-product-hero H2; copy is an owner default). */
@@ -14,9 +15,8 @@ export function heroStockCopy(featured: FeaturedProduct | null): string | null {
 }
 
 /**
- * H1: "Adquirir Desejo" opens the featured product by id (there is no slug;
- * "/produtos/desejo" was always "Produto não encontrado"), or the catalog when
- * nothing is featured. The CTA is the link itself, not a button inside a link.
+ * H1: "Adquirir Desejo" opens the featured product's slug URL, or the catalog
+ * when nothing is featured. The CTA is the link itself, not a button inside a link.
  */
 export function HeroProductCta({ featured }: { featured: FeaturedProduct | null }) {
   const stock = heroStockCopy(featured);
@@ -27,7 +27,7 @@ export function HeroProductCta({ featured }: { featured: FeaturedProduct | null 
           {stock}
         </Typography>
       )}
-      <Link href={featured ? `/produtos/${featured.id}` : '/produtos'} className={buttonVariants({ variant: 'main', size: 'main' })}>
+      <Link href={featured ? productHref(featured) : '/produtos'} className={buttonVariants({ variant: 'main', size: 'main' })}>
         Adquirir Desejo
       </Link>
     </div>

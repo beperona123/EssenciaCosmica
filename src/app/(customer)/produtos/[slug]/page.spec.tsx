@@ -1,0 +1,88 @@
+/** @jest-environment node */
+const getStorefrontProduct = jest.fn();
+const listStorefrontProducts = jest.fn();
+jest.mock('@/services/products/storefront-product.service', () => ({
+  getStorefrontProduct: (...a: unknown[]) => getStorefrontProduct(...a),
+  listStorefrontProducts: (...a: unknown[]) => listStorefrontProducts(...a),
+}));
+const publicAppUrl = jest.fn();
+jest.mock('@/lib/env', () => ({ publicAppUrl: () => publicAppUrl() }));
+jest.mock('@/features/products/pages/ProductNotFound', () => ({ ProductNotFound: () => null }));
+jest.mock('@/features/products/pages/ProductDetailPage', () => ({ ProductDetailPage: () => null }));
+
+import Page, { generateMetadata } from './page';
+import { ProductNotFound } from '@/features/products/pages/ProductNotFound';
+
+const detail = (over: Record<string, unknown> = {}) => ({
+  id: 'p1',
+  slug: 'desejo',
+  name: 'Desejo',
+  description: 'Um blend para atrair o desejo.',
+  media: { cardImage: 'card.jpg', cardHoverGif: null, galleryImages: ['g1.jpg', 'g2.jpg'] },
+  ...over,
+});
+const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  publicAppUrl.mockReturnValue('https://essenciacosmica.example');
+});
+
+describe('/produtos/[slug] server page', () => {
+  it('renders the product read from the cached catalog', async () => {
+    getStorefrontProduct.mockResolvedValue(detail());
+    const el = await Page(params('desejo'));
+    expect(getStorefrontProduct).toHaveBeenCalledWith('desejo');
+    expect(el.props.product.name).toBe('Desejo');
+  });
+
+  it('renders the not-found state for an unknown slug (the proxy sets the 404 status)', async () => {
+    getStorefrontProduct.mockResolvedValue(null);
+    const el = await Page(params('nope'));
+    expect(el.type).toBe(ProductNotFound);
+  });
+});
+
+describe('/produtos/[slug] generateMetadata', () => {
+  it('derives title, description and Open Graph image from the product', async () => {
+    getStorefrontProduct.mockResolvedValue(detail());
+    const md = await generateMetadata(params('p1'));
+    expect(md.title).toContain('Desejo');
+    expect(md.description).toBe('Um blend para atrair o desejo.');
+    expect(md.openGraph?.images).toEqual([{ url: 'g1.jpg' }]);
+  });
+
+  it('falls back to the card image, and omits the image when there is no media', async () => {
+    getStorefrontProduct.mockResolvedValue(
+      detail({ media: { cardImage: 'card.jpg', cardHoverGif: null, galleryImages: [] } }),
+    );
+    expect((await generateMetadata(params('p1'))).openGraph?.images).toEqual([{ url: 'card.jpg' }]);
+
+    getStorefrontProduct.mockResolvedValue(
+      detail({ media: { cardImage: null, cardHoverGif: null, galleryImages: [] } }),
+    );
+    expect((await generateMetadata(params('p1'))).openGraph?.images).toBeUndefined();
+  });
+
+  it('Scenario: canonical - the metadata points at the slug URL, even when opened by a legacy id', async () => {
+    getStorefrontProduct.mockResolvedValue(detail());
+    const md = await generateMetadata(params('p1'));
+    expect(md.alternates?.canonical).toBe('https://essenciacosmica.example/produtos/desejo');
+  });
+
+  it('omits the canonical instead of throwing when the public app URL is not configured', async () => {
+    publicAppUrl.mockImplementation(() => {
+      throw new Error('NEXT_PUBLIC_APP_URL: obrigatório');
+    });
+    getStorefrontProduct.mockResolvedValue(detail());
+    const md = await generateMetadata(params('desejo'));
+    expect(md.title).toContain('Desejo');
+    expect(md.alternates).toBeUndefined();
+  });
+
+  it('returns generic metadata for an unknown slug instead of throwing', async () => {
+    getStorefrontProduct.mockResolvedValue(null);
+    const md = await generateMetadata(params('nope'));
+    expect(md.title).toContain('Produto não encontrado');
+  });
+});

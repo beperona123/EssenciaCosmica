@@ -282,6 +282,7 @@ namespace public {
 
   model Product {
     id             String         @id(map: "Product_pkey")
+    slug           String         @unique
     categoryId     String
     tarotCard      String
     name           String

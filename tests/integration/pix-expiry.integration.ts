@@ -120,6 +120,7 @@ describe('PIX expiry reconciliation on authoritative reads (DB integration)', ()
     const orderId = await seedExpiredOrder(userId);
     const product = await db.orm.public.Product.create({
       id: crypto.randomUUID(),
+      slug: `slug-${crypto.randomUUID()}`,
       categoryId: await testCategoryId('Óleo'),
       tarotCard: 'A Estrela',
       name: 'Óleo Teste',

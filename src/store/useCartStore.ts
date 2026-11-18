@@ -4,6 +4,8 @@ import { PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 
 export interface CartItem {
   productId: string;
+  /** Absent on lines saved before product slugs existed; those link by id. */
+  slug?: string;
   name: string;
   category: string;
   image: string;

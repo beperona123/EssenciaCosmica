@@ -59,6 +59,7 @@ async function seedItem(orderId: string, status: 'ACTIVE' | 'PRE_SALE' | 'SOLD_O
   const productId = crypto.randomUUID();
   await db.orm.public.Product.create({
     id: productId,
+    slug: `slug-${productId}`,
     categoryId: await testCategoryId('oleos'),
     tarotCard: 'A Estrela',
     name: 'Óleo Essencial',
