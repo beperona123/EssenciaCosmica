@@ -57,8 +57,14 @@ test('the hero CTA opens the featured product and its remaining units match the 
   const heroUnits = Number(stockText?.match(/(\d+) frasco/)?.[1]);
   expect(Number.isFinite(heroUnits)).toBe(true);
 
-  await cta.click({ force: true });
-  await expect(page).toHaveURL(new RegExp(`${href}$`), { timeout: 15000 });
+  // The link is a client TransitionLink: a click before hydration does nothing, so click until it navigates.
+  await expect(async () => {
+    await cta.click({ force: true });
+    await expect(page).toHaveURL(new RegExp(`${href}$`), { timeout: 3000 });
+  }).toPass({ timeout: 20000 });
   await expect(page.getByText(/Produto não encontrado/)).toHaveCount(0);
-  await expect(page.getByText(new RegExp(`Resta[m]? ${heroUnits} unidade`)).first()).toBeVisible();
+  // The product page can render the units line twice (one copy hidden per breakpoint): assert the visible one.
+  await expect(
+    page.getByText(new RegExp(`Resta[m]? ${heroUnits} unidade`)).and(page.locator(':visible')).first(),
+  ).toBeVisible();
 });
