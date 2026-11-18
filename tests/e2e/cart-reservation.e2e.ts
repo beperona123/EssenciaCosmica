@@ -697,7 +697,9 @@ test.describe('Storefront links to the product', () => {
   test('the catalog name and a cart line open the product page', async ({ page }) => {
     // The cart page asks a guest to sign in first.
     await registerCustomer(page, `links-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`);
-    const { productId } = await seedBatch(50);
+    const { productId, batchId } = await seedBatch(50);
+    // A held line, so the cart page shows no expiry dialog over the list.
+    await holdFor(page, batchId, 1);
     // seedCart only writes an empty storage, so it must run before the first page.
     await seedCart(page, cartStorage(productId, 1));
     await page.goto('/produtos');
