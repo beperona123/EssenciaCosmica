@@ -63,7 +63,10 @@ test.describe('Admin Layout & Dashboard', () => {
     const sidebar = page.getByRole('navigation', { name: /admin sidebar/i });
     await expect(sidebar).toBeVisible();
     await expect(page.getByRole('link', { name: /dashboard/i })).toBeVisible();
-    await expect(page.getByRole('banner', { name: /admin header/i })).toBeVisible();
+    // admin-layout-legibility AD1: no top bar; each page header carries its title.
+    await expect(page.getByRole('banner', { name: /admin header/i })).toHaveCount(0);
+    // AD37: no "Segurança" item (there is no admin security page).
+    await expect(sidebar.getByRole('link', { name: /segurança/i })).toHaveCount(0);
 
     // The sidebar lists a single "Produtos" destination and no duplicate
     // "Product Media" entry (both used to link to /admin/products).
@@ -71,6 +74,22 @@ test.describe('Admin Layout & Dashboard', () => {
     await expect(produtosNav).toHaveCount(1);
     await expect(produtosNav).toHaveAttribute('href', '/admin/products');
     await expect(sidebar.getByRole('link', { name: /product media/i })).toHaveCount(0);
+  });
+
+  // admin-layout-legibility AD2: a slow route shows its loading state, not a blank page.
+  test('"Novo Produto" shows the loading state before the form', async ({ page }) => {
+    const email = await createAdmin();
+    await signIn(page, email);
+    await page.goto('/admin/products');
+    await stillAnimations(page);
+
+    await page.route('**/admin/products/new**', async (route) => {
+      if (route.request().headers()['next-router-prefetch'] !== '1') await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+    await page.getByRole('link', { name: '+ Novo Produto' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Carregando…' })).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/products\/new$/, { timeout: 15000 });
   });
 
   test('zone 1 surfaces the orders-to-ship action card and links to the filtered order list', async ({ page }) => {

@@ -92,6 +92,16 @@ const AUDITED = [
   'src/features/admin/components/ExternalDispatchForm.tsx',
   // storefront-launch-checklist-and-e2e
   'src/app/admin/(dashboard)/lancamento/page.tsx',
+  // admin-layout-legibility
+  'src/app/admin/(dashboard)/layout.tsx',
+  'src/app/admin/login/page.tsx',
+  'src/features/admin/components/CustomerAddress.tsx',
+  'src/features/admin/components/AdminLoading.tsx',
+  'src/features/admin/components/AdminLinkPending.tsx',
+  'src/app/admin/(dashboard)/loading.tsx',
+  'src/app/admin/(dashboard)/products/new/loading.tsx',
+  'src/app/admin/(dashboard)/products/[id]/loading.tsx',
+  'src/app/admin/(dashboard)/orders/[id]/loading.tsx',
 ];
 
 /**
@@ -100,8 +110,6 @@ const AUDITED = [
  * lands its own UI-foundations task. New files may NOT be parked here.
  */
 const PENDING_AUDIT = [
-  'src/app/admin/(dashboard)/layout.tsx',
-  'src/app/admin/login/page.tsx',
   'src/app/admin/(dashboard)/shipping/page.tsx',
   'src/features/admin/components/AdminSidebar.tsx',
 ];

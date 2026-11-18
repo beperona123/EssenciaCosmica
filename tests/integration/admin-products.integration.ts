@@ -4,7 +4,7 @@ import { AuthService } from '@/services/auth.service';
 import { db } from '@/prisma/db';
 import { hashPassword } from '@/lib/auth/password';
 import { GET as productsGET, POST as productsPOST } from '@/app/api/admin/products/route';
-import { PATCH as productPATCH } from '@/app/api/admin/products/[id]/route';
+import { PATCH as productPATCH, DELETE as productDELETE } from '@/app/api/admin/products/[id]/route';
 import { testCategoryId } from './fixtures/category';
 
 /** A valid physical + fiscal group for a create payload. */
@@ -484,3 +484,37 @@ describe('POST/PATCH /api/admin/products — mandatory descriptive fields (produ
     expect(setData.compositionInci).toBe('Cedrus atlantica oil');
   });
 });
+
+// admin-layout-legibility D1: Batch → Product is a Restrict FK, so deleting a
+// product with a batch raised a raw 500. Test gap: no fixture had a batch.
+describe('DELETE /api/admin/products/[id] — a product with history', () => {
+  it('answers 409 with pt-BR copy and keeps the product', async () => {
+    const token = await adminToken();
+    const id = await seedProduct({ name: `Com lote ${crypto.randomUUID().slice(0, 6)}` });
+    const batchId = crypto.randomUUID();
+    await db.orm.public.Batch.create({
+      id: batchId,
+      productId: id,
+      totalQuantity: 5,
+      availableQuantity: 5,
+      preSalePrice: null,
+      regularPrice: '80.00',
+      status: 'ACTIVE',
+    });
+    try {
+      const res = await productDELETE(
+        new NextRequest(`http://localhost/api/admin/products/${id}`, {
+          method: 'DELETE',
+          headers: { cookie: `adminAccessToken=${token}` },
+        }),
+        { params: Promise.resolve({ id }) },
+      );
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe('Este produto já tem lotes ou pedidos e não pode ser excluído.');
+      expect(await db.orm.public.Product.where({ id }).first()).not.toBeNull();
+    } finally {
+      await db.orm.public.Batch.where({ id: batchId }).delete().catch(() => {});
+    }
+  });
+});
+
