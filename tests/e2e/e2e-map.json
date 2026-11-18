@@ -244,7 +244,8 @@
         "tests/e2e/cart-reservation.e2e.ts",
         "tests/e2e/orders.e2e.ts",
         "tests/e2e/catalog-data-cache.e2e.ts",
-        "tests/e2e/catalog-browse-order.e2e.ts"
+        "tests/e2e/catalog-browse-order.e2e.ts",
+        "tests/e2e/product-slug.e2e.ts"
       ]
     },
     "storage": {
@@ -399,7 +400,8 @@
         "tests/e2e/manual-fulfilment.e2e.ts",
         "tests/e2e/catalog-data-cache.e2e.ts",
         "tests/e2e/catalog-browse-order.e2e.ts",
-        "tests/e2e/customer-session-refresh.e2e.ts"
+        "tests/e2e/customer-session-refresh.e2e.ts",
+        "tests/e2e/product-slug.e2e.ts"
       ]
     },
     "email": {
@@ -492,7 +494,8 @@
         "tests/e2e/home-hero.e2e.ts",
         "tests/e2e/a11y.e2e.ts",
         "tests/e2e/catalog-data-cache.e2e.ts",
-        "tests/e2e/catalog-browse-order.e2e.ts"
+        "tests/e2e/catalog-browse-order.e2e.ts",
+        "tests/e2e/product-slug.e2e.ts"
       ]
     },
     "legal-pages": {

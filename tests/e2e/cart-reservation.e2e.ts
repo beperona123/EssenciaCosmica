@@ -97,12 +97,13 @@ async function seedBatch(availableQuantity: number): Promise<{ productId: string
   return { productId, batchId };
 }
 
-function cartStorage(productId: string, quantity: number, pendingOrder: { id: string } | null = null) {
+function cartStorage(productId: string, quantity: number, pendingOrder: { id: string } | null = null, slug?: string) {
   return JSON.stringify({
     state: {
       items: [
         {
           productId,
+          ...(slug ? { slug } : {}),
           name: PRODUCT_NAME,
           category: 'Vela',
           image: '/images/placeholder.png',
@@ -702,18 +703,20 @@ test.describe('Storefront links to the product', () => {
     // A held line, so the cart page shows no expiry dialog over the list.
     await holdFor(page, batchId, 1);
     // seedCart only writes an empty storage, so it must run before the first page.
-    await seedCart(page, cartStorage(productId, 1));
+    // product-slugs: the card and the cart line link by slug (seedBatch's slug is `slug-<id>`).
+    const slug = `slug-${productId}`;
+    await seedCart(page, cartStorage(productId, 1, null, slug));
     await page.goto('/produtos');
-    const nameLink = page.locator(`a[href="/produtos/${productId}"]`).filter({ hasText: PRODUCT_NAME }).first();
+    const nameLink = page.locator(`a[href="/produtos/${slug}"]`).filter({ hasText: PRODUCT_NAME }).first();
     await expect(nameLink).toBeVisible({ timeout: 15000 });
     await nameLink.click();
-    await expect(page).toHaveURL(new RegExp(`/produtos/${productId}$`), { timeout: 15000 });
+    await expect(page).toHaveURL(new RegExp(`/produtos/${slug}$`), { timeout: 15000 });
 
     await page.goto('/carrinho');
-    const lineLink = page.locator(`main a[href="/produtos/${productId}"]`).filter({ hasText: PRODUCT_NAME }).first();
+    const lineLink = page.locator(`main a[href="/produtos/${slug}"]`).filter({ hasText: PRODUCT_NAME }).first();
     await expect(lineLink).toBeVisible();
     await lineLink.click();
-    await expect(page).toHaveURL(new RegExp(`/produtos/${productId}$`), { timeout: 15000 });
+    await expect(page).toHaveURL(new RegExp(`/produtos/${slug}$`), { timeout: 15000 });
   });
 });
 
