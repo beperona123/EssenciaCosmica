@@ -58,8 +58,8 @@ const providers = {
   S3_BUCKET: required,
   S3_MEDIA_BUCKET: required,
   S3_REGION: required,
-  AWS_ACCESS_KEY_ID: required,
-  AWS_SECRET_ACCESS_KEY: required,
+  R2_ACCESS_KEY_ID: required,
+  R2_SECRET_ACCESS_KEY: required,
   BREVO_API_KEY: required,
   BREVO_SMTP_USER: required,
   BREVO_SMTP_KEY: required,
@@ -105,8 +105,21 @@ const pixExpiry = {
   ),
 };
 
-const S3_ENDPOINT_DEV_ONLY ='permitido apenas em APP_ENV=dev (S3 local)';
+const S3_ENDPOINT_NOT_IN_TEST = 'não permitido em APP_ENV=test; testes usam MOCK_S3';
 const API_BASE_NOT_IN_PRODUCTION = 'não permitido em produção; o endpoint vem do APP_ENV';
+
+/** Staging and production object storage (Cloudflare R2) requires a public https endpoint when configured. */
+const publicS3Endpoint = z.preprocess(
+  blankAsUnset,
+  z
+    .url({ protocol: /^https$/, error: 'precisa ser uma URL https pública, não localhost' })
+    .refine((value) => {
+      if (!URL.canParse(value)) return true;
+      const url = new URL(value);
+      return url.protocol === 'https:' && !LOCAL_HOSTNAMES.has(url.hostname);
+    }, 'precisa ser uma URL https pública, não localhost')
+    .optional(),
+);
 
 /** Outside production the SuperFrete override may point anywhere but the paid host. */
 const sandboxSuperFreteApiBase = z.preprocess(
@@ -125,6 +138,7 @@ const tierSchemas = {
     ...pixExpiry,
     ...providers,
     ...webhookSecrets,
+    R2_TOKEN: optional,
     S3_ENDPOINT: optional,
     SUPERFRETE_API_BASE: sandboxSuperFreteApiBase,
     DADOSJAH_API_BASE: optional,
@@ -134,7 +148,8 @@ const tierSchemas = {
     ...core,
     ...storeConfigFallbacks,
     ...pixExpiry,
-    S3_ENDPOINT: forbidden(S3_ENDPOINT_DEV_ONLY),
+    R2_TOKEN: optional,
+    S3_ENDPOINT: forbidden(S3_ENDPOINT_NOT_IN_TEST),
     SUPERFRETE_API_BASE: sandboxSuperFreteApiBase,
     DADOSJAH_API_BASE: optional,
   }),
@@ -145,7 +160,8 @@ const tierSchemas = {
     ...pixExpiry,
     ...providers,
     ...webhookSecrets,
-    S3_ENDPOINT: forbidden(S3_ENDPOINT_DEV_ONLY),
+    R2_TOKEN: optional,
+    S3_ENDPOINT: publicS3Endpoint,
     SUPERFRETE_API_BASE: sandboxSuperFreteApiBase,
     DADOSJAH_API_BASE: optional,
   }),
@@ -156,7 +172,8 @@ const tierSchemas = {
     ...pixExpiry,
     ...providers,
     ...webhookSecrets,
-    S3_ENDPOINT: forbidden(S3_ENDPOINT_DEV_ONLY),
+    R2_TOKEN: optional,
+    S3_ENDPOINT: publicS3Endpoint,
     SUPERFRETE_API_BASE: forbidden(API_BASE_NOT_IN_PRODUCTION),
     DADOSJAH_API_BASE: forbidden(API_BASE_NOT_IN_PRODUCTION),
   }),

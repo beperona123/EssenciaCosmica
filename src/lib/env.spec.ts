@@ -14,8 +14,8 @@ const PROVIDERS = {
   S3_BUCKET: 'bucket',
   S3_MEDIA_BUCKET: 'media-bucket',
   S3_REGION: 'us-east-1',
-  AWS_ACCESS_KEY_ID: 'key-id',
-  AWS_SECRET_ACCESS_KEY: 'secret',
+  R2_ACCESS_KEY_ID: 'key-id',
+  R2_SECRET_ACCESS_KEY: 'secret',
   BREVO_API_KEY: 'brevo',
   BREVO_SMTP_USER: 'smtp-user@smtp-brevo.com',
   BREVO_SMTP_KEY: 'smtp-key',
@@ -98,11 +98,39 @@ describe('parseEnv — per-tier required settings', () => {
     );
   });
 
-  it('S3_ENDPOINT is allowed in dev only', () => {
+  it('accepts S3_ENDPOINT in dev (local http) and https S3_ENDPOINT with S3_REGION=auto in staging/production, while refusing plain-http or test endpoints', () => {
     expect(parseEnv({ ...FULL, APP_ENV: 'dev', S3_ENDPOINT: 'http://localhost:9000' }).APP_ENV).toBe('dev');
-    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'staging', S3_ENDPOINT: 'http://localhost:9000' }))).toContain(
-      'S3_ENDPOINT',
-    );
+    expect(
+      parseEnv({
+        ...FULL,
+        APP_ENV: 'staging',
+        S3_REGION: 'auto',
+        S3_ENDPOINT: 'https://acc123.r2.cloudflarestorage.com',
+      }).APP_ENV,
+    ).toBe('staging');
+    expect(
+      parseEnv({
+        ...FULL,
+        APP_ENV: 'production',
+        S3_REGION: 'auto',
+        S3_ENDPOINT: 'https://acc123.r2.cloudflarestorage.com',
+      }).APP_ENV,
+    ).toBe('production');
+
+    for (const tier of ['staging', 'production'] as const) {
+      for (const bad of ['http://localhost:9000', 'http://acc123.r2.cloudflarestorage.com', 'https://localhost:9000']) {
+        expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: tier, S3_ENDPOINT: bad }))).toContain('S3_ENDPOINT');
+      }
+    }
+    expect(
+      messageOf(() => parseEnv({ ...FULL, APP_ENV: 'test', S3_ENDPOINT: 'https://acc123.r2.cloudflarestorage.com' })),
+    ).toContain('S3_ENDPOINT');
+  });
+
+  it.each(APP_TIERS)('treats R2_TOKEN as optional in %s and never requires it for boot', (tier) => {
+    expect(parseEnv({ ...FULL, APP_ENV: tier }).APP_ENV).toBe(tier);
+    expect(parseEnv({ ...FULL, APP_ENV: tier, R2_TOKEN: '' }).APP_ENV).toBe(tier);
+    expect(parseEnv({ ...FULL, APP_ENV: tier, R2_TOKEN: 'cf-r2-api-token' }).APP_ENV).toBe(tier);
   });
 
   it('test only requires the core settings', () => {
