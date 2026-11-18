@@ -1,0 +1,64 @@
+import crypto from 'crypto';
+import { test, expect } from './fixtures';
+import { db } from '../../src/prisma/db';
+import { testCategoryId } from './category-fixture';
+import { invalidateCatalogServerFree } from '../../src/lib/cache/catalogCache';
+
+/**
+ * home-featured-product-hero H1/H2: "Adquirir Desejo" opens a real product page
+ * (it pointed at /produtos/desejo, which never existed), and the hero's
+ * remaining units match that page.
+ */
+async function seedAvailableProduct(name: string): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.Product.create({
+    id,
+    name,
+    categoryId: await testCategoryId('Óleo'),
+    tarotCard: 'A Estrela',
+    description: 'Produto do herói',
+    ingredients: 'Óleos vegetais e essenciais.',
+    volume: '10ml',
+    netWeight: '9g',
+    ritualGuidance: 'Aplique respirando fundo.',
+    aromaNotesJson: [{ name: 'Rosa', description: 'Floral.' }],
+    ritualPrePhrase: 'Antes de aplicar,',
+    ritualPhrase: 'respire fundo.',
+    ritualComplementaryText: 'Que seja.',
+    precautions: 'Evite contato com os olhos.',
+    compositionInci: 'Rosa damascena oil',
+    price: '80',
+    stock: 9,
+    updatedAt: new Date(),
+  });
+  await db.orm.public.Batch.create({
+    id: crypto.randomUUID(),
+    productId: id,
+    totalQuantity: 9,
+    availableQuantity: 9,
+    preSalePrice: null,
+    regularPrice: '80.00',
+    status: 'ACTIVE',
+  });
+  await invalidateCatalogServerFree(id);
+  return id;
+}
+
+test('the hero CTA opens the featured product and its remaining units match the product page', async ({ page }) => {
+  await seedAvailableProduct(`Herói ${crypto.randomUUID().slice(0, 6)}`);
+
+  await page.goto('/');
+  const cta = page.getByRole('link', { name: 'Adquirir Desejo' });
+  await expect(cta).toBeVisible({ timeout: 20000 });
+  const href = await cta.getAttribute('href');
+  expect(href).toMatch(/^\/produtos\/[0-9a-f-]{36}$/);
+
+  const stockText = await page.getByTestId('hero-stock').textContent();
+  const heroUnits = Number(stockText?.match(/(\d+) frasco/)?.[1]);
+  expect(Number.isFinite(heroUnits)).toBe(true);
+
+  await cta.click({ force: true });
+  await expect(page).toHaveURL(new RegExp(`${href}$`), { timeout: 15000 });
+  await expect(page.getByText(/Produto não encontrado/)).toHaveCount(0);
+  await expect(page.getByText(new RegExp(`Resta[m]? ${heroUnits} unidade`)).first()).toBeVisible();
+});
