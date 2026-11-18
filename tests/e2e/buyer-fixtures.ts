@@ -124,11 +124,23 @@ export async function seedShippingRule(): Promise<void> {
   }
 }
 
+/**
+ * `POST /api/orders` the way the checkout does it: quote the cart, then submit
+ * the total it showed as `expectedTotal` (the server refuses a stale total with
+ * 409 `PRICE_CHANGED`).
+ */
+export async function postOrder(
+  page: Page,
+  data: { addressId: string; couponCodes: string[]; lines: Array<{ productId: string; quantity: number }>; shippingServiceId: number },
+) {
+  const quote = await page.request.post('/api/orders/quote', { data });
+  const expectedTotal = quote.status() === 200 ? ((await quote.json()).data.total as number) : 0;
+  return page.request.post('/api/orders', { data: { ...data, expectedTotal } });
+}
+
 /** Places an order through the real checkout route (awaiting payment), as the signed-in buyer. */
 export async function placeOrder(page: Page, addressId: string, productId: string, quantity = 1): Promise<{ id: string }> {
-  const res = await page.request.post('/api/orders', {
-    data: { addressId, couponCodes: [], lines: [{ productId, quantity }], shippingServiceId: 0 },
-  });
+  const res = await postOrder(page, { addressId, couponCodes: [], lines: [{ productId, quantity }], shippingServiceId: 0 });
   if (res.status() !== 201) throw new Error(`order creation failed: ${res.status()} ${await res.text()}`);
   return (await res.json()).data;
 }

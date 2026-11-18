@@ -18,6 +18,7 @@ import { appToast } from '@/lib/toast';
 import { AddressSelector } from '../components/AddressSelector';
 import { useCartReservations } from '../hooks/useCartReservations';
 import { useOrderQuote } from '../hooks/useOrderQuote';
+import { quotedUnitPrices } from '../lib/priceChanges';
 import { useCartStore, type PendingOrder } from '@/store/useCartStore';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
@@ -132,7 +133,7 @@ export function CartPage() {
         ) : (
           <div className="w-full px-page-margin border-t border-outline  py-12 grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 flex flex-col gap-8">
-              <CartItemList />
+              <CartItemList quotedUnitPrices={quotedUnitPrices(quote.quote?.lines)} />
 
               <div className="w-full">
                 {isAuthenticated ? (

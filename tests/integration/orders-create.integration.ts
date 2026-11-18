@@ -4,6 +4,7 @@ import { db } from '@/prisma/db';
 import { AuthService } from '@/services/auth.service';
 import { hashPassword } from '@/lib/auth/password';
 import { POST as orderPOST } from '@/app/api/orders/route';
+import { POST as quotePOST } from '@/app/api/orders/quote/route';
 import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
@@ -74,15 +75,33 @@ async function seedProduct(availableQuantity = 100): Promise<{ productId: string
   return { productId, batchId };
 }
 
-function place(token: string, body: unknown) {
-  return Promise.resolve(
-    orderPOST(
-      new NextRequest('http://localhost/api/orders', {
-        method: 'POST',
-        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      }),
-    ),
+/**
+ * What the checkout does before paying: quote the cart and submit the total it
+ * showed (`expectedTotal`). A body that already names one is sent as is (the
+ * stale-total tests); when the quote itself is refused, `0` is sent so the
+ * order route still reports the refusal under test (stock, validation, ...).
+ */
+async function withConfirmedTotal(token: string, body: unknown): Promise<unknown> {
+  const fields = body as Record<string, unknown>;
+  if (!token || 'expectedTotal' in fields) return body;
+  const res = await quotePOST(
+    new NextRequest('http://localhost/api/orders/quote', {
+      method: 'POST',
+      headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  );
+  const expectedTotal = res.status === 200 ? ((await res.json()).data.total as number) : 0;
+  return { ...fields, expectedTotal };
+}
+
+async function place(token: string, body: unknown) {
+  return orderPOST(
+    new NextRequest('http://localhost/api/orders', {
+      method: 'POST',
+      headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(await withConfirmedTotal(token, body)),
+    }),
   );
 }
 
@@ -383,3 +402,84 @@ describe('POST /api/orders (DB integration)', () => {
     expect(discounted).toHaveLength(1);
   });
 });
+
+describe('POST /api/orders — the confirmed total (fix-cart-reprices-after-batch-launch)', () => {
+  /** A pre-sale batch (R$ 80) that launches (R$ 100) between the quote and the order. */
+  async function seedPreSale(): Promise<{ productId: string; batchId: string; launch: () => Promise<void> }> {
+    const { productId, batchId } = await seedProduct(50);
+    await db.orm.public.Batch.where({ id: batchId }).update({ status: 'PRE_SALE', preSalePrice: '80.00' });
+    return {
+      productId,
+      batchId,
+      launch: async () => {
+        await db.orm.public.Batch.where({ id: batchId }).update({ status: 'ACTIVE' });
+      },
+    };
+  }
+
+  const bodyFor = (addressId: string, productId: string) => ({
+    addressId,
+    couponCodes: [],
+    lines: [{ productId, quantity: 1 }],
+    shippingServiceId: 0,
+  });
+
+  async function quotedTotal(token: string, body: unknown): Promise<number> {
+    return (await withConfirmedTotal(token, body) as { expectedTotal: number }).expectedTotal;
+  }
+
+  it('refuses a total confirmed before the launch: 409 PRICE_CHANGED with the new quote, nothing written, stock untouched', async () => {
+    const { token, addressId } = await customer();
+    const { productId, batchId, launch } = await seedPreSale();
+    const body = bodyFor(addressId, productId);
+    const oldTotal = await quotedTotal(token, body);
+
+    await launch();
+    const res = await place(token, { ...body, expectedTotal: oldTotal });
+
+    expect(res.status).toBe(409);
+    const json = await res.json();
+    expect(json.code).toBe('PRICE_CHANGED');
+    expect(json.error).toBe('O preço mudou. Confira o novo total antes de pagar.');
+    expect(json.details.quote.total).toBeGreaterThan(oldTotal);
+    expect(json.details.quote.lines[0].unitPrice).toBe(100);
+    const items = await db.orm.public.OrderItem.where({ productId }).all();
+    expect(items).toHaveLength(0);
+    expect((await db.orm.public.Batch.where({ id: batchId }).first())?.availableQuantity).toBe(50);
+  });
+
+  it('creates the order at the refreshed total once the buyer confirms it', async () => {
+    const { token, addressId } = await customer();
+    const { productId, launch } = await seedPreSale();
+    const body = bodyFor(addressId, productId);
+    const oldTotal = await quotedTotal(token, body);
+    await launch();
+
+    const refused = await place(token, { ...body, expectedTotal: oldTotal });
+    const newTotal = (await refused.json()).details.quote.total as number;
+    const res = await place(token, { ...body, expectedTotal: newTotal });
+
+    expect(res.status).toBe(201);
+    const { data } = await res.json();
+    expect(Number((await db.orm.public.Order.where({ id: data.id }).first())?.total)).toBe(newTotal);
+  });
+
+  it('two tabs: the old-total request is refused and the new-total request creates exactly one order', async () => {
+    const { token, addressId } = await customer();
+    const { productId, launch } = await seedPreSale();
+    const body = bodyFor(addressId, productId);
+    const oldTotal = await quotedTotal(token, body);
+    await launch();
+    const newTotal = await quotedTotal(token, body);
+
+    const [stale, fresh] = await Promise.all([
+      place(token, { ...body, expectedTotal: oldTotal }),
+      place(token, { ...body, expectedTotal: newTotal }),
+    ]);
+
+    expect(stale.status).toBe(409);
+    expect(fresh.status).toBe(201);
+    expect(await db.orm.public.OrderItem.where({ productId }).all()).toHaveLength(1);
+  });
+});
+

@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
-import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
+import { ConflictError, NotFoundError, PriceChangedError, ValidationError } from '@/lib/errors';
 import { INITIAL_ORDER_STATUS, OrderStatus, PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 import type { DiscountType } from '@/lib/constants/promotion';
 import { isValidCpf, normalizeCpf } from '@/lib/cpf';
@@ -245,6 +245,25 @@ export class OrderService {
     };
   }
 
+  /**
+   * What a client may see of a priced cart: `POST /api/orders/quote` and the
+   * `PRICE_CHANGED` refusal share it. Leaves out `shippingQuote` (the raw
+   * carrier response, internal only).
+   */
+  static toClientQuote(result: PriceCartResult) {
+    return {
+      lines: result.lines,
+      subtotal: result.subtotal,
+      shipping: result.shipping,
+      shippingServiceId: result.shippingServiceId,
+      shippingOptions: result.shippingOptions,
+      shippingEstimated: result.shippingEstimated,
+      applied: result.applied,
+      discount: result.discount,
+      total: result.total,
+    };
+  }
+
   /** Returns `addressId` if it belongs to `userId`, else throws `NotFoundError`. */
   static async getOwnedAddress(userId: string, addressId: string): Promise<OwnedAddress> {
     const address = await db.orm.public.Address.where({ id: addressId, userId }).first();
@@ -306,14 +325,22 @@ export class OrderService {
       throw new ValidationError('Telefone é obrigatório para finalizar o pedido.');
     }
 
-    const pricing = await this.priceCart({
+    const priceInput: PriceCartInput = {
       lines: input.lines,
       couponCodes: input.couponCodes,
       userId,
       toCep: input.address.cep,
       toState: input.address.state,
       shippingServiceId: input.shippingServiceId,
-    });
+    };
+    const pricing = await this.priceCart(priceInput);
+
+    // fix-cart-reprices-after-batch-launch: the buyer confirmed a total; if the
+    // server now computes another (a batch launched, a promotion ended), write
+    // nothing and hand back the refreshed quote for a new confirmation.
+    if (round2(input.expectedTotal) !== pricing.total) {
+      throw new PriceChangedError(this.toClientQuote(pricing));
+    }
 
     const attempt = (): Promise<CreatedOrder> => db.transaction(async (tx) => {
       await tx.execute(
@@ -339,6 +366,22 @@ export class OrderService {
         if (current === null || current < line.quantity || !status || !SELLABLE_BATCH_STATUSES.includes(status)) {
           throw new ConflictError('Estoque insuficiente para um ou mais itens do carrinho.', 'OUT_OF_STOCK');
         }
+
+        // fix-cart-reprices-after-batch-launch: the batch can launch between
+        // pricing and this lock; the unit price is re-derived under the lock so
+        // an order is never written at a price the buyer did not confirm.
+        const lockedBatch = await tx.orm.public.Batch.where({ id: line.batchId }).first();
+        if (!lockedBatch) throw new ConflictError('Estoque insuficiente para um ou mais itens do carrinho.', 'OUT_OF_STOCK');
+        const lockedPrice = selectSellablePrice({
+          status: lockedBatch.status,
+          preSalePrice: lockedBatch.preSalePrice === null || lockedBatch.preSalePrice === undefined ? null : Number(lockedBatch.preSalePrice),
+          regularPrice: Number(lockedBatch.regularPrice),
+        });
+        if (round2(lockedPrice) !== round2(line.unitPrice)) {
+          // The refreshed quote is built outside the aborted transaction.
+          throw new PriceChangedError(null);
+        }
+
         await tx.orm.public.Batch.where({ id: line.batchId }).update({
           availableQuantity: current - line.quantity,
         });
@@ -477,13 +520,20 @@ export class OrderService {
 
     let created: CreatedOrder;
     try {
-      created = await attempt();
-    } catch (err) {
-      if (isSerializationFailure(err)) {
+      try {
         created = await attempt();
-      } else {
-        throw err;
+      } catch (err) {
+        if (isSerializationFailure(err)) {
+          created = await attempt();
+        } else {
+          throw err;
+        }
       }
+    } catch (err) {
+      if (err instanceof PriceChangedError && !(err.details && err.details.quote)) {
+        throw new PriceChangedError(this.toClientQuote(await this.priceCart(priceInput)));
+      }
+      throw err;
     }
 
     // Best-effort: the order is already committed, so a reservation-store

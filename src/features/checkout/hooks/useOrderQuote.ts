@@ -6,6 +6,7 @@ import { useCartStore } from '@/store/useCartStore';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { appToast } from '@/lib/toast';
 import type { ShippingOption } from '../lib/freight';
+import type { QuotedLine } from '../lib/priceChanges';
 
 export interface QuotedPromotion {
   promotionId: string | null;
@@ -23,6 +24,8 @@ export interface Quote {
   applied: QuotedPromotion[];
   discount: number;
   total: number;
+  /** The unit price the server charges per product. */
+  lines?: QuotedLine[];
 }
 
 /**
@@ -147,7 +150,18 @@ export function useOrderQuote(isAuthenticated: boolean) {
 
   const retryQuote = () => refreshQuote(couponCodes, selectedServiceId ?? undefined);
 
+  // The server refused an order because the price moved and sent the fresh
+  // quote: it replaces the one on screen (and wins over a quote in flight).
+  const adoptQuote = (fresh: Quote) => {
+    requestSeq.current += 1;
+    setIsQuoting(false);
+    setQuoteFailed(false);
+    setQuote(fresh);
+    setSelectedServiceId(fresh.shippingServiceId);
+  };
+
   return {
+    adoptQuote,
     quote,
     couponCodes,
     selectedServiceId,

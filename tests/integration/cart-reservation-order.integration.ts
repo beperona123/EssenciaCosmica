@@ -5,6 +5,7 @@ import { redis } from '@/lib/redis';
 import { AuthService } from '@/services/auth.service';
 import { hashPassword } from '@/lib/auth/password';
 import { POST as orderPOST } from '@/app/api/orders/route';
+import { POST as quotePOST } from '@/app/api/orders/quote/route';
 import { PUT as reservationsPUT } from '@/app/api/cart/reservations/route';
 import { ReservationService } from '@/services/cart/reservation.service';
 import { CART_TOKEN_COOKIE } from '@/lib/constants/cart-reservation';
@@ -84,7 +85,16 @@ function hold(cartToken: string, batchId: string, quantity: number) {
   );
 }
 
-function placeOrder(token: string, cartToken: string, body: unknown) {
+/** Like the checkout: quote the cart first, then submit the total it showed (`expectedTotal`). */
+async function placeOrder(token: string, cartToken: string, body: unknown) {
+  const quote = await quotePOST(
+    new NextRequest('http://localhost/api/orders/quote', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: `accessToken=${token}` },
+      body: JSON.stringify(body),
+    }),
+  );
+  const expectedTotal = quote.status === 200 ? ((await quote.json()).data.total as number) : 0;
   return orderPOST(
     new NextRequest('http://localhost/api/orders', {
       method: 'POST',
@@ -92,7 +102,7 @@ function placeOrder(token: string, cartToken: string, body: unknown) {
         'content-type': 'application/json',
         cookie: `accessToken=${token}; ${CART_TOKEN_COOKIE}=${cartToken}`,
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...(body as Record<string, unknown>), expectedTotal }),
     }),
   );
 }

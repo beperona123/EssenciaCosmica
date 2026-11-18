@@ -49,17 +49,5 @@ export const POST = apiHandler(async (req: NextRequest) => {
   // `result.shippingQuote` carries the raw carrier response for
   // `createOrder` to lock — internal only, so it's left out below rather
   // than sent to the client.
-  return NextResponse.json({
-    data: {
-      lines: result.lines,
-      subtotal: result.subtotal,
-      shipping: result.shipping,
-      shippingServiceId: result.shippingServiceId,
-      shippingOptions: result.shippingOptions,
-      shippingEstimated: result.shippingEstimated,
-      applied: result.applied,
-      discount: result.discount,
-      total: result.total,
-    },
-  }, { status: 200 });
+  return NextResponse.json({ data: OrderService.toClientQuote(result) }, { status: 200 });
 });

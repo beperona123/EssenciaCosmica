@@ -827,14 +827,18 @@ describe('OrderService.createOrder', () => {
         PromotionRedemption: { where: jest.fn().mockReturnValue({ all: jest.fn().mockResolvedValue([]) }), create: jest.fn() },
         OrderStatusHistory: { create: jest.fn() },
         OrderShippingAddress: { create: jest.fn() },
-        Batch: { where: jest.fn().mockReturnValue({ update: jest.fn() }) },
+        Batch: { where: jest.fn() },
         User: { where: jest.fn().mockReturnValue({ update: jest.fn() }) },
       },
     },
   };
+  // The batch re-read under the lock (fix-cart-reprices-after-batch-launch).
+  const lockedBatch = (row: Record<string, unknown>) =>
+    mockTx.orm.public.Batch.where.mockReturnValue({ update: jest.fn(), first: jest.fn().mockResolvedValue(row) });
 
   beforeEach(() => {
     jest.clearAllMocks();
+    lockedBatch({ status: 'ACTIVE', preSalePrice: null, regularPrice: '100.00' });
     (db.transaction as jest.Mock).mockImplementation(async (cb) => cb(mockTx));
     mockDb.orm.public.User.where.mockReturnValue({
       first: jest.fn().mockResolvedValue({ id: 'user-1', name: 'User Test', phone: '11999999999', cpf: '12345678900' }),
@@ -889,6 +893,7 @@ describe('OrderService.createOrder', () => {
         state: 'SP',
       },
       shippingServiceId: 1,
+      expectedTotal: 120,
     });
 
     expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
@@ -915,10 +920,79 @@ describe('OrderService.createOrder', () => {
           state: 'SP',
         },
         shippingServiceId: 1,
+        expectedTotal: 120,
       }),
     ).rejects.toThrow();
 
     expect(mockInvalidateCatalog).not.toHaveBeenCalled();
+  });
+  describe('an order is placed only at the total the buyer confirmed (fix-cart-reprices-after-batch-launch)', () => {
+    const address = {
+      id: 'addr-1',
+      cep: '01001000',
+      street: 'Rua Direita',
+      number: '10',
+      complement: null,
+      district: 'Centro',
+      city: 'São Paulo',
+      state: 'SP',
+    };
+    const input = (expectedTotal: number) => ({
+      lines: [{ productId: 'prod-1', quantity: 1 }],
+      couponCodes: [],
+      address,
+      shippingServiceId: 1,
+      expectedTotal,
+    });
+
+    it('refuses with PRICE_CHANGED and the refreshed quote when the confirmed total is stale, writing nothing', async () => {
+      const error = await OrderService.createOrder('user-1', input(100)).catch((e: unknown) => e);
+
+      expect(error).toMatchObject({
+        code: 'PRICE_CHANGED',
+        statusCode: 409,
+        message: 'O preço mudou. Confira o novo total antes de pagar.',
+      });
+      expect((error as { details?: { quote?: { total: number } } }).details?.quote?.total).toBe(120);
+      expect(db.transaction).not.toHaveBeenCalled();
+      expect(mockTx.orm.public.Order.create).not.toHaveBeenCalled();
+      expect(mockInvalidateCatalog).not.toHaveBeenCalled();
+    });
+
+    it('creates the order when the confirmed total equals the server total', async () => {
+      await OrderService.createOrder('user-1', input(120));
+
+      expect(mockTx.orm.public.Order.create).toHaveBeenCalledWith(expect.objectContaining({ total: '120.00' }));
+    });
+
+    it('compares totals at cent precision (a float-noisy confirmed total still matches)', async () => {
+      await OrderService.createOrder('user-1', input(119.99999999999999));
+
+      expect(mockTx.orm.public.Order.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses when the batch launched between pricing and the stock lock (price moved under the lock)', async () => {
+      lockedBatch({ status: 'ACTIVE', preSalePrice: '80.00', regularPrice: '100.00' }); // launched meanwhile
+      (OrderService.priceCart as jest.Mock)
+        .mockResolvedValueOnce({
+          lines: [{ productId: 'prod-1', batchId: 'batch-1', quantity: 1, unitPrice: 80 }],
+          subtotal: 80, shipping: 20, shippingServiceId: 1, shippingOptions: [], shippingEstimated: false,
+          applied: [], discount: 0, total: 100,
+          shippingQuote: { options: [], estimated: true, reason: 'NO_FIT', fromCep: '01001-000', toCep: '01001-000', insuranceValue: 80, packages: [], rawResponseJson: null },
+        })
+        .mockResolvedValueOnce({
+          lines: [{ productId: 'prod-1', batchId: 'batch-1', quantity: 1, unitPrice: 100 }],
+          subtotal: 100, shipping: 20, shippingServiceId: 1, shippingOptions: [], shippingEstimated: false,
+          applied: [], discount: 0, total: 120,
+          shippingQuote: { options: [], estimated: true, reason: 'NO_FIT', fromCep: '01001-000', toCep: '01001-000', insuranceValue: 100, packages: [], rawResponseJson: null },
+        });
+
+      const error = await OrderService.createOrder('user-1', input(100)).catch((e: unknown) => e);
+
+      expect(error).toMatchObject({ code: 'PRICE_CHANGED', statusCode: 409 });
+      expect((error as { details?: { quote?: { total: number } } }).details?.quote?.total).toBe(120);
+      expect(mockTx.orm.public.Order.create).not.toHaveBeenCalled();
+    });
   });
 });
 

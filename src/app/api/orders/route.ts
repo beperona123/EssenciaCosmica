@@ -31,6 +31,10 @@ const createOrderSchema = z.object({
   shippingServiceId: z
     .number({ error: 'Escolha uma opção de frete antes de pagar.' })
     .int({ error: 'Escolha uma opção de frete antes de pagar.' }),
+  // The total the buyer saw and confirmed; the server refuses a mismatch (409 PRICE_CHANGED).
+  expectedTotal: z
+    .number({ error: 'Confira o total do pedido antes de pagar.' })
+    .nonnegative({ error: 'Confira o total do pedido antes de pagar.' }),
   cpf: z.string({ error: 'CPF inválido.' }).optional(),
 });
 
@@ -58,7 +62,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
 /**
  * Places an order: recomputes the cart server-side and persists it in one
  * transaction (see `OrderService.createOrder`). `ConflictError` (insufficient
- * stock or a usage limit reached) and `ValidationError` surface through
+ * stock or a usage limit reached), `PriceChangedError` (the confirmed total is stale: 409 `PRICE_CHANGED` with the refreshed quote) and `ValidationError` surface through
  * `apiHandler` at their own status codes.
  *
  * Contract: `specs/customer-order-lifecycle/spec.md`.
@@ -79,6 +83,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
       couponCodes: parsed.data.couponCodes,
       address,
       shippingServiceId: parsed.data.shippingServiceId,
+      expectedTotal: parsed.data.expectedTotal,
       cpf: parsed.data.cpf,
     },
     req.cookies.get(CART_TOKEN_COOKIE)?.value,

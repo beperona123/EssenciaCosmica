@@ -146,5 +146,17 @@ describe('CartItemList', () => {
     expect(links.length).toBeGreaterThanOrEqual(2);
     for (const link of links) expect(link).toHaveAttribute('href', '/produtos/1');
   });
+
+  // fix-cart-reprices-after-batch-launch: the line shows what the server will charge.
+  it('shows the line at the unit price of the latest quote, and the stored price without one', () => {
+    const { rerender } = render(<CartItemList />);
+    expect(screen.getByText(/200,00/)).toBeInTheDocument();
+
+    rerender(<CartItemList quotedUnitPrices={{ '1': 130 }} />);
+
+    expect(screen.getAllByText(/130,00/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/260,00/)).toBeInTheDocument(); // 2 x 130
+    expect(screen.queryByText(/200,00/)).not.toBeInTheDocument();
+  });
 });
 

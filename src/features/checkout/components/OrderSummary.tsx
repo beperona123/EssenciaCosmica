@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import axios from 'axios';
-import { apiErrorMessage } from '@/lib/httpError';
+import { apiErrorCode, apiErrorMessage } from '@/lib/httpError';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { Input } from '@/reusable/ui/input';
@@ -9,9 +9,17 @@ import { useCartStore, type PendingOrder } from '@/store/useCartStore';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { appToast } from '@/lib/toast';
 import { useCartReservations } from '../hooks/useCartReservations';
-import type { OrderQuoteState } from '../hooks/useOrderQuote';
+import type { OrderQuoteState, Quote } from '../hooks/useOrderQuote';
 import { formatFreight, formatPrice } from '../lib/freight';
+import { priceChanges, quotedUnitPrices } from '../lib/priceChanges';
 import { PendingOrderNotice } from './PendingOrderNotice';
+import { PriceChangeNotice } from './PriceChangeNotice';
+
+/** The refreshed quote a `PRICE_CHANGED` refusal carries in `details.quote`. */
+function priceChangedQuote(err: unknown): Quote | null {
+  const quote = (err as { response?: { data?: { details?: { quote?: unknown } } } } | undefined)?.response?.data?.details?.quote;
+  return quote && typeof quote === 'object' ? (quote as Quote) : null;
+}
 
 interface OrderSummaryProps {
   quote: OrderQuoteState;
@@ -25,11 +33,14 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
   const { items, checkoutShippingCost, selectedAddressId } = useCartStore();
   const { status, secondsLeft, ttlSeconds, reserveAgain } = useCartReservations();
   const { pending: isReserving, run: runReserveAgain } = useAsyncGuard();
-  const { quote, couponCodes, selectedServiceId, isQuoting, isApplyingCoupon, applyCoupon, quoteFailed, retryQuote } = quoteState;
+  const { quote, couponCodes, selectedServiceId, isQuoting, isApplyingCoupon, applyCoupon, quoteFailed, retryQuote, adoptQuote } = quoteState;
   const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
+  // Lines are shown at what the latest quote charges, not at the price they were added at.
+  const unitPrices = quotedUnitPrices(quote?.lines);
+  const changes = priceChanges(items, quote?.lines);
 
   const [coupon, setCoupon] = useState('');
-  const [isPlacing, setIsPlacing] = useState(false);
+  const { pending: isPlacing, run: runPlace } = useAsyncGuard();
 
   const isUnreserved = status === 'unreserved' || status === 'unavailable';
   // B-03 / U-10: payment needs a server quote with a chosen service; until it
@@ -51,21 +62,33 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
       appToast.error('Selecione um endereço de entrega.');
       return;
     }
-    setIsPlacing(true);
+    // The payment button is only enabled with a quote; without one there is no total to confirm.
+    if (!quote) return;
     const lines = items.map((i) => ({ productId: i.productId, quantity: i.quantity }));
-    try {
-      const res = await axios.post('/api/orders', {
-        addressId: selectedAddressId,
-        couponCodes,
-        lines,
-        shippingServiceId: selectedServiceId ?? quote?.shippingServiceId,
-      });
-      onOrderPlaced(res.data.data.id, lines);
-    } catch (err: unknown) {
-      appToast.error(apiErrorMessage(err, 'Erro ao criar pedido.'));
-    } finally {
-      setIsPlacing(false);
-    }
+    // Single-fire: a second click while the request is in flight is a no-op.
+    await runPlace(async () => {
+      try {
+        const res = await axios.post('/api/orders', {
+          addressId: selectedAddressId,
+          couponCodes,
+          lines,
+          shippingServiceId: selectedServiceId ?? quote.shippingServiceId,
+          // The total the buyer is looking at: the server places the order
+          // only at this price.
+          expectedTotal: quote.total,
+        });
+        onOrderPlaced(res.data.data.id, lines);
+      } catch (err: unknown) {
+        const refreshed = apiErrorCode(err) === 'PRICE_CHANGED' ? priceChangedQuote(err) : null;
+        if (refreshed) {
+          // Nothing was placed: show the new total and wait for a new click.
+          adoptQuote(refreshed);
+          appToast.warning(apiErrorMessage(err, 'O preço mudou. Confira o novo total antes de pagar.'));
+        } else {
+          appToast.error(apiErrorMessage(err, 'Erro ao criar pedido.'));
+        }
+      }
+    });
   };
 
   const CALCULATING = 'calculando…';
@@ -108,11 +131,12 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
               <div key={item.productId} className="flex justify-between text-umber">
                 <Typography variant="body" color="inherit" className="truncate pr-4 !text-xs lg:!text-sm">{item.name}</Typography>
                 <Typography variant="body" color="inherit" className="whitespace-nowrap !text-xs lg:!text-sm">
-                  {item.quantity} x {formatPrice(item.price)}
+                  {item.quantity} x {formatPrice(unitPrices[item.productId] ?? item.price)}
                 </Typography>
               </div>
             ))}
           </div>
+          <PriceChangeNotice changes={changes} />
         </div>
 
         {isAwaitingQuote ? (
