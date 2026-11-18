@@ -7,6 +7,11 @@ import { useCartReservations } from '../../hooks/useCartReservations';
 
 jest.mock('@/store/useCartStore');
 jest.mock('../../hooks/useCartReservations');
+jest.mock('@/reusable/ui/TransitionLink', () => ({
+  TransitionLink: ({ children, href, ...rest }: { children: React.ReactNode; href: string } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a href={href} {...rest}>{children}</a>
+  ),
+}));
 
 const mockReserve = jest.fn();
 const mockUpdateQuantity = jest.fn();
@@ -133,4 +138,13 @@ describe('CartItemList', () => {
     // Line stays at 2.
     expect(screen.getByText('2')).toBeInTheDocument();
   });
+
+  // storefront-links-and-cards U-18.
+  it('links the line\'s image and name to its product', () => {
+    render(<CartItemList />);
+    const links = screen.getAllByRole('link', { name: 'Product 1' });
+    expect(links.length).toBeGreaterThanOrEqual(2);
+    for (const link of links) expect(link).toHaveAttribute('href', '/produtos/1');
+  });
 });
+

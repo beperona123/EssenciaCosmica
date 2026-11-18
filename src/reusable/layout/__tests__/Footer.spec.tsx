@@ -114,6 +114,8 @@ describe('Footer', () => {
     expect(hrefs).toContain('https://wa.me/1');
     expect(hrefs).toContain('https://inst.com/1');
     expect(hrefs).toContain('mailto:oi@loja.com');
+    // storefront-links-and-cards AD41: the address is readable, not just an icon.
+    expect(screen.getByText('oi@loja.com').closest('a')).toHaveAttribute('href', 'mailto:oi@loja.com');
     // tiktok should not be present
     expect(hrefs.some(h => h?.includes('tiktok'))).toBe(false);
   });

@@ -1,5 +1,6 @@
 import { redis } from '@/lib/redis';
 import { db } from '@/prisma/db';
+import { SELLABLE_BATCH_STATUSES } from '@/lib/constants/batch-status';
 import { ApplicationError, NotFoundError, ServiceUnavailableError } from '@/lib/errors';
 import { logError } from '@/lib/log';
 import {
@@ -160,9 +161,11 @@ async function failClosed<T>(op: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-async function getBatchAvailableQuantity(batchId: string): Promise<number> {
+/** `null` when the batch takes no new holds (not `PRE_SALE`/`ACTIVE`, fix-sold-out-batch-still-sells). */
+async function getBatchAvailableQuantity(batchId: string): Promise<number | null> {
   const batch = await db.orm.public.Batch.where({ id: batchId }).first();
   if (!batch) throw new NotFoundError('Lote não encontrado.');
+  if (!SELLABLE_BATCH_STATUSES.includes(batch.status)) return null;
   return Number(batch.availableQuantity);
 }
 
@@ -197,7 +200,7 @@ export class ReservationService {
       }
 
       const available = await getBatchAvailableQuantity(batchId);
-      return Math.max(0, available - sumOthers);
+      return available === null ? 0 : Math.max(0, available - sumOthers);
     });
   }
 
@@ -231,6 +234,16 @@ export class ReservationService {
       }
 
       const available = await getBatchAvailableQuantity(batchId);
+      if (available === null) {
+        // A sold-out (or draft) batch: nothing is held, and the cart's own hold goes.
+        await redis
+          .multi()
+          .del(resvHoldKey(batchId, cartToken))
+          .hdel(resvBatchKey(batchId), cartToken)
+          .srem(resvCartKey(cartToken), batchId)
+          .exec();
+        return { granted: 0, requested: quantity, expiresAt: null };
+      }
       const raw = (await redis.eval(
         GRANT_LUA,
         2,

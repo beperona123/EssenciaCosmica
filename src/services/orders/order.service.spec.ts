@@ -803,7 +803,7 @@ describe('OrderService.createOrder', () => {
       },
     });
     mockTx.query.mockImplementation(async function* () {
-      yield { availableQuantity: 10 };
+      yield { availableQuantity: 10, status: 'ACTIVE' }; // the lock re-reads the status too (fix-sold-out-batch-still-sells)
     });
     (db.raw.sql as unknown as jest.Mock).mockReturnValue({
       returnsRow: () => ({ build: () => 'plan' }),
@@ -839,7 +839,7 @@ describe('OrderService.createOrder', () => {
 
   it('does not invalidate catalog cache if stock check fails and transaction aborts', async () => {
     mockTx.query.mockImplementation(async function* () {
-      yield { availableQuantity: 0 };
+      yield { availableQuantity: 0, status: 'ACTIVE' };
     });
 
     await expect(

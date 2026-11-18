@@ -1,5 +1,6 @@
 import { db } from '@/prisma/db';
 import { ConflictError } from '@/lib/errors';
+import { SELLABLE_BATCH_STATUSES } from '@/lib/constants/batch-status';
 
 /** A `Batch` row shaped for pricing/order creation. */
 export interface SellableBatch {
@@ -11,13 +12,9 @@ export interface SellableBatch {
   readonly status: string;
 }
 
-/**
- * "Current-ness" of a non-DRAFT batch: an `ACTIVE` batch beats a `PRE_SALE`
- * one, which beats `SOLD_OUT` (still selected, so an out-of-stock product
- * fails the normal insufficient-stock path instead of silently resolving to
- * a different batch).
- */
-const STATUS_PRIORITY: Record<string, number> = { ACTIVE: 0, PRE_SALE: 1, SOLD_OUT: 2 };
+/** An `ACTIVE` batch beats a `PRE_SALE` one (only those two sell, `SELLABLE_BATCH_STATUSES`). */
+export { SELLABLE_BATCH_STATUSES };
+const STATUS_PRIORITY: Record<string, number> = { ACTIVE: 0, PRE_SALE: 1 };
 
 /**
  * Picks "the" sellable batch for a product: centralises the seed's
@@ -35,7 +32,7 @@ export async function resolveSellableBatch(productId: string): Promise<SellableB
   }
 
   const rows = await db.orm.public.Batch.where({ productId }).all();
-  const sellable = rows.filter((b) => b.status !== 'DRAFT');
+  const sellable = rows.filter((b) => SELLABLE_BATCH_STATUSES.includes(b.status));
 
   if (sellable.length === 0) {
     throw new ConflictError(

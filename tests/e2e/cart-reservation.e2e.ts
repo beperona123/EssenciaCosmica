@@ -692,3 +692,27 @@ test.describe('Checkout address and quote guards', () => {
   });
 });
 
+// storefront-links-and-cards U-18: names and images open the product.
+test.describe('Storefront links to the product', () => {
+  test('the catalog name and a cart line open the product page', async ({ page }) => {
+    // The cart page asks a guest to sign in first.
+    await registerCustomer(page, `links-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`);
+    const { productId, batchId } = await seedBatch(50);
+    // A held line, so the cart page shows no expiry dialog over the list.
+    await holdFor(page, batchId, 1);
+    // seedCart only writes an empty storage, so it must run before the first page.
+    await seedCart(page, cartStorage(productId, 1));
+    await page.goto('/produtos');
+    const nameLink = page.locator(`a[href="/produtos/${productId}"]`).filter({ hasText: PRODUCT_NAME }).first();
+    await expect(nameLink).toBeVisible({ timeout: 15000 });
+    await nameLink.click();
+    await expect(page).toHaveURL(new RegExp(`/produtos/${productId}$`), { timeout: 15000 });
+
+    await page.goto('/carrinho');
+    const lineLink = page.locator(`main a[href="/produtos/${productId}"]`).filter({ hasText: PRODUCT_NAME }).first();
+    await expect(lineLink).toBeVisible();
+    await lineLink.click();
+    await expect(page).toHaveURL(new RegExp(`/produtos/${productId}$`), { timeout: 15000 });
+  });
+});
+

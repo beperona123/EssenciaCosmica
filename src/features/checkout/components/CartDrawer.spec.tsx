@@ -8,7 +8,9 @@ import { useCartReservations } from '@/features/checkout/hooks/useCartReservatio
 jest.mock('@/store/useCartStore');
 jest.mock('@/features/checkout/hooks/useCartReservations');
 jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  TransitionLink: ({ children, href, onClick }: { children: React.ReactNode; href: string; onClick?: () => void }) => (
+    <a href={href} onClick={(e) => { e.preventDefault(); onClick?.(); }}>{children}</a>
+  ),
 }));
 jest.mock('framer-motion', () => {
   const Div = ({
@@ -190,6 +192,18 @@ describe('CartDrawer empty states', () => {
     const { container } = render(<CartDrawer isOpen onClose={jest.fn()} />);
     expect(screen.getByTestId('product-image-placeholder')).toHaveAccessibleName('Desejo');
     expect(container.querySelector('img[src=""], img:not([src])')).toBeNull();
+  });
+
+  // storefront-links-and-cards U-18: a line's image and name open the product,
+  // and the drawer closes on that navigation.
+  it('links each line\'s image and name to its product and closes on click', () => {
+    const onClose = jest.fn();
+    render(<CartDrawer isOpen onClose={onClose} />);
+    const links = screen.getAllByRole('link', { name: 'Desejo' });
+    expect(links.length).toBeGreaterThanOrEqual(2);
+    for (const link of links) expect(link).toHaveAttribute('href', '/produtos/p1');
+    fireEvent.click(links[0]);
+    expect(onClose).toHaveBeenCalled();
   });
 });
 
