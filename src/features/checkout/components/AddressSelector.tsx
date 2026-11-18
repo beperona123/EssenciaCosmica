@@ -78,9 +78,12 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
     mode: 'add',
   });
 
-  const { setSelectedAddressId } = useCartStore();
+  const { selectedAddressId: persistedId, setSelectedAddressId } = useCartStore();
+  // B-07: the buyer's choice survives leaving /carrinho (the store persists it);
+  // read once so the effect below writing the store can't feed back into it.
+  const [initialPersistedId] = useState(persistedId);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (preferId?: string) => {
     setIsLoading(true);
     setLoadError(false);
     try {
@@ -92,7 +95,10 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
       const rows = ((res as { data?: AddressRow[] }).data ?? []).map(fromAddressRow);
       setAddresses(rows);
       setSelectedId((current) => {
-        if (current && rows.some((a) => a.id === current)) return current;
+        const exists = (id: string | null | undefined): id is string => Boolean(id) && rows.some((a) => a.id === id);
+        if (exists(preferId)) return preferId; // A3: a just-created address
+        if (exists(current)) return current;
+        if (exists(initialPersistedId)) return initialPersistedId;
         return rows.find((a) => a.isMain)?.id ?? rows[0]?.id ?? '';
       });
     } catch {
@@ -100,7 +106,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [initialPersistedId]);
 
   useEffect(() => {
     // Fetching data on mount is an approved effect use; `load` only ever
@@ -138,7 +144,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
       return;
     }
     setModalState({ isOpen: false, mode: 'add' });
-    await load();
+    await load('id' in res && typeof res.id === 'string' ? res.id : undefined);
   };
 
   if (isLoading) {
@@ -151,7 +157,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
         <Typography variant="body" color="light-bg">
           Não foi possível carregar seus endereços.
         </Typography>
-        <Button variant="outline" onClick={() => load()} className="self-start">
+        <Button variant="outline" onClick={() => void load()} className="self-start">
           Tentar novamente
         </Button>
       </div>

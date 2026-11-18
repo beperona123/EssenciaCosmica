@@ -35,9 +35,10 @@ export async function createAddressAction(data: CreateAddressDTO) {
     }
     const validatedData = parseResult.data;
 
-    await AddressService.createAddress(user.userId, validatedData);
+    const created = await AddressService.createAddress(user.userId, validatedData);
 
-    return { success: true };
+    // A3: the checkout picker selects the address it just created.
+    return { success: true, id: created.id };
   } catch (error) {
     return toActionError(error, 'createAddressAction');
   }
