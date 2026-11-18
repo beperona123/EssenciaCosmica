@@ -441,3 +441,53 @@ describe('/admin/orders/[id] — load errors', () => {
     if (status !== 404) expect(screen.queryByText('Pedido não encontrado.')).not.toBeInTheDocument();
   });
 });
+
+// admin-layout-legibility B-11: a hydration error, <div> inside <p>, on this page.
+// React reports invalid nesting through console.error; a page full of data must
+// produce none.
+describe('/admin/orders/[id] — valid HTML nesting', () => {
+  it('renders no block element inside a <p>', async () => {
+    const errors: string[] = [];
+    const spy = jest.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      errors.push(args.map(String).join(' '));
+    });
+    try {
+      const fullOrder = {
+        data: {
+          data: order({
+            status: 'SHIPPED',
+            orderItems: [{ id: 'item-1', productId: 'p1', quantity: 2, price: 50, batchId: 'b1', productName: 'Essência' }],
+            promotions: [{ id: 'pr1', code: 'BEMVINDO', name: 'Boas-vindas', appliedAmount: 10 }],
+            statusHistory: [
+              { id: 'h1', status: 'PAYMENT_APPROVED', createdAt: '2026-10-01T00:00:00.000Z' },
+              { id: 'h2', status: 'SHIPPED', createdAt: '2026-10-02T00:00:00.000Z' },
+            ],
+            shippingAddress: { street: 'Rua A', number: '1', complement: 'Casa', district: 'Centro', city: 'São Paulo', state: 'SP', cep: '01000-000' },
+            shipment: {
+              id: 's1',
+              status: 'POSTED',
+              trackingCode: 'BR123',
+              trackingUrl: 'https://rastreio.example.test/BR123',
+              labelUrl: null,
+              packagingConfirmedAt: '2026-10-02T00:00:00.000Z',
+              packages: [{ id: 'pk1', packagingOptionId: null, weightGrams: 200, heightMm: 50, widthMm: 100, lengthMm: 150, contentsJson: [{ productId: 'p1', quantity: 2 }] }],
+            },
+            openTasks: [{ id: 't1', type: 'NFE_EMISSION_FAILED', message: 'Falha', createdAt: '2026-10-02T00:00:00.000Z' }],
+            fiscalDocument: { id: 'f1', status: 'AUTHORIZED', chave: '3'.repeat(44), numero: '1', serie: '1', source: 'MANUAL', danfeUrl: null, xmlUrl: null, errorMessage: null },
+          }),
+        },
+      };
+      // The shipment card reads the packaging options through the same client.
+      mockedAxios.get.mockImplementation((url: string) =>
+        Promise.resolve(/packag/i.test(url) ? { data: { data: [] } } : fullOrder),
+      );
+      render(<OrderDetailPage />);
+      await screen.findByText('Essência');
+      const nesting = errors.filter((e) => /cannot be a descendant of|cannot contain a nested|validateDOMNesting|hydration/i.test(e));
+      expect(nesting).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
