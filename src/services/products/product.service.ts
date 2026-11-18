@@ -25,6 +25,16 @@ export async function deleteProduct(id: string): Promise<void> {
     }
   }
 
+  // D1: Batch and OrderItem reference the product with Restrict FKs; refuse
+  // up front with a readable 409 instead of a raw FK error (500).
+  const [batch, orderItem] = await Promise.all([
+    db.orm.public.Batch.where({ productId: id }).first(),
+    db.orm.public.OrderItem.where({ productId: id }).first(),
+  ]);
+  if (batch || orderItem) {
+    throw new ConflictError('Este produto já tem lotes ou pedidos e não pode ser excluído.', 'PRODUCT_HAS_HISTORY');
+  }
+
   await db.orm.public.Product.where({ id }).delete();
   await invalidateCatalog(id);
 }

@@ -6,6 +6,8 @@ const mockWhere = jest.fn(() => ({ first: mockFirst, delete: mockDelete }));
 const mockAll = jest.fn();
 const mockGetStoreConfig = jest.fn();
 const mockInvalidateCatalog = jest.fn();
+const mockBatchFirst = jest.fn();
+const mockOrderItemFirst = jest.fn();
 
 jest.mock('@/prisma/db', () => ({
   db: {
@@ -15,6 +17,8 @@ jest.mock('@/prisma/db', () => ({
           where: mockWhere,
           all: mockAll,
         },
+        Batch: { where: () => ({ first: mockBatchFirst }) },
+        OrderItem: { where: () => ({ first: mockOrderItemFirst }) },
       },
     },
   },
@@ -34,6 +38,24 @@ describe('deleteProduct', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockWhere.mockReturnValue({ first: mockFirst, delete: mockDelete });
+    mockBatchFirst.mockResolvedValue(null);
+    mockOrderItemFirst.mockResolvedValue(null);
+  });
+
+  // admin-layout-legibility D1: the FKs from Batch and OrderItem are Restrict, so
+  // deleting such a product raised a raw 500. Test gap: no fixture had a batch.
+  it.each([
+    ['a batch', () => mockBatchFirst.mockResolvedValue({ id: 'b1' })],
+    ['an order item', () => mockOrderItemFirst.mockResolvedValue({ id: 'oi1' })],
+  ])('refuses with a pt-BR 409 when the product has %s, and deletes nothing', async (_label, arrange) => {
+    mockFirst.mockResolvedValue({ id: 'prod-1' });
+    mockGetStoreConfig.mockResolvedValue({ isLaunched: false });
+    arrange();
+
+    const attempt = deleteProduct('prod-1');
+    await expect(attempt).rejects.toThrow(ConflictError);
+    await expect(attempt).rejects.toThrow('Este produto já tem lotes ou pedidos e não pode ser excluído.');
+    expect(mockDelete).not.toHaveBeenCalled();
   });
 
   it('throws NotFoundError when product does not exist', async () => {
