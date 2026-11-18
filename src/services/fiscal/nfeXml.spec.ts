@@ -27,6 +27,7 @@ describe('parseAuthorizedNfe', () => {
       tpAmb: '2',
       emitCnpj: '11222333000181',
       destCpf: '12345678909',
+      destCnpj: null,
       total: 115,
       authorizedAt: '2026-10-14T10:00:00-03:00',
     });
