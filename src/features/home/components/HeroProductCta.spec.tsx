@@ -13,6 +13,7 @@ import type { FeaturedProduct } from '@/services/products/featured-product.servi
 
 const featured = (over: Partial<FeaturedProduct> = {}): FeaturedProduct => ({
   id: 'p1',
+  slug: 'desejo',
   name: 'Desejo',
   saleState: 'AVAILABLE',
   availableQuantity: 12,
@@ -23,7 +24,7 @@ const featured = (over: Partial<FeaturedProduct> = {}): FeaturedProduct => ({
 describe('HeroProductCta', () => {
   it('links "Adquirir Desejo" to the featured product, as a link (no button inside it)', () => {
     const { container } = render(<HeroProductCta featured={featured()} />);
-    expect(screen.getByRole('link', { name: 'Adquirir Desejo' })).toHaveAttribute('href', '/produtos/p1');
+    expect(screen.getByRole('link', { name: 'Adquirir Desejo' })).toHaveAttribute('href', '/produtos/desejo');
     expect(container.querySelector('a button')).toBeNull();
   });
 

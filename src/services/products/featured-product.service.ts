@@ -2,28 +2,33 @@ import { listStorefrontProducts, type SaleState } from './storefront-product.ser
 
 export interface FeaturedProduct {
   id: string;
+  slug: string;
   name: string;
   saleState: SaleState;
   availableQuantity: number | null;
 }
 
 /**
- * The home hero's product (home-featured-product-hero H1/H2): the sellable
- * product (available before pre-sale), or the single product when nothing is
- * sellable. Read from the cached catalog listing (tag `CATALOG`), so the hero
- * shows the same remaining units as the catalog and the product page.
+ * The home hero's product (home-featured-product-hero H1/H2, `home-hero`): the
+ * first of `featuredSlugs` that is in the storefront catalog, in any sale state
+ * (a sold-out or pre-sale product is still linked; the stock line says why),
+ * or `null` when none is, so the hero leads to the catalog. Read from the
+ * cached catalog listing (tag `CATALOG`), so the hero shows the same remaining
+ * units as the catalog and the product page.
  */
-export async function getFeaturedProduct(): Promise<FeaturedProduct | null> {
+export async function getFeaturedProduct(featuredSlugs: readonly string[]): Promise<FeaturedProduct | null> {
   const products = await listStorefrontProducts();
-  const chosen =
-    products.find((p) => p.saleState === 'AVAILABLE') ??
-    products.find((p) => p.saleState === 'PRE_SALE') ??
-    (products.length === 1 ? products[0] : undefined);
-  if (!chosen) return null;
-  return {
-    id: chosen.id,
-    name: chosen.name,
-    saleState: chosen.saleState,
-    availableQuantity: chosen.availableQuantity,
-  };
+  for (const slug of featuredSlugs) {
+    const chosen = products.find((p) => p.slug === slug);
+    if (chosen) {
+      return {
+        id: chosen.id,
+        slug: chosen.slug,
+        name: chosen.name,
+        saleState: chosen.saleState,
+        availableQuantity: chosen.availableQuantity,
+      };
+    }
+  }
+  return null;
 }

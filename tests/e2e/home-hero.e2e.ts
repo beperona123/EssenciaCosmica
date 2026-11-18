@@ -5,15 +5,20 @@ import { testCategoryId } from "./category-fixture";
 import { invalidateCatalogServerFree } from "../../src/lib/cache/catalogCache";
 
 /**
- * home-featured-product-hero H1/H2: "Adquirir Desejo" opens a real product page
- * (it pointed at /produtos/desejo, which never existed), and the hero's
- * remaining units match that page.
+ * home-featured-product-hero H1/H2 + home-hero: "Adquirir Desejo" opens the
+ * featured product's slug URL (`/produtos/desejo`), and the hero's remaining
+ * units match that page.
  */
+const FEATURED_SLUG = "desejo";
+
+/** Find-or-create: the slug is unique and the scenario below retries, so a second seed must not collide. */
 async function seedAvailableProduct(name: string): Promise<string> {
+  const existing = await db.orm.public.Product.where({ slug: FEATURED_SLUG }).first();
+  if (existing) return existing.id;
   const id = crypto.randomUUID();
   await db.orm.public.Product.create({
     id,
-    slug: `slug-${id}`,
+    slug: FEATURED_SLUG,
     name,
     categoryId: await testCategoryId("Óleo"),
     tarotCard: "A Estrela",
@@ -48,16 +53,16 @@ async function seedAvailableProduct(name: string): Promise<string> {
 test("the hero CTA opens the featured product and its remaining units match the product page", async ({
   page,
 }) => {
-  await seedAvailableProduct(`Herói ${crypto.randomUUID().slice(0, 6)}`);
-
   // The featured product is shared state: other specs seed and delete products in parallel, and the hero
   // reads the cached catalog (tag-refresh throttle), so a pass is one clean run of the whole scenario.
   await expect(async () => {
+    // Seeded inside the retry: a parallel spec may have deleted the product between attempts.
+    await seedAvailableProduct(`Desejo ${crypto.randomUUID().slice(0, 6)}`);
     await page.goto("/");
     const cta = page.getByRole("link", { name: "Adquirir Desejo" });
     await expect(cta).toBeVisible({ timeout: 5000 });
     const href = await cta.getAttribute("href");
-    expect(href).toMatch(/^\/produtos\/[0-9a-f-]{36}$/);
+    expect(href).toBe(`/produtos/${FEATURED_SLUG}`);
 
     const stockText = await page.getByTestId("hero-stock").textContent();
     const heroUnits = Number(stockText?.match(/(\d+) frasco/)?.[1]);
