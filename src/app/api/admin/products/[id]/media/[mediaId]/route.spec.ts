@@ -45,6 +45,13 @@ jest.mock('@/lib/adminGuard', () => ({
 }));
 
 import { NextRequest } from 'next/server';
+const mockAssertSellable = jest.fn().mockResolvedValue(undefined);
+const mockAssertMediaDeletion = jest.fn().mockResolvedValue(undefined);
+jest.mock('@/services/products/sellability.service', () => ({
+  assertProductSellable: (...args: unknown[]) => mockAssertSellable(...args),
+  assertMediaDeletionKeepsSellable: (...args: unknown[]) => mockAssertMediaDeletion(...args),
+}));
+
 import { PATCH, DELETE } from './route';
 
 function makeRequest(body: unknown) {
@@ -103,3 +110,4 @@ describe('/api/admin/products/[id]/media/[mediaId]', () => {
     });
   });
 });
+

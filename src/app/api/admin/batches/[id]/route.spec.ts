@@ -50,6 +50,13 @@ jest.mock('@/services/batches/batch-status.service', () => ({
 }));
 
 import { NextRequest } from 'next/server';
+const mockAssertSellable = jest.fn().mockResolvedValue(undefined);
+const mockAssertMediaDeletion = jest.fn().mockResolvedValue(undefined);
+jest.mock('@/services/products/sellability.service', () => ({
+  assertProductSellable: (...args: unknown[]) => mockAssertSellable(...args),
+  assertMediaDeletionKeepsSellable: (...args: unknown[]) => mockAssertMediaDeletion(...args),
+}));
+
 import { PATCH, DELETE } from './route';
 
 function makeRequest(body: unknown) {
@@ -106,5 +113,18 @@ describe('/api/admin/batches/[id]', () => {
       expect(res.status).toBe(404);
       expect(mockInvalidateCatalog).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('PATCH /api/admin/batches/[id] — sellability (product-media-required-to-sell)', () => {
+  it('refuses DRAFT → PRE_SALE for an incomplete product', async () => {
+    const { ConflictError } = jest.requireActual('@/lib/errors');
+    mockBatchFirst.mockResolvedValueOnce({ id: 'batch-1', productId: 'prod-1', status: 'DRAFT', availableQuantity: 10 });
+    mockAssertSellable.mockRejectedValueOnce(new ConflictError('Para vender este produto, falta: NCM.', 'PRODUCT_NOT_SELLABLE'));
+
+    const res = (await PATCH(makeRequest({ status: 'PRE_SALE' }), context)) as unknown as { status: number };
+    expect(res.status).toBe(409);
+    expect(mockAssertSellable).toHaveBeenCalledWith('prod-1');
+    expect(mockBatchUpdate).not.toHaveBeenCalled();
   });
 });

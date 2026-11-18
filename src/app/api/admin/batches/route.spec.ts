@@ -67,6 +67,13 @@ jest.mock('@/services/batches/batch-status.service', () => ({
 }));
 
 import { NextRequest } from 'next/server';
+const mockAssertSellable = jest.fn().mockResolvedValue(undefined);
+const mockAssertMediaDeletion = jest.fn().mockResolvedValue(undefined);
+jest.mock('@/services/products/sellability.service', () => ({
+  assertProductSellable: (...args: unknown[]) => mockAssertSellable(...args),
+  assertMediaDeletionKeepsSellable: (...args: unknown[]) => mockAssertMediaDeletion(...args),
+}));
+
 import { GET, POST } from './route';
 
 function makeRequest(body: unknown) {
@@ -126,5 +133,28 @@ describe('GET /api/admin/batches — pagination params', () => {
     expect(res.status).toBe(200);
     expect(mockBatchLimit).toHaveBeenCalledWith(limit);
     expect(mockBatchOffset).toHaveBeenCalledWith(offset);
+  });
+});
+
+// product-media-required-to-sell: a batch is created sellable only for a product
+// with complete media and fiscal fields.
+describe('POST /api/admin/batches — sellability', () => {
+  it('refuses a sellable batch for an incomplete product with the pt-BR reason', async () => {
+    const { ConflictError } = jest.requireActual('@/lib/errors');
+    mockProductFirst.mockResolvedValueOnce({ id: validBatch.productId });
+    mockAssertSellable.mockRejectedValueOnce(new ConflictError('Para vender este produto, falta: a foto do catálogo.', 'PRODUCT_NOT_SELLABLE'));
+
+    const res = (await POST(makeRequest({ ...validBatch, status: 'ACTIVE' }))) as unknown as { status: number; body: { error: string } };
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('Para vender este produto, falta: a foto do catálogo.');
+    expect(mockBatchCreate).not.toHaveBeenCalled();
+  });
+
+  it('does not check sellability for a DRAFT batch', async () => {
+    mockProductFirst.mockResolvedValueOnce({ id: validBatch.productId });
+    mockBatchCreate.mockResolvedValueOnce({ id: 'batch-1', ...validBatch });
+    mockAssertSellable.mockClear();
+    await POST(makeRequest({ ...validBatch, status: 'DRAFT' }));
+    expect(mockAssertSellable).not.toHaveBeenCalled();
   });
 });

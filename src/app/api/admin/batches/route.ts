@@ -1,3 +1,4 @@
+import { assertProductSellable } from '@/services/products/sellability.service';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/apiHandler';
@@ -62,6 +63,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
 
   const effectiveStatus = parsed.data.status ?? 'DRAFT';
   if (effectiveStatus === 'ACTIVE' || effectiveStatus === 'PRE_SALE') {
+    await assertProductSellable(parsed.data.productId);
     if (await hasConflictingSellableBatch(parsed.data.productId)) {
       throw new ConflictError(
         'Este produto já possui um lote ativo ou em pré-venda. Finalize ou altere o lote existente antes de criar outro.',

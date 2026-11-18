@@ -1,3 +1,4 @@
+import { assertMediaDeletionKeepsSellable } from '@/services/products/sellability.service';
 import { NextRequest, NextResponse } from 'next/server';
 import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
@@ -38,6 +39,8 @@ export const DELETE = apiHandler(
     const existing = await db.orm.public.ProductMedia.where({ id: mediaId, productId }).first();
     if (!existing) throw new NotFoundError('Mídia não encontrada.');
 
+    // product-media-required-to-sell: a product on sale keeps its minimum media.
+    await assertMediaDeletionKeepsSellable(productId, mediaId);
     await db.orm.public.ProductMedia.where({ id: mediaId, productId }).delete();
 
     await invalidateCatalog(productId);
