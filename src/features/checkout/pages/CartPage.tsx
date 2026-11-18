@@ -1,5 +1,6 @@
 "use client";
 
+import axios from 'axios';
 import React, { useState } from 'react';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
@@ -10,6 +11,10 @@ import { ShippingOptions } from '../components/ShippingOptions';
 import { OrderSummary } from '../components/OrderSummary';
 import { PixModal } from '../components/PixModal';
 import { PendingOrderNotice } from '../components/PendingOrderNotice';
+import { rebuyOrder } from '../lib/rebuyOrder';
+import { mapApiOrder } from '@/features/profile/data/mapApiOrder';
+import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
+import { appToast } from '@/lib/toast';
 import { AddressSelector } from '../components/AddressSelector';
 import { useCartReservations } from '../hooks/useCartReservations';
 import { useOrderQuote } from '../hooks/useOrderQuote';
@@ -61,11 +66,22 @@ export function CartPage() {
   };
 
   // "Fazer novo pedido" on an expired charge: the order was cancelled at its
-  // deadline and the cart is the buyer's again.
-  const handleNewOrder = () => {
-    clearPendingOrder();
-    setPixOrderId(null);
-  };
+  // deadline and its lines already left the cart, so buy them again
+  // (checkout-order-handoff "A cancelled order can be bought again").
+  const { run: runNewOrder } = useAsyncGuard();
+  const handleNewOrder = () =>
+    void runNewOrder(async () => {
+      const orderId = pixOrderId;
+      setPixOrderId(null);
+      if (!orderId) return;
+      try {
+        const res = await axios.get(`/api/orders/${orderId}`);
+        await rebuyOrder(orderId, mapApiOrder(res.data.data).products);
+      } catch {
+        clearPendingOrder();
+        appToast.error('Não foi possível recolocar os itens no carrinho. Abra o pedido para comprar novamente.');
+      }
+    });
 
   // Opens the order page with the Pix modal still up as pending feedback, until
   // the transition overlay takes over or the page is ready; then the modal is
