@@ -16,7 +16,7 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 const formatPrice = (price: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(price);
 
-function CartDrawerItem({ item, isUnreserved }: { item: CartItem; isUnreserved: boolean }) {
+function CartDrawerItem({ item, isUnreserved, onNavigate }: { item: CartItem; isUnreserved: boolean; onNavigate: () => void }) {
   const { updateQuantity, removeItem } = useCartStore();
   const [localQuantity, setLocalQuantity] = React.useState(item.quantity);
   // Reserving again may lower the line in the store; follow it, or the
@@ -52,7 +52,9 @@ function CartDrawerItem({ item, isUnreserved }: { item: CartItem; isUnreserved: 
     <li className="grid grid-cols-[72px_1fr] gap-4 border-b border-white/10 py-4 last:border-b-0 lg:grid-cols-[80px_1fr]">
       {/* Product media is served straight from the CDN (`/media/<hash>.<ext>`, immutable cache) or a pasted
           URL from any host: `unoptimized` skips `/_next/image`, so no host ever needs `remotePatterns`. */}
-      {item.image ? (
+      {/* U-18: the image and the name open the product; the drawer closes on the way. */}
+      <Link href={`/produtos/${item.productId}`} onClick={onNavigate} className="shrink-0">
+        {item.image ? (
         <Image
           src={item.image}
           alt={item.name}
@@ -61,9 +63,10 @@ function CartDrawerItem({ item, isUnreserved }: { item: CartItem; isUnreserved: 
           unoptimized
           className="h-[72px] w-[72px] shrink-0 rounded-md object-cover lg:h-20 lg:w-20"
         />
-      ) : (
-        <ProductImagePlaceholder label={item.name} className="h-[72px] w-[72px] shrink-0 rounded-md lg:h-20 lg:w-20" />
-      )}
+        ) : (
+          <ProductImagePlaceholder label={item.name} className="h-[72px] w-[72px] shrink-0 rounded-md lg:h-20 lg:w-20" />
+        )}
+      </Link>
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex items-center gap-2">
           <Typography variant="label" color="dark-bg" className="!text-xs opacity-70">
@@ -75,9 +78,11 @@ function CartDrawerItem({ item, isUnreserved }: { item: CartItem; isUnreserved: 
             </span>
           )}
         </div>
-        <Typography variant="h3" color="dark-bg" className="!text-base break-words">
-          {item.name}
-        </Typography>
+        <Link href={`/produtos/${item.productId}`} onClick={onNavigate} className="w-fit hover:underline underline-offset-4">
+          <Typography variant="h3" color="dark-bg" className="!text-base break-words">
+            {item.name}
+          </Typography>
+        </Link>
         <div className="flex items-center justify-between gap-3">
           <div className="flex h-11 items-center rounded-md border border-white/55 text-white">
             <button
@@ -255,7 +260,7 @@ function CartDrawerContent({ onClose }: { onClose: () => void }) {
 
           <ul data-testid="cart-drawer-list" className="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {items.map((item) => (
-              <CartDrawerItem key={item.productId} item={item} isUnreserved={status === 'unreserved'} />
+              <CartDrawerItem key={item.productId} item={item} isUnreserved={status === 'unreserved'} onNavigate={onClose} />
             ))}
           </ul>
 

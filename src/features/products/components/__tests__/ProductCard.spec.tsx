@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { ProductCard } from '../ProductCard';
 import type { StorefrontProduct } from '../../hooks/useProducts';
 
@@ -10,8 +10,8 @@ jest.mock('@/reusable/providers/TransitionProvider', () => ({
 }));
 
 jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ href, children }: { href: string; children: React.ReactNode }) => (
-    <a href={href}>{children}</a>
+  TransitionLink: ({ href, children, ...rest }: { href: string; children: React.ReactNode } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a href={href} {...rest}>{children}</a>
   ),
 }));
 jest.mock('framer-motion', () => {
@@ -74,12 +74,14 @@ describe('ProductCard', () => {
     expect(screen.getByText('Baunilha • Rosa')).toBeInTheDocument();
   });
 
-  it('shows immediate pending feedback on the CTA when its href is navigating', () => {
+  // storefront-links-and-cards U-12: the CTA is the link itself (no <button>
+  // inside <a>), and it still shows pending feedback while its href navigates.
+  it('shows immediate pending feedback on the CTA link when its href is navigating', () => {
     mockPendingHref = '/produtos/prod-1';
     render(<ProductCard product={baseProduct} />);
-    const button = screen.getByRole('button', { name: /conhecer o produto/i });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('aria-busy', 'true');
+    const cta = screen.getByRole('link', { name: /conhecer o produto/i });
+    expect(cta).toHaveAttribute('href', '/produtos/prod-1');
+    expect(cta).toHaveAttribute('aria-busy', 'true');
     mockPendingHref = null;
   });
 
@@ -88,6 +90,39 @@ describe('ProductCard', () => {
     const { container } = render(<ProductCard product={product} />);
     expect(screen.getByTestId('product-image-placeholder')).toBeInTheDocument();
     expect(container.querySelector('img')).toBeNull();
+  });
+
+  it('links the name and the image to the product (U-18)', () => {
+    render(<ProductCard product={baseProduct} />);
+    const links = screen.getAllByRole('link', { name: 'Desejo' });
+    expect(links.length).toBeGreaterThanOrEqual(2);
+    for (const link of links) expect(link).toHaveAttribute('href', '/produtos/prod-1');
+  });
+
+  it('keeps the card image on hover when the product has no GIF (U-09)', () => {
+    const product: StorefrontProduct = { ...baseProduct, media: { ...baseProduct.media, cardHoverGif: null } };
+    const { container } = render(<ProductCard product={product} />);
+    fireEvent.mouseEnter(container.firstElementChild!);
+    expect(screen.getByRole('img', { name: 'Desejo' })).toHaveAttribute('src', 'card.jpg');
+  });
+
+  it('plays the GIF on hover when there is one', () => {
+    const { container } = render(<ProductCard product={baseProduct} />);
+    fireEvent.mouseEnter(container.firstElementChild!);
+    expect(screen.getByRole('img', { name: 'Desejo' })).toHaveAttribute('src', 'hover.gif');
+  });
+
+  it('nests no button inside a link', () => {
+    const { container } = render(<ProductCard product={baseProduct} />);
+    expect(container.querySelector('a button, a [role="button"]')).toBeNull();
+  });
+
+  it('an out-of-stock card shows "Indisponível" as plain text, not a link (U-08)', () => {
+    const product: StorefrontProduct = { ...baseProduct, saleState: 'OUT_OF_STOCK', availableQuantity: null, pricing: null };
+    render(<ProductCard product={product} />);
+    expect(screen.getByText('Indisponível')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Indisponível' })).not.toBeInTheDocument();
+    expect(screen.getByText('Indisponível').closest('a')).toBeNull();
   });
 });
 
