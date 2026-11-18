@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Button } from '@/reusable/ui/button';
 import { Typography } from '@/reusable/ui/typography';
 import { ArrowLeft } from 'lucide-react';
+import { AdminLinkPending } from './AdminLinkPending';
 
 interface AdminPageHeaderProps {
   title: string;
@@ -56,6 +57,7 @@ export function AdminPageHeader({
                 >
                   {actionLabel}
                 </Typography>
+                <AdminLinkPending />
               </Button>
             </Link>
           ) : (
