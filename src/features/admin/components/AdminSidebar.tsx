@@ -15,7 +15,6 @@ import {
   Layers,
   Truck,
   Box,
-  Shield,
   Settings,
   LogOut,
   ListChecks,
@@ -66,7 +65,6 @@ const NAV_SECTIONS: NavSection[] = [
     header: 'Sistema',
     items: [
       { label: 'Lançamento', href: '/admin/lancamento', icon: <Rocket className="w-4 h-4" /> },
-      { label: 'Segurança', href: '/admin/security', icon: <Shield className="w-4 h-4" /> },
       { label: 'Configurações', href: '/admin/config', icon: <Settings className="w-4 h-4" /> },
     ],
   },

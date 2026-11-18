@@ -63,7 +63,10 @@ test.describe('Admin Layout & Dashboard', () => {
     const sidebar = page.getByRole('navigation', { name: /admin sidebar/i });
     await expect(sidebar).toBeVisible();
     await expect(page.getByRole('link', { name: /dashboard/i })).toBeVisible();
-    await expect(page.getByRole('banner', { name: /admin header/i })).toBeVisible();
+    // admin-layout-legibility AD1: no top bar; each page header carries its title.
+    await expect(page.getByRole('banner', { name: /admin header/i })).toHaveCount(0);
+    // AD37: no "Segurança" item (there is no admin security page).
+    await expect(sidebar.getByRole('link', { name: /segurança/i })).toHaveCount(0);
 
     // The sidebar lists a single "Produtos" destination and no duplicate
     // "Product Media" entry (both used to link to /admin/products).

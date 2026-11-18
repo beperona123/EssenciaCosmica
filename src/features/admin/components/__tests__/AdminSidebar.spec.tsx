@@ -37,4 +37,13 @@ describe('AdminSidebar', () => {
     expect(mockPost).toHaveBeenCalledWith('/api/admin/auth/logout');
     mockPost.mockRestore();
   });
+
+  // admin-layout-legibility AD37: admin login is OTP-only and accounts are
+  // managed from the terminal; /admin/security does not exist.
+  it('has no "Segurança" item', () => {
+    render(<AdminSidebar />);
+    expect(screen.queryByRole('link', { name: /segurança/i })).not.toBeInTheDocument();
+    expect(document.querySelector('a[href="/admin/security"]')).toBeNull();
+  });
 });
+

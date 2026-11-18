@@ -6,6 +6,7 @@ import axios from 'axios';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';
 import { Card } from '@/reusable/ui/card';
+import { CustomerAddress } from '@/features/admin/components/CustomerAddress';
 import { Typography } from '@/reusable/ui/typography';
 import { formatCpf } from '@/lib/cpf';
 
@@ -99,12 +100,7 @@ export default function UserDetailPage() {
       {mainAddress && (
         <Card className="border-umber bg-surface p-6 space-y-2">
           <Typography variant="h3" as="h3" color="light-bg" className="text-umber">Endereço Principal</Typography>
-          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
-            {`${mainAddress.street}, ${mainAddress.number}${mainAddress.complement ? `, ${mainAddress.complement}` : ''}`}
-          </Typography>
-          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
-            {`${mainAddress.district} — ${mainAddress.city}, ${mainAddress.state} — ${mainAddress.cep}`}
-          </Typography>
+          <CustomerAddress address={mainAddress} />
         </Card>
       )}
 
