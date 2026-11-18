@@ -21,6 +21,7 @@
     "test:all": "npm run test:unit && npm run test:integration && npm run test:e2e",
     "report": "playwright show-report --host 0.0.0.0 --port 9323",
     "contract:emit": "prisma contract emit && node scripts/loosen-contract-dts.mjs",
+    "env:check": "tsx scripts/env-check.ts",
     "spec:check": "openspec validate --all --strict",
     "pr:gate": "tsx scripts/pr-gate.ts",
     "check:admin-ui": "tsx scripts/check-admin-ui-text.ts",

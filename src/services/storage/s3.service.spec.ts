@@ -23,8 +23,12 @@ describe('S3Service', () => {
     process.env.APP_ENV = 'test';
     process.env.S3_BUCKET = 'test-bucket';
     process.env.S3_REGION = 'us-east-1';
-    process.env.AWS_ACCESS_KEY_ID = 'AKIAEXAMPLE';
-    process.env.AWS_SECRET_ACCESS_KEY = 'secret-example';
+    process.env.R2_ACCESS_KEY_ID = 'R2KEYEXAMPLE';
+    process.env.R2_SECRET_ACCESS_KEY = 'secret-example';
+    delete process.env.AWS_ACCESS_KEY_ID;
+    delete process.env.AWS_SECRET_ACCESS_KEY;
+    delete process.env.S3_ENDPOINT;
+    delete process.env.R2_TOKEN;
     mockSend.mockReset();
     mockGetSignedUrl.mockReset();
   });
@@ -33,7 +37,7 @@ describe('S3Service', () => {
     process.env = ENV;
   });
 
-  describe('S3_ENDPOINT (a local S3-compatible store)', () => {
+  describe('S3_ENDPOINT (S3-compatible store: local RustFS in dev, Cloudflare R2 in staging/production)', () => {
     const { S3Client } = jest.requireMock('@aws-sdk/client-s3') as { S3Client: jest.Mock };
 
     beforeEach(() => {
@@ -41,19 +45,29 @@ describe('S3Service', () => {
       mockSend.mockResolvedValue({});
     });
 
-    it('targets the endpoint with path-style addressing when the tier is dev', async () => {
-      process.env.APP_ENV = 'dev';
-      process.env.S3_ENDPOINT = 'http://localhost:9000';
+    it.each([
+      ['dev', 'http://localhost:9000', 'us-east-1'],
+      ['staging', 'https://acc123.r2.cloudflarestorage.com', 'auto'],
+      ['production', 'https://acc123.r2.cloudflarestorage.com', 'auto'],
+    ])('targets the endpoint with path-style addressing when the tier is %s', async (tier, endpoint, region) => {
+      process.env.APP_ENV = tier;
+      process.env.S3_REGION = region;
+      process.env.S3_ENDPOINT = endpoint;
 
       await S3Service.putObject('nfe/abc.xml', Buffer.from('<xml/>'), 'application/xml');
 
       expect(S3Client).toHaveBeenCalledWith(
-        expect.objectContaining({ endpoint: 'http://localhost:9000', forcePathStyle: true }),
+        expect.objectContaining({
+          region,
+          endpoint,
+          forcePathStyle: true,
+          credentials: { accessKeyId: 'R2KEYEXAMPLE', secretAccessKey: 'secret-example' },
+        }),
       );
     });
 
-    it.each(['test', 'staging', 'production'])('ignores the endpoint when the tier is %s', async (tier) => {
-      process.env.APP_ENV = tier;
+    it('ignores the endpoint when the tier is test', async () => {
+      process.env.APP_ENV = 'test';
       process.env.S3_ENDPOINT = 'http://localhost:9000';
 
       await S3Service.putObject('nfe/abc.xml', Buffer.from('<xml/>'), 'application/xml');
@@ -63,7 +77,7 @@ describe('S3Service', () => {
       expect(options.forcePathStyle).toBeUndefined();
     });
 
-    it('uses AWS itself when no endpoint is configured in dev', async () => {
+    it('uses default S3 addressing when no endpoint is configured', async () => {
       process.env.APP_ENV = 'dev';
       delete process.env.S3_ENDPOINT;
 
@@ -81,8 +95,8 @@ describe('S3Service', () => {
     expect(mockSend).not.toHaveBeenCalled();
   });
 
-  it('throws InfrastructureError when AWS credentials are unset', async () => {
-    delete process.env.AWS_ACCESS_KEY_ID;
+  it('throws InfrastructureError when R2 credentials are unset', async () => {
+    delete process.env.R2_ACCESS_KEY_ID;
     await expect(S3Service.putObject('nfe/abc.xml', Buffer.from('<xml/>'), 'application/xml')).rejects.toThrow(
       InfrastructureError,
     );
@@ -182,7 +196,8 @@ describe('S3Service', () => {
       delete process.env.MOCK_S3;
     });
 
-    it('writes to the media bucket, never the private one, with SSE-S3 and the immutable header', async () => {
+    it('writes to the media bucket with SSE-S3 and the immutable header when S3_ENDPOINT is unset', async () => {
+      delete process.env.S3_ENDPOINT;
       await S3Service.putMediaObject(KEY, Buffer.from('GIF89a'), 'image/gif');
 
       expect(mockSend).toHaveBeenCalledTimes(1);
@@ -196,6 +211,26 @@ describe('S3Service', () => {
         CacheControl: 'public, max-age=31536000, immutable',
         ServerSideEncryption: 'AES256',
       });
+    });
+
+    it('omits the ServerSideEncryption header when S3_ENDPOINT is set (R2 / S3-compatible store)', async () => {
+      process.env.APP_ENV = 'production';
+      process.env.S3_REGION = 'auto';
+      process.env.S3_ENDPOINT = 'https://acc123.r2.cloudflarestorage.com';
+
+      await S3Service.putMediaObject(KEY, Buffer.from('GIF89a'), 'image/gif');
+
+      expect(mockSend).toHaveBeenCalledTimes(1);
+      const [command] = mockSend.mock.calls[0];
+      expect(command.commandName).toBe('PutObjectCommand');
+      expect(command.input).toEqual({
+        Bucket: 'media-bucket',
+        Key: KEY,
+        Body: Buffer.from('GIF89a'),
+        ContentType: 'image/gif',
+        CacheControl: 'public, max-age=31536000, immutable',
+      });
+      expect(command.input.ServerSideEncryption).toBeUndefined();
     });
 
     it('fails closed with InfrastructureError when S3_MEDIA_BUCKET is unset, mocked or not', async () => {

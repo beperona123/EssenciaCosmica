@@ -7,7 +7,7 @@ import { logError } from '@/lib/log';
 /** Brevo's `POST /v3/smtp/email` response body — carries the `messageId` a live-check polls for. */
 export type { BrevoSendResult } from './brevo.schema';
 
-export const EMAIL_SENDER = { email: 'essenciacosmicacontato@gmail.com', name: 'Essência Cósmica' } as const;
+export const EMAIL_SENDER = { email: 'noreply@lojaessenciacosmica.com.br', name: 'Essência Cósmica' } as const;
 
 export async function sendBrevoEmail(params: {
   to: string;

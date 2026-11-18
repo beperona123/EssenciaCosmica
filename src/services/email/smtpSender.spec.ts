@@ -35,7 +35,7 @@ describe('sendBrevoSmtpEmail', () => {
       }),
     );
     expect(mockSendMail).toHaveBeenCalledWith({
-      from: { address: 'essenciacosmicacontato@gmail.com', name: 'Essência Cósmica' },
+      from: { address: 'noreply@lojaessenciacosmica.com.br', name: 'Essência Cósmica' },
       to: 'a@test.com',
       subject: 'Subj',
       html: '<img src="cid:logo@essencia">',

@@ -5,28 +5,29 @@ import { APP_TIERS, getTier, isMockEnabled, isSandboxTier, mockOtp, parseEnv, pi
 const PROVIDERS = {
   DATABASE_URL: 'postgresql://u:p@db:5432/x',
   REDIS_URL: 'redis://redis:6379',
-  JWT_SECRET: 'jwt-secret',
+  JWT_SECRET: 'jwt-secret-value-at-least-32-bytes-long',
   NEXT_PUBLIC_APP_URL: 'https://essencia.example',
-  ABACATEPAY_API_KEY: 'abc_dev_key',
+  ABACATEPAY_API_KEY: 'abc_live_key_for_tier_tests',
   SUPERFRETE_TOKEN: 'sf-token',
   DADOSJAH_EMAIL: 'fiscal@example.com',
   DADOSJAH_PASSWORD: 'dj-pass',
   S3_BUCKET: 'bucket',
   S3_MEDIA_BUCKET: 'media-bucket',
   S3_REGION: 'us-east-1',
-  AWS_ACCESS_KEY_ID: 'key-id',
-  AWS_SECRET_ACCESS_KEY: 'secret',
+  R2_ACCESS_KEY_ID: 'key-id',
+  R2_SECRET_ACCESS_KEY: 'secret',
   BREVO_API_KEY: 'brevo',
   BREVO_SMTP_USER: 'smtp-user@smtp-brevo.com',
   BREVO_SMTP_KEY: 'smtp-key',
   GOOGLE_CLIENT_ID: 'google-id',
   GOOGLE_CLIENT_SECRET: 'google-secret',
-  CRON_SECRET: 'cron',
+  CRON_SECRET: 'cron-secret-value-at-least-32-chars-long',
 };
 
 const WEBHOOK_SECRETS = {
-  ABACATEPAY_WEBHOOK_SECRET: 'abacate-webhook',
-  SUPERFRETE_WEBHOOK_SECRET: 'superfrete-webhook',
+  ABACATEPAY_WEBHOOK_SECRET: 'abacate-webhook-secret-32-chars-minimum',
+  SUPERFRETE_WEBHOOK_SECRET: 'superfrete-webhook-secret-32-chars-min',
+  ORIGIN_VERIFY_SECRET: 'origin-verify-secret-32-chars-minimum1',
 };
 
 const FULL = { ...PROVIDERS, ...WEBHOOK_SECRETS };
@@ -98,16 +99,61 @@ describe('parseEnv — per-tier required settings', () => {
     );
   });
 
-  it('S3_ENDPOINT is allowed in dev only', () => {
+  it('accepts S3_ENDPOINT in dev (local http) and https S3_ENDPOINT with S3_REGION=auto in staging/production, while refusing plain-http or test endpoints', () => {
     expect(parseEnv({ ...FULL, APP_ENV: 'dev', S3_ENDPOINT: 'http://localhost:9000' }).APP_ENV).toBe('dev');
-    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'staging', S3_ENDPOINT: 'http://localhost:9000' }))).toContain(
-      'S3_ENDPOINT',
-    );
+    expect(
+      parseEnv({
+        ...FULL,
+        APP_ENV: 'staging',
+        S3_REGION: 'auto',
+        S3_ENDPOINT: 'https://acc123.r2.cloudflarestorage.com',
+      }).APP_ENV,
+    ).toBe('staging');
+    expect(
+      parseEnv({
+        ...FULL,
+        APP_ENV: 'production',
+        S3_REGION: 'auto',
+        S3_ENDPOINT: 'https://acc123.r2.cloudflarestorage.com',
+      }).APP_ENV,
+    ).toBe('production');
+
+    for (const tier of ['staging', 'production'] as const) {
+      for (const bad of ['http://localhost:9000', 'http://acc123.r2.cloudflarestorage.com', 'https://localhost:9000']) {
+        expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: tier, S3_ENDPOINT: bad }))).toContain('S3_ENDPOINT');
+      }
+    }
+    expect(
+      messageOf(() => parseEnv({ ...FULL, APP_ENV: 'test', S3_ENDPOINT: 'https://acc123.r2.cloudflarestorage.com' })),
+    ).toContain('S3_ENDPOINT');
+  });
+
+  it.each(APP_TIERS)('treats R2_TOKEN as optional in %s and never requires it for boot', (tier) => {
+    expect(parseEnv({ ...FULL, APP_ENV: tier }).APP_ENV).toBe(tier);
+    expect(parseEnv({ ...FULL, APP_ENV: tier, R2_TOKEN: '' }).APP_ENV).toBe(tier);
+    expect(parseEnv({ ...FULL, APP_ENV: tier, R2_TOKEN: 'cf-r2-api-token' }).APP_ENV).toBe(tier);
   });
 
   it('test only requires the core settings', () => {
     const { DATABASE_URL, REDIS_URL, JWT_SECRET, NEXT_PUBLIC_APP_URL } = PROVIDERS;
     expect(parseEnv({ DATABASE_URL, REDIS_URL, JWT_SECRET, NEXT_PUBLIC_APP_URL, APP_ENV: 'test' }).APP_ENV).toBe('test');
+  });
+
+  it('requires ORIGIN_VERIFY_SECRET in staging and production, while keeping it optional in dev and test', () => {
+    const { ORIGIN_VERIFY_SECRET: _unused, ...withoutOrigin } = FULL;
+    expect(messageOf(() => parseEnv({ ...withoutOrigin, APP_ENV: 'staging' }))).toContain('ORIGIN_VERIFY_SECRET');
+    expect(messageOf(() => parseEnv({ ...withoutOrigin, APP_ENV: 'production' }))).toContain('ORIGIN_VERIFY_SECRET');
+    expect(() => parseEnv({ ...withoutOrigin, APP_ENV: 'dev' })).not.toThrow();
+    expect(() => parseEnv({ DATABASE_URL: 'x', REDIS_URL: 'r', JWT_SECRET: 'j', NEXT_PUBLIC_APP_URL: 'http://localhost:3000', APP_ENV: 'test' })).not.toThrow();
+  });
+
+  it('rejects placeholders, abc_dev_ AbacatePay keys, short secrets, REMOTE_PREVIEW_*, and loopback-only ADMIN_IP_ALLOWLIST in production', () => {
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', BREVO_API_KEY: 'changeme' }))).toContain('BREVO_API_KEY');
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', ABACATEPAY_API_KEY: 'abc_dev_123456' }))).toContain('ABACATEPAY_API_KEY');
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', JWT_SECRET: 'too-short' }))).toContain('JWT_SECRET');
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'staging', CRON_SECRET: 'short' }))).toContain('CRON_SECRET');
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', REMOTE_PREVIEW_MODE: '1' }))).toContain('REMOTE_PREVIEW_MODE');
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', ADMIN_IP_ALLOWLIST: '127.0.0.1, ::1' }))).toContain('ADMIN_IP_ALLOWLIST');
   });
 });
 

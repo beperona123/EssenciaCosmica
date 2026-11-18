@@ -17,8 +17,8 @@ interface S3Config {
 function config(): S3Config {
   const bucket = process.env.S3_BUCKET;
   const region = process.env.S3_REGION;
-  const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
   if (!bucket || !region || !accessKeyId || !secretAccessKey) {
     throw new InfrastructureError('Armazenamento S3 não configurado.');
   }
@@ -36,13 +36,13 @@ function mediaConfig(): S3Config {
 const MEDIA_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 
 /**
- * `S3_ENDPOINT` points the client at an S3-compatible store (the devcontainer's
- * `s3-local` service, RustFS) — honoured in the dev tier only (`environment-tiers`);
- * every other tier talks to AWS itself. Local stores need path-style bucket addressing.
+ * `S3_ENDPOINT` points the client at an S3-compatible store — the devcontainer's
+ * `s3-local` service (RustFS) in `dev`, or Cloudflare R2 in `staging` and `production`.
+ * Ignored in `test`. S3-compatible endpoints use path-style bucket addressing.
  */
 function endpointOverride(): { endpoint: string; forcePathStyle: true } | Record<string, never> {
-  const endpoint = process.env.S3_ENDPOINT;
-  if (!endpoint || getTier() !== 'dev') return {};
+  const endpoint = process.env.S3_ENDPOINT?.trim();
+  if (!endpoint || getTier() === 'test') return {};
   return { endpoint, forcePathStyle: true };
 }
 
@@ -85,6 +85,7 @@ export class S3Service {
   static async putMediaObject(key: string, body: Buffer, contentType: string): Promise<void> {
     const cfg = mediaConfig();
     if (isMocked()) return;
+    const sse = process.env.S3_ENDPOINT?.trim() ? {} : { ServerSideEncryption: 'AES256' as const };
     try {
       await client(cfg).send(
         new PutObjectCommand({
@@ -93,7 +94,7 @@ export class S3Service {
           Body: body,
           ContentType: contentType,
           CacheControl: MEDIA_CACHE_CONTROL,
-          ServerSideEncryption: 'AES256',
+          ...sse,
         }),
       );
     } catch (cause) {
