@@ -5,6 +5,8 @@ import { GET as productsGET } from '@/app/api/products/route';
 import { GET as productGET } from '@/app/api/products/[id]/route';
 import { testCategoryId } from './fixtures/category';
 import { invalidateCatalogServerFree } from '@/lib/cache/catalogCache';
+import { resolveSellableBatch } from '@/services/orders/resolveBatch';
+import { ConflictError } from '@/lib/errors';
 
 // The storefront read path caches (catalog-data-cache). Fixtures write straight to
 // the DB, bypassing the admin routes that invalidate, so each fixture write must
@@ -235,14 +237,32 @@ describe('category read-path — Product.categoryId resolves to Category.name (p
     expect(detailed).not.toHaveProperty('categoryId');
   });
 
-  it('keeps showing the category name after that category is deactivated', async () => {
+  // fix-inactive-category-catalog (AD18): the product keeps its categoryId, but
+  // the storefront hides it. Test gap: no catalog spec ever deactivated a category
+  // while asserting what the storefront shows.
+  it('keeps the categoryId after deactivation while the storefront hides the product', async () => {
     const categoryName = `Aposentada ${crypto.randomUUID().slice(0, 8)}`;
     const productId = await seedProduct({ category: categoryName });
+    await seedBatch(productId);
+    const categoryId = await testCategoryId(categoryName);
+    await db.orm.public.Category.where({ id: categoryId }).update({ isActive: false, updatedAt: new Date() });
+    await invalidateCatalogServerFree(productId);
+
+    expect((await db.orm.public.Product.where({ id: productId }).first())?.categoryId).toBe(categoryId);
+    expect((await detail(productId)).status).toBe(404);
+    const listed = (await (await list()).json()).data.map((p: { id: string }) => p.id);
+    expect(listed).not.toContain(productId);
+  });
+
+  it('refuses to sell (quote, order, reservation) a product whose category is inactive', async () => {
+    const categoryName = `Inativa ${crypto.randomUUID().slice(0, 8)}`;
+    const productId = await seedProduct({ category: categoryName });
+    await seedBatch(productId);
     const categoryId = await testCategoryId(categoryName);
     await db.orm.public.Category.where({ id: categoryId }).update({ isActive: false, updatedAt: new Date() });
 
-    const { data } = await (await detail(productId)).json();
-    expect(data.category).toBe(categoryName);
-    expect((await db.orm.public.Product.where({ id: productId }).first())?.categoryId).toBe(categoryId);
+    const attempt = resolveSellableBatch(productId);
+    await expect(attempt).rejects.toBeInstanceOf(ConflictError);
+    await expect(attempt).rejects.toThrow('Este produto não está mais à venda.');
   });
 });

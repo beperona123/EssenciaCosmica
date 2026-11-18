@@ -27,6 +27,13 @@ const STATUS_PRIORITY: Record<string, number> = { ACTIVE: 0, PRE_SALE: 1, SOLD_O
  * Contract: `specs/customer-order-lifecycle/spec.md` (via `priceCart`).
  */
 export async function resolveSellableBatch(productId: string): Promise<SellableBatch> {
+  // fix-inactive-category-catalog (AD18): an inactive category takes its
+  // products off sale everywhere this resolver is used (quote, order, reservation).
+  const product = await db.orm.public.Product.where({ id: productId }).include('category').first();
+  if (product && (product.category as { isActive?: boolean } | null)?.isActive === false) {
+    throw new ConflictError('Este produto não está mais à venda.', 'PRODUCT_UNAVAILABLE');
+  }
+
   const rows = await db.orm.public.Batch.where({ productId }).all();
   const sellable = rows.filter((b) => b.status !== 'DRAFT');
 

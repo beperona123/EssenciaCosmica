@@ -1,11 +1,14 @@
 import { ConflictError } from '@/lib/errors';
 
 const mockAll = jest.fn();
+const mockProductFirst = jest.fn().mockResolvedValue({ id: 'prod-1', category: { isActive: true } });
 jest.mock('@/prisma/db', () => ({
   db: {
     orm: {
       public: {
         Batch: { where: jest.fn(() => ({ all: mockAll })) },
+        // fix-inactive-category-catalog: the resolver first checks the product's category.
+        Product: { where: jest.fn(() => ({ include: () => ({ first: mockProductFirst }) })) },
       },
     },
   },
@@ -94,3 +97,13 @@ describe('selectSellablePrice', () => {
     expect(selectSellablePrice({ status: 'ACTIVE', preSalePrice: null, regularPrice: 59.9 })).toBe(59.9);
   });
 });
+
+describe('resolveSellableBatch — inactive category (fix-inactive-category-catalog)', () => {
+  it('refuses a product whose category is inactive, before reading batches', async () => {
+    mockProductFirst.mockResolvedValueOnce({ id: 'prod-1', category: { isActive: false } });
+    mockAll.mockClear();
+    await expect(resolveSellableBatch('prod-1')).rejects.toThrow('Este produto não está mais à venda.');
+    expect(mockAll).not.toHaveBeenCalled();
+  });
+});
+

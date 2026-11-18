@@ -97,6 +97,11 @@ function mediaFor(rows: readonly { url: string; mediaType: string; displayOrder:
  * `db.orm.public.Category` query's inferred type — narrowed here to the one
  * field the storefront reads.
  */
+/** AD18: a product whose category is inactive is hidden from the storefront. */
+function isInActiveCategory(product: { category: unknown }): boolean {
+  return (product.category as { isActive?: boolean } | null)?.isActive !== false;
+}
+
 function categoryNameOf(product: { category: unknown }): string {
   return (product.category as { name: string }).name;
 }
@@ -142,7 +147,9 @@ export async function listStorefrontProducts(): Promise<StorefrontProductListIte
     return testCachedListing;
   }
 
-  const products = await db.orm.public.Product.include('category').orderBy((p) => p.createdAt.desc()).all();
+  const products = (await db.orm.public.Product.include('category').orderBy((p) => p.createdAt.desc()).all()).filter(
+    isInActiveCategory,
+  );
   const allMedia = await db.orm.public.ProductMedia.all();
   const mediaByProduct = new Map<string, typeof allMedia>();
   for (const m of allMedia) {
@@ -189,7 +196,7 @@ export async function getStorefrontProduct(id: string): Promise<StorefrontProduc
   }
 
   const p = await db.orm.public.Product.where({ id }).include('category').first();
-  if (!p) return null;
+  if (!p || !isInActiveCategory(p)) return null;
 
   const media = await db.orm.public.ProductMedia.where({ productId: id }).all();
   const saleInfo = await resolveSaleInfo(p.id);
