@@ -318,3 +318,84 @@ describe('OrderSummary — reservation ring and pay gating', () => {
     expect(container.innerHTML).not.toContain('bg-surface ');
   });
 });
+
+describe('OrderSummary — payment waits for a quoted service (checkout-quote-and-address-guards)', () => {
+  beforeEach(() => {
+    (useCartStore as unknown as jest.Mock).mockReturnValue(CART);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  function deferredQuote() {
+    let resolve!: (v: unknown) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  const quoteBody = (shipping = 10) => ({
+    data: {
+      data: {
+        subtotal: 100,
+        shipping,
+        shippingServiceId: 1,
+        shippingOptions: [PAC_OPTION],
+        shippingEstimated: false,
+        applied: [],
+        discount: 0,
+        total: 100 + shipping,
+      },
+    },
+  });
+
+  it('keeps "Realizar Pagamento" disabled with a pending label, and the totals read "calculando…", until the quote arrives', async () => {
+    const pending = deferredQuote();
+    (axios.post as jest.Mock).mockImplementation(() => pending.promise);
+    render(<Checkout />);
+
+    const pay = await screen.findByRole('button', { name: /calculando frete/i });
+    expect(pay).toBeDisabled();
+    expect(screen.getAllByText('calculando…').length).toBeGreaterThan(0);
+    expect(screen.queryByText('R$ 100,00', { selector: '.font-bold' })).not.toBeInTheDocument();
+
+    pending.resolve(quoteBody());
+    const ready = await screen.findByRole('button', { name: 'Realizar Pagamento' });
+    expect(ready).toBeEnabled();
+    expect(screen.queryByText('calculando…')).not.toBeInTheDocument();
+  });
+
+  it('a failed quote shows an error with "Tentar de novo", keeps payment disabled, and a retry recovers', async () => {
+    (axios.post as jest.Mock)
+      .mockImplementationOnce(() => Promise.reject({ response: { status: 502, data: { error: 'falhou' } } }))
+      .mockImplementation(() => Promise.resolve(quoteBody()));
+    render(<Checkout />);
+
+    expect(await screen.findByText('Não foi possível calcular o frete.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /realizar pagamento|calculando frete/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByRole('button', { name: 'Realizar Pagamento' })).toBeEnabled();
+    expect(screen.queryByText('Não foi possível calcular o frete.')).not.toBeInTheDocument();
+  });
+
+  it('discards a quote for the previous address that arrives after the address changed', async () => {
+    const first = deferredQuote();
+    const second = deferredQuote();
+    (axios.post as jest.Mock).mockImplementationOnce(() => first.promise).mockImplementationOnce(() => second.promise);
+    const { rerender } = render(<Checkout />);
+
+    (useCartStore as unknown as jest.Mock).mockReturnValue({ ...CART, selectedAddressId: 'addr-2' });
+    rerender(<Checkout />);
+
+    second.resolve(quoteBody(25));
+    await screen.findByRole('button', { name: 'Realizar Pagamento' });
+    first.resolve(quoteBody(10));
+    await waitFor(() => expect(screen.getAllByText('R$ 125,00').length).toBeGreaterThan(0));
+    expect(screen.queryByText('R$ 110,00')).not.toBeInTheDocument();
+  });
+});

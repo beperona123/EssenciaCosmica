@@ -25,7 +25,7 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
   const { items, checkoutShippingCost, selectedAddressId, pendingOrder } = useCartStore();
   const { status, secondsLeft, ttlSeconds, reserveAgain } = useCartReservations();
   const { pending: isReserving, run: runReserveAgain } = useAsyncGuard();
-  const { quote, couponCodes, selectedServiceId, isQuoting, isApplyingCoupon, applyCoupon } = quoteState;
+  const { quote, couponCodes, selectedServiceId, isQuoting, isApplyingCoupon, applyCoupon, quoteFailed, retryQuote } = quoteState;
   const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
 
   const [coupon, setCoupon] = useState('');
@@ -34,6 +34,11 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
   const isUnreserved = status === 'unreserved' || status === 'unavailable';
   // The cart's items belong to an unpaid order: paying again would order them twice.
   const isAwaitingOrder = Boolean(pendingOrder);
+  // B-03 / U-10: payment needs a server quote with a chosen service; until it
+  // arrives (or while a refetch after a cart/address change is in flight) the
+  // totals are not shown from client-side fallbacks.
+  const canQuote = isAuthenticated && Boolean(selectedAddressId) && items.length > 0;
+  const isAwaitingQuote = canQuote && (isQuoting || !quote);
 
   const handleApplyCoupon = async () => {
     if (await applyCoupon(coupon)) setCoupon('');
@@ -65,6 +70,7 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
     }
   };
 
+  const CALCULATING = 'calculando…';
   const displaySubtotal = quote?.subtotal ?? subtotal;
   const displayShipping = quote ? quote.shipping : checkoutShippingCost;
   const displayDiscount = quote?.discount ?? 0;
@@ -111,7 +117,12 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
           </div>
         </div>
 
-        {displayShipping != null && (quote || displayShipping > 0) && (
+        {isAwaitingQuote ? (
+          <div className="flex justify-between">
+            <Typography variant="body" color="light-bg">Frete</Typography>
+            <Typography variant="body" color="light-bg">{CALCULATING}</Typography>
+          </div>
+        ) : displayShipping != null && (quote || displayShipping > 0) && (
           <div className="flex justify-between">
             <Typography variant="body" color="light-bg">Frete</Typography>
             <Typography
@@ -146,9 +157,19 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
         <div className="flex justify-between items-center">
           <Typography variant="body" className="font-bold text-black">Total</Typography>
           <Typography variant="body" className="font-bold text-black text-base lg:text-2xl">
-            {formatPrice(displayTotal > 0 ? displayTotal : 0)}
+            {isAwaitingQuote ? CALCULATING : formatPrice(displayTotal > 0 ? displayTotal : 0)}
           </Typography>
         </div>
+        {canQuote && quoteFailed && !isQuoting && (
+          <div role="alert" className="flex items-center justify-between gap-2 pt-2">
+            <Typography variant="body" color="light-bg" className="!text-sm">
+              Não foi possível calcular o frete.
+            </Typography>
+            <Button variant="outline" size="sm" onClick={() => void retryQuote()}>
+              Tentar de novo
+            </Button>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col gap-4">
@@ -160,10 +181,14 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
             onClick={handlePlaceOrder}
             variant="main"
             size="lg"
-            disabled={isPlacing || (isAuthenticated && (!selectedAddressId || items.length === 0 || isUnreserved || isAwaitingOrder))}
+            disabled={isPlacing || (isAuthenticated && (!selectedAddressId || items.length === 0 || isUnreserved || isAwaitingOrder || isAwaitingQuote))}
             isLoading={isPlacing}
           >
-            {isAuthenticated ? 'Realizar Pagamento' : 'Crie sua conta para finalizar a compra'}
+            {!isAuthenticated
+              ? 'Crie sua conta para finalizar a compra'
+              : isAwaitingQuote && !quoteFailed
+                ? 'Calculando frete…'
+                : 'Realizar Pagamento'}
           </Button>
         </div>
         {pendingOrder ? (

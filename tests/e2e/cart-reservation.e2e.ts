@@ -631,3 +631,67 @@ test.describe('Cart stock reservation', () => {
     }
   });
 });
+
+// checkout-quote-and-address-guards: payment waits for the quote, and the
+// checkout keeps the address the buyer chose (A3, B-03, B-07).
+test.describe('Checkout address and quote guards', () => {
+  async function typeCep(page: Page, digits: string) {
+    const input = page.getByRole('dialog').getByLabel('CEP', { exact: true });
+    await input.click();
+    await input.pressSequentially(digits, { delay: 40 });
+  }
+
+  async function checkoutWithHold(page: Page, label: string) {
+    await registerCustomer(page, `quote-guard-${label}-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`);
+    const { productId, batchId } = await seedBatch(50);
+    const res = await page.request.put('/api/cart/reservations', { data: { batchId, quantity: 1 } });
+    expect(res.status()).toBe(200);
+    await page.context().addCookies(cookiesFrom(res));
+    await seedCart(page, cartStorage(productId, 1));
+  }
+
+  test('an address created at checkout is selected and quoted, and stays selected after leaving and coming back', async ({ page }) => {
+    await checkoutWithHold(page, 'create');
+    await page.goto('/carrinho');
+    await expect(page.getByText('Rua X, 1').first()).toBeVisible();
+
+    await page.getByText('Selecionar outro endereço ou adicionar um novo').click();
+    await page.getByRole('option', { name: '+ Adicionar novo endereço' }).click();
+    await typeCep(page, '01310100');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Cidade', { exact: true })).toHaveValue('São Paulo');
+    await dialog.getByLabel('Número', { exact: true }).fill('1000');
+    await dialog.getByRole('button', { name: 'Adicionar endereço' }).click();
+
+    await expect(page.getByText('Avenida Paulista, 1000').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Realizar Pagamento' })).toBeEnabled({ timeout: 15000 });
+
+    await page.goto('/');
+    await page.goto('/carrinho');
+    await expect(page.getByText('Avenida Paulista, 1000').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Realizar Pagamento' })).toBeEnabled({ timeout: 15000 });
+  });
+
+  test('"Realizar Pagamento" stays disabled until the freight quote arrives', async ({ page }) => {
+    await checkoutWithHold(page, 'wait');
+    let releaseQuote!: () => void;
+    const quoteHeld = new Promise<void>((resolve) => {
+      releaseQuote = resolve;
+    });
+    await page.route('**/api/orders/quote', async (route) => {
+      await quoteHeld;
+      await route.continue();
+    });
+
+    await page.goto('/carrinho');
+    const pending = page.getByRole('button', { name: 'Calculando frete…' });
+    await expect(pending).toBeVisible({ timeout: 15000 });
+    await expect(pending).toBeDisabled();
+    await pending.click({ force: true });
+    await expect(page.getByText(/Invalid input/i)).toHaveCount(0);
+
+    releaseQuote();
+    await expect(page.getByRole('button', { name: 'Realizar Pagamento' })).toBeEnabled({ timeout: 15000 });
+  });
+});
+

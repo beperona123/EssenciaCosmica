@@ -24,14 +24,16 @@ export function shippingOptionLabel(option: Pick<ShippingOption, 'carrier' | 'na
   return option.carrier ? `${option.carrier} ${option.name}` : option.name;
 }
 
-/** "5 a 8 dias úteis", or null when the option has no estimate. */
+const businessDays = (n: number) => (n === 1 ? '1 dia útil' : `${n} dias úteis`);
+
+/** "5 a 8 dias úteis", "1 dia útil", or null when the option has no estimate. */
 export function deliveryWindow(option: ShippingOption): string | null {
   if (option.deliveryRangeMin != null && option.deliveryRangeMax != null) {
     return option.deliveryRangeMin === option.deliveryRangeMax
-      ? `${option.deliveryRangeMin} dias úteis`
+      ? businessDays(option.deliveryRangeMin)
       : `${option.deliveryRangeMin} a ${option.deliveryRangeMax} dias úteis`;
   }
-  if (option.deliveryDays != null) return `${option.deliveryDays} dias úteis`;
+  if (option.deliveryDays != null) return businessDays(option.deliveryDays);
   return null;
 }
 
