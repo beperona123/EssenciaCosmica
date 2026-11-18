@@ -1,18 +1,18 @@
 "use client";
 
 import Image from "next/image";
-import { TransitionLink as Link } from "@/reusable/ui/TransitionLink";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { PageCurlOverlay } from "@/reusable/effects/PageCurlEffect";
 import { Typography } from "@/reusable/ui/typography";
-import { Button } from "@/reusable/ui/button";
+import { HeroProductCta } from './HeroProductCta';
+import type { FeaturedProduct } from '@/services/products/featured-product.service';
 import { useHeroTexture } from "@/hooks/useHeroTexture";
 import { BOTTOM_PAPER_STYLE } from '@/reusable/layout/bottomPaperStyle';
 import { LogoIcon } from '@/reusable/brand/LogoIcon';
 import { PublicHeader } from "@/reusable/layout/PublicHeader";
 
-export function HeroSection() {
+export function HeroSection({ featured = null }: { featured?: FeaturedProduct | null }) {
   const [isRevealed, setIsRevealed] = useState(false);
   const [isBottomPaperRemoved, setIsBottomPaperRemoved] = useState(false);
   const [isWebGLReady, setIsWebGLReady] = useState(false);
@@ -114,11 +114,7 @@ export function HeroSection() {
           <Typography variant="subhero" as="p" color="dark-bg">
             <span className="font-bold">Baunilha, Rosa, Lavanda e Sândalo:</span> Essências ardentes do universo prontas para um ritual diário de ativação da energia de atração.
           </Typography>
-          <Link href="/produtos/desejo">
-            <Button variant="main" size="main">
-              Adquirir Desejo
-            </Button>
-          </Link>
+          <HeroProductCta featured={featured} />
         </motion.div>
       </div>
 
