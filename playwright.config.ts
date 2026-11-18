@@ -5,6 +5,7 @@ import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
 import { collectBuildInputs, e2eBuildFingerprint, planE2eWebServer } from './scripts/lib/e2eBuildCache';
 import { e2eAppUrl } from './scripts/lib/e2eServerUrl';
+import { headlessBrowserEnv } from './scripts/lib/headlessBrowserEnv';
 import { E2E_STORE_LAUNCH_SPEC, E2E_TEST_DIR, E2E_TEST_IGNORE, E2E_TEST_MATCH } from './playwright.collection';
 
 // Load test env for the runner and every worker (seeding needs DATABASE_URL etc.),
@@ -124,6 +125,9 @@ export default defineConfig({
     baseURL: `http://localhost:${port}`,
     // Traces kept only for failed tests to bound memory and disk artifacts in CI and local runs.
     trace: 'retain-on-failure',
+    // No DISPLAY for the browser: a dead X11 forward hangs headless Chromium's
+    // compositor, so no frame is ever drawn (fix-chromium-dead-x11-display).
+    launchOptions: { env: headlessBrowserEnv(process.env) },
   },
   projects: [
     {
