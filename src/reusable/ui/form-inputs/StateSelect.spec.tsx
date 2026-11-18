@@ -3,12 +3,12 @@ import React, { useState } from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { StateSelect } from './StateSelect';
 
-function Controlled({ locked = false, initial = '' }: { locked?: boolean; initial?: string }) {
+function Controlled({ initial = '' }: { initial?: string }) {
   const [value, setValue] = useState(initial);
   return (
     <>
       <label htmlFor="uf">Estado</label>
-      <StateSelect id="uf" value={value} onChange={setValue} locked={locked} />
+      <StateSelect id="uf" value={value} onChange={setValue} />
       <output data-testid="value">{value}</output>
     </>
   );
@@ -38,13 +38,14 @@ describe('StateSelect', () => {
     expect(screen.getByLabelText('Estado')).toHaveAttribute('autocomplete', 'address-level1');
   });
 
-  it('when locked by the CEP, shows the state as read-only text that stays readable', () => {
-    render(<Controlled locked initial="SP" />);
+  it('stays an editable <select> with a value already chosen (a CEP suggestion never locks it)', () => {
+    render(<Controlled initial="SP" />);
     const field = screen.getByLabelText('Estado');
 
-    expect(field.tagName).toBe('INPUT');
-    expect(field).toHaveAttribute('readonly');
-    expect(field).not.toBeDisabled();
-    expect(field).toHaveValue('SP — São Paulo');
+    expect(field.tagName).toBe('SELECT');
+    expect(field).not.toHaveAttribute('readonly');
+    expect(field).toHaveValue('SP');
+    fireEvent.change(field, { target: { value: 'RJ' } });
+    expect(screen.getByTestId('value')).toHaveTextContent('RJ');
   });
 });

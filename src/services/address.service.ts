@@ -4,7 +4,8 @@ import { NotFoundError, ConflictError, ValidationError } from '@/lib/errors';
 import { CepService } from '@/services/address/cep.service';
 import { normalizePlace } from '@/lib/normalizePlace';
 import type { OwnedAddress } from '@/services/orders/orders.types';
-import { logError } from '@/lib/log';
+import { logError, logWarn } from '@/lib/log';
+import { stateName } from '@/lib/constants/brazilian-states';
 
 export interface CreateAddressDTO {
   cep: string;
@@ -37,8 +38,8 @@ function toCustomerAddress(row: Record<string, unknown>): CustomerAddress {
 
 export class AddressService {
   /**
-   * Refuses an address whose CEP doesn't exist or whose city/UF differ from
-   * what the CEP is registered to (`address-cep-autofill` D3). Street and
+   * Refuses an address whose CEP doesn't exist or whose UF differs from the
+   * CEP's (`address-cep-suggest-not-lock`); a differing city is only logged. Street and
    * neighbourhood aren't compared: whole-city CEPs have neither, and buyers
    * legitimately correct the neighbourhood. When the lookup is unavailable the
    * address is accepted — an outage must never block a purchase.
@@ -50,11 +51,16 @@ export class AddressService {
       logError('AddressService', 'CEP lookup unavailable; accepting the address unchecked.');
       return;
     }
-    if (result.value.state !== address.state.trim().toUpperCase()) {
-      throw new ValidationError('O estado não corresponde ao CEP.');
+    const cepState = result.value.state;
+    if (cepState !== address.state.trim().toUpperCase()) {
+      throw new ValidationError(
+        `O estado não corresponde ao CEP. Este CEP é de ${cepState} — ${stateName(cepState)}.`,
+      );
     }
+    // `address-cep-suggest-not-lock`: CEP data can be stale (renamed towns,
+    // districts reported as the city), so a corrected city is accepted.
     if (normalizePlace(result.value.city) !== normalizePlace(address.city)) {
-      throw new ValidationError('A cidade não corresponde ao CEP.');
+      logWarn('AddressService', 'City differs from the CEP lookup; accepted as the buyer typed it.');
     }
   }
 

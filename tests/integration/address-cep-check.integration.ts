@@ -39,17 +39,18 @@ describe('address book (AddressService)', () => {
   it('refuses a UF that differs from the CEP and saves nothing', async () => {
     const userId = await createUser();
     await expect(AddressService.createAddress(userId, { ...PAULISTA, state: 'RJ' })).rejects.toThrow(
-      new ValidationError('O estado não corresponde ao CEP.'),
+      new ValidationError('O estado não corresponde ao CEP. Este CEP é de SP — São Paulo.'),
     );
     expect(await addressCount(userId)).toBe(0);
   });
 
-  it('refuses a city that differs from the CEP', async () => {
+  it('saves a city the buyer corrected, logging a warning without personal data', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const userId = await createUser();
-    await expect(AddressService.createAddress(userId, { ...PAULISTA, city: 'Campinas' })).rejects.toThrow(
-      'A cidade não corresponde ao CEP.',
-    );
-    expect(await addressCount(userId)).toBe(0);
+    await AddressService.createAddress(userId, { ...PAULISTA, city: 'Campinas' });
+    expect(await addressCount(userId)).toBe(1);
+    expect(warnSpy.mock.calls.flat().join(' ')).not.toMatch(/Campinas|Paulista|01310/);
+    warnSpy.mockRestore();
   });
 
   it('refuses a CEP that does not exist', async () => {
@@ -71,7 +72,7 @@ describe('address book (AddressService)', () => {
     const address = await AddressService.createAddress(userId, PAULISTA);
 
     await expect(AddressService.updateAddress(userId, address.id, { state: 'RJ' })).rejects.toThrow(
-      'O estado não corresponde ao CEP.',
+      'O estado não corresponde ao CEP. Este CEP é de SP — São Paulo.',
     );
     const stored = await db.orm.public.Address.where({ id: address.id }).first();
     expect(stored?.state).toBe('SP');

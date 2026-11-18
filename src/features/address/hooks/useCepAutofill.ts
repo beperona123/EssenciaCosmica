@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useWatch, type FieldValues, type Path, type PathValue, type UseFormReturn } from 'react-hook-form';
 import { normalizePlace } from '@/lib/normalizePlace';
 import { useCepLookup, type CepLookupStatus } from './useCepLookup';
@@ -34,8 +34,6 @@ const digits = (value: unknown) => String(value ?? '').replace(/\D/g, '');
 
 export interface CepAutofill {
   status: CepLookupStatus;
-  /** City and UF came from the CEP and can't be edited. */
-  isLocked: boolean;
   /** Short status line for under the CEP field, when there's something to say. */
   hint: string | null;
   /** Wraps a submit handler: refuses while the CEP is known not to exist. */
@@ -43,11 +41,11 @@ export interface CepAutofill {
 }
 
 /**
- * Fills an address form from its CEP (`address-cep-autofill` D5). When the
+ * Suggests an address from its CEP (`address-cep-suggest-not-lock`). When the
  * 8th digit lands it looks the CEP up, fills street, neighbourhood, city and
- * UF, locks city/UF and moves focus to the number. A complete address already
- * there when the form opens (editing a saved one) is only verified: city/UF
- * lock if they match, and nothing is overwritten. A CEP that arrives alone
+ * UF as an editable suggestion and moves focus to the number. A complete
+ * address already there when the form opens (editing a saved one) is only
+ * verified: nothing is overwritten. A CEP that arrives alone
  * (carried over from the cart) is filled in like a typed one.
  */
 export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>(
@@ -55,7 +53,6 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
   names: CepFieldNames = DEFAULT_NAMES,
 ): CepAutofill {
   const { status, lookup, reset } = useCepLookup();
-  const [isLocked, setIsLocked] = useState(false);
   const cep = useWatch({ control: form.control, name: names.cep as Path<T> });
   const lastLooked = useRef<string | null>(null);
   const firstRun = useRef(true);
@@ -84,14 +81,12 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
       if (lastLooked.current !== null) {
         lastLooked.current = null;
         reset();
-        setIsLocked(false);
         form.clearErrors(n.cep as Path<T>);
       }
       return;
     }
     if (value === lastLooked.current) return;
     lastLooked.current = value;
-    setIsLocked(false);
 
     // An address that arrives complete (editing a saved one) is only checked;
     // a CEP that arrives alone (from the cart's freight estimate) is filled in.
@@ -119,9 +114,8 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
         const matches =
           normalizePlace(String(values[n.city] ?? '')) === normalizePlace(address.city) &&
           savedState.toUpperCase() === address.state;
-        // An old form allowed "sp": lock on the list's "SP", never on a value it rejects.
+        // An old form allowed "sp": the selector only knows "SP".
         if (matches && savedState !== address.state) set(n.state, address.state);
-        setIsLocked(matches);
         return;
       }
 
@@ -138,7 +132,6 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
       }
       set(n.city, address.city);
       set(n.state, address.state);
-      setIsLocked(true);
       if (!isFirstRun) form.setFocus(n.number as Path<T>);
     });
   }, [cep, form, lookup, reset, set]);
@@ -166,5 +159,5 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
     [form, status],
   );
 
-  return { status, isLocked, hint: HINTS[status] ?? null, guardSubmit };
+  return { status, hint: HINTS[status] ?? null, guardSubmit };
 }

@@ -48,20 +48,26 @@ describe('AddressService.assertMatchesCep', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('rejects a UF that differs from the CEP, naming the field', async () => {
+  it("rejects a UF that differs from the CEP, naming the CEP's UF", async () => {
     mockLookup.mockResolvedValue({ ok: true, value: SANTA_BARBARA });
 
     const attempt = AddressService.assertMatchesCep({ cep: '13450-000', city: "Santa Bárbara d'Oeste", state: 'RJ' });
     await expect(attempt).rejects.toBeInstanceOf(ValidationError);
-    await expect(attempt).rejects.toThrow('O estado não corresponde ao CEP.');
+    await expect(attempt).rejects.toThrow('O estado não corresponde ao CEP. Este CEP é de SP — São Paulo.');
   });
 
-  it('rejects a city that differs from the CEP, naming the field', async () => {
+  it('accepts a city that differs from the CEP and logs a warning without personal data', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockLookup.mockResolvedValue({ ok: true, value: SANTA_BARBARA });
 
     await expect(
       AddressService.assertMatchesCep({ cep: '13450-000', city: 'Campinas', state: 'SP' }),
-    ).rejects.toThrow('A cidade não corresponde ao CEP.');
+    ).resolves.toBeUndefined();
+
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const logged = warnSpy.mock.calls.flat().join(' ');
+    expect(logged).not.toMatch(/Campinas|Santa B|13450/);
+    warnSpy.mockRestore();
   });
 
   it('rejects a CEP that does not exist', async () => {

@@ -6,6 +6,7 @@ import { CpfInput } from '@/reusable/ui/form-inputs/CpfInput';
 import { PhoneInput } from '@/reusable/ui/form-inputs/PhoneInput';
 import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
 import { StateSelect, type StateSelectProps } from '@/reusable/ui/form-inputs/StateSelect';
+import { stateName } from '@/lib/constants/brazilian-states';
 import { useEditableSection } from '@/reusable/ui/EditableSection';
 import {
   FormChangedMark,
@@ -50,11 +51,38 @@ export const EditableCpfInput = editableMasked(CpfInput, 'EditableCpfInput');
 export const EditablePhoneInput = editableMasked(PhoneInput, 'EditablePhoneInput');
 export const EditableCepInput = editableMasked(CepInput, 'EditableCepInput');
 
-/** The UF selector in the section's state: read-only text in view (or when the CEP locked it). */
+/**
+ * The UF selector in the section's state: read-only text in view, the
+ * 27-option selector in edit (`address-cep-suggest-not-lock`: never locked).
+ */
 export const EditableStateSelect = React.forwardRef<HTMLSelectElement | HTMLInputElement, StateSelectProps>(
-  ({ locked, ...props }, ref) => {
+  ({ value = '', onChange, ...props }, ref) => {
     const { fieldProps } = useEditableSection();
-    return <StateSelect ref={ref} variant={fieldProps.variant} locked={locked || fieldProps.readOnly} {...props} />;
+    if (fieldProps.readOnly) {
+      const { id, name, onBlur, className } = props;
+      return (
+        <Input
+          ref={ref as React.Ref<HTMLInputElement>}
+          {...fieldProps}
+          id={id}
+          name={name}
+          onBlur={onBlur as unknown as React.FocusEventHandler<HTMLInputElement>}
+          aria-describedby={props['aria-describedby']}
+          aria-invalid={props['aria-invalid']}
+          className={className}
+          value={value ? `${value} — ${stateName(value)}` : ''}
+        />
+      );
+    }
+    return (
+      <StateSelect
+        ref={ref as React.Ref<HTMLSelectElement>}
+        variant={fieldProps.variant}
+        value={value}
+        onChange={onChange}
+        {...props}
+      />
+    );
   },
 );
 EditableStateSelect.displayName = 'EditableStateSelect';

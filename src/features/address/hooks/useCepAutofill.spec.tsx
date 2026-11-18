@@ -24,7 +24,7 @@ function Harness({ defaults = EMPTY, onValid = jest.fn() }: { defaults?: Values;
       <input aria-label="CEP" {...form.register('cep')} />
       <input aria-label="Número" {...form.register('number')} />
       <span data-testid="status">{cep.status}</span>
-      <span data-testid="locked">{String(cep.isLocked)}</span>
+      <span data-testid="api">{Object.keys(cep).sort().join(',')}</span>
       <span data-testid="hint">{cep.hint ?? ''}</span>
       <span data-testid="cep-error">{form.formState.errors.cep?.message ?? ''}</span>
       <Show control={form.control} />
@@ -50,7 +50,7 @@ describe('useCepAutofill', () => {
     expect(screen.getByTestId('status')).toHaveTextContent('idle');
   });
 
-  it('fills street, neighbourhood, city and UF, locks city/UF, and focuses the number', async () => {
+  it('suggests street, neighbourhood, city and UF without any lock, and focuses the number', async () => {
     lookup.mockResolvedValue({ status: 'found', address: PAULISTA });
     render(<Harness />);
 
@@ -59,7 +59,8 @@ describe('useCepAutofill', () => {
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('found'));
     expect(lookup).toHaveBeenCalledWith('01310-100');
     expect(values()).toMatchObject({ street: 'Avenida Paulista', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' });
-    expect(screen.getByTestId('locked')).toHaveTextContent('true');
+    // `address-cep-suggest-not-lock`: the hook no longer exposes a lock at all.
+    expect(screen.getByTestId('api')).toHaveTextContent('guardSubmit,hint,status');
     expect(screen.getByLabelText('Número')).toHaveFocus();
   });
 
@@ -93,7 +94,6 @@ describe('useCepAutofill', () => {
 
     await waitFor(() => expect(values().city).toBe('São Paulo'));
     expect(values()).toMatchObject({ street: 'Avenida Paulista', neighborhood: 'Bela Vista', state: 'SP' });
-    expect(screen.getByTestId('locked')).toHaveTextContent('true');
     // Not on mount: the buyer may be reading the form top to bottom.
     expect(screen.getByLabelText('Número')).not.toHaveFocus();
   });
@@ -109,7 +109,6 @@ describe('useCepAutofill', () => {
     fireEvent.click(screen.getByRole('button', { name: 'salvar' }));
     await waitFor(() => expect(screen.getByTestId('cep-error')).toHaveTextContent('CEP não encontrado'));
     expect(onValid).not.toHaveBeenCalled();
-    expect(screen.getByTestId('locked')).toHaveTextContent('false');
   });
 
   it('keeps the not-found error when submit fails validation on other fields', async () => {
@@ -137,7 +136,7 @@ describe('useCepAutofill', () => {
     await waitFor(() => expect(screen.getByTestId('cep-error')).toHaveTextContent('CEP não encontrado'));
   });
 
-  it('unavailable shows the manual-entry hint and locks nothing', async () => {
+  it('unavailable shows the manual-entry hint', async () => {
     lookup.mockResolvedValue({ status: 'unavailable' });
     render(<Harness />);
 
@@ -145,7 +144,6 @@ describe('useCepAutofill', () => {
 
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('unavailable'));
     expect(screen.getByTestId('hint')).toHaveTextContent('Preencha o endereço manualmente');
-    expect(screen.getByTestId('locked')).toHaveTextContent('false');
   });
 
   it('a rate-limited or failed call is treated as unavailable', async () => {
@@ -170,34 +168,32 @@ describe('useCepAutofill', () => {
     expect(values().city).toBe('Poconé');
   });
 
-  it('editing the CEP unlocks city/UF until the next lookup', async () => {
+  it('editing the CEP resets the lookup until it has 8 digits again', async () => {
     lookup.mockResolvedValue({ status: 'found', address: PAULISTA });
     render(<Harness />);
     typeCep('01310-100');
-    await waitFor(() => expect(screen.getByTestId('locked')).toHaveTextContent('true'));
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('found'));
 
     typeCep('01310-1');
-    expect(screen.getByTestId('locked')).toHaveTextContent('false');
     expect(screen.getByTestId('status')).toHaveTextContent('idle');
   });
 
   describe('an address that already has a CEP (editing)', () => {
-    it('verifies it once on mount and locks city/UF only when they match, without overwriting', async () => {
+    it('verifies it once on mount without overwriting what was saved', async () => {
       lookup.mockResolvedValue({ status: 'found', address: PAULISTA });
       render(<Harness defaults={{ ...EMPTY, cep: '01310-100', street: 'Av. Paulista', neighborhood: 'Centro', city: 'sao paulo', state: 'SP' }} />);
 
-      await waitFor(() => expect(screen.getByTestId('locked')).toHaveTextContent('true'));
+      await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('found'));
       expect(values()).toMatchObject({ street: 'Av. Paulista', neighborhood: 'Centro', city: 'sao paulo' });
       expect(screen.getByLabelText('Número')).not.toHaveFocus();
     });
 
-    it('leaves city/UF unlocked when they don\'t match', async () => {
+    it('keeps a saved city that differs from the lookup', async () => {
       lookup.mockResolvedValue({ status: 'found', address: PAULISTA });
       render(<Harness defaults={{ ...EMPTY, cep: '01310-100', city: 'Campinas', state: 'SP' }} />);
 
       await waitFor(() => expect(lookup).toHaveBeenCalled());
       await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('found'));
-      expect(screen.getByTestId('locked')).toHaveTextContent('false');
       expect(values().city).toBe('Campinas');
     });
 
@@ -214,12 +210,11 @@ describe('useCepAutofill', () => {
       expect(screen.getByTestId('cep-error')).toHaveTextContent('');
     });
 
-    it('a saved lowercase UF is normalised to the CEP\'s, so the lock never holds a value the list rejects', async () => {
+    it('a saved lowercase UF is normalised to the CEP\'s, so the selector never holds a value its list rejects', async () => {
       lookup.mockResolvedValue({ status: 'found', address: PAULISTA });
       render(<Harness defaults={{ ...EMPTY, cep: '01310-100', city: 'São Paulo', state: 'sp' }} />);
 
-      await waitFor(() => expect(screen.getByTestId('locked')).toHaveTextContent('true'));
-      expect(values().state).toBe('SP');
+      await waitFor(() => expect(values().state).toBe('SP'));
     });
   });
 });
