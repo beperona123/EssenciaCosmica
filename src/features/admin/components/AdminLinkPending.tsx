@@ -3,6 +3,7 @@
 import React from 'react';
 import { useLinkStatus } from 'next/link';
 import { Loader2 } from 'lucide-react';
+import { Typography } from '@/reusable/ui/typography';
 
 /**
  * Pending feedback for an admin link (admin-layout-legibility AD2). Render it
@@ -16,7 +17,14 @@ export function AdminLinkPending() {
   return (
     <span role="status" aria-live="polite" className="ml-2 inline-flex items-center gap-1">
       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-      <span>Carregando…</span>
+      <Typography
+        as="span"
+        variant="label"
+        color="light-bg"
+        className="text-[color:var(--color-text-on-image-dark)] normal-case tracking-normal"
+      >
+        Carregando…
+      </Typography>
     </span>
   );
 }
