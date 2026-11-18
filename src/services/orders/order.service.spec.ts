@@ -603,7 +603,10 @@ describe('OrderService.cancelOrder', () => {
     });
     const result = await OrderService.cancelOrder('order-1', 'Lost', { actor: 'admin', actorUserId: 'admin-1' });
     expect(result.returnedStock).toBe(false);
-    expect(mockInvalidateCatalog).not.toHaveBeenCalled();
+    // Stock stays out, but the order leaves a paid status: the sales ranking changes
+    // (catalog-availability-sales-order, "Sales changes refresh the listing order").
+    expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
+    expect(mockInvalidateCatalog).toHaveBeenCalledWith(['prod-1']);
   });
 
   it('throws ConflictError if cancelled from AWAITING_PAYMENT as admin', async () => {
@@ -730,6 +733,61 @@ describe('OrderService.cancelOrder', () => {
       expect(mockCancelShipment).not.toHaveBeenCalled();
       expect(mockCancelForOrder).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('OrderService.confirmPayment (sales changes refresh the listing order)', () => {
+  const mockTx = {
+    orm: {
+      public: {
+        Order: { where: jest.fn() },
+        OrderStatusHistory: { create: jest.fn() },
+        OrderItem: { where: jest.fn() },
+      },
+    },
+    query: jest.fn(),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (db.transaction as jest.Mock).mockImplementation(async (cb) => cb(mockTx));
+    (db.raw.sql as unknown as jest.Mock).mockReturnValue({ returnsRow: () => ({ build: () => 'plan' }) });
+    mockTx.orm.public.OrderStatusHistory.create.mockResolvedValue({});
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'order-1', status: 'PAYMENT_APPROVED' }),
+    });
+    mockTx.orm.public.OrderItem.where.mockReturnValue({
+      all: jest.fn().mockResolvedValue([
+        { productId: 'prod-1', quantity: 2 },
+        { productId: 'prod-2', quantity: 1 },
+        { productId: 'prod-1', quantity: 1 },
+      ]),
+    });
+    mockSendOrderConfirmedEmail.mockResolvedValue(undefined);
+    mockSendAdminOrderConfirmedEmail.mockResolvedValue(undefined);
+  });
+
+  it('Scenario: Payment confirmation reorders the list - invalidates the catalog for the order products once the update changed a row', async () => {
+    mockTx.query.mockImplementation(async function* () {
+      yield { id: 'order-1' };
+    });
+
+    const result = await OrderService.confirmPayment('order-1');
+
+    expect(result.changed).toBe(true);
+    expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
+    expect(mockInvalidateCatalog).toHaveBeenCalledWith(['prod-1', 'prod-2']);
+  });
+
+  it('Scenario: Duplicate confirmation counts once - an already-confirmed order changes no row and invalidates nothing', async () => {
+    mockTx.query.mockImplementation(async function* () {
+      // conditional UPDATE matched no row
+    });
+
+    const result = await OrderService.confirmPayment('order-1');
+
+    expect(result.changed).toBe(false);
+    expect(mockInvalidateCatalog).not.toHaveBeenCalled();
   });
 });
 

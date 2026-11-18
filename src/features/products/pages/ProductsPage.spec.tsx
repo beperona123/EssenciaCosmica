@@ -77,6 +77,63 @@ describe('ProductsPage — server-provided data', () => {
   });
 });
 
+describe('ProductsPage — robust search (storefront-live-data "Robust catalog search")', () => {
+  // The older search tests only used lower-case, unaccented words that matched exactly one
+  // product, so accent handling and match ordering were never exercised.
+  const catalog = [
+    product({ id: 'out', name: 'Lavanda', saleState: 'OUT_OF_STOCK', availableQuantity: 0 }),
+    product({ id: 'contains', name: 'Óleo de Lavanda' }),
+    product({ id: 'starts', name: 'Lavanda Cósmica' }),
+  ];
+
+  it('Scenario: an unaccented query finds accented text and orders by availability then relevance', () => {
+    render(<ProductsPage products={catalog} />);
+    const input = screen.getByPlaceholderText(/Pesquisar produtos/i);
+    fireEvent.change(input, { target: { value: 'oleo' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(screen.getByText('Óleo de Lavanda')).toBeInTheDocument();
+    expect(screen.queryByText('Lavanda Cósmica')).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'lavanda' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const text = document.body.textContent ?? '';
+    expect(text.indexOf('Lavanda Cósmica')).toBeLessThan(text.indexOf('Óleo de Lavanda'));
+    expect(text.indexOf('Óleo de Lavanda')).toBeLessThan(text.lastIndexOf('Lavanda'));
+  });
+
+  it('Scenario: emptying the field restores the whole list without pressing Enter', () => {
+    render(<ProductsPage products={catalog} />);
+    const input = screen.getByPlaceholderText(/Pesquisar produtos/i);
+    fireEvent.change(input, { target: { value: 'cosmica' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.queryByText('Óleo de Lavanda')).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: '' } });
+
+    expect(screen.getByText('Óleo de Lavanda')).toBeInTheDocument();
+    expect(screen.getByText('Lavanda Cósmica')).toBeInTheDocument();
+  });
+
+  it('rapid repeated submits settle on the last query', () => {
+    render(<ProductsPage products={catalog} />);
+    const input = screen.getByPlaceholderText(/Pesquisar produtos/i);
+    for (const value of ['o', 'ol', 'oleo', 'cosmica']) {
+      fireEvent.change(input, { target: { value } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.click(screen.getByLabelText('Pesquisar'));
+    }
+    expect(screen.getByText('Lavanda Cósmica')).toBeInTheDocument();
+    expect(screen.queryByText('Óleo de Lavanda')).not.toBeInTheDocument();
+  });
+
+  it('keeps the incoming browse order when no query is set', () => {
+    render(<ProductsPage products={catalog} />);
+    const text = document.body.textContent ?? '';
+    expect(text.indexOf('Lavanda Cósmica')).toBeGreaterThan(text.indexOf('Óleo de Lavanda'));
+  });
+});
+
 describe('ProductsPage — loading, empty and error states', () => {
   it('shows a loading state instead of the empty message when isLoading is true', () => {
     render(<ProductsPage products={[]} isLoading />);

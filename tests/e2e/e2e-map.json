@@ -214,7 +214,8 @@
         "tests/e2e/storefront-presale.e2e.ts",
         "tests/e2e/cart-reservation.e2e.ts",
         "tests/e2e/orders.e2e.ts",
-        "tests/e2e/catalog-data-cache.e2e.ts"
+        "tests/e2e/catalog-data-cache.e2e.ts",
+        "tests/e2e/catalog-browse-order.e2e.ts"
       ]
     },
     "catalog": {
@@ -242,7 +243,8 @@
         "tests/e2e/catalog-server-rendering.e2e.ts",
         "tests/e2e/cart-reservation.e2e.ts",
         "tests/e2e/orders.e2e.ts",
-        "tests/e2e/catalog-data-cache.e2e.ts"
+        "tests/e2e/catalog-data-cache.e2e.ts",
+        "tests/e2e/catalog-browse-order.e2e.ts"
       ]
     },
     "storage": {
@@ -396,6 +398,7 @@
         "tests/e2e/shipment-tracking.e2e.ts",
         "tests/e2e/manual-fulfilment.e2e.ts",
         "tests/e2e/catalog-data-cache.e2e.ts",
+        "tests/e2e/catalog-browse-order.e2e.ts",
         "tests/e2e/customer-session-refresh.e2e.ts"
       ]
     },
@@ -488,7 +491,8 @@
         "tests/e2e/paper-seams.e2e.ts",
         "tests/e2e/home-hero.e2e.ts",
         "tests/e2e/a11y.e2e.ts",
-        "tests/e2e/catalog-data-cache.e2e.ts"
+        "tests/e2e/catalog-data-cache.e2e.ts",
+        "tests/e2e/catalog-browse-order.e2e.ts"
       ]
     },
     "legal-pages": {

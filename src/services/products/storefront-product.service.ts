@@ -4,6 +4,8 @@ import { ConflictError } from '@/lib/errors';
 import { CACHE_TAGS } from '@/lib/cache/tags';
 import { onCatalogInvalidate } from '@/lib/cache/catalogCache';
 import { resolveSellableBatch, selectSellablePrice } from '@/services/orders/resolveBatch';
+import { sortBrowse } from './catalogOrder';
+import { unitsSoldByProduct } from './product-sales.service';
 
 const isTestEnv = process.env.NODE_ENV === 'test' || process.env.JEST_WORKER_ID !== undefined;
 let testCachedListing: StorefrontProductListItem[] | null = null;
@@ -134,7 +136,8 @@ async function resolveSaleInfo(
  * and live sale state/price for every product. `category` is the related
  * `Category.name` — the public shape stays a plain display string
  * (product-categories design D3). A product with no sellable
- * batch is `OUT_OF_STOCK`, never an error (design D4).
+ * batch is `OUT_OF_STOCK`, never an error (design D4). The list is in browse order:
+ * available first, then units sold, name, id (`catalog-availability-sales-order`).
  *
  * Contract: `specs/storefront-live-data/spec.md` "Product listing reads live data".
  */
@@ -172,11 +175,15 @@ export async function listStorefrontProducts(): Promise<StorefrontProductListIte
     }),
   );
 
+  // Browse order (`storefront-live-data`): the client receives the list already sorted and never
+  // sees the sales figures that decided it.
+  const ordered = sortBrowse(result, await unitsSoldByProduct());
+
   if (isTestEnv) {
-    testCachedListing = result;
+    testCachedListing = ordered;
   }
 
-  return result;
+  return ordered;
 }
 
 /**

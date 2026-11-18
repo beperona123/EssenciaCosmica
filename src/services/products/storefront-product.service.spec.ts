@@ -12,6 +12,7 @@ const mockMediaWhere = jest.fn();
 const mockProductFirst = jest.fn();
 const mockResolveSellableBatch = jest.fn();
 const mockSelectSellablePrice = jest.fn();
+const mockUnitsSoldByProduct = jest.fn();
 
 jest.mock('@/lib/cache/tags', () => ({
   invalidateTags: jest.fn().mockResolvedValue(undefined),
@@ -39,6 +40,10 @@ jest.mock('@/prisma/db', () => ({
       },
     },
   },
+}));
+
+jest.mock('./product-sales.service', () => ({
+  unitsSoldByProduct: (...args: unknown[]) => mockUnitsSoldByProduct(...args),
 }));
 
 jest.mock('@/services/orders/resolveBatch', () => ({
@@ -76,9 +81,54 @@ describe('storefront-product.service (cached reads)', () => {
       regularPrice: 120,
     });
     mockSelectSellablePrice.mockReturnValue(120);
+    mockUnitsSoldByProduct.mockResolvedValue(new Map());
   });
 
   describe('listStorefrontProducts', () => {
+    const productRow = (id: string, name: string) => ({
+      id,
+      name,
+      category: { name: 'Óleo' },
+      createdAt: new Date(),
+      aromaNotesJson: [],
+    });
+
+    it('Scenario: Best seller first, unavailable last - the list leaves the service in browse order', async () => {
+      mockProductAll.mockResolvedValue([
+        productRow('sold-out', 'Aaa esgotado'),
+        productRow('few', 'Bbb pouco vendido'),
+        productRow('many', 'Ccc campeão'),
+      ]);
+      mockMediaAll.mockResolvedValue([]);
+      mockUnitsSoldByProduct.mockResolvedValue(
+        new Map([
+          ['sold-out', 50],
+          ['few', 1],
+          ['many', 7],
+        ]),
+      );
+      mockResolveSellableBatch.mockImplementation(async (id: string) =>
+        id === 'sold-out'
+          ? { id: 'b', status: 'SOLD_OUT', availableQuantity: 0, regularPrice: 120 }
+          : { id: 'b', status: 'ACTIVE', availableQuantity: 5, regularPrice: 120 },
+      );
+
+      const list = await listStorefrontProducts();
+
+      expect(list.map((p) => p.id)).toEqual(['many', 'few', 'sold-out']);
+    });
+
+    it('Scenario: No sales number reaches the buyer - no item carries a units-sold figure', async () => {
+      mockUnitsSoldByProduct.mockResolvedValue(new Map([['prod-1', 9]]));
+
+      const [first] = await listStorefrontProducts();
+
+      expect(JSON.stringify(first)).not.toMatch(/sold|units/i);
+      expect(Object.keys(first).sort()).toEqual(
+        ['aromaNotesJson', 'availableQuantity', 'category', 'id', 'media', 'name', 'pricing', 'saleState'].sort(),
+      );
+    });
+
     it('sets cache tags and cacheLife profile', async () => {
       await listStorefrontProducts();
 

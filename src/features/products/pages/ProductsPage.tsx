@@ -9,6 +9,7 @@ import type { StorefrontProduct } from '../hooks/useProducts';
 import { SearchBar } from '../components/SearchBar';
 import { ProductsSidebar } from '../components/ProductsSidebar';
 import { ProductCard } from '../components/ProductCard';
+import { searchProducts } from '../lib/catalogSearch';
 
 export interface ProductsPageProps {
   products: StorefrontProduct[];
@@ -39,18 +40,8 @@ export function ProductsPage({ products, isLoading = false, hasError = false, on
       }
     }
 
-    if (searchQuery.trim() !== "") {
-      const q = searchQuery.toLowerCase();
-      filtered = filtered.filter(p => {
-        const matchName = p.name.toLowerCase().includes(q);
-        const matchCategory = p.category.toLowerCase().includes(q);
-        const matchAromas = p.aromaNotesJson.some(
-          (note) => note.name.toLowerCase().includes(q) || note.description.toLowerCase().includes(q),
-        );
-
-        return matchName || matchCategory || matchAromas;
-      });
-    }
+    // Ranked by availability, then relevance; equal relevance keeps the incoming browse order.
+    filtered = searchProducts(filtered, searchQuery);
 
     return filtered;
   }, [products, searchQuery, selectedCategories]);

@@ -7,6 +7,7 @@ import { testCategoryId } from './fixtures/category';
 import { invalidateCatalogServerFree } from '@/lib/cache/catalogCache';
 import { resolveSellableBatch } from '@/services/orders/resolveBatch';
 import { ConflictError } from '@/lib/errors';
+import { OrderService } from '@/services/orders/order.service';
 
 // The storefront read path caches (catalog-data-cache). Fixtures write straight to
 // the DB, bypassing the admin routes that invalidate, so each fixture write must
@@ -264,5 +265,150 @@ describe('category read-path — Product.categoryId resolves to Category.name (p
     const attempt = resolveSellableBatch(productId);
     await expect(attempt).rejects.toBeInstanceOf(ConflictError);
     await expect(attempt).rejects.toThrow('Este produto não está mais à venda.');
+  });
+});
+
+type OrderStatusName =
+  | 'AWAITING_PAYMENT'
+  | 'PAYMENT_APPROVED'
+  | 'SEPARATING'
+  | 'SHIPPED'
+  | 'DELIVERED'
+  | 'CANCELLED'
+  | 'REPLACED';
+
+async function seedBuyer(): Promise<string> {
+  const id = crypto.randomUUID();
+  await db.orm.public.User.create({
+    id,
+    email: `buyer-order-${id}@test.com`,
+    name: 'Comprador',
+    role: 'CUSTOMER',
+    updatedAt: new Date(),
+  });
+  return id;
+}
+
+async function seedSale(
+  userId: string,
+  productId: string,
+  status: OrderStatusName,
+  quantity: number,
+): Promise<string> {
+  const orderId = crypto.randomUUID();
+  await db.orm.public.Order.create({
+    id: orderId,
+    userId,
+    status,
+    subtotal: '100.00',
+    shipping: '0.00',
+    discount: '0.00',
+    total: '100.00',
+    postedAt: null,
+    updatedAt: new Date(),
+  });
+  await db.orm.public.OrderItem.create({
+    id: crypto.randomUUID(),
+    orderId,
+    productId,
+    quantity,
+    price: '100.00',
+  });
+  return orderId;
+}
+
+async function listedIds(only: readonly string[]): Promise<string[]> {
+  const { data } = await (await list()).json();
+  return data
+    .map((p: { id: string }) => p.id)
+    .filter((id: string) => only.includes(id));
+}
+
+describe('GET /api/products browse order (catalog-availability-sales-order)', () => {
+  it('Scenario: Unavailable products always last - a sold-out best seller sits after an available product with no sales', async () => {
+    const tag = crypto.randomUUID().slice(0, 6);
+    const userId = await seedBuyer();
+    // Seeded available-first: the old createdAt-desc order would list the sold-out one first.
+    const available = await seedProduct({ name: `Z Disponível ${tag}` });
+    await seedBatch(available, { status: 'ACTIVE' });
+    await new Promise((resolve) => setTimeout(resolve, 25)); // distinct createdAt
+    const soldOut = await seedProduct({ name: `A Esgotado ${tag}` });
+    await seedBatch(soldOut, { status: 'SOLD_OUT', availableQuantity: 0 });
+    await seedSale(userId, soldOut, 'DELIVERED', 40);
+    await invalidateCatalogServerFree([soldOut, available]);
+
+    expect(await listedIds([soldOut, available])).toEqual([available, soldOut]);
+  });
+
+  it('Scenario: Unpaid and cancelled orders do not count - only paid statuses rank a product', async () => {
+    const tag = crypto.randomUUID().slice(0, 6);
+    const userId = await seedBuyer();
+    const paid = await seedProduct({ name: `B Pago ${tag}` });
+    await seedBatch(paid);
+    const unpaidOnly = await seedProduct({ name: `A Sem Pago ${tag}` });
+    await seedBatch(unpaidOnly);
+    await seedSale(userId, unpaidOnly, 'AWAITING_PAYMENT', 30);
+    await seedSale(userId, unpaidOnly, 'CANCELLED', 30);
+    await seedSale(userId, unpaidOnly, 'REPLACED', 30);
+    await seedSale(userId, paid, 'PAYMENT_APPROVED', 1);
+    await invalidateCatalogServerFree([unpaidOnly, paid]);
+
+    expect(await listedIds([unpaidOnly, paid])).toEqual([paid, unpaidOnly]);
+  });
+
+  it('Scenario: Best seller first, no sales figure on the card', async () => {
+    const tag = crypto.randomUUID().slice(0, 6);
+    const userId = await seedBuyer();
+    const many = await seedProduct({ name: `B Muitas ${tag}` });
+    await seedBatch(many);
+    const few = await seedProduct({ name: `A Poucas ${tag}` });
+    await seedBatch(few);
+    await seedSale(userId, few, 'SEPARATING', 1);
+    await seedSale(userId, many, 'SHIPPED', 2);
+    await seedSale(userId, many, 'DELIVERED', 3);
+    await invalidateCatalogServerFree([few, many]);
+
+    const { data } = await (await list()).json();
+    expect(await listedIds([few, many])).toEqual([many, few]);
+    const item = data.find((p: { id: string }) => p.id === many);
+    expect(JSON.stringify(item)).not.toMatch(/sold|units/i);
+  });
+
+  it('Scenario: Payment confirmation reorders the list - the next read after confirmPayment ranks the product first, and a duplicate confirmation counts once', async () => {
+    const tag = crypto.randomUUID().slice(0, 6);
+    const userId = await seedBuyer();
+    const first = await seedProduct({ name: `A Primeiro ${tag}` });
+    await seedBatch(first);
+    const second = await seedProduct({ name: `B Segundo ${tag}` });
+    await seedBatch(second);
+    const orderId = await seedSale(userId, second, 'AWAITING_PAYMENT', 1);
+    await invalidateCatalogServerFree([first, second]);
+    expect(await listedIds([first, second])).toEqual([first, second]); // primes the cache
+
+    await OrderService.confirmPayment(orderId);
+    expect(await listedIds([first, second])).toEqual([second, first]);
+
+    const again = await OrderService.confirmPayment(orderId);
+    expect(again.changed).toBe(false);
+    expect(await listedIds([first, second])).toEqual([second, first]);
+  });
+
+  it('Scenario: leaving a paid status refreshes the order - cancelling the only paid sale drops the product back', async () => {
+    const tag = crypto.randomUUID().slice(0, 6);
+    const userId = await seedBuyer();
+    const first = await seedProduct({ name: `A Primeiro ${tag}` });
+    await seedBatch(first);
+    const second = await seedProduct({ name: `B Segundo ${tag}` });
+    await seedBatch(second);
+    const orderId = await seedSale(userId, second, 'PAYMENT_APPROVED', 1);
+    await invalidateCatalogServerFree([first, second]);
+    expect(await listedIds([first, second])).toEqual([second, first]);
+
+    await OrderService.cancelOrder(orderId, 'teste', {
+      actor: 'admin',
+      actorUserId: userId,
+    });
+
+    expect(await listedIds([first, second])).toEqual([first, second]);
   });
 });
