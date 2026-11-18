@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen, act, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { PublicHeader } from './PublicHeader';
 import { useCartStore } from '@/store/useCartStore';
 
@@ -83,6 +84,35 @@ describe('PublicHeader desktop menus open on click only', () => {
 
     fireEvent.click(trigger);
     expect(dropdown()).toHaveAttribute('data-active-menu', 'none');
+  });
+});
+
+// storefront-header-seams-and-menus C3: the open menu shows an active state,
+// announced to assistive tech; Enter toggles it like a click. M-05: the drawer's
+// paper texture is preloaded with the page so its first open is never black.
+describe('PublicHeader menu state and drawer texture', () => {
+  beforeEach(() => {
+    useCartStore.setState({ items: [], isCartDrawerOpen: false });
+  });
+
+  it('marks the open menu as expanded and toggles it with Enter', async () => {
+    const user = userEvent.setup();
+    render(<PublicHeader />);
+    const cart = screen.getByTestId('header-cart-trigger');
+    expect(cart).toHaveAttribute('aria-expanded', 'false');
+
+    cart.focus();
+    await user.keyboard('{Enter}');
+    expect(cart).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('profile-menu-trigger')).toHaveAttribute('aria-expanded', 'false');
+
+    await user.keyboard('{Enter}');
+    expect(cart).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('preloads the drawer paper texture', () => {
+    render(<PublicHeader />);
+    expect(document.head.querySelector('link[rel="preload"][href="/images/cloth_tile_texture.png"]')).not.toBeNull();
   });
 });
 

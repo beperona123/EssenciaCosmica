@@ -59,7 +59,7 @@ const EASE = [0.22, 0.8, 0.24, 1] as const;
 const PLACEMENTS = {
   right: {
     edges: 'left top',
-    panel: 'right-0 bottom-0 top-[calc(var(--header-edge-bottom)+40px)] w-[440px] max-w-full',
+    panel: 'right-0 bottom-0 top-[calc(var(--header-edge-bottom)+40px)] w-[660px] max-w-full',
     paper: 'left-0 top-0 -bottom-10 -right-12',
     shadow: 'drop-shadow(-8px -4px 18px rgba(0, 0, 0, 0.45))',
     inner: 'pt-9 pl-11 pr-7',

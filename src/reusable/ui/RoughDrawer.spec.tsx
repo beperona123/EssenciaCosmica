@@ -205,4 +205,13 @@ describe('RoughDrawer', () => {
     fireEvent.click(screen.getByText('conteúdo'));
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  // storefront-header-seams-and-menus C3b: about 50 % wider on desktop.
+  it('the desktop drawer is 660 px wide, never wider than the screen', () => {
+    renderDrawer({ placement: 'right' });
+    const panel = screen.getByRole('dialog', { name: 'Meu carrinho' });
+    expect(panel.className).toMatch(/w-\[660px\]/);
+    expect(panel.className).toMatch(/max-w-full/);
+  });
 });
+

@@ -10,6 +10,10 @@ import { HeaderDropdownWindow, MenuType } from '@/reusable/layout/HeaderDropdown
 import { Typography } from '@/reusable/ui/typography';
 import { motion, AnimatePresence } from "framer-motion";
 import { useCartStore } from '@/store/useCartStore';
+import { preload } from 'react-dom';
+
+// M-05: the cart drawer's paper; fetched with the page so its first open is never black.
+const DRAWER_TEXTURE_SRC = '/images/cloth_tile_texture.png';
 
 function HeaderBackground() {
   return (
@@ -44,6 +48,7 @@ interface PublicHeaderProps {
 }
 
 export function PublicHeader({ navItems = [], centerContent, animateIntro = false, isRevealed = true }: PublicHeaderProps & { animateIntro?: boolean, isRevealed?: boolean }) {
+  preload(DRAWER_TEXTURE_SRC, { as: 'image' });
   const { isAuthenticated, user } = useAuth();
   const { items, isCartDrawerOpen, openCartDrawer, closeCartDrawer } = useCartStore();
   const totalQuantity = items.reduce((acc, item) => acc + item.quantity, 0);
@@ -146,6 +151,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
               <button
                 data-testid="header-cart-trigger"
                 aria-label="Abrir carrinho"
+                aria-expanded={activeMenu === 'cart'}
                 className={`relative z-50 text-[color:var(--color-text-on-image-dark)] transition-colors cursor-pointer ${activeMenu === 'cart' ? 'drop-shadow-[0_0_12px_var(--color-surface)]' : 'hover:drop-shadow-[0_0_12px_var(--color-surface)] drop-shadow-sm/60 md:drop-shadow-md/60'}`}
                 onClick={() => {
                   if (activeMenu === 'cart') {
@@ -201,6 +207,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                   }
                 }}
                 data-testid="profile-menu-trigger"
+                aria-expanded={activeMenu === 'auth'}
                 aria-label={isAuthenticated && user ? user.firstName : 'Minha conta'}
               >
                 <User className="w-8 h-8 md:w-6 md:h-6 lg:w-8 lg:h-8" />
