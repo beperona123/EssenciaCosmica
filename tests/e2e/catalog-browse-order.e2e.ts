@@ -157,12 +157,18 @@ test.describe("Catalog browse order and search", () => {
     const tabA = await (await browser.newContext()).newPage();
     const tabB = await (await browser.newContext()).newPage();
     for (const tab of [tabA, tabB]) {
-      await tab.goto("/produtos");
-      expect(await listedNames(tab)).toEqual([
-        names.beta,
-        names.alfa,
-        names.gama,
-      ]);
+      // Specs run in parallel and share the cache: another spec's request can store a listing read
+      // before these rows existed, stamped after our invalidation. Invalidate again per attempt;
+      // this step checks the order, not freshness (the paid-order step below stays strict).
+      await expect(async () => {
+        await invalidateCatalogServerFree([alfa, beta, gama]);
+        await tab.goto("/produtos");
+        expect(await listedNames(tab)).toEqual([
+          names.beta,
+          names.alfa,
+          names.gama,
+        ]);
+      }).toPass({ timeout: 45_000 });
     }
     // No sales figure is shown on the cards.
     await expect(tabA.getByText(/vendid|sold/i)).toHaveCount(0);
