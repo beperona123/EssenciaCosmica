@@ -38,8 +38,10 @@ jest.mock('@/services/profile.service', () => ({
     completeProfile: (...args: unknown[]) => mockCompleteProfile(...args),
     updatePersonalData: (...args: unknown[]) => mockUpdatePersonalData(...args),
     createOrUpdateMainAddress: (...args: unknown[]) => mockCreateOrUpdateMainAddress(...args),
+    verifyCurrentPassword: (...args: unknown[]) => mockVerifyCurrentPassword(...args),
   },
 }));
+const mockVerifyCurrentPassword = jest.fn();
 
 // AuthService is left unmocked so `reissueAccessToken` really signs a token —
 // only its DB reads are stubbed.
@@ -63,7 +65,8 @@ jest.mock('@/services/address.service', () => ({
 }));
 
 import { AuthenticationError, GENERIC_USER_MESSAGES, RateLimitError, ValidationError } from '@/lib/errors';
-import { completeProfileAction, requestEmailChangeAction, confirmEmailChangeAction, getProfileAction } from './profileActions';
+import { completeProfileAction, requestEmailChangeAction, confirmEmailChangeAction, getProfileAction, verifyCurrentPasswordAction } from './profileActions';
+import { AuthorizationError } from '@/lib/errors';
 
 // The masked shape the /completar-perfil form submits.
 const VALID_DATA = {
@@ -350,5 +353,34 @@ describe('getProfileAction', () => {
         cpf: '529.982.247-25',
       },
     });
+  });
+});
+
+// profile-security-password-flow S1: step 1 checks the password on the server.
+describe('verifyCurrentPasswordAction', () => {
+  beforeEach(() => {
+    mockVerifyCurrentPassword.mockReset();
+    mockGetUserAction.mockResolvedValue({ userId: 'u1' });
+  });
+
+  it('checks the password for the signed-in user with the client IP', async () => {
+    mockVerifyCurrentPassword.mockResolvedValueOnce(undefined);
+    expect(await verifyCurrentPasswordAction('Certa123!')).toEqual({ success: true });
+    expect(mockVerifyCurrentPassword).toHaveBeenCalledWith('u1', 'Certa123!', '203.0.113.7');
+  });
+
+  it('a wrong password comes back as its pt-BR copy', async () => {
+    mockVerifyCurrentPassword.mockRejectedValueOnce(new AuthorizationError('Senha atual incorreta'));
+    expect(await verifyCurrentPasswordAction('Errada1!')).toMatchObject({ error: 'Senha atual incorreta' });
+  });
+
+  it('too many attempts come back as the rate-limit copy', async () => {
+    mockVerifyCurrentPassword.mockRejectedValueOnce(new RateLimitError('Muitas tentativas.'));
+    expect(await verifyCurrentPasswordAction('x')).toEqual({ error: 'Muitas tentativas.', code: 'TOO_MANY_REQUESTS' });
+  });
+
+  it('an empty password never reaches the service', async () => {
+    expect(await verifyCurrentPasswordAction('')).toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(mockVerifyCurrentPassword).not.toHaveBeenCalled();
   });
 });

@@ -11,6 +11,7 @@ import { cookies, headers } from 'next/headers';
 import { updatePersonalDataSchema, changePasswordSchema, requestEmailChangeSchema, confirmEmailChangeSchema } from '@/schemas/profile.schema';
 import { EmailChangeService } from '@/services/auth/emailChange.service';
 import { getClientIp } from '@/lib/getClientIp';
+import { z } from 'zod';
 import { db } from '@/prisma/db';
 import { ACCESS_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
 import { completeProfileSchema } from '@/features/profile/schemas/profileDetails.schema';
@@ -92,6 +93,27 @@ export async function changePasswordAction(oldPassword: string, newPassword: str
     return { success: true };
   } catch (error) {
     return toActionError(error, 'changePasswordAction');
+  }
+}
+
+/**
+ * Step 1 of the password change (`profile-security-password-flow` S1): checks
+ * the current password only, so a wrong one keeps the buyer on step 1.
+ */
+export async function verifyCurrentPasswordAction(currentPassword: string) {
+  try {
+    const user = await getUserAction();
+    if (!user || !user.userId) {
+      throw new AuthenticationError('Não autenticado');
+    }
+    const parseResult = z.string().min(1, { error: 'Informe sua senha atual.' }).safeParse(currentPassword);
+    if (!parseResult.success) {
+      throw validationErrorFromZod(parseResult.error);
+    }
+    await ProfileService.verifyCurrentPassword(user.userId, parseResult.data, getClientIp({ headers: await headers() }));
+    return { success: true };
+  } catch (error) {
+    return toActionError(error, 'verifyCurrentPasswordAction');
   }
 }
 
