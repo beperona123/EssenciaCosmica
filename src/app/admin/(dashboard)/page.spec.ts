@@ -97,6 +97,7 @@ const AUDITED = [
   'src/app/admin/login/page.tsx',
   'src/features/admin/components/CustomerAddress.tsx',
   'src/features/admin/components/AdminLoading.tsx',
+  'src/features/admin/components/AdminLinkPending.tsx',
   'src/app/admin/(dashboard)/loading.tsx',
   'src/app/admin/(dashboard)/products/new/loading.tsx',
   'src/app/admin/(dashboard)/products/[id]/loading.tsx',
