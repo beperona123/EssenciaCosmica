@@ -16,5 +16,4 @@ export const BOTTOM_PAPER_STYLE: React.CSSProperties = {
   backgroundRepeat: 'repeat-x, repeat-x',
   backgroundPosition: `center top, center ${SOLID_LAYER_TOP}`,
   backgroundSize: 'auto var(--header-paper-h), auto var(--header-paper-h)',
-  backgroundColor: 'var(--color-primary)',
 };
