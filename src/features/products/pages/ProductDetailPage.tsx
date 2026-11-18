@@ -72,7 +72,8 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
       productId: product.id,
       name: product.name,
       price: product.pricing?.finalPrice ?? 0,
-      image: galleryImages[0],
+      // C4: the cart line falls back to the card image, then to a placeholder (empty string).
+      image: galleryImages[0] ?? product.media.cardImage ?? '',
       category: product.category,
     };
     try {

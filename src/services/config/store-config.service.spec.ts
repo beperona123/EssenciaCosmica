@@ -632,6 +632,9 @@ describe('StoreConfigService — environment fallbacks for blank fields', () => 
       superFreteFromCep: '01001000',
       superFretePlatformName: 'EssenciaCosmica',
       superFreteContactEmail: 'contato@essenciacosmica.com.br',
+      // AD35: readiness now also needs the store's contact.
+      contactEmail: 'contato@essenciacosmica.com.br',
+      whatsappUrl: 'https://wa.me/5511999999999',
     });
 
     it('rejects with ConflictError when store is not ready to launch', async () => {
