@@ -7,7 +7,8 @@ export const BOTTOM_PAPER_SRC = '/images/tile_bottom.png';
  * header paper's geometry (tile_top.png at `auto var(--header-paper-h)`, top
  * center), so both tears meet at every viewport. The second layer continues
  * with the tile's solid part (source row 300 placed at the paper height) on
- * taller viewports; the colour covers anything beyond it. Same geometry as
+ * taller viewports. No background colour: above the tear the tile is
+ * transparent and must stay so (a colour there showed as a band). Same geometry as
  * `paperSeamGeometry` (the hero canvas).
  */
 const SOLID_LAYER_TOP = 'calc(var(--header-paper-h) * 1140 / 1440)';
