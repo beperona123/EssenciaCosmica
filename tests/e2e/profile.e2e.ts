@@ -60,34 +60,38 @@ test.describe('Profile Page Access Control', () => {
     await expect(page.getByRole('heading', { name: 'Dados pessoais' })).toBeVisible();
   });
 
-  test('Should show error modal when changing password with wrong current password', async ({ page, request }) => {
+  // profile-security-password-flow: wrong password → back → correct password.
+  test('a wrong current password stays on step 1; step 2 can go back; the same password is refused', async ({ page, request }) => {
     await registerAndSignIn(page, request, `profile-sec-${Date.now()}@test.com`);
 
-    // Go to profile and click security tab
     await page.goto('/perfil');
     await page.getByRole('link', { name: 'Segurança' }).click();
     await expect(page.getByRole('heading', { name: 'Segurança' })).toBeVisible();
 
-    // Fill wrong current password
+    // Wrong password: the server check keeps the buyer on step 1.
     await page.fill('input[name="currentPassword"]', 'WrongOldPassword123!');
     await page.getByRole('button', { name: /verificar senha/i }).click();
+    await expect(page.getByText('Senha atual incorreta')).toBeVisible();
+    await expect(page.getByText('Redefina sua Senha')).toHaveCount(0);
 
-    // Fill new password
-    await expect(page.locator('text=Redefina sua Senha')).toBeVisible();
-    await page.fill('input[name="password"]', 'NewPassword123!');
-    await page.fill('input[name="confirmPassword"]', 'NewPassword123!');
+    // Right password: step 2, then back to step 1.
+    await page.fill('input[name="currentPassword"]', 'StrongPassword123!');
+    await page.getByRole('button', { name: /verificar senha/i }).click();
+    await expect(page.getByText('Redefina sua Senha')).toBeVisible();
+    await page.getByRole('button', { name: 'Voltar' }).click();
+    await expect(page.locator('input[name="currentPassword"]')).toHaveValue('');
+
+    // Again, and try to "change" to the same password: refused.
+    await page.fill('input[name="currentPassword"]', 'StrongPassword123!');
+    await page.getByRole('button', { name: /verificar senha/i }).click();
+    await expect(page.getByText('Redefina sua Senha')).toBeVisible();
+    await page.fill('input[name="password"]', 'StrongPassword123!');
+    await page.fill('input[name="confirmPassword"]', 'StrongPassword123!');
     await page.getByRole('button', { name: /alterar senha/i }).click();
-
-    // Confirm the action in the confirmation modal
-    const confirmModal = page.getByTestId('feedback-modal');
-    await expect(confirmModal).toBeVisible();
-    await page.getByRole('button', { name: /confirmar/i }).click();
-
-    // Expect Error Modal
-    const errorModal = page.getByTestId('feedback-modal');
-    await expect(errorModal).toBeVisible();
-    await expect(errorModal).toHaveAttribute('data-type', 'error');
-    await expect(errorModal).toContainText('Senha atual incorreta');
+    const modal = page.getByTestId('feedback-modal');
+    await modal.getByRole('button', { name: /confirmar/i }).click();
+    await expect(modal).toHaveAttribute('data-type', 'error');
+    await expect(modal).toContainText('A nova senha precisa ser diferente da atual.');
   });
 });
 
