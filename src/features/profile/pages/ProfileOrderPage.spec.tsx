@@ -23,6 +23,11 @@ jest.mock('@/features/checkout/components/PixPaymentPanel', () => ({
   },
 }));
 
+const mockRebuy = jest.fn();
+jest.mock('@/features/checkout/lib/rebuyOrder', () => ({
+  rebuyOrder: (...args: unknown[]) => mockRebuy(...args),
+}));
+
 import { ProfileOrderPage } from './ProfileOrderPage';
 import { useCartStore } from '@/store/useCartStore';
 
@@ -54,7 +59,13 @@ beforeEach(() => {
   mockLogout.mockClear();
   panelProps.length = 0;
   mockSearch = '';
+  mockRebuy.mockReset();
+  mockRebuy.mockResolvedValue({ kind: 'full' });
 });
+
+// As the API returns it, and as the page hands it to rebuyOrder (mapApiOrder).
+const API_ITEM = { productId: 'p1', productName: 'Óleo', productCategory: 'Óleo', quantity: 2, price: '80' };
+const ITEM = { productId: 'p1', name: 'Óleo', category: 'Óleo', quantity: 2, unitPrice: 80 };
 
 describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail is the order page")', () => {
   it('shows the Pix payment inline for an order awaiting payment, and refreshes the order once it is paid', async () => {
@@ -73,15 +84,16 @@ describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail i
     expect(screen.queryByTestId('pix-panel')).not.toBeInTheDocument();
   });
 
-  it('a new order after the charge expired goes back to the cart', async () => {
-    mockGet.mockResolvedValue(order('AWAITING_PAYMENT'));
+  it('a new order after the charge expired buys the same items again and goes to the cart', async () => {
+    mockGet.mockResolvedValue(order('AWAITING_PAYMENT', { orderItems: [API_ITEM] }));
     render(<ProfileOrderPage orderId="order-1" />);
     await screen.findByTestId('pix-panel');
 
-    act(() => {
+    await act(async () => {
       (panelProps.at(-1)!.onNewOrder as () => void)();
     });
-    expect(mockPush).toHaveBeenCalledWith('/carrinho');
+    expect(mockRebuy).toHaveBeenCalledWith('order-1', [ITEM]);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/carrinho'));
   });
 
   it('shows the confirmed state for a paid order, with no Pix panel', async () => {
@@ -92,14 +104,30 @@ describe('ProfileOrderPage (customer-order-lifecycle "The profile order detail i
     expect(screen.queryByTestId('pix-panel')).not.toBeInTheDocument();
   });
 
-  it('shows the reason and "Fazer novo pedido" for a cancelled order', async () => {
-    mockGet.mockResolvedValue(order('CANCELLED', { cancellationReason: 'O pagamento do pedido não foi confirmado' }));
+  it('shows the reason and "Comprar novamente" for a cancelled order, which reserves its lines and opens the cart', async () => {
+    mockGet.mockResolvedValue(order('CANCELLED', { cancellationReason: 'O pagamento do pedido não foi confirmado', orderItems: [API_ITEM] }));
     render(<ProfileOrderPage orderId="order-1" />);
 
     expect(await screen.findByText('O pagamento do pedido não foi confirmado')).toBeInTheDocument();
     expect(screen.queryByTestId('pix-panel')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Fazer novo pedido' }));
-    expect(mockPush).toHaveBeenCalledWith('/carrinho');
+    expect(screen.queryByText('Seus itens continuam no carrinho.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Comprar novamente' }));
+    expect(mockRebuy).toHaveBeenCalledWith('order-1', [ITEM]);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/carrinho'));
+  });
+
+  it('"Comprar novamente" adds the lines once under a double click', async () => {
+    let finish!: () => void;
+    mockRebuy.mockReturnValue(new Promise((resolve) => { finish = () => resolve({ kind: 'full' }); }));
+    mockGet.mockResolvedValue(order('CANCELLED', { orderItems: [API_ITEM] }));
+    render(<ProfileOrderPage orderId="order-1" />);
+
+    const button = await screen.findByRole('button', { name: 'Comprar novamente' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(mockRebuy).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
   });
 
   it('shows one not-found state for an unknown or another account’s order', async () => {
@@ -215,16 +243,18 @@ describe('ProfileOrderPage — the cart waiting on this order (cart-stock-reserv
   const LINE = { productId: 'p1', name: 'Óleo', category: 'c', image: 'i', price: 10, quantity: 1 };
   const pending = { id: 'order-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId: 'p1', quantity: 1 }] };
 
-  it('a paid order empties the cart', async () => {
+  // checkout-order-handoff: the order's lines left the cart when it was placed;
+  // what the cart holds now is a new purchase and is never touched here.
+  it('a paid order clears the notice and leaves the new cart alone', async () => {
     useCartStore.setState({ items: [LINE], pendingOrder: pending });
     mockGet.mockResolvedValue(order('PAYMENT_APPROVED'));
     render(<ProfileOrderPage orderId="order-1" />);
 
-    await waitFor(() => expect(useCartStore.getState().items).toEqual([]));
-    expect(useCartStore.getState().pendingOrder).toBeNull();
+    await waitFor(() => expect(useCartStore.getState().pendingOrder).toBeNull());
+    expect(useCartStore.getState().items).toHaveLength(1);
   });
 
-  it('a cancelled order hands the cart back with its items', async () => {
+  it('a cancelled order clears the notice and leaves the new cart alone', async () => {
     useCartStore.setState({ items: [LINE], pendingOrder: pending });
     mockGet.mockResolvedValue(order('CANCELLED'));
     render(<ProfileOrderPage orderId="order-1" />);
@@ -233,10 +263,9 @@ describe('ProfileOrderPage — the cart waiting on this order (cart-stock-reserv
     expect(useCartStore.getState().items).toHaveLength(1);
   });
 
-  it('clears pendingOrder when "Fazer novo pedido" (onNewOrder) is clicked while GET /api/orders/:id is in flight', async () => {
-    useCartStore.setState({ items: [LINE], pendingOrder: pending });
+  it('buying again after the charge expired on the page works while the order re-read is in flight', async () => {
     mockGet
-      .mockResolvedValueOnce(order('AWAITING_PAYMENT'))
+      .mockResolvedValueOnce(order('AWAITING_PAYMENT', { orderItems: [API_ITEM] }))
       .mockReturnValueOnce(new Promise(() => {}));
     render(<ProfileOrderPage orderId="order-1" />);
     await screen.findByTestId('pix-panel');
@@ -244,25 +273,11 @@ describe('ProfileOrderPage — the cart waiting on this order (cart-stock-reserv
     act(() => {
       (panelProps.at(-1)!.onExpired as () => void)();
     });
-    act(() => {
+    await act(async () => {
       (panelProps.at(-1)!.onNewOrder as () => void)();
     });
 
-    expect(useCartStore.getState().pendingOrder).toBeNull();
-    expect(useCartStore.getState().items).toHaveLength(1);
-    expect(mockPush).toHaveBeenCalledWith('/carrinho');
-  });
-
-  it('clears pendingOrder when the CANCELLED "Fazer novo pedido" button is clicked', async () => {
-    mockGet.mockResolvedValueOnce(order('CANCELLED', { cancellationReason: 'Cancelado' }));
-    render(<ProfileOrderPage orderId="order-1" />);
-    const newOrderButton = await screen.findByRole('button', { name: 'Fazer novo pedido' });
-
-    useCartStore.setState({ items: [LINE], pendingOrder: pending });
-    fireEvent.click(newOrderButton);
-
-    expect(useCartStore.getState().pendingOrder).toBeNull();
-    expect(useCartStore.getState().items).toHaveLength(1);
-    expect(mockPush).toHaveBeenCalledWith('/carrinho');
+    expect(mockRebuy).toHaveBeenCalledWith('order-1', [ITEM]);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/carrinho'));
   });
 });

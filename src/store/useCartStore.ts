@@ -12,11 +12,11 @@ export interface CartItem {
 }
 
 /**
- * The order placed from this cart that still awaits payment
- * (cart-stock-reservation "Placing an order releases that cart's holds").
- * While it is set the cart's items belong to that order, so no expiry dialog
- * asks to reserve them again. `expiresAt` is the Pix deadline, known once the
- * charge is issued; `lines` is what was ordered, so paying removes only that.
+ * The last order placed from this cart that still awaits payment
+ * (cart-stock-reservation "Placing an order moves its lines out of the cart").
+ * Its lines left the cart when it was placed; this only drives the
+ * "Seu último pedido está te esperando" notice. `expiresAt` is the Pix
+ * deadline, known once the charge is issued; `lines` is what was ordered.
  */
 export interface PendingOrder {
   id: string;
@@ -25,8 +25,8 @@ export interface PendingOrder {
   lines: Array<{ productId: string; quantity: number }>;
 }
 
-/** Paid, or paid and since replaced: the order took the cart for good. */
-const SETTLED_ORDER_STATUSES: readonly string[] = [...PAID_ORDER_STATUSES, 'REPLACED'];
+/** No longer awaiting payment: paid (or paid and replaced), or cancelled. */
+const SETTLED_ORDER_STATUSES: readonly string[] = [...PAID_ORDER_STATUSES, 'REPLACED', 'CANCELLED'];
 
 interface CartState {
   items: CartItem[];
@@ -48,15 +48,12 @@ interface CartState {
   setCheckoutShippingCost: (cost: number | null) => void;
   setIsCheckoutFlow: (isFlow: boolean) => void;
   setSelectedAddressId: (id: string | null) => void;
-  /** `lines` (as submitted) were just ordered as `orderId`. */
+  /** `lines` (as submitted) were just ordered as `orderId`: they leave the cart now. */
   setPendingOrder: (orderId: string, lines: PendingOrder['lines']) => void;
   /** Records the Pix deadline, only for the order the cart is waiting on. */
   notePendingOrderDeadline: (orderId: string, expiresAt: string) => void;
   clearPendingOrder: () => void;
-  /**
-   * Applies a read of the pending order: paid removes the ordered quantities
-   * (items added since stay), cancelled hands the cart back as it is.
-   */
+  /** Applies a read of the pending order: once paid or cancelled, the notice goes. */
   resolvePendingOrder: (orderId: string, status: string) => void;
 }
 
@@ -108,8 +105,16 @@ export const useCartStore = create<CartState>()(
 
       setSelectedAddressId: (id) => set({ selectedAddressId: id }),
 
-      setPendingOrder: (orderId, lines) =>
-        set({ pendingOrder: { id: orderId, placedAt: new Date().toISOString(), expiresAt: null, lines } }),
+      setPendingOrder: (orderId, lines) => {
+        const ordered = new Map<string, number>();
+        for (const l of lines) ordered.set(l.productId, (ordered.get(l.productId) ?? 0) + l.quantity);
+        set((state) => ({
+          items: state.items
+            .map((i) => ({ ...i, quantity: i.quantity - (ordered.get(i.productId) ?? 0) }))
+            .filter((i) => i.quantity > 0),
+          pendingOrder: { id: orderId, placedAt: new Date().toISOString(), expiresAt: null, lines },
+        }));
+      },
 
       notePendingOrderDeadline: (orderId, expiresAt) => {
         const { pendingOrder } = get();
@@ -119,19 +124,8 @@ export const useCartStore = create<CartState>()(
       clearPendingOrder: () => set({ pendingOrder: null }),
 
       resolvePendingOrder: (orderId, status) => {
-        const { pendingOrder, items } = get();
-        if (pendingOrder?.id !== orderId) return;
-        if (SETTLED_ORDER_STATUSES.includes(status)) {
-          const ordered = new Map(pendingOrder.lines.map((l) => [l.productId, l.quantity]));
-          set({
-            items: items
-              .map((i) => ({ ...i, quantity: i.quantity - (ordered.get(i.productId) ?? 0) }))
-              .filter((i) => i.quantity > 0),
-            pendingOrder: null,
-          });
-        } else if (status === 'CANCELLED') {
-          set({ pendingOrder: null });
-        }
+        if (get().pendingOrder?.id !== orderId) return;
+        if (SETTLED_ORDER_STATUSES.includes(status)) set({ pendingOrder: null });
       },
     }),
     {

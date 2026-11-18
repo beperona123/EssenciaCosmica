@@ -134,7 +134,7 @@ test.describe('PIX payment expiry — auto-cancel', () => {
     // The client-side countdown reaches zero, triggers the authoritative
     // read, and the server-side reconcile cancels the order.
     await expect(page.getByRole('heading', { name: 'O tempo para pagar acabou' })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText('O pedido foi cancelado. Seus itens continuam no carrinho.')).toBeVisible();
+    await expect(page.getByText('O pedido foi cancelado. Você pode comprar os mesmos itens de novo.')).toBeVisible();
     await page.getByRole('button', { name: 'Fazer novo pedido' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
 

@@ -279,34 +279,22 @@ describe('OrderSummary — reservation ring and pay gating', () => {
     expect(screen.queryByTestId('reservation-ring')).not.toBeInTheDocument();
   });
 
-  it('while the cart belongs to an order awaiting payment, says so and links to that order', async () => {
+  // checkout-order-handoff: the last order took its lines out of the cart, so
+  // a new cart can be paid; a notice links to the order still awaiting payment.
+  it('with an order awaiting payment, a new cart can still be paid and the notice links to that order', async () => {
+    mockQuoteFetch(() => ({ applied: [], discount: 0 }));
     (useCartStore as unknown as jest.Mock).mockReturnValue({
       ...CART,
       pendingOrder: { id: 'ord-9', placedAt: new Date().toISOString(), expiresAt: null, lines: [] },
     });
-    (useCartReservations as jest.Mock).mockReturnValue({ status: 'unreserved', secondsLeft: 0, ttlSeconds: 900, reserveAgain: jest.fn() });
 
     render(<Checkout />);
     await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
 
-    expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
-    expect(screen.getByText('Você tem um pedido aguardando pagamento')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver pedido' })).toHaveAttribute('href', '/perfil/pedidos/ord-9');
-    expect(screen.queryByTestId('reservation-ring')).not.toBeInTheDocument();
-  });
-
-  it('keeps paying off while an order awaits payment, even with live holds on items added since', async () => {
-    (useCartStore as unknown as jest.Mock).mockReturnValue({
-      ...CART,
-      pendingOrder: { id: 'ord-9', placedAt: new Date().toISOString(), expiresAt: null, lines: [] },
-    });
-    (useCartReservations as jest.Mock).mockReturnValue({ status: 'reserved', secondsLeft: 600, ttlSeconds: 900, reserveAgain: jest.fn() });
-
-    render(<Checkout />);
-    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
-
-    expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeDisabled();
-    expect(screen.getByText('Você tem um pedido aguardando pagamento')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeEnabled();
+    expect(screen.getByText('Seu último pedido está te esperando')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Pagar pedido' })).toHaveAttribute('href', '/perfil/pedidos/ord-9');
+    expect(screen.queryByText('Você tem um pedido aguardando pagamento')).not.toBeInTheDocument();
   });
 
   it('uses a transparent bordered section', async () => {

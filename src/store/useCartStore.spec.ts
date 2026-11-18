@@ -129,7 +129,7 @@ describe('useCartStore', () => {
       expect(persisted.state?.isCartDrawerOpen).toBeUndefined();
     });
   });
-  describe('pendingOrder (an order awaiting payment owns the cart)', () => {
+  describe('pendingOrder (checkout-order-handoff: the order takes its lines out of the cart)', () => {
     const ITEM = { productId: '1', name: 'P', category: 'C', image: 'i', price: 10, quantity: 1 };
     /** Orders the cart's current lines, as checkout submits them. */
     const place = () =>
@@ -174,13 +174,25 @@ describe('useCartStore', () => {
       expect(useCartStore.getState().pendingOrder).toBeNull();
     });
 
-    it('an explicit cancel clears it and keeps the items', () => {
+    it('placing the order removes the ordered quantities at once; the rest stays', () => {
+      useCartStore.getState().addItem({ ...ITEM, quantity: 3 });
+      useCartStore.getState().addItem({ ...ITEM, productId: '2' });
+
+      useCartStore.getState().setPendingOrder('ord-1', [{ productId: '1', quantity: 2 }, { productId: '2', quantity: 1 }]);
+
+      expect(useCartStore.getState().items.map((i) => [i.productId, i.quantity])).toEqual([['1', 1]]);
+      const persisted = JSON.parse(window.localStorage.getItem('cart-storage')!);
+      expect(persisted.state.items.map((i: { productId: string }) => i.productId)).toEqual(['1']);
+    });
+
+    it('an explicit clear drops the notice and leaves the cart alone', () => {
       useCartStore.getState().addItem(ITEM);
       place();
+      useCartStore.getState().addItem({ ...ITEM, productId: '2' });
 
       useCartStore.getState().clearPendingOrder();
 
-      expect(useCartStore.getState().items).toHaveLength(1);
+      expect(useCartStore.getState().items.map((i) => i.productId)).toEqual(['2']);
       expect(useCartStore.getState().pendingOrder).toBeNull();
     });
 
@@ -204,7 +216,7 @@ describe('useCartStore', () => {
       expect(useCartStore.getState().pendingOrder?.lines).toEqual([{ productId: '1', quantity: 2 }]);
     });
 
-    it('a paid order removes only its own quantities, keeping items added while it was pending', () => {
+    it('a paid order removes nothing more: items added while it was pending stay', () => {
       useCartStore.getState().addItem({ ...ITEM, quantity: 2 });
       place();
       useCartStore.getState().addItem({ ...ITEM, productId: '2' });
@@ -212,17 +224,18 @@ describe('useCartStore', () => {
 
       useCartStore.getState().resolvePendingOrder('ord-1', 'PAYMENT_APPROVED');
 
-      expect(useCartStore.getState().items.map((i) => [i.productId, i.quantity])).toEqual([['1', 1], ['2', 1]]);
+      expect(useCartStore.getState().items.map((i) => [i.productId, i.quantity])).toEqual([['2', 1], ['1', 1]]);
       expect(useCartStore.getState().pendingOrder).toBeNull();
     });
 
-    it('resolvePendingOrder with CANCELLED keeps the items and clears the marker', () => {
+    it('resolvePendingOrder with CANCELLED clears the marker and does not put the lines back ("Comprar novamente" does)', () => {
       useCartStore.getState().addItem(ITEM);
       place();
+      useCartStore.getState().addItem({ ...ITEM, productId: '2' });
 
       useCartStore.getState().resolvePendingOrder('ord-1', 'CANCELLED');
 
-      expect(useCartStore.getState().items).toHaveLength(1);
+      expect(useCartStore.getState().items.map((i) => i.productId)).toEqual(['2']);
       expect(useCartStore.getState().pendingOrder).toBeNull();
     });
 
@@ -230,10 +243,12 @@ describe('useCartStore', () => {
       useCartStore.getState().addItem(ITEM);
       place();
 
+      useCartStore.getState().addItem({ ...ITEM, productId: '2' });
+
       useCartStore.getState().resolvePendingOrder('ord-2', 'PAYMENT_APPROVED');
       useCartStore.getState().resolvePendingOrder('ord-1', 'AWAITING_PAYMENT');
 
-      expect(useCartStore.getState().items).toHaveLength(1);
+      expect(useCartStore.getState().items.map((i) => i.productId)).toEqual(['2']);
       expect(useCartStore.getState().pendingOrder?.id).toBe('ord-1');
     });
   });

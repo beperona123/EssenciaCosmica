@@ -72,14 +72,14 @@ export function ReservationExpiryHost() {
   // up with the retry message instead of letting that status close it.
   const isExpired = status === 'unreserved' || (hasFailed && status === 'unavailable');
   const isExpiryOpen =
-    isCheckoutRoute && isExpired && itemCount > 0 && pendingOrder === null && !isPixScreenOpen && lastOutcome === null;
+    isCheckoutRoute && isExpired && itemCount > 0 && !isPixScreenOpen && lastOutcome === null;
   const ttlMinutes = Math.max(1, Math.round(ttlSeconds / 60));
 
   // Outside checkout: if countdown hits zero while active on the page, smoothly open the cart drawer.
   // Returning days later (expiryReason === 'returned'): passive, do NOT open drawer or modal.
   const wasActiveExpiredRef = useRef(false);
   useEffect(() => {
-    if (!isCheckoutRoute && isExpired && itemCount > 0 && pendingOrder === null && !isPixScreenOpen && expiryReason === 'expired') {
+    if (!isCheckoutRoute && isExpired && itemCount > 0 && !isPixScreenOpen && expiryReason === 'expired') {
       if (!wasActiveExpiredRef.current) {
         openCartDrawer();
         wasActiveExpiredRef.current = true;
@@ -87,7 +87,7 @@ export function ReservationExpiryHost() {
     } else if (!isExpired) {
       wasActiveExpiredRef.current = false;
     }
-  }, [isCheckoutRoute, isExpired, itemCount, pendingOrder, isPixScreenOpen, expiryReason, openCartDrawer]);
+  }, [isCheckoutRoute, isExpired, itemCount, isPixScreenOpen, expiryReason, openCartDrawer]);
 
   const handleReserveAgain = async () => {
     const outcome = await reserveAgain();

@@ -411,7 +411,9 @@ describe('useCartReservations', () => {
       });
     });
 
-    it("adding while an order awaits payment does not re-reserve the order's lines", async () => {
+    // checkout-order-handoff: the cart's lines are never the pending order's
+    // (they left the cart when it was placed), so an unreserved cart is re-reserved.
+    it('adding while an earlier order awaits payment re-reserves the cart\'s other lines', async () => {
       useCartStore.setState({
         items: [LINE('p1', 2)],
         pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId: 'p1', quantity: 2 }] },
@@ -423,8 +425,8 @@ describe('useCartReservations', () => {
         await result.current.reserve({ productId: 'p2', quantity: 1 });
       });
 
-      expect(mockPut).toHaveBeenCalledTimes(1);
       expect(mockPut).toHaveBeenCalledWith(ENDPOINT, { productId: 'p2', quantity: 1 });
+      expect(mockPut).toHaveBeenCalledWith(ENDPOINT, { productId: 'p1', quantity: 2 });
       useCartStore.setState({ pendingOrder: null });
     });
 

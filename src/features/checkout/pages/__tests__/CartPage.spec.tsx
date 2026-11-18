@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom';
+import axios from 'axios';
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { CartPage } from '../CartPage';
@@ -14,6 +15,8 @@ jest.mock('@/reusable/providers/TransitionProvider', () => ({
   useTransitionReady: jest.fn(),
 }));
 jest.mock('@/store/useCartStore');
+const mockRebuy = jest.fn().mockResolvedValue({ kind: 'full' });
+jest.mock('../../lib/rebuyOrder', () => ({ rebuyOrder: (...args: unknown[]) => mockRebuy(...args) }));
 jest.mock('../../hooks/useCartReservations');
 jest.mock('../../hooks/useOrderQuote', () => ({ useOrderQuote: () => ({ quote: null }) }));
 jest.mock('@/features/auth/providers/AuthProvider', () => ({ useAuth: () => ({ isAuthenticated: true }) }));
@@ -110,17 +113,24 @@ describe('CartPage — Pix modal wiring', () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it('"Fazer novo pedido" on an expired charge hands the cart back to the buyer', async () => {
+  // checkout-order-handoff: the order's lines already left the cart, so a new
+  // order after an expired charge buys them again ("Comprar novamente").
+  it('"Fazer novo pedido" on an expired charge buys the order again into the cart', async () => {
+    (axios.get as jest.Mock).mockResolvedValueOnce({
+      data: { data: { id: 'order-1', status: 'CANCELLED', createdAt: new Date().toISOString(), orderItems: [{ productId: 'p1', productName: 'Óleo', productCategory: 'c', quantity: 1, price: '100' }], promotions: [] } },
+    });
     reservations('reserved');
     render(<CartPage />);
     fireEvent.click(screen.getByRole('button', { name: 'place' }));
     await waitFor(() => expect(pixProps.at(-1)?.orderId).toBe('order-1'));
 
-    act(() => {
+    await act(async () => {
       (pixProps.at(-1)!.onNewOrder as () => void)();
     });
-    expect(clearPendingOrder).toHaveBeenCalled();
     expect(pixProps.at(-1)?.orderId).toBeNull();
+    await waitFor(() =>
+      expect(mockRebuy).toHaveBeenCalledWith('order-1', [{ productId: 'p1', name: 'Óleo', category: 'c', quantity: 1, unitPrice: 100 }]),
+    );
   });
 
   it('closing to pay later goes through TransitionProvider and keeps pending feedback until settled', async () => {

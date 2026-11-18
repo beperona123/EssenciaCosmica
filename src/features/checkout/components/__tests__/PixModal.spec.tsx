@@ -320,7 +320,7 @@ describe('PixModal', () => {
     expect(mockGet).toHaveBeenCalledTimes(1);
     expect(mockGet).toHaveBeenLastCalledWith('/api/orders/order-1');
     expect(await screen.findByRole('heading', { name: 'O tempo para pagar acabou' })).toBeInTheDocument();
-    expect(screen.getByText('O pedido foi cancelado. Seus itens continuam no carrinho.')).toBeInTheDocument();
+    expect(screen.getByText('O pedido foi cancelado. Você pode comprar os mesmos itens de novo.')).toBeInTheDocument();
     expect(onConfirmed).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Fazer novo pedido' }));

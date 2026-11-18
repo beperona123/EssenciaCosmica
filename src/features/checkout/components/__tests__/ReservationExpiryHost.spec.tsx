@@ -123,13 +123,15 @@ describe('<ReservationExpiryHost />', () => {
       expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
     });
 
-    it('stays closed while the cart belongs to an order awaiting payment', () => {
+    // checkout-order-handoff: the pending order's lines already left the cart;
+    // what is in it now is a new cart whose expired holds deserve the dialog.
+    it('opens for a new cart even while an earlier order awaits payment', () => {
       mockGet.mockReturnValue(new Promise(() => {}));
-      useCartStore.setState({ pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId: 'p1', quantity: 2 }] } });
+      useCartStore.setState({ pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId: 'p9', quantity: 2 }] } });
       reservations('unreserved');
       render(<ReservationExpiryHost />);
 
-      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+      expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument();
     });
 
     it('stays closed while a Pix payment screen is open', () => {
@@ -242,13 +244,16 @@ describe('<ReservationExpiryHost />', () => {
   describe('pending-order check', () => {
     const pending = () => ({ id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId: 'p1', quantity: 2 }] });
 
-    it('reads the order on load and empties the cart once it is paid', async () => {
+    // checkout-order-handoff: the order's lines left the cart when it was
+    // placed; a read only clears the notice and never touches the cart.
+    it('reads the order on load and clears the notice once it is paid, leaving the cart alone', async () => {
       mockGet.mockResolvedValue({ data: { data: { id: 'ord-1', status: 'PAYMENT_APPROVED' } } });
       useCartStore.setState({ pendingOrder: pending() });
       reservations('unreserved');
       render(<ReservationExpiryHost />);
 
-      await waitFor(() => expect(useCartStore.getState().items).toEqual([]));
+      await waitFor(() => expect(useCartStore.getState().pendingOrder).toBeNull());
+      expect(useCartStore.getState().items).toHaveLength(1);
       expect(mockGet).toHaveBeenCalledWith('/api/orders/ord-1');
     });
 
@@ -274,7 +279,7 @@ describe('<ReservationExpiryHost />', () => {
         window.dispatchEvent(new Event('focus'));
       });
 
-      await waitFor(() => expect(useCartStore.getState().items).toEqual([]));
+      await waitFor(() => expect(useCartStore.getState().pendingOrder).toBeNull());
     });
 
     it('a failed read keeps the marker until its deadline plus grace', async () => {
@@ -287,7 +292,8 @@ describe('<ReservationExpiryHost />', () => {
       await waitFor(() => expect(mockGet).toHaveBeenCalled());
 
       expect(useCartStore.getState().pendingOrder?.id).toBe('ord-1');
-      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+      // The cart's own expired holds still get the dialog (a new purchase).
+      expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument();
     });
 
     it('a page left open re-reads after the grace period and lets an unreadable order go', async () => {
@@ -333,7 +339,7 @@ describe('<ReservationExpiryHost />', () => {
       render(<ReservationExpiryHost />);
 
       await waitFor(() => expect(useCartStore.getState().pendingOrder?.expiresAt).toBe(serverDeadline));
-      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+      expect(useCartStore.getState().pendingOrder?.id).toBe('ord-1');
     });
 
     it('a failed read past the deadline plus grace clears the marker', async () => {

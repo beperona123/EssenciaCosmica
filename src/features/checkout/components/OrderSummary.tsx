@@ -5,13 +5,13 @@ import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { Input } from '@/reusable/ui/input';
 import { ReservationRing } from '@/reusable/ui/ReservationRing';
-import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { useCartStore, type PendingOrder } from '@/store/useCartStore';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { appToast } from '@/lib/toast';
 import { useCartReservations } from '../hooks/useCartReservations';
 import type { OrderQuoteState } from '../hooks/useOrderQuote';
 import { formatFreight, formatPrice } from '../lib/freight';
+import { PendingOrderNotice } from './PendingOrderNotice';
 
 interface OrderSummaryProps {
   quote: OrderQuoteState;
@@ -22,7 +22,7 @@ interface OrderSummaryProps {
 }
 
 export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAuthenticated }: OrderSummaryProps) {
-  const { items, checkoutShippingCost, selectedAddressId, pendingOrder } = useCartStore();
+  const { items, checkoutShippingCost, selectedAddressId } = useCartStore();
   const { status, secondsLeft, ttlSeconds, reserveAgain } = useCartReservations();
   const { pending: isReserving, run: runReserveAgain } = useAsyncGuard();
   const { quote, couponCodes, selectedServiceId, isQuoting, isApplyingCoupon, applyCoupon, quoteFailed, retryQuote } = quoteState;
@@ -32,8 +32,6 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
   const [isPlacing, setIsPlacing] = useState(false);
 
   const isUnreserved = status === 'unreserved' || status === 'unavailable';
-  // The cart's items belong to an unpaid order: paying again would order them twice.
-  const isAwaitingOrder = Boolean(pendingOrder);
   // B-03 / U-10: payment needs a server quote with a chosen service; until it
   // arrives (or while a refetch after a cart/address change is in flight) the
   // totals are not shown from client-side fallbacks.
@@ -181,7 +179,7 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
             onClick={handlePlaceOrder}
             variant="main"
             size="lg"
-            disabled={isPlacing || (isAuthenticated && (!selectedAddressId || items.length === 0 || isUnreserved || isAwaitingOrder || isAwaitingQuote))}
+            disabled={isPlacing || (isAuthenticated && (!selectedAddressId || items.length === 0 || isUnreserved || isAwaitingQuote))}
             isLoading={isPlacing}
           >
             {!isAuthenticated
@@ -191,26 +189,14 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
                 : 'Realizar Pagamento'}
           </Button>
         </div>
-        {pendingOrder ? (
-          // The items belong to that order until it is paid or cancelled, so no
-          // expiry dialog asks about them; say why paying is off, and where to go.
-          <div className="flex flex-col items-center gap-1 text-center">
-            <Typography variant="body" color="light-bg" className="!text-sm font-medium">
-              Você tem um pedido aguardando pagamento
-            </Typography>
-            <Link href={`/perfil/pedidos/${pendingOrder.id}`} className="underline underline-offset-2">
-              <Typography as="span" variant="body" color="light-bg" className="!text-sm">Ver pedido</Typography>
-            </Link>
-          </div>
-        ) : (
-          <ReservationRing
-            status={status}
-            secondsLeft={secondsLeft}
-            ttlSeconds={ttlSeconds}
-            onReserveAgain={() => void runReserveAgain(reserveAgain)}
-            isReserving={isReserving}
-          />
-        )}
+        <ReservationRing
+          status={status}
+          secondsLeft={secondsLeft}
+          ttlSeconds={ttlSeconds}
+          onReserveAgain={() => void runReserveAgain(reserveAgain)}
+          isReserving={isReserving}
+        />
+        <PendingOrderNotice />
       </div>
     </div>
   );

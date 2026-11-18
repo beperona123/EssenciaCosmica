@@ -11,6 +11,8 @@ import { withReturnTo } from '@/lib/auth/returnTo';
 import { PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 import { PixPaymentPanel } from '@/features/checkout/components/PixPaymentPanel';
 import { useCartStore } from '@/store/useCartStore';
+import { rebuyOrder } from '@/features/checkout/lib/rebuyOrder';
+import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { useOptionalTransition, useTransitionReady } from '@/reusable/providers/TransitionProvider';
@@ -114,13 +116,16 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
     navigateTo(withReturnTo('/login', here));
   };
 
-  // Clear the cart's pending-order hold synchronously before navigating so
-  // `/carrinho` sees the cart as unreserved even if an in-flight `load()` has
-  // not resolved yet.
-  const startNewOrder = () => {
-    useCartStore.getState().clearPendingOrder();
-    navigateTo('/carrinho');
-  };
+  // checkout-order-handoff "A cancelled order can be bought again": reserve the
+  // order's lines into the cart (a line that can't be held is reported on
+  // /carrinho), then open it. Single-fire, so a double click adds them once.
+  const { pending: isRebuying, run: runRebuy } = useAsyncGuard();
+  const buyAgain = () =>
+    runRebuy(async () => {
+      if (state.kind !== 'loaded') return;
+      await rebuyOrder(state.order.id, state.order.products);
+      navigateTo('/carrinho');
+    });
 
   if (state.kind === 'loading') {
     return (
@@ -184,7 +189,7 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
         variant="inline"
         showDeadline
         onConfirmed={load}
-        onNewOrder={startNewOrder}
+        onNewOrder={() => void buyAgain()}
         onExpired={() => {
           // The panel keeps its "O tempo para pagar acabou" screen while the rest
           // of the order refreshes; any other cancellation arrives through
@@ -208,9 +213,11 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
     payment = (
       // The reason itself is in the totals card ("Razão do Cancelamento").
       <PaymentOutcome tone="error" title="Pedido cancelado">
-        <Typography variant="body" color="light-bg" className="!text-sm">Seus itens continuam no carrinho.</Typography>
+        <Typography variant="body" color="light-bg" className="!text-sm">Você pode comprar os mesmos itens de novo.</Typography>
         <div className="pt-2">
-          <Button variant="outline" size="sm" onClick={startNewOrder}>Fazer novo pedido</Button>
+          <Button variant="outline" size="sm" onClick={() => void buyAgain()} isLoading={isRebuying} disabled={isRebuying}>
+            Comprar novamente
+          </Button>
         </div>
       </PaymentOutcome>
     );
