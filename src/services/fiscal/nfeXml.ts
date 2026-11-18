@@ -13,6 +13,8 @@ export interface ManualNfe {
   tpAmb: '1' | '2';
   emitCnpj: string;
   destCpf: string | null;
+  /** A recipient identified by CNPJ (a company) instead of a CPF. */
+  destCnpj: string | null;
   total: number;
   authorizedAt: string | null;
 }
@@ -69,9 +71,22 @@ export function parseAuthorizedNfe(xml: string): Result<ManualNfe, ValidationErr
   if (XMLValidator.validate(xml) !== true) return invalid('O arquivo não é um XML válido.');
 
   const root = parser.parse(xml) as Node;
+  // The wrong documents people really upload (AD23), named so the admin knows
+  // what to fetch instead of a generic refusal.
+  if (child(root, 'NFSe') || child(root, 'DPS')) {
+    return invalid('Este arquivo é uma NFS-e, nota de serviço. Anexe a NF-e de produto, modelo 55.');
+  }
   const proc = child(root, 'nfeProc');
+  if (!proc && child(child(root, 'NFe'), 'infNFe')) {
+    return invalid(
+      'Este arquivo é a NF-e sem o protocolo de autorização. Baixe o XML autorizado (com protNFe) e anexe esse.',
+    );
+  }
   const infNFe = child(child(proc, 'NFe'), 'infNFe');
   if (!infNFe) return invalid('O XML não é uma NF-e autorizada (nfeProc com NFe/infNFe).');
+  if (text(child(infNFe, 'ide'), 'mod') === '65') {
+    return invalid('Este arquivo é uma NFC-e (cupom fiscal, modelo 65). Anexe a NF-e de produto, modelo 55.');
+  }
 
   const infProt = child(child(proc, 'protNFe'), 'infProt');
   if (!infProt) return invalid('O XML não traz o protocolo de autorização da SEFAZ (protNFe).');
@@ -109,6 +124,7 @@ export function parseAuthorizedNfe(xml: string): Result<ManualNfe, ValidationErr
     tpAmb,
     emitCnpj,
     destCpf: text(child(infNFe, 'dest'), 'CPF') ?? null,
+    destCnpj: text(child(infNFe, 'dest'), 'CNPJ') ?? null,
     total,
     authorizedAt: text(infProt, 'dhRecbto') ?? null,
   });
@@ -118,6 +134,9 @@ export function parseAuthorizedNfe(xml: string): Result<ManualNfe, ValidationErr
 export function checkManualNfe(nfe: ManualNfe, expected: ManualNfeExpectation): Result<ManualNfe, ValidationError> {
   if (digits(nfe.emitCnpj) !== digits(expected.storeCnpj)) {
     return invalid(`O CNPJ do emitente (${nfe.emitCnpj}) não é o da loja.`);
+  }
+  if (!nfe.destCpf && nfe.destCnpj) {
+    return invalid(`O destinatário da NF-e é um CNPJ (${nfe.destCnpj}); este pedido é de uma pessoa física (CPF).`);
   }
   if (!nfe.destCpf || digits(nfe.destCpf) !== digits(expected.recipientCpf)) {
     return invalid('O CPF do destinatário não é o do comprador deste pedido.');

@@ -1,6 +1,10 @@
 import { ValidationError } from '@/lib/errors';
 import { checkManualNfe, parseAuthorizedNfe } from './nfeXml';
+import fs from 'fs';
+import path from 'path';
 import { NFE_PROC_CHAVE, nfeProcXml } from '../../../tests/nfeProcFixture';
+
+const fixture = (name: string) => fs.readFileSync(path.join(process.cwd(), 'tests/fixtures/nfe', name), 'utf8');
 
 const CHAVE = NFE_PROC_CHAVE;
 const nfeProc = nfeProcXml;
@@ -91,3 +95,55 @@ describe('checkManualNfe', () => {
     expect(checkManualNfe(parsed(nfeProc({ tpAmb: '2' })), EXPECTED).ok).toBe(true);
   });
 });
+
+// fix-manual-nfe-xml-validation: real files people upload (AD23). Fixtures are
+// anonymized copies of documents issued on 2026-11-17 (Nota Fiscal Fácil app)
+// plus a national NFS-e in the portal's shape.
+describe('parseAuthorizedNfe with real documents', () => {
+  const refusal = (xml: string) => {
+    const result = parseAuthorizedNfe(xml);
+    expect(result.ok).toBe(false);
+    return result.ok ? '' : result.error.message;
+  };
+
+  it('names a service invoice (NFS-e) and asks for the product NF-e', () => {
+    expect(refusal(fixture('nfse-national-anonymized.xml'))).toBe(
+      'Este arquivo é uma NFS-e, nota de serviço. Anexe a NF-e de produto, modelo 55.',
+    );
+  });
+
+  it('names an NFC-e (model 65)', () => {
+    expect(refusal(fixture('nfce-model65-anonymized.xml'))).toBe(
+      'Este arquivo é uma NFC-e (cupom fiscal, modelo 65). Anexe a NF-e de produto, modelo 55.',
+    );
+  });
+
+  it('names a bare <NFe> without the authorization protocol', () => {
+    const real = fixture('nff-model55-anonymized.xml');
+    const bare = real.slice(real.indexOf('<NFe'), real.indexOf('</NFe>') + '</NFe>'.length);
+    expect(refusal(`<?xml version="1.0" encoding="UTF-8"?>${bare}`)).toBe(
+      'Este arquivo é a NF-e sem o protocolo de autorização. Baixe o XML autorizado (com protNFe) e anexe esse.',
+    );
+  });
+
+  it('reads the anonymized real model-55 NF-e and it passes the order checks', () => {
+    const nfe = parsed(fixture('nff-model55-anonymized.xml'));
+    expect(nfe).toMatchObject({ emitCnpj: '11222333000181', destCpf: '52998224725', total: 63.9, tpAmb: '1' });
+    expect(
+      checkManualNfe(nfe, { storeCnpj: '11.222.333/0001-81', recipientCpf: '529.982.247-25', orderTotal: 63.9, isProductionTier: true }).ok,
+    ).toBe(true);
+  });
+
+  it('accepts a recipient identified by CNPJ, and the check names it', () => {
+    const xml = nfeProc().replace(/<dest>([\s\S]*?)<CPF>\d+<\/CPF>/, '<dest>$1<CNPJ>44555666000177</CNPJ>');
+    const nfe = parsed(xml);
+    expect(nfe.destCpf).toBeNull();
+    expect(nfe.destCnpj).toBe('44555666000177');
+    const result = checkManualNfe(nfe, EXPECTED);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.message).toBe('O destinatário da NF-e é um CNPJ (44555666000177); este pedido é de uma pessoa física (CPF).');
+    }
+  });
+});
+
