@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { use, useId, useLayoutEffect, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { useOptionalTransition } from "@/reusable/providers/TransitionProvider";
 
 function CurtainWaiter({ gate }: { gate: Promise<void> }) {
@@ -16,6 +17,7 @@ function CurtainWaiter({ gate }: { gate: Promise<void> }) {
 export default function CustomerTemplate({ children }: { children: ReactNode }) {
   const transition = useOptionalTransition();
   const instanceId = useId();
+  const pathname = usePathname();
   const registerVisibleTemplate = transition?.registerVisibleTemplate;
 
   useLayoutEffect(() => {
@@ -23,10 +25,13 @@ export default function CustomerTemplate({ children }: { children: ReactNode }) 
     return registerVisibleTemplate(instanceId);
   }, [registerVisibleTemplate, instanceId]);
 
-  if (
-    transition?.curtainGatePromise &&
-    !transition.isTemplateVisible?.(instanceId)
-  ) {
+  // A sibling route under the same layout reuses this instance, so it is
+  // already "visible"; its pathname differing from the navigation source is
+  // what marks it as the incoming route.
+  const isIncoming =
+    !transition?.isTemplateVisible?.(instanceId) ||
+    (transition.curtainSourcePath != null && pathname !== transition.curtainSourcePath);
+  if (transition?.curtainGatePromise && isIncoming) {
     return <CurtainWaiter gate={transition.curtainGatePromise} />;
   }
 
