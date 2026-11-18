@@ -78,6 +78,12 @@ export interface CreateOrderInput {
   readonly couponCodes: readonly string[];
   readonly address: OwnedAddress;
   readonly shippingServiceId?: number;
+  /**
+   * The total the buyer was shown and confirmed. `createOrder` writes nothing
+   * and throws `PriceChangedError` when the server total differs
+   * (`customer-order-lifecycle`: "An order is placed only at the total the buyer confirmed").
+   */
+  readonly expectedTotal: number;
   /** Required only when the buyer has no `User.cpf` on file yet. */
   readonly cpf?: string;
 }

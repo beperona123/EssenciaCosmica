@@ -105,6 +105,18 @@ export class ConflictError extends ApplicationError {
 }
 
 /**
+ * 409 - The total the buyer confirmed is not what the server now computes
+ * (e.g. a batch moved from pre-sale to active price). Nothing was written;
+ * `details.quote` carries the refreshed quote so the checkout can show it for
+ * a new confirmation (`fix-cart-reprices-after-batch-launch`).
+ */
+export class PriceChangedError extends ApplicationError {
+  constructor(quote: unknown) {
+    super('O preço mudou. Confira o novo total antes de pagar.', 'PRICE_CHANGED', 409, { quote });
+  }
+}
+
+/**
  * 429 - Rate Limit Error (Too many attempts)
  */
 export class RateLimitError extends ApplicationError {
@@ -288,7 +300,9 @@ export function toClientError(error: unknown): { status: number; body: ClientErr
   const message =
     error.userMessage ?? GENERIC_USER_MESSAGES[error.code] ?? GENERIC_USER_MESSAGES.INTERNAL_SERVER_ERROR;
   const body: ClientErrorBody = { error: message, code: error.code };
-  if (error instanceof ValidationError && error.details !== undefined) body.details = error.details;
+  if ((error instanceof ValidationError || error instanceof PriceChangedError) && error.details !== undefined) {
+    body.details = error.details;
+  }
   return { status: error.statusCode, body, isServerSide: error.statusCode >= 500 };
 }
 

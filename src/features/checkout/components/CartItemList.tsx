@@ -19,9 +19,11 @@ import {
 
 interface CartItemRowProps {
   item: CartItem;
+  /** What the server charges per unit now; the stored price when no quote says otherwise. */
+  unitPrice: number;
 }
 
-function CartItemRow({ item }: CartItemRowProps) {
+function CartItemRow({ item, unitPrice }: CartItemRowProps) {
   const { updateQuantity, removeItem } = useCartStore();
   const { reserve } = useCartReservations();
   const { pending: isReserving, run: runReserve } = useAsyncGuard();
@@ -120,7 +122,7 @@ function CartItemRow({ item }: CartItemRowProps) {
 
       <TableCell className="p-1 lg:p-4 align-bottom hidden md:table-cell">
         <Typography variant="body" color="light-bg" className="opacity-70 text-xs lg:text-base">
-          {formatPrice(item.price)}
+          {formatPrice(unitPrice)}
         </Typography>
       </TableCell>
 
@@ -150,7 +152,7 @@ function CartItemRow({ item }: CartItemRowProps) {
       <TableCell className="p-1 lg:p-4 align-bottom text-right min-w-16">
         <div className="flex items-center justify-end gap-2 lg:gap-6">
           <Typography variant="body" color="light-bg" className="font-bold text-xs sm:text-sm lg:text-base whitespace-nowrap">
-            {formatPrice(item.price * localQuantity)}
+            {formatPrice(unitPrice * localQuantity)}
           </Typography>
         </div>
       </TableCell>
@@ -158,7 +160,12 @@ function CartItemRow({ item }: CartItemRowProps) {
   );
 }
 
-export function CartItemList() {
+interface CartItemListProps {
+  /** Unit price per product from the latest server quote. */
+  quotedUnitPrices?: Record<string, number>;
+}
+
+export function CartItemList({ quotedUnitPrices = {} }: CartItemListProps) {
   const { items } = useCartStore();
 
   return (
@@ -185,7 +192,7 @@ export function CartItemList() {
         </TableHeader>
         <TableBody>
           {items.map(item => (
-            <CartItemRow key={item.productId} item={item} />
+            <CartItemRow key={item.productId} item={item} unitPrice={quotedUnitPrices[item.productId] ?? item.price} />
           ))}
         </TableBody>
       </Table>

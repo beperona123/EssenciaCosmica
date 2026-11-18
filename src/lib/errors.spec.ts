@@ -14,6 +14,7 @@ import {
   InfrastructureError,
   logServerError,
   NotFoundError,
+  PriceChangedError,
   providerFailure,
   RateLimitError,
   ServiceUnavailableError,
@@ -225,3 +226,23 @@ describe('ExternalServiceError provider context & providerFailure', () => {
   });
 });
 
+
+describe('PriceChangedError (fix-cart-reprices-after-batch-launch)', () => {
+  it('is a 409 PRICE_CHANGED with the pt-BR message, and the client body carries the refreshed quote', () => {
+    const error = new PriceChangedError({ total: 130 });
+    const { status, body, isServerSide } = toClientError(error);
+
+    expect(status).toBe(409);
+    expect(isServerSide).toBe(false);
+    expect(body).toEqual({
+      error: 'O preço mudou. Confira o novo total antes de pagar.',
+      code: 'PRICE_CHANGED',
+      details: { quote: { total: 130 } },
+    });
+  });
+
+  it('other client errors still never expose details (only validation errors and this one do)', () => {
+    const { body } = toClientError(new ConflictError('E-mail já em uso.', 'EMAIL_TAKEN'));
+    expect(body).toEqual({ error: 'E-mail já em uso.', code: 'EMAIL_TAKEN' });
+  });
+});

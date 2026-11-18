@@ -4,7 +4,7 @@ import type { APIResponse, Page } from '@playwright/test';
 import { redis } from '../../src/lib/redis';
 import { db } from '../../src/prisma/db';
 import { testCategoryId } from './category-fixture';
-import { VALID_CPF } from './buyer-fixtures';
+import { VALID_CPF, postOrder } from './buyer-fixtures';
 
 const RUN = crypto.randomUUID().slice(0, 8);
 
@@ -100,9 +100,7 @@ test.describe('PIX payment expiry — auto-cancel', () => {
     const addressId = await seedAddress(userId);
     const { productId, batchId } = await seedProduct();
 
-    const orderRes = await page.request.post('/api/orders', {
-      data: { addressId, couponCodes: [], lines: [{ productId, quantity: 2 }], shippingServiceId: 0 },
-    });
+    const orderRes = await postOrder(page, { addressId, couponCodes: [], lines: [{ productId, quantity: 2 }], shippingServiceId: 0 });
     expect(orderRes.status()).toBe(201);
     const { data: order } = await orderRes.json();
 
@@ -165,9 +163,7 @@ test.describe('PIX payment expiry — auto-cancel', () => {
     const { userId } = await registerCustomer(page, email);
     const addressId = await seedAddress(userId);
     const { productId } = await seedProduct();
-    const orderRes = await page.request.post('/api/orders', {
-      data: { addressId, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 },
-    });
+    const orderRes = await postOrder(page, { addressId, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 });
     const { data: order } = await orderRes.json();
 
     // A charge already issued for this order, still valid for 10 minutes.

@@ -387,3 +387,91 @@ describe('OrderSummary — payment waits for a quoted service (checkout-quote-an
     expect(screen.queryByText('R$ 110,00')).not.toBeInTheDocument();
   });
 });
+
+describe('OrderSummary — the confirmed total (fix-cart-reprices-after-batch-launch)', () => {
+  const lineAt = (unitPrice: number) => ({ productId: 'p1', batchId: 'b1', quantity: 1, unitPrice });
+  const quoteOf = (total: number, unitPrice: number) => ({
+    subtotal: unitPrice,
+    shipping: 10,
+    shippingServiceId: 1,
+    shippingOptions: [PAC_OPTION],
+    shippingEstimated: false,
+    applied: [],
+    discount: 0,
+    total,
+    lines: [lineAt(unitPrice)],
+  });
+  const orderCalls = () => (axios.post as jest.Mock).mock.calls.filter(([url]) => url === '/api/orders');
+
+  beforeEach(() => {
+    (axios.post as jest.Mock).mockReset(); // call history from earlier describes must not count here
+    (useCartStore as unknown as jest.Mock).mockReturnValue(CART);
+    (axios.post as jest.Mock).mockImplementation((url: string) =>
+      url === '/api/orders/quote' ? Promise.resolve({ data: { data: quoteOf(90, 80) } }) : Promise.reject(new Error('unexpected call')),
+    );
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const priceChanged = (total: number, unitPrice: number) => ({
+    response: {
+      status: 409,
+      data: { error: 'O preço mudou. Confira o novo total antes de pagar.', code: 'PRICE_CHANGED', details: { quote: quoteOf(total, unitPrice) } },
+    },
+  });
+
+  it('submits the total on screen as expectedTotal', async () => {
+    render(<Checkout />);
+    await waitFor(() => expect(screen.getByText('R$ 90,00')).toBeInTheDocument());
+    (axios.post as jest.Mock).mockResolvedValue({ data: { data: { id: 'order-1' } } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Realizar Pagamento' }));
+
+    await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/api/orders', expect.objectContaining({ expectedTotal: 90 })));
+  });
+
+  it('on PRICE_CHANGED shows the refreshed total, places nothing, and needs a new click at the new total', async () => {
+    const onOrderPlaced = jest.fn();
+    render(<Checkout onOrderPlaced={onOrderPlaced} />);
+    await waitFor(() => expect(screen.getByText('R$ 90,00')).toBeInTheDocument());
+    (axios.post as jest.Mock).mockRejectedValueOnce(priceChanged(110, 100));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Realizar Pagamento' }));
+
+    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
+    expect(onOrderPlaced).not.toHaveBeenCalled();
+    expect(orderCalls()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeEnabled();
+
+    (axios.post as jest.Mock).mockResolvedValueOnce({ data: { data: { id: 'order-2' } } });
+    fireEvent.click(screen.getByRole('button', { name: 'Realizar Pagamento' }));
+
+    await waitFor(() => expect(onOrderPlaced).toHaveBeenCalledWith('order-2', [{ productId: 'p1', quantity: 1 }]));
+    expect(axios.post).toHaveBeenLastCalledWith('/api/orders', expect.objectContaining({ expectedTotal: 110 }));
+  });
+
+  it('shows each line at the unit price of the latest quote, not the price it was added at', async () => {
+    (axios.post as jest.Mock).mockImplementation((url: string) =>
+      url === '/api/orders/quote' ? Promise.resolve({ data: { data: quoteOf(110, 100) } }) : Promise.reject(new Error('unexpected call')),
+    );
+    render(<Checkout />);
+
+    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
+    expect(screen.getByText('1 x R$ 100,00')).toBeInTheDocument();
+  });
+
+  it('double-clicking the pay button sends one order request', async () => {
+    render(<Checkout />);
+    await waitFor(() => expect(screen.getByText('R$ 90,00')).toBeInTheDocument());
+    (axios.post as jest.Mock).mockImplementation(() => new Promise(() => {})); // pending forever
+
+    const pay = screen.getByRole('button', { name: 'Realizar Pagamento' });
+    fireEvent.click(pay);
+    fireEvent.click(pay);
+
+    await waitFor(() => expect(orderCalls()).toHaveLength(1));
+    expect(screen.getByRole('button', { name: /Realizar Pagamento/ })).toBeDisabled();
+  });
+});
