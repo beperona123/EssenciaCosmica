@@ -66,8 +66,12 @@ export async function Footer() {
               </a>
             )}
             {config.contactEmail && (
-              <a href={`mailto:${config.contactEmail}`} aria-label="E-mail" className="hover:scale-110 hover:text-secondary transition-all duration-300 opacity-80 hover:opacity-100 text-[color:var(--color-text-on-image-light)]">
-                <FaEnvelope className="w-5 h-5" />
+              // AD41: the address is readable, not just an icon.
+              <a href={`mailto:${config.contactEmail}`} className="flex items-center gap-2 hover:text-secondary transition-all duration-300 opacity-80 hover:opacity-100 text-[color:var(--color-text-on-image-light)]">
+                <FaEnvelope className="w-5 h-5 shrink-0" aria-hidden="true" />
+                <Typography as="span" variant="body" color="inherit" className="!text-sm break-all">
+                  {config.contactEmail}
+                </Typography>
               </a>
             )}
           </div>

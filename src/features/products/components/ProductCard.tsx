@@ -7,7 +7,9 @@ import { motion } from 'framer-motion';
 import { ProductImagePlaceholder } from '@/reusable/ui/ProductImagePlaceholder';
 import type { StorefrontProduct } from '../hooks/useProducts';
 import { Typography } from '@/reusable/ui/typography';
-import { Button } from '@/reusable/ui/button';
+import { buttonVariants } from '@/reusable/ui/button';
+import { Loader2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface ProductCardProps {
   product: StorefrontProduct;
@@ -33,15 +35,16 @@ export function ProductCard({ product }: ProductCardProps) {
     >
       <TransitionLink href={`/produtos/${product.id}`} className="block relative w-full lg:w-[55%] shrink-0 aspect-[16/9] overflow-hidden rounded-lg bg-surface-container">
         {/* Imagem Estática ou GIF animado */}
-{product.media.cardImage ? (
-                <motion.img
-          src={(isHovered ? product.media.cardHoverGif : product.media.cardImage) ?? undefined}
-          alt={product.name}
-          className={isOutOfStock ? "object-cover w-full h-full cursor-default" : "object-cover w-full h-full cursor-pointer"}
-          initial={{ opacity: 0.8 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.3 }}
-        />
+        {product.media.cardImage ? (
+            <motion.img
+            // U-09: hover plays the GIF only when there is one; otherwise the card image stays.
+            src={(isHovered && product.media.cardHoverGif ? product.media.cardHoverGif : product.media.cardImage) ?? undefined}
+            alt={product.name}
+            className={isOutOfStock ? "object-cover w-full h-full cursor-default" : "object-cover w-full h-full cursor-pointer"}
+            initial={{ opacity: 0.8 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.3 }}
+          />
         ) : (
           <ProductImagePlaceholder label={product.name} className="w-full h-full" />
         )}
@@ -74,9 +77,12 @@ export function ProductCard({ product }: ProductCardProps) {
           <Typography variant="label" className="tracking-widest opacity-70 mb-1 2xl:text-lg 2xl:mb-3">
             {product.category}
           </Typography>
-          <Typography variant="h2" color="highlight-light-bg" className="text-3xl md:text-4xl 2xl:text-6xl">
-            {product.name}
-          </Typography>
+          {/* U-18: the name opens the product, like the image. */}
+          <TransitionLink href={detailHref} className="w-fit hover:underline underline-offset-4">
+            <Typography variant="h2" color="highlight-light-bg" className="text-3xl md:text-4xl 2xl:text-6xl">
+              {product.name}
+            </Typography>
+          </TransitionLink>
           <Typography variant="body" className="text-body 2xl:text-2xl opacity-80 min-[550px]:max-lg:mb-0">
             {product.aromaNotesJson.map((a) => a.name).join(' • ')}
           </Typography>
@@ -113,15 +119,26 @@ export function ProductCard({ product }: ProductCardProps) {
               )}
             </div>
           )}
-          <TransitionLink href={detailHref} className="w-full mt-2">
-            <Button
-              variant={isOutOfStock ? "disabled" : "main"}
-              size="lg"
-              isLoading={isOpening}
+          {/* U-12/U-08: the CTA is the link itself (no <button> inside <a>); an
+              out-of-stock card shows "Indisponível" as plain text, not a link. */}
+          {isOutOfStock ? (
+            <div aria-disabled="true" className={cn(buttonVariants({ variant: 'disabled', size: 'lg' }), 'w-full mt-2')}>
+              Indisponível
+            </div>
+          ) : (
+            <TransitionLink
+              href={detailHref}
+              aria-busy={isOpening || undefined}
+              className={cn(buttonVariants({ variant: 'main', size: 'lg' }), 'w-full mt-2', isOpening && 'relative pointer-events-none')}
             >
-              {isOutOfStock ? 'Indisponível' : 'Conhecer o produto'}
-            </Button>
-          </TransitionLink>
+              {isOpening && (
+                <span className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                </span>
+              )}
+              Conhecer o produto
+            </TransitionLink>
+          )}
         </div>
       </div>
     </div>

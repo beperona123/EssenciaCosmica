@@ -7,6 +7,7 @@ import { capToGrant } from '../lib/reservationCap';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import Image from 'next/image';
 import { ProductImagePlaceholder } from '@/reusable/ui/ProductImagePlaceholder';
+import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import {
   Table,
   TableBody,
@@ -92,20 +93,27 @@ function CartItemRow({ item }: CartItemRowProps) {
     <TableRow className="border-b border-outline hover:bg-transparent">
       <TableCell className="p-1 lg:p-4 align-bottom">
         <div className="flex gap-2 lg:gap-4 items-end flex-1">
-          <div className="relative w-16 h-16 lg:w-64 lg:h-64 rounded-md overflow-hidden flex-shrink-0 bg-surface-container">
+          {/* U-18: the image and the name open the product. */}
+          <Link
+            href={`/produtos/${item.productId}`}
+            aria-label={item.name}
+            className="relative block w-16 h-16 lg:w-64 lg:h-64 rounded-md overflow-hidden flex-shrink-0 bg-surface-container"
+          >
             {item.image ? (
               <Image src={item.image} alt={item.name} fill className="object-cover" unoptimized />
             ) : (
               <ProductImagePlaceholder label={item.name} className="h-full w-full" />
             )}
-          </div>
+          </Link>
           <div className="flex flex-col gap-0.5 lg:gap-1 overflow-hidden min-w-0">
             <Typography variant="label" color="light-bg" className="opacity-80 text-[8px] lg:text-xs break-words whitespace-normal">
               {item.category}
             </Typography>
-            <Typography variant="h4" as="span" color="highlight-light-bg" className="lg:font-headline lg:text-4xl text-xs sm:text-sm leading-tight line-clamp-2 break-words whitespace-normal">
-              {item.name}
-            </Typography>
+            <Link href={`/produtos/${item.productId}`} className="hover:underline underline-offset-4">
+              <Typography variant="h4" as="span" color="highlight-light-bg" className="lg:font-headline lg:text-4xl text-xs sm:text-sm leading-tight line-clamp-2 break-words whitespace-normal">
+                {item.name}
+              </Typography>
+            </Link>
           </div>
         </div>
       </TableCell>
