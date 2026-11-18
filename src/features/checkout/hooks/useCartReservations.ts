@@ -158,7 +158,7 @@ function hasLiveHolds(state: ReservationState): boolean {
  * (fails closed). A partial or sold-out result is also published as
  * `lastOutcome`, so the dialog shows whichever page triggered it.
  */
-async function reserveAgain(exceptProductId?: string): Promise<ReserveAgainOutcome> {
+export async function reserveAgain(exceptProductId?: string): Promise<ReserveAgainOutcome> {
   const lines = useCartStore.getState().items.filter((line) => line.productId !== exceptProductId);
   if (lines.length === 0) {
     if (exceptProductId) await fetchHolds();
@@ -210,10 +210,7 @@ function dismissOutcome(): void {
 }
 
 async function reserve(input: ReserveInput): Promise<ReserveResult> {
-  // While an order awaits payment, the cart's other lines are that order's:
-  // its stock is already taken, so they are never re-reserved from here.
   const wasUnreserved =
-    useCartStore.getState().pendingOrder === null &&
     useReservationStore.getState().loaded &&
     !hasLiveHolds(useReservationStore.getState()) &&
     useCartStore.getState().items.some((i) => i.productId !== input.productId) &&

@@ -246,7 +246,7 @@ export function PixPaymentPanel({
       // exactly as for a real payment — AbacatePay's webhook — and the regular poll above
       // picks it up (environment-tiers).
       await axios.post(`/api/orders/${orderId}/pix/simulate`);
-      appToast.info('Pagamento simulado. Aguardando a confirmação da AbacatePay…');
+      appToast.info('Pagamento simulado. Aguardando a confirmação do pagamento…');
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao simular pagamento.'));
     } finally {

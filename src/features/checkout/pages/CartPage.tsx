@@ -9,6 +9,7 @@ import { ShippingCalculator } from '../components/ShippingCalculator';
 import { ShippingOptions } from '../components/ShippingOptions';
 import { OrderSummary } from '../components/OrderSummary';
 import { PixModal } from '../components/PixModal';
+import { PendingOrderNotice } from '../components/PendingOrderNotice';
 import { AddressSelector } from '../components/AddressSelector';
 import { useCartReservations } from '../hooks/useCartReservations';
 import { useOrderQuote } from '../hooks/useOrderQuote';
@@ -50,8 +51,8 @@ export function CartPage() {
     void navigateTo('/cadastro');
   };
 
-  // The order released the cart's holds; its items stay in the cart, owned by
-  // the order until it is paid or cancelled, so no expiry dialog asks about them.
+  // checkout-order-handoff: the order took its lines (and their stock) out of
+  // the cart; anything else stays, and the cart is free for a new purchase.
   const handleOrderPlaced = (orderId: string, lines: PendingOrder['lines']) => {
     setPendingOrder(orderId, lines);
     setHasLeftForOrder(false);
@@ -110,6 +111,7 @@ export function CartPage() {
             <Link href="/">
               <Button size="lg">Voltar aos produtos</Button>
             </Link>
+            <PendingOrderNotice />
           </div>
         ) : (
           <div className="w-full px-page-margin border-t border-outline  py-12 grid grid-cols-1 lg:grid-cols-3 gap-8">

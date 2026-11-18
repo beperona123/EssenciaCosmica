@@ -123,13 +123,15 @@ describe('<ReservationExpiryHost />', () => {
       expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
     });
 
-    it('stays closed while the cart belongs to an order awaiting payment', () => {
+    // checkout-order-handoff: the pending order's lines already left the cart;
+    // what is in it now is a new cart whose expired holds deserve the dialog.
+    it('opens for a new cart even while an earlier order awaits payment', () => {
       mockGet.mockReturnValue(new Promise(() => {}));
-      useCartStore.setState({ pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId: 'p1', quantity: 2 }] } });
+      useCartStore.setState({ pendingOrder: { id: 'ord-1', placedAt: new Date().toISOString(), expiresAt: null, lines: [{ productId: 'p9', quantity: 2 }] } });
       reservations('unreserved');
       render(<ReservationExpiryHost />);
 
-      expect(screen.queryByText(EXPIRY_TITLE)).not.toBeInTheDocument();
+      expect(screen.getByText(EXPIRY_TITLE)).toBeInTheDocument();
     });
 
     it('stays closed while a Pix payment screen is open', () => {
