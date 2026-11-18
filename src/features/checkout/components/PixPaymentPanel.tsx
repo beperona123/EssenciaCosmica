@@ -288,7 +288,7 @@ export function PixPaymentPanel({
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center">
             <XCircle className="h-14 w-14 text-error" aria-hidden="true" />
             <Typography variant="h2" as="h3" color="light-bg">O tempo para pagar acabou</Typography>
-            <Typography variant="body" color="light-bg">O pedido foi cancelado. Seus itens continuam no carrinho.</Typography>
+            <Typography variant="body" color="light-bg">O pedido foi cancelado. Você pode comprar os mesmos itens de novo.</Typography>
           </div>
         </div>
         <Button variant="outline" onClick={onNewOrder} className={qrSize}>
