@@ -89,6 +89,7 @@ describe('POST /api/admin/store/launch', () => {
     const prodId = crypto.randomUUID();
     await db.orm.public.Product.create({
       id: prodId,
+      slug: `slug-${prodId}`,
       name: 'Produto Lançamento',
       categoryId: catId,
       tarotCard: 'O Mago',

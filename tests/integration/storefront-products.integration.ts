@@ -31,6 +31,7 @@ async function seedProduct(over: {
   const id = crypto.randomUUID();
   await db.orm.public.Product.create({
     id,
+    slug: `slug-${id}`,
     name: over.name ?? `Produto ${id.slice(0, 8)}`,
     categoryId: await testCategoryId(over.category ?? 'Óleo'),
     tarotCard: 'A Estrela',

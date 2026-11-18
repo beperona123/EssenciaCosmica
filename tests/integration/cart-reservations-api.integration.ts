@@ -9,6 +9,7 @@ async function seedBatch(availableQuantity = 10): Promise<{ productId: string; b
   const productId = crypto.randomUUID();
   await db.orm.public.Product.create({
     id: productId,
+    slug: `slug-${productId}`,
     name: 'Incenso Teste',
     categoryId: await testCategoryId('Incenso'),
     tarotCard: 'O Sol',

@@ -14,6 +14,7 @@ async function soldOutBatchWithStock(): Promise<{ productId: string; batchId: st
   const productId = crypto.randomUUID();
   await db.orm.public.Product.create({
     id: productId,
+    slug: `slug-${productId}`,
     name: `Esgotado com estoque ${productId.slice(0, 6)}`,
     categoryId: await testCategoryId('Óleo'),
     tarotCard: 'A Lua',

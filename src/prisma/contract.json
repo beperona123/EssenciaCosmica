@@ -2509,6 +2509,13 @@
                   "kind": "scalar"
                 }
               },
+              "slug": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "stock": {
                 "nullable": false,
                 "type": {
@@ -2713,6 +2720,9 @@
                 },
                 "size": {
                   "column": "size"
+                },
+                "slug": {
+                  "column": "slug"
                 },
                 "stock": {
                   "column": "stock"
@@ -7027,6 +7037,11 @@
                   "nativeType": "text",
                   "nullable": true
                 },
+                "slug": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
                 "stock": {
                   "codecId": "pg/int4@1",
                   "nativeType": "int4",
@@ -7107,7 +7122,13 @@
                 ],
                 "name": "Product_pkey"
               },
-              "uniques": []
+              "uniques": [
+                {
+                  "columns": [
+                    "slug"
+                  ]
+                }
+              ]
             },
             "ProductMedia": {
               "columns": {
@@ -8949,7 +8970,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "f5e5ad52be64d4d7ffef8f9c30a80332e30a6c352e30c81e7b7a9c30d264bc8c"
+    "storageHash": "9148edb991cb33b335746b889ff4c37861e095b31d99ddeebd2084cfcb2f0250"
   },
   "execution": {
     "executionHash": "acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9",

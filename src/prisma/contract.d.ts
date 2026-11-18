@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'f5e5ad52be64d4d7ffef8f9c30a80332e30a6c352e30c81e7b7a9c30d264bc8c'>;
+  StorageHashBase<'9148edb991cb33b335746b889ff4c37861e095b31d99ddeebd2084cfcb2f0250'>;
 export type ExecutionHash =
   ExecutionHashBase<'acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9'>;
 export type ProfileHash =
@@ -452,6 +452,7 @@ export type FieldOutputTypes = {
     };
     readonly Product: {
       readonly id: CodecTypes['pg/text@1']['output'];
+      readonly slug: CodecTypes['pg/text@1']['output'];
       readonly categoryId: CodecTypes['pg/text@1']['output'];
       readonly tarotCard: CodecTypes['pg/text@1']['output'];
       readonly name: CodecTypes['pg/text@1']['output'];
@@ -914,6 +915,7 @@ export type FieldInputTypes = {
     };
     readonly Product: {
       readonly id: CodecTypes['pg/text@1']['input'];
+      readonly slug: CodecTypes['pg/text@1']['input'];
       readonly categoryId: CodecTypes['pg/text@1']['input'];
       readonly tarotCard: CodecTypes['pg/text@1']['input'];
       readonly name: CodecTypes['pg/text@1']['input'];
@@ -1397,6 +1399,7 @@ export type StorageColumnTypes = {
       readonly ritualPhrase: CodecTypes['pg/text@1']['output'];
       readonly ritualPrePhrase: CodecTypes['pg/text@1']['output'];
       readonly size: CodecTypes['pg/text@1']['output'] | null;
+      readonly slug: CodecTypes['pg/text@1']['output'];
       readonly stock: CodecTypes['pg/int4@1']['output'];
       readonly subtitle: CodecTypes['pg/text@1']['output'] | null;
       readonly tarotCard: CodecTypes['pg/text@1']['output'];
@@ -1859,6 +1862,7 @@ export type StorageColumnInputTypes = {
       readonly ritualPhrase: CodecTypes['pg/text@1']['input'];
       readonly ritualPrePhrase: CodecTypes['pg/text@1']['input'];
       readonly size: CodecTypes['pg/text@1']['input'] | null;
+      readonly slug: CodecTypes['pg/text@1']['input'];
       readonly stock: CodecTypes['pg/int4@1']['input'];
       readonly subtitle: CodecTypes['pg/text@1']['input'] | null;
       readonly tarotCard: CodecTypes['pg/text@1']['input'];
@@ -3411,6 +3415,11 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
                 };
+                readonly slug: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
                 readonly categoryId: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
@@ -3562,7 +3571,7 @@ type ContractBase = Omit<
                 };
               };
               primaryKey: { readonly columns: readonly ['id']; readonly name: 'Product_pkey' };
-              uniques: readonly [];
+              uniques: readonly [{ readonly columns: readonly ['slug'] }];
               indexes: readonly [
                 {
                   readonly name: 'Product_categoryId_idx_15c304f2';
@@ -6513,6 +6522,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly slug: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly categoryId: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -6704,6 +6717,7 @@ type ContractBase = Omit<
               readonly namespaceId: 'public';
               readonly fields: {
                 readonly id: { readonly column: 'id' };
+                readonly slug: { readonly column: 'slug' };
                 readonly categoryId: { readonly column: 'categoryId' };
                 readonly tarotCard: { readonly column: 'tarotCard' };
                 readonly name: { readonly column: 'name' };

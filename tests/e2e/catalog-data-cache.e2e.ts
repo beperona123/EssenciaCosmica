@@ -55,6 +55,7 @@ async function seedTestProduct(name: string, over: {
   const categoryId = await testCategoryId('Óleo');
   await db.orm.public.Product.create({
     id: productId,
+    slug: `slug-${productId}`,
     name,
     categoryId,
     tarotCard: 'A Estrela',

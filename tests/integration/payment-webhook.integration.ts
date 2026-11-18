@@ -81,6 +81,7 @@ async function addFiscalPrereqs(orderId: string): Promise<void> {
   const productId = crypto.randomUUID();
   await db.orm.public.Product.create({
     id: productId,
+    slug: `slug-${productId}`,
     categoryId: await testCategoryId('oleos'),
     tarotCard: 'A Estrela',
     name: 'Óleo Essencial',
