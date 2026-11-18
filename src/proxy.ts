@@ -248,6 +248,7 @@ export async function proxy(request: NextRequest) {
   const isPersonalPage = isNeverCachePageRoute(pathname);
   const withCache = <T extends NextResponse>(res: T): T => {
     if (isPersonalPage) setNeverCacheHeaders(res);
+    if (tier === 'staging') res.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
     return res;
   };
 
