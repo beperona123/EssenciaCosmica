@@ -722,7 +722,7 @@ export class ShipmentService {
     // Same launch rule as dispatch: nothing leaves before every item's batch has launched.
     const unlaunched = findUnlaunchedItem((order.orderItems ?? []) as Array<Record<string, unknown>>, new Date());
     if (unlaunched) {
-      throw new ConflictError('Um item do pedido ainda está em pré-venda: só é possível registrar o despacho depois do lançamento.');
+      throw new ConflictError('Este pedido tem item em pré-venda ainda não lançado. O despacho só pode ser registrado depois do lançamento.');
     }
 
     const fiscalDocument = await FiscalService.getActiveDocument(orderId);
