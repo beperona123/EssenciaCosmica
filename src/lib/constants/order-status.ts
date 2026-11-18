@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
+// Display order of the buyer's timeline: separation happens after payment (B-09).
 export const ORDER_LIFECYCLE_STATUSES = [
   'AWAITING_PAYMENT',
-  'SEPARATING',
   'PAYMENT_APPROVED',
+  'SEPARATING',
   'SHIPPED',
   'DELIVERED',
 ] as const;
