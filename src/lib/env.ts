@@ -198,6 +198,52 @@ function fail(problems: string[]): never {
  * `InfrastructureError` naming every offending setting, so a misconfigured
  * deploy fails at boot rather than at the first provider call.
  */
+const MIN_PUBLIC_SECRET_LENGTH = 32;
+const PLACEHOLDER_PATTERN = /^(changeme|replace[-_]?me|placeholder|your[-_]|xxx+)$/i;
+const PUBLIC_SECRET_KEYS = [
+  'JWT_SECRET',
+  'CRON_SECRET',
+  'ABACATEPAY_WEBHOOK_SECRET',
+  'SUPERFRETE_WEBHOOK_SECRET',
+  'ORIGIN_VERIFY_SECRET',
+] as const;
+
+function validatePublicTierContract(tier: 'staging' | 'production', source: EnvSource, problems: string[]): void {
+  for (const [name, raw] of Object.entries(source)) {
+    const value = blankAsUnset(raw);
+    if (typeof value !== 'string') continue;
+
+    if (name.startsWith('REMOTE_PREVIEW_')) {
+      problems.push(`${name}: não permitido em APP_ENV=${tier}`);
+    }
+    if (PLACEHOLDER_PATTERN.test(value)) {
+      problems.push(`${name}: valor placeholder não permitido em APP_ENV=${tier}`);
+    }
+  }
+
+  for (const secretKey of PUBLIC_SECRET_KEYS) {
+    const val = blankAsUnset(source[secretKey]);
+    if (typeof val === 'string' && val.length < MIN_PUBLIC_SECRET_LENGTH) {
+      problems.push(`${secretKey}: precisa ter ao menos ${MIN_PUBLIC_SECRET_LENGTH} caracteres em APP_ENV=${tier}`);
+    }
+  }
+
+  if (tier === 'production') {
+    const abacateKey = blankAsUnset(source.ABACATEPAY_API_KEY);
+    if (typeof abacateKey === 'string' && abacateKey.startsWith('abc_dev_')) {
+      problems.push('ABACATEPAY_API_KEY: chave de desenvolvimento (abc_dev_) não permitida em produção');
+    }
+
+    const allowlist = blankAsUnset(source.ADMIN_IP_ALLOWLIST);
+    if (typeof allowlist === 'string') {
+      const ips = allowlist.split(',').map((ip) => ip.trim()).filter(Boolean);
+      if (ips.length > 0 && ips.every((ip) => ip === '127.0.0.1' || ip === '::1')) {
+        problems.push('ADMIN_IP_ALLOWLIST: apenas loopback não permitido em produção');
+      }
+    }
+  }
+}
+
 export function parseEnv(source: EnvSource = process.env): AppEnv {
   const tier = tierSchema.safeParse(source.APP_ENV);
   if (!tier.success) {
@@ -211,6 +257,10 @@ export function parseEnv(source: EnvSource = process.env): AppEnv {
         problems.push(`${name}: mocks só são permitidos em APP_ENV=test`);
       }
     }
+  }
+
+  if (tier.data === 'staging' || tier.data === 'production') {
+    validatePublicTierContract(tier.data, source, problems);
   }
 
   const parsed = tierSchemas[tier.data].safeParse(source);

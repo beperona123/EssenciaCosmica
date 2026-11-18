@@ -111,7 +111,7 @@ describe('sendBrevoEmail', () => {
     const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
     expect(url).toBe('https://api.brevo.com/v3/smtp/email');
     const body = JSON.parse(init.body);
-    expect(body.sender).toEqual({ email: 'essenciacosmicacontato@gmail.com', name: 'Essência Cósmica' });
+    expect(body.sender).toEqual({ email: 'noreply@lojaessenciacosmica.com.br', name: 'Essência Cósmica' });
     expect(body.to).toEqual([{ email: 'a@test.com' }]);
     expect(body.subject).toBe('Subj');
     expect(body.htmlContent).toBe('<p>x</p>');
