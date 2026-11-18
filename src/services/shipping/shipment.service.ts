@@ -457,7 +457,7 @@ export class ShipmentService {
       }
 
       const orderItems = (order.orderItems ?? []) as Array<Record<string, unknown>>;
-      const unlaunched = findUnlaunchedItem(orderItems);
+      const unlaunched = findUnlaunchedItem(orderItems, new Date());
       if (unlaunched) {
         const task = await AdminTaskService.raise('PRE_SALE_ITEM_PENDING', {
           orderId: order.id as string,
@@ -711,10 +711,18 @@ export class ShipmentService {
     input: { superfreteOrderId: string } | { carrier: string; trackingCode: string },
     opts: { actorUserId: string },
   ) {
-    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    const order = await db.orm.public.Order
+      .where({ id: orderId })
+      .include('orderItems', (items) => items.include('batch'))
+      .first();
     if (!order) throw new NotFoundError('Pedido não encontrado.');
     if (order.status !== 'PAYMENT_APPROVED' && order.status !== 'SEPARATING') {
       throw new ConflictError('Só um pedido pago e ainda não enviado pode ter o despacho registrado.');
+    }
+    // Same launch rule as dispatch: nothing leaves before every item's batch has launched.
+    const unlaunched = findUnlaunchedItem((order.orderItems ?? []) as Array<Record<string, unknown>>, new Date());
+    if (unlaunched) {
+      throw new ConflictError('Um item do pedido ainda está em pré-venda: só é possível registrar o despacho depois do lançamento.');
     }
 
     const fiscalDocument = await FiscalService.getActiveDocument(orderId);

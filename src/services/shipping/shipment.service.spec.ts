@@ -820,12 +820,16 @@ describe('ShipmentService', () => {
     let orderChain: ReturnType<typeof ormChain>;
     let linkedShipment: Record<string, unknown> | null;
 
-    function given({ orderStatus = 'PAYMENT_APPROVED', shipmentStatus = 'DRAFT' }: { orderStatus?: string; shipmentStatus?: string } = {}) {
+    function given({
+      orderStatus = 'PAYMENT_APPROVED',
+      shipmentStatus = 'DRAFT',
+      batch = { status: 'ACTIVE', launchDate: null } as Record<string, unknown>,
+    }: { orderStatus?: string; shipmentStatus?: string; batch?: Record<string, unknown> } = {}) {
       const shipmentRow = { id: 'shipment-1', orderId: 'order-1', type: 'ORIGINAL', status: shipmentStatus };
       shipmentChain = ormChain(shipmentRow);
       claimChain = ormChain(shipmentRow);
       claimChain.updateAll = jest.fn().mockResolvedValue([shipmentRow]);
-      orderChain = ormChain({ id: 'order-1', status: orderStatus });
+      orderChain = ormChain({ id: 'order-1', status: orderStatus, orderItems: [{ productId: 'product-1', batch }] });
       mockDb.orm.public.Shipment.where = jest.fn().mockImplementation((query: Record<string, unknown>) => {
         if ('superfreteOrderId' in query) return ormChain(linkedShipment);
         return 'status' in query ? claimChain : shipmentChain;
@@ -856,6 +860,29 @@ describe('ShipmentService', () => {
         ['order-1', 'SEPARATING', { actorUserId: 'admin-1' }],
         ['order-1', 'SHIPPED', { actorUserId: 'admin-1' }],
       ]);
+    });
+
+    it.each([
+      ['a PRE_SALE batch', { status: 'PRE_SALE', launchDate: '2999-01-01T00:00:00.000Z' }],
+      ['a SOLD_OUT batch whose launchDate is still in the future', { status: 'SOLD_OUT', launchDate: '2999-01-01T00:00:00.000Z' }],
+    ])('refuses with a conflict and changes nothing while an item is on %s', async (_label, batch) => {
+      given({ batch });
+
+      await expect(
+        ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-123' }, { actorUserId: 'admin-1' }),
+      ).rejects.toThrow(/pré-venda/);
+
+      expect(claimChain.updateAll).not.toHaveBeenCalled();
+      expect(orderChain.update).not.toHaveBeenCalled();
+      expect(mockAdvanceStatus).not.toHaveBeenCalled();
+    });
+
+    it('records the dispatch for a batch that sold out after launch (SOLD_OUT, date passed)', async () => {
+      given({ batch: { status: 'SOLD_OUT', launchDate: '2020-01-01T00:00:00.000Z' } });
+
+      await ShipmentService.recordExternalDispatch('order-1', { superfreteOrderId: 'sf-123' }, { actorUserId: 'admin-1' });
+
+      expect(mockAdvanceStatus).toHaveBeenCalledWith('order-1', 'SHIPPED', { actorUserId: 'admin-1' });
     });
 
     it('writes the shipment (tracking code) before moving the order to SHIPPED, whose shipped email reads it', async () => {

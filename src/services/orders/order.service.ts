@@ -783,7 +783,7 @@ export class OrderService {
         .include('orderItems', (items) => items.include('batch'))
         .first();
       const orderItems = (order?.orderItems ?? []) as Array<Record<string, unknown>>;
-      if (findUnlaunchedItem(orderItems)) return;
+      if (findUnlaunchedItem(orderItems, new Date())) return;
 
       const active = await FiscalService.getActiveDocument(orderId);
       if (active?.status === 'AUTHORIZED') return;

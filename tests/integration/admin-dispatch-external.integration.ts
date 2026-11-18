@@ -6,6 +6,7 @@ import { hashPassword } from '@/lib/auth/password';
 import { POST as dispatchExternalPOST } from '@/app/api/admin/orders/[id]/dispatch-external/route';
 import { PATCH as orderPATCH } from '@/app/api/admin/orders/[id]/route';
 import { SuperFreteService } from '@/services/shipping/superfrete.service';
+import { testCategoryId } from './fixtures/category';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -53,7 +54,56 @@ async function adminToken(): Promise<string> {
 }
 
 /** A paid order with a DRAFT shipment and, unless `withNfe: false`, an authorized NF-e. */
-async function seedPaidOrder({ withNfe = true, shipmentStatus = 'DRAFT' }: { withNfe?: boolean; shipmentStatus?: 'DRAFT' | 'LABEL_PURCHASED' } = {}) {
+/** One order item on a fresh product whose batch has the given status and launch date. */
+async function seedItem(orderId: string, status: 'ACTIVE' | 'PRE_SALE' | 'SOLD_OUT', launchDate: Date | null) {
+  const productId = crypto.randomUUID();
+  await db.orm.public.Product.create({
+    id: productId,
+    categoryId: await testCategoryId('oleos'),
+    tarotCard: 'A Estrela',
+    name: 'Óleo Essencial',
+    description: 'Um blend ritualístico.',
+    ingredients: 'Óleos vegetais e essenciais.',
+    volume: '10ml',
+    netWeight: '9g',
+    ritualGuidance: 'Aplique respirando fundo.',
+    aromaNotesJson: [{ name: 'Lavanda', description: 'Calmante.' }],
+    ritualPrePhrase: 'Antes de aplicar,',
+    ritualPhrase: 'respire fundo.',
+    ritualComplementaryText: 'Que seja.',
+    precautions: 'Evite contato com os olhos.',
+    compositionInci: 'Lavandula angustifolia oil',
+    ncm: '33019090',
+    cfop: '5102',
+    originCode: 0,
+    unidadeComercial: 'UN',
+    price: '50.00',
+    stock: 10,
+    updatedAt: new Date(),
+  });
+  const batchId = crypto.randomUUID();
+  await db.orm.public.Batch.create({
+    id: batchId,
+    productId,
+    totalQuantity: 10,
+    availableQuantity: 10,
+    regularPrice: '50.00',
+    status,
+    launchDate,
+    createdAt: new Date(),
+  });
+  await db.orm.public.OrderItem.create({ id: crypto.randomUUID(), orderId, productId, batchId, quantity: 1, price: '50.00' });
+}
+
+async function seedPaidOrder({
+  withNfe = true,
+  shipmentStatus = 'DRAFT',
+  batch,
+}: {
+  withNfe?: boolean;
+  shipmentStatus?: 'DRAFT' | 'LABEL_PURCHASED';
+  batch?: { status: 'ACTIVE' | 'PRE_SALE' | 'SOLD_OUT'; launchDate: Date | null };
+} = {}) {
   const orderId = crypto.randomUUID();
   const userId = crypto.randomUUID();
   await db.orm.public.User.create({
@@ -73,6 +123,7 @@ async function seedPaidOrder({ withNfe = true, shipmentStatus = 'DRAFT' }: { wit
     total: '115.00',
     updatedAt: new Date(),
   });
+  if (batch) await seedItem(orderId, batch.status, batch.launchDate);
   const shipmentId = crypto.randomUUID();
   await db.orm.public.Shipment.create({
     id: shipmentId,
@@ -181,6 +232,36 @@ describe('POST /api/admin/orders/[id]/dispatch-external — "Despachei por fora"
     expect(res.status).toBe(409);
     expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('PAYMENT_APPROVED');
     expect((await db.orm.public.Shipment.where({ id: shipmentId }).first())?.status).toBe('DRAFT');
+  });
+
+  it('refuses while an item is still in pre-sale (also a pre-sale sold out before its date), and nothing changes', async () => {
+    const token = await adminToken();
+    const future = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    for (const batch of [
+      { status: 'PRE_SALE' as const, launchDate: future },
+      { status: 'SOLD_OUT' as const, launchDate: future },
+    ]) {
+      const { orderId, shipmentId } = await seedPaidOrder({ batch });
+
+      const res = await dispatchExternal(token, orderId, { carrier: 'Correios', trackingCode: 'AA1' });
+
+      expect(res.status).toBe(409);
+      expect((await res.json()).error ?? '').toMatch(/pré-venda/);
+      expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('PAYMENT_APPROVED');
+      expect((await db.orm.public.Shipment.where({ id: shipmentId }).first())?.status).toBe('DRAFT');
+    }
+  });
+
+  it('records the dispatch of an order whose batch sold out after launch', async () => {
+    const token = await adminToken();
+    const { orderId } = await seedPaidOrder({
+      batch: { status: 'SOLD_OUT', launchDate: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+    });
+
+    const res = await dispatchExternal(token, orderId, { carrier: 'Correios', trackingCode: 'AA1' });
+
+    expect(res.status).toBe(200);
+    expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('SHIPPED');
   });
 
   it('two dispatches of the same order at once: one records it, the other is refused, and the recorded tracking survives', async () => {

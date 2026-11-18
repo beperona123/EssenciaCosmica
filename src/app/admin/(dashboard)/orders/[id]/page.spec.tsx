@@ -37,6 +37,7 @@ function order(overrides: Record<string, unknown> = {}) {
     total: 120,
     createdAt: '2026-10-01T00:00:00.000Z',
     orderItems: [],
+    launched: true,
     user: { id: 'user-1', name: 'Maria Silva', email: 'maria@example.com' },
     promotions: [],
     statusHistory: [],
@@ -340,6 +341,7 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
       ['the order is SHIPPED', order({ status: 'SHIPPED', fiscalDocument: manualDoc, shipment: { ...draftShipment, status: 'POSTED' } })],
       ['the order is unpaid', order({ status: 'AWAITING_PAYMENT' })],
       ['there is no shipment draft at all (the server would refuse it)', order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: null })],
+      ['an item batch has not launched yet (pre-sale)', order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: draftShipment, launched: false })],
     ])('is not offered when %s', async (_label, data) => {
       given(data);
 

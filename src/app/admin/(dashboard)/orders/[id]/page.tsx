@@ -76,6 +76,8 @@ interface Order {
   total: number;
   createdAt: string;
   orderItems: OrderItem[];
+  /** Every item's batch has launched (the dispatch rule); false hides "Despachei por fora". */
+  launched: boolean;
   user: { id: string; name: string; email: string } | null;
   promotions: OrderPromotion[];
   statusHistory: StatusHistory[];
@@ -163,10 +165,11 @@ export default function OrderDetailPage() {
       && !['AUTHORIZED', 'PENDING', 'PROCESSING'].includes(order.fiscalDocument?.status ?? '')
     : false;
   // "Despachei por fora" (D4): a paid, unshipped order whose shipment has no
-  // label yet. Without an authorized NF-e it shows, disabled, with the reason.
+  // label yet, every item launched. Without an authorized NF-e it shows, disabled, with the reason.
   const canRecordExternalDispatch = Boolean(
     order
       && (order.status === 'PAYMENT_APPROVED' || order.status === 'SEPARATING')
+      && order.launched
       && order.shipment
       && ['DRAFT', 'QUOTE_LOCKED'].includes(order.shipment.status),
   );

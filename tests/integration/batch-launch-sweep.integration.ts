@@ -95,6 +95,19 @@ describe('GET /api/cron/batch-launch-sweep (DB integration)', () => {
     expect(batch?.status).toBe('ACTIVE');
   });
 
+  it('two sweeps at once: both succeed and the batch ends ACTIVE with its stock untouched', async () => {
+    const productId = await seedProduct();
+    const batchId = await seedBatch(productId, { status: 'PRE_SALE', launchDate: PAST, availableQuantity: 5 });
+
+    const [a, b] = await Promise.all([call(SECRET), call(SECRET)]);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+
+    const batch = await db.orm.public.Batch.where({ id: batchId }).first();
+    expect(batch?.status).toBe('ACTIVE');
+    expect(batch?.availableQuantity).toBe(5);
+  });
+
   it('advances a due PRE_SALE batch with zero stock to SOLD_OUT', async () => {
     const productId = await seedProduct();
     const batchId = await seedBatch(productId, { status: 'PRE_SALE', launchDate: PAST, availableQuantity: 0 });
