@@ -1,7 +1,6 @@
 "use client";
 
 import React from 'react';
-import { cn } from '@/lib/utils';
 import { useFormContext } from 'react-hook-form';
 import { Typography } from '@/reusable/ui/typography';
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/reusable/ui/form';
@@ -12,7 +11,6 @@ import { CepInput } from '@/reusable/ui/form-inputs/CepInput';
 import { StateSelect } from '@/reusable/ui/form-inputs/StateSelect';
 import { maskedField } from '@/reusable/ui/form-inputs/maskedField';
 import { CepStatus } from '@/features/address/components/CepStatus';
-import { CEP_LOCKED_CLASS, CEP_LOCKED_NOTE } from '@/features/address/components/cepLock';
 import type { CepAutofill } from '@/features/address/hooks/useCepAutofill';
 import type { ProfileDetailsValues } from '../schemas/profileDetails.schema';
 
@@ -48,7 +46,6 @@ export function ProfileDetailsFields({ leadingPersonalFields, cepAutofill }: {
   cepAutofill?: CepAutofill;
 } = {}) {
   const { control } = useFormContext<ProfileDetailsValues>();
-  const isLocked = cepAutofill?.isLocked ?? false;
 
   return (
     <div className="flex flex-col gap-8 w-full">
@@ -88,10 +85,10 @@ export function ProfileDetailsFields({ leadingPersonalFields, cepAutofill }: {
         )} />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField control={control} name="city" render={({ field }) => (
-            <FormItem><FormLabel>Cidade</FormLabel><FormControl locked={isLocked} lockedNote={CEP_LOCKED_NOTE}><Input className={cn(FIELD_CLASS, isLocked && CEP_LOCKED_CLASS.dark)} placeholder="Cidade" readOnly={isLocked} {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
+            <FormItem><FormLabel>Cidade</FormLabel><FormControl><Input className={FIELD_CLASS} placeholder="Cidade" {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
           )} />
           <FormField control={control} name="state" render={({ field }) => (
-            <FormItem><FormLabel>Estado</FormLabel><FormControl locked={isLocked} lockedNote={CEP_LOCKED_NOTE}><StateSelect className={cn(FIELD_CLASS, isLocked && CEP_LOCKED_CLASS.dark)} locked={isLocked} {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
+            <FormItem><FormLabel>Estado</FormLabel><FormControl><StateSelect className={FIELD_CLASS} {...field} /></FormControl><FormMessage className={MESSAGE_CLASS} /></FormItem>
           )} />
         </div>
         <CepStatus cepAutofill={cepAutofill} className="text-[color:var(--color-text-on-image-dark)]" />

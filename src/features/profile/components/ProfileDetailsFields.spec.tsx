@@ -65,7 +65,7 @@ describe('ProfileDetailsFields — CEP autofill and the UF selector (address-cep
     expect(within(select).getAllByRole('option')).toHaveLength(28);
   });
 
-  it('typing a CEP fills the address and locks city and UF in a recessed style', async () => {
+  it('typing a CEP suggests the address and city and UF stay editable', async () => {
     lookup.mockResolvedValue({
       status: 'found',
       address: { cep: '01310100', street: 'Avenida Paulista', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP' },
@@ -78,21 +78,21 @@ describe('ProfileDetailsFields — CEP autofill and the UF selector (address-cep
     await waitFor(() => expect(screen.getByLabelText('Cidade')).toHaveValue('São Paulo'));
     expect(screen.getByLabelText('Rua')).toHaveValue('Avenida Paulista');
     expect(screen.getByLabelText('Bairro')).toHaveValue('Bela Vista');
-    expect(screen.getByLabelText('Cidade')).toHaveAttribute('readonly');
-    expect(screen.getByLabelText('Estado')).toHaveAttribute('readonly');
-    expect(screen.getByLabelText('Estado')).toHaveValue('SP — São Paulo');
-    expect(screen.getByLabelText('Rua')).not.toHaveAttribute('readonly');
-    // Recessed, not annotated (address-cep-autofill D5): no visible note, no
-    // dashed edge, a lock on each field, and the reason in its description.
-    expect(screen.queryByText('Cidade e estado preenchidos pelo CEP.')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Número')).toHaveFocus();
+    // `address-cep-suggest-not-lock`: a suggestion, never a lock.
+    expect(screen.getByLabelText('Estado').tagName).toBe('SELECT');
+    expect(screen.getByLabelText('Estado')).toHaveValue('SP');
     for (const label of ['Cidade', 'Estado']) {
       const field = screen.getByLabelText(label);
-      expect(field.className).not.toMatch(/border-dashed/);
-      expect(field).toHaveAccessibleDescription(/preenchido pelo CEP/i);
-      expect(field.parentElement?.querySelector('[data-locked-icon]')).not.toBeNull();
+      expect(field).not.toHaveAttribute('readonly');
+      expect(field).not.toHaveAccessibleDescription(/preenchido pelo CEP/i);
+      expect(field.parentElement?.querySelector('[data-locked-icon]')).toBeNull();
     }
-    expect(screen.getByLabelText('Rua')).not.toHaveAccessibleDescription(/preenchido pelo CEP/i);
-    expect(screen.getByLabelText('Número')).toHaveFocus();
+    await user.clear(screen.getByLabelText('Cidade'));
+    await user.type(screen.getByLabelText('Cidade'), 'Osasco');
+    expect(screen.getByLabelText('Cidade')).toHaveValue('Osasco');
+    await user.selectOptions(screen.getByLabelText('Estado'), 'RJ');
+    expect(screen.getByLabelText('Estado')).toHaveValue('RJ');
   });
 
   it('a lookup outage says so and leaves every field editable', async () => {

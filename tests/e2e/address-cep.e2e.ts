@@ -5,7 +5,7 @@ import { signInWithMockGoogle } from './google-oauth';
 import { VALID_CPF } from './buyer-fixtures';
 
 /**
- * `address-cep-autofill` — the CEP fills the address, a CEP that doesn't exist
+ * `address-cep-autofill` / `address-cep-suggest-not-lock` — the CEP suggests the address, a CEP that doesn't exist
  * blocks saving, an outage falls back to manual entry, and the UF is a list.
  * Runs on the MOCK_CEP_LOOKUP fixtures (playwright.config.ts): 01310-100 is
  * Avenida Paulista, São Paulo/SP; 99999-999 doesn't exist; 00000-001 is
@@ -47,7 +47,7 @@ async function typeCep(input: Locator, digits: string) {
 }
 
 test.describe('CEP autofill on /completar-perfil', () => {
-  test('a real CEP fills the address and locks city and UF; a missing one blocks saving', async ({ page }) => {
+  test('a real CEP suggests the address and leaves city and UF editable; a missing one blocks saving', async ({ page }) => {
     // A new Google account has no cpf/phone/address, so it lands here; a
     // complete profile would be redirected away (profile-field-edit-state D7).
     await signInWithMockGoogle(page, `cep-complete-${Date.now()}@test.com`);
@@ -61,11 +61,10 @@ test.describe('CEP autofill on /completar-perfil', () => {
     await expect(page.locator('input[name="neighborhood"]')).toHaveValue('Bela Vista');
     const city = page.locator('input[name="city"]');
     await expect(city).toHaveValue('São Paulo');
-    await expect(city).toHaveAttribute('readonly', '');
-    await expect(page.locator('input[name="state"]')).toHaveValue('SP — São Paulo');
-    // Recessed and locked, not annotated (address-cep-autofill D5).
-    await expect(page.getByText('Cidade e estado preenchidos pelo CEP.')).toHaveCount(0);
-    await expect(city).toHaveAccessibleDescription(/preenchido pelo CEP/i);
+    // `address-cep-suggest-not-lock`: a suggestion, never a lock.
+    await expect(city).not.toHaveAttribute('readonly', '');
+    await expect(page.locator('select[name="state"]')).toHaveValue('SP');
+    await expect(city).not.toHaveAccessibleDescription(/preenchido pelo CEP/i);
     await expect(page.locator('input[name="number"]')).toBeFocused();
 
     await typeCep(cep, '99999999');
@@ -86,15 +85,17 @@ test.describe('CEP autofill in the /perfil address book', () => {
     await expect(page.getByRole('heading', { name: 'Adicionar endereço' })).toBeVisible();
   }
 
-  test('a real CEP fills the form, and the saved card shows the looked-up street', async ({ page, request }) => {
+  test('a real CEP suggests the address, the buyer corrects the city, and the address is saved', async ({ page, request }) => {
     await registerAndSignIn(page, request, `cep-book-${Date.now()}@test.com`);
     await openNewAddress(page);
 
     await typeCep(page.getByLabel('CEP', { exact: true }), '01310100');
     await expect(page.getByLabel('Cidade', { exact: true })).toHaveValue('São Paulo');
-    await expect(page.getByLabel('Estado', { exact: true })).toHaveValue('SP — São Paulo');
+    await expect(page.getByRole('combobox', { name: 'Estado' })).toHaveValue('SP');
     await expect(page.getByLabel('Número', { exact: true })).toBeFocused();
     await page.getByLabel('Número', { exact: true }).fill('1000');
+    // Stale CEP data: the buyer knows better, and the server accepts the city.
+    await page.getByLabel('Cidade', { exact: true }).fill('Osasco');
 
     await page.getByRole('button', { name: 'Adicionar endereço' }).click();
     const modal = page.getByTestId('feedback-modal');
@@ -104,6 +105,7 @@ test.describe('CEP autofill in the /perfil address book', () => {
     await expect(modal).toBeHidden();
 
     await expect(page.getByText('Avenida Paulista, 1000')).toBeVisible();
+    await expect(page.getByText(/Osasco/).first()).toBeVisible();
   });
 
   test('when the lookup is unavailable, the buyer fills everything by hand and picks the UF from the list', async ({ page, request }) => {

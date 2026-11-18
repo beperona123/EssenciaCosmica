@@ -8,7 +8,6 @@ import { EditableSection } from '@/reusable/ui/EditableSection';
 import { EditableCepInput, EditableFieldItem, EditableInput, EditableStateSelect } from '@/reusable/ui/EditableField';
 import { useCepAutofill } from '@/features/address/hooks/useCepAutofill';
 import { CepStatus } from '@/features/address/components/CepStatus';
-import { CEP_LOCKED_CLASS, CEP_LOCKED_NOTE } from '@/features/address/components/cepLock';
 
 export interface AddressFormProps {
   initialData?: Partial<AddressData>;
@@ -48,7 +47,6 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText, onCa
     city: 'city',
     state: 'state',
   });
-  const isLocked = cepAutofill.isLocked;
 
   const defaultSubmitText = viewState === 'add' ? 'Adicionar endereço' : 'Salvar endereço';
 
@@ -132,13 +130,8 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText, onCa
               control={form.control}
               name="city"
               render={({ field }) => (
-                <EditableFieldItem label="Cidade" locked={isLocked} lockedNote={CEP_LOCKED_NOTE}>
-                  <EditableInput
-                    placeholder="Cidade"
-                    readOnly={isLocked}
-                    className={isLocked ? CEP_LOCKED_CLASS.light : undefined}
-                    {...field}
-                  />
+                <EditableFieldItem label="Cidade">
+                  <EditableInput placeholder="Cidade" {...field} />
                 </EditableFieldItem>
               )}
             />
@@ -146,12 +139,8 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText, onCa
               control={form.control}
               name="state"
               render={({ field }) => (
-                <EditableFieldItem label="Estado" locked={isLocked} lockedNote={CEP_LOCKED_NOTE}>
-                  <EditableStateSelect
-                    locked={isLocked}
-                    className={isLocked ? CEP_LOCKED_CLASS.light : undefined}
-                    {...field}
-                  />
+                <EditableFieldItem label="Estado">
+                  <EditableStateSelect {...field} />
                 </EditableFieldItem>
               )}
             />

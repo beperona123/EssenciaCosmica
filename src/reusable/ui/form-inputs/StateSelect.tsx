@@ -10,8 +10,6 @@ type SelectAttributes = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onC
 export interface StateSelectProps extends SelectAttributes, VariantProps<typeof inputVariants> {
   value?: string;
   onChange?: (uf: string) => void;
-  /** Set by the CEP lookup: the state is shown as read-only text. */
-  locked?: boolean;
 }
 
 const label = (uf: string) => `${uf} — ${stateName(uf)}`;
@@ -21,31 +19,12 @@ const label = (uf: string) => `${uf} — ${stateName(uf)}`;
  * (`address-cep-autofill`). A native `<select>`: phones open their own picker,
  * and the browser's address autofill fills it (`address-level1`).
  */
-export const StateSelect = React.forwardRef<HTMLSelectElement | HTMLInputElement, StateSelectProps>(
-  ({ value = '', onChange, locked = false, variant, className, ...props }, ref) => {
-    if (locked) {
-      // Same element contract as an input in view mode: readable, focusable,
-      // announced — never `disabled`.
-      const { id, name, onBlur, ...aria } = props;
-      return (
-        <input
-          ref={ref as React.Ref<HTMLInputElement>}
-          id={id}
-          name={name}
-          onBlur={onBlur as unknown as React.FocusEventHandler<HTMLInputElement>}
-          readOnly
-          value={value ? label(value) : ''}
-          aria-describedby={aria['aria-describedby']}
-          aria-invalid={aria['aria-invalid']}
-          className={cn(inputVariants({ variant }), 'cursor-default', className)}
-        />
-      );
-    }
-
+export const StateSelect = React.forwardRef<HTMLSelectElement, StateSelectProps>(
+  ({ value = '', onChange, variant, className, ...props }, ref) => {
     return (
       <div className="relative w-full">
         <select
-          ref={ref as React.Ref<HTMLSelectElement>}
+          ref={ref}
           autoComplete="address-level1"
           value={value}
           onChange={(event) => onChange?.(event.target.value)}
