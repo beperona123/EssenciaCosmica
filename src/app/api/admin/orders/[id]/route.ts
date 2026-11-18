@@ -11,6 +11,7 @@ import { PaymentExpiryService } from '@/services/payments/payment-expiry.service
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { S3Service } from '@/services/storage/s3.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';
+import { findUnlaunchedItem } from '@/services/orders/unlaunchedItem';
 import { logError } from '@/lib/log';
 
 /** Signed URL for a stored object, falling back to a provider-hosted URL (or `null`) when there's nothing to sign, or signing fails. */
@@ -40,7 +41,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
 
   const order = await db.orm.public.Order
     .where({ id })
-    .include('orderItems', (items) => items.include('product'))
+    .include('orderItems', (items) => items.include('product').include('batch'))
     .include('user')
     .include('promotions')
     .include('shippingQuote')
@@ -111,8 +112,11 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
     }))
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
-  // Each item names its product; the product row itself stays out of the response.
-  const orderItems = (order.orderItems ?? []).map(({ product, ...item }) => ({
+  // Each item names its product; the product and batch rows stay out of the response.
+  // `launched` is the shared launch rule (dispatch, ready filter, e-mail), so the page can hide
+  // "Despachei por fora" before the launch without re-deriving it.
+  const launched = !findUnlaunchedItem(order.orderItems ?? [], new Date());
+  const orderItems = (order.orderItems ?? []).map(({ product, batch: _batch, ...item }) => ({
     ...item,
     productName: product?.name ?? null,
   }));
@@ -124,6 +128,7 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
         ...reconciled,
         ...(freshOrder ?? {}),
         orderItems,
+        launched,
         promotions,
         statusHistory: sortedHistory,
         fiscalDocument: fiscalDocumentView,

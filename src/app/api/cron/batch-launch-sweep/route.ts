@@ -59,7 +59,25 @@ export const GET = apiHandler(async (req: NextRequest) => {
       skipped++;
       continue;
     }
-    await db.orm.public.Batch.where({ id: item.batchId }).update({ status: item.toStatus });
+    // Guarded write (design D3): only while the row is still `PRE_SALE` and still has the stock the
+    // plan was made on. Two sweeps at once, an admin edit, or a sale emptying the batch meanwhile
+    // leave zero rows written; the next run re-plans from the fresh row. A unique-index error on
+    // one row is logged and skipped instead of failing the whole sweep.
+    try {
+      const guarded = db.orm.public.Batch.where({ id: item.batchId, status: 'PRE_SALE' });
+      const written = await (item.toStatus === 'ACTIVE'
+        ? guarded.where((b) => b.availableQuantity.gt(0))
+        : guarded.where({ availableQuantity: 0 })
+      ).updateAll({ status: item.toStatus });
+      if (written.length === 0) {
+        skipped++;
+        continue;
+      }
+    } catch (error) {
+      logError('batch-launch-sweep', `skipping batch ${batch.id} — write failed`, error);
+      skipped++;
+      continue;
+    }
     advancedProductIds.push(batch.productId);
     advanced++;
   }

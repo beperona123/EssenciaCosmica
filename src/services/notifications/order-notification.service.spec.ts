@@ -186,6 +186,29 @@ describe('OrderNotificationService', () => {
       expect(body.htmlContent).toContain('Óleo Essencial Edição Especial');
     });
 
+    it.each([
+      ['SOLD_OUT with a past launchDate (sold out after launch)', { status: 'SOLD_OUT', launchDate: '2020-01-01T00:00:00.000Z' }, false],
+      ['SOLD_OUT with no launchDate', { status: 'SOLD_OUT', launchDate: null }, false],
+      ['SOLD_OUT with a future launchDate (pre-sale sold out early)', { status: 'SOLD_OUT', launchDate: '2999-01-01T00:00:00.000Z' }, true],
+    ])('picks the variant by the launch rule: %s', async (_label, batch, preSale) => {
+      const order = orderFixture({
+        orderItems: [
+          {
+            id: 'item-1',
+            productId: 'product-1',
+            product: { id: 'product-1', name: 'Óleo Esgotado Teste' },
+            batch: { id: 'batch-3', ...batch },
+          },
+        ],
+      });
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(order));
+
+      await sendOrderConfirmedEmail('order-1');
+
+      const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+      expect(html.includes('pré-venda')).toBe(preSale);
+    });
+
     it('dev-mode (no BREVO_API_KEY) logs instead of sending', async () => {
       delete process.env.BREVO_API_KEY;
       mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));

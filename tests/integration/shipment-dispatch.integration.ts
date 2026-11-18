@@ -59,7 +59,12 @@ async function adminToken(): Promise<string> {
   return accessToken;
 }
 
-async function seedProductWithBatch(batchStatus: 'ACTIVE' | 'PRE_SALE' = 'ACTIVE'): Promise<{ productId: string; batchId: string }> {
+type SeedBatchStatus = 'ACTIVE' | 'PRE_SALE' | 'SOLD_OUT';
+
+async function seedProductWithBatch(
+  batchStatus: SeedBatchStatus = 'ACTIVE',
+  launchDate: Date | null = null,
+): Promise<{ productId: string; batchId: string }> {
   const productId = crypto.randomUUID();
   await db.orm.public.Product.create({
     id: productId,
@@ -94,6 +99,7 @@ async function seedProductWithBatch(batchStatus: 'ACTIVE' | 'PRE_SALE' = 'ACTIVE
     availableQuantity: 10,
     regularPrice: '50.00',
     status: batchStatus,
+    launchDate,
     createdAt: new Date(),
   });
 
@@ -101,7 +107,10 @@ async function seedProductWithBatch(batchStatus: 'ACTIVE' | 'PRE_SALE' = 'ACTIVE
 }
 
 /** A shipment ready to dispatch: PAYMENT_APPROVED order, an ACTIVE-batch item (or `batchStatus`), an authorized NF-e, and a DRAFT shipment with one package. */
-async function seedDispatchableOrder(batchStatus: 'ACTIVE' | 'PRE_SALE' = 'ACTIVE'): Promise<{ orderId: string; shipmentId: string }> {
+async function seedDispatchableOrder(
+  batchStatus: SeedBatchStatus = 'ACTIVE',
+  launchDate: Date | null = null,
+): Promise<{ orderId: string; shipmentId: string }> {
   const userId = crypto.randomUUID();
   await db.orm.public.User.create({
     id: userId,
@@ -111,7 +120,7 @@ async function seedDispatchableOrder(batchStatus: 'ACTIVE' | 'PRE_SALE' = 'ACTIV
     updatedAt: new Date(),
   });
 
-  const { productId, batchId } = await seedProductWithBatch(batchStatus);
+  const { productId, batchId } = await seedProductWithBatch(batchStatus, launchDate);
 
   const orderId = crypto.randomUUID();
   await db.orm.public.Order.create({
@@ -309,6 +318,31 @@ describe('POST /api/admin/shipments/dispatch (DB integration)', () => {
     const tasks = await db.orm.public.AdminTask.where({ orderId, type: 'PRE_SALE_ITEM_PENDING' }).all();
     expect(tasks.length).toBeGreaterThanOrEqual(1);
   });
+
+  it('dispatches an order whose batch sold out after launch (SOLD_OUT, date passed or none) — regression: it used to be stuck', async () => {
+    const token = await adminToken();
+    const past = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const afterLaunch = await seedDispatchableOrder('SOLD_OUT', past);
+    const noDate = await seedDispatchableOrder('SOLD_OUT', null);
+
+    const res = await dispatch(token, [afterLaunch.shipmentId, noDate.shipmentId]);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    for (const r of body.data) {
+      expect(r.error).not.toBe('PRE_SALE_ITEM_PENDING');
+      expect(r.ok).toBe(true);
+    }
+  });
+
+  it('holds an order whose pre-sale batch sold out before its launch date (SOLD_OUT, future date)', async () => {
+    const token = await adminToken();
+    const future = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const { shipmentId } = await seedDispatchableOrder('SOLD_OUT', future);
+
+    const res = await dispatch(token, [shipmentId]);
+    const body = await res.json();
+    expect(body.data).toEqual([expect.objectContaining({ shipmentId, ok: false, error: 'PRE_SALE_ITEM_PENDING' })]);
+  });
 });
 
 describe('POST /api/admin/shipments/[id]/print (DB integration)', () => {
@@ -361,6 +395,19 @@ describe('GET /api/admin/orders?readyToDispatch=1 (DB integration)', () => {
     const after = await listOrders(token, { readyToDispatch: '1', limit: '100' });
     const afterBody = await after.json();
     expect(afterBody.data.some((o: { id: string }) => o.id === orderId)).toBe(true);
+  });
+
+  it('lists an order whose batch sold out after launch, and keeps one sold out before its future launch date out', async () => {
+    const token = await adminToken();
+    const past = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const future = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const launched = await seedDispatchableOrder('SOLD_OUT', past);
+    const held = await seedDispatchableOrder('SOLD_OUT', future);
+
+    const res = await listOrders(token, { readyToDispatch: '1', limit: '100' });
+    const ids = (await res.json()).data.map((o: { id: string }) => o.id);
+    expect(ids).toContain(launched.orderId);
+    expect(ids).not.toContain(held.orderId);
   });
 
   it('lists a fully-ready order with its shipmentId, for the bulk dispatch action', async () => {

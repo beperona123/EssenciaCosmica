@@ -5,6 +5,7 @@ import { sendTransactionalEmail } from '@/services/email/sendTransactionalEmail'
 import { escapeHtml } from '@/services/email/renderEmail';
 import { EMAIL_COLORS } from '@/services/email/brandColors';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
+import { isBatchLaunched, type LaunchableBatch } from '@/services/orders/unlaunchedItem';
 
 const brl = (n: number): string =>
   Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -143,9 +144,9 @@ async function loadOrderWithUserAndItems(orderId: string) {
 
 /**
  * Sends the buyer an order-confirmed email once `PAYMENT_APPROVED` — normal
- * variant, or a pre-sale variant naming any item whose linked `Batch` isn't
- * `ACTIVE` yet (see design D5: reads each `OrderItem.batch.status` directly,
- * not `resolveSellableBatch`).
+ * variant, or a pre-sale variant naming any item whose linked `Batch` has not
+ * launched yet (`isBatchLaunched`: `ACTIVE`, or `SOLD_OUT` past its `launchDate`;
+ * reads each `OrderItem.batch` directly, not `resolveSellableBatch`).
  */
 export async function sendOrderConfirmedEmail(orderId: string): Promise<void> {
   const order = await loadOrderWithUserAndItems(orderId);
@@ -153,7 +154,8 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<void> {
   const items = (order.orderItems ?? []) as Array<Record<string, unknown>>;
   const address = order.shippingAddress as Record<string, unknown> | null | undefined;
 
-  const unlaunched = items.filter((item) => (item.batch as Record<string, unknown> | null)?.status !== 'ACTIVE');
+  const now = new Date();
+  const unlaunched = items.filter((item) => !isBatchLaunched(item.batch as LaunchableBatch | null | undefined, now));
 
   const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
   const contentHtml = `

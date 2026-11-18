@@ -5,6 +5,7 @@ import { db } from '@/prisma/db';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';
 import { logError } from '@/lib/log';
+import { findUnlaunchedItem } from '@/services/orders/unlaunchedItem';
 
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
@@ -51,9 +52,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
         if (!fiscalDocuments.some((d) => d.status === 'AUTHORIZED')) return null;
 
         const items = await db.orm.public.OrderItem.where({ orderId: o.id }).include('batch').all();
-        const everyItemActive =
-          items.length > 0 && items.every((item) => (item.batch as { status?: string } | null)?.status === 'ACTIVE');
-        if (!everyItemActive) return null;
+        if (items.length === 0 || findUnlaunchedItem(items, new Date())) return null;
 
         shipmentIdByOrderId.set(o.id, shipment.id);
         packagingConfirmedByOrderId.set(o.id, Boolean(shipment.packagingConfirmedAt));
