@@ -7,6 +7,11 @@ import { useCartReservations } from '../../hooks/useCartReservations';
 
 jest.mock('@/store/useCartStore');
 jest.mock('../../hooks/useCartReservations');
+jest.mock('@/reusable/ui/TransitionLink', () => ({
+  TransitionLink: ({ children, href, ...rest }: { children: React.ReactNode; href: string } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a href={href} {...rest}>{children}</a>
+  ),
+}));
 
 const mockReserve = jest.fn();
 const mockUpdateQuantity = jest.fn();
