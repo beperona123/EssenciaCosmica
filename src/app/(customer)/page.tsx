@@ -1,12 +1,16 @@
+import { connection } from "next/server";
 import { FoundersSection } from "@/features/home/components/FoundersSection";
 import { HeroSection } from "@/features/home/components/HeroSection";
 import { DifferentialsSection } from "@/features/home/components/DifferentialsSection";
 import { FaqSection } from "@/features/home/components/FaqSection";
 import { getFeaturedProduct } from "@/services/products/featured-product.service";
 
-// home-featured-product-hero: the hero's product is resolved on the server from
+// home-featured-product-hero: the hero's product is resolved per request from
 // the cached catalog (tag CATALOG), so its link and remaining units are live.
 export default async function Home() {
+  // Render per request, like /produtos: a build-time prerender would freeze the hero's product and
+  // units and ignore catalog invalidations (the e2e showed a deleted product's link surviving).
+  await connection();
   const featured = await getFeaturedProduct();
   return (
     <main className="flex flex-col min-h-screen w-full overflow-hidden">
