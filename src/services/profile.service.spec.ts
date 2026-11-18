@@ -3,6 +3,10 @@ import { ProfileService } from './profile.service';
 import { db } from '@/prisma/db';
 import { NotFoundError } from '@/lib/errors';
 
+jest.mock('@/lib/redis', () => ({
+  redis: {},
+}));
+
 jest.mock('@/prisma/db', () => ({
   db: {
     transaction: jest.fn(),

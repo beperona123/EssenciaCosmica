@@ -22,6 +22,10 @@ const CATALOG_WRITE_ALLOWLIST = new Map<string, string>([
     'src/prisma/seed/devSeed.ts',
     'Seed runner executed via scripts/seed.ts which coordinates out-of-process cache invalidation via serverFreeInvalidate',
   ],
+  [
+    'src/services/products/productSlug.service.ts',
+    'Slug assignment helper called exclusively by POST /api/admin/products which calls invalidateCatalog()',
+  ],
 ]);
 
 const CATALOG_MODELS = ['Product', 'ProductMedia', 'Category', 'Batch'] as const;
