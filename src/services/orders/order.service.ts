@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
-import { INITIAL_ORDER_STATUS, OrderStatus } from '@/lib/constants/order-status';
+import { INITIAL_ORDER_STATUS, OrderStatus, PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 import type { DiscountType } from '@/lib/constants/promotion';
 import { isValidCpf, normalizeCpf } from '@/lib/cpf';
 import { PromotionService } from '@/services/promotions/promotion.service';
@@ -673,13 +673,14 @@ export class OrderService {
    * Contract: `specs/customer-order-lifecycle/spec.md`.
    */
   static async confirmPayment(orderId: string) {
-    const { order, changed } = await db.transaction(async (tx) => {
+    const { order, changed, productIds } = await db.transaction(async (tx) => {
       const plan = db.raw.sql`UPDATE "Order" SET status = 'PAYMENT_APPROVED', "updatedAt" = now() WHERE id = ${orderId} AND status = 'AWAITING_PAYMENT' RETURNING id`
         .returnsRow({ id: 'pg/text@1' })
         .build();
       let changed = false;
       for await (const _row of tx.query(plan)) changed = true;
 
+      let productIds: string[] = [];
       if (changed) {
         await tx.orm.public.OrderStatusHistory.create({
           id: crypto.randomUUID(),
@@ -687,15 +688,21 @@ export class OrderService {
           status: 'PAYMENT_APPROVED',
           actor: 'gateway',
         });
+        const items = await tx.orm.public.OrderItem.where({ orderId }).all();
+        productIds = [...new Set(items.map((item) => item.productId).filter((id): id is string => Boolean(id)))];
       }
 
       const order = await tx.orm.public.Order.where({ id: orderId }).first();
-      return { order, changed };
+      return { order, changed, productIds };
     });
 
     if (!order) throw new NotFoundError('Pedido não encontrado.');
 
     if (changed) {
+      // The order entered a paid status, so the sales ranking of its products moved
+      // (`storefront-live-data` "Sales changes refresh the listing order"). After commit, once:
+      // a duplicate confirmation changes no row and never reaches here.
+      await invalidateCatalog(productIds);
       sendOrderConfirmedEmail(orderId).catch((err) => {
         logError('order.service', `sendOrderConfirmedEmail failed for order ${orderId}`, err);
       });
@@ -899,11 +906,14 @@ export class OrderService {
 
       let returnedStock = false;
       const returnedProductIds: string[] = [];
-      if (['AWAITING_PAYMENT', 'PAYMENT_APPROVED', 'SEPARATING'].includes(currentOrder.status)) {
+      const returnsStock = ['AWAITING_PAYMENT', 'PAYMENT_APPROVED', 'SEPARATING'].includes(currentOrder.status);
+      // Leaving a paid status (even SHIPPED, which returns no stock) moves the sales ranking.
+      const leavesPaid = (PAID_ORDER_STATUSES as readonly string[]).includes(currentOrder.status);
+      if (returnsStock || leavesPaid) {
          const items = await tx.orm.public.OrderItem.where({ orderId }).all();
          for (const item of items) {
            if (item.productId) returnedProductIds.push(item.productId);
-           if (item.batchId) {
+           if (returnsStock && item.batchId) {
              const batch = await tx.orm.public.Batch.where({ id: item.batchId }).first();
              if (batch) {
                await tx.orm.public.Batch.where({ id: item.batchId }).update({
@@ -912,7 +922,7 @@ export class OrderService {
              }
            }
          }
-         returnedStock = true;
+         returnedStock = returnsStock;
       }
 
       const order = await tx.orm.public.Order.where({ id: orderId }).first();
@@ -920,7 +930,7 @@ export class OrderService {
     });
 
     if (changed) {
-      if (returnedStock && returnedProductIds.length > 0) {
+      if (returnedProductIds.length > 0) {
         await invalidateCatalog(returnedProductIds);
       }
       await this.cascadeCancel(orderId, reason);
