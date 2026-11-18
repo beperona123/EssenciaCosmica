@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import { PublicHeader } from './PublicHeader';
 import { useCartStore } from '@/store/useCartStore';
 
@@ -40,6 +40,49 @@ describe('PublicHeader cart drawer sync', () => {
     });
 
     expect(screen.getAllByTestId('mock-dropdown')[0]).toHaveAttribute('data-active-menu', 'none');
+  });
+});
+
+// fix-e2e-desktop-cart-drawer-flake: on desktop, hovering opened the menu and a
+// click 500 ms or more later toggled it closed again, so a buyer (or Playwright,
+// which hovers before it clicks) saw the drawer open and vanish. Menus now open
+// and close on click only (the owner's C3 decision in storefront-header-seams-and-menus).
+describe('PublicHeader desktop menus open on click only', () => {
+  const originalWidth = window.innerWidth;
+  beforeEach(() => {
+    useCartStore.setState({ items: [], isCartDrawerOpen: false });
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+  });
+
+  it.each([
+    ['cart', 'header-cart-trigger', 0],
+    ['auth', 'profile-menu-trigger', 1],
+  ] as const)('%s: hovering opens nothing, and a click after a long hover opens the menu and keeps it open', (menu, testId, index) => {
+    render(<PublicHeader />);
+    const trigger = screen.getByTestId(testId);
+    const dropdown = () => screen.getAllByTestId('mock-dropdown')[index];
+
+    fireEvent.mouseEnter(trigger.parentElement!);
+    expect(dropdown()).toHaveAttribute('data-active-menu', 'none');
+
+    act(() => {
+      jest.advanceTimersByTime(800);
+    });
+    fireEvent.click(trigger);
+    expect(dropdown()).toHaveAttribute('data-active-menu', menu);
+
+    act(() => {
+      jest.advanceTimersByTime(800);
+    });
+    expect(dropdown()).toHaveAttribute('data-active-menu', menu);
+
+    fireEvent.click(trigger);
+    expect(dropdown()).toHaveAttribute('data-active-menu', 'none');
   });
 });
 

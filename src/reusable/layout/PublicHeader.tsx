@@ -51,8 +51,6 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
   const isHidden = animateIntro && !isRevealed;
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const lastCartHoverRef = useRef<number>(0);
-  const lastAuthHoverRef = useRef<number>(0);
 
   const clearMenuTimer = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -140,13 +138,9 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
             {/* Cart Trigger Group */}
             <div
               className="relative flex items-center justify-center"
-              onMouseEnter={() => {
-                if (typeof window !== 'undefined' && window.innerWidth > 1024 && activeMenu !== 'auth') {
-                  lastCartHoverRef.current = Date.now();
-                  clearMenuTimer();
-                  handleSetActiveMenu('cart');
-                }
-              }}
+              // Click-only menus (fix-e2e-desktop-cart-drawer-flake): hovering
+              // only keeps an open menu from closing on its leave timer.
+              onMouseEnter={clearMenuTimer}
               onMouseLeave={startMenuTimer}
             >
               <button
@@ -154,10 +148,6 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                 aria-label="Abrir carrinho"
                 className={`relative z-50 text-[color:var(--color-text-on-image-dark)] transition-colors cursor-pointer ${activeMenu === 'cart' ? 'drop-shadow-[0_0_12px_var(--color-surface)]' : 'hover:drop-shadow-[0_0_12px_var(--color-surface)] drop-shadow-sm/60 md:drop-shadow-md/60'}`}
                 onClick={() => {
-                  if (Date.now() - lastCartHoverRef.current < 500) {
-                    handleSetActiveMenu('cart');
-                    return;
-                  }
                   if (activeMenu === 'cart') {
                     handleSetActiveMenu('none');
                   } else {
@@ -198,22 +188,12 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
             {/* Auth Trigger Group */}
             <div
               className="relative flex items-center justify-center"
-              onMouseEnter={() => {
-                if (typeof window !== 'undefined' && window.innerWidth > 1024 && !isCartDrawerOpen) {
-                  lastAuthHoverRef.current = Date.now();
-                  clearMenuTimer();
-                  handleSetActiveMenu('auth');
-                }
-              }}
+              onMouseEnter={clearMenuTimer}
               onMouseLeave={startMenuTimer}
             >
               <button
                 className={`relative z-50 flex items-end justify-center gap-1 text-[color:var(--color-text-on-image-dark)] transition-colors cursor-pointer ${activeMenu === 'auth' ? 'drop-shadow-[0_0_12px_var(--color-surface)]' : 'hover:drop-shadow-[0_0_12px_var(--color-surface)] drop-shadow-sm/60 md:drop-shadow-md/60'}`}
                 onClick={() => {
-                  if (Date.now() - lastAuthHoverRef.current < 500) {
-                    handleSetActiveMenu('auth');
-                    return;
-                  }
                   if (activeMenu === 'auth') {
                     handleSetActiveMenu('none');
                   } else {
