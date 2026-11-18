@@ -696,13 +696,14 @@ test.describe('Checkout address and quote guards', () => {
 test.describe('Storefront links to the product', () => {
   test('the catalog name and a cart line open the product page', async ({ page }) => {
     const { productId } = await seedBatch(50);
+    // seedCart only writes an empty storage, so it must run before the first page.
+    await seedCart(page, cartStorage(productId, 1));
     await page.goto('/produtos');
     const nameLink = page.locator(`a[href="/produtos/${productId}"]`).filter({ hasText: PRODUCT_NAME }).first();
     await expect(nameLink).toBeVisible({ timeout: 15000 });
     await nameLink.click();
     await expect(page).toHaveURL(new RegExp(`/produtos/${productId}$`), { timeout: 15000 });
 
-    await seedCart(page, cartStorage(productId, 1));
     await page.goto('/carrinho');
     const lineLink = page.locator(`main a[href="/produtos/${productId}"]`).filter({ hasText: PRODUCT_NAME }).first();
     await expect(lineLink).toBeVisible();
