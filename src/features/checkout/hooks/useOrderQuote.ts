@@ -36,14 +36,19 @@ export function useOrderQuote(isAuthenticated: boolean) {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [isQuoting, setIsQuoting] = useState(false);
+  // The automatic quote (address/cart change or retry) failed: payment stays
+  // off and the summary offers "Tentar de novo" instead of a stale price.
+  const [quoteFailed, setQuoteFailed] = useState(false);
   const { pending: isApplyingCoupon, run: runApplyCoupon } = useAsyncGuard();
   const requestSeq = useRef(0);
 
   const canQuote = isAuthenticated && !!selectedAddressId && items.length > 0;
 
-  const fetchQuote = useCallback(
-    async (codes: string[], shippingServiceId?: number): Promise<Quote | null> => {
-      if (!canQuote) return null;
+  type QuoteOutcome = { quote: Quote } | { failed: true } | { superseded: true };
+
+  const requestQuote = useCallback(
+    async (codes: string[], shippingServiceId?: number): Promise<QuoteOutcome> => {
+      if (!canQuote) return { superseded: true };
       const seq = ++requestSeq.current;
       setIsQuoting(true);
       try {
@@ -53,15 +58,38 @@ export function useOrderQuote(isAuthenticated: boolean) {
           lines: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
           shippingServiceId,
         });
-        if (seq !== requestSeq.current) return null; // superseded by a newer request
-        return res.data.data as Quote;
+        if (seq !== requestSeq.current) return { superseded: true }; // a newer request owns the state
+        return { quote: res.data.data as Quote };
       } catch {
-        return null;
+        return seq === requestSeq.current ? { failed: true } : { superseded: true };
       } finally {
         if (seq === requestSeq.current) setIsQuoting(false);
       }
     },
     [canQuote, selectedAddressId, items],
+  );
+
+  const fetchQuote = useCallback(
+    async (codes: string[], shippingServiceId?: number): Promise<Quote | null> => {
+      const outcome = await requestQuote(codes, shippingServiceId);
+      return 'quote' in outcome ? outcome.quote : null;
+    },
+    [requestQuote],
+  );
+
+  const refreshQuote = useCallback(
+    async (codes: string[], shippingServiceId?: number) => {
+      setQuoteFailed(false);
+      const outcome = await requestQuote(codes, shippingServiceId);
+      if ('quote' in outcome) {
+        setQuote(outcome.quote);
+        setSelectedServiceId(outcome.quote.shippingServiceId);
+      } else if ('failed' in outcome) {
+        setQuote(null);
+        setQuoteFailed(true);
+      }
+    },
+    [requestQuote],
   );
 
   useEffect(() => {
@@ -71,13 +99,10 @@ export function useOrderQuote(isAuthenticated: boolean) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setQuote(null);
       setSelectedServiceId(null);
+      setQuoteFailed(false);
       return;
     }
-    fetchQuote(couponCodes, selectedServiceId ?? undefined).then((q) => {
-      if (!q) return;
-      setQuote(q);
-      setSelectedServiceId(q.shippingServiceId);
-    });
+    void refreshQuote(couponCodes, selectedServiceId ?? undefined);
     // couponCodes/selectedServiceId are intentionally excluded — coupon and
     // shipping-selection handlers each manage their own quote round-trip.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -120,11 +145,15 @@ export function useOrderQuote(isAuthenticated: boolean) {
     if (updated) setQuote(updated);
   };
 
+  const retryQuote = () => refreshQuote(couponCodes, selectedServiceId ?? undefined);
+
   return {
     quote,
     couponCodes,
     selectedServiceId,
     isQuoting,
+    quoteFailed,
+    retryQuote,
     isApplyingCoupon,
     applyCoupon,
     selectShipping,

@@ -6,9 +6,14 @@ import { ValidationError } from '@/lib/errors';
 import { OrderService } from '@/services/orders/order.service';
 import { CART_TOKEN_COOKIE } from '@/lib/constants/cart-reservation';
 
+// pt-BR copy on every field: the first issue's message reaches the buyer as a
+// toast, so no Zod default ("Invalid input: expected number...") may leak.
 const lineSchema = z.object({
-  productId: z.string().min(1),
-  quantity: z.number().int().positive(),
+  productId: z.string({ error: 'Produto inválido.' }).min(1, { error: 'Produto inválido.' }),
+  quantity: z
+    .number({ error: 'Quantidade inválida.' })
+    .int({ error: 'Quantidade inválida.' })
+    .positive({ error: 'Quantidade inválida.' }),
 });
 
 // `shipping` is intentionally not part of this schema — a client-supplied
@@ -16,11 +21,17 @@ const lineSchema = z.object({
 // server-computed carrier quote (see `checkout-shipping-quote`). `cpf` is
 // validated (format + check digits) only when the buyer has none on file.
 const createOrderSchema = z.object({
-  addressId: z.string().min(1),
-  couponCodes: z.array(z.string()).default([]),
-  lines: z.array(lineSchema).min(1),
-  shippingServiceId: z.number().int(),
-  cpf: z.string().optional(),
+  addressId: z
+    .string({ error: 'Selecione um endereço de entrega.' })
+    .min(1, { error: 'Selecione um endereço de entrega.' }),
+  couponCodes: z.array(z.string({ error: 'Cupom inválido.' }), { error: 'Cupom inválido.' }).default([]),
+  lines: z
+    .array(lineSchema, { error: 'Seu carrinho está vazio.' })
+    .min(1, { error: 'Seu carrinho está vazio.' }),
+  shippingServiceId: z
+    .number({ error: 'Escolha uma opção de frete antes de pagar.' })
+    .int({ error: 'Escolha uma opção de frete antes de pagar.' }),
+  cpf: z.string({ error: 'CPF inválido.' }).optional(),
 });
 
 /**
