@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
-import { NotFoundError, AuthorizationError } from '@/lib/errors';
+import { NotFoundError, AuthorizationError, ValidationError } from '@/lib/errors';
+import { RateLimiter } from '@/lib/rateLimiter';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
 import { normalizeCpf } from '@/lib/cpf';
 import { termsAcceptanceRecord } from '@/lib/legal/termsVersion';
@@ -63,14 +64,44 @@ export class ProfileService {
     });
   }
 
-  static async changePassword(userId: string, oldPasswordRaw: string, newPasswordRaw: string) {
+  private static async passwordHashOf(userId: string): Promise<string> {
     const user = await db.orm.public.User.where({ id: userId }).first();
     if (!user) throw new NotFoundError('Usuário não encontrado');
     if (!user.passwordHash) throw new AuthorizationError('Usuário não tem senha (pode ser login social)');
+    return user.passwordHash;
+  }
 
-    const isMatch = await comparePassword(oldPasswordRaw, user.passwordHash);
+  /**
+   * Step 1 of the password change (`profile-security-password-flow` S1): only
+   * checks the current password, with the login's limits (5 per account, 15
+   * per IP, 15 minutes), so the form can stay on step 1 when it is wrong.
+   */
+  static async verifyCurrentPassword(userId: string, passwordRaw: string, ip?: string): Promise<void> {
+    await RateLimiter.check({
+      prefix: 'password_verify',
+      ip,
+      identifier: userId,
+      ipLimit: 15,
+      identifierLimit: 5,
+      windowSeconds: 900,
+    });
+    const passwordHash = await this.passwordHashOf(userId);
+    if (!(await comparePassword(passwordRaw, passwordHash))) {
+      throw new AuthorizationError('Senha atual incorreta');
+    }
+    await RateLimiter.reset('password_verify', userId, ip);
+  }
+
+  static async changePassword(userId: string, oldPasswordRaw: string, newPasswordRaw: string) {
+    const passwordHash = await this.passwordHashOf(userId);
+
+    const isMatch = await comparePassword(oldPasswordRaw, passwordHash);
     if (!isMatch) {
       throw new AuthorizationError('Senha atual incorreta');
+    }
+    // S2: reusing the current password is not a change.
+    if (await comparePassword(newPasswordRaw, passwordHash)) {
+      throw new ValidationError('A nova senha precisa ser diferente da atual.');
     }
 
     const newHash = await hashPassword(newPasswordRaw);

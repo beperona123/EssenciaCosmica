@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
+import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -19,7 +21,10 @@ import {
   FormMessage,
 } from '@/reusable/ui/form';
 
-import { changePasswordAction } from '@/actions/profileActions';
+import { changePasswordAction, verifyCurrentPasswordAction } from '@/actions/profileActions';
+
+// S3: the profile's inputs read as transparent on the paper, not white boxes.
+const FIELD_CLASS = 'bg-transparent backdrop-blur-none';
 
 export function SecuritySection() {
   const [step, setStep] = useState(0);
@@ -48,10 +53,30 @@ export function SecuritySection() {
     mode: 'onChange',
   });
 
-  const onCurrentPasswordSubmit = (data: { currentPassword: string }) => {
-    setOldPassword(data.currentPassword);
-    setStep(1);
-  };
+  const { pending: isVerifying, run: runVerify } = useAsyncGuard();
+
+  const resetFlow = React.useCallback(() => {
+    setStep(0);
+    setOldPassword('');
+    currentPasswordForm.reset();
+    newPasswordForm.reset();
+  }, [currentPasswordForm, newPasswordForm]);
+
+  // S1: the section is a cached route; when the buyer switches to another
+  // section it is hidden (effects clean up) and must come back at step 1.
+  useLayoutEffect(() => resetFlow, [resetFlow]);
+
+  // S1: check the current password before step 2, so a wrong one stays here.
+  const onCurrentPasswordSubmit = (data: { currentPassword: string }) =>
+    runVerify(async () => {
+      const res = await verifyCurrentPasswordAction(data.currentPassword);
+      if ('error' in res) {
+        currentPasswordForm.setError('currentPassword', { type: 'server', message: res.error });
+        return;
+      }
+      setOldPassword(data.currentPassword);
+      setStep(1);
+    });
 
   const onNewPasswordSubmit = (data: { password: string; confirmPassword: string }) => {
     setModalState({
@@ -84,10 +109,7 @@ export function SecuritySection() {
             type: 'success',
             onConfirm: () => {
               setModalState(prev => ({ ...prev, isOpen: false }));
-              setStep(0);
-              setOldPassword('');
-              currentPasswordForm.reset();
-              newPasswordForm.reset();
+              resetFlow();
             },
             onCancel: undefined,
           });
@@ -117,14 +139,20 @@ export function SecuritySection() {
                   <FormItem className="text-umber">
                     <FormLabel className="font-label text-umber">Senha Atual</FormLabel>
                     <FormControl>
-                      <PasswordInput variant="editOnLight" placeholder="Sua senha atual" {...field} />
+                      <PasswordInput variant="editOnLight" className={FIELD_CLASS} placeholder="Sua senha atual" {...field} />
                     </FormControl>
                     <FormMessage className="text-error" />
                   </FormItem>
                 )}
               />
               <div className="w-full">
-                <Button type="submit" variant="modal" size="modal" disabled={!currentPasswordForm.formState.isValid}>
+                <Button
+                  type="submit"
+                  variant="modal"
+                  size="modal"
+                  disabled={!currentPasswordForm.formState.isValid || isVerifying}
+                  isLoading={isVerifying}
+                >
                   Verificar Senha
                 </Button>
               </div>
@@ -135,9 +163,19 @@ export function SecuritySection() {
 
       {step === 1 && (
         <div className="flex flex-col gap-4">
-          <Typography variant="h4" color="light-bg" className="font-normal font-body">
-            Redefina sua Senha
-          </Typography>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={resetFlow}
+              className="p-2 -ml-2 hover:bg-black/5 rounded-full transition-colors cursor-pointer"
+              aria-label="Voltar"
+            >
+              <ArrowLeft className="w-6 h-6 text-black" />
+            </button>
+            <Typography variant="h4" color="light-bg" className="font-normal font-body">
+              Redefina sua Senha
+            </Typography>
+          </div>
 
           <Form {...newPasswordForm}>
             <form onSubmit={newPasswordForm.handleSubmit(onNewPasswordSubmit)} className="space-y-6">
@@ -148,7 +186,7 @@ export function SecuritySection() {
                   <FormItem className="text-umber">
                     <FormLabel className="font-label text-umber">Nova Senha</FormLabel>
                     <FormControl>
-                      <PasswordInput variant="editOnLight" placeholder="Sua nova senha" {...field} />
+                      <PasswordInput variant="editOnLight" className={FIELD_CLASS} placeholder="Sua nova senha" {...field} />
                     </FormControl>
                     <PasswordRequirements variant="onLightBG" password={field.value} />
                   </FormItem>
@@ -162,7 +200,7 @@ export function SecuritySection() {
                   <FormItem className="text-umber">
                     <FormLabel className="font-label text-umber">Confirme a nova senha</FormLabel>
                     <FormControl>
-                      <PasswordInput variant="editOnLight" placeholder="Confirme a nova senha" {...field} />
+                      <PasswordInput variant="editOnLight" className={FIELD_CLASS} placeholder="Confirme a nova senha" {...field} />
                     </FormControl>
                     <FormMessage className="text-error" />
                   </FormItem>
