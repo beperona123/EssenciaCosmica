@@ -10,6 +10,7 @@ import { Typography } from '@/reusable/ui/typography';
 import { buttonVariants } from '@/reusable/ui/button';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { productHref } from '@/features/products/lib/productHref';
 
 interface ProductCardProps {
   product: StorefrontProduct;
@@ -18,7 +19,7 @@ interface ProductCardProps {
 export function ProductCard({ product }: ProductCardProps) {
   const [isHovered, setIsHovered] = useState(false);
   const transition = useOptionalTransition();
-  const detailHref = `/produtos/${product.id}`;
+  const detailHref = productHref(product);
   const isOpening = transition?.pendingHref === detailHref;
   const isOutOfStock = product.saleState === 'OUT_OF_STOCK';
   const isPreSale = product.saleState === 'PRE_SALE';
@@ -33,7 +34,7 @@ export function ProductCard({ product }: ProductCardProps) {
       onMouseEnter={() => !isOutOfStock && setIsHovered(true)}
       onMouseLeave={() => !isOutOfStock && setIsHovered(false)}
     >
-      <TransitionLink href={`/produtos/${product.id}`} className="block relative w-full lg:w-[55%] shrink-0 aspect-[16/9] overflow-hidden rounded-lg bg-surface-container">
+      <TransitionLink href={detailHref} className="block relative w-full lg:w-[55%] shrink-0 aspect-[16/9] overflow-hidden rounded-lg bg-surface-container">
         {/* Imagem Estática ou GIF animado */}
         {product.media.cardImage ? (
             <motion.img

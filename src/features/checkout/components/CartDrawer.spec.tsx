@@ -25,7 +25,7 @@ jest.mock('framer-motion', () => {
 });
 
 const ITEMS = [
-  { productId: 'p1', name: 'Desejo', category: 'Blend de Óleos Essenciais', image: '/media/a.jpg', price: 102, quantity: 1 },
+  { productId: 'p1', slug: 'desejo', name: 'Desejo', category: 'Blend de Óleos Essenciais', image: '/media/a.jpg', price: 102, quantity: 1 },
   { productId: 'p2', name: 'Calma', category: 'Blend de Óleos Essenciais', image: '/media/b.jpg', price: 90, quantity: 2 },
 ];
 
@@ -201,7 +201,9 @@ describe('CartDrawer empty states', () => {
     render(<CartDrawer isOpen onClose={onClose} />);
     const links = screen.getAllByRole('link', { name: 'Desejo' });
     expect(links.length).toBeGreaterThanOrEqual(2);
-    for (const link of links) expect(link).toHaveAttribute('href', '/produtos/p1');
+    for (const link of links) expect(link).toHaveAttribute('href', '/produtos/desejo');
+    // A line saved before slugs existed carries no slug and still links by id.
+    for (const link of screen.getAllByRole('link', { name: 'Calma' })) expect(link).toHaveAttribute('href', '/produtos/p2');
     fireEvent.click(links[0]);
     expect(onClose).toHaveBeenCalled();
   });

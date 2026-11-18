@@ -27,6 +27,7 @@ jest.mock('framer-motion', () => {
 
 const baseProduct: StorefrontProduct = {
   id: 'prod-1',
+  slug: 'desejo',
   name: 'Desejo',
   category: 'Blend de Óleos Essenciais',
   aromaNotesJson: [
@@ -77,10 +78,10 @@ describe('ProductCard', () => {
   // storefront-links-and-cards U-12: the CTA is the link itself (no <button>
   // inside <a>), and it still shows pending feedback while its href navigates.
   it('shows immediate pending feedback on the CTA link when its href is navigating', () => {
-    mockPendingHref = '/produtos/prod-1';
+    mockPendingHref = '/produtos/desejo';
     render(<ProductCard product={baseProduct} />);
     const cta = screen.getByRole('link', { name: /conhecer o produto/i });
-    expect(cta).toHaveAttribute('href', '/produtos/prod-1');
+    expect(cta).toHaveAttribute('href', '/produtos/desejo');
     expect(cta).toHaveAttribute('aria-busy', 'true');
     mockPendingHref = null;
   });
@@ -96,7 +97,7 @@ describe('ProductCard', () => {
     render(<ProductCard product={baseProduct} />);
     const links = screen.getAllByRole('link', { name: 'Desejo' });
     expect(links.length).toBeGreaterThanOrEqual(2);
-    for (const link of links) expect(link).toHaveAttribute('href', '/produtos/prod-1');
+    for (const link of links) expect(link).toHaveAttribute('href', '/produtos/desejo');
   });
 
   it('keeps the card image on hover when the product has no GIF (U-09)', () => {
