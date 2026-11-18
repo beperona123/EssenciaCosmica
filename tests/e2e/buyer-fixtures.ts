@@ -58,8 +58,27 @@ export async function seedProduct(name: string): Promise<string> {
     compositionInci: 'Lavandula angustifolia oil',
     price: '80',
     stock: 100,
+    ncm: '33029019',
+    cfop: '5102',
+    originCode: 0,
     updatedAt: new Date(),
   });
+  // product-media-required-to-sell: a product on sale has complete media
+  // (1 catalog photo, 1 hover image, 6 carousel photos). Local assets, so no 404s.
+  const media: Array<['CATALOG_PHOTO' | 'CATALOG_GIF' | 'CAROUSEL_PHOTO', number]> = [
+    ['CATALOG_PHOTO', 0],
+    ['CATALOG_GIF', 0],
+    ...Array.from({ length: 6 }, (_, i): ['CAROUSEL_PHOTO', number] => ['CAROUSEL_PHOTO', i]),
+  ];
+  for (const [mediaType, displayOrder] of media) {
+    await db.orm.public.ProductMedia.create({
+      id: crypto.randomUUID(),
+      productId,
+      url: '/images/tile_bottom.png',
+      mediaType,
+      displayOrder,
+    });
+  }
   await db.orm.public.Batch.create({
     id: crypto.randomUUID(),
     productId,
