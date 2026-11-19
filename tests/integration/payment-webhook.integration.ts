@@ -332,7 +332,7 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
 
     expect(status).toBe(200);
     expect(data?.status).toBe('PAYMENT_APPROVED');
-    expect(warn.some((msg) => msg.includes('Seu pedido foi confirmado'))).toBe(true);
+    expect(warn.some((msg) => msg.includes(`Pedido #${orderId} confirmado`))).toBe(true);
     expect(warn.some((msg) => msg.includes('Pagamento confirmado'))).toBe(false);
     expect(error.some((msg) => msg.includes('sendOrderConfirmedEmail') || msg.includes('sendAdminOrderConfirmedEmail'))).toBe(false);
   });
@@ -353,7 +353,7 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
 
     expect(status).toBe(200);
     expect(data?.status).toBe('PAYMENT_APPROVED');
-    expect(warn.some((msg) => msg.includes('Seu pedido foi confirmado'))).toBe(true);
+    expect(warn.some((msg) => msg.includes(`Pedido #${orderId} confirmado`))).toBe(true);
     expect(warn.some((msg) => msg.includes('Pagamento confirmado'))).toBe(true);
     expect(error.some((msg) => msg.includes('sendOrderConfirmedEmail') || msg.includes('sendAdminOrderConfirmedEmail'))).toBe(false);
   });

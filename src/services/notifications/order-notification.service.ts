@@ -100,6 +100,16 @@ function formatOrderId(id: string): string {
   return `#${id}`;
 }
 
+/** Inline-styled link for email-client safety (mail clients strip head styles and default unstyled `<a>` to low-contrast blue on `#721F93`). */
+function cardLink(href: string, label: string): string {
+  return `<a href="${escapeHtml(href)}" style="color:${EMAIL_COLORS.pureWhite};text-decoration:underline;">${escapeHtml(label)}</a>`;
+}
+
+function orderDetailUrl(orderId: string, scope: 'buyer' | 'admin'): string {
+  const path = scope === 'admin' ? 'admin/orders' : 'perfil/pedidos';
+  return `${publicAppUrl()}/${path}/${encodeURIComponent(orderId)}`;
+}
+
 /** First given name, for a personal greeting rather than a full legal name. */
 function firstName(fullName: string): string {
   return fullName.trim().split(/\s+/)[0];
@@ -157,37 +167,41 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<void> {
   const now = new Date();
   const unlaunched = items.filter((item) => !isBatchLaunched(item.batch as LaunchableBatch | null | undefined, now));
 
-  const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
+  const id = String(order.id ?? '');
+  const displayId = escapeHtml(formatOrderId(id));
+  const link = orderDetailUrl(id, 'buyer');
   const contentHtml = `
     ${greeting(user.name as string)}
-    <p>Recebemos o seu pagamento, e o pedido <strong>${formatOrderId(order.id as string)}</strong> já está sendo preparado. Embalamos tudo à mão, com carinho.</p>
+    <p>Recebemos o seu pagamento, e o pedido <strong>${displayId}</strong> já está sendo preparado. Embalamos tudo à mão, com carinho.</p>
     ${preSaleNotice(unlaunched)}
     <p>Enquanto ele não chega, pense na intenção que você quer levar para o seu primeiro ritual.</p>
     ${sectionHeading('Itens do pedido')}
     ${buildOrderItemsHtml(items)}
     ${buildOrderSummaryHtml(order)}
     ${address ? sectionHeading('Entrega') + buildAddressHtml(address) : ''}
-    <p><a href="${link}">Ver detalhes do pedido</a></p>
+    <p>${cardLink(link, 'Ver detalhes do pedido')}</p>
   `;
 
-  await sendEmail(user.email as string, 'Seu pedido foi confirmado 🌙', 'Pedido confirmado', contentHtml);
+  await sendEmail(user.email as string, `Pedido ${formatOrderId(id)} confirmado 🌙`, 'Pedido confirmado', contentHtml);
 }
 
 /** Sends the buyer a cancellation email — see spec "Cancelled email". */
 export async function sendCancelledEmail(orderId: string, reason: string): Promise<void> {
   const order = await loadOrderWithUserAndItems(orderId);
   const user = order.user as Record<string, unknown>;
-  const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
+  const id = String(order.id ?? '');
+  const displayId = escapeHtml(formatOrderId(id));
+  const link = orderDetailUrl(id, 'buyer');
 
   const contentHtml = `
     ${greeting(user.name as string, 'bad-news')}
-    <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> foi cancelado.</p>
+    <p>O pedido <strong>${displayId}</strong> foi cancelado.</p>
     <p>Motivo: ${escapeHtml(reason)}</p>
     <p>Se tiver qualquer dúvida, fale com a gente pelos canais abaixo. Quando quiser voltar, estaremos aqui.</p>
-    <p><a href="${link}">Ver detalhes do pedido</a></p>
+    <p>${cardLink(link, 'Ver detalhes do pedido')}</p>
   `;
 
-  await sendEmail(user.email as string, 'Seu pedido foi cancelado', 'Pedido cancelado', contentHtml);
+  await sendEmail(user.email as string, `Pedido ${formatOrderId(id)} cancelado`, 'Pedido cancelado', contentHtml);
 }
 
 /** Whether the order's active fiscal document is `AUTHORIZED`. */
@@ -212,37 +226,41 @@ export async function sendShippedEmail(orderId: string): Promise<void> {
   const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
   const withNfe = await hasAuthorizedNfe(orderId);
 
-  const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
+  const id = String(order.id ?? '');
+  const displayId = escapeHtml(formatOrderId(id));
+  const link = orderDetailUrl(id, 'buyer');
   const contentHtml = `
     ${greeting(user.name as string)}
-    <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> saiu daqui e está a caminho.</p>
+    <p>O pedido <strong>${displayId}</strong> saiu daqui e está a caminho.</p>
     ${shipment?.trackingCode ? `<p>Código de rastreio: <strong>${escapeHtml(shipment.trackingCode)}</strong></p>` : ''}
-    ${withNfe ? `<p>A nota fiscal segue junto: <a href="${link}">Ver nota fiscal</a></p>` : ''}
+    ${withNfe ? `<p>A nota fiscal segue junto: ${cardLink(link, 'Ver nota fiscal')}</p>` : ''}
     <p>Enquanto ele viaja, escolha um canto tranquilo da casa para o seu ritual.</p>
     ${sectionHeading('Itens do pedido')}
     ${buildOrderItemsHtml(items)}
     ${address ? sectionHeading('Entrega') + buildAddressHtml(address) : ''}
-    <p><a href="${link}">Acompanhar entrega</a></p>
+    <p>${cardLink(link, 'Acompanhar entrega')}</p>
   `;
 
-  await sendEmail(user.email as string, 'Seu pedido está a caminho 🌿', 'Pedido enviado', contentHtml);
+  await sendEmail(user.email as string, `Pedido ${formatOrderId(id)} está a caminho 🌿`, 'Pedido enviado', contentHtml);
 }
 
 /** Sends the buyer a plain delivery confirmation. */
 export async function sendDeliveredEmail(orderId: string): Promise<void> {
   const order = await loadOrderWithUserAndItems(orderId);
   const user = order.user as Record<string, unknown>;
-  const link = `${publicAppUrl()}/perfil/pedidos/${order.id}`;
+  const id = String(order.id ?? '');
+  const displayId = escapeHtml(formatOrderId(id));
+  const link = orderDetailUrl(id, 'buyer');
 
   const contentHtml = `
     ${greeting(user.name as string)}
-    <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> chegou.</p>
+    <p>O pedido <strong>${displayId}</strong> chegou.</p>
     ${sectionHeading('Para o primeiro ritual')}
     <p>Escolha um momento calmo e pense no que você quer chamar para perto. Use o blend como indica o rótulo e respire fundo três vezes. A matéria vem da natureza; a intenção é sua.</p>
-    <p><a href="${link}">Ver detalhes do pedido</a></p>
+    <p>${cardLink(link, 'Ver detalhes do pedido')}</p>
   `;
 
-  await sendEmail(user.email as string, 'Seu pedido chegou ✨', 'Pedido entregue', contentHtml);
+  await sendEmail(user.email as string, `Pedido ${formatOrderId(id)} chegou ✨`, 'Pedido entregue', contentHtml);
 }
 
 /**
@@ -256,16 +274,18 @@ export async function sendAdminOrderConfirmedEmail(orderId: string): Promise<voi
 
   const order = await loadOrderWithUserAndItems(orderId);
   const user = order.user as Record<string, unknown>;
-  const link = `${publicAppUrl()}/admin/orders/${order.id}`;
+  const id = String(order.id ?? '');
+  const displayId = escapeHtml(formatOrderId(id));
+  const link = orderDetailUrl(id, 'admin');
 
   const contentHtml = `
-    <p>Pagamento confirmado para o pedido <strong>${formatOrderId(order.id as string)}</strong>.</p>
-    <p>Cliente: ${user.name} (${user.email})</p>
-    <p>Total: R$ ${order.total}</p>
-    <p><a href="${link}">Ver pedido no admin</a></p>
+    <p>Pagamento confirmado para o pedido <strong>${displayId}</strong>.</p>
+    <p>Cliente: ${escapeHtml(String(user.name ?? ''))} (${escapeHtml(String(user.email ?? ''))})</p>
+    <p>Total: R$ ${escapeHtml(String(order.total ?? ''))}</p>
+    <p>${cardLink(link, 'Ver pedido no admin')}</p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pagamento confirmado no pedido ${formatOrderId(order.id as string)}`, 'Pagamento confirmado', contentHtml);
+  await sendEmail(config.adminNotificationEmail, `Pagamento confirmado no pedido ${formatOrderId(id)}`, 'Pagamento confirmado', contentHtml);
 }
 
 /** Sends the store admin a shipped notification — skips silently when `StoreConfig.adminNotificationEmail` is unset. */
@@ -275,15 +295,17 @@ export async function sendAdminOrderShippedEmail(orderId: string): Promise<void>
 
   const order = await loadOrderWithUserAndItems(orderId);
   const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
-  const link = `${publicAppUrl()}/admin/orders/${order.id}`;
+  const id = String(order.id ?? '');
+  const displayId = escapeHtml(formatOrderId(id));
+  const link = orderDetailUrl(id, 'admin');
 
   const contentHtml = `
-    <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> foi enviado.</p>
+    <p>O pedido <strong>${displayId}</strong> foi enviado.</p>
     ${shipment?.trackingCode ? `<p>Código de rastreio: <strong>${escapeHtml(shipment.trackingCode)}</strong></p>` : ''}
-    <p><a href="${link}">Ver pedido no admin</a></p>
+    <p>${cardLink(link, 'Ver pedido no admin')}</p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pedido ${formatOrderId(order.id as string)} enviado`, 'Pedido enviado', contentHtml);
+  await sendEmail(config.adminNotificationEmail, `Pedido ${formatOrderId(id)} enviado`, 'Pedido enviado', contentHtml);
 }
 
 /** Sends the store admin a delivered notification (the parcel arrived at its destination) — skips silently when `StoreConfig.adminNotificationEmail` is unset. */
@@ -292,14 +314,16 @@ export async function sendAdminOrderDeliveredEmail(orderId: string): Promise<voi
   if (!config.adminNotificationEmail) return;
 
   const order = await loadOrderWithUserAndItems(orderId);
-  const link = `${publicAppUrl()}/admin/orders/${order.id}`;
+  const id = String(order.id ?? '');
+  const displayId = escapeHtml(formatOrderId(id));
+  const link = orderDetailUrl(id, 'admin');
 
   const contentHtml = `
-    <p>O pedido <strong>${formatOrderId(order.id as string)}</strong> foi entregue ao destino.</p>
-    <p><a href="${link}">Ver pedido no admin</a></p>
+    <p>O pedido <strong>${displayId}</strong> foi entregue ao destino.</p>
+    <p>${cardLink(link, 'Ver pedido no admin')}</p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pedido ${formatOrderId(order.id as string)} entregue`, 'Pedido entregue', contentHtml);
+  await sendEmail(config.adminNotificationEmail, `Pedido ${formatOrderId(id)} entregue`, 'Pedido entregue', contentHtml);
 }
 
 /** Every order email goes through the shared transactional sender (images, footer, transport). */

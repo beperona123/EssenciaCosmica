@@ -1,4 +1,6 @@
 import { buildEmailFooterVars } from './emailFooter';
+import { renderTemplate } from './renderEmail';
+import { LAYOUT_GENERIC_HTML } from './templates/compiled/layout-generic.template';
 import type { StoreConfig } from '@/services/config/store-config.service';
 
 function config(overrides: Partial<StoreConfig> = {}): StoreConfig {
@@ -58,5 +60,56 @@ describe('buildEmailFooterVars (transactional-email-presentation "shared footer"
   it('drops a configured link that is not http(s)', () => {
     const vars = buildEmailFooterVars(config({ tiktokUrl: 'javascript:alert(1)' }));
     expect(vars.footerLinks).toBe('');
+  });
+
+  it('escapes admin-entered legal identity and address fields when rendered into the email template', () => {
+    const vars = buildEmailFooterVars(
+      config({
+        razaoSocial: '<script>Loja</script>',
+        logradouro: 'Rua <img src=x>',
+      }),
+    );
+    const html = renderTemplate(
+      LAYOUT_GENERIC_HTML,
+      {
+        title: 'Teste',
+        previewText: 'Teste',
+        content: '<p>Oi</p>',
+        logoSrc: 'cid:logo',
+        cardTopSrc: 'cid:top',
+        cardBottomSrc: 'cid:bottom',
+        ...vars,
+      },
+      { raw: ['content', 'footerLinks'] },
+    );
+    expect(html).toContain('&lt;script&gt;Loja&lt;/script&gt;');
+    expect(html).toContain('Rua &lt;img src=x&gt;');
+    expect(html).not.toContain('<script>Loja</script>');
+    expect(html).not.toContain('<img src=x>');
+  });
+
+  it('gives footer links at least 4.5:1 WCAG AA contrast against the footer background (#261E1A)', () => {
+    const lum = (hex: string): number => {
+      const [r, g, b] = [1, 3, 5]
+        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (fg: string, bg: string): number => {
+      const l1 = lum(fg);
+      const l2 = lum(bg);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+
+    const vars = buildEmailFooterVars(
+      config({ instagramUrl: 'https://instagram.com/essencia', contactEmail: 'oi@essencia.example' }),
+    );
+    const anchors = [...vars.footerLinks.matchAll(/<a\b[^>]*>/gi)].map((m) => m[0]);
+    expect(anchors.length).toBeGreaterThan(0);
+    for (const anchor of anchors) {
+      const fg = anchor.match(/\bstyle="[^"]*?\bcolor\s*:\s*(#[0-9a-fA-F]{6})/i)?.[1];
+      expect(fg).toBeDefined();
+      expect(contrast(fg!, '#261E1A')).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

@@ -302,7 +302,7 @@ describe('OrderNotificationService', () => {
 
         expect(mockGetSignedUrl).not.toHaveBeenCalled();
         const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
-        expect(html).toMatch(/<a href="[^"]*\/perfil\/pedidos\/order-1">Ver nota fiscal<\/a>/);
+        expect(html).toMatch(/<a [^>]*href="[^"]*\/perfil\/pedidos\/order-1"[^>]*>Ver nota fiscal<\/a>/);
         expect(html).not.toContain('nfe/abc.pdf');
         expect(html).not.toContain('provider.example.com');
       });
@@ -499,6 +499,169 @@ describe('OrderNotificationService', () => {
       // The first plain paragraph of the email body (layout and section headings carry inline styles).
       expect(html.match(/<p>([^<]*)<\/p>/)?.[1]).toBe(expected);
       expect(html).not.toContain('Saudações');
+    });
+  });
+
+  describe('SEC-01 & escaping across all interpolated fields', () => {
+    it('escapes buyer name and email in the admin order confirmed email (SEC-01)', async () => {
+      mockGetStoreConfig.mockResolvedValue(storeConfigFixture({ adminNotificationEmail: 'admin@essenciacosmica.com' }));
+      mockDb.orm.public.Order.where.mockReturnValue(
+        ormChain(
+          orderFixture({
+            user: {
+              id: 'user-1',
+              name: '<a href="https://x.test">Ana</a>',
+              email: 'ana+<b>1</b>@example.com',
+            },
+          }),
+        ),
+      );
+
+      await sendAdminOrderConfirmedEmail('order-1');
+
+      const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+      expect(html).toContain('&lt;a href=&quot;https://x.test&quot;&gt;Ana&lt;/a&gt;');
+      expect(html).toContain('ana+&lt;b&gt;1&lt;/b&gt;@example.com');
+      expect(html).not.toContain('<a href="https://x.test">');
+      expect(html).not.toContain('<b>1</b>');
+    });
+
+    it('escapes markup in buyer name, product name, shipping address, order id, and total across templates', async () => {
+      mockGetStoreConfig.mockResolvedValue(storeConfigFixture({ adminNotificationEmail: 'admin@essenciacosmica.com' }));
+      const markupOrder = orderFixture({
+        id: 'ord"<img/src=x>',
+        total: '<b>219.90</b>',
+        user: { id: 'user-1', name: '<script>Ana</script> Silva', email: 'ana@example.com' },
+        orderItems: [
+          {
+            id: 'item-1',
+            productId: 'product-1',
+            quantity: 1,
+            price: '199.90',
+            product: { id: 'product-1', name: '<img src=x onerror=alert(1)>' },
+            batch: { id: 'batch-1', status: 'PRE_SALE' },
+          },
+        ],
+        shippingAddress: {
+          recipientName: '<b>Destinatário</b>',
+          cep: '01310-100',
+          street: '<script>Rua</script>',
+          number: '10<0>',
+          complement: '<i class="x">Apto</i>',
+          district: 'Bairro & <u>Centro</u>',
+          city: 'São <Paulo>',
+          state: 'SP',
+        },
+      });
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(markupOrder));
+      mockDb.orm.public.Shipment.where.mockReturnValue(ormChain({ trackingCode: 'SF1' }));
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue({ all: jest.fn().mockResolvedValue([]) });
+
+      await sendOrderConfirmedEmail('ord"<img/src=x>');
+      await sendCancelledEmail('ord"<img/src=x>', 'Motivo');
+      await sendShippedEmail('ord"<img/src=x>');
+      await sendDeliveredEmail('ord"<img/src=x>');
+      await sendAdminOrderConfirmedEmail('ord"<img/src=x>');
+      await sendAdminOrderShippedEmail('ord"<img/src=x>');
+      await sendAdminOrderDeliveredEmail('ord"<img/src=x>');
+
+      const calls = (global.fetch as jest.Mock).mock.calls;
+      expect(calls).toHaveLength(7);
+      for (const call of calls) {
+        const html: string = JSON.parse(call[1].body).htmlContent;
+        expect(html).not.toContain('<script>');
+        expect(html).not.toContain('<img src=x');
+        expect(html).not.toContain('<img/src=x>');
+        expect(html).not.toContain('<b>Destinatário</b>');
+        expect(html).not.toContain('<i class="x">');
+        expect(html).not.toContain('<u>Centro</u>');
+        expect(html).not.toContain('<b>219.90</b>');
+      }
+      const confirmedHtml: string = JSON.parse(calls[0][1].body).htmlContent;
+      expect(confirmedHtml).toContain('&lt;script&gt;Ana&lt;/script&gt;');
+      expect(confirmedHtml).toContain('&lt;img src=x onerror=alert(1)&gt;');
+      expect(confirmedHtml).toContain('&lt;b&gt;Destinatário&lt;/b&gt;');
+      expect(confirmedHtml).toContain('#ord&quot;&lt;img/src=x&gt;');
+    });
+  });
+
+  describe('order email subjects name the order (U-20)', () => {
+    beforeEach(() => {
+      mockDb.orm.public.Shipment.where.mockReturnValue(ormChain({ trackingCode: 'SF1' }));
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue({ all: jest.fn().mockResolvedValue([]) });
+    });
+
+    it.each([
+      ['confirmed', (id: string) => sendOrderConfirmedEmail(id)],
+      ['cancelled', (id: string) => sendCancelledEmail(id, 'Pagamento recusado.')],
+      ['shipped', (id: string) => sendShippedEmail(id)],
+      ['delivered', (id: string) => sendDeliveredEmail(id)],
+    ])('%s subject includes the order identifier so distinct orders do not thread together', async (_label, send) => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture({ id: 'order-1' })));
+      await send('order-1');
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture({ id: 'order-2' })));
+      await send('order-2');
+
+      const subject1: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).subject;
+      const subject2: string = JSON.parse((global.fetch as jest.Mock).mock.calls[1][1].body).subject;
+      expect(subject1).toContain('#order-1');
+      expect(subject2).toContain('#order-2');
+      expect(subject1).not.toBe(subject2);
+    });
+  });
+
+  describe('link colour contrast on the purple card (U-19)', () => {
+    function wcagLuminance(hex: string): number {
+      const [r, g, b] = [1, 3, 5]
+        .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+        .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+
+    function contrastRatio(fgHex: string, bgHex: string): number {
+      const l1 = wcagLuminance(fgHex);
+      const l2 = wcagLuminance(bgHex);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    }
+
+    function resolveAnchorColor(tag: string, headCss: string): string {
+      const inlineColor = tag.match(/\bstyle="[^"]*?\bcolor\s*:\s*(#[0-9a-fA-F]{6})/i)?.[1];
+      if (inlineColor) return inlineColor;
+      const cssColor = headCss.match(/\.card-content\s+a\s*\{[^}]*?\bcolor\s*:\s*(#[0-9a-fA-F]{6})/i)?.[1];
+      return cssColor ?? '#0000EE'; // unstyled <a> defaults to browser/mail-client link blue
+    }
+
+    it('every link inside the purple card (#721F93) meets WCAG AA contrast (>= 4.5:1)', async () => {
+      mockGetStoreConfig.mockResolvedValue(storeConfigFixture({ adminNotificationEmail: 'admin@essenciacosmica.com' }));
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+      mockDb.orm.public.Shipment.where.mockReturnValue(ormChain({ trackingCode: 'SF1' }));
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue({
+        all: jest.fn().mockResolvedValue([
+          { id: 'fd-1', status: 'AUTHORIZED', supersededById: null, createdAt: '2026-01-01T00:00:00.000Z' },
+        ]),
+      });
+
+      await sendOrderConfirmedEmail('order-1');
+      await sendCancelledEmail('order-1', 'Motivo.');
+      await sendShippedEmail('order-1');
+      await sendDeliveredEmail('order-1');
+      await sendAdminOrderConfirmedEmail('order-1');
+      await sendAdminOrderShippedEmail('order-1');
+      await sendAdminOrderDeliveredEmail('order-1');
+
+      for (const call of (global.fetch as jest.Mock).mock.calls) {
+        const html: string = JSON.parse(call[1].body).htmlContent;
+        const headCss = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n');
+        const cardStart = html.indexOf('email-card-top.png');
+        const cardEnd = html.indexOf('email-card-bottom.png');
+        const cardHtml = html.slice(cardStart, cardEnd);
+        const anchors = [...cardHtml.matchAll(/<a\b[^>]*>/gi)].map((m) => m[0]);
+        expect(anchors.length).toBeGreaterThan(0);
+        for (const anchor of anchors) {
+          const fg = resolveAnchorColor(anchor, headCss);
+          expect(contrastRatio(fg, '#721F93')).toBeGreaterThanOrEqual(4.5);
+        }
+      }
     });
   });
 });

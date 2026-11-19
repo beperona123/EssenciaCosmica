@@ -23,9 +23,10 @@
       </mj-selector>
     </mj-html-attributes>
 
-    <mj-style inline="inline">
+    <!-- Non-inlined so rules apply to runtime-injected body HTML as a fallback alongside inline styles. -->
+    <mj-style>
       .card-content strong { color: {{color.pureWhite}}; }
-      .card-content a { color: {{color.starlight}}; text-decoration: underline; }
+      .card-content a { color: {{color.pureWhite}} !important; text-decoration: underline; }
     </mj-style>
 
     <mj-raw>

@@ -337,7 +337,7 @@ describe('Admin order cancellation cascades to shipment and NF-e (DB integration
     expect(status).toBe(200);
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     expect(order?.status).toBe('CANCELLED');
-    expect(warn.some((msg) => msg.includes('Seu pedido foi cancelado'))).toBe(true);
+    expect(warn.some((msg) => msg.includes(`Pedido #${orderId} cancelado`))).toBe(true);
   });
 });
 

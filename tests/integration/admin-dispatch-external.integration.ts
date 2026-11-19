@@ -208,7 +208,7 @@ describe('POST /api/admin/orders/[id]/dispatch-external — "Despachei por fora"
     expect(await historyFor(orderId)).toEqual(['SEPARATING', 'SHIPPED']);
 
     // Exactly one shipped email (dev-mode logged): advanceStatus sends it, the dispatch doesn't repeat it.
-    expect(warnings.filter((line) => line.includes('Seu pedido está a caminho'))).toHaveLength(1);
+    expect(warnings.filter((line) => line.includes(`Pedido #${orderId} está a caminho`))).toHaveLength(1);
   });
 
   it('with a carrier and tracking code only: records them, and the order becomes SHIPPED', async () => {
