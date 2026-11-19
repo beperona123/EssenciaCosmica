@@ -119,6 +119,32 @@ describe('S3Service', () => {
     });
   });
 
+  it('putObject passes Metadata when provided and getObjectWithMetadata returns normalized metadata', async () => {
+    mockSend.mockResolvedValueOnce({});
+
+    await S3Service.putObject('nfe/abc.xml', Buffer.from('cipher'), 'application/xml', {
+      metadata: { 'key-version': 'v2' },
+    });
+
+    const [putCmd] = mockSend.mock.calls[0];
+    expect(putCmd.input).toEqual({
+      Bucket: 'test-bucket',
+      Key: 'nfe/abc.xml',
+      Body: Buffer.from('cipher'),
+      ContentType: 'application/xml',
+      Metadata: { 'key-version': 'v2' },
+    });
+
+    mockSend.mockResolvedValueOnce({
+      Body: { transformToByteArray: async () => new Uint8Array([9, 8, 7]) },
+      Metadata: { 'Key-Version': 'v2' },
+    });
+
+    const fetched = await S3Service.getObjectWithMetadata('nfe/abc.xml');
+    expect(fetched.body).toEqual(Buffer.from([9, 8, 7]));
+    expect(fetched.metadata).toEqual({ 'key-version': 'v2' });
+  });
+
   it('getSignedUrl returns a presigned URL honoring the given TTL', async () => {
     mockGetSignedUrl.mockResolvedValue('https://signed.example/nfe/abc.pdf?sig=1');
 

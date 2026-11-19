@@ -9,19 +9,19 @@ import { orderStatusSchema } from '@/lib/constants/order-status';
 import { OrderService } from '@/services/orders/order.service';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
-import { S3Service } from '@/services/storage/s3.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';
 import { findUnlaunchedItem } from '@/services/orders/unlaunchedItem';
 import { logError } from '@/lib/log';
 
-/** Signed URL for a stored object, falling back to a provider-hosted URL (or `null`) when there's nothing to sign, or signing fails. */
-async function safeSignedUrl(key: string | null | undefined, fallback: string | null | undefined): Promise<string | null> {
-  if (!key) return fallback ?? null;
-  try {
-    return await S3Service.getSignedUrl(key);
-  } catch {
-    return fallback ?? null;
-  }
+/** Returns the admin decrypting download route for a stored fiscal object, or a legacy URL fallback when no object key exists. */
+function fiscalFileUrl(
+  orderId: string,
+  type: 'xml' | 'danfe',
+  key: string | null | undefined,
+  fallback: string | null | undefined,
+): string | null {
+  if (key) return `/api/admin/orders/${orderId}/nfe/download?type=${type}`;
+  return fallback ?? null;
 }
 
 const updateStatusSchema = z.object({
@@ -84,8 +84,8 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
         status: fiscalDocument.status,
         source: (fiscalDocument.source as string | undefined) ?? 'PROVIDER',
         chave: fiscalDocument.chave ?? null,
-        xmlUrl: await safeSignedUrl(fiscalDocument.xmlS3Key as string | null, fiscalDocument.xmlUrl as string | null),
-        danfeUrl: await safeSignedUrl(fiscalDocument.danfeS3Key as string | null, fiscalDocument.danfeUrl as string | null),
+        xmlUrl: fiscalFileUrl(id, 'xml', fiscalDocument.xmlS3Key as string | null, fiscalDocument.xmlUrl as string | null),
+        danfeUrl: fiscalFileUrl(id, 'danfe', fiscalDocument.danfeS3Key as string | null, fiscalDocument.danfeUrl as string | null),
       }
     : null;
 

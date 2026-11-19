@@ -49,6 +49,8 @@ const webServerEnv = {
   MOCK_CEP_LOOKUP: '1',
   MOCK_DADOSJAH: '1',
   MOCK_S3: '1',
+  // Test-tier fiscal keyring when `.env.test` omits it so nfe-emission/manual-fulfilment e2e can encrypt/decrypt.
+  FISCAL_DOCS_ENCRYPTION_KEYS: process.env.FISCAL_DOCS_ENCRYPTION_KEYS || 'v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   // The media bucket name the upload route requires; MOCK_S3 keeps it off the network.
   S3_MEDIA_BUCKET: 'essencia-media-test',
   // Keeps this build/serve's `.next` output separate from `next dev`'s,

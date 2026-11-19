@@ -8,7 +8,11 @@ import { danfeMentionsChave, isPdf } from './danfePdf';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
 import { S3Service } from '@/services/storage/s3.service';
-import { logError } from '@/lib/log';
+import {
+  FISCAL_KEY_VERSION_METADATA,
+  decryptFiscalDoc,
+  encryptFiscalDoc,
+} from './fiscalCrypto';
 
 const CANCEL_WINDOW_MS = 24 * 60 * 60 * 1000;
 const JUSTIFICATIVA_MIN_LENGTH = 15;
@@ -351,11 +355,11 @@ export class FiscalService {
       const patch: Record<string, unknown> = { updatedAt: new Date() };
 
       if (nfe.xml) {
-        await S3Service.putObject(xmlKey, Buffer.from(nfe.xml, 'base64'), 'application/xml');
+        await this.putEncryptedFile(xmlKey, Buffer.from(nfe.xml, 'base64'), 'application/xml');
         patch.xmlS3Key = xmlKey;
       }
       if (nfe.pdf) {
-        await S3Service.putObject(danfeKey, Buffer.from(nfe.pdf, 'base64'), 'application/pdf');
+        await this.putEncryptedFile(danfeKey, Buffer.from(nfe.pdf, 'base64'), 'application/pdf');
         patch.danfeS3Key = danfeKey;
       }
       if (nfe.xmlLink) patch.xmlUrl = nfe.xmlLink;
@@ -455,6 +459,21 @@ export class FiscalService {
     return { nfe: checked.value, danfeChaveFound: danfeMentionsChave(input.danfePdf, checked.value.chave) };
   }
 
+  /** Encrypts a fiscal document with the active keyring version and writes it to object storage with `key-version` metadata. */
+  private static async putEncryptedFile(key: string, plaintext: Buffer, contentType: string): Promise<void> {
+    const encrypted = encryptFiscalDoc(plaintext, process.env.FISCAL_DOCS_ENCRYPTION_KEYS ?? '');
+    await S3Service.putObject(key, encrypted.body, contentType, {
+      metadata: { [FISCAL_KEY_VERSION_METADATA]: encrypted.keyVersion },
+    });
+  }
+
+  /** Fetches and decrypts a fiscal file from object storage using its recorded `key-version` metadata. */
+  static async readEncryptedFile(key: string): Promise<Buffer> {
+    const { body, metadata } = await S3Service.getObjectWithMetadata(key);
+    const keyVersion = metadata[FISCAL_KEY_VERSION_METADATA] ?? '';
+    return decryptFiscalDoc(body, keyVersion, process.env.FISCAL_DOCS_ENCRYPTION_KEYS ?? '');
+  }
+
   /** Stores a manual NF-e's XML and DANFE under the usual `nfe/<chave>.*` keys (overwriting on a replacement). */
   private static async storeManualFiles(
     chave: string,
@@ -462,8 +481,8 @@ export class FiscalService {
   ): Promise<{ xmlS3Key: string; danfeS3Key: string }> {
     const xmlS3Key = `nfe/${chave}.xml`;
     const danfeS3Key = `nfe/${chave}.pdf`;
-    await S3Service.putObject(xmlS3Key, input.xml, 'application/xml');
-    await S3Service.putObject(danfeS3Key, input.danfePdf, 'application/pdf');
+    await this.putEncryptedFile(xmlS3Key, input.xml, 'application/xml');
+    await this.putEncryptedFile(danfeS3Key, input.danfePdf, 'application/pdf');
     return { xmlS3Key, danfeS3Key };
   }
 
@@ -607,21 +626,72 @@ export class FiscalService {
   }
 
   /**
-   * DANFE URL of the order's active `AUTHORIZED` document — a signed S3 URL,
-   * falling back to the stored provider URL — or `null` when there is none.
+   * DANFE URL of the order's active `AUTHORIZED` document — points to the
+   * customer decrypting route when stored in object storage (falling back to a
+   * legacy provider URL only when no object key exists), or `null` when none.
    */
   static async authorizedDanfeUrl(orderId: string): Promise<string | null> {
     const active = await this.getActiveDocument(orderId);
     if (active?.status !== 'AUTHORIZED') return null;
-    const fallback = (active.danfeUrl as string | null | undefined) ?? null;
     const key = active.danfeS3Key as string | null | undefined;
-    if (!key) return fallback;
-    try {
-      return await S3Service.getSignedUrl(key);
-    } catch (err) {
-      logError('fiscal.service', `DANFE signing failed for order ${orderId}; using the provider URL`, err);
-      return fallback;
+    if (key) return `/api/orders/${orderId}/danfe`;
+    return (active.danfeUrl as string | null | undefined) ?? null;
+  }
+
+  /**
+   * Decrypts an order's NF-e XML or DANFE PDF for an admin download route.
+   * Accepts an optional `documentId` for historical/superseded documents listed
+   * in `/admin/nfe`; defaults to the order's active fiscal document.
+   */
+  static async getAdminFileDownload(
+    orderId: string,
+    kind: 'xml' | 'danfe',
+    documentId?: string,
+  ): Promise<{ body: Buffer; contentType: string; filename: string }> {
+    const doc = documentId
+      ? ((await db.orm.public.FiscalDocument.where({ id: documentId, orderId }).first()) as FiscalDocumentRecord | null)
+      : await this.getActiveDocument(orderId);
+    if (!doc) throw new NotFoundError('Documento fiscal não encontrado.');
+
+    const key = (kind === 'xml' ? doc.xmlS3Key : doc.danfeS3Key) as string | null | undefined;
+    if (!key) throw new NotFoundError('Arquivo fiscal não encontrado.');
+
+    const body = await this.readEncryptedFile(key);
+    const baseName = doc.chave ?? orderId;
+    return kind === 'xml'
+      ? { body, contentType: 'application/xml', filename: `nfe-${baseName}.xml` }
+      : { body, contentType: 'application/pdf', filename: `danfe-${baseName}.pdf` };
+  }
+
+  /**
+   * Decrypts the DANFE PDF for the customer who owns the order once shipped
+   * (`nfe-at-dispatch`). Returns `NotFoundError` for another customer's order
+   * so order IDs cannot be enumerated.
+   */
+  static async getCustomerDanfeDownload(
+    userId: string,
+    orderId: string,
+  ): Promise<{ body: Buffer; contentType: 'application/pdf'; filename: string }> {
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    if (!order || order.userId !== userId) {
+      throw new NotFoundError('Pedido não encontrado.');
     }
+    if (order.status !== 'SHIPPED' && order.status !== 'DELIVERED') {
+      throw new NotFoundError('DANFE não disponível para este pedido.');
+    }
+
+    const doc = await this.getActiveDocument(orderId);
+    const key = doc?.danfeS3Key as string | null | undefined;
+    if (!doc || doc.status !== 'AUTHORIZED' || !key) {
+      throw new NotFoundError('DANFE não encontrado.');
+    }
+
+    const body = await this.readEncryptedFile(key);
+    return {
+      body,
+      contentType: 'application/pdf',
+      filename: `danfe-${doc.chave ?? orderId}.pdf`,
+    };
   }
 
   /** The active `AUTHORIZED` document's chave — required for dispatch. */

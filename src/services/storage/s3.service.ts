@@ -65,17 +65,58 @@ function isMocked(): boolean {
   return isMockEnabled('MOCK_S3');
 }
 
+export interface S3PutObjectOptions {
+  metadata?: Record<string, string>;
+}
+
+export interface S3ObjectWithMetadata {
+  body: Buffer;
+  metadata: Record<string, string>;
+}
+
+const mockObjects = new Map<string, S3ObjectWithMetadata>();
+
+function normalizeMetadata(raw: Record<string, string> | undefined): Record<string, string> {
+  if (!raw) return {};
+  const normalized: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'string') {
+      normalized[k.toLowerCase()] = v;
+    }
+  }
+  return normalized;
+}
+
 /**
  * Thin `@aws-sdk/client-s3` wrapper — durable storage for the NF-e XML/DANFE
  * and uploaded product media.
  */
 export class S3Service {
-  static async putObject(key: string, body: Buffer | Uint8Array | string, contentType: string): Promise<void> {
+  static async putObject(
+    key: string,
+    body: Buffer | Uint8Array | string,
+    contentType: string,
+    options?: S3PutObjectOptions,
+  ): Promise<void> {
     const cfg = config();
-    if (isMocked()) return;
+    if (isMocked()) {
+      mockObjects.set(key, {
+        body: Buffer.isBuffer(body) ? Buffer.from(body) : Buffer.from(body),
+        metadata: normalizeMetadata(options?.metadata),
+      });
+      return;
+    }
     const s3 = client(cfg);
     try {
-      await s3.send(new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: body, ContentType: contentType }));
+      await s3.send(
+        new PutObjectCommand({
+          Bucket: cfg.bucket,
+          Key: key,
+          Body: body,
+          ContentType: contentType,
+          ...(options?.metadata ? { Metadata: options.metadata } : {}),
+        }),
+      );
     } catch (cause) {
       throw new ExternalServiceError('Falha ao enviar arquivo para o armazenamento S3.', { cause });
     }
@@ -103,9 +144,25 @@ export class S3Service {
   }
 
   static async getObject(key: string): Promise<Buffer> {
+    const { body } = await this.getObjectWithMetadata(key);
+    return body;
+  }
+
+  static async getObjectWithMetadata(key: string): Promise<S3ObjectWithMetadata> {
     const cfg = config();
-    const bytes = isMocked() ? Buffer.from('mock-object-body') : await fetchObjectBytes(cfg, key);
-    return Buffer.from(parseProviderResponse('S3', objectBodySchema, bytes));
+    if (isMocked()) {
+      const stored = mockObjects.get(key);
+      const bytes = stored?.body ?? Buffer.from('mock-object-body');
+      return {
+        body: Buffer.from(parseProviderResponse('S3', objectBodySchema, bytes)),
+        metadata: stored?.metadata ?? {},
+      };
+    }
+    const { bytes, metadata } = await fetchObjectWithMetadata(cfg, key);
+    return {
+      body: Buffer.from(parseProviderResponse('S3', objectBodySchema, bytes)),
+      metadata,
+    };
   }
 
   static async getSignedUrl(key: string, ttlSeconds: number = DEFAULT_TTL_SECONDS): Promise<string> {
@@ -126,13 +183,19 @@ export class S3Service {
   }
 }
 
-/** The object's bytes, or `undefined` when S3 returned no `Body` — left to the contract check to reject. */
-async function fetchObjectBytes(cfg: S3Config, key: string): Promise<Uint8Array | undefined> {
+/** The object's bytes and normalized metadata, or `undefined` body when S3 returned none — left to the contract check to reject. */
+async function fetchObjectWithMetadata(
+  cfg: S3Config,
+  key: string,
+): Promise<{ bytes: Uint8Array | undefined; metadata: Record<string, string> }> {
   let result;
   try {
     result = await client(cfg).send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }));
   } catch (cause) {
     throw new ExternalServiceError('Falha ao obter arquivo do armazenamento S3.', { cause });
   }
-  return result.Body?.transformToByteArray();
+  return {
+    bytes: await result.Body?.transformToByteArray(),
+    metadata: normalizeMetadata(result.Metadata),
+  };
 }
