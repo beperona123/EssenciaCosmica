@@ -46,7 +46,19 @@ export const GET = apiHandler(async (req: NextRequest) => {
     products.filter(Boolean).map((p) => [p!.id, p!.name])
   );
 
-  const enriched = data.map((b) => ({ ...b, productName: productMap[b.productId] ?? '' }));
+  // One lookup for the page: which of these batches an order item references (the admin page
+  // hides "Excluir" for them; the DELETE route enforces the rule regardless).
+  const batchIds = data.map((b) => b.id);
+  const referenced = batchIds.length
+    ? await db.orm.public.OrderItem.where((oi) => oi.batchId.in(batchIds)).select('batchId').all()
+    : [];
+  const withOrders = new Set(referenced.map((oi) => oi.batchId));
+
+  const enriched = data.map((b) => ({
+    ...b,
+    productName: productMap[b.productId] ?? '',
+    hasOrders: withOrders.has(b.id),
+  }));
 
   return NextResponse.json({ data: enriched, total, page, limit }, { status: 200 });
 });

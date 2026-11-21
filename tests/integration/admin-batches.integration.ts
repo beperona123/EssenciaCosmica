@@ -7,6 +7,7 @@ import { GET as batchesGET, POST as batchesPOST } from '@/app/api/admin/batches/
 import {
   GET as batchGET,
   PATCH as batchPATCH,
+  DELETE as batchDELETE,
 } from '@/app/api/admin/batches/[id]/route';
 import { testCategoryId } from './fixtures/category';
 
@@ -122,6 +123,50 @@ function patch(token: string, id: string, body: unknown) {
       params(id),
     ),
   );
+}
+
+function remove(token: string, id: string) {
+  return Promise.resolve(
+    batchDELETE(
+      new NextRequest(`http://localhost/api/admin/batches/${id}`, {
+        method: 'DELETE',
+        headers: { cookie: `adminAccessToken=${token}` },
+      }),
+      params(id),
+    ),
+  );
+}
+
+/** An order whose only item is `batchId` of `productId`: the FK that makes the batch history. */
+async function seedOrderOnBatch(productId: string, batchId: string): Promise<void> {
+  const userId = crypto.randomUUID();
+  const orderId = crypto.randomUUID();
+  await db.orm.public.User.create({
+    id: userId,
+    email: `buyer-${userId}@test.com`,
+    name: 'Comprador',
+    passwordHash: await hashPassword(PASSWORD),
+    role: 'CUSTOMER',
+    updatedAt: new Date(),
+  });
+  await db.orm.public.Order.create({
+    id: orderId,
+    userId,
+    status: 'PAYMENT_APPROVED',
+    subtotal: '50.00',
+    shipping: '0.00',
+    discount: '0.00',
+    total: '50.00',
+    updatedAt: new Date(),
+  });
+  await db.orm.public.OrderItem.create({
+    id: crypto.randomUUID(),
+    orderId,
+    productId,
+    quantity: 1,
+    price: '50.00',
+    batchId,
+  });
 }
 
 const baseBatch = {
@@ -394,3 +439,34 @@ describe('POST /api/admin/batches — a product that is not sellable', () => {
   });
 });
 
+
+// fix-batch-delete-with-orders-guard: an expected business rule must not surface as a 500.
+describe('DELETE /api/admin/batches/[id] — batch with orders (DB integration)', () => {
+  it('refuses with 409 BATCH_HAS_ORDERS and keeps the batch, which still lists hasOrders', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const created = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+    await seedOrderOnBatch(productId, created.data.id);
+
+    const res = await remove(token, created.data.id);
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('BATCH_HAS_ORDERS');
+
+    expect(await db.orm.public.Batch.where({ id: created.data.id }).first()).not.toBeNull();
+    const listed = await list(token, { productId }).then((r) => r.json());
+    expect(listed.data.find((b: { id: string }) => b.id === created.data.id).hasOrders).toBe(true);
+  });
+
+  it('deletes a batch no order references, and its row says hasOrders false before that', async () => {
+    const token = await adminToken();
+    const productId = await seedProduct();
+    const created = await create(token, { ...baseBatch, productId, status: 'DRAFT' }).then((r) => r.json());
+
+    const listed = await list(token, { productId }).then((r) => r.json());
+    expect(listed.data.find((b: { id: string }) => b.id === created.data.id).hasOrders).toBe(false);
+
+    const res = await remove(token, created.data.id);
+    expect(res.status).toBe(200);
+    expect(await db.orm.public.Batch.where({ id: created.data.id }).first()).toBeNull();
+  });
+});
