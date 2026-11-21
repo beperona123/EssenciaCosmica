@@ -38,7 +38,7 @@ async function mountWithCoupon() {
   );
   const hook = renderHook(() => useOrderQuote(true));
   await waitFor(() => expect(hook.result.current.quote).not.toBeNull());
-  let applied = false;
+  let applied: boolean | undefined = false;
   await act(async () => { applied = await hook.result.current.applyCoupon('min400'); });
   expect(applied).toBe(true);
   expect(hook.result.current.couponCodes).toEqual(['min400']);
@@ -84,7 +84,7 @@ describe('useOrderQuote — rejected coupons (checkout-coupon-feedback)', () => 
     const hook = renderHook(() => useOrderQuote(true));
     await waitFor(() => expect(hook.result.current.quote).not.toBeNull());
 
-    let applied = true;
+    let applied: boolean | undefined = true;
     await act(async () => { applied = await hook.result.current.applyCoupon('MIN400'); });
 
     expect(applied).toBe(false);
