@@ -4,6 +4,7 @@ import type {
   EvalResult,
   PromotionInput,
   RedemptionCounts,
+  RejectedCoupon,
 } from './promotions.types';
 
 /** Round a monetary value to two decimal places. */
@@ -47,36 +48,57 @@ export function computeApplicablePromotions(
       ? 0
       : input.lines.filter((l) => l.productId === productId).reduce((s, l) => s + l.quantity, 0);
 
+  const isTypedCoupon = (p: PromotionInput): boolean =>
+    !p.isAutomatic && !!p.code && enteredCodes.has(normalizeCode(p.code));
+
+  const isExpired = (p: PromotionInput): boolean =>
+    p.expirationDate !== null && input.now.getTime() > p.expirationDate.getTime();
+
   const isCandidate = (p: PromotionInput): boolean => {
     if (!p.isActive) return false;
-    if (p.expirationDate && input.now.getTime() > p.expirationDate.getTime()) return false;
-    if (p.isAutomatic) return true;
-    if (!p.code) return false;
-    return enteredCodes.has(normalizeCode(p.code));
+    if (isExpired(p)) return false;
+    return p.isAutomatic || isTypedCoupon(p);
   };
 
-  const isEligible = (p: PromotionInput): boolean => {
-    if (p.minimumSubtotal !== null && subtotal < p.minimumSubtotal) return false;
+  /** The first unmet condition of a candidate, or `null` when it is eligible. */
+  const unmetCondition = (p: PromotionInput): Pick<RejectedCoupon, 'reason' | 'threshold'> | null => {
+    if (p.minimumSubtotal !== null && subtotal < p.minimumSubtotal) {
+      return { reason: 'MINIMUM_SUBTOTAL', threshold: p.minimumSubtotal };
+    }
 
     if (p.targetType === 'SPECIFIC_PRODUCT') {
       const units = unitsOf(p.targetProductId);
-      if (units <= 0) return false;
-      if (p.minimumQuantity !== null && units < p.minimumQuantity) return false;
+      if (units <= 0) return { reason: 'MINIMUM_QUANTITY', threshold: Math.max(1, p.minimumQuantity ?? 1) };
+      if (p.minimumQuantity !== null && units < p.minimumQuantity) {
+        return { reason: 'MINIMUM_QUANTITY', threshold: p.minimumQuantity };
+      }
     } else if (p.minimumQuantity !== null && totalUnits < p.minimumQuantity) {
-      return false;
+      return { reason: 'MINIMUM_QUANTITY', threshold: p.minimumQuantity };
     }
 
     const globalCount = redemptions.global[p.id] ?? 0;
-    if (p.usageLimit !== null && globalCount >= p.usageLimit) return false;
-
-    if (p.usageLimitPerUser !== null) {
-      if (input.userId === null) return false;
-      const userCount = redemptions.perUser[p.id] ?? 0;
-      if (userCount >= p.usageLimitPerUser) return false;
+    if (p.usageLimit !== null && globalCount >= p.usageLimit) {
+      return { reason: 'USAGE_LIMIT', threshold: p.usageLimit };
     }
 
-    return true;
+    if (p.usageLimitPerUser !== null) {
+      if (input.userId === null) return { reason: 'USAGE_LIMIT', threshold: p.usageLimitPerUser };
+      const userCount = redemptions.perUser[p.id] ?? 0;
+      if (userCount >= p.usageLimitPerUser) return { reason: 'USAGE_LIMIT', threshold: p.usageLimitPerUser };
+    }
+
+    return null;
   };
+
+  const isEligible = (p: PromotionInput): boolean => unmetCondition(p) === null;
+
+  // Only a typed code of an existing, active coupon is explained; anything else stays silent.
+  const rejected: RejectedCoupon[] = [];
+  for (const p of promotions) {
+    if (!p.isActive || !isTypedCoupon(p)) continue;
+    const unmet = isExpired(p) ? { reason: 'EXPIRED' as const, threshold: null } : unmetCondition(p);
+    if (unmet) rejected.push({ code: p.code as string, ...unmet });
+  }
 
   const rawAmount = (p: PromotionInput): number => {
     const base = p.targetType === 'SPECIFIC_PRODUCT' ? lineTotalFor(p.targetProductId) : subtotal;
@@ -137,5 +159,5 @@ export function computeApplicablePromotions(
     appliedAmount: finals[i],
   }));
 
-  return { applied, totalDiscount: round2(finals.reduce((sum, n) => sum + n, 0)) };
+  return { applied, rejected, totalDiscount: round2(finals.reduce((sum, n) => sum + n, 0)) };
 }

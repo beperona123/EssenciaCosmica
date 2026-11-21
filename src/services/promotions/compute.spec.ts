@@ -307,4 +307,53 @@ describe('computeApplicablePromotions', () => {
       appliedAmount: 20,
     });
   });
+  describe('rejected coupons (checkout-coupon-feedback)', () => {
+    const coded = (over: Partial<PromotionInput> = {}) =>
+      promo({ id: 'c1', isAutomatic: false, code: 'CUPOM20', ...over });
+    const run = (p: PromotionInput, over: Partial<EvalInput> = {}, red: RedemptionCounts = NO_REDEMPTIONS) =>
+      computeApplicablePromotions(input({ enteredCodes: ['cupom20'], ...over }), [p], red);
+
+    it('reports a minimum subtotal not reached, with the threshold', () => {
+      const res = run(coded({ minimumSubtotal: 400 }));
+      expect(res.applied).toEqual([]);
+      expect(res.rejected).toEqual([{ code: 'CUPOM20', reason: 'MINIMUM_SUBTOTAL', threshold: 400 }]);
+    });
+
+    it('reports a minimum quantity not reached (cart total and specific product)', () => {
+      expect(run(coded({ minimumQuantity: 5 })).rejected).toEqual([
+        { code: 'CUPOM20', reason: 'MINIMUM_QUANTITY', threshold: 5 },
+      ]);
+      const specific = coded({ targetType: 'SPECIFIC_PRODUCT', targetProductId: 'A', minimumQuantity: 3 });
+      expect(run(specific).rejected).toEqual([{ code: 'CUPOM20', reason: 'MINIMUM_QUANTITY', threshold: 3 }]);
+    });
+
+    it('reports a specific-product coupon whose product is not in the cart as a quantity of 1', () => {
+      const res = run(coded({ targetType: 'SPECIFIC_PRODUCT', targetProductId: 'Z' }));
+      expect(res.rejected).toEqual([{ code: 'CUPOM20', reason: 'MINIMUM_QUANTITY', threshold: 1 }]);
+    });
+
+    it('reports a reached global or per-user usage limit', () => {
+      const global = run(coded({ usageLimit: 10 }), {}, { global: { c1: 10 }, perUser: {} });
+      expect(global.rejected).toEqual([{ code: 'CUPOM20', reason: 'USAGE_LIMIT', threshold: 10 }]);
+      const perUser = run(coded({ usageLimitPerUser: 1 }), {}, { global: {}, perUser: { c1: 1 } });
+      expect(perUser.rejected).toEqual([{ code: 'CUPOM20', reason: 'USAGE_LIMIT', threshold: 1 }]);
+    });
+
+    it('reports a coupon past its validity window', () => {
+      const res = run(coded({ expirationDate: new Date('2026-09-01T00:00:00.000Z') }));
+      expect(res.rejected).toEqual([{ code: 'CUPOM20', reason: 'EXPIRED', threshold: null }]);
+    });
+
+    it('says nothing about an unknown or inactive code (no enumeration)', () => {
+      expect(run(coded({ code: 'OUTRO' })).rejected).toEqual([]);
+      expect(run(coded({ isActive: false, minimumSubtotal: 400 })).rejected).toEqual([]);
+      expect(computeApplicablePromotions(input({ enteredCodes: ['nada'] }), [], NO_REDEMPTIONS).rejected).toEqual([]);
+    });
+
+    it('does not report a coupon that applies, nor an automatic promotion that misses its minimum', () => {
+      expect(run(coded()).rejected).toEqual([]);
+      const auto = promo({ id: 'auto', minimumSubtotal: 400 });
+      expect(computeApplicablePromotions(input(), [auto], NO_REDEMPTIONS).rejected).toEqual([]);
+    });
+  });
 });

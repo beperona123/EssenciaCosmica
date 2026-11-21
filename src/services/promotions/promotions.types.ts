@@ -60,7 +60,20 @@ export interface AppliedPromotion {
   readonly appliedAmount: number;
 }
 
+/** Why a typed coupon that exists and is active does not apply to the cart. */
+export type CouponRejectionReason = 'MINIMUM_SUBTOTAL' | 'MINIMUM_QUANTITY' | 'USAGE_LIMIT' | 'EXPIRED';
+
+/** A typed coupon the engine refused, with the unmet condition (checkout-coupon-feedback). */
+export interface RejectedCoupon {
+  readonly code: string;
+  readonly reason: CouponRejectionReason;
+  /** The limit the cart missed (R$ for a subtotal, units, uses); `null` for `EXPIRED`. */
+  readonly threshold: number | null;
+}
+
 export interface EvalResult {
   readonly applied: readonly AppliedPromotion[];
+  /** Typed codes of existing, active coupons that do not apply. Unknown codes are never listed. */
+  readonly rejected: readonly RejectedCoupon[];
   readonly totalDiscount: number;
 }

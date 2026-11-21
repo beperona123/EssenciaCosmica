@@ -390,6 +390,7 @@
         "tests/e2e/orders.e2e.ts",
         "tests/e2e/pix-expiry.e2e.ts",
         "tests/e2e/cart-reservation.e2e.ts",
+        "tests/e2e/checkout-coupon-feedback.e2e.ts",
         "tests/e2e/complete-profile.e2e.ts",
         "tests/e2e/storefront-presale.e2e.ts",
         "tests/e2e/admin-orders.e2e.ts",

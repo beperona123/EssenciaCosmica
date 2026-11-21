@@ -23,7 +23,7 @@ export interface OrderPromotionCreateInput {
  */
 export function toOrderPromotionInputs(
   orderId: string,
-  result: EvalResult,
+  result: Pick<EvalResult, 'applied' | 'totalDiscount'>,
 ): OrderPromotionCreateInput[] {
   return result.applied.map((applied) => ({
     orderId,

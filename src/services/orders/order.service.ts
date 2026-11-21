@@ -239,6 +239,7 @@ export class OrderService {
       shippingOptions: shippingQuote.options,
       shippingEstimated: chosenOption.estimated,
       applied: evalResult.applied,
+      rejected: evalResult.rejected,
       discount: evalResult.totalDiscount,
       total,
       shippingQuote,
@@ -259,6 +260,7 @@ export class OrderService {
       shippingOptions: result.shippingOptions,
       shippingEstimated: result.shippingEstimated,
       applied: result.applied,
+      rejected: result.rejected,
       discount: result.discount,
       total: result.total,
     };

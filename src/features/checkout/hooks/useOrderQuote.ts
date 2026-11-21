@@ -15,6 +15,16 @@ export interface QuotedPromotion {
   appliedAmount: number;
 }
 
+export type CouponRejectionReason = 'MINIMUM_SUBTOTAL' | 'MINIMUM_QUANTITY' | 'USAGE_LIMIT' | 'EXPIRED';
+
+/** A typed coupon the server knows but does not apply, and why. */
+export interface QuotedRejection {
+  code: string;
+  reason: CouponRejectionReason;
+  /** The unmet amount / quantity / limit; `null` for an expired coupon. */
+  threshold: number | null;
+}
+
 export interface Quote {
   subtotal: number;
   shipping: number;
@@ -22,6 +32,7 @@ export interface Quote {
   shippingOptions: ShippingOption[];
   shippingEstimated: boolean;
   applied: QuotedPromotion[];
+  rejected: QuotedRejection[];
   discount: number;
   total: number;
   /** The unit price the server charges per product. */
@@ -42,6 +53,8 @@ export function useOrderQuote(isAuthenticated: boolean) {
   // The automatic quote (address/cart change or retry) failed: payment stays
   // off and the summary offers "Tentar de novo" instead of a stale price.
   const [quoteFailed, setQuoteFailed] = useState(false);
+  // Why a typed coupon is not applied (shown in a dialog until dismissed).
+  const [couponNotices, setCouponNotices] = useState<QuotedRejection[]>([]);
   const { pending: isApplyingCoupon, run: runApplyCoupon } = useAsyncGuard();
   const requestSeq = useRef(0);
 
@@ -80,6 +93,21 @@ export function useOrderQuote(isAuthenticated: boolean) {
     [requestQuote],
   );
 
+  // A quote that owns the state may reject coupons the buyer had applied
+  // (the cart no longer meets them): drop those codes and tell why.
+  const dropRejectedCodes = useCallback((rejected: readonly QuotedRejection[]) => {
+    if (rejected.length === 0) return;
+    const dropped = new Set(rejected.map((r) => r.code.toLowerCase()));
+    setCouponCodes((prev) => {
+      const next = prev.filter((c) => !dropped.has(c.toLowerCase()));
+      return next.length === prev.length ? prev : next;
+    });
+    setCouponNotices((prev) => [
+      ...prev.filter((n) => !dropped.has(n.code.toLowerCase())),
+      ...rejected,
+    ]);
+  }, []);
+
   const refreshQuote = useCallback(
     async (codes: string[], shippingServiceId?: number) => {
       setQuoteFailed(false);
@@ -87,12 +115,13 @@ export function useOrderQuote(isAuthenticated: boolean) {
       if ('quote' in outcome) {
         setQuote(outcome.quote);
         setSelectedServiceId(outcome.quote.shippingServiceId);
+        dropRejectedCodes(outcome.quote.rejected ?? []);
       } else if ('failed' in outcome) {
         setQuote(null);
         setQuoteFailed(true);
       }
     },
-    [requestQuote],
+    [requestQuote, dropRejectedCodes],
   );
 
   useEffect(() => {
@@ -130,12 +159,16 @@ export function useOrderQuote(isAuthenticated: boolean) {
       const trial = await fetchQuote(trialCodes, selectedServiceId ?? undefined);
       const wasApplied = trial?.applied.some((p) => p.code?.toLowerCase() === code.toLowerCase());
 
+      const typedRejection = trial?.rejected?.find((r) => r.code.toLowerCase() === code.toLowerCase());
+
       if (!trial || !wasApplied) {
-        appToast.error('Cupom inválido ou expirado.');
+        if (typedRejection) setCouponNotices([typedRejection]);
+        else appToast.error('Cupom inválido ou expirado.');
         return false;
       }
 
       setCouponCodes(trialCodes);
+      dropRejectedCodes(trial.rejected ?? []);
       setQuote(trial);
       setSelectedServiceId(trial.shippingServiceId);
       appToast.success('Cupom aplicado com sucesso!');
@@ -145,7 +178,10 @@ export function useOrderQuote(isAuthenticated: boolean) {
   const selectShipping = async (serviceId: number) => {
     setSelectedServiceId(serviceId);
     const updated = await fetchQuote(couponCodes, serviceId);
-    if (updated) setQuote(updated);
+    if (updated) {
+      setQuote(updated);
+      dropRejectedCodes(updated.rejected ?? []);
+    }
   };
 
   const retryQuote = () => refreshQuote(couponCodes, selectedServiceId ?? undefined);
@@ -158,12 +194,15 @@ export function useOrderQuote(isAuthenticated: boolean) {
     setQuoteFailed(false);
     setQuote(fresh);
     setSelectedServiceId(fresh.shippingServiceId);
+    dropRejectedCodes(fresh.rejected ?? []);
   };
 
   return {
     adoptQuote,
     quote,
     couponCodes,
+    couponNotices,
+    dismissCouponNotices: () => setCouponNotices([]),
     selectedServiceId,
     isQuoting,
     quoteFailed,
