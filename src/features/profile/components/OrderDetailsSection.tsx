@@ -120,7 +120,7 @@ export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onVie
               </div>
               <div className="flex items-baseline justify-between gap-2">
                 <Typography variant="label" className="opacity-70">Valor por unidade</Typography>
-                <Typography variant="body" className="opacity-70">
+                <Typography variant="body" className="opacity-70 whitespace-nowrap">
                   R$ {product.unitPrice.toFixed(2).replace('.', ',')}
                 </Typography>
               </div>
@@ -130,7 +130,7 @@ export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onVie
               </div>
               <div className="flex items-baseline justify-between gap-2">
                 <Typography variant="label" className="font-bold">Subtotal do produto</Typography>
-                <Typography variant="body" className="font-bold">
+                <Typography variant="body" className="font-bold whitespace-nowrap">
                   R$ {(product.unitPrice * product.quantity).toFixed(2).replace('.', ',')}
                 </Typography>
               </div>
