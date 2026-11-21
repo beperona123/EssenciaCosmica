@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
-import { apiErrorMessage } from '@/lib/httpError';
+import { apiErrorMessage, errorStatus } from '@/lib/httpError';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';
@@ -23,6 +23,8 @@ interface Batch {
   regularPrice: number;
   launchDate: string | null;
   status: string;
+  /** An order item references this batch: it stays as history and cannot be deleted. */
+  hasOrders: boolean;
 }
 
 const COLUMNS = ['Produto', 'Total', 'Disponível', 'Preço Regular', 'Pré-venda', 'Status', 'Ações'];
@@ -71,6 +73,11 @@ export default function BatchesListPage() {
       load(page, limit);
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao excluir lote.'));
+      // A refusal can mean the row's `hasOrders` was stale: reload so "Excluir" matches the server.
+      if (errorStatus(err) === 409) {
+        setDeleteTarget(null);
+        load(page, limit);
+      }
     } finally {
       setIsDeleting(false);
     }
@@ -132,13 +139,15 @@ export default function BatchesListPage() {
                       Editar
                     </Typography>
                   </Button>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={() => setDeleteTarget(item)}
-                  >
-                    Excluir
-                  </Button>
+                  {!item.hasOrders && (
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => setDeleteTarget(item)}
+                    >
+                      Excluir
+                    </Button>
+                  )}
                 </div>
               </TableCell>
             </TableRow>
@@ -166,7 +175,7 @@ export default function BatchesListPage() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}
         title="Excluir lote?"
-        description="Esta ação não poderá ser desfeita. Se o lote tiver pedidos associados, a exclusão pode ser bloqueada pelo servidor."
+        description="Esta ação não poderá ser desfeita."
         confirmText={isDeleting ? 'Excluindo...' : 'Excluir'}
       />
     </div>

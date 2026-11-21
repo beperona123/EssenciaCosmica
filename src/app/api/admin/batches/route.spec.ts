@@ -24,6 +24,8 @@ const mockProductFirst = jest.fn();
 const mockBatchCreate = jest.fn();
 const mockBatchLimit = jest.fn();
 const mockBatchOffset = jest.fn();
+const mockBatchAll = jest.fn().mockResolvedValue([]);
+const mockOrderItemAll = jest.fn().mockResolvedValue([]);
 
 jest.mock('@/prisma/db', () => ({
   db: {
@@ -33,6 +35,9 @@ jest.mock('@/prisma/db', () => ({
           where: () => ({
             first: mockProductFirst,
           }),
+        },
+        OrderItem: {
+          where: () => ({ select: () => ({ all: mockOrderItemAll }) }),
         },
         Batch: {
           create: (...args: unknown[]) => mockBatchCreate(...args),
@@ -45,7 +50,7 @@ jest.mock('@/prisma/db', () => ({
                 return {
                   offset: (o: number) => {
                     mockBatchOffset(o);
-                    return { all: async () => [] };
+                    return { all: () => mockBatchAll() };
                   },
                 };
               },
@@ -133,6 +138,35 @@ describe('GET /api/admin/batches — pagination params', () => {
     expect(res.status).toBe(200);
     expect(mockBatchLimit).toHaveBeenCalledWith(limit);
     expect(mockBatchOffset).toHaveBeenCalledWith(offset);
+  });
+});
+
+// fix-batch-delete-with-orders-guard: the list tells the page which rows have orders,
+// so it can hide "Excluir" for them.
+describe('GET /api/admin/batches — hasOrders', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('flags only the batches an order item references, with one lookup for the page', async () => {
+    mockBatchAll.mockResolvedValueOnce([
+      { id: 'b1', productId: 'p1' },
+      { id: 'b2', productId: 'p1' },
+    ]);
+    mockProductFirst.mockResolvedValue({ id: 'p1', name: 'Essência' });
+    mockOrderItemAll.mockResolvedValueOnce([{ batchId: 'b2' }, { batchId: 'b2' }]);
+
+    const req = { url: 'http://localhost:3000/api/admin/batches' } as unknown as NextRequest;
+    const res = (await GET(req)) as unknown as { body: { data: { id: string; hasOrders: boolean }[] } };
+
+    expect(res.body.data.map((b) => [b.id, b.hasOrders])).toEqual([['b1', false], ['b2', true]]);
+    expect(mockOrderItemAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips the order lookup for an empty page', async () => {
+    const req = { url: 'http://localhost:3000/api/admin/batches' } as unknown as NextRequest;
+    await GET(req);
+    expect(mockOrderItemAll).not.toHaveBeenCalled();
   });
 });
 

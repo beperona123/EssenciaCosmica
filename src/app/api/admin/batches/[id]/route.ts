@@ -5,6 +5,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { isForeignKeyViolation } from '@/lib/isForeignKeyViolation';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
 import { hasConflictingSellableBatch, resolveAutoSoldOut, type BatchStatus } from '@/services/batches/batch-status.service';
 
@@ -16,6 +17,9 @@ const updateBatchSchema = z.object({
   launchDate: z.string().datetime().nullable().optional(),
   status: z.enum(['DRAFT', 'PRE_SALE', 'ACTIVE', 'SOLD_OUT']).optional(),
 });
+
+const BATCH_HAS_ORDERS_MESSAGE =
+  'Este lote já tem pedidos e não pode ser excluído. Ele fica no histórico; marque-o como esgotado para tirá-lo da venda.';
 
 /** Fixed forward-only lifecycle — see admin-batches spec "Status lifecycle". */
 const STATUS_ORDER = ['DRAFT', 'PRE_SALE', 'ACTIVE', 'SOLD_OUT'] as const;
@@ -91,7 +95,17 @@ export const DELETE = apiHandler(async (req: NextRequest, context?: { params: Pr
   const existing = await db.orm.public.Batch.where({ id }).first();
   if (!existing) throw new NotFoundError('Lote não encontrado.');
 
-  await db.orm.public.Batch.where({ id }).delete();
+  const referencing = await db.orm.public.OrderItem.where({ batchId: id }).first();
+  if (referencing) throw new ConflictError(BATCH_HAS_ORDERS_MESSAGE, 'BATCH_HAS_ORDERS');
+
+  try {
+    await db.orm.public.Batch.where({ id }).delete();
+  } catch (error) {
+    // An order committed between the check above and the delete: OrderItem.batchId is
+    // ON DELETE RESTRICT, so Postgres refuses. Same business rule, same answer.
+    if (isForeignKeyViolation(error, 'OrderItem_batchId_fkey')) throw new ConflictError(BATCH_HAS_ORDERS_MESSAGE, 'BATCH_HAS_ORDERS');
+    throw error;
+  }
 
   await invalidateCatalog(existing.productId);
 
