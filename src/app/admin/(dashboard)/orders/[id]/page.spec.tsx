@@ -257,6 +257,81 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
     expect(screen.queryByRole('button', { name: 'Anexar NF-e emitida por fora' })).not.toBeInTheDocument();
   });
 
+  describe('a failed or stuck NF-e emission (fix-nfe-emission-failure-recovery)', () => {
+    const FAILED_COPY = 'Não conseguiu ser emitida. Tente emitir manualmente.';
+    const doc = (overrides: Record<string, unknown>) => ({
+      status: 'ERROR',
+      source: 'PROVIDER',
+      chave: null,
+      xmlUrl: null,
+      danfeUrl: null,
+      failureMessage: null,
+      stuck: false,
+      reconcileError: null,
+      ...overrides,
+    });
+
+    it('shows the owner copy and the provider reason for an ERROR document, with attach and re-emit', async () => {
+      mockedAxios.get.mockResolvedValue({
+        data: { data: order({ fiscalDocument: doc({ failureMessage: 'Saldo insuficiente para emitir a NF-e.' }) }) },
+      });
+
+      render(<OrderDetailPage />);
+
+      expect(await screen.findByText(FAILED_COPY)).toBeInTheDocument();
+      expect(screen.getByText('Saldo insuficiente para emitir a NF-e.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Anexar NF-e emitida por fora' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reemitir' })).toBeInTheDocument();
+    });
+
+    it('treats a PROCESSING document stuck past the threshold as failed: copy and attach, but no re-emit', async () => {
+      mockedAxios.get.mockResolvedValue({
+        data: { data: order({ fiscalDocument: doc({ status: 'PROCESSING', stuck: true }) }) },
+      });
+
+      render(<OrderDetailPage />);
+
+      expect(await screen.findByText(FAILED_COPY)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Anexar NF-e emitida por fora' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reemitir' })).not.toBeInTheDocument();
+    });
+
+    it('does not call a recent PROCESSING document failed, and offers neither attach nor re-emit', async () => {
+      mockedAxios.get.mockResolvedValue({ data: { data: order({ fiscalDocument: doc({ status: 'PROCESSING' }) }) } });
+
+      render(<OrderDetailPage />);
+
+      expect(await screen.findByText('Nota Fiscal')).toBeInTheDocument();
+      expect(screen.queryByText(FAILED_COPY)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Anexar NF-e emitida por fora' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reemitir' })).not.toBeInTheDocument();
+    });
+
+    it('surfaces a failed lazy reconcile instead of hiding it', async () => {
+      mockedAxios.get.mockResolvedValue({
+        data: {
+          data: order({
+            fiscalDocument: doc({ status: 'PROCESSING', reconcileError: 'Não foi possível consultar o status da NF-e agora.' }),
+          }),
+        },
+      });
+
+      render(<OrderDetailPage />);
+
+      expect(await screen.findByText('Não foi possível consultar o status da NF-e agora.')).toBeInTheDocument();
+    });
+
+    it('does not offer "Emitir NF-e" for an order awaiting payment (AD20), and says why', async () => {
+      mockedAxios.get.mockResolvedValue({ data: { data: order({ status: 'AWAITING_PAYMENT' }) } });
+
+      render(<OrderDetailPage />);
+
+      expect(await screen.findByText('Nenhuma NF-e emitida para este pedido.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Emitir NF-e' })).not.toBeInTheDocument();
+      expect(screen.getByText('A NF-e só pode ser emitida depois da aprovação do pagamento.')).toBeInTheDocument();
+    });
+  });
+
   describe('Despachei por fora (manual-fulfilment D4/D5)', () => {
     const post = () => (axios as unknown as { post: jest.Mock }).post;
     const draftShipment = { id: 's1', status: 'DRAFT', trackingCode: null, trackingUrl: null, labelUrl: null, packagingConfirmedAt: null, packages: [] };

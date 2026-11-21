@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { ValidationError, ConflictError, NotFoundError, InfrastructureError } from '@/lib/errors';
+import { ValidationError, ConflictError, NotFoundError, InfrastructureError, ExternalServiceError } from '@/lib/errors';
 import { decryptFiscalDoc, encryptFiscalDoc } from './fiscalCrypto';
 
 const mockDb = {
@@ -59,13 +59,20 @@ interface TotalShape {
 }
 
 /** A chainable `.where()`/`.first()` stand-in matching the `db.orm.public.*` fluent shape used in the service. */
-function chain(opts: { first?: unknown; all?: unknown[]; update?: (patch: Record<string, unknown>) => unknown }) {
+function chain(opts: {
+  first?: unknown;
+  all?: unknown[];
+  update?: (patch: Record<string, unknown>) => unknown;
+  /** `false` simulates a lost claim: the conditional `updateAll` matches no row. */
+  claim?: boolean;
+}) {
   const obj: Record<string, unknown> = {};
   obj.include = () => obj;
   obj.first = async () => opts.first;
   obj.all = async () => opts.all ?? [];
   obj.update = async (patch: Record<string, unknown>) =>
     typeof opts.update === 'function' ? opts.update(patch) : { ...(opts.first as object), ...patch };
+  obj.updateAll = async (patch: Record<string, unknown>) => (opts.claim === false ? [] : [await (obj.update as (p: Record<string, unknown>) => Promise<unknown>)(patch)]);
   return obj;
 }
 
@@ -112,6 +119,7 @@ function product(overrides: Record<string, unknown> = {}) {
 function orderFixture(overrides: Record<string, unknown> = {}) {
   return {
     id: 'order-1',
+    status: 'PAYMENT_APPROVED',
     subtotal: '100.00',
     discount: '10.00',
     total: '95.00',
@@ -309,6 +317,41 @@ describe('FiscalService', () => {
 
       await expect(FiscalService.emitForOrder('order-1')).rejects.toThrow('provider down');
     });
+
+    it('emits again from an ERROR document (Reemitir) with a -rN ref', async () => {
+      const failed = {
+        id: 'doc-1',
+        orderId: 'order-1',
+        ref: 'pedido-order-1',
+        status: 'ERROR',
+        supersededById: null,
+        createdAt: new Date().toISOString(),
+      };
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) => ('orderId' in q ? chain({ all: [failed] }) : undefined),
+        (q) => ('id' in q ? chain({ update: async (patch: Record<string, unknown>) => Object.assign(failed, patch) }) : undefined),
+      ]);
+      mockDb.orm.public.FiscalDocument.create.mockImplementation(async (data: Record<string, unknown>) => data);
+      mockEmit.mockResolvedValue({ idBatch: 'batch-3' });
+
+      const result = await FiscalService.emitForOrder('order-1');
+
+      expect(result?.ref).toBe('pedido-order-1-r1');
+      expect(mockEmit).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['AWAITING_PAYMENT', 'CANCELLED'])(
+      'refuses to emit for an unpaid order (%s) and sends nothing to the provider',
+      async (status) => {
+        mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ status }) }));
+        mockDb.orm.public.FiscalDocument.where.mockReturnValue(chain({ all: [] }));
+
+        await expect(FiscalService.emitForOrder('order-1')).rejects.toThrow(ConflictError);
+
+        expect(mockDb.orm.public.FiscalDocument.create).not.toHaveBeenCalled();
+        expect(mockEmit).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('reconcile', () => {
@@ -386,6 +429,150 @@ describe('FiscalService', () => {
       expect(mockDb.orm.public.AdminTask.create).toHaveBeenCalledTimes(1);
     });
 
+    function trackedDoc(overrides: Record<string, unknown> = {}) {
+      const doc: Record<string, unknown> = {
+        id: 'doc-1',
+        orderId: 'order-1',
+        ref: 'pedido-order-1',
+        status: 'PROCESSING',
+        supersededById: null,
+        emissionRequestedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        ...overrides,
+      };
+      mockDb.orm.public.FiscalDocument.first.mockResolvedValue(doc);
+      return doc;
+    }
+
+    function trackWrites(doc: Record<string, unknown>, claim = true) {
+      const writes: Array<Record<string, unknown>> = [];
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) =>
+          'id' in q
+            ? chain({
+                claim,
+                update: async (patch: Record<string, unknown>) => {
+                  writes.push(patch);
+                  Object.assign(doc, patch);
+                  return doc;
+                },
+              })
+            : undefined,
+      ]);
+      return writes;
+    }
+
+    const insufficientBalance = () =>
+      new ExternalServiceError('DadosJah.consult HTTP 400', {
+        provider: {
+          provider: 'DadosJah',
+          operation: 'consult',
+          status: 400,
+          body: '{"message":"Saldo insuficiente para emitir a NF-e."}',
+        },
+      });
+
+    it('moves a PROCESSING document to ERROR with the provider message and raises one task on a definitive consult failure', async () => {
+      const doc = trackedDoc();
+      trackWrites(doc);
+      mockConsult.mockRejectedValue(insufficientBalance());
+
+      const outcome = await FiscalService.reconcile('pedido-order-1');
+
+      expect(outcome).toBe('error');
+      expect(doc.status).toBe('ERROR');
+      expect(String(doc.sefazMessage)).toContain('Saldo insuficiente');
+      expect(mockDb.orm.public.AdminTask.create).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['a 503', 503, 'upstream unavailable'],
+      ['a 429', 429, 'rate limited'],
+      ['a 408', 408, 'timeout'],
+    ])('keeps PROCESSING and raises no task on a transient failure (%s)', async (_label, status, body) => {
+      const doc = trackedDoc();
+      const writes = trackWrites(doc);
+      mockConsult.mockRejectedValue(
+        new ExternalServiceError('DadosJah.consult failed', {
+          provider: { provider: 'DadosJah', operation: 'consult', status, body },
+        }),
+      );
+
+      const outcome = await FiscalService.reconcile('pedido-order-1');
+
+      expect(outcome).toBe('pending');
+      expect(doc.status).toBe('PROCESSING');
+      expect(mockDb.orm.public.AdminTask.create).not.toHaveBeenCalled();
+      expect(writes).toHaveLength(1); // the attempt is recorded
+      expect(JSON.stringify(writes[0])).toContain(String(status));
+    });
+
+    it('keeps PROCESSING on a network failure with no HTTP status', async () => {
+      const doc = trackedDoc();
+      trackWrites(doc);
+      mockConsult.mockRejectedValue(new ExternalServiceError('DadosJah.consult failed'));
+
+      expect(await FiscalService.reconcile('pedido-order-1')).toBe('pending');
+      expect(doc.status).toBe('PROCESSING');
+      expect(mockDb.orm.public.AdminTask.create).not.toHaveBeenCalled();
+    });
+
+    it('moves a document with no NF-e body to ERROR once it is past the stuck threshold', async () => {
+      const doc = trackedDoc({ emissionRequestedAt: new Date(Date.now() - 2 * 60 * 60_000).toISOString() });
+      trackWrites(doc);
+      mockConsult.mockResolvedValue({ NFe: [] });
+
+      expect(await FiscalService.reconcile('pedido-order-1')).toBe('error');
+      expect(doc.status).toBe('ERROR');
+      expect(mockDb.orm.public.AdminTask.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a recent document with no NF-e body PROCESSING and raises no task', async () => {
+      const doc = trackedDoc();
+      trackWrites(doc);
+      mockConsult.mockResolvedValue({ NFe: [] });
+
+      expect(await FiscalService.reconcile('pedido-order-1')).toBe('pending');
+      expect(doc.status).toBe('PROCESSING');
+      expect(mockDb.orm.public.AdminTask.create).not.toHaveBeenCalled();
+    });
+
+    it('is a no-op for a document already in ERROR (no consult, no second task)', async () => {
+      trackedDoc({ status: 'ERROR' });
+
+      expect(await FiscalService.reconcile('pedido-order-1')).toBe('noop');
+      expect(mockConsult).not.toHaveBeenCalled();
+      expect(mockDb.orm.public.AdminTask.create).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when a duplicate result loses the claim (cron and lazy reconcile racing)', async () => {
+      const doc = trackedDoc();
+      trackWrites(doc, false);
+      mockConsult.mockRejectedValue(insufficientBalance());
+
+      expect(await FiscalService.reconcile('pedido-order-1')).toBe('noop');
+      expect(mockDb.orm.public.AdminTask.create).not.toHaveBeenCalled();
+    });
+
+    it('does not reconcile a document a manual NF-e already superseded', async () => {
+      trackedDoc({ supersededById: 'manual-doc' });
+
+      expect(await FiscalService.reconcile('pedido-order-1')).toBe('noop');
+      expect(mockConsult).not.toHaveBeenCalled();
+    });
+
+    it('does not overwrite when the provider authorizes after the claim was lost to a manual attach', async () => {
+      const doc = trackedDoc();
+      trackWrites(doc, false);
+      mockConsult.mockResolvedValue({
+        NFe: [{ idExternal: 'pedido-order-1', cStat: '100', xMotivo: 'Autorizado', chDfe: 'chave-late', nProt: 'p', nNF: '1', serie: '1' }],
+      });
+
+      expect(await FiscalService.reconcile('pedido-order-1')).toBe('noop');
+      expect(doc.chave).toBeUndefined();
+      expect(mockPutObject).not.toHaveBeenCalled();
+    });
+
     it('is a no-op when the document is already terminal', async () => {
       mockDb.orm.public.FiscalDocument.first.mockResolvedValue({
         id: 'doc-1',
@@ -397,6 +584,82 @@ describe('FiscalService', () => {
       await FiscalService.reconcile('pedido-order-1');
 
       expect(mockConsult).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('attachManualNfe after a failed emission', () => {
+    const manualChave = '4'.repeat(44);
+    const manualXml = Buffer.from(
+      `<nfeProc versao="4.00"><NFe><infNFe Id="NFe${manualChave}" versao="4.00"><ide><mod>55</mod><nNF>11</nNF><serie>1</serie><tpAmb>2</tpAmb></ide><emit><CNPJ>11222333000181</CNPJ></emit><dest><CPF>12345678909</CPF></dest><total><ICMSTot><vNF>95.00</vNF></ICMSTot></total></infNFe></NFe><protNFe versao="4.00"><infProt><cStat>100</cStat><nProt>135260000012346</nProt><chNFe>${manualChave}</chNFe></infProt></protNFe></nfeProc>`,
+      'utf8',
+    );
+    const manualPdf = Buffer.from(`%PDF-1.4\n%chave ${manualChave}\n%%EOF`, 'utf8');
+
+    function attachSetup(active: Record<string, unknown>, claim = true) {
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ status: 'PAYMENT_APPROVED' }) }));
+      const writes: Array<Record<string, unknown>> = [];
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) => ('orderId' in q ? chain({ all: [active] }) : undefined),
+        (q) =>
+          'id' in q
+            ? chain({
+                claim,
+                update: async (patch: Record<string, unknown>) => {
+                  writes.push(patch);
+                  return patch;
+                },
+              })
+            : undefined,
+      ]);
+      mockDb.orm.public.FiscalDocument.first.mockResolvedValue(null);
+      mockDb.orm.public.FiscalDocument.create.mockImplementation(async (data: Record<string, unknown>) => data);
+      mockPutObject.mockResolvedValue(undefined);
+      return writes;
+    }
+
+    const failedDoc = (overrides: Record<string, unknown> = {}) => ({
+      id: 'doc-1',
+      orderId: 'order-1',
+      ref: 'pedido-order-1',
+      status: 'ERROR',
+      supersededById: null,
+      emissionRequestedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      ...overrides,
+    });
+    const twoHoursAgo = () => new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+
+    it('accepts the attach after an ERROR document and supersedes it', async () => {
+      const writes = attachSetup(failedDoc());
+
+      const { fiscalDocument } = await FiscalService.attachManualNfe('order-1', { xml: manualXml, danfePdf: manualPdf });
+
+      expect(fiscalDocument.status).toBe('AUTHORIZED');
+      expect(writes.some((w) => w.supersededById === fiscalDocument.id)).toBe(true);
+    });
+
+    it('accepts the attach over a PROCESSING document stuck past the threshold and closes it, so a late provider result cannot overwrite', async () => {
+      const writes = attachSetup(failedDoc({ status: 'PROCESSING', emissionRequestedAt: twoHoursAgo() }));
+
+      const { fiscalDocument } = await FiscalService.attachManualNfe('order-1', { xml: manualXml, danfePdf: manualPdf });
+
+      expect(fiscalDocument.source).toBe('MANUAL');
+      expect(writes.some((w) => w.status === 'ERROR')).toBe(true);
+      expect(writes.some((w) => w.supersededById === fiscalDocument.id)).toBe(true);
+    });
+
+    it('still refuses a recent PROCESSING document (the provider may yet authorize it)', async () => {
+      attachSetup(failedDoc({ status: 'PROCESSING' }));
+
+      await expect(FiscalService.attachManualNfe('order-1', { xml: manualXml, danfePdf: manualPdf })).rejects.toThrow(ConflictError);
+      expect(mockDb.orm.public.FiscalDocument.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses with a conflict and creates nothing when the provider authorized the stuck document first', async () => {
+      attachSetup(failedDoc({ status: 'PROCESSING', emissionRequestedAt: twoHoursAgo() }), false);
+
+      await expect(FiscalService.attachManualNfe('order-1', { xml: manualXml, danfePdf: manualPdf })).rejects.toThrow(ConflictError);
+      expect(mockDb.orm.public.FiscalDocument.create).not.toHaveBeenCalled();
     });
   });
 

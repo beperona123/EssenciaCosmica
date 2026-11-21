@@ -127,7 +127,7 @@ function upload(
 async function recordingCalls<T extends object, K extends keyof T>(
   target: T,
   method: K,
-  fn: () => Promise<void>,
+  fn: () => Promise<unknown>,
 ): Promise<unknown[][]> {
   const original = target[method] as unknown as (...args: unknown[]) => unknown;
   const calls: unknown[][] = [];

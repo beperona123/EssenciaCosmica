@@ -9,6 +9,7 @@ import { orderStatusSchema } from '@/lib/constants/order-status';
 import { OrderService } from '@/services/orders/order.service';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
+import { isNfeStuck } from '@/services/fiscal/nfe-stuck';
 import { ShipmentService } from '@/services/shipping/shipment.service';
 import { findUnlaunchedItem } from '@/services/orders/unlaunchedItem';
 import { logError } from '@/lib/log';
@@ -73,10 +74,17 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
   // Lazy-on-read NF-e resolution: with no callback from the provider, the
   // cron sweep and this hook are the only two ways a document ever leaves
   // PENDING/PROCESSING (design.md Risks — trigger on every view, no
-  // staleness threshold here, unlike the cron sweep). Never throws.
+  // staleness threshold here, unlike the cron sweep). Never throws, but a
+  // failure is logged and shown to the admin rather than swallowed.
   let fiscalDocument = await FiscalService.getActiveDocument(id);
+  let reconcileError: string | null = null;
   if (fiscalDocument && (fiscalDocument.status === 'PENDING' || fiscalDocument.status === 'PROCESSING')) {
-    await FiscalService.reconcile(fiscalDocument.ref).catch(() => {});
+    try {
+      await FiscalService.reconcile(fiscalDocument.ref);
+    } catch (err) {
+      logError('admin/orders/[id]', `NF-e reconcile failed for order ${id}`, err);
+      reconcileError = 'Não foi possível consultar o status da NF-e agora.';
+    }
     fiscalDocument = await FiscalService.getActiveDocument(id);
   }
   const fiscalDocumentView = fiscalDocument
@@ -86,6 +94,9 @@ export const GET = apiHandler(async (req: NextRequest, context?: { params: Promi
         chave: fiscalDocument.chave ?? null,
         xmlUrl: fiscalFileUrl(id, 'xml', fiscalDocument.xmlS3Key as string | null, fiscalDocument.xmlUrl as string | null),
         danfeUrl: fiscalFileUrl(id, 'danfe', fiscalDocument.danfeS3Key as string | null, fiscalDocument.danfeUrl as string | null),
+        failureMessage: (fiscalDocument.sefazMessage as string | null | undefined) ?? null,
+        stuck: isNfeStuck(fiscalDocument),
+        reconcileError,
       }
     : null;
 

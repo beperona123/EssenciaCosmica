@@ -71,12 +71,12 @@ async function configureStore(page: Page): Promise<void> {
 }
 
 /** An `AWAITING_PAYMENT` R$ 115,00 order for CPF 123.456.789-09 — what the fixture XML describes. */
-async function seedOrder(): Promise<string> {
+async function seedOrder(tag = 'a'): Promise<string> {
   const orderId = crypto.randomUUID();
   const userId = crypto.randomUUID();
   await db.orm.public.User.create({
     id: userId,
-    email: `buyer-manual-e2e-${RUN}@test.com`,
+    email: `buyer-manual-e2e-${RUN}-${tag}@test.com`,
     name: 'Maria Silva',
     role: 'CUSTOMER',
     updatedAt: new Date(),
@@ -167,8 +167,13 @@ async function seedOrder(): Promise<string> {
   return orderId;
 }
 
+// A different valid-format chave for the failed-emission scenario, so the two tests never share one.
+const FAILED_FLOW_CHAVE = '35261011222333000181550010000000201123456781';
+
 test.afterAll(async () => {
   await db.orm.public.FiscalDocument.where({ ref: `manual-${NFE_PROC_CHAVE}` }).delete().catch(() => {});
+  await db.orm.public.FiscalDocument.where({ ref: `manual-${FAILED_FLOW_CHAVE}` }).delete().catch(() => {});
+  await db.orm.public.FiscalDocument.where({ ref: `failed-${RUN}` }).delete().catch(() => {});
   await db.orm.public.Product.where({ name: `Óleo Manual E2E ${RUN}` }).all().then(async (rows) => {
     for (const p of rows) await db.orm.public.Product.where({ id: p.id }).delete().catch(() => {});
   });
@@ -234,5 +239,62 @@ test.describe('Manual fulfilment', () => {
     });
     expect(delivered.status()).toBe(200);
     expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('DELIVERED');
+  });
+
+  test('a failed provider emission shows the failure copy; the admin attaches a manual NF-e and the order dispatches', async ({ page }) => {
+    const orderId = await seedOrder('failed');
+
+    await signInAdmin(page, await createAdmin());
+    await configureStore(page);
+
+    await payMockCharge(orderId);
+    const paid = await page.request.post(...abacatePayWebhookPost(orderId, ABACATEPAY_WEBHOOK_SECRET));
+    expect(paid.status()).toBe(200);
+
+    // The provider refused the emission (e.g. "Saldo insuficiente"): the document is ERROR.
+    await db.orm.public.FiscalDocument.create({
+      id: crypto.randomUUID(),
+      orderId,
+      ref: `failed-${RUN}`,
+      status: 'ERROR',
+      source: 'PROVIDER',
+      sefazMessage: 'Saldo insuficiente para emitir a NF-e.',
+      emissionRequestedAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    await page.goto(`/admin/orders/${orderId}`);
+    await expect(page.getByText('Não conseguiu ser emitida. Tente emitir manualmente.')).toBeVisible();
+    await expect(page.getByText('Saldo insuficiente para emitir a NF-e.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reemitir' })).toBeVisible();
+
+    // The admin issues it in the government's emitter and attaches it.
+    await page.getByRole('button', { name: 'Anexar NF-e emitida por fora' }).click();
+    await page.getByLabel('XML da NF-e (obrigatório)').setInputFiles({
+      name: 'nfe.xml',
+      mimeType: 'text/xml',
+      buffer: Buffer.from(nfeProcXml({ chave: FAILED_FLOW_CHAVE }), 'utf8'),
+    });
+    await page.getByLabel('DANFE em PDF (obrigatório)').setInputFiles({
+      name: 'danfe.pdf',
+      mimeType: 'application/pdf',
+      buffer: danfePdfBytes(FAILED_FLOW_CHAVE),
+    });
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/admin/orders/${orderId}/nfe/manual`) && r.status() === 201),
+      page.getByRole('button', { name: 'Anexar NF-e' }).click(),
+    ]);
+    await expect(page.getByText('Emitida fora do sistema')).toBeVisible();
+    await expect(page.getByText('Autorizada')).toBeVisible();
+    await expect(page.getByText('Não conseguiu ser emitida. Tente emitir manualmente.')).toBeHidden();
+
+    // Dispatch is now allowed: the NF-e is authorized.
+    await page.getByRole('button', { name: 'Despachei por fora' }).click();
+    await page.getByLabel('ID interno do pedido na SuperFrete').fill(`sf-failed-${RUN}`);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes(`/api/admin/orders/${orderId}/dispatch-external`) && r.status() === 200),
+      page.getByRole('button', { name: 'Registrar despacho' }).click(),
+    ]);
+    expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('SHIPPED');
   });
 });

@@ -1,7 +1,10 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
-import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
+import { ConflictError, ExternalServiceError, NotFoundError, ValidationError } from '@/lib/errors';
+import { logError } from '@/lib/log';
 import { getTier, isSandboxTier } from '@/lib/env';
+import { isNfeStuck } from './nfe-stuck';
+import type { NfeStatus } from '@/lib/constants/nfe-status';
 import { PAID_ORDER_STATUSES, type OrderStatus } from '@/lib/constants/order-status';
 import { checkManualNfe, parseAuthorizedNfe, type ManualNfe } from './nfeXml';
 import { danfeMentionsChave, isPdf } from './danfePdf';
@@ -85,6 +88,44 @@ function buildIcms(regimeTributario: number, originCode: number): Record<string,
     return { orig: originCode, CSOSN: '102' };
   }
   return { orig: originCode, CST: '00', modBC: 0, vBC: '0.00', pICMS: '0.00', vICMS: '0.00' };
+}
+
+/** What one `reconcile` call did to its document; the cron sweep reports counts per outcome. */
+export type ReconcileOutcome = 'authorized' | 'rejected' | 'error' | 'pending' | 'noop';
+
+const OPEN_STATUSES = ['PENDING', 'PROCESSING'];
+
+/**
+ * A provider failure the same call can never fix: any 4xx (insufficient
+ * balance, invalid data, bad credentials) except 408 (timeout) and 429 (rate
+ * limit), which are the provider asking us to retry. A 5xx, a timeout or a
+ * network failure carries no verdict, so the document stays open.
+ */
+function isDefinitiveProviderFailure(err: unknown): boolean {
+  if (!(err instanceof ExternalServiceError)) return false;
+  const status = err.provider?.status;
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
+/** The provider's own message from an error body (`{message}` / `{error}`), else the error text. */
+function providerFailureMessage(err: unknown): string {
+  if (err instanceof ExternalServiceError) {
+    const body = err.provider?.body;
+    if (body) {
+      try {
+        const parsed: unknown = JSON.parse(body);
+        if (parsed && typeof parsed === 'object') {
+          const { message, error, xMotivo } = parsed as Record<string, unknown>;
+          const text = [message, error, xMotivo].find((v): v is string => typeof v === 'string' && v.length > 0);
+          if (text) return text;
+        }
+      } catch {
+        // not JSON: fall through to the raw excerpt
+      }
+      return body.slice(0, 300);
+    }
+  }
+  return err instanceof Error ? err.message : 'Falha ao consultar o provedor de NF-e.';
 }
 
 /** `AdminTask` write shared by every fiscal failure path that needs operator attention. */
@@ -237,6 +278,15 @@ export class FiscalService {
   static async emitForOrder(orderId: string): Promise<FiscalDocumentRecord | null> {
     await assertConfigured();
 
+    // A fiscal document for a sale nobody paid is a legal liability, so the
+    // check sits before any row or provider call (AD20); `attachManualNfe`
+    // has the same guard.
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    if (!order) throw new NotFoundError('Pedido não encontrado.');
+    if (!PAID_ORDER_STATUSES.includes(order.status as OrderStatus)) {
+      throw new ConflictError('O pedido ainda não foi pago: emita a NF-e depois da aprovação do pagamento.');
+    }
+
     const docs = (await db.orm.public.FiscalDocument.where({ orderId }).all()) as FiscalDocumentRecord[];
     const active = pickActive(docs);
 
@@ -278,7 +328,7 @@ export class FiscalService {
     } catch (err) {
       await db.orm.public.FiscalDocument.where({ id: fiscalDocument.id }).update({
         status: 'ERROR',
-        sefazMessage: err instanceof Error ? err.message : 'Falha ao emitir NF-e.',
+        sefazMessage: providerFailureMessage(err),
         updatedAt: new Date(),
       });
       throw err;
@@ -290,21 +340,60 @@ export class FiscalService {
   /**
    * Polls the provider and resolves a `PENDING`/`PROCESSING` document — the
    * only two callers are the cron sweep and the admin-read lazy hook, since
-   * this provider offers no callback. A no-op once the document is terminal.
+   * this provider offers no callback. A no-op once the document is terminal
+   * or superseded by a manual NF-e.
+   *
+   * Every write is a claim on the status read above (`updateAll`, which keeps
+   * the filter in the UPDATE): of the cron sweep and the lazy hook racing on
+   * one document, or a manual attach closing it, exactly one result is
+   * applied, so a late provider answer never overwrites a settled NF-e and
+   * the operator task is raised once.
+   *
+   * A definitive provider failure (see `isDefinitiveProviderFailure`) or no
+   * NF-e past the stuck threshold ends in `ERROR`; a transient one keeps the
+   * document open and records the attempt.
    */
-  static async reconcile(ref: string): Promise<void> {
+  static async reconcile(ref: string): Promise<ReconcileOutcome> {
     const doc = (await db.orm.public.FiscalDocument.first({ ref })) as FiscalDocumentRecord | null;
-    if (!doc) return;
+    if (!doc) return 'noop';
     // An NF-e issued outside the system is never reconciled with the provider (manual-fulfilment D3).
-    if (doc.source === 'MANUAL') return;
-    if (doc.status !== 'PENDING' && doc.status !== 'PROCESSING') return;
+    if (doc.source === 'MANUAL') return 'noop';
+    if (doc.supersededById) return 'noop';
+    if (!OPEN_STATUSES.includes(doc.status)) return 'noop';
 
-    const result = await DadosJahService.consult({ idExternal: ref });
+    let result: Awaited<ReturnType<typeof DadosJahService.consult>>;
+    try {
+      result = await DadosJahService.consult({ idExternal: ref });
+    } catch (err) {
+      // Only a provider failure carries a verdict; anything else (our own bug,
+      // a database error) is not the provider's fault and surfaces to the caller.
+      if (!(err instanceof ExternalServiceError)) throw err;
+      if (isDefinitiveProviderFailure(err)) {
+        return this.failOpenDocument(doc, providerFailureMessage(err), {
+          status: err.provider?.status ?? null,
+          message: providerFailureMessage(err),
+        });
+      }
+      logError('fiscal.reconcile', `transient provider failure for ${ref}`, err);
+      await db.orm.public.FiscalDocument.where({ id: doc.id }).update({
+        lastResponseJson: toJson({
+          transientFailure: { status: err.provider?.status ?? null, message: err.message, at: new Date().toISOString() },
+        }),
+        updatedAt: new Date(),
+      });
+      return 'pending';
+    }
+
     const nfe = result.NFe?.[0];
-    if (!nfe) return;
+    if (!nfe) {
+      if (isNfeStuck(doc)) {
+        return this.failOpenDocument(doc, 'O provedor não retornou a NF-e dentro do prazo.', { noNfeBody: true });
+      }
+      return 'pending';
+    }
 
     if (isAuthorized(nfe)) {
-      await db.orm.public.FiscalDocument.where({ id: doc.id }).update({
+      const claimed = await db.orm.public.FiscalDocument.where({ id: doc.id, status: doc.status as NfeStatus }).updateAll({
         status: 'AUTHORIZED',
         chave: nfe.chDfe,
         numero: nfe.nNF ?? null,
@@ -316,23 +405,52 @@ export class FiscalService {
         lastResponseJson: toJson(nfe),
         updatedAt: new Date(),
       });
+      if (claimed.length === 0) return 'noop';
       await this.storeFiles(ref);
-      return;
+      return 'authorized';
     }
 
-    await db.orm.public.FiscalDocument.where({ id: doc.id }).update({
+    const rejected = await db.orm.public.FiscalDocument.where({ id: doc.id, status: doc.status as NfeStatus }).updateAll({
       status: 'AUTHORIZATION_ERROR',
       sefazStatusCode: nfe.cStat ?? null,
       sefazMessage: nfe.xMotivo ?? null,
       lastResponseJson: toJson(nfe),
       updatedAt: new Date(),
     });
+    if (rejected.length === 0) return 'noop';
     await raiseAdminTask({
       orderId: doc.orderId,
       fiscalDocumentId: doc.id,
       title: 'NF-e rejeitada pela SEFAZ',
       detail: nfe.xMotivo ?? undefined,
     });
+    return 'rejected';
+  }
+
+  /**
+   * Ends an open document in `ERROR` with the reason and raises the one
+   * operator task. The claim on the status read by the caller decides who
+   * does it when two reconciles race.
+   */
+  private static async failOpenDocument(
+    doc: FiscalDocumentRecord,
+    message: string,
+    detail: Record<string, unknown>,
+  ): Promise<ReconcileOutcome> {
+    const claimed = await db.orm.public.FiscalDocument.where({ id: doc.id, status: doc.status as NfeStatus }).updateAll({
+      status: 'ERROR',
+      sefazMessage: message,
+      lastResponseJson: toJson({ failure: detail, at: new Date().toISOString() }),
+      updatedAt: new Date(),
+    });
+    if (claimed.length === 0) return 'noop';
+    await raiseAdminTask({
+      orderId: doc.orderId,
+      fiscalDocumentId: doc.id,
+      title: 'NF-e não pôde ser emitida',
+      detail: message,
+    });
+    return 'error';
   }
 
   /**
@@ -533,7 +651,10 @@ export class FiscalService {
     const docs = (await db.orm.public.FiscalDocument.where({ orderId }).all()) as FiscalDocumentRecord[];
     const active = pickActive(docs);
     if (active?.status === 'AUTHORIZED') throw new ConflictError('Este pedido já tem uma NF-e autorizada.');
-    if (active && (active.status === 'PENDING' || active.status === 'PROCESSING')) {
+    // An emission still open may yet be authorized, which would leave two NF-e
+    // for one order; once it is stuck past the threshold the admin may replace it.
+    const stuckActive = active !== null && isNfeStuck(active) ? active : null;
+    if (active && OPEN_STATUSES.includes(active.status) && !stuckActive) {
       throw new ConflictError(
         'Há uma emissão de NF-e em andamento na Dados Jah para este pedido. Aguarde o resultado antes de anexar uma NF-e emitida por fora.',
       );
@@ -542,6 +663,21 @@ export class FiscalService {
     const { nfe, danfeChaveFound } = await this.readManualNfe(order as Record<string, unknown>, input);
     await this.assertChaveUnused(nfe.chave);
     const keys = await this.storeManualFiles(nfe.chave, input);
+
+    if (stuckActive) {
+      // Close the stuck document first, claiming the status read above: if the
+      // provider authorized it in the meantime the claim is empty and the first
+      // `AUTHORIZED` wins; if we win, a late provider answer finds the status
+      // changed and is dropped by `reconcile`.
+      const closed = await db.orm.public.FiscalDocument.where({ id: stuckActive.id, status: stuckActive.status as NfeStatus }).updateAll({
+        status: 'ERROR',
+        sefazMessage: 'Substituída por uma NF-e anexada manualmente.',
+        updatedAt: new Date(),
+      });
+      if (closed.length === 0) {
+        throw new ConflictError('A emissão desta NF-e acabou de mudar de estado. Recarregue a página.');
+      }
+    }
 
     const fiscalDocument = (await db.orm.public.FiscalDocument.create({
       id: crypto.randomUUID(),
