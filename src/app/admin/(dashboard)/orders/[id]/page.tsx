@@ -19,6 +19,7 @@ import { appToast } from '@/lib/toast';
 import { adminSelectableFrom } from '@/services/orders/orderStatusMachine';
 import { OrderStatus, ORDER_STATUS_LABELS, PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 import { ManualNfeAttach } from '@/features/admin/components/ManualNfeAttach';
+import { NFE_FAILED_MESSAGE } from '@/services/fiscal/nfe-stuck';
 import { ExternalDispatchForm } from '@/features/admin/components/ExternalDispatchForm';
 import { Input } from '@/reusable/ui/input';
 import { CorrectedAddressFields, EMPTY_CORRECTED_ADDRESS, type CorrectedAddressForm } from '@/features/admin/components/CorrectedAddressFields';
@@ -57,6 +58,12 @@ interface FiscalDocument {
   chave: string | null;
   xmlUrl: string | null;
   danfeUrl: string | null;
+  /** The provider's reason when the emission failed (`ERROR` / `AUTHORIZATION_ERROR`). */
+  failureMessage?: string | null;
+  /** Open (`PENDING`/`PROCESSING`) past the threshold: treated as failed, attach allowed. */
+  stuck?: boolean;
+  /** Set when the lazy reconcile on this read failed, so the admin sees why the status is old. */
+  reconcileError?: string | null;
 }
 
 interface AdminTaskSummary {
@@ -160,10 +167,16 @@ export default function OrderDetailPage() {
   const isManualNfe = order?.fiscalDocument?.source === 'MANUAL';
   // An NF-e issued outside the system can be attached to a paid order unless
   // one is authorized or a provider emission is still in progress (manual-fulfilment D3).
-  const canAttachManualNfe = order
-    ? PAID_ORDER_STATUSES.includes(order.status as OrderStatus)
-      && !['AUTHORIZED', 'PENDING', 'PROCESSING'].includes(order.fiscalDocument?.status ?? '')
-    : false;
+  const isPaid = order ? PAID_ORDER_STATUSES.includes(order.status as OrderStatus) : false;
+  const nfeStatus = order?.fiscalDocument?.status ?? '';
+  const nfeOpen = nfeStatus === 'PENDING' || nfeStatus === 'PROCESSING';
+  const nfeStuck = Boolean(order?.fiscalDocument?.stuck);
+  // A failed emission, or one stuck past the threshold, shows the owner's copy.
+  const nfeFailed = nfeStatus === 'ERROR' || (nfeOpen && nfeStuck);
+  // An open emission that is not yet stuck may still be authorized, so no attach until it is.
+  const canAttachManualNfe = isPaid && nfeStatus !== 'AUTHORIZED' && (!nfeOpen || nfeStuck);
+  // Re-emitting is meaningless while a document is open (the server answers "already in progress").
+  const canEmitNfe = isPaid && !nfeOpen;
   // "Despachei por fora" (D4): a paid, unshipped order whose shipment has no
   // label yet, every item launched. Without an authorized NF-e it shows, disabled, with the reason.
   const canRecordExternalDispatch = Boolean(
@@ -456,6 +469,24 @@ export default function OrderDetailPage() {
               </Typography>
             </div>
 
+            {nfeFailed && (
+              <div className="space-y-1" role="alert">
+                <Typography as="p" variant="body" color="light-bg" className="text-sm font-medium text-error">
+                  {NFE_FAILED_MESSAGE}
+                </Typography>
+                {order.fiscalDocument.failureMessage && (
+                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/70">
+                    {order.fiscalDocument.failureMessage}
+                  </Typography>
+                )}
+              </div>
+            )}
+            {order.fiscalDocument.reconcileError && (
+              <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/70">
+                {order.fiscalDocument.reconcileError}
+              </Typography>
+            )}
+
             <div className="flex items-center gap-4 flex-wrap">
               {order.fiscalDocument.danfeUrl && (
                 <Typography asChild variant="body" color="light-bg" className="text-sm text-umber underline hover:opacity-80">
@@ -470,7 +501,7 @@ export default function OrderDetailPage() {
             </div>
 
             <div className="flex items-center gap-3 flex-wrap">
-              {order.fiscalDocument.status !== 'AUTHORIZED' && (
+              {order.fiscalDocument.status !== 'AUTHORIZED' && canEmitNfe && (
                 <Button variant="outline" size="sm" disabled={isEmittingNfe} onClick={handleEmitNfe}>
                   <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
                     {isEmittingNfe ? 'Reemitindo...' : 'Reemitir'}
@@ -522,11 +553,17 @@ export default function OrderDetailPage() {
             <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
               Nenhuma NF-e emitida para este pedido.
             </Typography>
-            <Button variant="outline" size="sm" disabled={isEmittingNfe} onClick={handleEmitNfe}>
-              <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
-                {isEmittingNfe ? 'Emitindo...' : 'Emitir NF-e'}
+            {isPaid ? (
+              <Button variant="outline" size="sm" disabled={isEmittingNfe} onClick={handleEmitNfe}>
+                <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
+                  {isEmittingNfe ? 'Emitindo...' : 'Emitir NF-e'}
+                </Typography>
+              </Button>
+            ) : (
+              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+                A NF-e só pode ser emitida depois da aprovação do pagamento.
               </Typography>
-            </Button>
+            )}
           </div>
         )}
         {canAttachManualNfe && <ManualNfeAttach orderId={id} onAttached={reloadOrder} />}
