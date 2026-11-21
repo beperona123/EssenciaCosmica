@@ -465,7 +465,8 @@
         "tests/e2e/profile.e2e.ts",
         "tests/e2e/address-cep.e2e.ts",
         "tests/e2e/complete-profile.e2e.ts",
-        "tests/e2e/orders.e2e.ts"
+        "tests/e2e/orders.e2e.ts",
+        "tests/e2e/storefront-mobile-layout.e2e.ts"
       ]
     },
     "consent": {

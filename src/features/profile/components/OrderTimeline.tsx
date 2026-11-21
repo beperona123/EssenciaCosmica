@@ -69,39 +69,45 @@ export function OrderTimeline({ status, timelineDates, replacedByOrderId, onView
   const safeIndex = currentStepIndex === -1 ? 0 : currentStepIndex;
 
   return (
-    <div className="w-full py-6 flex items-start justify-between">
+    // Below md the five stages stack (icon beside its text, connector running down);
+    // from md they sit in a row. A fixed stage width on a phone is what overflowed.
+    <div data-testid="order-timeline" className="w-full py-6 flex flex-col md:flex-row md:items-start md:justify-between">
       {steps.map((step, index) => {
         const isCompleted = index <= safeIndex;
         const Icon = step.icon;
+        const fill = safeIndex > index ? '100%' : safeIndex === index ? '50%' : '0%';
 
         return (
           <React.Fragment key={step.status}>
             {/* Step Container (Icon + Texts) */}
-            <div className="flex flex-col items-center w-28 shrink-0 z-10 gap-2">
+            <div data-testid="order-timeline-step" className="flex flex-row items-center gap-4 z-10 md:flex-col md:w-28 md:shrink-0 md:gap-2">
               <Icon
                 className={cn(
-                  "w-16 h-16 transition-colors duration-300",
+                  "w-10 h-10 shrink-0 md:w-16 md:h-16 transition-colors duration-300",
                   isCompleted ? "text-secondary" : "text-black"
                 )}
               />
-              <Typography variant="body" className="text-center text-xs font-medium">
-                {step.label}
-              </Typography>
-              {isCompleted && timelineDates?.[step.status] && (
-                <Typography variant="body" className="text-[10px] text-black/60 text-center">
-                  {timelineDates[step.status]}
+              <div className="flex flex-col md:items-center">
+                <Typography variant="body" className="text-sm md:text-center md:text-xs font-medium">
+                  {step.label}
                 </Typography>
-              )}
+                {isCompleted && timelineDates?.[step.status] && (
+                  <Typography variant="body" className="text-[10px] text-black/60 md:text-center">
+                    {timelineDates[step.status]}
+                  </Typography>
+                )}
+              </div>
             </div>
 
-            {/* Line Container */}
+            {/* Line Container: vertical under the icon column below md, horizontal from md */}
             {index < steps.length - 1 && (
-              <div className="flex-1 h-1 bg-black mt-8 mx-2 rounded-full overflow-hidden relative">
+              <div
+                data-testid="order-timeline-connector"
+                className="w-1 h-8 ml-[18px] my-1 bg-black rounded-full overflow-hidden relative md:flex-1 md:w-auto md:h-1 md:mt-8 md:mb-0 md:mx-2"
+              >
                 <div
-                  className="absolute top-0 left-0 h-full bg-secondary transition-all duration-500"
-                  style={{
-                    width: safeIndex > index ? '100%' : safeIndex === index ? '50%' : '0%'
-                  }}
+                  className="absolute top-0 left-0 w-full h-[var(--fill)] md:h-full md:w-[var(--fill)] bg-secondary transition-all duration-500"
+                  style={{ '--fill': fill } as React.CSSProperties}
                 />
               </div>
             )}

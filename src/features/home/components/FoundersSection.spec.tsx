@@ -1,12 +1,16 @@
-import { render } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FoundersSection } from "./FoundersSection";
 
-// Mock resize observer
+// Mock resize observer; tests trigger it by hand to emulate a layout change.
+let resizeCallbacks: Array<() => void> = [];
 global.ResizeObserver = class ResizeObserver {
+  constructor(cb: () => void) {
+    resizeCallbacks.push(cb);
+  }
   observe() {}
   unobserve() {}
   disconnect() {}
-};
+} as unknown as typeof ResizeObserver;
 
 jest.mock("framer-motion", () => {
   const actual = jest.requireActual("framer-motion");
@@ -16,27 +20,106 @@ jest.mock("framer-motion", () => {
   };
 });
 
-describe("FoundersSection", () => {
+const BOX = { left: 0, top: 0, width: 1000, height: 600, right: 1000, bottom: 600, x: 0, y: 0, toJSON: () => ({}) };
+
+function pointer(type: "pointerDown" | "pointerMove" | "pointerUp", target: Element, coords: { clientX?: number; clientY?: number } = {}) {
+  const event = createEvent[type](target, { pointerId: 1 });
+  Object.defineProperty(event, "clientX", { value: coords.clientX ?? 0 });
+  Object.defineProperty(event, "clientY", { value: coords.clientY ?? 0 });
+  fireEvent(target, event);
+}
+
+describe("FoundersSection (storefront-mobile-layout-fixes, M-10)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    resizeCallbacks = [];
+    jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(BOX as DOMRect);
   });
 
-  it("should have correct clip paths in mobile (Juliana on top, Bernardo on bottom)", () => {
-    // Setup for mobile
-    global.innerWidth = 500;
-    
-    render(<FoundersSection />);
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
-  it("should verify rendering without crashing", () => {
-    // Mock slider size and position for the test by simulating ResizeObserver side effects
-    global.innerWidth = 1000;
-    
-    render(<FoundersSection />);
-    
-    // Test successfully verifies it renders.
-    // Framer motion drag interactions are too complex to mock reliably in jsdom, 
-    // so we will rely on manual testing for the drag snapping.
-    expect(true).toBe(true);
+  describe("desktop", () => {
+    beforeEach(() => {
+      global.innerWidth = 1000;
+    });
+
+    it("centres the divider in percent, without measuring pixels", () => {
+      render(<FoundersSection />);
+      expect(screen.getByTestId("founders-divider").style.left).toBe("50%");
+    });
+
+    it("stays centred when the layout resizes (photos loading, rotation) before any drag", () => {
+      render(<FoundersSection />);
+      act(() => resizeCallbacks.forEach((cb) => cb()));
+      expect(screen.getByTestId("founders-divider").style.left).toBe("50%");
+    });
+
+    it("follows the handle while it is dragged, as a share of the container", async () => {
+      render(<FoundersSection />);
+      const handle = screen.getByTestId("founders-handle");
+      pointer("pointerDown", handle, { clientX: 500 });
+      pointer("pointerMove", handle, { clientX: 250 });
+      await waitFor(() => expect(screen.getByTestId("founders-divider").style.left).toBe("25%"));
+    });
+
+    it("clamps the divider inside the container", async () => {
+      render(<FoundersSection />);
+      const handle = screen.getByTestId("founders-handle");
+      pointer("pointerDown", handle, { clientX: 500 });
+      pointer("pointerMove", handle, { clientX: 5000 });
+      await waitFor(() => expect(screen.getByTestId("founders-divider").style.left).toBe("100%"));
+      pointer("pointerMove", handle, { clientX: -5000 });
+      await waitFor(() => expect(screen.getByTestId("founders-divider").style.left).toBe("0%"));
+    });
+
+    it("ignores pointer movement that does not start on the handle", () => {
+      render(<FoundersSection />);
+      const divider = screen.getByTestId("founders-divider");
+      pointer("pointerMove", divider, { clientX: 100 });
+      pointer("pointerDown", divider, { clientX: 500 });
+      pointer("pointerMove", divider, { clientX: 100 });
+      expect(divider.style.left).toBe("50%");
+    });
+
+    it("does not move when the page scrolls", () => {
+      render(<FoundersSection />);
+      fireEvent.scroll(window, { target: { scrollY: 800 } });
+      expect(screen.getByTestId("founders-divider").style.left).toBe("50%");
+    });
+
+    it("stops following the pointer once it is released", async () => {
+      render(<FoundersSection />);
+      const handle = screen.getByTestId("founders-handle");
+      pointer("pointerDown", handle, { clientX: 500 });
+      pointer("pointerMove", handle, { clientX: 300 });
+      await waitFor(() => expect(screen.getByTestId("founders-divider").style.left).toBe("30%"));
+      pointer("pointerUp", handle, { clientX: 300 });
+      pointer("pointerMove", handle, { clientX: 900 });
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+      expect(screen.getByTestId("founders-divider").style.left).not.toBe("90%");
+    });
+  });
+
+  describe("mobile", () => {
+    beforeEach(() => {
+      global.innerWidth = 390;
+    });
+
+    it("centres the divider vertically in percent", () => {
+      render(<FoundersSection />);
+      const divider = screen.getByTestId("founders-divider");
+      expect(divider.style.top).toBe("50%");
+      expect(divider.style.left).toBe("");
+    });
+
+    it("follows the handle on the vertical axis", async () => {
+      render(<FoundersSection />);
+      const handle = screen.getByTestId("founders-handle");
+      pointer("pointerDown", handle, { clientY: 300 });
+      pointer("pointerMove", handle, { clientY: 150 });
+      await waitFor(() => expect(screen.getByTestId("founders-divider").style.top).toBe("25%"));
+    });
   });
 });

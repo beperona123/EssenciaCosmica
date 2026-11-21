@@ -248,12 +248,12 @@ function EditableSectionRoot({
         data-testid={`editable-section-${id}`}
         data-editing={isEditing ? 'true' : 'false'}
         onKeyDown={handleKeyDown}
-        className={cn('relative flex flex-col gap-6 pl-5 lg:pl-6', className)}
+        className={cn('relative flex flex-col gap-6 lg:pl-6', className)}
       >
         <span
           aria-hidden="true"
           className={cn(
-            'absolute left-0 top-0 bottom-0 w-[3px] rounded-full bg-secondary transition-opacity duration-150 motion-reduce:transition-none',
+            'absolute -left-3 lg:left-0 top-0 bottom-0 w-[3px] rounded-full bg-secondary transition-opacity duration-150 motion-reduce:transition-none',
             isEditing ? 'opacity-100' : 'opacity-0',
           )}
         />

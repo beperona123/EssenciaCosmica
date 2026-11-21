@@ -54,6 +54,13 @@ describe('ProfileSidebar', () => {
     expect(onLogoutClick).toHaveBeenCalledTimes(1);
   });
 
+  it('wraps the menu into a grid on a phone instead of a single row that overflows 360px (M-09)', () => {
+    renderSidebar();
+    const nav = screen.getByRole('navigation');
+    expect(nav).toHaveClass('grid', 'grid-cols-2', 'sm:grid-cols-4', 'lg:flex', 'lg:flex-col');
+    expect(nav).not.toHaveClass('flex-row');
+  });
+
   it('offers "Segurança" to a password account and hides it from a Google account', () => {
     const { unmount } = renderSidebar('LOCAL');
     expect(screen.getByRole('link', { name: 'Segurança' })).toBeInTheDocument();

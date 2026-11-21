@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
-import { motion, useMotionValue, useTransform, useDragControls, animate } from "framer-motion";
+import { motion, useMotionValue, useTransform, animate } from "framer-motion";
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown } from "lucide-react";
 import { Typography } from "@/reusable/ui/typography";
 
@@ -58,109 +58,64 @@ const FounderContent = ({ founder, reverse, reverseMobile, lightBG }: { founder:
 
 export function FoundersSection() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const sliderPos = useMotionValue(0);
-  const dragControls = useDragControls();
+  // Where the divider sits, as a share (0..1) of the container along its axis. A ratio, not
+  // pixels: nothing to measure at mount, so late-loading photos, rotation and scrolling cannot
+  // leave the handle off-centre.
+  const ratio = useMotionValue(0.5);
 
   const [isDragging, setIsDragging] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const sizeRef = useRef({ width: 0, height: 0, isMobile: false });
-  const hasDragged = useRef(false);
+  const isMobileRef = useRef(false);
   const prevIsMobile = useRef<boolean | null>(null);
+  const grabOffset = useRef<number | null>(null);
+  const snapAnimation = useRef<ReturnType<typeof animate> | null>(null);
 
   useEffect(() => {
-    if (!containerRef.current) return;
+    const container = containerRef.current;
+    if (!container) return;
 
-    const observer = new ResizeObserver(() => {
-      if (!containerRef.current) return;
-      const cWidth = containerRef.current.offsetWidth;
-      const cHeight = containerRef.current.offsetHeight;
+    const sync = () => {
       const mobile = window.innerWidth < 768;
-
-      sizeRef.current = { width: cWidth, height: cHeight, isMobile: mobile };
+      isMobileRef.current = mobile;
       setIsMobile(mobile);
-
-      if (!hasDragged.current || prevIsMobile.current !== mobile) {
-        if (cWidth > 0 && cHeight > 0) {
-          sliderPos.set(mobile ? cHeight / 2 : cWidth / 2);
-        }
-        if (prevIsMobile.current !== mobile) {
-          hasDragged.current = false;
-        }
-      }
+      // The axis changes at the breakpoint: start centred again.
+      if (prevIsMobile.current !== null && prevIsMobile.current !== mobile) ratio.set(0.5);
       prevIsMobile.current = mobile;
-    });
+    };
 
-    observer.observe(containerRef.current);
-
-    // Initial check
-    const cWidth = containerRef.current.offsetWidth;
-    const cHeight = containerRef.current.offsetHeight;
-    if (cWidth > 0 && cHeight > 0) {
-      const mobile = window.innerWidth < 768;
-      sliderPos.set(mobile ? cHeight / 2 : cWidth / 2);
-      prevIsMobile.current = mobile;
-    }
-
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(container);
     return () => observer.disconnect();
-  }, [sliderPos]);
+  }, [ratio]);
+
+  const position = useTransform(ratio, (r) => `${r * 100}%`);
 
   // clip-path for Juliana (top layer)
   // Desktop: Left side. Mobile: Top side.
-  const clipPathJulianaX = useTransform(sliderPos, (x) => `inset(0px calc(100% - ${x}px) 0px 0px)`);
-  const clipPathJulianaY = useTransform(sliderPos, (y) => `inset(0px 0px calc(100% - ${y}px) 0px)`);
+  const clipPathJulianaX = useTransform(ratio, (r) => `inset(0px ${(1 - r) * 100}% 0px 0px)`);
+  const clipPathJulianaY = useTransform(ratio, (r) => `inset(0px 0px ${(1 - r) * 100}% 0px)`);
 
   // clip-path for Bernardo (bottom layer)
   // Desktop: Right side. Mobile: Bottom side.
-  const clipPathBernardoX = useTransform(sliderPos, (x) => `inset(0px 0px 0px ${x}px)`);
-  const clipPathBernardoY = useTransform(sliderPos, (y) => `inset(${y}px 0px 0px 0px)`);
+  const clipPathBernardoX = useTransform(ratio, (r) => `inset(0px 0px 0px ${r * 100}%)`);
+  const clipPathBernardoY = useTransform(ratio, (r) => `inset(${r * 100}% 0px 0px 0px)`);
 
   const halfBernardoOpacity = 0.2;
 
   // Gradients logic
-  const julianaOpacity = useTransform(sliderPos, (pos) => {
-    const { width, height, isMobile } = sizeRef.current;
-    if (isMobile) {
-      const size = height;
-      if (!size) return 1;
-      const half = size / 2;
-      if (pos >= half) {
-        return (size - pos) / half;
-      }
-      return 1;
-    } else {
-      const size = width;
-      if (!size) return 1;
-      const half = size / 2;
-      if (pos <= half) {
-        return pos / half;
-      }
-      return 1;
-    }
+  const julianaOpacity = useTransform(ratio, (r) => {
+    if (isMobileRef.current) return r >= 0.5 ? (1 - r) / 0.5 : 1;
+    return r <= 0.5 ? r / 0.5 : 1;
   });
 
-  const bernardoOpacity = useTransform(sliderPos, (pos) => {
-    const { width, height, isMobile } = sizeRef.current;
-    if (isMobile) {
-      const size = height;
-      if (!size) return 0.5;
-      const half = size / 2;
-      if (pos >= half) {
-        const progress = (size - pos) / half;
-        return 1 - progress * (1 - halfBernardoOpacity);
-      }
-      const progress = pos / half;
-      return progress * halfBernardoOpacity;
-    } else {
-      const size = width;
-      if (!size) return 0.5;
-      const half = size / 2;
-      if (pos <= half) {
-        const progress = pos / half;
-        return 1 - progress * (1 - halfBernardoOpacity);
-      }
-      const progress = (pos - half) / (size - half);
-      return halfBernardoOpacity - progress * halfBernardoOpacity;
+  const bernardoOpacity = useTransform(ratio, (r) => {
+    if (isMobileRef.current) {
+      if (r >= 0.5) return 1 - ((1 - r) / 0.5) * (1 - halfBernardoOpacity);
+      return (r / 0.5) * halfBernardoOpacity;
     }
+    if (r <= 0.5) return 1 - (r / 0.5) * (1 - halfBernardoOpacity);
+    return halfBernardoOpacity - ((r - 0.5) / 0.5) * halfBernardoOpacity;
   });
 
   const julianaGradient = isMobile
@@ -170,6 +125,54 @@ export function FoundersSection() {
   const bernardoGradient = isMobile
     ? "linear-gradient(to bottom, #f3bd2aff 0%, #ffffff 100%)"
     : "linear-gradient(to left, #f3bd2aff 0%, #ffffff 100%)";
+
+  // The pointer's distance along the container's axis, in pixels, read when it moves.
+  const pointerOffset = (e: React.PointerEvent) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    const size = isMobileRef.current ? rect.height : rect.width;
+    if (!size) return null;
+    const start = isMobileRef.current ? rect.top : rect.left;
+    return { size, offset: (isMobileRef.current ? e.clientY : e.clientX) - start };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    const at = pointerOffset(e);
+    if (!at) return;
+    snapAnimation.current?.stop();
+    // Keep the point of the handle the finger grabbed under it: no jump on touch-down.
+    grabOffset.current = at.offset - ratio.get() * at.size;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Capture is a nicety: without it the handle still follows while the pointer stays over it.
+    }
+    setIsDragging(true);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (grabOffset.current === null) return;
+    const at = pointerOffset(e);
+    if (!at) return;
+    ratio.set(Math.min(1, Math.max(0, (at.offset - grabOffset.current) / at.size)));
+  };
+
+  const handlePointerEnd = () => {
+    if (grabOffset.current === null) return;
+    grabOffset.current = null;
+    setIsDragging(false);
+
+    const current = ratio.get();
+    let target = 0.5;
+    if (current < 0.25) target = 0;
+    else if (current > 0.75) target = 1;
+
+    snapAnimation.current = animate(ratio, target, {
+      type: "spring",
+      stiffness: 400,
+      damping: 30,
+    });
+  };
 
   return (
     <section
@@ -225,46 +228,19 @@ export function FoundersSection() {
             <FounderContent founder={founders.bernardo} reverse={true} reverseMobile={true} lightBG={true} />
           </motion.div>
 
-          {/* Divider & Handle */}
+          {/* Divider & Handle: only the handle takes the pointer, the rest never reacts to it. */}
           <motion.div
             key={isMobile ? 'mobile' : 'desktop'}
-            className={`absolute top-0 left-0 bg-pure-white/20 z-20 pointer-events-none ${isMobile ? 'right-0 h-[2px] w-full' : 'bottom-0 w-[2px] h-full'}`}
-            style={{
-              x: isMobile ? 0 : sliderPos,
-              y: isMobile ? sliderPos : 0
-            }}
-            drag={isMobile ? "y" : "x"}
-            dragControls={dragControls}
-            dragListener={false}
-            dragConstraints={containerRef}
-            dragElastic={0}
-            dragMomentum={false}
-            onDragStart={() => {
-              setIsDragging(true);
-              hasDragged.current = true;
-            }}
-            onDragEnd={() => {
-              setIsDragging(false);
-              const { width, height, isMobile } = sizeRef.current;
-              const size = isMobile ? height : width;
-              if (!size) return;
-
-              const currentPos = sliderPos.get();
-              const ratio = currentPos / size;
-
-              let target = size / 2;
-              if (ratio < 0.25) target = 0;
-              else if (ratio > 0.75) target = size;
-
-              animate(sliderPos, target, {
-                type: "spring",
-                stiffness: 400,
-                damping: 30
-              });
-            }}
+            data-testid="founders-divider"
+            className={`absolute bg-pure-white/20 z-20 pointer-events-none ${isMobile ? 'left-0 right-0 h-[2px] -translate-y-1/2' : 'top-0 bottom-0 w-[2px] -translate-x-1/2'}`}
+            style={isMobile ? { top: position } : { left: position }}
           >
             <div
-              onPointerDown={(e) => dragControls.start(e, { snapToCursor: false })}
+              data-testid="founders-handle"
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerEnd}
+              onPointerCancel={handlePointerEnd}
               className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-12 h-12 bg-surface-container rounded-full flex items-center justify-center shadow-lg cursor-grab active:cursor-grabbing pointer-events-auto backdrop-blur-md hover:scale-105 transition-transform"
               style={{ touchAction: "none" }}
             >
