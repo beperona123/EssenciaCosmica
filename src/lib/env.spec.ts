@@ -28,6 +28,7 @@ const WEBHOOK_SECRETS = {
   ABACATEPAY_WEBHOOK_SECRET: 'abacate-webhook-secret-32-chars-minimum',
   SUPERFRETE_WEBHOOK_SECRET: 'superfrete-webhook-secret-32-chars-min',
   ORIGIN_VERIFY_SECRET: 'origin-verify-secret-32-chars-minimum1',
+  FISCAL_DOCS_ENCRYPTION_KEYS: 'v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
 };
 
 const FULL = { ...PROVIDERS, ...WEBHOOK_SECRETS };
@@ -144,6 +145,14 @@ describe('parseEnv — per-tier required settings', () => {
     expect(messageOf(() => parseEnv({ ...withoutOrigin, APP_ENV: 'staging' }))).toContain('ORIGIN_VERIFY_SECRET');
     expect(messageOf(() => parseEnv({ ...withoutOrigin, APP_ENV: 'production' }))).toContain('ORIGIN_VERIFY_SECRET');
     expect(() => parseEnv({ ...withoutOrigin, APP_ENV: 'dev' })).not.toThrow();
+    expect(() => parseEnv({ DATABASE_URL: 'x', REDIS_URL: 'r', JWT_SECRET: 'j', NEXT_PUBLIC_APP_URL: 'http://localhost:3000', APP_ENV: 'test' })).not.toThrow();
+  });
+
+  it('requires FISCAL_DOCS_ENCRYPTION_KEYS in staging and production, while keeping it optional in dev and test', () => {
+    const { FISCAL_DOCS_ENCRYPTION_KEYS: _unused, ...withoutFiscalKeys } = FULL;
+    expect(messageOf(() => parseEnv({ ...withoutFiscalKeys, APP_ENV: 'staging' }))).toContain('FISCAL_DOCS_ENCRYPTION_KEYS');
+    expect(messageOf(() => parseEnv({ ...withoutFiscalKeys, APP_ENV: 'production' }))).toContain('FISCAL_DOCS_ENCRYPTION_KEYS');
+    expect(() => parseEnv({ ...withoutFiscalKeys, APP_ENV: 'dev' })).not.toThrow();
     expect(() => parseEnv({ DATABASE_URL: 'x', REDIS_URL: 'r', JWT_SECRET: 'j', NEXT_PUBLIC_APP_URL: 'http://localhost:3000', APP_ENV: 'test' })).not.toThrow();
   });
 

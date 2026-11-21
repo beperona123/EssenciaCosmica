@@ -111,7 +111,7 @@ test.describe('Admin Store Launch & Pre-Launch Gating', () => {
     await publicPage.goto('/');
     await expect(publicPage).toHaveURL(/.*\/em-breve/);
     await expect(publicPage.getByTestId('coming-soon-container')).toBeVisible();
-    await expect(publicPage.getByText(/portal em preparação/i)).toBeVisible();
+    await expect(publicPage.getByRole('heading', { name: /em breve/i })).toBeVisible();
 
     // 3. Admin logs in and checks checklist
     const adminEmail = await createAdmin();

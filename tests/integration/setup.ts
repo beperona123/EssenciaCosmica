@@ -6,6 +6,10 @@ import { db } from '@/prisma/db';
 // need to pass the format checks unless a test uses a fixture CEP on purpose.
 process.env.MOCK_CEP_LOOKUP = '1';
 
+// Deterministic test-tier keyring when `.env.test` (e.g. CI ENV_TEST_FILE)
+// doesn't define one; real staging/production fail closed at boot if unset.
+process.env.FISCAL_DOCS_ENCRYPTION_KEYS ??= 'v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+
 // `jose` is redirected to tests/integration/__mocks__/jose.ts via the config's
 // moduleNameMapper (a round-tripping test double).
 

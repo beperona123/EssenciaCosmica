@@ -318,8 +318,11 @@ describe('POST /api/admin/orders/[id]/nfe/manual (DB integration)', () => {
     });
 
     expect(res!.status).toBe(201);
-    const [, storedXml] = put.find(([key]) => key === `nfe/${NFE_PROC_CHAVE}.xml`)!;
-    expect(Buffer.compare(storedXml as Buffer, original)).toBe(0);
+    const [, storedXml, , options] = put.find(([key]) => key === `nfe/${NFE_PROC_CHAVE}.xml`)!;
+    expect(Buffer.compare(storedXml as Buffer, original)).not.toBe(0);
+    expect((options as { metadata?: Record<string, string> })?.metadata?.['key-version']).toBe('v1');
+    const decrypted = await FiscalService.readEncryptedFile(`nfe/${NFE_PROC_CHAVE}.xml`);
+    expect(Buffer.compare(decrypted, original)).toBe(0);
   });
 
   it('supersedes an error document', async () => {

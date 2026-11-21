@@ -341,35 +341,30 @@ describe('GET /api/admin/nfe (DB integration)', () => {
     expect(res.status).toBe(400);
   });
 
-  it('includes a fresh presigned DANFE/XML URL when files exist, and omits them for a document with none', async () => {
-    process.env.MOCK_S3 = '1';
-    try {
-      const token = await adminToken();
-      const { orderId } = await seedUserAndOrder();
-      const withFiles = await seedFiscalDocument(orderId, {
-        xmlS3Key: `nfe/${orderId}.xml`,
-        danfeS3Key: `nfe/${orderId}.pdf`,
-      });
-      const noFiles = await seedFiscalDocument(orderId, {
-        ref: `pedido-${orderId}-r1`,
-        status: 'PENDING',
-        chave: null,
-        authorizedAt: null,
-      });
+  it('includes decrypting download routes (never presigned S3 URLs) when files exist, and omits them for a document with none', async () => {
+    const token = await adminToken();
+    const { orderId } = await seedUserAndOrder();
+    const withFiles = await seedFiscalDocument(orderId, {
+      xmlS3Key: `nfe/${orderId}.xml`,
+      danfeS3Key: `nfe/${orderId}.pdf`,
+    });
+    const noFiles = await seedFiscalDocument(orderId, {
+      ref: `pedido-${orderId}-r1`,
+      status: 'PENDING',
+      chave: null,
+      authorizedAt: null,
+    });
 
-      const res = await nfeSearchGET(authedGET('http://localhost/api/admin/nfe', token));
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      const rowWithFiles = body.data.find((d: { id: string }) => d.id === withFiles);
-      const rowNoFiles = body.data.find((d: { id: string }) => d.id === noFiles);
+    const res = await nfeSearchGET(authedGET('http://localhost/api/admin/nfe', token));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const rowWithFiles = body.data.find((d: { id: string }) => d.id === withFiles);
+    const rowNoFiles = body.data.find((d: { id: string }) => d.id === noFiles);
 
-      expect(rowWithFiles.xmlUrl).toMatch(/^https:\/\/mock-s3\.local\//);
-      expect(rowWithFiles.danfeUrl).toMatch(/^https:\/\/mock-s3\.local\//);
-      expect(rowNoFiles.xmlUrl).toBeNull();
-      expect(rowNoFiles.danfeUrl).toBeNull();
-    } finally {
-      delete process.env.MOCK_S3;
-    }
+    expect(rowWithFiles.xmlUrl).toBe(`/api/admin/orders/${orderId}/nfe/download?type=xml&documentId=${withFiles}`);
+    expect(rowWithFiles.danfeUrl).toBe(`/api/admin/orders/${orderId}/nfe/download?type=danfe&documentId=${withFiles}`);
+    expect(rowNoFiles.xmlUrl).toBeNull();
+    expect(rowNoFiles.danfeUrl).toBeNull();
   });
 });
 

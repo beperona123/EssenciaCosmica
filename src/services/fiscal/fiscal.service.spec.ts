@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import { ValidationError, ConflictError, NotFoundError, InfrastructureError } from '@/lib/errors';
+import { decryptFiscalDoc, encryptFiscalDoc } from './fiscalCrypto';
 
 const mockDb = {
   orm: {
@@ -31,8 +33,12 @@ jest.mock('@/services/fiscal/dados-jah.service', () => ({
 }));
 
 const mockPutObject = jest.fn();
+const mockGetObjectWithMetadata = jest.fn();
 jest.mock('@/services/storage/s3.service', () => ({
-  S3Service: { putObject: (...args: unknown[]) => mockPutObject(...args) },
+  S3Service: {
+    putObject: (...args: unknown[]) => mockPutObject(...args),
+    getObjectWithMetadata: (...args: unknown[]) => mockGetObjectWithMetadata(...args),
+  },
 }));
 
 // Every buyer email goes through sendTransactionalEmail; authorization must
@@ -127,11 +133,22 @@ function orderFixture(overrides: Record<string, unknown> = {}) {
   };
 }
 
+const TEST_KEY_V1 = crypto.randomBytes(32).toString('base64');
+const TEST_KEY_V2 = crypto.randomBytes(32).toString('base64');
+
 describe('FiscalService', () => {
+  const originalKeys = process.env.FISCAL_DOCS_ENCRYPTION_KEYS;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    process.env.FISCAL_DOCS_ENCRYPTION_KEYS = `v1:${TEST_KEY_V1}`;
     mockGetStoreConfig.mockResolvedValue(baseConfig);
     mockAssertConfigured.mockResolvedValue(undefined);
+  });
+
+  afterAll(() => {
+    if (originalKeys === undefined) delete process.env.FISCAL_DOCS_ENCRYPTION_KEYS;
+    else process.env.FISCAL_DOCS_ENCRYPTION_KEYS = originalKeys;
   });
 
   describe('buildNfePayload', () => {
@@ -512,6 +529,151 @@ describe('FiscalService', () => {
       mockDb.orm.public.FiscalDocument.where.mockReturnValue(chain({ all: [] }));
 
       await expect(FiscalService.chaveForOrder('order-1')).rejects.toThrow(NotFoundError);
+    });
+  });
+
+  describe('envelope encryption at rest (fiscal-docs-envelope-encryption)', () => {
+    const manualChave = '3'.repeat(44);
+    const manualXml = Buffer.from(
+      `<nfeProc versao="4.00"><NFe><infNFe Id="NFe${manualChave}" versao="4.00"><ide><mod>55</mod><nNF>10</nNF><serie>1</serie><tpAmb>2</tpAmb></ide><emit><CNPJ>11222333000181</CNPJ></emit><dest><CPF>12345678909</CPF></dest><total><ICMSTot><vNF>95.00</vNF></ICMSTot></total></infNFe></NFe><protNFe versao="4.00"><infProt><cStat>100</cStat><nProt>135260000012345</nProt><chNFe>${manualChave}</chNFe></infProt></protNFe></nfeProc>`,
+      'utf8',
+    );
+    const manualPdf = Buffer.from(`%PDF-1.4\n%chave ${manualChave}\n%%EOF`, 'utf8');
+
+    it('encrypts provider XML and DANFE before putObject and records key-version metadata', async () => {
+      const plainXml = Buffer.from('<nfeProc>provider-xml</nfeProc>', 'utf8');
+      const plainPdf = Buffer.from('%PDF-1.4 provider danfe', 'utf8');
+      const doc: Record<string, unknown> = {
+        id: 'doc-1',
+        orderId: 'order-1',
+        ref: 'pedido-order-1',
+        status: 'AUTHORIZED',
+        chave: 'chave-1',
+      };
+      mockDb.orm.public.FiscalDocument.first.mockResolvedValue(doc);
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) => ('id' in q ? chain({ update: async (patch: Record<string, unknown>) => Object.assign(doc, patch) }) : undefined),
+      ]);
+      mockConsult.mockResolvedValue({
+        NFe: [
+          {
+            idExternal: 'pedido-order-1',
+            cStat: '100',
+            chDfe: 'chave-1',
+            xml: plainXml.toString('base64'),
+            pdf: plainPdf.toString('base64'),
+          },
+        ],
+      });
+      mockPutObject.mockResolvedValue(undefined);
+
+      await FiscalService.storeFiles('pedido-order-1');
+
+      expect(mockPutObject).toHaveBeenCalledTimes(2);
+      const [xmlCall, pdfCall] = mockPutObject.mock.calls as Array<[string, Buffer, string, { metadata?: Record<string, string> }]>;
+      expect(xmlCall[0]).toBe('nfe/chave-1.xml');
+      expect(xmlCall[1].equals(plainXml)).toBe(false);
+      expect(xmlCall[1].toString('utf8')).not.toContain('provider-xml');
+      expect(xmlCall[3]?.metadata?.['key-version']).toBe('v1');
+      expect(decryptFiscalDoc(xmlCall[1], 'v1', `v1:${TEST_KEY_V1}`)).toEqual(plainXml);
+
+      expect(pdfCall[0]).toBe('nfe/chave-1.pdf');
+      expect(pdfCall[1].equals(plainPdf)).toBe(false);
+      expect(pdfCall[3]?.metadata?.['key-version']).toBe('v1');
+      expect(decryptFiscalDoc(pdfCall[1], 'v1', `v1:${TEST_KEY_V1}`)).toEqual(plainPdf);
+    });
+
+    it('encrypts manual attach XML and DANFE before putObject with key-version metadata', async () => {
+      const paidOrder = orderFixture({ status: 'PAYMENT_APPROVED' });
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: paidOrder }));
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue(chain({ all: [] }));
+      mockDb.orm.public.FiscalDocument.first.mockResolvedValue(null);
+      mockDb.orm.public.FiscalDocument.create.mockImplementation(async (data: Record<string, unknown>) => data);
+      mockPutObject.mockResolvedValue(undefined);
+
+      await FiscalService.attachManualNfe('order-1', { xml: manualXml, danfePdf: manualPdf });
+
+      expect(mockPutObject).toHaveBeenCalledTimes(2);
+      const [xmlCall, pdfCall] = mockPutObject.mock.calls as Array<[string, Buffer, string, { metadata?: Record<string, string> }]>;
+      expect(xmlCall[1].equals(manualXml)).toBe(false);
+      expect(xmlCall[1].toString('utf8')).not.toContain('<nfeProc');
+      expect(xmlCall[3]?.metadata?.['key-version']).toBe('v1');
+      expect(decryptFiscalDoc(xmlCall[1], 'v1', `v1:${TEST_KEY_V1}`)).toEqual(manualXml);
+
+      expect(pdfCall[1].equals(manualPdf)).toBe(false);
+      expect(pdfCall[1].toString('utf8')).not.toContain('%PDF-1.4');
+      expect(pdfCall[3]?.metadata?.['key-version']).toBe('v1');
+      expect(decryptFiscalDoc(pdfCall[1], 'v1', `v1:${TEST_KEY_V1}`)).toEqual(manualPdf);
+    });
+
+    it('decrypts a stored object encrypted with an older key version after key rotation', async () => {
+      const plainXml = Buffer.from('<nfeProc>old-v1</nfeProc>', 'utf8');
+      const encryptedOld = encryptFiscalDoc(plainXml, `v1:${TEST_KEY_V1}`);
+      process.env.FISCAL_DOCS_ENCRYPTION_KEYS = `v1:${TEST_KEY_V1},v2:${TEST_KEY_V2}`;
+      mockGetObjectWithMetadata.mockResolvedValue({
+        body: encryptedOld.body,
+        metadata: { 'key-version': 'v1' },
+      });
+
+      const decrypted = await FiscalService.readEncryptedFile('nfe/old.xml');
+      expect(decrypted).toEqual(plainXml);
+    });
+
+    it('authorizedDanfeUrl returns the decrypting customer route instead of a presigned URL', async () => {
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue(
+        chain({
+          all: [
+            {
+              id: 'doc-1',
+              orderId: 'order-1',
+              ref: 'pedido-order-1',
+              status: 'AUTHORIZED',
+              danfeS3Key: 'nfe/chave-1.pdf',
+              danfeUrl: null,
+              supersededById: null,
+              createdAt: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+        }),
+      );
+
+      const url = await FiscalService.authorizedDanfeUrl('order-1');
+      expect(url).toBe('/api/orders/order-1/danfe');
+    });
+
+    it('getCustomerDanfeDownload decrypts the DANFE for the owning shipped order and rejects another customer with 404', async () => {
+      const plainPdf = Buffer.from('%PDF-1.4 customer-danfe', 'utf8');
+      const encrypted = encryptFiscalDoc(plainPdf, `v1:${TEST_KEY_V1}`);
+
+      mockDb.orm.public.Order.where.mockReturnValue(
+        chain({ first: { id: 'order-1', userId: 'owner-1', status: 'SHIPPED' } }),
+      );
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue(
+        chain({
+          all: [
+            {
+              id: 'doc-1',
+              orderId: 'order-1',
+              ref: 'pedido-order-1',
+              status: 'AUTHORIZED',
+              chave: 'chave-1',
+              danfeS3Key: 'nfe/chave-1.pdf',
+              supersededById: null,
+              createdAt: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+        }),
+      );
+      mockGetObjectWithMetadata.mockResolvedValue({
+        body: encrypted.body,
+        metadata: { 'key-version': 'v1' },
+      });
+
+      await expect(FiscalService.getCustomerDanfeDownload('intruder-2', 'order-1')).rejects.toThrow(NotFoundError);
+
+      const file = await FiscalService.getCustomerDanfeDownload('owner-1', 'order-1');
+      expect(file.body).toEqual(plainPdf);
+      expect(file.contentType).toBe('application/pdf');
     });
   });
 });

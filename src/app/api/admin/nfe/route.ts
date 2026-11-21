@@ -4,7 +4,6 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { ValidationError } from '@/lib/errors';
 import { nfeStatusSchema } from '@/lib/constants/nfe-status';
-import { S3Service } from '@/services/storage/s3.service';
 import { FiscalSearchService } from '@/services/fiscal/fiscal-search.service';
 
 const searchQuerySchema = z
@@ -24,14 +23,16 @@ const searchQuerySchema = z
     path: ['dateTo'],
   });
 
-/** Signed URL for a stored object, or `null` when there's nothing to sign or signing fails. Mirrors `orders/[id]/route.ts`'s `safeSignedUrl`. */
-async function safeSignedUrl(key: string | null | undefined, fallback: string | null | undefined): Promise<string | null> {
-  if (!key) return fallback ?? null;
-  try {
-    return await S3Service.getSignedUrl(key);
-  } catch {
-    return fallback ?? null;
-  }
+/** Returns the admin decrypting download route for a stored fiscal object, or a legacy URL fallback when no object key exists. */
+function fiscalFileUrl(
+  orderId: string,
+  documentId: string,
+  type: 'xml' | 'danfe',
+  key: string | null | undefined,
+  fallback: string | null | undefined,
+): string | null {
+  if (key) return `/api/admin/orders/${orderId}/nfe/download?type=${type}&documentId=${documentId}`;
+  return fallback ?? null;
 }
 
 /**
@@ -60,13 +61,11 @@ export const GET = apiHandler(async (req: NextRequest) => {
 
   const { data: rows, total, page, limit } = await FiscalSearchService.search(parsed.data);
 
-  const data = await Promise.all(
-    rows.map(async (row) => ({
-      ...row,
-      xmlUrl: await safeSignedUrl(row.xmlS3Key, row.xmlUrl),
-      danfeUrl: await safeSignedUrl(row.danfeS3Key, row.danfeUrl),
-    })),
-  );
+  const data = rows.map((row) => ({
+    ...row,
+    xmlUrl: fiscalFileUrl(row.orderId, row.id, 'xml', row.xmlS3Key, row.xmlUrl),
+    danfeUrl: fiscalFileUrl(row.orderId, row.id, 'danfe', row.danfeS3Key, row.danfeUrl),
+  }));
 
   return NextResponse.json({ data, total, page, limit }, { status: 200 });
 });
