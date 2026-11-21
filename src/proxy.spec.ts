@@ -914,8 +914,16 @@ describe('proxy route gating', () => {
       },
     );
 
-    it('excludes /api/health/* in proxy config.matcher', () => {
-      expect(config.matcher).toEqual(['/((?!api|_next/static|_next/image|favicon.ico).*)']);
+    it('keeps static assets out of the proxy config.matcher but covers /api/* (edge-origin-lock)', () => {
+      const [pattern] = config.matcher;
+      const matches = (path: string) => new RegExp(`^${pattern}$`).test(path);
+      expect(matches('/api/orders')).toBe(true);
+      expect(matches('/api/admin/products')).toBe(true);
+      expect(matches('/api/health/live')).toBe(true);
+      expect(matches('/produtos')).toBe(true);
+      expect(matches('/_next/static/chunks/app.js')).toBe(false);
+      expect(matches('/_next/image')).toBe(false);
+      expect(matches('/favicon.ico')).toBe(false);
     });
   });
 
@@ -955,6 +963,110 @@ describe('proxy route gating', () => {
         expect(res.kind).toBe('next');
       },
     );
+
+    describe('API routes (fix-api-origin-lock)', () => {
+      it.each(['staging', 'production'] as const)(
+        'returns 403 in %s for an /api request without a valid X-Origin-Verify',
+        async (tier) => {
+          process.env.APP_ENV = tier;
+          for (const header of [null, 'wrong-secret']) {
+            const res = (await proxy(
+              makeRequest('/api/orders', {}, ALLOWED_IP, { 'x-origin-verify': header }),
+            )) as unknown as { status: number };
+            expect(res.status).toBe(403);
+          }
+        },
+      );
+
+      it('does not let a loopback-allowlisted admin IP bypass the lock on a direct /api call', async () => {
+        process.env.APP_ENV = 'production';
+        process.env.ADMIN_IP_ALLOWLIST = '127.0.0.1';
+        const res = (await proxy(
+          makeRequest('/api/admin/products', {}, '127.0.0.1', { 'x-origin-verify': null }),
+        )) as unknown as { status: number };
+        expect(res.status).toBe(403);
+      });
+
+      it('passes a verified /api request straight through without session, launch or product logic', async () => {
+        process.env.APP_ENV = 'production';
+        isStoreLaunched.mockResolvedValue(false);
+        isRemotePreviewEnabled.mockReturnValue(true);
+        const originalFetch = global.fetch;
+        const fetchMock = jest.fn();
+        global.fetch = fetchMock as unknown as typeof fetch;
+        try {
+          const res = (await proxy(
+            makeRequest('/api/orders', { accessToken: 'tok', refreshToken: 'ref' }, DISALLOWED_IP),
+          )) as unknown as { kind: string };
+          expect(res.kind).toBe('next');
+          expect(verifyAccessToken).not.toHaveBeenCalled();
+          expect(isStoreLaunched).not.toHaveBeenCalled();
+          expect(verifyRemotePreviewToken).not.toHaveBeenCalled();
+          expect(fetchMock).not.toHaveBeenCalled();
+        } finally {
+          global.fetch = originalFetch;
+        }
+      });
+
+      it('still exempts /api/cron/* and /api/health/* without the header in production', async () => {
+        process.env.APP_ENV = 'production';
+        for (const path of ['/api/cron/nfe-reconcile', '/api/health/ready']) {
+          const res = (await proxy(
+            makeRequest(path, {}, DISALLOWED_IP, { 'x-origin-verify': null }),
+          )) as unknown as { kind: string };
+          expect(res.kind).toBe('next');
+        }
+      });
+
+      it.each(['dev', 'test'] as const)('does not require the header on /api in %s', async (tier) => {
+        process.env.APP_ENV = tier;
+        const res = (await proxy(
+          makeRequest('/api/orders', {}, DISALLOWED_IP, { 'x-origin-verify': null }),
+        )) as unknown as { kind: string };
+        expect(res.kind).toBe('next');
+      });
+    });
+
+    describe("proxy's own internal fetches forward X-Origin-Verify", () => {
+      const originalFetch = global.fetch;
+      afterEach(() => {
+        global.fetch = originalFetch;
+      });
+
+      it('lookupProduct (/produtos/<id>) calls /api/products with the header', async () => {
+        process.env.APP_ENV = 'production';
+        const fetchMock = jest.fn().mockResolvedValue({ status: 404, ok: false });
+        global.fetch = fetchMock as unknown as typeof fetch;
+        await proxy(makeRequest('/produtos/11111111-1111-4111-8111-111111111111'));
+        const call = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/products/'));
+        expect(call).toBeDefined();
+        expect(new Headers(call?.[1]?.headers).get('x-origin-verify')).toBe(ORIGIN_SECRET);
+      });
+
+      it('renderProductNotFound calls the not-found page with the header', async () => {
+        process.env.APP_ENV = 'production';
+        const fetchMock = jest
+          .fn()
+          .mockResolvedValueOnce({ status: 404, ok: false })
+          .mockResolvedValue({ ok: true, text: async () => '<html>404</html>' });
+        global.fetch = fetchMock as unknown as typeof fetch;
+        await proxy(makeRequest('/produtos/11111111-1111-4111-8111-111111111111'));
+        const call = fetchMock.mock.calls.find(([url]) => String(url).includes('/produtos/nao-encontrado'));
+        expect(call).toBeDefined();
+        expect(new Headers(call?.[1]?.headers).get('x-origin-verify')).toBe(ORIGIN_SECRET);
+      });
+
+      it('silentRefresh calls the refresh endpoint with the header', async () => {
+        process.env.APP_ENV = 'production';
+        verifyAccessToken.mockResolvedValue(null);
+        const fetchMock = jest.fn().mockResolvedValue({ ok: false, status: 401 });
+        global.fetch = fetchMock as unknown as typeof fetch;
+        await proxy(makeRequest('/carrinho', { refreshToken: 'ref' }));
+        const call = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/auth/refresh'));
+        expect(call).toBeDefined();
+        expect(new Headers(call?.[1]?.headers).get('x-origin-verify')).toBe(ORIGIN_SECRET);
+      });
+    });
 
     it.each(['dev', 'test'] as const)(
       'skips X-Origin-Verify in %s',

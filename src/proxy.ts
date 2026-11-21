@@ -40,6 +40,17 @@ const PRODUCT_NOT_FOUND_PATH = '/produtos/nao-encontrado';
 // Set on the proxy's own fetch of the not-found page, so that request isn't checked again (recursion).
 const NOT_FOUND_RENDER_HEADER = 'x-product-not-found-render';
 const CLIENT_IP_HEADERS = ['x-forwarded-for', 'cf-connecting-ip'];
+const ORIGIN_VERIFY_HEADER = 'x-origin-verify';
+const API_PREFIX = '/api';
+
+/**
+ * The proxy's own fetches go back through the public URL, so in staging/production they hit
+ * the same origin lock as any other request: forward the caller's `X-Origin-Verify`.
+ */
+function originVerifyHeaders(request: NextRequest): Record<string, string> {
+  const value = request.headers.get(ORIGIN_VERIFY_HEADER);
+  return value ? { [ORIGIN_VERIFY_HEADER]: value } : {};
+}
 
 /**
  * Rotates the session through `/api/admin/auth/refresh` (admin) or
@@ -52,7 +63,10 @@ async function silentRefresh(request: NextRequest, realm: SessionRealm) {
   const accessCookieName = realm === 'admin' ? ADMIN_ACCESS_TOKEN_COOKIE : ACCESS_TOKEN_COOKIE;
   const refreshUrl = new URL(refreshEndpoint, request.url);
 
-  const headers: Record<string, string> = { Cookie: request.headers.get('cookie') || '' };
+  const headers: Record<string, string> = {
+    Cookie: request.headers.get('cookie') || '',
+    ...originVerifyHeaders(request),
+  };
   for (const name of CLIENT_IP_HEADERS) {
     const value = request.headers.get(name);
     if (value) headers[name] = value;
@@ -163,6 +177,7 @@ type ProductLookup = { unknown: true } | { unknown: false; slug: string | null }
 async function lookupProduct(request: NextRequest, ref: string): Promise<ProductLookup> {
   try {
     const res = await fetch(new URL(`/api/products/${ref}`, request.url).toString(), {
+      headers: originVerifyHeaders(request),
       signal: AbortSignal.timeout(3000),
     });
     if (res.status === 404) return { unknown: true };
@@ -181,7 +196,7 @@ async function lookupProduct(request: NextRequest, ref: string): Promise<Product
 async function renderProductNotFound(request: NextRequest): Promise<NextResponse | null> {
   try {
     const res = await fetch(new URL(PRODUCT_NOT_FOUND_PATH, request.url).toString(), {
-      headers: { [NOT_FOUND_RENDER_HEADER]: '1' },
+      headers: { [NOT_FOUND_RENDER_HEADER]: '1', ...originVerifyHeaders(request) },
       signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) return null;
@@ -209,6 +224,12 @@ export async function proxy(request: NextRequest) {
   }
 
   if (isCronRoute) {
+    return NextResponse.next();
+  }
+
+  // API calls stop here once the origin lock has passed: no storefront session resolution,
+  // launch redirect or product lookup (each route authenticates itself).
+  if (pathname === API_PREFIX || pathname.startsWith(`${API_PREFIX}/`)) {
     return NextResponse.next();
   }
 
@@ -354,5 +375,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
 };
