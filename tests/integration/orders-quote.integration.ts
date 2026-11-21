@@ -149,6 +149,52 @@ describe('POST /api/orders/quote (DB integration)', () => {
     expect(body.data.discount).toBe(0);
   });
 
+  it('reports an existing coupon that misses its minimum subtotal as rejected, with the threshold', async () => {
+    const { token, addressId } = await customer();
+    const productId = await seedProduct();
+    const code = `MIN${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    await db.orm.public.Promotion.create({
+      id: crypto.randomUUID(),
+      name: 'Cupom 20%',
+      code,
+      isAutomatic: false,
+      discountType: 'PERCENTAGE',
+      value: '20',
+      targetType: 'CART_TOTAL',
+      minimumSubtotal: '400',
+      isActive: true,
+      updatedAt: new Date(),
+    });
+
+    const res = await quote(token, { addressId, couponCodes: [code.toLowerCase()], lines: [{ productId, quantity: 1 }] });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.applied).toEqual([]);
+    expect(body.data.rejected).toEqual([{ code, reason: 'MINIMUM_SUBTOTAL', threshold: 400 }]);
+  });
+
+  it('lists nothing as rejected for an unknown code or a coupon that applies', async () => {
+    const { token, addressId } = await customer();
+    const productId = await seedProduct();
+    const code = `OK${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    await db.orm.public.Promotion.create({
+      id: crypto.randomUUID(),
+      name: 'Cupom 10',
+      code,
+      isAutomatic: false,
+      discountType: 'FIXED',
+      value: '10',
+      targetType: 'CART_TOTAL',
+      isActive: true,
+      updatedAt: new Date(),
+    });
+
+    const res = await quote(token, { addressId, couponCodes: [code, 'NAOEXISTE'], lines: [{ productId, quantity: 1 }] });
+    const body = await res.json();
+    expect(body.data.applied).toHaveLength(1);
+    expect(body.data.rejected).toEqual([]);
+  });
+
   it('rejects an invalid body with a validation error', async () => {
     const { token } = await customer();
     const res = await quote(token, { addressId: '', couponCodes: [], lines: [] });

@@ -851,6 +851,7 @@ describe('OrderService.createOrder', () => {
       shippingOptions: [],
       shippingEstimated: false,
       applied: [],
+      rejected: [],
       discount: 0,
       total: 120,
       shippingQuote: {

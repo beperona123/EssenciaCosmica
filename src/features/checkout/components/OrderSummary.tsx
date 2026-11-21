@@ -3,6 +3,7 @@ import axios from 'axios';
 import { apiErrorCode, apiErrorMessage } from '@/lib/httpError';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
+import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { Input } from '@/reusable/ui/input';
 import { ReservationRing } from '@/reusable/ui/ReservationRing';
 import { useCartStore, type PendingOrder } from '@/store/useCartStore';
@@ -10,6 +11,7 @@ import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { appToast } from '@/lib/toast';
 import { useCartReservations } from '../hooks/useCartReservations';
 import type { OrderQuoteState, Quote } from '../hooks/useOrderQuote';
+import { couponRejectionMessage } from '../lib/couponNotice';
 import { formatFreight, formatPrice } from '../lib/freight';
 import { priceChanges, quotedUnitPrices } from '../lib/priceChanges';
 import { PendingOrderNotice } from './PendingOrderNotice';
@@ -33,7 +35,7 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
   const { items, checkoutShippingCost, selectedAddressId } = useCartStore();
   const { status, secondsLeft, ttlSeconds, reserveAgain } = useCartReservations();
   const { pending: isReserving, run: runReserveAgain } = useAsyncGuard();
-  const { quote, couponCodes, selectedServiceId, isQuoting, isApplyingCoupon, applyCoupon, quoteFailed, retryQuote, adoptQuote } = quoteState;
+  const { quote, couponCodes, couponNotices, dismissCouponNotices, selectedServiceId, isQuoting, isApplyingCoupon, applyCoupon, quoteFailed, retryQuote, adoptQuote } = quoteState;
   const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
   // Lines are shown at what the latest quote charges, not at the price they were added at.
   const unitPrices = quotedUnitPrices(quote?.lines);
@@ -161,7 +163,7 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
           <div key={`${promo.promotionId ?? promo.code}-${promo.name}`} className="flex flex-col text-green-700">
             <div className="flex justify-between w-full">
               <Typography variant="body" color="inherit" className="!text-sm lg:!text-base max-w-[50%] break-words pr-2">
-                {promo.code ? `Cupom ${promo.name}` : `Desconto ${promo.name}`}
+                {promo.code ? `Cupom ${promo.code}` : `Desconto ${promo.name}`}
               </Typography>
               <Typography variant="body" color="inherit" className="!text-sm lg:!text-base max-w-[50%] text-right">- {formatPrice(promo.appliedAmount)}</Typography>
             </div>
@@ -222,6 +224,21 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
         />
         <PendingOrderNotice />
       </div>
+      <FeedbackModal
+        isOpen={couponNotices.length > 0}
+        onClose={dismissCouponNotices}
+        onConfirm={dismissCouponNotices}
+        title="Cupom não aplicado"
+        type="info"
+        confirmText="Entendi"
+        message={
+          <span className="flex flex-col gap-2">
+            {couponNotices.map((notice) => (
+              <span key={notice.code}>{couponRejectionMessage(notice)}</span>
+            ))}
+          </span>
+        }
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { AppliedPromotion } from '@/services/promotions/promotions.types';
+import type { AppliedPromotion, RejectedCoupon } from '@/services/promotions/promotions.types';
 import type { QuoteForCartResult, ShippingQuoteOption } from '@/services/shipping/shipping-quote.service';
 import type { OrderStatus } from '@/lib/constants/order-status';
 import type { DiscountType } from '@/lib/constants/promotion';
@@ -43,6 +43,8 @@ export interface PriceCartResult {
   readonly shippingOptions: readonly ShippingQuoteOption[];
   readonly shippingEstimated: boolean;
   readonly applied: readonly AppliedPromotion[];
+  /** Typed coupons that exist but do not apply, with the unmet condition. */
+  readonly rejected: readonly RejectedCoupon[];
   readonly discount: number;
   readonly total: number;
   /**

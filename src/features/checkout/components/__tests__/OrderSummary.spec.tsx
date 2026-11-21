@@ -48,7 +48,7 @@ const SEDEX_OPTION = { serviceId: 2, name: 'SEDEX', carrier: 'Correios', price: 
 
 function mockQuoteFetch(
   handleRequest: (body: { couponCodes: string[]; shippingServiceId?: number }) =>
-    { applied: unknown[]; discount: number; shippingServiceId?: number; shippingOptions?: unknown[]; shippingEstimated?: boolean } | null,
+    { applied: unknown[]; rejected?: unknown[]; discount: number; shippingServiceId?: number; shippingOptions?: unknown[]; shippingEstimated?: boolean } | null,
 ) {
   (axios.post as jest.Mock).mockImplementation((url: string, body: { couponCodes: string[]; shippingServiceId?: number }) => {
     if (url === '/api/orders/quote') {
@@ -67,6 +67,7 @@ function mockQuoteFetch(
             shippingOptions,
             shippingEstimated: outcome.shippingEstimated ?? false,
             applied: outcome.applied,
+            rejected: outcome.rejected ?? [],
             discount: outcome.discount,
             total: 100 + shipping - outcome.discount,
           },
@@ -100,8 +101,19 @@ describe('OrderSummary — coupon application', () => {
     fireEvent.change(screen.getByPlaceholderText('Cupom de desconto'), { target: { value: 'VALIDO' } });
     fireEvent.click(screen.getByRole('button', { name: 'Inserir' }));
 
-    await waitFor(() => expect(screen.getByText(/Cupom Promo/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Cupom VALIDO')).toBeInTheDocument());
     expect(screen.getAllByText('- R$ 15,00').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('shows an automatic promotion by its title, not as a coupon', async () => {
+    mockQuoteFetch(() => ({
+      applied: [{ promotionId: 'auto-1', code: null, name: 'Frete de lançamento', appliedAmount: 10 }],
+      discount: 10,
+    }));
+
+    render(<Checkout />);
+
+    await waitFor(() => expect(screen.getByText('Desconto Frete de lançamento')).toBeInTheDocument());
   });
 
   it('single-fires the coupon quote: three rapid clicks issue one /api/orders/quote', async () => {
@@ -141,6 +153,63 @@ describe('OrderSummary — coupon application', () => {
     await waitFor(() => expect(screen.queryByText(/Cupom/)).not.toBeInTheDocument());
     // Total stays the pre-coupon figure.
     expect(screen.getByText('R$ 110,00')).toBeInTheDocument();
+  });
+});
+
+describe('OrderSummary — coupon feedback dialog (checkout-coupon-feedback)', () => {
+  beforeEach(() => {
+    (useCartStore as unknown as jest.Mock).mockReturnValue(CART);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    ['MINIMUM_SUBTOTAL', 400, 'O cupom CUPOM20 vale para compras a partir de R$ 400,00.'],
+    ['MINIMUM_QUANTITY', 3, 'O cupom CUPOM20 vale para compras com pelo menos 3 unidades.'],
+    ['MINIMUM_QUANTITY', 1, 'O cupom CUPOM20 vale para compras com pelo menos 1 unidade.'],
+    ['USAGE_LIMIT', 1, 'O cupom CUPOM20 atingiu o limite de usos.'],
+    ['EXPIRED', null, 'O cupom CUPOM20 está fora do período de validade.'],
+  ])('explains a %s rejection (threshold %s) in a dialog and applies nothing', async (reason, threshold, copy) => {
+    mockQuoteFetch((body) => ({
+      applied: [],
+      discount: 0,
+      rejected: body.couponCodes.length ? [{ code: 'CUPOM20', reason, threshold }] : [],
+    }));
+
+    render(<Checkout />);
+    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
+
+    fireEvent.change(screen.getByPlaceholderText('Cupom de desconto'), { target: { value: 'cupom20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Inserir' }));
+
+    expect(await screen.findByText(copy)).toBeInTheDocument();
+    expect(screen.queryByText('Cupom CUPOM20')).not.toBeInTheDocument();
+    expect(screen.getByText('R$ 110,00')).toBeInTheDocument();
+  });
+
+  it('removes an applied coupon that stops applying and says why', async () => {
+    let cart = CART;
+    (useCartStore as unknown as jest.Mock).mockImplementation(() => cart);
+    mockQuoteFetch((body) =>
+      body.couponCodes.length && cart.items.length === 1
+        ? { applied: [{ promotionId: 'p1', code: 'CUPOM20', name: 'Vinte', appliedAmount: 20 }], discount: 20 }
+        : { applied: [], discount: 0, rejected: body.couponCodes.length ? [{ code: 'CUPOM20', reason: 'MINIMUM_SUBTOTAL', threshold: 400 }] : [] },
+    );
+
+    const view = render(<Checkout />);
+    await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
+    fireEvent.change(screen.getByPlaceholderText('Cupom de desconto'), { target: { value: 'CUPOM20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Inserir' }));
+    await waitFor(() => expect(screen.getByText('Cupom CUPOM20')).toBeInTheDocument());
+
+    // The cart changes: the next quote rejects the coupon the buyer had applied.
+    cart = { ...CART, items: [...CART.items, { ...CART.items[0], productId: 'p2' }] };
+    view.rerender(<Checkout />);
+
+    expect(await screen.findByText('O cupom CUPOM20 vale para compras a partir de R$ 400,00.')).toBeInTheDocument();
+    expect(screen.queryByText('Cupom CUPOM20')).not.toBeInTheDocument();
   });
 });
 

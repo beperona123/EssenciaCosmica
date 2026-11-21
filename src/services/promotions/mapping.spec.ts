@@ -5,6 +5,7 @@ describe('toOrderPromotionInputs', () => {
   it('produces one snapshot row per applied promotion', () => {
     const result: EvalResult = {
       totalDiscount: 35,
+      rejected: [],
       applied: [
         {
           promotionId: 'a',
