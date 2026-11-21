@@ -100,13 +100,15 @@ export class OrderRecreationService {
       if (!parentAddress) throw new NotFoundError('Endereço do pedido original não encontrado.');
       const parentQuote = await tx.orm.public.ShippingQuote.where({ orderId: parentId }).first();
 
+      // fix-order-zero-stock-marks-sold-out: the re-decrement that takes the last
+      // unit closes the batch in the same statement, like a new order does.
       // Batch stock: re-decrement only when the parent was CANCELLED (its
       // stock was already returned when it was cancelled) — see spec "Batch
       // stock is re-decremented only when it was returned".
       if (parent.status === 'CANCELLED') {
         for (const item of parentItems) {
           if (!item.batchId) continue;
-          const plan = db.raw.sql`UPDATE "Batch" SET "availableQuantity" = "availableQuantity" - ${item.quantity} WHERE id = ${item.batchId} AND "availableQuantity" >= ${item.quantity} RETURNING id`
+          const plan = db.raw.sql`UPDATE "Batch" SET "availableQuantity" = "availableQuantity" - ${item.quantity}, "autoSoldOutAt" = CASE WHEN "availableQuantity" - ${item.quantity} <= 0 AND status IN ('ACTIVE', 'PRE_SALE') THEN now() ELSE "autoSoldOutAt" END, status = CASE WHEN "availableQuantity" - ${item.quantity} <= 0 AND status IN ('ACTIVE', 'PRE_SALE') THEN 'SOLD_OUT' ELSE status END WHERE id = ${item.batchId} AND "availableQuantity" >= ${item.quantity} RETURNING id`
             .returnsRow({ id: 'pg/text@1' })
             .build();
           let ok = false;

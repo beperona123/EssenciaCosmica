@@ -7,6 +7,7 @@ import { isValidCpf, normalizeCpf } from '@/lib/cpf';
 import { PromotionService } from '@/services/promotions/promotion.service';
 import { toOrderPromotionInputs } from '@/services/promotions/mapping';
 import { resolveSellableBatch, selectSellablePrice } from './resolveBatch';
+import { hasConflictingSellableBatch, resolveStatusAfterSale } from '@/services/batches/batch-status.service';
 import { SELLABLE_BATCH_STATUSES } from '@/lib/constants/batch-status';
 import { ReservationService } from '@/services/cart/reservation.service';
 import { assertCanTransition, Actor } from './orderStatusMachine';
@@ -37,6 +38,14 @@ import type {
   PriceCartResult,
   PricedLine,
 } from './orders.types';
+
+type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Units a cancellation returned to a batch the system sold out that could not go back on sale (another batch of the product is already sellable). */
+interface BlockedRestock {
+  batchId: string;
+  quantity: number;
+}
 
 /**
  * Oldest-first, minimal customer view of an order's `OrderPromotion` snapshot.
@@ -384,8 +393,14 @@ export class OrderService {
           throw new PriceChangedError(null);
         }
 
+        // fix-order-zero-stock-marks-sold-out: the sale that takes the last unit
+        // closes the batch here, under the same lock, and leaves the system
+        // marker so a cancellation can tell it from an admin "Esgotado".
+        const remaining = current - line.quantity;
+        const after = resolveStatusAfterSale(status, remaining);
         await tx.orm.public.Batch.where({ id: line.batchId }).update({
-          availableQuantity: current - line.quantity,
+          availableQuantity: remaining,
+          ...(after.soldOut ? { status: 'SOLD_OUT' as const, autoSoldOutAt: new Date() } : {}),
         });
       }
 
@@ -923,12 +938,12 @@ export class OrderService {
   ) {
     const actorStr = opts.actor === 'admin' ? `admin:${opts.actorUserId}` : opts.actor;
 
-    const { order, changed, returnedStock, returnedProductIds } = await db.transaction(async (tx) => {
+    const { order, changed, returnedStock, returnedProductIds, blockedRestocks } = await db.transaction(async (tx) => {
       const currentOrder = await tx.orm.public.Order.where({ id: orderId }).first();
       if (!currentOrder) throw new NotFoundError('Pedido não encontrado.');
 
       if (currentOrder.status === 'CANCELLED') {
-         return { order: currentOrder, changed: false, returnedStock: false, returnedProductIds: [] };
+         return { order: currentOrder, changed: false, returnedStock: false, returnedProductIds: [], blockedRestocks: [] as BlockedRestock[] };
       }
 
       assertCanTransition(currentOrder.status, 'CANCELLED', opts.actor);
@@ -958,6 +973,7 @@ export class OrderService {
 
       let returnedStock = false;
       const returnedProductIds: string[] = [];
+      const blockedRestocks: BlockedRestock[] = [];
       const returnsStock = ['AWAITING_PAYMENT', 'PAYMENT_APPROVED', 'SEPARATING'].includes(currentOrder.status);
       // Leaving a paid status (even SHIPPED, which returns no stock) moves the sales ranking.
       const leavesPaid = (PAID_ORDER_STATUSES as readonly string[]).includes(currentOrder.status);
@@ -966,24 +982,29 @@ export class OrderService {
          for (const item of items) {
            if (item.productId) returnedProductIds.push(item.productId);
            if (returnsStock && item.batchId) {
-             const batch = await tx.orm.public.Batch.where({ id: item.batchId }).first();
-             if (batch) {
-               await tx.orm.public.Batch.where({ id: item.batchId }).update({
-                 availableQuantity: batch.availableQuantity + item.quantity
-               });
-             }
+             const blocked = await this.returnStockToBatch(tx, item.batchId, item.quantity);
+             if (blocked) blockedRestocks.push(blocked);
            }
          }
          returnedStock = returnsStock;
       }
 
       const order = await tx.orm.public.Order.where({ id: orderId }).first();
-      return { order, changed: true, returnedStock, returnedProductIds };
+      return { order, changed: true, returnedStock, returnedProductIds, blockedRestocks };
     });
 
     if (changed) {
       if (returnedProductIds.length > 0) {
         await invalidateCatalog(returnedProductIds);
+      }
+      for (const blocked of blockedRestocks) {
+        await AdminTaskService.raise('BATCH_RESTOCK_BLOCKED', {
+          orderId,
+          title: 'Lote esgotado recebeu unidades de volta',
+          detail: `O pedido cancelado devolveu ${blocked.quantity} un. ao lote ${blocked.batchId}, que continua esgotado porque o produto já tem outro lote à venda. Revise os dois lotes.`,
+        }).catch((err) => {
+          logError('order.service', `BATCH_RESTOCK_BLOCKED task failed for order ${orderId}`, err);
+        });
       }
       await this.cascadeCancel(orderId, reason);
       sendCancelledEmail(orderId, reason).catch((err) => {
@@ -992,6 +1013,44 @@ export class OrderService {
     }
 
     return { order, changed, returnedStock };
+  }
+
+  /**
+   * fix-order-zero-stock-marks-sold-out D3: returns `quantity` units to a batch
+   * with one atomic `availableQuantity + n` (no read-then-write that could lose
+   * a concurrent decrement), and puts a batch the *system* sold out back on
+   * sale: `PRE_SALE` while its `launchDate` is ahead, else `ACTIVE`, marker
+   * cleared. A batch the admin marked sold out (no marker) never revives, nor
+   * does one whose product already has another batch on sale; the latter
+   * is reported so the caller raises an operator task after the commit.
+   */
+  private static async returnStockToBatch(
+    tx: DbTransaction,
+    batchId: string,
+    quantity: number,
+  ): Promise<BlockedRestock | null> {
+    const lock = db.raw.sql`SELECT "productId", "status"::text AS "status", ("autoSoldOutAt" IS NOT NULL) AS "systemSoldOut", ("launchDate" > now()) AS "launchAhead" FROM "Batch" WHERE id = ${batchId} FOR UPDATE`
+      .returnsRow({ productId: 'pg/text@1', status: 'pg/text@1', systemSoldOut: 'pg/bool@1', launchAhead: 'pg/bool@1' })
+      .build();
+    let batch: { productId: string; status: string; systemSoldOut: boolean; launchAhead: boolean | null } | null = null;
+    for await (const row of tx.query(lock)) batch = row;
+    if (!batch) return null;
+
+    const revivable = batch.status === 'SOLD_OUT' && batch.systemSoldOut;
+    if (!revivable || (await hasConflictingSellableBatch(batch.productId, batchId))) {
+      const keep = db.raw.sql`UPDATE "Batch" SET "availableQuantity" = "availableQuantity" + ${quantity} WHERE id = ${batchId}`
+        .affectedCount()
+        .build();
+      await tx.execute(keep);
+      return revivable ? { batchId, quantity } : null;
+    }
+
+    const revivedStatus = batch.launchAhead ? 'PRE_SALE' : 'ACTIVE';
+    const revive = db.raw.sql`UPDATE "Batch" SET "availableQuantity" = "availableQuantity" + ${quantity}, status = ${revivedStatus}, "autoSoldOutAt" = NULL WHERE id = ${batchId}`
+      .affectedCount()
+      .build();
+    await tx.execute(revive);
+    return null;
   }
 
   /**

@@ -399,6 +399,16 @@
           },
           "Batch": {
             "fields": {
+              "autoSoldOutAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "availableQuantity": {
                 "nullable": false,
                 "type": {
@@ -514,6 +524,9 @@
             },
             "storage": {
               "fields": {
+                "autoSoldOutAt": {
+                  "column": "autoSoldOutAt"
+                },
                 "availableQuantity": {
                   "column": "availableQuantity"
                 },
@@ -5087,7 +5100,8 @@
                 "FREIGHT_REESTIMATE_NEEDED",
                 "PRE_SALE_ITEM_PENDING",
                 "PACKAGING_NOT_CONFIRMED",
-                "STORE_CONFIG_INCOMPLETE"
+                "STORE_CONFIG_INCOMPLETE",
+                "BATCH_RESTOCK_BLOCKED"
               ],
               "typeName": "AdminTaskType"
             },
@@ -5426,6 +5440,14 @@
             },
             "Batch": {
               "columns": {
+                "autoSoldOutAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "availableQuantity": {
                   "codecId": "pg/int4@1",
                   "nativeType": "int4",
@@ -8850,7 +8872,8 @@
                 "FREIGHT_REESTIMATE_NEEDED",
                 "PRE_SALE_ITEM_PENDING",
                 "PACKAGING_NOT_CONFIRMED",
-                "STORE_CONFIG_INCOMPLETE"
+                "STORE_CONFIG_INCOMPLETE",
+                "BATCH_RESTOCK_BLOCKED"
               ]
             },
             "BatchStatus": {
@@ -8970,7 +8993,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "9148edb991cb33b335746b889ff4c37861e095b31d99ddeebd2084cfcb2f0250"
+    "storageHash": "48d6af79183741741522b642846490b4af059f0010b7dc903cbebc5ee63a35de"
   },
   "execution": {
     "executionHash": "acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9",

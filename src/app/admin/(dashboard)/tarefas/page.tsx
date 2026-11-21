@@ -38,6 +38,7 @@ const TYPE_OPTIONS = [
   { value: 'FREIGHT_REESTIMATE_NEEDED', label: 'Reestimativa de frete necessária' },
   { value: 'PRE_SALE_ITEM_PENDING', label: 'Item ainda em pré-venda' },
   { value: 'PACKAGING_NOT_CONFIRMED', label: 'Embalagem não confirmada' },
+  { value: 'BATCH_RESTOCK_BLOCKED', label: 'Lote esgotado recebeu unidades de volta' },
 ];
 
 const STATUS_OPTIONS = [

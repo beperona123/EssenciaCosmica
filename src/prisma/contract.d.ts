@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'9148edb991cb33b335746b889ff4c37861e095b31d99ddeebd2084cfcb2f0250'>;
+  StorageHashBase<'48d6af79183741741522b642846490b4af059f0010b7dc903cbebc5ee63a35de'>;
 export type ExecutionHash =
   ExecutionHashBase<'acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9'>;
 export type ProfileHash =
@@ -270,7 +270,8 @@ export type FieldOutputTypes = {
         | 'FREIGHT_REESTIMATE_NEEDED'
         | 'PRE_SALE_ITEM_PENDING'
         | 'PACKAGING_NOT_CONFIRMED'
-        | 'STORE_CONFIG_INCOMPLETE';
+        | 'STORE_CONFIG_INCOMPLETE'
+        | 'BATCH_RESTOCK_BLOCKED';
       readonly status: 'OPEN' | 'RESOLVED' | 'DISMISSED';
       readonly orderId: CodecTypes['pg/text@1']['output'] | null;
       readonly shipmentId: CodecTypes['pg/text@1']['output'] | null;
@@ -291,6 +292,7 @@ export type FieldOutputTypes = {
       readonly regularPrice: Numeric<10, 2>;
       readonly launchDate: TimestampString<3> | null;
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
+      readonly autoSoldOutAt: TimestampString<3> | null;
       readonly createdAt: TimestampString<3>;
     };
     readonly Category: {
@@ -733,7 +735,8 @@ export type FieldInputTypes = {
         | 'FREIGHT_REESTIMATE_NEEDED'
         | 'PRE_SALE_ITEM_PENDING'
         | 'PACKAGING_NOT_CONFIRMED'
-        | 'STORE_CONFIG_INCOMPLETE';
+        | 'STORE_CONFIG_INCOMPLETE'
+        | 'BATCH_RESTOCK_BLOCKED';
       readonly status: 'OPEN' | 'RESOLVED' | 'DISMISSED';
       readonly orderId: CodecTypes['pg/text@1']['input'] | null;
       readonly shipmentId: CodecTypes['pg/text@1']['input'] | null;
@@ -754,6 +757,7 @@ export type FieldInputTypes = {
       readonly regularPrice: CodecTypes['pg/numeric@1']['input'];
       readonly launchDate: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly status: 'DRAFT' | 'PRE_SALE' | 'ACTIVE' | 'SOLD_OUT';
+      readonly autoSoldOutAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly Category: {
@@ -1205,10 +1209,12 @@ export type StorageColumnTypes = {
         | 'FREIGHT_REESTIMATE_NEEDED'
         | 'PRE_SALE_ITEM_PENDING'
         | 'PACKAGING_NOT_CONFIRMED'
-        | 'STORE_CONFIG_INCOMPLETE';
+        | 'STORE_CONFIG_INCOMPLETE'
+        | 'BATCH_RESTOCK_BLOCKED';
       readonly updatedAt: TimestampString<3>;
     };
     readonly Batch: {
+      readonly autoSoldOutAt: TimestampString<3> | null;
       readonly availableQuantity: CodecTypes['pg/int4@1']['output'];
       readonly createdAt: TimestampString<3>;
       readonly id: CodecTypes['pg/text@1']['output'];
@@ -1668,10 +1674,12 @@ export type StorageColumnInputTypes = {
         | 'FREIGHT_REESTIMATE_NEEDED'
         | 'PRE_SALE_ITEM_PENDING'
         | 'PACKAGING_NOT_CONFIRMED'
-        | 'STORE_CONFIG_INCOMPLETE';
+        | 'STORE_CONFIG_INCOMPLETE'
+        | 'BATCH_RESTOCK_BLOCKED';
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly Batch: {
+      readonly autoSoldOutAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly availableQuantity: CodecTypes['pg/int4@1']['input'];
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -2324,6 +2332,12 @@ type ContractBase = Omit<
                     readonly value: DefaultLiteralValue<'pg/enum@1', 'DRAFT'>;
                   };
                   readonly typeParams: { readonly typeName: 'BatchStatus' };
+                };
+                readonly autoSoldOutAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
                 };
                 readonly createdAt: {
                   readonly nativeType: 'timestamp';
@@ -4957,6 +4971,7 @@ type ContractBase = Omit<
                 'PRE_SALE_ITEM_PENDING',
                 'PACKAGING_NOT_CONFIRMED',
                 'STORE_CONFIG_INCOMPLETE',
+                'BATCH_RESTOCK_BLOCKED',
               ];
             };
             readonly BatchStatus: {
@@ -5341,6 +5356,14 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly typeName: 'BatchStatus' };
                 };
               };
+              readonly autoSoldOutAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly createdAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -5386,6 +5409,7 @@ type ContractBase = Omit<
                 readonly regularPrice: { readonly column: 'regularPrice' };
                 readonly launchDate: { readonly column: 'launchDate' };
                 readonly status: { readonly column: 'status' };
+                readonly autoSoldOutAt: { readonly column: 'autoSoldOutAt' };
                 readonly createdAt: { readonly column: 'createdAt' };
               };
             };

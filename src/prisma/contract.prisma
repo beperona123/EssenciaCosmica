@@ -452,6 +452,7 @@ namespace public {
     regularPrice      Numeric(10, 2)
     launchDate        TimestampString(3)?
     status            pg.enum(BatchStatus) @default("DRAFT")
+    autoSoldOutAt     TimestampString(3)?
     createdAt         TimestampString(3)   @default(now())
     product           Product              @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade)
     orderItems        OrderItem[]
@@ -643,6 +644,7 @@ namespace public {
     PRE_SALE_ITEM_PENDING = "PRE_SALE_ITEM_PENDING"
     PACKAGING_NOT_CONFIRMED = "PACKAGING_NOT_CONFIRMED"
     STORE_CONFIG_INCOMPLETE = "STORE_CONFIG_INCOMPLETE"
+    BATCH_RESTOCK_BLOCKED = "BATCH_RESTOCK_BLOCKED"
   }
 
   native_enum AdminTaskStatus {

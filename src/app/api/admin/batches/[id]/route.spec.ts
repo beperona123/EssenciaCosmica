@@ -91,6 +91,24 @@ describe('/api/admin/batches/[id]', () => {
       expect(mockInvalidateCatalog).toHaveBeenCalledWith('prod-1');
     });
 
+    it('clears the system sold-out marker when the admin sets a status (fix-order-zero-stock-marks-sold-out)', async () => {
+      mockBatchFirst.mockResolvedValueOnce({ id: 'batch-1', productId: 'prod-1', status: 'ACTIVE', availableQuantity: 4 });
+      mockBatchUpdate.mockResolvedValueOnce({ id: 'batch-1', productId: 'prod-1', status: 'SOLD_OUT' });
+
+      await PATCH(makeRequest({ status: 'SOLD_OUT' }), context);
+
+      expect(mockBatchUpdate).toHaveBeenCalledWith(expect.objectContaining({ autoSoldOutAt: null }));
+    });
+
+    it('leaves the marker alone when no status is sent', async () => {
+      mockBatchFirst.mockResolvedValueOnce({ id: 'batch-1', productId: 'prod-1', status: 'DRAFT', availableQuantity: 10 });
+      mockBatchUpdate.mockResolvedValueOnce({ id: 'batch-1', productId: 'prod-1' });
+
+      await PATCH(makeRequest({ regularPrice: 200 }), context);
+
+      expect(mockBatchUpdate.mock.calls[0]![0]).not.toHaveProperty('autoSoldOutAt');
+    });
+
     it('does not call invalidateCatalog if batch not found', async () => {
       mockBatchFirst.mockResolvedValueOnce(null);
 
