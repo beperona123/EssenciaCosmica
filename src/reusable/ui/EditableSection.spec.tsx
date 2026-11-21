@@ -46,6 +46,16 @@ function Harness({ id = 'personal', title = 'Dados pessoais', initiallyDirty = f
 }
 
 describe('EditableSection', () => {
+  it('adds no left padding on a phone, so the content stays centred (M-09); the accent bar sits in the page gutter', () => {
+    render(<Harness />);
+    const section = screen.getByTestId('editable-section-personal');
+    expect(section).toHaveClass('lg:pl-6');
+    expect(section).not.toHaveClass('pl-5');
+    const bar = section.querySelector('span[aria-hidden="true"]');
+    expect(bar).toHaveClass('-left-3', 'lg:left-0');
+    expect(bar).not.toHaveClass('left-0');
+  });
+
   it('starts in view: read-only fields, the Editar control, no save/cancel', () => {
     render(<Harness />);
 

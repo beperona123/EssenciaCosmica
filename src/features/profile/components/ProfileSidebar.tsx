@@ -49,7 +49,7 @@ export function ProfileSidebar({
         </Typography>
       </div>
 
-      <nav className="flex flex-row lg:flex-col gap-2">
+      <nav className="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-col gap-2">
         {menuItems.map((item) => {
           // An order page (`/perfil/pedidos/<id>`) belongs to "Meus Pedidos".
           const isSelected = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -65,7 +65,7 @@ export function ProfileSidebar({
                 onNavigate(item.href);
               }}
               className={cn(
-                "px-3 py-3 rounded-lg transition-all w-fit lg:w-full text-center lg:text-left w-full cursor-pointer",
+                "px-3 py-3 rounded-lg transition-all w-full text-center lg:text-left cursor-pointer",
                 isSelected ? "bg-black/5" : "hover:bg-black/5"
               )}
             >

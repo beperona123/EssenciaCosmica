@@ -23,6 +23,38 @@ describe('OrderTimeline', () => {
     expect(screen.getByText('Entregue')).toBeInTheDocument();
   });
 
+  describe('responsive layout (storefront-mobile-layout-fixes, M-08)', () => {
+    it('stacks the stages vertically below md and lays them out in a row from md', () => {
+      render(<OrderTimeline status="SHIPPED" />);
+      const root = screen.getByTestId('order-timeline');
+      expect(root).toHaveClass('flex-col', 'md:flex-row');
+    });
+
+    it('only fixes a stage width from md, so five stages cannot overflow a phone', () => {
+      render(<OrderTimeline status="SHIPPED" />);
+      for (const label of ['Aguardando Pagamento', 'Pagamento Aprovado', 'Separando Pedido', 'Enviado', 'Entregue']) {
+        const step = screen.getByText(label).closest('[data-testid="order-timeline-step"]');
+        expect(step).not.toBeNull();
+        expect(step).toHaveClass('md:w-28', 'md:shrink-0');
+        expect(step).not.toHaveClass('w-28');
+        expect(step).not.toHaveClass('shrink-0');
+      }
+    });
+
+    it('draws the connector between stages vertically below md', () => {
+      render(<OrderTimeline status="SHIPPED" />);
+      const connectors = screen.getAllByTestId('order-timeline-connector');
+      expect(connectors).toHaveLength(4);
+      for (const connector of connectors) expect(connector).toHaveClass('w-1', 'md:h-1', 'md:flex-1');
+    });
+
+    it('fills the connectors up to the current stage', () => {
+      render(<OrderTimeline status="SEPARATING" />);
+      const fills = screen.getAllByTestId('order-timeline-connector').map((c) => (c.firstElementChild as HTMLElement).style.getPropertyValue('--fill'));
+      expect(fills).toEqual(['100%', '100%', '50%', '0%']);
+    });
+  });
+
   it('renders a dedicated panel for cancelled orders', () => {
     render(<OrderTimeline status="CANCELLED" />);
     expect(screen.getByText('Pedido cancelado')).toBeInTheDocument();
