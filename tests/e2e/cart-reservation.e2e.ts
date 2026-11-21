@@ -706,9 +706,13 @@ test.describe('Storefront links to the product', () => {
     // product-slugs: the card and the cart line link by slug (seedBatch's slug is `slug-<id>`).
     const slug = `slug-${productId}`;
     await seedCart(page, cartStorage(productId, 1, null, slug));
-    await page.goto('/produtos');
     const nameLink = page.locator(`a[href="/produtos/${slug}"]`).filter({ hasText: PRODUCT_NAME }).first();
-    await expect(nameLink).toBeVisible({ timeout: 15000 });
+    // The cache handler re-reads Redis tag timestamps at most every 3 s, so a listing cached just
+    // before `seedBatch` can still be served for a moment: reload until the seeded product shows.
+    await expect(async () => {
+      await page.goto('/produtos');
+      await expect(nameLink).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 20000, intervals: [1000] });
     await nameLink.click();
     await expect(page).toHaveURL(new RegExp(`/produtos/${slug}$`), { timeout: 15000 });
 
