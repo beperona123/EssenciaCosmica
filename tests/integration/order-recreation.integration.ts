@@ -277,6 +277,31 @@ describe('POST /api/admin/orders/[id]/recreate (DB integration)', () => {
     expect(Number(child?.total)).toBe(115);
   });
 
+  it('closes the batch as SOLD_OUT (system marker) when the re-decrement takes the last units (fix-order-zero-stock-marks-sold-out)', async () => {
+    const token = await adminToken();
+    const { orderId, batchId } = await seedOrder('CANCELLED', { availableQuantity: 2 });
+
+    const res = await recreate(token, orderId);
+    expect(res.status).toBe(200);
+
+    const batch = await db.orm.public.Batch.where({ id: batchId }).first();
+    expect(batch?.availableQuantity).toBe(0);
+    expect(batch?.status).toBe('SOLD_OUT');
+    expect(batch?.autoSoldOutAt).not.toBeNull();
+  });
+
+  it('keeps the batch on sale when units remain after the re-decrement', async () => {
+    const token = await adminToken();
+    const { orderId, batchId } = await seedOrder('CANCELLED', { availableQuantity: 3 });
+
+    expect((await recreate(token, orderId)).status).toBe(200);
+
+    const batch = await db.orm.public.Batch.where({ id: batchId }).first();
+    expect(batch?.availableQuantity).toBe(1);
+    expect(batch?.status).toBe('ACTIVE');
+    expect(batch?.autoSoldOutAt).toBeNull();
+  });
+
   it('rejects re-creating a DELIVERED order with a conflict', async () => {
     const token = await adminToken();
     const { orderId } = await seedOrder('DELIVERED');

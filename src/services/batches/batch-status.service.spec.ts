@@ -3,7 +3,7 @@
 // require() — stub it out (unused by the pure functions this file tests).
 jest.mock('@/prisma/db', () => ({ db: { orm: { public: { Batch: { where: jest.fn() } } } } }));
 
-import { planLaunchSweep, resolveAutoSoldOut, selectDueForLaunch } from './batch-status.service';
+import { planLaunchSweep, resolveAutoSoldOut, resolveStatusAfterSale, selectDueForLaunch } from './batch-status.service';
 
 const NOW = new Date('2026-09-16T12:00:00Z');
 const PAST = '2026-09-10T00:00:00Z';
@@ -85,5 +85,22 @@ describe('resolveAutoSoldOut', () => {
   it('does not apply to non-ACTIVE statuses', () => {
     expect(resolveAutoSoldOut('DRAFT', 0)).toBe('DRAFT');
     expect(resolveAutoSoldOut('PRE_SALE', 0)).toBe('PRE_SALE');
+  });
+});
+
+describe('resolveStatusAfterSale (fix-order-zero-stock-marks-sold-out)', () => {
+  it('closes an ACTIVE or PRE_SALE batch when the sale takes the last unit', () => {
+    expect(resolveStatusAfterSale('ACTIVE', 0)).toEqual({ status: 'SOLD_OUT', soldOut: true });
+    expect(resolveStatusAfterSale('PRE_SALE', 0)).toEqual({ status: 'SOLD_OUT', soldOut: true });
+  });
+
+  it('keeps the status while units remain', () => {
+    expect(resolveStatusAfterSale('ACTIVE', 1)).toEqual({ status: 'ACTIVE', soldOut: false });
+    expect(resolveStatusAfterSale('PRE_SALE', 3)).toEqual({ status: 'PRE_SALE', soldOut: false });
+  });
+
+  it('never touches a DRAFT or already SOLD_OUT batch', () => {
+    expect(resolveStatusAfterSale('DRAFT', 0)).toEqual({ status: 'DRAFT', soldOut: false });
+    expect(resolveStatusAfterSale('SOLD_OUT', 0)).toEqual({ status: 'SOLD_OUT', soldOut: false });
   });
 });

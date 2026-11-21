@@ -117,7 +117,9 @@ async function resolveSaleInfo(
 ): Promise<{ saleState: SaleState; availableQuantity: number | null; pricing: StorefrontPricing | null }> {
   try {
     const batch = await resolveSellableBatch(productId);
-    if (batch.status === 'SOLD_OUT') {
+    // A batch with no units is never shown as available, whatever its status (rows written before the order
+    // transaction started closing batches at the last unit).
+    if (batch.status === 'SOLD_OUT' || batch.availableQuantity <= 0) {
       return { saleState: 'OUT_OF_STOCK', availableQuantity: null, pricing: null };
     }
     const finalPrice = round2(selectSellablePrice(batch));

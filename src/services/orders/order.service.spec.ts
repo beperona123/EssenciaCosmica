@@ -554,6 +554,7 @@ describe('OrderService.cancelOrder', () => {
       }
     },
     query: jest.fn(),
+    execute: jest.fn().mockResolvedValue(undefined),
   };
 
   beforeEach(() => {
@@ -571,7 +572,8 @@ describe('OrderService.cancelOrder', () => {
       update: jest.fn(),
     });
     (db.raw.sql as unknown as jest.Mock).mockReturnValue({
-      returnsRow: () => ({ build: () => 'plan' })
+      returnsRow: () => ({ build: () => 'plan' }),
+      affectedCount: () => ({ build: () => 'exec-plan' }),
     });
     mockTx.query.mockImplementation(async function* () { yield { id: 'order-1' }; });
 
@@ -591,7 +593,10 @@ describe('OrderService.cancelOrder', () => {
       reason: 'Requested',
       actor: 'admin:admin-1',
     }));
-    expect(mockTx.orm.public.Batch.where).toHaveBeenCalledWith({ id: 'batch-1' });
+    // fix-order-zero-stock-marks-sold-out D3: the return is one atomic UPDATE, not read-then-write.
+    const sqlTexts = (db.raw.sql as unknown as jest.Mock).mock.calls.map((c) => (c[0] as readonly string[]).join('?'));
+    expect(sqlTexts.some((t) => t.includes('"availableQuantity" = "availableQuantity" +'))).toBe(true);
+    expect(mockTx.orm.public.Batch.where).not.toHaveBeenCalled();
     expect(result.returnedStock).toBe(true);
     expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
     expect(mockInvalidateCatalog).toHaveBeenCalledWith(['prod-1']);

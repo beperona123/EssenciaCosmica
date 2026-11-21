@@ -78,6 +78,9 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
   const updated = await db.orm.public.Batch.where({ id }).update({
     ...parsed.data,
     status: finalStatus,
+    // fix-order-zero-stock-marks-sold-out: a status the admin sets is theirs; the
+    // system marker is cleared so a manual "Esgotado" never auto-revives.
+    ...(parsed.data.status !== undefined ? { autoSoldOutAt: null } : {}),
     launchDate: parsed.data.launchDate !== undefined
       ? (parsed.data.launchDate ? new Date(parsed.data.launchDate) : null)
       : undefined,

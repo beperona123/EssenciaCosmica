@@ -30,6 +30,17 @@ export function resolveAutoSoldOut(status: BatchStatus, availableQuantity: numbe
   return status === 'ACTIVE' && availableQuantity === 0 ? 'SOLD_OUT' : status;
 }
 
+/**
+ * fix-order-zero-stock-marks-sold-out: the status a batch takes when a sale
+ * leaves `remaining` units. Unlike `resolveAutoSoldOut` (admin PATCH and launch
+ * sweep, where a `PRE_SALE` batch with no stock "has not shipped yet"), a sale
+ * that takes the last unit closes both `ACTIVE` and `PRE_SALE` batches.
+ */
+export function resolveStatusAfterSale(status: string, remaining: number): { status: string; soldOut: boolean } {
+  const soldOut = remaining <= 0 && (status === 'ACTIVE' || status === 'PRE_SALE');
+  return { status: soldOut ? 'SOLD_OUT' : status, soldOut };
+}
+
 interface SweepableBatch {
   id: string;
   status: string;

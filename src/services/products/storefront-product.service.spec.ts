@@ -119,6 +119,14 @@ describe('storefront-product.service (cached reads)', () => {
       expect(list.map((p) => p.id)).toEqual(['many', 'few', 'sold-out']);
     });
 
+    it('Scenario: an ACTIVE batch with zero units is OUT_OF_STOCK, never AVAILABLE (fix-order-zero-stock-marks-sold-out)', async () => {
+      mockResolveSellableBatch.mockResolvedValue({ id: 'b', status: 'ACTIVE', availableQuantity: 0, regularPrice: 120, preSalePrice: null });
+
+      const [first] = await listStorefrontProducts();
+
+      expect(first).toMatchObject({ saleState: 'OUT_OF_STOCK', availableQuantity: null, pricing: null });
+    });
+
     it('Scenario: No sales number reaches the buyer - no item carries a units-sold figure', async () => {
       mockUnitsSoldByProduct.mockResolvedValue(new Map([['prod-1', 9]]));
 

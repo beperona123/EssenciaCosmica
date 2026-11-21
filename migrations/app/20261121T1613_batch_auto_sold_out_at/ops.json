@@ -1,0 +1,95 @@
+[
+  {
+    "id": "addNativeEnumValue.AdminTaskType.BATCH_RESTOCK_BLOCKED",
+    "label": "Add value \"BATCH_RESTOCK_BLOCKED\" to enum type \"AdminTaskType\"",
+    "summary": "Adds value \"BATCH_RESTOCK_BLOCKED\" to enum type \"AdminTaskType\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AdminTaskType"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"AdminTaskType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AdminTaskType",
+          "e"
+        ]
+      },
+      {
+        "description": "ensure value \"BATCH_RESTOCK_BLOCKED\" is absent from enum type \"AdminTaskType\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AdminTaskType",
+          "BATCH_RESTOCK_BLOCKED"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"BATCH_RESTOCK_BLOCKED\" to enum type \"AdminTaskType\"",
+        "sql": "ALTER TYPE \"public\".\"AdminTaskType\" ADD VALUE 'BATCH_RESTOCK_BLOCKED'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"BATCH_RESTOCK_BLOCKED\" exists on enum type \"AdminTaskType\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AdminTaskType",
+          "BATCH_RESTOCK_BLOCKED"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Batch.autoSoldOutAt",
+    "label": "Add column \"autoSoldOutAt\" to \"Batch\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "autoSoldOutAt",
+        "table": "Batch"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"autoSoldOutAt\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Batch",
+          "autoSoldOutAt"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"autoSoldOutAt\"",
+        "sql": "ALTER TABLE \"public\".\"Batch\" ADD COLUMN \"autoSoldOutAt\" timestamp(3)"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"autoSoldOutAt\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Batch",
+          "autoSoldOutAt"
+        ]
+      }
+    ]
+  }
+]
