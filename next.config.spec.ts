@@ -94,8 +94,8 @@ describe('next.config', () => {
     expect(existsSync(path.join(__dirname, 'src/app/media'))).toBe(false);
   });
 
-  it('bounds Turbopack native memory target via experimental.turbopackMemoryLimit (2 GB)', () => {
+  it('bounds Turbopack native memory by eviction via experimental.turbopackMemoryEviction (Next 16.4 replaced turbopackMemoryLimit)', () => {
     const experimental = nextConfig.experimental as Record<string, unknown> | undefined;
-    expect(experimental?.turbopackMemoryLimit).toBe(2048 * 1024 * 1024);
+    expect(experimental?.turbopackMemoryEviction).toBe('auto');
   });
 });
