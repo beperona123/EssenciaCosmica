@@ -96,64 +96,107 @@ export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onVie
 
       <div className="border border-outline rounded-[var(--radius)] p-6 overflow-auto flex flex-col gap-4 bg-surface">
         <Typography variant="h3">Itens</Typography>
-        <Table className="min-w-[800px]">
-          <TableHeader className="[&_tr]:border-outline/20 opacity-70">
-            <TableRow className="hover:bg-transparent">
-              <TableHead>
-                <Typography variant="label" className="font-bold text-black">Produto</Typography>
-              </TableHead>
-              <TableHead>
-                <Typography variant="label" className="font-bold text-black">Valor por unidade</Typography>
-              </TableHead>
-              <TableHead>
-                <Typography variant="label" className="font-bold text-black">Quantidade</Typography>
-              </TableHead>
-              <TableHead className="text-right">
-                <Typography variant="label" className="font-bold text-black">Subtotal do produto</Typography>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {order.products.map((product) => (
-              <TableRow key={product.productId} className="border-b border-outline hover:bg-transparent">
-                <TableCell className="py-4 align-bottom">
-                  <div className="flex gap-4 items-center flex-1">
-                    <div className="relative w-24 h-24 lg:w-32 lg:h-32 rounded-md overflow-hidden flex-shrink-0">
-                      {product.image ? (
-                        <Image src={product.image} alt={product.name} fill className="object-cover rounded-md bg-black/10" unoptimized />
-                      ) : (
-                        <div className="w-full h-full rounded-md bg-black/10 flex items-center justify-center">
-                          <Typography variant="body" color="light-bg" className="text-xs">Sem foto</Typography>
-                        </div>
-                      )}
+        <ul aria-label="Itens do pedido" className="flex flex-col md:hidden">
+          {order.products.map((product) => (
+            <li key={product.productId} className="flex flex-col gap-3 py-4 border-b border-outline last:border-b-0">
+              <div className="flex gap-4 items-center">
+                <div className="relative w-20 h-20 rounded-md overflow-hidden flex-shrink-0">
+                  {product.image ? (
+                    <Image src={product.image} alt={product.name} fill className="object-cover rounded-md bg-black/10" unoptimized />
+                  ) : (
+                    <div className="w-full h-full rounded-md bg-black/10 flex items-center justify-center">
+                      <Typography variant="body" color="light-bg" className="text-xs">Sem foto</Typography>
                     </div>
-                    <div className="flex flex-col gap-1 justify-center">
-                      <Typography variant="label" className="opacity-80">
-                        {product.category}
-                      </Typography>
-                      <Typography variant="body" className="font-medium">
-                        {product.name}
-                      </Typography>
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell className="py-4 align-bottom">
-                  <Typography variant="body" className="opacity-70">
-                    R$ {product.unitPrice.toFixed(2).replace('.', ',')}
+                  )}
+                </div>
+                <div className="flex flex-col gap-1 min-w-0">
+                  <Typography variant="label" className="opacity-80">
+                    {product.category}
                   </Typography>
-                </TableCell>
-                <TableCell className="py-4 align-bottom">
-                  <Typography variant="body" >{product.quantity}x</Typography>
-                </TableCell>
-                <TableCell className="py-4 align-bottom text-right">
-                  <Typography variant="body" className="font-bold">
-                    R$ {(product.unitPrice * product.quantity).toFixed(2).replace('.', ',')}
+                  <Typography variant="body" className="font-medium">
+                    {product.name}
                   </Typography>
-                </TableCell>
+                </div>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <Typography variant="label" className="opacity-70">Valor por unidade</Typography>
+                <Typography variant="body" className="opacity-70">
+                  R$ {product.unitPrice.toFixed(2).replace('.', ',')}
+                </Typography>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <Typography variant="label" className="opacity-70">Quantidade</Typography>
+                <Typography variant="body">{product.quantity}x</Typography>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <Typography variant="label" className="font-bold">Subtotal do produto</Typography>
+                <Typography variant="body" className="font-bold">
+                  R$ {(product.unitPrice * product.quantity).toFixed(2).replace('.', ',')}
+                </Typography>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden md:block">
+          <Table>
+            <TableHeader className="[&_tr]:border-outline/20 opacity-70">
+              <TableRow className="hover:bg-transparent">
+                <TableHead>
+                  <Typography variant="label" className="font-bold text-black">Produto</Typography>
+                </TableHead>
+                <TableHead>
+                  <Typography variant="label" className="font-bold text-black">Valor por unidade</Typography>
+                </TableHead>
+                <TableHead>
+                  <Typography variant="label" className="font-bold text-black">Quantidade</Typography>
+                </TableHead>
+                <TableHead className="text-right">
+                  <Typography variant="label" className="font-bold text-black">Subtotal do produto</Typography>
+                </TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {order.products.map((product) => (
+                <TableRow key={product.productId} className="border-b border-outline hover:bg-transparent">
+                  <TableCell className="py-4 align-bottom">
+                    <div className="flex gap-4 items-center flex-1">
+                      <div className="relative w-24 h-24 lg:w-32 lg:h-32 rounded-md overflow-hidden flex-shrink-0">
+                        {product.image ? (
+                          <Image src={product.image} alt={product.name} fill className="object-cover rounded-md bg-black/10" unoptimized />
+                        ) : (
+                          <div className="w-full h-full rounded-md bg-black/10 flex items-center justify-center">
+                            <Typography variant="body" color="light-bg" className="text-xs">Sem foto</Typography>
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex flex-col gap-1 justify-center">
+                        <Typography variant="label" className="opacity-80">
+                          {product.category}
+                        </Typography>
+                        <Typography variant="body" className="font-medium">
+                          {product.name}
+                        </Typography>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className="py-4 align-bottom">
+                    <Typography variant="body" className="opacity-70">
+                      R$ {product.unitPrice.toFixed(2).replace('.', ',')}
+                    </Typography>
+                  </TableCell>
+                  <TableCell className="py-4 align-bottom">
+                    <Typography variant="body" >{product.quantity}x</Typography>
+                  </TableCell>
+                  <TableCell className="py-4 align-bottom text-right">
+                    <Typography variant="body" className="font-bold">
+                      R$ {(product.unitPrice * product.quantity).toFixed(2).replace('.', ',')}
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </div>
 
       <div className="flex flex-col md:flex-row gap-6">

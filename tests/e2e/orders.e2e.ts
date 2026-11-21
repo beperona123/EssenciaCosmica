@@ -106,6 +106,39 @@ test.describe('Orders — place and view', () => {
   });
 });
 
+test.describe('Order page — items on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('every item shows its unit price, quantity and subtotal inside a 390px screen, without sideways scrolling', async ({ page }) => {
+    const { userId } = await registerCustomer(page, newEmail(), `Cliente ${RUN}`);
+    await seedAddress(userId);
+    const productId = await seedProduct(PRODUCT_NAME);
+
+    const orderId = crypto.randomUUID();
+    await db.orm.public.Order.create({
+      id: orderId, userId, status: 'DELIVERED', subtotal: '160.00', shipping: '10.00', discount: '0', total: '170.00', updatedAt: new Date(),
+    });
+    await db.orm.public.OrderItem.create({ id: crypto.randomUUID(), orderId, productId, quantity: 2, price: '80.00' });
+    await db.orm.public.OrderStatusHistory.create({ id: crypto.randomUUID(), orderId, status: 'DELIVERED' });
+
+    await page.goto(`/perfil/pedidos/${orderId}`);
+    const items = page.getByRole('list', { name: 'Itens do pedido' });
+    await expect(items).toBeVisible();
+    await expect(items.getByText(PRODUCT_NAME)).toBeVisible();
+    await expect(items.getByText('R$ 80,00')).toBeVisible();
+    await expect(items.getByText('2x')).toBeVisible();
+    const subtotal = items.getByText('R$ 160,00');
+    await expect(subtotal).toBeVisible();
+
+    const box = await subtotal.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+    await expect(page.getByRole('table')).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+});
+
 test.describe('Order page — links, login and other accounts', () => {
   test('an order link opened while signed out goes through login and lands on that order', async ({ page }) => {
     const email = newEmail();

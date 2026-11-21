@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { OrderDetailsSection } from '../components/OrderDetailsSection';
 import { OrderData } from '../schemas/orders.schema';
 
@@ -88,6 +88,42 @@ describe('OrderDetailsSection', () => {
     expect(screen.queryByText('Pago via PIX')).not.toBeInTheDocument();
     rerender(<OrderDetailsSection order={{ ...baseOrder, status: 'PAYMENT_APPROVED' }} />);
     expect(screen.getByText('Pago via PIX')).toBeInTheDocument();
+  });
+
+  describe('items on a phone (fix-order-items-table-mobile)', () => {
+    const twoItems: OrderData = {
+      ...baseOrder,
+      products: [
+        { productId: 'p1', name: 'Óleo Essencial', category: 'Óleo', quantity: 2, unitPrice: 50 },
+        { productId: 'p2', name: 'Óleo Cósmico', category: 'Óleo', quantity: 3, unitPrice: 8 },
+      ],
+    };
+
+    it('lists every item as a stacked row with name, unit price, quantity and subtotal', () => {
+      render(<OrderDetailsSection order={twoItems} />);
+      const list = screen.getByRole('list', { name: 'Itens do pedido' });
+      const rows = within(list).getAllByRole('listitem');
+      expect(rows).toHaveLength(2);
+      expect(within(rows[0]).getByText('Óleo Essencial')).toBeInTheDocument();
+      expect(within(rows[0]).getByText('R$ 50,00')).toBeInTheDocument();
+      expect(within(rows[0]).getByText('2x')).toBeInTheDocument();
+      expect(within(rows[0]).getByText('R$ 100,00')).toBeInTheDocument();
+      expect(within(rows[1]).getByText('Óleo Cósmico')).toBeInTheDocument();
+      expect(within(rows[1]).getByText('R$ 8,00')).toBeInTheDocument();
+      expect(within(rows[1]).getByText('3x')).toBeInTheDocument();
+      expect(within(rows[1]).getByText('R$ 24,00')).toBeInTheDocument();
+    });
+
+    it('shows the stacked list only below md and the table only from md up, with no forced min width', () => {
+      render(<OrderDetailsSection order={twoItems} />);
+      const list = screen.getByRole('list', { name: 'Itens do pedido' });
+      expect(list.className).toContain('md:hidden');
+      const table = screen.getByRole('table');
+      expect(table.className).not.toContain('min-w-');
+      const wrapper = table.closest('.hidden');
+      expect(wrapper).not.toBeNull();
+      expect(wrapper?.className).toContain('md:block');
+    });
   });
 
   describe('nota fiscal', () => {
