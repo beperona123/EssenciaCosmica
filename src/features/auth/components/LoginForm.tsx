@@ -63,6 +63,8 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
           if (onSuccess) {
             onSuccess();
           } else {
+            // Full reload on purpose: the server-rendered header and session must reflect the new login.
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
             window.location.href = '/';
           }
         }

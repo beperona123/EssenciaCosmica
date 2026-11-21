@@ -145,6 +145,8 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter, with
                                 type: 'info',
                                 onConfirm: async () => {
                                   await logout();
+                                  // Full reload on purpose: the server-rendered header and cached pages must drop the signed-in session.
+                                  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
                                   window.location.href = '/';
                                 },
                                 onCancel: closeModal

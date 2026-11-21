@@ -256,6 +256,8 @@ function PasswordForm({ resetToken, setModalState }: RecoveryStepProps) {
         message: 'Parabéns! Sua senha foi alterada com sucesso. Faça login para continuar.',
         confirmText: 'Fazer login',
         onConfirm: () => {
+          // Full reload on purpose: drops the recovery flow's client state before the login form.
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
           window.location.href = '/login';
         }
       });

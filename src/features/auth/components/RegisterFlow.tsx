@@ -403,6 +403,8 @@ function PasswordForm({ setModalState, closeModal }: StepProps) {
         type: 'error',
         title: 'Erro no Cadastro',
         message: apiErrorMessage(error, 'Erro interno'),
+        // Full reload on purpose: drops the registration flow's client state before the login form.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
         onConfirm: apiErrorCode(error) === 'OAUTH_CONFLICT' ? () => { window.location.href = '/login'; } : closeModal
       });
       return;
