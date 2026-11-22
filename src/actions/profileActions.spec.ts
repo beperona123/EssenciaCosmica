@@ -44,20 +44,34 @@ jest.mock('@/services/profile.service', () => ({
 const mockVerifyCurrentPassword = jest.fn();
 
 // AuthService is left unmocked so `reissueAccessToken` really signs a token —
-// only its DB reads are stubbed.
+// only its DB and Redis reads are stubbed.
 const mockUserWhere = jest.fn();
 const mockAddressWhere = jest.fn();
+const mockSessionWhere = jest.fn();
 jest.mock('@/prisma/db', () => ({
   db: {
     orm: {
       public: {
         User: { where: (...args: unknown[]) => mockUserWhere(...args) },
         Address: { where: (...args: unknown[]) => mockAddressWhere(...args) },
-        Session: { where: jest.fn(), create: jest.fn() },
+        Session: { where: (...args: unknown[]) => mockSessionWhere(...args), create: jest.fn() },
       },
     },
   },
 }));
+// Token signing reads Redis's clock; no unit spec reaches a real Redis.
+jest.mock('@/lib/redis', () => ({
+  redis: {
+    get: jest.fn().mockResolvedValue(null),
+    set: jest.fn().mockResolvedValue('OK'),
+    del: jest.fn().mockResolvedValue(0),
+    time: jest.fn(async () => [String(Math.floor(Date.now() / 1000)), '0']),
+  },
+}));
+/** This device's refresh session: on file unless a test ends it. */
+function deviceSessionOnFile(session: { id: string } | null = { id: 's1' }) {
+  mockSessionWhere.mockReturnValue({ first: jest.fn().mockResolvedValue(session) });
+}
 
 const mockAssertMatchesCep = jest.fn();
 jest.mock('@/services/address.service', () => ({
@@ -105,6 +119,22 @@ describe('completeProfileAction', () => {
     });
     // The freshly-completed profile now has an address on file.
     mockAddressWhere.mockReturnValue({ first: jest.fn().mockResolvedValue({ id: 'addr1' }) });
+    // The reissue is a claim update on this device's live refresh session.
+    mockCookieStore.get.mockImplementation((name: string) =>
+      name === 'refreshToken' ? { name, value: 'this-device-refresh' } : undefined,
+    );
+    deviceSessionOnFile();
+  });
+
+  afterEach(() => {
+    mockCookieStore.get.mockReset();
+  });
+
+  it('a device whose session a credential change ended meanwhile gets no fresh token (the profile is still saved)', async () => {
+    deviceSessionOnFile(null);
+    expect(await completeProfileAction(VALID_DATA)).toEqual({ success: true });
+    expect(mockCompleteProfile).toHaveBeenCalled();
+    expect(mockCookieStore.set).not.toHaveBeenCalled();
   });
 
   it('sets a fresh accessToken cookie whose decoded payload has isProfileComplete: true', async () => {
@@ -293,17 +323,53 @@ describe('confirmEmailChangeAction', () => {
     jest.clearAllMocks();
     mockGetUserAction.mockResolvedValue({ userId: 'u1' });
     mockConfirmEmailChange.mockResolvedValue({ email: 'nova@example.com' });
+    mockCookieStore.get.mockImplementation((name: string) =>
+      name === 'refreshToken' ? { name, value: 'this-device-refresh' } : undefined,
+    );
+    // AuthService.reissueAccessToken's own read of the account.
+    mockUserWhere.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ id: 'u1', role: 'CUSTOMER', name: 'Buyer Test', authProvider: 'LOCAL', cpf: null, phone: null }),
+    });
+    mockAddressWhere.mockReturnValue({ first: jest.fn().mockResolvedValue(null) });
+    deviceSessionOnFile();
   });
 
-  it('confirms with the signed-in user and the code, and returns the new e-mail', async () => {
+  afterEach(() => {
+    mockCookieStore.get.mockReset();
+  });
+
+  it('a device the change kept no session for gets no fresh access cookie', async () => {
+    deviceSessionOnFile(null);
     expect(await confirmEmailChangeAction({ code: '123456' })).toEqual({ success: true, email: 'nova@example.com' });
-    expect(mockConfirmEmailChange).toHaveBeenCalledWith('u1', '123456');
+    expect(mockCookieStore.set).not.toHaveBeenCalled();
   });
 
-  it('does not touch the session cookies: the buyer stays signed in', async () => {
+  it('confirms with the signed-in user, the code and this device\'s refresh token, and returns the new e-mail', async () => {
+    expect(await confirmEmailChangeAction({ code: '123456' })).toEqual({ success: true, email: 'nova@example.com' });
+    // The device's own refresh session is the one the change keeps.
+    expect(mockConfirmEmailChange).toHaveBeenCalledWith('u1', '123456', 'this-device-refresh');
+  });
+
+  it('keeps the buyer signed in: a fresh access cookie, the refresh cookie untouched', async () => {
+    await confirmEmailChangeAction({ code: '123456' });
+    // Every access token issued before the change is refused, this device's too.
+    expect(mockCookieStore.set).toHaveBeenCalledTimes(1);
+    expect(mockCookieStore.set).toHaveBeenCalledWith('accessToken', expect.any(String), expect.objectContaining({ httpOnly: true, maxAge: 900 }));
+    expect(mockCookieStore.delete).not.toHaveBeenCalled();
+  });
+
+  it('a fresh cookie that cannot be issued after the change committed still reports the change as done', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockUserWhere.mockReturnValue({ first: jest.fn().mockRejectedValue(new Error('db down')) });
+    // The e-mail did change: saying it failed would send the buyer to retry a spent code.
+    expect(await confirmEmailChangeAction({ code: '123456' })).toEqual({ success: true, email: 'nova@example.com' });
+    expect(mockCookieStore.set).not.toHaveBeenCalled();
+  });
+
+  it('a refused code reissues no cookie', async () => {
+    mockConfirmEmailChange.mockRejectedValueOnce(new AuthorizationError('Código inválido.', 'OTP_INVALID'));
     await confirmEmailChangeAction({ code: '123456' });
     expect(mockCookieStore.set).not.toHaveBeenCalled();
-    expect(mockCookieStore.delete).not.toHaveBeenCalled();
   });
 
   it('a signed-out caller gets "Não autenticado"', async () => {

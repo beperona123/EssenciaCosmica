@@ -10,7 +10,7 @@ import {
 } from './email.service';
 import { NoticeLimiter, type NoticeKind } from '@/lib/noticeLimiter';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
-import { signAccessToken, JwtPayload, SessionRealm } from '@/lib/auth/jwt';
+import { signAccessToken, revokeAccessTokensIssuedBefore, JwtPayload, SessionRealm } from '@/lib/auth/jwt';
 import { decodeJwt } from 'jose';
 import {
   AuthenticationError,
@@ -31,6 +31,8 @@ import { AddressService } from '@/services/address.service';
 import { authProviderOf } from '@/lib/auth/authProvider';
 import { termsAcceptanceRecord } from '@/lib/legal/termsVersion';
 import { normalizeCpf } from '@/lib/cpf';
+
+type DbClient = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** How long a just-rotated refresh token is still honoured (design D4). */
 const REFRESH_GRACE_SECONDS = 30;
@@ -343,8 +345,12 @@ export class AuthService {
 
     const user = await db.orm.public.User.where({ email: cleanEmail }).first();
     if (user) {
-      await db.orm.public.User.where({ id: user.id }).update({ passwordHash: hashedPassword });
-      await db.orm.public.Session.where({ userId: user.id }).delete();
+      await db.transaction(async (tx) => {
+        await tx.orm.public.User.where({ id: user.id }).update({ passwordHash: hashedPassword });
+        // Every session: `.delete()` would remove only the first matching row.
+        await this.deleteOtherSessions(user.id, undefined, tx);
+      });
+      await revokeAccessTokensIssuedBefore(user.id);
     }
 
     await redis.del(`reset_token:${resetToken}`);
@@ -468,15 +474,27 @@ export class AuthService {
       throw new AuthenticationError('Credenciais inválidas');
     }
 
-    await RateLimiter.reset('login', email, ip);
+    await RateLimiter.reset('login', email);
 
-    return this.issueSession(user, 'storefront');
+    const issued = await this.issueSession(user, 'storefront', { email: user.email, passwordHash: user.passwordHash });
+    if (!issued) throw new AuthenticationError('Credenciais inválidas');
+    return issued;
   }
 
+  /**
+   * Signs the access token and writes the refresh session, but only while the
+   * account still has the e-mail and password hash the sign-in checked; `null`
+   * otherwise. The check locks the account row (`FOR UPDATE`) in the session's
+   * transaction: a credential change in flight (which updates that row before
+   * ending the other sessions) commits first and the changed row no longer
+   * matches, and a change that starts later waits for this session to exist
+   * and then ends it (`auth` "Credential changes end the account's other sessions").
+   */
   private static async issueSession(
     user: { id: string; role: string; name?: string | null; authProvider: string; cpf?: string | null; phone?: string | null },
     realm: SessionRealm,
-  ): Promise<{ accessToken: string; refreshToken: string }> {
+    checked: { email: string; passwordHash: string },
+  ): Promise<{ accessToken: string; refreshToken: string } | null> {
     const isProfileComplete = await this.isProfileComplete(user);
     const provider = authProviderOf(user.authProvider) ?? user.authProvider;
 
@@ -491,14 +509,26 @@ export class AuthService {
     const rawRefreshToken = crypto.randomBytes(32).toString('hex');
     const refreshTokenHash = this.hashValue(rawRefreshToken);
 
-    await db.orm.public.Session.create({
-      id: crypto.randomUUID(),
-      userId: user.id,
-      refreshTokenHash,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+    const written = await db.transaction(async (tx) => {
+      const lock = db.raw.sql`SELECT id FROM "User" WHERE id = ${user.id} AND email = ${checked.email} AND "passwordHash" = ${checked.passwordHash} FOR UPDATE`
+        .returnsRow({ id: 'pg/text@1' })
+        .build();
+      let unchanged = false;
+      for await (const _row of tx.query(lock)) {
+        unchanged = true;
+      }
+      if (!unchanged) return false;
+
+      await tx.orm.public.Session.create({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        refreshTokenHash,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+      });
+      return true;
     });
 
-    return { accessToken, refreshToken: rawRefreshToken };
+    return written ? { accessToken, refreshToken: rawRefreshToken } : null;
   }
 
   static async requestAdminMFA(email: string, password: string, ip: string): Promise<void> {
@@ -535,7 +565,9 @@ export class AuthService {
     await redis.set(`otp:admin_mfa:${emailHash}`, otpHash, 'EX', OTP_TTL_SECONDS);
   }
 
-  static async verifyAdminMFA(email: string, password: string, code: string, ip: string): Promise<{ accessToken: string, refreshToken: string }> {
+  // `_ip`: counters reset on success clear the identifier only; the IP counter
+  // expires with its window (`auth` "Abuse rate limiting").
+  static async verifyAdminMFA(email: string, password: string, code: string, _ip: string): Promise<{ accessToken: string, refreshToken: string }> {
     email = email.trim().toLowerCase();
     const emailHash = this.hashValue(email);
 
@@ -574,9 +606,17 @@ export class AuthService {
     }
 
     await redis.del(`otp:admin_mfa:${emailHash}`);
-    await RateLimiter.reset('login', email, ip);
+    // Every identifier counter this sign-in went through: the code request and
+    // the code check count successful attempts too.
+    await Promise.all([
+      RateLimiter.reset('login', email),
+      RateLimiter.reset('admin_login', email),
+      RateLimiter.reset('admin_mfa_verify', email),
+    ]);
 
-    return this.issueSession(user, 'admin');
+    const issued = await this.issueSession(user, 'admin', { email: user.email, passwordHash: user.passwordHash });
+    if (!issued) throw new AuthenticationError('Credenciais inválidas ou acesso não autorizado');
+    return issued;
   }
 
   /**
@@ -659,7 +699,14 @@ export class AuthService {
     };
     const newAccessToken = await signAccessToken(jwtPayload, realm);
 
-    if (isGrace) return { accessToken: newAccessToken };
+    if (isGrace) {
+      // No compare-and-swap guards this path, so re-read after signing: a
+      // session a credential change already ended is refused here, and one it
+      // ends later is followed by a revocation newer than this token.
+      const stillExists = await db.orm.public.Session.where({ id: session.id }).first();
+      if (!stillExists) throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'INVALID_SESSION');
+      return { accessToken: newAccessToken };
+    }
 
     const rawRefreshToken = crypto.randomBytes(32).toString('hex');
     const newRefreshTokenHash = this.hashValue(rawRefreshToken);
@@ -698,8 +745,15 @@ export class AuthService {
    * back on their next request within the old token's 15-minute window. Does
    * not touch the refresh token or the Session row (D4): this is a claim
    * update on an already-valid session, not a re-authentication.
+   *
+   * Returns null when `refreshToken` names no live session of the account: a
+   * device a credential change signed out gets no fresh token this way (`auth`
+   * "Credential changes end the account's other sessions"). The session is
+   * checked after signing: a change that deletes it later writes its
+   * revoked-before bar later still, and that bar refuses this token.
    */
-  static async reissueAccessToken(userId: string): Promise<string> {
+  static async reissueAccessToken(userId: string, refreshToken: string | undefined): Promise<string | null> {
+    if (!refreshToken) return null;
     const user = await db.orm.public.User.where({ id: userId }).first();
     if (!user) throw new NotFoundError('Usuário não encontrado');
     if (user.role === 'ADMIN' || user.role !== 'CUSTOMER') {
@@ -714,7 +768,11 @@ export class AuthService {
       authProvider: provider,
       isProfileComplete: await this.isProfileComplete(user),
     };
-    return signAccessToken(jwtPayload);
+    const accessToken = await signAccessToken(jwtPayload);
+
+    const sessionId = await this.sessionIdOf(refreshToken, db);
+    const session = sessionId ? await db.orm.public.Session.where({ id: sessionId, userId }).first() : null;
+    return session ? accessToken : null;
   }
 
   /**
@@ -762,6 +820,32 @@ export class AuthService {
       }
     }
     await redis.del(graceKey);
+  }
+
+  /**
+   * Deletes every refresh session of `userId` except the one `keepRefreshToken`
+   * belongs to (directly, or through its grace key when it was just rotated).
+   * Part of a credential change (`auth` "Credential changes end the account's
+   * other sessions"): the caller runs it with the change, then calls
+   * `revokeAccessTokensIssuedBefore` once that is committed, never before —
+   * a refresh that slips in ahead of the delete signs its token before the
+   * revocation and is refused by it.
+   */
+  static async deleteOtherSessions(
+    userId: string,
+    keepRefreshToken: string | undefined,
+    client: DbClient = db,
+  ): Promise<void> {
+    const keepId = keepRefreshToken ? await this.sessionIdOf(keepRefreshToken, client) : null;
+    const sessions = client.orm.public.Session.where({ userId });
+    await (keepId ? sessions.where((s) => s.id.neq(keepId)) : sessions).deleteAndCount();
+  }
+
+  private static async sessionIdOf(refreshToken: string, client: DbClient): Promise<string | null> {
+    const refreshTokenHash = this.hashValue(refreshToken);
+    const session = await client.orm.public.Session.where({ refreshTokenHash }).first();
+    if (session) return session.id;
+    return redis.get(`${REFRESH_GRACE_PREFIX}${refreshTokenHash}`);
   }
 
   static async googleLoginOrRegister(email: string, name: string): Promise<{ accessToken: string, refreshToken: string, isNewUser: boolean, isProfileComplete: boolean }> {

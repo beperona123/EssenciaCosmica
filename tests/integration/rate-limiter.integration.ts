@@ -60,24 +60,30 @@ describe('Hybrid Rate Limiter Integration Tests', () => {
       ).rejects.toThrow(/Você atingiu o limite de tentativas para este e-mail/);
     });
 
-    it('should successfully reset rate limits for a given identifier and IP', async () => {
+    // auth "Abuse rate limiting": a success clears the identifier's counter
+    // only; the IP counter expires on its own, so valid logins cannot refill it.
+    it('should reset the identifier counter and keep the IP counter', async () => {
       const prefix = `test_reset_${Date.now()}`;
       const email = `reset-${Date.now()}@test.com`;
       const ip = '10.0.0.50';
 
-      // Hit the limit
-      await RateLimiter.check({ prefix, ip, identifier: email, ipLimit: 1, identifierLimit: 1, windowSeconds: 60 });
+      // Hit the identifier limit
+      await RateLimiter.check({ prefix, identifier: email, identifierLimit: 1, windowSeconds: 60 });
       await expect(
-        RateLimiter.check({ prefix, ip, identifier: email, ipLimit: 1, identifierLimit: 1, windowSeconds: 60 })
+        RateLimiter.check({ prefix, identifier: email, identifierLimit: 1, windowSeconds: 60 })
       ).rejects.toThrow();
+      // Hit the IP limit
+      await RateLimiter.check({ prefix, ip, ipLimit: 1, windowSeconds: 60 });
+      await expect(RateLimiter.check({ prefix, ip, ipLimit: 1, windowSeconds: 60 })).rejects.toThrow();
 
       // Reset
-      await RateLimiter.reset(prefix, email, ip);
+      await RateLimiter.reset(prefix, email);
 
-      // Should be allowed again
+      // The identifier is allowed again; the IP is still blocked
       await expect(
-        RateLimiter.check({ prefix, ip, identifier: email, ipLimit: 1, identifierLimit: 1, windowSeconds: 60 })
+        RateLimiter.check({ prefix, identifier: email, identifierLimit: 1, windowSeconds: 60 })
       ).resolves.not.toThrow();
+      await expect(RateLimiter.check({ prefix, ip, ipLimit: 1, windowSeconds: 60 })).rejects.toThrow();
     });
 
     it('should correctly return remaining TTL', async () => {

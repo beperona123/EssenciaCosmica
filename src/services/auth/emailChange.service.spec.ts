@@ -27,6 +27,8 @@ jest.mock('@/lib/redis', () => ({
       return 'OK';
     }),
     del: jest.fn(async (...keys: string[]) => keys.filter((key) => mockRedisStore.delete(key)).length),
+    // The clock the access-token revocation is stamped with (ioredis TIME).
+    time: jest.fn(async () => [String(Math.floor(Date.now() / 1000)), '0']),
   },
 }));
 
@@ -50,8 +52,34 @@ function mockUserWhere(criteria: Partial<MockUser>) {
   };
 }
 
+// ─── In-memory Session table ──────────────────────────────────────────────────
+
+type MockSession = { id: string; userId: string; refreshTokenHash: string };
+let mockSessions: MockSession[] = [];
+
+type IdPredicate = (session: { id: { neq: (id: string) => string } }) => string;
+function mockSessionWhere(criteria: Partial<MockSession>, exceptId?: string) {
+  const matches = (session: MockSession) =>
+    session.id !== exceptId &&
+    Object.entries(criteria).every(([field, value]) => session[field as keyof MockSession] === value);
+  return {
+    first: jest.fn(async () => mockSessions.find(matches) ?? null),
+    where: (predicate: IdPredicate) => mockSessionWhere(criteria, predicate({ id: { neq: (id) => id } })),
+    deleteAndCount: jest.fn(async () => {
+      const before = mockSessions.length;
+      mockSessions = mockSessions.filter((session) => !matches(session));
+      return before - mockSessions.length;
+    }),
+  };
+}
+
 jest.mock('@/prisma/db', () => {
-  const orm = { public: { User: { where: (criteria: Record<string, unknown>) => mockUserWhere(criteria) } } };
+  const orm = {
+    public: {
+      User: { where: (criteria: Record<string, unknown>) => mockUserWhere(criteria) },
+      Session: { where: (criteria: Record<string, unknown>) => mockSessionWhere(criteria) },
+    },
+  };
   return {
     db: {
       orm,
@@ -136,6 +164,7 @@ describe('EmailChangeService', () => {
     delete process.env.MOCK_OTP;
     mockRedisStore.clear();
     mockUsers = [buyer()];
+    mockSessions = [];
     mockComparePassword.mockResolvedValue(true);
     mockRateLimitCheck.mockResolvedValue(undefined);
     mockRateLimitReset.mockResolvedValue(undefined);
@@ -345,6 +374,30 @@ describe('EmailChangeService', () => {
 
       expect(mockUserUpdate).toHaveBeenCalledWith({ id: USER_ID }, expect.objectContaining({ email: 'nova@example.com' }));
       expect(mockUsers[0].email).toBe('nova@example.com');
+    });
+
+    it('ends the account\'s other sessions, keeps this device\'s, and refuses older access tokens', async () => {
+      mockSessions = [
+        { id: 'this-device', userId: USER_ID, refreshTokenHash: sha256('this-refresh') },
+        { id: 'intruder', userId: USER_ID, refreshTokenHash: sha256('intruder-refresh') },
+        { id: 'someone-else', userId: 'other', refreshTokenHash: sha256('other-refresh') },
+      ];
+      const code = await requestAndGetCode();
+
+      await EmailChangeService.confirmEmailChange(USER_ID, code, 'this-refresh');
+
+      expect(mockSessions.map((session) => session.id)).toEqual(['this-device', 'someone-else']);
+      expect(mockRedisStore.get(`auth:revoked_before:${USER_ID}`)?.ttl).toBe(960);
+    });
+
+    it('a wrong code ends no session', async () => {
+      mockSessions = [{ id: 'intruder', userId: USER_ID, refreshTokenHash: sha256('intruder-refresh') }];
+      await requestAndGetCode();
+
+      await caught(EmailChangeService.confirmEmailChange(USER_ID, '000000', 'this-refresh'));
+
+      expect(mockSessions).toHaveLength(1);
+      expect(mockRedisStore.has(`auth:revoked_before:${USER_ID}`)).toBe(false);
     });
 
     it('notifies the previous address, naming the new one', async () => {

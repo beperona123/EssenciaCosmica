@@ -3,10 +3,17 @@
 // Redis key returns, so this preserves every test's existing behavior exactly.
 // See openspec/specs/test-suite-integrity/spec.md.
 jest.mock('@/lib/redis', () => ({
-  redis: { get: jest.fn().mockResolvedValue(null) },
+  redis: {
+    get: jest.fn().mockResolvedValue(null),
+    set: jest.fn().mockResolvedValue('OK'),
+    time: jest.fn(async () => {
+      const ms = Date.now();
+      return [String(Math.floor(ms / 1000)), String((ms % 1000) * 1000)];
+    }),
+  },
 }));
 
-import { signAccessToken, verifyAccessToken, JwtPayload } from './jwt';
+import { signAccessToken, verifyAccessToken, revokeAccessTokensIssuedBefore, JwtPayload } from './jwt';
 
 const basePayload: JwtPayload = {
   userId: '123',
@@ -150,6 +157,88 @@ describe('JWT Utilities', () => {
       const token = await signAccessToken(basePayload);
       const [header, payload] = token.split('.');
       expect(await verifyAccessToken(`${header}.${payload}.forged`, { audience: 'storefront', checkBlocklist: false })).toBeNull();
+    });
+  });
+
+  // auth "Credential changes end the account's other sessions": a credential
+  // change refuses every access token of the account issued before it.
+  describe('revoked-before bar', () => {
+    const { redis } = jest.requireMock('@/lib/redis') as { redis: { get: jest.Mock; set: jest.Mock; time: jest.Mock } };
+    const store = new Map<string, string>();
+    // One clock for this replica and Redis, except where a test skews them.
+    let now = 1_795_000_000_000;
+    let replicaSkewMs = 0;
+
+    beforeEach(() => {
+      store.clear();
+      replicaSkewMs = 0;
+      redis.get.mockReset().mockImplementation(async (key: string) => store.get(key) ?? null);
+      redis.set.mockReset().mockImplementation(async (key: string, value: string) => {
+        store.set(key, value);
+        return 'OK';
+      });
+      // ioredis TIME: [seconds, microseconds] as strings.
+      redis.time.mockReset().mockImplementation(async () => [String(Math.floor(now / 1000)), String((now % 1000) * 1000)]);
+      jest.spyOn(Date, 'now').mockImplementation(() => now + replicaSkewMs);
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('stores the bar for the access-token lifetime plus a minute', async () => {
+      await revokeAccessTokensIssuedBefore('123');
+      expect(redis.set).toHaveBeenCalledWith('auth:revoked_before:123', String(now / 1000), 'EX', 960);
+    });
+
+    it('refuses a token issued one millisecond before the bar, and accepts one issued after it', async () => {
+      const before = await signAccessToken(basePayload);
+      now += 1;
+      await revokeAccessTokensIssuedBefore('123');
+      now += 1;
+      const after = await signAccessToken(basePayload);
+
+      expect(await verifyAccessToken(before, { audience: 'storefront' })).toBeNull();
+      expect(await verifyAccessToken(after, { audience: 'storefront' })).toMatchObject(basePayload);
+    });
+
+    it('orders tokens and the bar by one clock (Redis), not by each replica\'s own', async () => {
+      // A refresh signs on a replica running 30 ms fast; 10 ms later (real time)
+      // the password change revokes on a replica with an accurate clock.
+      replicaSkewMs = 30;
+      const signedOnFastReplica = await signAccessToken(basePayload);
+      now += 10;
+      replicaSkewMs = 0;
+      await revokeAccessTokensIssuedBefore('123');
+
+      expect(await verifyAccessToken(signedOnFastReplica, { audience: 'storefront' })).toBeNull();
+    });
+
+    it('expires a token 15 minutes after its Redis-clock iat, so the bar (15 min + 1) outlives it on any replica', async () => {
+      replicaSkewMs = 120_000; // a replica two minutes fast
+      const token = await signAccessToken(basePayload);
+      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+      expect(payload.exp - payload.iat).toBe(900);
+      expect(payload.iat).toBeCloseTo(now / 1000, 3);
+    });
+
+    it('a Redis failure is logged, not thrown: the change it follows has already committed', async () => {
+      const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      redis.set.mockRejectedValueOnce(new Error('redis down'));
+      await expect(revokeAccessTokensIssuedBefore('123')).resolves.toBeUndefined();
+      expect(logged).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves other accounts\' tokens alone', async () => {
+      const other = await signAccessToken({ ...basePayload, userId: '456' });
+      now += 1;
+      await revokeAccessTokensIssuedBefore('123');
+      expect(await verifyAccessToken(other, { audience: 'storefront' })).toMatchObject({ userId: '456' });
+    });
+
+    it('with checkBlocklist: false (public routes, D1) the bar is not read', async () => {
+      const before = await signAccessToken(basePayload);
+      now += 1;
+      await revokeAccessTokensIssuedBefore('123');
+      expect(await verifyAccessToken(before, { audience: 'storefront', checkBlocklist: false })).toMatchObject(basePayload);
     });
   });
 });

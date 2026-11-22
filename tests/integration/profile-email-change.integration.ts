@@ -13,9 +13,12 @@ const CODE = '123456';
 const IP = '127.0.0.1';
 const WRONG_CODE = '654321';
 
+/** The refresh token of the device that registered (the one changing the e-mail). */
+let thisDeviceRefreshToken: string;
+
 async function registerBuyer(email: string): Promise<string> {
   await redis.set('register_token:tok', email, 'EX', 1800);
-  await AuthService.register(
+  ({ refreshToken: thisDeviceRefreshToken } = await AuthService.register(
     {
       agreeToTerms: true as const,
       email,
@@ -25,7 +28,7 @@ async function registerBuyer(email: string): Promise<string> {
       address: { cep: '12345-678', street: 'Rua', number: '1', district: 'Centro', city: 'Cidade', state: 'SP' },
     },
     'tok',
-  );
+  ));
   const user = await db.orm.public.User.where({ email }).first();
   return user!.id;
 }
@@ -68,7 +71,8 @@ describe('Profile e-mail change (real PostgreSQL + Redis)', () => {
   it('keeps the session and the account data, and later sign-ins use the new e-mail only', async () => {
     const sessionsBefore = await db.orm.public.Session.where({ userId }).all();
     await request(userId);
-    await EmailChangeService.confirmEmailChange(userId, CODE);
+    // This device's session is the one kept (other devices' end: auth-session-hardening.integration.ts).
+    await EmailChangeService.confirmEmailChange(userId, CODE, thisDeviceRefreshToken);
 
     expect(await db.orm.public.Session.where({ userId }).all()).toHaveLength(sessionsBefore.length);
     expect(await db.orm.public.Address.where({ userId }).all()).toHaveLength(1);

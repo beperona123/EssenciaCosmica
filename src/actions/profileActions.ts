@@ -13,9 +13,37 @@ import { EmailChangeService } from '@/services/auth/emailChange.service';
 import { getClientIp } from '@/lib/getClientIp';
 import { z } from 'zod';
 import { db } from '@/prisma/db';
-import { ACCESS_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
+import {
+  ACCESS_TOKEN_COOKIE,
+  ACCESS_TOKEN_MAX_AGE,
+  REFRESH_TOKEN_COOKIE,
+  sessionCookieOptions,
+} from '@/lib/auth/sessionCookie';
 import { completeProfileSchema } from '@/features/profile/schemas/profileDetails.schema';
 import { formatCpf } from '@/lib/cpf';
+import { logError } from '@/lib/log';
+
+/**
+ * A credential change refused every access token issued before it, this
+ * device's included; its refresh session was kept, so a fresh access token
+ * keeps it signed in. A device whose refresh cookie matched no session had none
+ * to keep, and gets no fresh token.
+ *
+ * The change has already committed when this runs, so a failure here is logged
+ * rather than reported: the buyer would otherwise retry a change that is done
+ * (a spent code, an old password that no longer matches) and only has to sign
+ * in again.
+ */
+async function keepThisDeviceSignedIn(userId: string, refreshToken: string | undefined): Promise<void> {
+  try {
+    const accessToken = await AuthService.reissueAccessToken(userId, refreshToken);
+    if (!accessToken) return;
+    const cookieStore = await cookies();
+    cookieStore.set(ACCESS_TOKEN_COOKIE, accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
+  } catch (error) {
+    logError('profileActions', 'access cookie not reissued after a credential change', error);
+  }
+}
 
 /**
  * Reads the signed-in user's own personal fields for the profile form. The JWT
@@ -88,7 +116,15 @@ export async function changePasswordAction(oldPassword: string, newPassword: str
     }
     const validatedData = parseResult.data;
 
-    await ProfileService.changePassword(user.userId, validatedData.oldPassword, validatedData.newPassword);
+    const cookieStore = await cookies();
+    const refreshToken = cookieStore.get(REFRESH_TOKEN_COOKIE)?.value;
+    await ProfileService.changePassword(
+      user.userId,
+      validatedData.oldPassword,
+      validatedData.newPassword,
+      refreshToken,
+    );
+    await keepThisDeviceSignedIn(user.userId, refreshToken);
 
     return { success: true };
   } catch (error) {
@@ -162,7 +198,10 @@ export async function confirmEmailChangeAction(data: { code: string }) {
       throw validationErrorFromZod(parseResult.error);
     }
 
-    const { email } = await EmailChangeService.confirmEmailChange(user.userId, parseResult.data.code);
+    const cookieStore = await cookies();
+    const refreshToken = cookieStore.get(REFRESH_TOKEN_COOKIE)?.value;
+    const { email } = await EmailChangeService.confirmEmailChange(user.userId, parseResult.data.code, refreshToken);
+    await keepThisDeviceSignedIn(user.userId, refreshToken);
 
     return { success: true, email };
   } catch (error) {
@@ -196,10 +235,13 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
     // the `/carrinho` edge gate (which reads the JWT only) sees the profile as
     // complete on the very next request instead of waiting out the old
     // token's 15-minute window (design D4). No refresh-token rotation, no new
-    // Session row — this is a claim update on an already-valid session.
-    const accessToken = await AuthService.reissueAccessToken(user.userId);
+    // Session row — this is a claim update on an already-valid session. A
+    // session a credential change ended meanwhile gets no fresh token.
     const cookieStore = await cookies();
-    cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
+    const accessToken = await AuthService.reissueAccessToken(user.userId, cookieStore.get(REFRESH_TOKEN_COOKIE)?.value);
+    if (accessToken) {
+      cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
+    }
 
     return { success: true };
   } catch (error) {

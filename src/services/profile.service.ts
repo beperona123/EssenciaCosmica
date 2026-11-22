@@ -3,6 +3,8 @@ import { db } from '@/prisma/db';
 import { NotFoundError, AuthorizationError, ValidationError } from '@/lib/errors';
 import { RateLimiter } from '@/lib/rateLimiter';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
+import { revokeAccessTokensIssuedBefore } from '@/lib/auth/jwt';
+import { AuthService } from '@/services/auth.service';
 import { normalizeCpf } from '@/lib/cpf';
 import { termsAcceptanceRecord } from '@/lib/legal/termsVersion';
 
@@ -89,10 +91,22 @@ export class ProfileService {
     if (!(await comparePassword(passwordRaw, passwordHash))) {
       throw new AuthorizationError('Senha atual incorreta');
     }
-    await RateLimiter.reset('password_verify', userId, ip);
+    await RateLimiter.reset('password_verify', userId);
   }
 
-  static async changePassword(userId: string, oldPasswordRaw: string, newPasswordRaw: string) {
+  /**
+   * Changes the password and ends every other session of the account (`auth`
+   * "Credential changes end the account's other sessions"): their refresh
+   * sessions are deleted with the change and every access token issued until
+   * now is refused. The session `currentRefreshToken` belongs to is kept; the
+   * caller hands that device a fresh access token.
+   */
+  static async changePassword(
+    userId: string,
+    oldPasswordRaw: string,
+    newPasswordRaw: string,
+    currentRefreshToken?: string,
+  ) {
     const passwordHash = await this.passwordHashOf(userId);
 
     const isMatch = await comparePassword(oldPasswordRaw, passwordHash);
@@ -105,7 +119,11 @@ export class ProfileService {
     }
 
     const newHash = await hashPassword(newPasswordRaw);
-    await db.orm.public.User.where({ id: userId }).update({ passwordHash: newHash });
+    await db.transaction(async (tx) => {
+      await tx.orm.public.User.where({ id: userId }).update({ passwordHash: newHash });
+      await AuthService.deleteOtherSessions(userId, currentRefreshToken, tx);
+    });
+    await revokeAccessTokensIssuedBefore(userId);
   }
 
   static async createOrUpdateMainAddress(

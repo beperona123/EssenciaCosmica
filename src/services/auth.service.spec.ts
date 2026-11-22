@@ -18,6 +18,8 @@ jest.mock('@/lib/redis', () => ({
     set: jest.fn(),
     get: jest.fn(),
     del: jest.fn(),
+    // Token `iat` and the revoked-before bar read Redis's clock (TIME).
+    time: jest.fn(async () => [String(Math.floor(Date.now() / 1000)), '0']),
   },
 }));
 
@@ -58,8 +60,16 @@ jest.mock('@/prisma/db', () => ({
       },
     },
     transaction: jest.fn(),
+    // The account-row lock a sign-in takes before writing its session.
+    raw: { sql: jest.fn(() => ({ returnsRow: () => ({ build: () => ({ statement: 'lock account row' }) }) })) },
   },
 }));
+
+/** Rows the account-row lock returns: one while the checked credentials are unchanged. */
+let mockLockedAccountRows: Array<{ id: string }> = [{ id: '1' }];
+async function* lockedAccountRows() {
+  yield* mockLockedAccountRows;
+}
 
 // The CEP check is AddressService's own concern (address.service.spec.ts);
 // here it only has to run before the registration token is consumed.
@@ -125,11 +135,13 @@ describe('AuthService', () => {
     mockedDb.orm.public.Session.where.mockReturnValue(makeSessionWhere());
     mockedDb.orm.public.Session.create.mockResolvedValue({});
     (NoticeLimiter.shouldSend as jest.Mock).mockResolvedValue(true);
+    mockLockedAccountRows = [{ id: '1' }];
 
     // Wire transaction to delegate to the SAME mockedDb.orm.* stubs so per-test
     // mockReturnValueOnce overrides propagate into the transaction callback.
     mockedDb.transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
       cb({
+        query: lockedAccountRows,
         orm: {
           public: {
             User: { where: mockedDb.orm.public.User.where, create: mockedDb.orm.public.User.create },
@@ -495,6 +507,29 @@ describe('AuthService', () => {
       expect(result.refreshToken).toBeDefined();
     });
 
+    it('writes the session only while the account still has the e-mail and hash it checked (row locked)', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '1', email: 'a@b.com', authProvider: 'LOCAL', passwordHash: 'old-hash', role: 'CUSTOMER', name: 'User' }),
+      });
+
+      await AuthService.login('a@b.com', 'old-pass', '127.0.0.1');
+
+      const [sqlParts, ...values] = mockedDb.raw.sql.mock.calls[0];
+      expect(sqlParts.join('?')).toMatch(/FOR UPDATE$/);
+      expect(values).toEqual(['1', 'a@b.com', 'old-hash']);
+      expect(mockedDb.orm.public.Session.create).toHaveBeenCalled();
+    });
+
+    it('refuses, writing no session, when the credentials changed while the old ones were being checked', async () => {
+      mockLockedAccountRows = [];
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '1', email: 'a@b.com', authProvider: 'LOCAL', passwordHash: 'old-hash', role: 'CUSTOMER', name: 'User' }),
+      });
+
+      await expect(AuthService.login('a@b.com', 'old-pass', '127.0.0.1')).rejects.toThrow(AuthenticationError);
+      expect(mockedDb.orm.public.Session.create).not.toHaveBeenCalled();
+    });
+
     it('bakes isProfileComplete: false into the token when cpf/phone are set but no Address exists', async () => {
       mockedDb.orm.public.User.where.mockReturnValueOnce({
         first: jest.fn().mockResolvedValue({ id: '1', authProvider: 'LOCAL', passwordHash: 'hash', role: 'CUSTOMER', name: 'User', cpf: '11144477735', phone: '11999999999' }),
@@ -720,6 +755,8 @@ describe('AuthService', () => {
         mockedDb.orm.public.Session.where
           .mockReturnValueOnce(sessionLookup(null)) // hash no longer on the row
           .mockReturnValueOnce(sessionLookup({ ...liveSession(), refreshTokenHash: 'winner-hash' }))
+          // Re-read after signing: the session still exists.
+          .mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ id: 's1' }) })
           .mockReturnValue({ updateAndCount });
 
         const result = await AuthService.refreshSession('presented-token');
@@ -729,6 +766,19 @@ describe('AuthService', () => {
         expect(decodeJwt(result.accessToken).userId).toBe('u1');
         expect(result.refreshToken).toBeUndefined();
         expect(updateAndCount).not.toHaveBeenCalled();
+      });
+
+      it('refuses a grace-key token whose session a credential change ended while it was being signed', async () => {
+        (redis.get as jest.Mock).mockResolvedValueOnce('s1');
+        mockedDb.orm.public.Session.where
+          .mockReturnValueOnce(sessionLookup(null))
+          .mockReturnValueOnce(sessionLookup({ ...liveSession(), refreshTokenHash: 'winner-hash' }))
+          .mockReturnValueOnce({ first: jest.fn().mockResolvedValue(null) });
+
+        const error = await caught(AuthService.refreshSession('presented-token'));
+
+        expect(error).toBeInstanceOf(AuthorizationError);
+        expect(error.code).toBe('INVALID_SESSION');
       });
 
       it('refuses a rotated-away token once the grace key has expired', async () => {
@@ -844,18 +894,52 @@ describe('AuthService', () => {
       mockedDb.orm.public.User.where.mockReturnValueOnce({
         first: jest.fn().mockResolvedValue({ id: 'admin-1', role: 'ADMIN', authProvider: 'LOCAL' }),
       });
-      await expect(AuthService.reissueAccessToken('admin-1')).rejects.toThrow(AuthorizationError);
+      await expect(AuthService.reissueAccessToken('admin-1', 'device-refresh')).rejects.toThrow(AuthorizationError);
     });
 
     it('re-issues token for CUSTOMER with normalized authProvider', async () => {
       mockedDb.orm.public.User.where.mockReturnValueOnce({
         first: jest.fn().mockResolvedValue({ id: 'u1', role: 'CUSTOMER', authProvider: lowercaseLocal, name: 'User' }),
       });
-      const token = await AuthService.reissueAccessToken('u1');
+      // The device's refresh session is still on file.
+      mockedDb.orm.public.Session.where.mockReturnValue(makeSessionWhere({ first: jest.fn().mockResolvedValue({ id: 's1' }) }));
+      const token = await AuthService.reissueAccessToken('u1', 'device-refresh');
       expect(token).toBeDefined();
-      const payload = decodeJwt(token);
+      const payload = decodeJwt(token as string);
       expect(payload.authProvider).toBe('LOCAL');
       expect(payload.role).toBe('CUSTOMER');
+    });
+
+    // auth "Credential changes end the account's other sessions": a device the
+    // change signed out must not get a fresh token through a claim update.
+    it('issues nothing when the device\'s refresh session is gone (ended by a credential change)', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: 'u1', role: 'CUSTOMER', authProvider: 'LOCAL', name: 'User' }),
+      });
+      mockedDb.orm.public.Session.where.mockReturnValue(makeSessionWhere({ first: jest.fn().mockResolvedValue(null) }));
+      (redis.get as jest.Mock).mockResolvedValue(null);
+      expect(await AuthService.reissueAccessToken('u1', 'device-refresh')).toBeNull();
+    });
+
+    it('issues nothing without a refresh token', async () => {
+      expect(await AuthService.reissueAccessToken('u1', undefined)).toBeNull();
+    });
+
+    it('checks the session after signing, so a change deleting it meanwhile still refuses the token', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: 'u1', role: 'CUSTOMER', authProvider: 'LOCAL', name: 'User' }),
+      });
+      const order: string[] = [];
+      (redis.time as jest.Mock).mockImplementationOnce(async () => {
+        order.push('sign');
+        return [String(Math.floor(Date.now() / 1000)), '0'];
+      });
+      mockedDb.orm.public.Session.where.mockReturnValue(
+        makeSessionWhere({ first: jest.fn(async () => { order.push('session check'); return { id: 's1' }; }) }),
+      );
+      await AuthService.reissueAccessToken('u1', 'device-refresh');
+      expect(order[0]).toBe('sign');
+      expect(order).toContain('session check');
     });
   });
 
@@ -879,9 +963,15 @@ describe('AuthService', () => {
       (redis.get as jest.Mock).mockResolvedValue('user@test.com');
       mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ id: 'u1' }) });
       mockedDb.orm.public.User.where.mockReturnValueOnce({ update: jest.fn().mockResolvedValue({}) });
-      mockedDb.orm.public.Session.where.mockReturnValueOnce({ delete: jest.fn().mockResolvedValue({}) });
+      const deleteAndCount = jest.fn().mockResolvedValue(2);
+      mockedDb.orm.public.Session.where.mockReturnValueOnce({ deleteAndCount });
       await AuthService.resetPassword('newPass', 'valid-token');
       expect(redis.del).toHaveBeenCalledWith('reset_token:valid-token');
+      // Every session of the account, not only the first row `.delete()` would take.
+      expect(mockedDb.orm.public.Session.where).toHaveBeenCalledWith({ userId: 'u1' });
+      expect(deleteAndCount).toHaveBeenCalled();
+      // Access tokens issued before the reset are refused from now on.
+      expect(redis.set).toHaveBeenCalledWith('auth:revoked_before:u1', expect.any(String), 'EX', 960);
     });
   });
 
@@ -1128,7 +1218,7 @@ describe('AuthService cross-provider login notices', () => {
     jest.clearAllMocks();
     (NoticeLimiter.shouldSend as jest.Mock).mockResolvedValue(true);
     mockedDb.transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
-      cb({ orm: { public: { User: { where: mockedDb.orm.public.User.where, create: jest.fn() }, Session: { create: jest.fn() } } } }),
+      cb({ query: lockedAccountRows, orm: { public: { User: { where: mockedDb.orm.public.User.where, create: jest.fn() }, Session: { create: jest.fn() } } } }),
     );
   });
 

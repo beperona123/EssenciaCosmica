@@ -27,8 +27,10 @@ export class SignJWT {
     return this;
   }
 
-  setIssuedAt() {
-    this.payload.iat = Math.floor(Date.now() / 1000);
+  // Honours an explicit instant like the real `jose` does (the app passes
+  // fractional epoch seconds, `fix-auth-session-hardening`).
+  setIssuedAt(input?: number) {
+    this.payload.iat = typeof input === 'number' ? input : Math.floor(Date.now() / 1000);
     return this;
   }
 
