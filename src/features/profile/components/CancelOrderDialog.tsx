@@ -25,7 +25,7 @@ export function CancelOrderDialog({ isOpen, isCancelling, onConfirm, onClose }: 
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm" />
         <DialogPrimitive.Content
-          className="fixed left-1/2 top-1/2 z-[101] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-5 rounded-[var(--radius)] border border-outline bg-background p-6 shadow-lg"
+          className="fixed left-1/2 top-1/2 z-[101] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-5 rounded-[var(--radius)] border border-outline bg-surface p-6 shadow-lg"
           data-testid="cancel-order-dialog"
         >
           <DialogPrimitive.Title asChild>
