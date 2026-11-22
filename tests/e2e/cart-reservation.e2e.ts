@@ -418,6 +418,61 @@ test.describe('Cart stock reservation', () => {
     await expect(page.getByTestId('feedback-modal')).toHaveCount(0);
   });
 
+  test('at the per-product limit the add button says why, the toast explains a tap and the line stays at 5', async ({ page }) => {
+    // cart-product-limit-feedback: the buyer sees the limit instead of a silent no-op.
+    const { productId, batchId } = await seedBatch(50);
+    await holdFor(page, batchId, 4);
+    await seedCart(page, cartStorage(productId, 4));
+
+    await page.goto(`/produtos/${productId}`);
+    await expect(page.getByRole('button', { name: /Adicionar ao carrinho/ })).toContainText('4 no carrinho');
+    await page.getByRole('button', { name: /Adicionar ao carrinho/ }).click();
+    await expect(page.getByText('Produto adicionado ao carrinho!')).toBeVisible();
+    await page.getByRole('button', { name: 'Fechar carrinho' }).click();
+    await expect(page.getByRole('dialog', { name: 'Meu carrinho' })).toBeHidden();
+
+    const atLimit = page.getByRole('button', { name: /Limite atingido/ });
+    await expect(atLimit).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Você chegou no limite de 5 unidades deste produto' })).toBeVisible();
+
+    // A tap on the unavailable button explains itself and sends nothing to the server.
+    let sentReservation = false;
+    page.on('request', (r) => {
+      if (r.url().includes('/api/cart/reservations') && r.method() === 'PUT') sentReservation = true;
+    });
+    // Playwright treats aria-disabled as not enabled; a real tap on the dimmed button still lands.
+    await atLimit.click({ force: true });
+    await expect(page.getByText('Não é possível adicionar mais de 5 unidades do mesmo produto')).toBeVisible();
+    expect(sentReservation).toBe(false);
+    expect((await persistedCart(page)).items).toEqual([expect.objectContaining({ productId, quantity: 5 })]);
+  });
+
+  test('two tabs adding the same last unit both end at 5 units', async ({ browser }) => {
+    const { productId, batchId } = await seedBatch(50);
+    const context = await browser.newContext();
+    try {
+      const first = await context.newPage();
+      await holdFor(first, batchId, 4);
+      await seedCart(first, cartStorage(productId, 4));
+      const second = await context.newPage();
+      await first.goto(`/produtos/${productId}`);
+      await second.goto(`/produtos/${productId}`);
+
+      await Promise.all([
+        first.getByRole('button', { name: /Adicionar ao carrinho/ }).click(),
+        second.getByRole('button', { name: /Adicionar ao carrinho/ }).click(),
+      ]);
+      await expect(first.getByRole('button', { name: /Limite atingido/ })).toBeVisible();
+      await expect(second.getByRole('button', { name: /Limite atingido/ })).toBeVisible();
+      for (const tab of [first, second]) {
+        const lines = (await persistedCart(tab)).items.filter((i) => i.productId === productId);
+        expect(lines).toEqual([expect.objectContaining({ quantity: 5 })]);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
   test('buying again right after paying a Pix order leads to /carrinho with countdown and no expiry modal', async ({ page }) => {
     const email = `resv-postpay-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
     await registerCustomer(page, email);

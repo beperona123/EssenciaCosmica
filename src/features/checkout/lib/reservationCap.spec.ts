@@ -34,6 +34,27 @@ describe('capToGrant', () => {
     });
   });
 
+  it('blames the per-product limit, not stock, when the server says the limit cut the grant', () => {
+    expect(capToGrant({ existing: 5, desired: 6, granted: 5, limitReached: true })).toEqual({
+      nextQuantity: 5,
+      outcome: 'partial',
+      message: 'Não é possível adicionar mais de 5 unidades do mesmo produto',
+      limitReached: true,
+    });
+  });
+
+  it('keeps the stock sentence when the limit did not cut the grant', () => {
+    const result = capToGrant({ existing: 2, desired: 3, granted: 2, limitReached: false });
+    expect(result.message).toBe('Apenas 2 unidades disponíveis');
+    expect(result.limitReached).toBeFalsy();
+  });
+
+  it('treats a desired quantity past the limit as the limit even without the server flag', () => {
+    const result = capToGrant({ existing: 5, desired: 6, granted: 5 });
+    expect(result.limitReached).toBe(true);
+    expect(result.message).toBe('Não é possível adicionar mais de 5 unidades do mesmo produto');
+  });
+
   it('never returns a quantity above granted', () => {
     expect(capToGrant({ existing: 5, desired: 6, granted: 3 }).nextQuantity).toBe(3);
   });

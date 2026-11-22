@@ -50,7 +50,10 @@ jest.mock('@/features/checkout/hooks/useCartReservations', () => ({
 
 const toastSuccess = jest.fn();
 const toastError = jest.fn();
-jest.mock('@/lib/toast', () => ({ appToast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m) } }));
+const toastProductLimit = jest.fn();
+jest.mock('@/lib/toast', () => ({
+  appToast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m), productLimit: () => toastProductLimit() },
+}));
 
 import { ProductDetailPage } from './ProductDetailPage';
 import { ProductNotFound } from './ProductNotFound';
@@ -86,6 +89,68 @@ async function renderLoaded(product: StorefrontProductDetail) {
   render(<ProductDetailPage product={product} />);
   expect(screen.getAllByRole('button', { name: /adicionar ao carrinho/i })[0]).toBeInTheDocument();
 }
+
+describe('ProductDetailPage per-product limit (cart-product-limit-feedback)', () => {
+  it('shows how many units are already in the cart on the add button', async () => {
+    cartItems = [{ productId: 'prod-1', quantity: 2 }];
+    await renderLoaded(baseProduct());
+    const add = screen.getAllByRole('button', { name: /adicionar ao carrinho/i })[0];
+    expect(add).toHaveTextContent('2 no carrinho');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('shows no count while the cart has none of this product', async () => {
+    cartItems = [{ productId: 'other', quantity: 3 }];
+    await renderLoaded(baseProduct());
+    expect(screen.getAllByRole('button', { name: /adicionar ao carrinho/i })[0]).not.toHaveTextContent('no carrinho');
+  });
+
+  it('at the limit reads "Limite atingido", shows the notice, and is marked unavailable', async () => {
+    cartItems = [{ productId: 'prod-1', quantity: 5 }];
+    render(<ProductDetailPage product={baseProduct()} />);
+
+    const add = screen.getAllByRole('button', { name: /limite atingido/i })[0];
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent('Você chegou no limite de 5 unidades deste produto');
+    expect(screen.queryByRole('button', { name: /adicionar ao carrinho/i })).not.toBeInTheDocument();
+  });
+
+  it('a tap at the limit shows the limit toast, sends no request and adds nothing', async () => {
+    cartItems = [{ productId: 'prod-1', quantity: 5 }];
+    render(<ProductDetailPage product={baseProduct()} />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /limite atingido/i })[0]);
+
+    expect(toastProductLimit).toHaveBeenCalledTimes(1);
+    expect(reserve).not.toHaveBeenCalled();
+    expect(addItem).not.toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('"Comprar agora" at the limit goes to the cart with what is there, without reserving or a toast', async () => {
+    cartItems = [{ productId: 'prod-1', quantity: 5 }];
+    render(<ProductDetailPage product={baseProduct()} />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /comprar agora/i })[0]);
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/carrinho'));
+    expect(reserve).not.toHaveBeenCalled();
+    expect(toastProductLimit).not.toHaveBeenCalled();
+  });
+
+  it('a sixth unit the server refuses for the limit (another tab) shows the limit toast, not the stock sentence', async () => {
+    cartItems = [{ productId: 'prod-1', quantity: 4 }];
+    reserve.mockResolvedValue({ batchId: 'b1', granted: 4, requested: 5, expiresAt: 'x', shortfall: 1, limitReached: true });
+    await renderLoaded(baseProduct());
+
+    fireEvent.click(screen.getAllByRole('button', { name: /adicionar ao carrinho/i })[0]);
+
+    await waitFor(() => expect(toastProductLimit).toHaveBeenCalledTimes(1));
+    expect(toastError).not.toHaveBeenCalled();
+    expect(addItem).not.toHaveBeenCalled();
+    expect(updateQuantity).not.toHaveBeenCalled();
+  });
+});
 
 describe('ProductDetailPage add-to-cart reservation', () => {
   it('reserves one unit and adds it on a full grant', async () => {

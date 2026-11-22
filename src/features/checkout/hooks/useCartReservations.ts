@@ -45,6 +45,9 @@ export interface ReserveResult {
   requested: number;
   expiresAt: string | null;
   shortfall: number;
+  /** The per-product limit, not stock, cut the grant (`maxPerProduct` is that limit). */
+  limitReached?: boolean;
+  maxPerProduct?: number;
 }
 
 /** A cart line reserving again could not hold in full (`granted` 0: removed). */

@@ -1,12 +1,14 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, act, fireEvent, within } from '@testing-library/react';
+import { render, screen, act, fireEvent, within, waitFor } from '@testing-library/react';
 import { CartDrawer } from './CartDrawer';
 import { useCartStore } from '@/store/useCartStore';
 import { useCartReservations } from '@/features/checkout/hooks/useCartReservations';
 
 jest.mock('@/store/useCartStore');
 jest.mock('@/features/checkout/hooks/useCartReservations');
+const mockToastLimit = jest.fn();
+jest.mock('@/lib/toast', () => ({ appToast: { productLimit: () => mockToastLimit() } }));
 jest.mock('@/reusable/ui/TransitionLink', () => ({
   TransitionLink: ({ children, href, onClick }: { children: React.ReactNode; href: string; onClick?: () => void }) => (
     <a href={href} onClick={(e) => { e.preventDefault(); onClick?.(); }}>{children}</a>
@@ -209,3 +211,58 @@ describe('CartDrawer empty states', () => {
   });
 });
 
+
+describe('CartDrawer per-product limit (cart-product-limit-feedback)', () => {
+  const reserve = jest.fn();
+  const oneLine = (quantity: number) => [
+    { productId: 'p1', slug: 'desejo', name: 'Desejo', category: 'Blend de Óleos Essenciais', image: '/media/a.jpg', price: 100, quantity },
+  ];
+
+  beforeEach(() => {
+    reserve.mockReset();
+    (useCartReservations as jest.Mock).mockReturnValue({ secondsLeft: 1785, hasHolds: true, status: 'reserved', reserve });
+  });
+
+  it('"+" reserves the next unit before the line grows (it never skipped the server)', async () => {
+    mockCart(oneLine(2));
+    reserve.mockResolvedValue({ batchId: 'b1', granted: 3, requested: 3, expiresAt: 'x', shortfall: 0 });
+    render(<CartDrawer isOpen onClose={jest.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '+' }));
+
+    await waitFor(() => expect(reserve).toHaveBeenCalledWith({ productId: 'p1', quantity: 3 }));
+    expect(await screen.findByText('3')).toBeInTheDocument();
+  });
+
+  it('keeps the line where the server stopped it and says why when stock ran short', async () => {
+    mockCart(oneLine(2));
+    reserve.mockResolvedValue({ batchId: 'b1', granted: 2, requested: 3, expiresAt: 'x', shortfall: 1 });
+    render(<CartDrawer isOpen onClose={jest.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '+' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Apenas 2 unidades disponíveis');
+    expect(screen.getByText('2')).toBeInTheDocument();
+  });
+
+  it('at the limit shows the notice, marks "+" unavailable with the reason, and a tap shows the toast without a request', () => {
+    mockCart(oneLine(5));
+    render(<CartDrawer isOpen onClose={jest.fn()} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Você chegou no limite de 5 unidades deste produto');
+    const plus = screen.getByRole('button', { name: 'Limite de 5 unidades por produto atingido' });
+    expect(plus).toHaveAttribute('aria-disabled', 'true');
+
+    fireEvent.click(plus);
+
+    expect(mockToastLimit).toHaveBeenCalledTimes(1);
+    expect(reserve).not.toHaveBeenCalled();
+    expect(screen.getByText('5')).toBeInTheDocument();
+  });
+
+  it('shows no notice below the limit', () => {
+    mockCart(oneLine(4));
+    render(<CartDrawer isOpen onClose={jest.fn()} />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});

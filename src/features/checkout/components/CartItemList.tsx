@@ -4,6 +4,9 @@ import { Trash2 } from 'lucide-react';
 import { useCartStore, CartItem } from '@/store/useCartStore';
 import { useCartReservations } from '../hooks/useCartReservations';
 import { capToGrant } from '../lib/reservationCap';
+import { atProductLimit, productLimitControlLabel } from '../lib/productLimit';
+import { ProductLimitNotice } from './ProductLimitNotice';
+import { appToast } from '@/lib/toast';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import Image from 'next/image';
 import { ProductImagePlaceholder } from '@/reusable/ui/ProductImagePlaceholder';
@@ -39,6 +42,8 @@ function CartItemRow({ item, unitPrice }: CartItemRowProps) {
   const [capMessage, setCapMessage] = useState<string | null>(null);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
 
+  const atLimit = atProductLimit(localQuantity);
+
   const formatPrice = (price: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(price);
 
@@ -70,22 +75,31 @@ function CartItemRow({ item, unitPrice }: CartItemRowProps) {
 
   // Single-fire: while a reserve request is in flight the stepper is disabled and
   // a second click is a no-op, so rapid `+` taps can't race the granted quantity.
-  const handleIncrease = () =>
-    runReserve(async () => {
+  // At the limit the control is only marked unavailable: a tap explains itself with a toast and
+  // sends nothing (a disabled control would swallow the tap in silence).
+  const handleIncrease = () => {
+    if (atLimit) {
+      appToast.productLimit();
+      return;
+    }
+    return runReserve(async () => {
       const desired = localQuantity + 1;
       try {
-        const { granted } = await reserve({ productId: item.productId, quantity: desired });
-        const { nextQuantity, outcome, message } = capToGrant({
+        const { granted, limitReached } = await reserve({ productId: item.productId, quantity: desired });
+        const { nextQuantity, outcome, message, limitReached: cutByLimit } = capToGrant({
           existing: localQuantity,
           desired,
           granted,
+          limitReached,
         });
         setLocalQuantity(Math.max(1, nextQuantity));
-        setCapMessage(outcome === 'full' ? null : message);
+        if (cutByLimit) appToast.productLimit();
+        setCapMessage(outcome === 'full' || cutByLimit ? null : message);
       } catch {
         setCapMessage('Não foi possível reservar o estoque. Tente novamente.');
       }
     });
+  };
 
   const handleRemove = () => {
     releaseHold();
@@ -93,7 +107,8 @@ function CartItemRow({ item, unitPrice }: CartItemRowProps) {
   };
 
   return (
-    <TableRow className="border-b border-outline hover:bg-transparent">
+    <>
+    <TableRow className={`hover:bg-transparent ${atLimit ? '' : 'border-b border-outline'}`}>
       <TableCell className="p-1 lg:p-4 align-bottom">
         <div className="flex gap-2 lg:gap-4 items-end flex-1">
           {/* U-18: the image and the name open the product. */}
@@ -135,9 +150,9 @@ function CartItemRow({ item, unitPrice }: CartItemRowProps) {
           <div className="flex items-center border border-outline rounded-md">
             <button aria-label="-" onClick={handleDecrease} disabled={isReserving} className="px-1.5 lg:px-3 py-0.5 lg:py-1 text-black hover:text-secondary cursor-pointer transition-colors disabled:opacity-30 disabled:cursor-not-allowed">-</button>
             <span className="w-4 lg:w-8 text-center text-black font-body text-xs lg:text-base">{localQuantity}</span>
-            <button aria-label="+" onClick={handleIncrease} disabled={isReserving} className="px-1.5 lg:px-3 py-0.5 lg:py-1 text-black hover:text-secondary cursor-pointer transition-colors disabled:opacity-30 disabled:cursor-not-allowed">+</button>
+            <button aria-label={atLimit ? productLimitControlLabel() : "+"} aria-disabled={atLimit || undefined} onClick={handleIncrease} disabled={isReserving} className="px-1.5 lg:px-3 py-0.5 lg:py-1 text-black hover:text-secondary cursor-pointer transition-colors disabled:opacity-30 disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:text-black">+</button>
           </div>
-          {capMessage && (
+          {capMessage && !atLimit && (
             <Typography
               as="span"
               variant="label"
@@ -158,6 +173,14 @@ function CartItemRow({ item, unitPrice }: CartItemRowProps) {
         </div>
       </TableCell>
     </TableRow>
+    {atLimit && (
+      <TableRow className="border-b border-outline hover:bg-transparent">
+        <TableCell colSpan={4} className="p-1 pb-3 lg:px-4">
+          <ProductLimitNotice tone="light" />
+        </TableCell>
+      </TableRow>
+    )}
+    </>
   );
 }
 
