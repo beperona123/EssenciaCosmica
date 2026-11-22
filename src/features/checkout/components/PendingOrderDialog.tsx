@@ -83,7 +83,7 @@ export function PendingOrderDialog({ order, isCancelling, onPay, onCancelAndMerg
               <Typography variant="label" className="text-error normal-case tracking-normal">
                 Esta ação não pode ser desfeita.
               </Typography>
-              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
                 <Button variant="outline" onClick={() => setConfirming(false)} disabled={isCancelling}>Manter pedido</Button>
                 <Button
                   variant="destructive"
@@ -112,7 +112,7 @@ export function PendingOrderDialog({ order, isCancelling, onPay, onCancelAndMerg
                 </div>
               </DialogPrimitive.Description>
               <div className="flex flex-col gap-3">
-                <Button variant="modal" size="modal" onClick={() => fireOnce(onPay)} disabled={isCancelling}>
+                <Button variant="main" size="lg" onClick={() => fireOnce(onPay)} disabled={isCancelling}>
                   Pagar pedido pendente
                 </Button>
                 <Button variant="outline" onClick={() => setConfirming(true)} disabled={isCancelling}>

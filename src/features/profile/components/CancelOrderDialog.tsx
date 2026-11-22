@@ -39,7 +39,7 @@ export function CancelOrderDialog({ isOpen, isCancelling, onConfirm, onClose }: 
           <Typography variant="label" className="text-error normal-case tracking-normal">
             Esta ação não pode ser desfeita.
           </Typography>
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={onClose} disabled={isCancelling}>Manter pedido</Button>
             <Button variant="destructive" onClick={onConfirm} disabled={isCancelling} isLoading={isCancelling}>
               Sim, cancelar pedido
