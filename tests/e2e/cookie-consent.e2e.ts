@@ -47,8 +47,11 @@ test.describe('Cookie Consent Banner', () => {
 
     // Reload page, banner should NOT appear
     await page.reload();
-    // Wait a bit to ensure it doesn't pop up
-    await page.waitForTimeout(2000);
+    // Intentional negative wait: there is no state to observe when the expected outcome is
+    // "nothing appears". A first-time visitor's banner shows after 1 s, so 1.5 s after load
+    // covers that timer and hydration; `load` alone would not prove hydration ran.
+    await page.waitForLoadState('load');
+    await page.waitForTimeout(1500);
     await expect(bannerHeading).toBeHidden();
   });
 
@@ -117,8 +120,10 @@ test.describe('Cookie Consent Banner', () => {
 
     await expect(bannerHeading).toBeHidden();
 
-    // The Server Action should have written to the DB. Give it a moment to complete.
-    await page.waitForTimeout(1000);
+    // The Server Action writes the log after the banner closes: poll the database for it.
+    await expect
+      .poll(async () => (await db.orm.public.ConsentLog.where({ userId }).all()).length, { timeout: 10_000 })
+      .toBeGreaterThan(0);
 
     // Check the database for the consent log
     const logs = await db.orm.public.ConsentLog.where({ userId }).all();

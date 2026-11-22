@@ -12,11 +12,12 @@ test.describe('Complete Profile Flow', () => {
     const email = `incomplete-${Date.now()}@test.com`;
     const password = 'StrongPass123!';
     
-    await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+    const registerToken = `mock-token-${crypto.randomUUID()}`;
+    await redis.set(`register_token:${registerToken}`, email, 'EX', 1800);
     const res = await request.post('/api/auth/register', {
       data: {
         agreeToTerms: true,
-        registerToken: 'mock-token',
+        registerToken,
         email,
         password,
         name: 'Incomplete Test User',
@@ -148,8 +149,7 @@ test.describe('Complete Profile Flow', () => {
   test('a buyer missing only an address (cpf/phone already on file) is routed from /carrinho to /completar-perfil', async ({ page, request }) => {
     const email = `addr-gap-${Date.now()}@test.com`;
     const password = 'StrongPass123!';
-    // Unique per test: the first test in this file uses the literal
-    // 'mock-token', and these tests run in parallel (no serial mode — each
+    // Unique per test: these tests run in parallel (no serial mode — each
     // creates its own row) — a shared literal would race on the same Redis
     // key and hand one test the other's email.
     const registerToken = `addr-gap-token-${crypto.randomUUID()}`;
