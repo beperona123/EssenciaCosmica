@@ -6,6 +6,7 @@ import type { DiscountType } from '@/lib/constants/promotion';
 import { isValidCpf, normalizeCpf } from '@/lib/cpf';
 import { PromotionService } from '@/services/promotions/promotion.service';
 import { toOrderPromotionInputs } from '@/services/promotions/mapping';
+import { countingRedemptionsPlan, type CountingRedemptionRow } from '@/services/promotions/counting-redemptions';
 import { resolveSellableBatch, selectSellablePrice } from './resolveBatch';
 import { hasConflictingSellableBatch, resolveStatusAfterSale } from '@/services/batches/batch-status.service';
 import { SELLABLE_BATCH_STATUSES } from '@/lib/constants/batch-status';
@@ -419,20 +420,14 @@ export class OrderService {
 
         limitedPromotionIds.add(applied.promotionId);
 
-        if (limits.usageLimit !== null) {
-          const globalCount = (
-            await tx.orm.public.PromotionRedemption.where({ promotionId: applied.promotionId }).all()
-          ).length;
-          if (globalCount >= limits.usageLimit) {
-            throw new ConflictError('Uma das promoções aplicadas atingiu o limite de uso.', 'PROMOTION_LIMIT_REACHED');
-          }
+        const counting: CountingRedemptionRow[] = [];
+        for await (const row of tx.query(countingRedemptionsPlan(applied.promotionId))) counting.push(row);
+
+        if (limits.usageLimit !== null && counting.length >= limits.usageLimit) {
+          throw new ConflictError('Uma das promoções aplicadas atingiu o limite de uso.', 'PROMOTION_LIMIT_REACHED');
         }
         if (limits.usageLimitPerUser !== null) {
-          const userCount = (
-            await tx.orm.public.PromotionRedemption
-              .where({ promotionId: applied.promotionId, userId })
-              .all()
-          ).length;
+          const userCount = counting.filter((row) => row.userId === userId).length;
           if (userCount >= limits.usageLimitPerUser) {
             throw new ConflictError('Uma das promoções aplicadas atingiu o limite de uso.', 'PROMOTION_LIMIT_REACHED');
           }

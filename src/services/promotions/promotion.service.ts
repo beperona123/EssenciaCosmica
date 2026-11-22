@@ -2,6 +2,7 @@ import { db } from '@/prisma/db';
 import type { DiscountType, PromotionTargetType } from '@/lib/constants/promotion';
 import { computeApplicablePromotions } from './compute';
 import type { CartLine, EvalResult, PromotionInput, RedemptionCounts } from './promotions.types';
+import { countingRedemptionsPlan } from './counting-redemptions';
 
 export interface EvaluateCartContext {
   readonly lines: readonly CartLine[];
@@ -63,10 +64,7 @@ async function loadRedemptionCounts(
 ): Promise<RedemptionCounts> {
   if (promotionIds.length === 0) return { global: {}, perUser: {} };
 
-  const rows = await db.orm.public.PromotionRedemption
-    .where((redemption) => redemption.promotionId.in([...promotionIds]))
-    .select('promotionId', 'userId')
-    .all();
+  const rows = await db.runtime().query(countingRedemptionsPlan());
 
   const global: Record<string, number> = {};
   const perUser: Record<string, number> = {};
