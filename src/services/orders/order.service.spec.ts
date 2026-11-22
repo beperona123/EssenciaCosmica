@@ -845,6 +845,9 @@ describe('OrderService.createOrder', () => {
     jest.clearAllMocks();
     lockedBatch({ status: 'ACTIVE', preSalePrice: null, regularPrice: '100.00' });
     (db.transaction as jest.Mock).mockImplementation(async (cb) => cb(mockTx));
+    // fix-one-pending-order-and-buyer-cancel: no order awaits payment, before or under the lock.
+    mockDb.orm.public.Order.where.mockReturnValue({ all: jest.fn().mockResolvedValue([]) });
+    mockTx.orm.public.Order.where.mockReturnValue({ update: jest.fn(), first: jest.fn().mockResolvedValue(null) });
     mockDb.orm.public.User.where.mockReturnValue({
       first: jest.fn().mockResolvedValue({ id: 'user-1', name: 'User Test', phone: '11999999999', cpf: '12345678900' }),
     });

@@ -1,7 +1,7 @@
 import { OrderStatus } from '@/lib/constants/order-status';
 import { ValidationError, ConflictError } from '@/lib/errors';
 
-export type Actor = 'admin' | 'system' | 'gateway';
+export type Actor = 'admin' | 'system' | 'gateway' | 'customer';
 
 type Edge = {
   to: OrderStatus;
@@ -11,7 +11,7 @@ type Edge = {
 const TRANSITIONS: Record<OrderStatus, Edge[]> = {
   AWAITING_PAYMENT: [
     { to: 'PAYMENT_APPROVED', actors: ['gateway'] },
-    { to: 'CANCELLED', actors: ['system'] },
+    { to: 'CANCELLED', actors: ['system', 'customer'] },
   ],
   PAYMENT_APPROVED: [
     { to: 'SEPARATING', actors: ['admin'] },

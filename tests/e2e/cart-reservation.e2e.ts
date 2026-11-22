@@ -525,9 +525,9 @@ test.describe('Cart stock reservation', () => {
     }
   });
 
-  // checkout-order-handoff: placing an order frees the cart; a cancelled order
-  // can be bought again.
-  test('"Fechar e pagar depois" frees the cart for a new order, and the cancelled order can be bought again', async ({ page }) => {
+  // checkout-order-handoff: placing an order frees the cart; an expired order no longer
+  // blocks a new one, and the cancelled order can be bought again.
+  test('"Fechar e pagar depois" frees the cart for a new order once the first expired, and the cancelled order can be bought again', async ({ page }) => {
     const email = `resv-e2e-paylater-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
     await registerCustomer(page, email);
     const { productId, batchId } = await seedBatch(50);
@@ -556,7 +556,16 @@ test.describe('Cart stock reservation', () => {
     await expect(notice.getByRole('link', { name: 'Pagar pedido' })).toHaveAttribute('href', `/perfil/pedidos/${firstOrderId}`);
     await expect(page.getByText(EXPIRED_TITLE)).toHaveCount(0);
 
-    // A new purchase goes through while the first order still awaits payment.
+    // One order awaiting payment per account (fix-one-pending-order-and-buyer-cancel): an
+    // order past its Pix deadline no longer blocks. MOCK_ABACATEPAY's deadline is 5s, so wait
+    // until the first order shows as cancelled, then place the new one. (The refusal while it
+    // still awaits payment is the `409 PENDING_ORDER_EXISTS` integration test.)
+    await page.goto(`/perfil/pedidos/${firstOrderId}`);
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Comprar novamente' }).first()).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30000 });
+
     await page.goto(`/produtos/${productId}`);
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);

@@ -52,6 +52,7 @@ import {
   sendAdminOrderConfirmedEmail,
   sendAdminOrderShippedEmail,
   sendAdminOrderDeliveredEmail,
+  sendAdminPaymentOnCancelledOrderEmail,
 } from '@/services/notifications/order-notification.service';
 
 const ORDER = {
@@ -109,6 +110,7 @@ const EMAILS: Array<[string, () => Promise<unknown>]> = [
   ['admin: pagamento confirmado', () => sendAdminOrderConfirmedEmail('order-1')],
   ['admin: pedido enviado', () => sendAdminOrderShippedEmail('order-1')],
   ['admin: pedido entregue', () => sendAdminOrderDeliveredEmail('order-1')],
+  ['admin: pagamento em pedido cancelado', () => sendAdminPaymentOnCancelledOrderEmail('order-1')],
 ];
 
 /** Every sender exercised by EMAILS above (OTP covers four purposes through one sender). */
@@ -126,6 +128,7 @@ const COVERED_SENDERS = [
   'sendAdminOrderConfirmedEmail',
   'sendAdminOrderShippedEmail',
   'sendAdminOrderDeliveredEmail',
+  'sendAdminPaymentOnCancelledOrderEmail',
 ];
 
 /** The text a reader sees: no comments, styles, tags or entities. */
@@ -165,7 +168,7 @@ describe('transactional email copy follows the brand voice', () => {
   });
 
   it('covers all 14 transactional emails', () => {
-    expect(EMAILS).toHaveLength(16);
+    expect(EMAILS).toHaveLength(17);
   });
 
   it('covers every email sender the services export, so a new one cannot skip the check', () => {

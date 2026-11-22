@@ -3,12 +3,18 @@ import { db } from '@/prisma/db';
 import {
   ConflictError,
   NotFoundError,
+  PendingOrderExistsError,
   PriceChangedError,
   ProductLimitExceededError,
   ValidationError,
 } from '@/lib/errors';
 import { MAX_UNITS_PER_PRODUCT } from '@/lib/constants/cart-reservation';
-import { INITIAL_ORDER_STATUS, OrderStatus, PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
+import {
+  CUSTOMER_CANCELLATION_REASON,
+  INITIAL_ORDER_STATUS,
+  OrderStatus,
+  PAID_ORDER_STATUSES,
+} from '@/lib/constants/order-status';
 import type { DiscountType } from '@/lib/constants/promotion';
 import { isValidCpf, normalizeCpf } from '@/lib/cpf';
 import { PromotionService } from '@/services/promotions/promotion.service';
@@ -354,6 +360,12 @@ export class OrderService {
       throw new ValidationError('Telefone é obrigatório para finalizar o pedido.');
     }
 
+    // fix-one-pending-order-and-buyer-cancel D2: an order past its Pix deadline is
+    // resolved (cancelled, stock back) before the check below, so an expired
+    // order never blocks a new one.
+    const stillPending = await db.orm.public.Order.where({ userId, status: INITIAL_ORDER_STATUS }).all();
+    if (stillPending.length > 0) await PaymentExpiryService.reconcileMany(stillPending);
+
     const priceInput: PriceCartInput = {
       lines: input.lines,
       couponCodes: input.couponCodes,
@@ -375,6 +387,25 @@ export class OrderService {
       await tx.execute(
         db.raw.sql`SET TRANSACTION ISOLATION LEVEL SERIALIZABLE`.affectedCount().build(),
       );
+
+      // fix-one-pending-order-and-buyer-cancel D1: one order awaiting payment per
+      // account. The buyer row is locked first (lock order: user, batches,
+      // promotions), so two tabs submitting at once queue here; the loser then
+      // sees the winner's order (or, under SERIALIZABLE, is retried once).
+      const lockUser = db.raw.sql`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`
+        .returnsRow({ id: 'pg/text@1' })
+        .build();
+      for await (const _row of tx.query(lockUser)) { /* lock only */ }
+
+      const pending = await tx.orm.public.Order.where({ userId, status: INITIAL_ORDER_STATUS }).first();
+      if (pending) {
+        const payBy = pending.paymentExpiresAt ? new Date(pending.paymentExpiresAt as Date | string) : null;
+        throw new PendingOrderExistsError({
+          orderId: pending.id,
+          total: Number(pending.total),
+          payBy: payBy ? payBy.toISOString() : null,
+        });
+      }
 
       // Stock: lock, re-read, and decrement every referenced batch. Read-your-
       // own-writes within the transaction makes this correct even if two
@@ -938,6 +969,44 @@ export class OrderService {
       return this.systemAdvanceStep(orderId, ['SEPARATING'], 'SHIPPED');
     }
     return this.systemAdvanceStep(orderId, ['SEPARATING', 'SHIPPED'], 'DELIVERED');
+  }
+
+  /**
+   * The buyer cancels their own order while it awaits payment
+   * (`fix-one-pending-order-and-buyer-cancel` D3). 404 for any order that is not
+   * theirs; `409 ORDER_NOT_CANCELLABLE` once it left `AWAITING_PAYMENT`, except
+   * an order this buyer already cancelled, which answers as the first cancel did
+   * (a double click). A payment racing the cancel is settled by the order row:
+   * the loser re-reads and answers from the winner's outcome.
+   */
+  static async cancelOwnOrder(userId: string, orderId: string) {
+    const owned = await db.orm.public.Order.where({ id: orderId, userId }).first();
+    if (!owned) throw new NotFoundError('Pedido não encontrado.');
+
+    const notCancellable = () =>
+      new ConflictError('Este pedido não pode mais ser cancelado.', 'ORDER_NOT_CANCELLABLE');
+
+    const answerFromCurrentState = async () => {
+      const current = await db.orm.public.Order.where({ id: orderId, userId }).first();
+      if (!current) throw new NotFoundError('Pedido não encontrado.');
+      if (current.status !== 'CANCELLED') throw notCancellable();
+      const byBuyer = await db.orm.public.OrderStatusHistory
+        .where({ orderId, status: 'CANCELLED', actor: 'customer' })
+        .first();
+      if (!byBuyer) throw notCancellable();
+      return { order: current, changed: false, returnedStock: false };
+    };
+
+    if (owned.status !== INITIAL_ORDER_STATUS) return answerFromCurrentState();
+
+    try {
+      return await this.cancelOrder(orderId, CUSTOMER_CANCELLATION_REASON, { actor: 'customer' });
+    } catch (err) {
+      if (err instanceof ConflictError && err.code === 'CONCURRENT_MODIFICATION') {
+        return answerFromCurrentState();
+      }
+      throw err;
+    }
   }
 
   /**

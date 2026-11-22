@@ -1,0 +1,53 @@
+[
+  {
+    "id": "addNativeEnumValue.AdminTaskType.PAYMENT_ON_CANCELLED_ORDER",
+    "label": "Add value \"PAYMENT_ON_CANCELLED_ORDER\" to enum type \"AdminTaskType\"",
+    "summary": "Adds value \"PAYMENT_ON_CANCELLED_ORDER\" to enum type \"AdminTaskType\". A newly added enum value cannot be used until the transaction that adds it commits, so a migration that both appends a value and uses it in the same step will fail at apply.",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "AdminTaskType"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure enum type \"AdminTaskType\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_type\" AS \"t\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"t\".\"typtype\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AdminTaskType",
+          "e"
+        ]
+      },
+      {
+        "description": "ensure value \"PAYMENT_ON_CANCELLED_ORDER\" is absent from enum type \"AdminTaskType\"",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AdminTaskType",
+          "PAYMENT_ON_CANCELLED_ORDER"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add value \"PAYMENT_ON_CANCELLED_ORDER\" to enum type \"AdminTaskType\"",
+        "sql": "ALTER TYPE \"public\".\"AdminTaskType\" ADD VALUE 'PAYMENT_ON_CANCELLED_ORDER'"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify value \"PAYMENT_ON_CANCELLED_ORDER\" exists on enum type \"AdminTaskType\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_enum\" AS \"e\" INNER JOIN \"pg_type\" AS \"t\" ON \"t\".\"oid\" = \"e\".\"enumtypid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"t\".\"typnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"t\".\"typname\" = $2 AND \"e\".\"enumlabel\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "AdminTaskType",
+          "PAYMENT_ON_CANCELLED_ORDER"
+        ]
+      }
+    ]
+  }
+]

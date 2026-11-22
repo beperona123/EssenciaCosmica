@@ -5101,7 +5101,8 @@
                 "PRE_SALE_ITEM_PENDING",
                 "PACKAGING_NOT_CONFIRMED",
                 "STORE_CONFIG_INCOMPLETE",
-                "BATCH_RESTOCK_BLOCKED"
+                "BATCH_RESTOCK_BLOCKED",
+                "PAYMENT_ON_CANCELLED_ORDER"
               ],
               "typeName": "AdminTaskType"
             },
@@ -8873,7 +8874,8 @@
                 "PRE_SALE_ITEM_PENDING",
                 "PACKAGING_NOT_CONFIRMED",
                 "STORE_CONFIG_INCOMPLETE",
-                "BATCH_RESTOCK_BLOCKED"
+                "BATCH_RESTOCK_BLOCKED",
+                "PAYMENT_ON_CANCELLED_ORDER"
               ]
             },
             "BatchStatus": {
@@ -8993,7 +8995,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "48d6af79183741741522b642846490b4af059f0010b7dc903cbebc5ee63a35de"
+    "storageHash": "c9e1e42c29bc4cd27e6b6255d03ab6d883e0e4f52ec8a245e2062d77a1582083"
   },
   "execution": {
     "executionHash": "acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9",

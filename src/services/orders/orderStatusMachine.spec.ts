@@ -7,6 +7,21 @@ import {
 import { ValidationError, ConflictError } from '@/lib/errors';
 
 describe('order-status-machine', () => {
+  describe('customer actor (fix-one-pending-order-and-buyer-cancel)', () => {
+    it('lets the buyer cancel only while the order awaits payment', () => {
+      expect(canTransition('AWAITING_PAYMENT', 'CANCELLED', 'customer')).toBe(true);
+      expect(canTransition('PAYMENT_APPROVED', 'CANCELLED', 'customer')).toBe(false);
+      expect(canTransition('SEPARATING', 'CANCELLED', 'customer')).toBe(false);
+      expect(canTransition('SHIPPED', 'CANCELLED', 'customer')).toBe(false);
+    });
+
+    it('never lets the buyer approve, ship or deliver', () => {
+      expect(canTransition('AWAITING_PAYMENT', 'PAYMENT_APPROVED', 'customer')).toBe(false);
+      expect(canTransition('PAYMENT_APPROVED', 'SHIPPED', 'customer')).toBe(false);
+      expect(canTransition('SHIPPED', 'DELIVERED', 'customer')).toBe(false);
+    });
+  });
+
   describe('canTransition', () => {
     it('accepts permitted edges for each actor', () => {
       expect(canTransition('AWAITING_PAYMENT', 'PAYMENT_APPROVED', 'gateway')).toBe(true);
