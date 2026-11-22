@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './fixtures';
 import { db } from '../../src/prisma/db';
 import { insertOrder, placeOrder, registerCustomer, seedAddress, seedProduct, seedShippingRule } from './buyer-fixtures';
+import { gotoUntilConverged } from './cache-convergence';
 
 /**
  * storefront-accessibility "Storefront pages pass an automated accessibility
@@ -84,7 +85,12 @@ test.describe('Accessibility — storefront pages', () => {
       ['/cadastro', page.getByRole('heading', { name: 'Crie sua conta' })],
     ];
     for (const [path, landmark] of pages) {
-      await page.goto(path);
+      if (path === `/produtos/${productId}`) {
+        // Seeded out of process: the server can serve the pre-seed catalog for up to 3 s.
+        await gotoUntilConverged(page, path, (opts) => expect(landmark).toBeVisible(opts));
+      } else {
+        await page.goto(path);
+      }
       await settle(page, landmark);
       await expectNoViolations(page, path);
     }

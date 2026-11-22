@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { test, expect, CONSENT_COOKIE } from './fixtures';
+import { gotoUntilConverged } from './cache-convergence';
 import {
   registerCustomer,
   seedAddress,
@@ -56,7 +57,9 @@ test.describe('Customer session API refresh on access token expiry', () => {
     const productId = await seedProduct(`Óleo Checkout Refresh ${RUN}`);
     await seedShippingRule();
 
-    await page.goto(`/produtos/${productId}`);
+    await gotoUntilConverged(page, `/produtos/${productId}`, (opts) =>
+      expect(page.getByRole('button', { name: 'Comprar agora' })).toBeVisible(opts),
+    );
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
 
@@ -94,7 +97,9 @@ test.describe('Customer session revoked (both cookies gone) with a pending order
     await seedShippingRule();
 
     // Place the order through the real checkout so the cart store persists it as pending.
-    await page.goto(`/produtos/${productId}`);
+    await gotoUntilConverged(page, `/produtos/${productId}`, (opts) =>
+      expect(page.getByRole('button', { name: 'Comprar agora' })).toBeVisible(opts),
+    );
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
     const payButton = page.getByRole('button', { name: 'Realizar Pagamento' });

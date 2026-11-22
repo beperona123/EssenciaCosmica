@@ -5,6 +5,7 @@ import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 import { invalidateCatalogServerFree } from '../../src/lib/cache/catalogCache';
 import { testCategoryId } from './category-fixture';
+import { gotoUntilConverged } from './cache-convergence';
 import {
   registerCustomer,
   seedAddress,
@@ -133,9 +134,11 @@ test.describe('Catalog Data Cache & Freshness', () => {
     const visitorContext = await browser.newContext();
     const visitorPage = await visitorContext.newPage();
 
-    await visitorPage.goto(`/produtos/${productId}`);
-    await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible();
-    await expect(visitorPage.getByText('Restam 4 unidades').last()).toBeVisible();
+    // The order and the seed are out-of-process writes: cross the cache refresh throttle.
+    await gotoUntilConverged(visitorPage, `/produtos/${productId}`, async (opts) => {
+      await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible(opts);
+      await expect(visitorPage.getByText('Restam 4 unidades').last()).toBeVisible(opts);
+    });
 
     await visitorContext.close();
   });
@@ -147,10 +150,12 @@ test.describe('Catalog Data Cache & Freshness', () => {
     // Warm up the cache for visitor
     const visitorContext = await browser.newContext();
     const visitorPage = await visitorContext.newPage();
-    await visitorPage.goto('/produtos');
-    const initialCard = visitorPage.locator('div.group').filter({ hasText: productName }).first();
-    await expect(initialCard).toBeVisible();
-    await expect(initialCard.getByText('R$ 100,00').first()).toBeVisible();
+    // The seed is an out-of-process write: a single visit can still see the pre-seed listing.
+    const card = visitorPage.locator('div.group').filter({ hasText: productName }).first();
+    await gotoUntilConverged(visitorPage, '/produtos', async (opts) => {
+      await expect(card).toBeVisible(opts);
+      await expect(card.getByText('R$ 100,00').first()).toBeVisible(opts);
+    });
 
     // Admin edits price to 150.00
     const adminEmail = await createAdmin();
@@ -161,14 +166,15 @@ test.describe('Catalog Data Cache & Freshness', () => {
     expect(updateRes.status()).toBe(200);
 
     // Visitor reloads /produtos and /produtos/[id]
-    await visitorPage.goto('/produtos');
-    const updatedCard = visitorPage.locator('div.group').filter({ hasText: productName }).first();
-    await expect(updatedCard).toBeVisible();
-    await expect(updatedCard.getByText('R$ 150,00').first()).toBeVisible();
+    await gotoUntilConverged(visitorPage, '/produtos', async (opts) => {
+      await expect(card).toBeVisible(opts);
+      await expect(card.getByText('R$ 150,00').first()).toBeVisible(opts);
+    });
 
-    await visitorPage.goto(`/produtos/${productId}`);
-    await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible();
-    await expect(visitorPage.getByText('R$ 150,00').last()).toBeVisible();
+    await gotoUntilConverged(visitorPage, `/produtos/${productId}`, async (opts) => {
+      await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible(opts);
+      await expect(visitorPage.getByText('R$ 150,00').last()).toBeVisible(opts);
+    });
 
     await visitorContext.close();
   });
@@ -187,10 +193,11 @@ test.describe('Catalog Data Cache & Freshness', () => {
     const visitorPage = await visitorContext.newPage();
 
     // Warm cache: visitor sees pre-sale
-    await visitorPage.goto(`/produtos/${productId}`);
-    await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible();
-    await expect(visitorPage.getByText('Pré-venda').last()).toBeVisible();
-    await expect(visitorPage.getByText('R$ 80,00').last()).toBeVisible();
+    await gotoUntilConverged(visitorPage, `/produtos/${productId}`, async (opts) => {
+      await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible(opts);
+      await expect(visitorPage.getByText('Pré-venda').last()).toBeVisible(opts);
+      await expect(visitorPage.getByText('R$ 80,00').last()).toBeVisible(opts);
+    });
 
     // Trigger cron sweep with CRON_SECRET
     const cronSecret = process.env.CRON_SECRET || 'dev-cron-secret';
@@ -202,10 +209,11 @@ test.describe('Catalog Data Cache & Freshness', () => {
     expect(cronData.data.advanced).toBeGreaterThanOrEqual(1);
 
     // Visitor reloads: now regular price and no pre-sale badge
-    await visitorPage.goto(`/produtos/${productId}`);
-    await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible();
-    await expect(visitorPage.getByText('Pré-venda')).toHaveCount(0);
-    await expect(visitorPage.getByText('R$ 120,00').last()).toBeVisible();
+    await gotoUntilConverged(visitorPage, `/produtos/${productId}`, async (opts) => {
+      await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible(opts);
+      await expect(visitorPage.getByText('Pré-venda')).toHaveCount(0, opts);
+      await expect(visitorPage.getByText('R$ 120,00').last()).toBeVisible(opts);
+    });
 
     await visitorContext.close();
   });
@@ -218,8 +226,9 @@ test.describe('Catalog Data Cache & Freshness', () => {
     const visitorPage = await visitorContext.newPage();
 
     // Warm cache on detail page
-    await visitorPage.goto(`/produtos/${productId}`);
-    await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible();
+    await gotoUntilConverged(visitorPage, `/produtos/${productId}`, (opts) =>
+      expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible(opts),
+    );
 
     // Admin adds a carousel photo
     const adminEmail = await createAdmin();
@@ -235,9 +244,10 @@ test.describe('Catalog Data Cache & Freshness', () => {
     expect(addMediaRes.status()).toBe(201);
 
     // Visitor reloads detail page and verifies new media is in the DOM
-    await visitorPage.goto(`/produtos/${productId}`);
-    await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible();
-    await expect(visitorPage.locator(`img[src*="${RUN}"]`).first()).toBeAttached();
+    await gotoUntilConverged(visitorPage, `/produtos/${productId}`, async (opts) => {
+      await expect(visitorPage.locator('main').getByText(productName).last()).toBeVisible(opts);
+      await expect(visitorPage.locator(`img[src*="${RUN}"]`).first()).toBeAttached(opts);
+    });
 
     await visitorContext.close();
   });

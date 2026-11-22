@@ -3,6 +3,7 @@ import { test, expect } from './fixtures';
 import { db } from '../../src/prisma/db';
 import { testCategoryId } from './category-fixture';
 import { invalidateCatalogServerFree } from '../../src/lib/cache/catalogCache';
+import { requestUntilConverged } from './cache-convergence';
 
 const RUN = crypto.randomUUID().slice(0, 8);
 const IMAGE = 'https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?auto=format&fit=crop&w=800&q=80';
@@ -75,24 +76,24 @@ test.describe('Catalog server rendering', () => {
     const description = `Descrição renderizada no servidor ${RUN}.`;
     const productId = await seedProduct(name, description);
 
-    const detail = await request.get(`/produtos/${productId}`);
-    expect(detail.status()).toBe(200);
-    const detailHtml = await detail.text();
-    expect(detailHtml).toContain(name);
-    expect(detailHtml).toContain(description);
-    expect(detailHtml).toMatch(/99,90/);
-    expect(detailHtml).toContain('og:title');
-
     // Out-of-process invalidation (`invalidateCatalogServerFree`) is observed by the live
-    // `next start` server within `RedisTagCacheHandler`'s 3s tag-refresh throttle, so poll
-    // `/produtos` until the newly seeded product converges into the server-rendered HTML.
-    await expect(async () => {
-      const list = await request.get('/produtos');
+    // `next start` server within `RedisTagCacheHandler`'s 3s tag-refresh throttle, so repeat
+    // each request until the newly seeded product converges into the server-rendered HTML.
+    await requestUntilConverged(request, `/produtos/${productId}`, async (detail) => {
+      expect(detail.status()).toBe(200);
+      const detailHtml = await detail.text();
+      expect(detailHtml).toContain(name);
+      expect(detailHtml).toContain(description);
+      expect(detailHtml).toMatch(/99,90/);
+      expect(detailHtml).toContain('og:title');
+    });
+
+    await requestUntilConverged(request, '/produtos', async (list) => {
       expect(list.status()).toBe(200);
       const listHtml = await list.text();
       expect(listHtml).toContain(name);
       expect(listHtml).toMatch(/99,90/);
-    }).toPass({ timeout: 10_000, intervals: [500, 1000] });
+    });
   });
 
   test('an unknown product id answers 404 and shows the not-found state', async ({ page }) => {

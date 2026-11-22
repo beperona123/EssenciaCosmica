@@ -5,6 +5,7 @@ import { executeRawUnsafe } from './raw-sql';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 import { testCategoryId } from './category-fixture';
+import { gotoUntilConverged } from './cache-convergence';
 
 /**
  * `admin-product-media`: add / reorder / delete a product's media from the
@@ -236,8 +237,9 @@ test.describe('Admin Product Media', () => {
     const rows = await db.orm.public.ProductMedia.where({ productId }).all();
     expect(rows.map((r) => r.url)).toEqual([url]);
 
-    await page.goto(`/produtos/${productId}`);
-    await expect(page.locator(`img[src="${url}"]`).first()).toBeAttached();
+    await gotoUntilConverged(page, `/produtos/${productId}`, (opts) =>
+      expect(page.locator(`img[src="${url}"]`).first()).toBeAttached(opts),
+    );
   });
 
   test('refuses an SVG in the browser and a disguised file on the server', async ({ page }) => {

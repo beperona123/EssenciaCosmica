@@ -5,6 +5,7 @@ import { redis } from '../../src/lib/redis';
 import { db } from '../../src/prisma/db';
 import { testCategoryId } from './category-fixture';
 import { VALID_CPF } from './buyer-fixtures';
+import { gotoUntilConverged } from './cache-convergence';
 
 const RUN = crypto.randomUUID().slice(0, 8);
 const PRODUCT_NAME = `Reserva E2E ${RUN}`;
@@ -37,6 +38,31 @@ async function headerEdgeBottom(page: Page): Promise<number> {
     probe.remove();
     return height;
   });
+}
+
+/**
+ * Opens a seeded product's page. The seed is an out-of-process write (`seedBatch` only writes
+ * Redis tag timestamps), so the server can serve the pre-seed catalog for up to its 3 s tag
+ * refresh throttle; reload until the product renders instead of asserting on the first visit.
+ */
+async function gotoProduct(page: Page, productId: string): Promise<void> {
+  // The buy buttons render at every viewport (the product name has a desktop-only copy that is
+  // hidden on small screens) and a not-found page from the stale catalog has none.
+  await gotoUntilConverged(page, `/produtos/${productId}`, (opts) =>
+    expect(page.getByRole('button', { name: /Adicionar ao carrinho|Comprar agora/ }).first()).toBeVisible(opts),
+  );
+}
+
+/**
+ * `gotoProduct`, then waits for the reservations read of the page that finally rendered. The
+ * listener is registered right before a reload of the converged page, so a response from an
+ * earlier (stale) attempt cannot satisfy it.
+ */
+async function gotoProductAfterHoldsRead(page: Page, productId: string): Promise<void> {
+  await gotoProduct(page, productId);
+  const holdsRead = page.waitForResponse((r) => r.url().includes('/api/cart/reservations') && r.request().method() === 'GET');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await holdsRead;
 }
 
 /** Registers a fresh customer through the real API and carries the session cookies into the page. */
@@ -309,7 +335,7 @@ test.describe('Cart stock reservation', () => {
       const { productId } = await seedBatch(50);
       await page.setViewportSize(viewport);
 
-      await page.goto(`/produtos/${productId}`);
+      await gotoProduct(page, productId);
       await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
       const panel = page.getByRole('dialog', { name: 'Meu carrinho' });
       await expect(panel).toBeVisible();
@@ -369,9 +395,7 @@ test.describe('Cart stock reservation', () => {
     const { productId } = await seedBatch(50);
 
     await page.goto('/');
-    const holdsRead = page.waitForResponse((r) => r.url().includes('/api/cart/reservations') && r.request().method() === 'GET');
-    await page.goto(`/produtos/${productId}`);
-    await holdsRead;
+    await gotoProductAfterHoldsRead(page, productId);
 
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
@@ -393,9 +417,7 @@ test.describe('Cart stock reservation', () => {
     const { productId } = await seedBatch(50);
 
     await page.goto('/');
-    const holdsRead = page.waitForResponse((r) => r.url().includes('/api/cart/reservations') && r.request().method() === 'GET');
-    await page.goto(`/produtos/${productId}`);
-    await holdsRead;
+    await gotoProductAfterHoldsRead(page, productId);
 
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/completar-perfil\?returnTo=(%2Fcarrinho|\/carrinho)$/);
@@ -406,9 +428,7 @@ test.describe('Cart stock reservation', () => {
     const { productId } = await seedBatch(50);
 
     await page.goto('/');
-    const holdsRead = page.waitForResponse((r) => r.url().includes('/api/cart/reservations') && r.request().method() === 'GET');
-    await page.goto(`/produtos/${productId}`);
-    await holdsRead;
+    await gotoProductAfterHoldsRead(page, productId);
 
     await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
     await expect(page.getByText('Produto adicionado ao carrinho!')).toBeVisible();
@@ -424,7 +444,7 @@ test.describe('Cart stock reservation', () => {
     await holdFor(page, batchId, 4);
     await seedCart(page, cartStorage(productId, 4));
 
-    await page.goto(`/produtos/${productId}`);
+    await gotoProduct(page, productId);
     await expect(page.getByRole('button', { name: /Adicionar ao carrinho/ })).toContainText('4 no carrinho');
     await page.getByRole('button', { name: /Adicionar ao carrinho/ }).click();
     await expect(page.getByText('Produto adicionado ao carrinho!')).toBeVisible();
@@ -455,8 +475,8 @@ test.describe('Cart stock reservation', () => {
       await holdFor(first, batchId, 4);
       await seedCart(first, cartStorage(productId, 4));
       const second = await context.newPage();
-      await first.goto(`/produtos/${productId}`);
-      await second.goto(`/produtos/${productId}`);
+      await gotoProduct(first, productId);
+      await gotoProduct(second, productId);
 
       await Promise.all([
         first.getByRole('button', { name: /Adicionar ao carrinho/ }).click(),
@@ -479,7 +499,7 @@ test.describe('Cart stock reservation', () => {
     const { productId: p1 } = await seedBatch(50);
     const { productId: p2 } = await seedBatch(50);
 
-    await page.goto(`/produtos/${p1}`);
+    await gotoProduct(page, p1);
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
 
@@ -495,9 +515,7 @@ test.describe('Cart stock reservation', () => {
     expect((await persistedCart(page)).items).toEqual([]);
 
     await page.goto('/');
-    const holdsRead = page.waitForResponse((r) => r.url().includes('/api/cart/reservations') && r.request().method() === 'GET');
-    await page.goto(`/produtos/${p2}`);
-    await holdsRead;
+    await gotoProductAfterHoldsRead(page, p2);
 
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
@@ -621,7 +639,7 @@ test.describe('Cart stock reservation', () => {
       await expect(page.getByRole('button', { name: 'Comprar novamente' }).first()).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 30000 });
 
-    await page.goto(`/produtos/${productId}`);
+    await gotoProduct(page, productId);
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
     const payAgain = page.getByRole('button', { name: 'Realizar Pagamento' });
