@@ -32,6 +32,10 @@ import { ProfileOrderPage } from './ProfileOrderPage';
 import { useCartStore } from '@/store/useCartStore';
 
 const mockGet = axios.get as jest.Mock;
+const mockPost = axios.post as jest.Mock;
+const mockToastWarning = jest.fn();
+const mockToastError = jest.fn();
+jest.mock('@/lib/toast', () => ({ appToast: { warning: (m: string) => mockToastWarning(m), error: (m: string) => mockToastError(m), success: jest.fn() } }));
 
 function order(status: string, extra: Record<string, unknown> = {}) {
   return {
@@ -55,6 +59,9 @@ function order(status: string, extra: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   mockGet.mockReset();
+  mockPost.mockReset();
+  mockToastWarning.mockClear();
+  mockToastError.mockClear();
   mockPush.mockClear();
   mockLogout.mockClear();
   panelProps.length = 0;
@@ -279,5 +286,85 @@ describe('ProfileOrderPage — the cart waiting on this order (cart-stock-reserv
 
     expect(mockRebuy).toHaveBeenCalledWith('order-1', [ITEM]);
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/carrinho'));
+  });
+});
+
+describe('ProfileOrderPage — cancelling an unpaid order (checkout-pending-order-modal)', () => {
+  const openConfirmation = async () => {
+    render(<ProfileOrderPage orderId="order-1" />);
+    await screen.findByTestId('pix-panel');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar pedido' }));
+    return screen.getByRole('dialog', { name: /Cancelar este pedido/ });
+  };
+
+  it('offers "Cancelar pedido" for an order awaiting payment, behind a confirmation that says the items are released', async () => {
+    mockGet.mockResolvedValue(order('AWAITING_PAYMENT'));
+    const dialog = await openConfirmation();
+    expect(dialog).toHaveTextContent(/itens reservados/i);
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it.each(['PAYMENT_APPROVED', 'CANCELLED'])('does not offer it for a %s order', async (status) => {
+    mockGet.mockResolvedValue(order(status));
+    render(<ProfileOrderPage orderId="order-1" />);
+    await screen.findByRole('heading', { name: /Pagamento confirmado|Pedido cancelado/ });
+    expect(screen.queryByRole('button', { name: 'Cancelar pedido' })).not.toBeInTheDocument();
+  });
+
+  it('"Manter pedido" closes the confirmation without cancelling', async () => {
+    mockGet.mockResolvedValue(order('AWAITING_PAYMENT'));
+    await openConfirmation();
+    fireEvent.click(screen.getByRole('button', { name: 'Manter pedido' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('confirming cancels once (even on a double click) and shows the cancelled order with "Comprar novamente"', async () => {
+    mockGet
+      .mockResolvedValueOnce(order('AWAITING_PAYMENT'))
+      .mockResolvedValue(order('CANCELLED', { cancellationReason: 'Cancelado pelo cliente' }));
+    mockPost.mockResolvedValue({ data: { data: { id: 'order-1', status: 'CANCELLED' } } });
+    await openConfirmation();
+
+    const confirm = screen.getByRole('button', { name: 'Sim, cancelar pedido' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+
+    expect(await screen.findByRole('heading', { name: 'Pedido cancelado' })).toBeInTheDocument();
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPost).toHaveBeenCalledWith('/api/orders/order-1/cancel');
+    expect(screen.getByRole('button', { name: 'Comprar novamente' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('an order paid while the dialog was open is not cancelled: the page shows it paid and says why', async () => {
+    mockGet
+      .mockResolvedValueOnce(order('AWAITING_PAYMENT'))
+      .mockResolvedValue(order('PAYMENT_APPROVED'));
+    mockPost.mockRejectedValue({ response: { status: 409, data: { code: 'ORDER_NOT_CANCELLABLE', error: 'x' } } });
+    await openConfirmation();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sim, cancelar pedido' }));
+
+    expect(await screen.findByText('Pagamento confirmado')).toBeInTheDocument();
+    expect(mockToastWarning).toHaveBeenCalledWith(expect.stringMatching(/já foi pago/i));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('a failed request keeps the order and the dialog, and can be retried', async () => {
+    mockGet.mockResolvedValue(order('AWAITING_PAYMENT'));
+    mockPost.mockRejectedValueOnce({ response: { status: 500, data: { code: 'INTERNAL', error: 'Falhou' } } });
+    await openConfirmation();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sim, cancelar pedido' }));
+    await waitFor(() => expect(mockToastError).toHaveBeenCalled());
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('pix-panel')).toBeInTheDocument();
+
+    mockPost.mockResolvedValueOnce({ data: { data: { id: 'order-1', status: 'CANCELLED' } } });
+    mockGet.mockResolvedValue(order('CANCELLED'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sim, cancelar pedido' }));
+    expect(await screen.findByRole('heading', { name: 'Pedido cancelado' })).toBeInTheDocument();
+    expect(mockPost).toHaveBeenCalledTimes(2);
   });
 });

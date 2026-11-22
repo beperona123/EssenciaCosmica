@@ -18,6 +18,15 @@ jest.mock('@/store/useCartStore');
 const mockRebuy = jest.fn().mockResolvedValue({ kind: 'full' });
 jest.mock('../../lib/rebuyOrder', () => ({ rebuyOrder: (...args: unknown[]) => mockRebuy(...args) }));
 jest.mock('../../hooks/useCartReservations');
+const mockPendingModal = {
+  order: null as { id: string; total: number; payBy: string | null } | null,
+  isCancelling: false,
+  openFromConflict: jest.fn().mockReturnValue(false),
+  pay: jest.fn(),
+  close: jest.fn(),
+  cancelAndMerge: jest.fn(),
+};
+jest.mock('../../hooks/usePendingOrderModal', () => ({ usePendingOrderModal: () => mockPendingModal }));
 jest.mock('../../hooks/useOrderQuote', () => ({ useOrderQuote: () => ({ quote: null }) }));
 jest.mock('@/features/auth/providers/AuthProvider', () => ({ useAuth: () => ({ isAuthenticated: true }) }));
 jest.mock('@/reusable/layout/PublicHeader', () => ({ PublicHeader: () => null }));
@@ -29,8 +38,9 @@ jest.mock('../../components/AddressSelector', () => ({ AddressSelector: () => <d
 jest.mock('../../components/ShippingOptions', () => ({ ShippingOptions: () => <div>entrega</div> }));
 jest.mock('../../components/ShippingCalculator', () => ({ ShippingCalculator: () => null }));
 jest.mock('../../components/OrderSummary', () => ({
-  OrderSummary: ({ onOrderPlaced, onFinish }: { onOrderPlaced: (id: string, lines: Array<{ productId: string; quantity: number }>) => void; onFinish: () => void }) => (
+  OrderSummary: ({ onOrderPlaced, onFinish, onPendingOrderExists }: { onOrderPlaced: (id: string, lines: Array<{ productId: string; quantity: number }>) => void; onFinish: () => void; onPendingOrderExists: (err: unknown) => boolean }) => (
     <>
+      <button type="button" onClick={() => onPendingOrderExists({ code: 'refused' })}>refuse</button>
       <button type="button" onClick={() => onOrderPlaced('order-1', [{ productId: 'p1', quantity: 1 }])}>place</button>
       <button type="button" onClick={onFinish}>finish</button>
     </>
@@ -75,6 +85,9 @@ beforeEach(() => {
   pixProps.length = 0;
   pixMounted = false;
   mockShowOverlay = false;
+  mockPendingModal.order = null;
+  mockPendingModal.isCancelling = false;
+  mockPendingModal.openFromConflict.mockReturnValue(false);
   navigate.mockResolvedValue(undefined);
   (useCartStore as unknown as jest.Mock).mockReturnValue({
     items: [{ productId: 'p1', name: 'Óleo', category: 'c', image: '/i.jpg', price: 100, quantity: 1 }],
@@ -219,6 +232,37 @@ describe('CartPage — Pix modal wiring', () => {
       (pixProps.at(-1)!.onConfirmed as (id: string) => void)('order-1');
     });
     await waitFor(() => expect(pixMounted).toBe(false));
+  });
+
+  it('hands a refused submit to the pending-order modal hook', () => {
+    mockPendingModal.openFromConflict.mockReturnValue(true);
+    reservations('reserved');
+    render(<CartPage />);
+    fireEvent.click(screen.getByText('refuse'));
+    expect(mockPendingModal.openFromConflict).toHaveBeenCalledWith({ code: 'refused' });
+  });
+
+  it('shows no pending-order dialog while the buyer has no order awaiting payment', () => {
+    reservations('reserved');
+    render(<CartPage />);
+    expect(screen.queryByRole('dialog', { name: 'Você já tem um pedido aguardando pagamento' })).not.toBeInTheDocument();
+  });
+
+  it('wires the dialog\'s three actions to the hook', () => {
+    mockPendingModal.order = { id: 'order-9', total: 92, payBy: null };
+    reservations('reserved');
+    render(<CartPage />);
+    expect(screen.getByRole('dialog', { name: 'Você já tem um pedido aguardando pagamento' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pagar pedido pendente' }));
+    expect(mockPendingModal.pay).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(mockPendingModal.close).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar e juntar ao carrinho' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sim, cancelar e juntar' }));
+    expect(mockPendingModal.cancelAndMerge).toHaveBeenCalledTimes(1);
   });
 
   it('shows the Entrega section in the left column for a signed-in buyer', () => {

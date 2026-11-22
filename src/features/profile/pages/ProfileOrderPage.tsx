@@ -5,7 +5,8 @@ import axios from 'axios';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CheckCircle2, SearchX, XCircle } from 'lucide-react';
-import { errorStatus } from '@/lib/httpError';
+import { apiErrorCode, errorStatus } from '@/lib/httpError';
+import { appToast } from '@/lib/toast';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { withReturnTo } from '@/lib/auth/returnTo';
 import { PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
@@ -17,6 +18,7 @@ import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { useOptionalTransition, useTransitionReady } from '@/reusable/providers/TransitionProvider';
 import { OrderDetailsSection } from '../components/OrderDetailsSection';
+import { CancelOrderDialog } from '../components/CancelOrderDialog';
 import { PROFILE_PATHS } from '../components/ProfileSidebar';
 import { mapApiOrder, ApiOrder } from '../data/mapApiOrder';
 import { OrderData } from '../schemas/orders.schema';
@@ -127,6 +129,28 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
       navigateTo('/carrinho');
     });
 
+  // checkout-pending-order-modal: the buyer cancels their own unpaid order (single-fire).
+  const [isConfirmingCancel, setIsConfirmingCancel] = React.useState(false);
+  const { pending: isCancelling, run: runCancel } = useAsyncGuard();
+  const cancelOrder = () =>
+    runCancel(async () => {
+      try {
+        await axios.post(`/api/orders/${orderId}/cancel`);
+      } catch (err: unknown) {
+        if (apiErrorCode(err) === 'ORDER_NOT_CANCELLABLE') {
+          // Paid (or otherwise settled) while the dialog was open: show the order as it is now.
+          setIsConfirmingCancel(false);
+          appToast.warning('Esse pedido já foi pago e não pode mais ser cancelado aqui.');
+          load();
+        } else {
+          appToast.error('Não foi possível cancelar o pedido. Tente novamente.');
+        }
+        return;
+      }
+      setIsConfirmingCancel(false);
+      load();
+    });
+
   if (state.kind === 'loading') {
     return (
       <Typography variant="body" color="light-bg" className="w-full text-center py-12">
@@ -182,6 +206,7 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
     );
   } else if (order.status === 'AWAITING_PAYMENT' || (order.status === 'CANCELLED' && expiredInPlace)) {
     payment = (
+      <>
       <PixPaymentPanel
         key={panelKey}
         orderId={order.id}
@@ -200,6 +225,14 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
         onChargeError={() => setChargeFailed(true)}
         onUnexpectedStatus={load}
       />
+      {order.status === 'AWAITING_PAYMENT' && (
+        <div className="w-full flex justify-center pt-4">
+          <Button variant="outline" className="h-11 w-full max-w-sm border-error text-error hover:bg-error hover:text-white" onClick={() => setIsConfirmingCancel(true)}>
+            Cancelar pedido
+          </Button>
+        </div>
+      )}
+      </>
     );
   } else if (PAID_ORDER_STATUSES.includes(order.status)) {
     payment = (
@@ -224,11 +257,19 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
   }
 
   return (
-    <OrderDetailsSection
-      order={order}
-      backHref={backHref}
-      payment={payment}
-      onViewReplacement={order.replacedByOrderId ? () => navigateTo(withList(`${PROFILE_PATHS.orders}/${order.replacedByOrderId}`)) : undefined}
-    />
+    <>
+      <OrderDetailsSection
+        order={order}
+        backHref={backHref}
+        payment={payment}
+        onViewReplacement={order.replacedByOrderId ? () => navigateTo(withList(`${PROFILE_PATHS.orders}/${order.replacedByOrderId}`)) : undefined}
+      />
+      <CancelOrderDialog
+        isOpen={isConfirmingCancel && order.status === 'AWAITING_PAYMENT'}
+        isCancelling={isCancelling}
+        onConfirm={() => void cancelOrder()}
+        onClose={() => setIsConfirmingCancel(false)}
+      />
+    </>
   );
 }
