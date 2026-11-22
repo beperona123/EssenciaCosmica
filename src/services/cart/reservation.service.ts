@@ -5,6 +5,7 @@ import { ApplicationError, NotFoundError, ServiceUnavailableError } from '@/lib/
 import { logError } from '@/lib/log';
 import {
   CART_RESERVATION_TTL_SECONDS,
+  MAX_UNITS_PER_PRODUCT,
   resvBatchKey,
   resvCartKey,
   resvHoldKey,
@@ -31,6 +32,8 @@ export interface GrantResult {
   readonly requested: number;
   /** ISO-8601; `null` when nothing is held (a full release, or a 0 grant). */
   readonly expiresAt: string | null;
+  /** True when the per-product ceiling (`MAX_UNITS_PER_PRODUCT`), not stock, cut the grant. */
+  readonly limitReached: boolean;
 }
 
 export interface ListHoldsResult {
@@ -41,12 +44,15 @@ export interface ListHoldsResult {
 
 /**
  * Atomic grant: sweep expired hash fields, sum every *other* cart's live hold,
- * `granted = clamp(requested, 0, availableQuantity - sumOthers)`, then persist
- * the hold (shadow key + hash field + cart set) with a fresh TTL. Returns
- * `{ granted, expiresAtEpoch }`.
+ * `granted = clamp(requested, 0, min(availableQuantity - sumOthers, ceiling - ownElsewhere))`
+ * where `ownElsewhere` is what this same cart already holds of the product in its *other*
+ * batches, then persist the hold (shadow key + hash field + cart set) with a fresh TTL.
+ * Returns `{ granted, expiresAtEpoch, limitReached }`; `limitReached` is 1 when the
+ * ceiling alone would have cut the request (fix-cart-reservation-hoarding).
  *
  * KEYS: [1] `resv:batch:{batchId}`  [2] `resv:cart:{cartToken}`
  * ARGV: [1] batchId  [2] cartToken  [3] requested  [4] ttl  [5] availableQuantity  [6] userId
+ *       [7] ceiling (units of one product)  [8..] the product's other batch ids
  */
 const GRANT_LUA = `
 local batchKey = KEYS[1]
@@ -57,6 +63,7 @@ local requested = tonumber(ARGV[3])
 local ttl = tonumber(ARGV[4])
 local avail = tonumber(ARGV[5])
 local userId = ARGV[6]
+local ceiling = tonumber(ARGV[7])
 
 local now = tonumber(redis.call('TIME')[1])
 local expiresAt = now + ttl
@@ -78,8 +85,20 @@ end
 
 local atp = avail - sumOthers
 if atp < 0 then atp = 0 end
+
+local ownElsewhere = 0
+for i = 8, #ARGV do
+  local held = redis.call('GET', 'resv:hold:' .. ARGV[i] .. ':' .. cartToken)
+  if held then ownElsewhere = ownElsewhere + tonumber(held) end
+end
+local cap = ceiling - ownElsewhere
+if cap < 0 then cap = 0 end
+
 local granted = requested
 if granted > atp then granted = atp end
+if granted > cap then granted = cap end
+local limitReached = 0
+if requested > cap and cap <= atp then limitReached = 1 end
 
 if granted > 0 then
   redis.call('SET', 'resv:hold:' .. batchId .. ':' .. cartToken, granted, 'EX', ttl)
@@ -88,7 +107,7 @@ if granted > 0 then
   redis.call('EXPIRE', cartKey, ttl)
 end
 
-return { granted, expiresAt }
+return { granted, expiresAt, limitReached }
 `;
 
 /**
@@ -162,11 +181,17 @@ async function failClosed<T>(op: string, fn: () => Promise<T>): Promise<T> {
 }
 
 /** `null` when the batch takes no new holds (not `PRE_SALE`/`ACTIVE`, fix-sold-out-batch-still-sells). */
-async function getBatchAvailableQuantity(batchId: string): Promise<number | null> {
+async function getSellableBatch(batchId: string): Promise<{ available: number; productId: string } | null> {
   const batch = await db.orm.public.Batch.where({ id: batchId }).first();
   if (!batch) throw new NotFoundError('Lote não encontrado.');
   if (!SELLABLE_BATCH_STATUSES.includes(batch.status)) return null;
-  return Number(batch.availableQuantity);
+  return { available: Number(batch.availableQuantity), productId: batch.productId };
+}
+
+/** The product's other batches: the cart's holds there count toward the per-product ceiling. */
+async function siblingBatchIds(productId: string, batchId: string): Promise<string[]> {
+  const rows = await db.orm.public.Batch.where({ productId }).all();
+  return rows.map((row) => row.id).filter((id) => id !== batchId);
 }
 
 export class ReservationService {
@@ -199,13 +224,13 @@ export class ReservationService {
         if (stale.length > 0) await redis.hdel(resvBatchKey(batchId), ...stale);
       }
 
-      const available = await getBatchAvailableQuantity(batchId);
-      return available === null ? 0 : Math.max(0, available - sumOthers);
+      const batch = await getSellableBatch(batchId);
+      return batch === null ? 0 : Math.max(0, batch.available - sumOthers);
     });
   }
 
   /**
-   * Grant `min(quantity, availableToPromise)` units of `batchId` to the cart,
+   * Grant `min(quantity, availableToPromise, ceiling left for the product)` units of `batchId` to the cart,
    * (over)writing its hold with a fresh full TTL. `quantity: 0` releases the
    * cart's hold on that batch. Records `userId` on the hold for admin
    * visibility only — it is never a hold key.
@@ -230,11 +255,11 @@ export class ReservationService {
           .hdel(resvBatchKey(batchId), cartToken)
           .srem(resvCartKey(cartToken), batchId)
           .exec();
-        return { granted: 0, requested: 0, expiresAt: null };
+        return { granted: 0, requested: 0, expiresAt: null, limitReached: false };
       }
 
-      const available = await getBatchAvailableQuantity(batchId);
-      if (available === null) {
+      const batch = await getSellableBatch(batchId);
+      if (batch === null) {
         // A sold-out (or draft) batch: nothing is held, and the cart's own hold goes.
         await redis
           .multi()
@@ -242,8 +267,9 @@ export class ReservationService {
           .hdel(resvBatchKey(batchId), cartToken)
           .srem(resvCartKey(cartToken), batchId)
           .exec();
-        return { granted: 0, requested: quantity, expiresAt: null };
+        return { granted: 0, requested: quantity, expiresAt: null, limitReached: false };
       }
+      const siblings = await siblingBatchIds(batch.productId, batchId);
       const raw = (await redis.eval(
         GRANT_LUA,
         2,
@@ -253,9 +279,11 @@ export class ReservationService {
         cartToken,
         String(quantity),
         String(CART_RESERVATION_TTL_SECONDS),
-        String(available),
+        String(batch.available),
         userId ?? '',
-      )) as [number, number];
+        String(MAX_UNITS_PER_PRODUCT),
+        ...siblings,
+      )) as [number, number, number];
 
       const granted = Number(raw[0]);
       const expiresAtEpoch = Number(raw[1]);
@@ -263,6 +291,7 @@ export class ReservationService {
         granted,
         requested: quantity,
         expiresAt: granted > 0 ? epochToIso(expiresAtEpoch) : null,
+        limitReached: Number(raw[2]) === 1,
       };
     });
   }

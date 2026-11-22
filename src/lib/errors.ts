@@ -105,6 +105,21 @@ export class ConflictError extends ApplicationError {
 }
 
 /**
+ * 422 - More units of one product than the per-product ceiling allows
+ * (`fix-cart-reservation-hoarding`). Nothing was written.
+ */
+export class ProductLimitExceededError extends ApplicationError {
+  constructor(maxPerProduct: number) {
+    super(
+      `O limite é de ${maxPerProduct} unidades por produto em cada pedido. Ajuste a quantidade e tente novamente.`,
+      'PRODUCT_LIMIT_EXCEEDED',
+      422,
+      { maxPerProduct },
+    );
+  }
+}
+
+/**
  * 409 - The total the buyer confirmed is not what the server now computes
  * (e.g. a batch moved from pre-sale to active price). Nothing was written;
  * `details.quote` carries the refreshed quote so the checkout can show it for

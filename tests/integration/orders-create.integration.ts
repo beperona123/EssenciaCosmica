@@ -484,3 +484,78 @@ describe('POST /api/orders — the confirmed total (fix-cart-reprices-after-batc
   });
 });
 
+describe('POST /api/orders — five units per product (fix-cart-reservation-hoarding)', () => {
+  it('refuses six units of one product: 422 PRODUCT_LIMIT_EXCEEDED, no order, stock untouched', async () => {
+    const { token, userId, addressId } = await customer();
+    const { productId, batchId } = await seedProduct(40);
+
+    const res = await place(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 6 }],
+      shippingServiceId: 0,
+    });
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({
+      code: 'PRODUCT_LIMIT_EXCEEDED',
+      error: expect.stringContaining('5'),
+    });
+    expect(await db.orm.public.Order.where({ userId }).all()).toHaveLength(0);
+    expect((await db.orm.public.Batch.where({ id: batchId }).first())?.availableQuantity).toBe(40);
+  });
+
+  it('adds the lines of the same product together: 3 + 3 is refused the same way', async () => {
+    const { token, userId, addressId } = await customer();
+    const { productId } = await seedProduct(40);
+
+    const res = await place(token, {
+      addressId,
+      couponCodes: [],
+      lines: [
+        { productId, quantity: 3 },
+        { productId, quantity: 3 },
+      ],
+      shippingServiceId: 0,
+    });
+
+    expect(res.status).toBe(422);
+    expect((await res.json()).code).toBe('PRODUCT_LIMIT_EXCEEDED');
+    expect(await db.orm.public.Order.where({ userId }).all()).toHaveLength(0);
+  });
+
+  it('places an order of exactly five units', async () => {
+    const { token, userId, addressId } = await customer();
+    const { productId, batchId } = await seedProduct(40);
+
+    const res = await place(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 5 }],
+      shippingServiceId: 0,
+    });
+
+    expect(res.status).toBe(201);
+    expect(await db.orm.public.Order.where({ userId }).all()).toHaveLength(1);
+    expect((await db.orm.public.Batch.where({ id: batchId }).first())?.availableQuantity).toBe(35);
+  });
+
+  it('applies the ceiling per product: five of one and five of another is fine', async () => {
+    const { token, addressId } = await customer();
+    const a = await seedProduct(40);
+    const b = await seedProduct(40);
+
+    const res = await place(token, {
+      addressId,
+      couponCodes: [],
+      lines: [
+        { productId: a.productId, quantity: 5 },
+        { productId: b.productId, quantity: 5 },
+      ],
+      shippingServiceId: 0,
+    });
+
+    expect(res.status).toBe(201);
+  });
+});
+

@@ -7,10 +7,15 @@ import { assertStoreLaunched } from '@/lib/adminGuard';
 import { verifyAccessToken } from '@/lib/auth/jwt';
 import { resolveSellableBatch } from '@/services/orders/resolveBatch';
 import { ReservationService } from '@/services/cart/reservation.service';
+import { RateLimiter } from '@/lib/rateLimiter';
+import { getClientIp } from '@/lib/getClientIp';
 import {
   CART_RESERVATION_TTL_SECONDS,
   CART_TOKEN_COOKIE,
   CART_TOKEN_COOKIE_MAX_AGE_SECONDS,
+  MAX_UNITS_PER_PRODUCT,
+  RESERVATION_NEW_CARTS_PER_HOUR,
+  RESERVATION_WRITES_PER_15_MIN,
 } from '@/lib/constants/cart-reservation';
 
 /**
@@ -52,13 +57,34 @@ async function userIdFromRequest(req: NextRequest): Promise<string | null> {
 
 export const PUT = apiHandler(async (req: NextRequest) => {
   await assertStoreLaunched(req);
+
+  // fix-cart-reservation-hoarding (SEC-A2): this route needs no session, so a script could mint carts
+  // forever and park the batch. Checked before the body is read, so a refused call holds and mints nothing.
+  const ip = getClientIp(req);
+  const existingToken = req.cookies.get(CART_TOKEN_COOKIE)?.value;
+  if (!existingToken) {
+    await RateLimiter.check({
+      prefix: 'cart_reservation_new',
+      ip,
+      ipLimit: RESERVATION_NEW_CARTS_PER_HOUR,
+      windowSeconds: 3600,
+      customMessage: 'Muitos carrinhos criados em pouco tempo. Tente novamente mais tarde.',
+    });
+  }
+  await RateLimiter.check({
+    prefix: 'cart_reservation_write',
+    ip,
+    ipLimit: RESERVATION_WRITES_PER_15_MIN,
+    windowSeconds: 900,
+    customMessage: 'Muitas alterações no carrinho em pouco tempo. Aguarde alguns minutos e tente novamente.',
+  });
+
   const body = await req.json().catch(() => null);
   const parsed = putSchema.safeParse(body);
   if (!parsed.success) {
     throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos.');
   }
 
-  const existingToken = req.cookies.get(CART_TOKEN_COOKIE)?.value;
   const cartToken = existingToken ?? crypto.randomUUID();
 
   const batchId = parsed.data.batchId
@@ -77,6 +103,8 @@ export const PUT = apiHandler(async (req: NextRequest) => {
       requested: grant.requested,
       expiresAt: grant.expiresAt,
       shortfall: Math.max(0, grant.requested - grant.granted),
+      maxPerProduct: MAX_UNITS_PER_PRODUCT,
+      limitReached: grant.limitReached,
     },
     { status: 200 },
   );

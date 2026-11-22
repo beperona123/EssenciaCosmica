@@ -57,6 +57,6 @@ describe('a batch marked sold out with units left', () => {
   it('takes no hold, even when asked by batch id (a cart, a second tab, a direct API call)', async () => {
     const { batchId } = await soldOutBatchWithStock();
     const grant = await ReservationService.grant(crypto.randomUUID(), null, batchId, 2);
-    expect(grant).toEqual({ granted: 0, requested: 2, expiresAt: null });
+    expect(grant).toEqual({ granted: 0, requested: 2, expiresAt: null, limitReached: false });
   });
 });

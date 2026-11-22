@@ -1,6 +1,13 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
-import { ConflictError, NotFoundError, PriceChangedError, ValidationError } from '@/lib/errors';
+import {
+  ConflictError,
+  NotFoundError,
+  PriceChangedError,
+  ProductLimitExceededError,
+  ValidationError,
+} from '@/lib/errors';
+import { MAX_UNITS_PER_PRODUCT } from '@/lib/constants/cart-reservation';
 import { INITIAL_ORDER_STATUS, OrderStatus, PAID_ORDER_STATUSES } from '@/lib/constants/order-status';
 import type { DiscountType } from '@/lib/constants/promotion';
 import { isValidCpf, normalizeCpf } from '@/lib/cpf';
@@ -314,6 +321,16 @@ export class OrderService {
     input: CreateOrderInput,
     cartToken?: string,
   ): Promise<CreatedOrder> {
+    // fix-cart-reservation-hoarding: at most MAX_UNITS_PER_PRODUCT units of one product per order,
+    // summed across lines. Refused before any read or write, so a hand-built request cannot
+    // bypass the cart's ceiling.
+    const unitsByProduct = new Map<string, number>();
+    for (const line of input.lines) {
+      const total = (unitsByProduct.get(line.productId) ?? 0) + line.quantity;
+      if (total > MAX_UNITS_PER_PRODUCT) throw new ProductLimitExceededError(MAX_UNITS_PER_PRODUCT);
+      unitsByProduct.set(line.productId, total);
+    }
+
     const user = await db.orm.public.User.where({ id: userId }).first();
     if (!user) throw new NotFoundError('Usuário não encontrado.');
 

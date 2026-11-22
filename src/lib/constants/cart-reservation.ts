@@ -37,3 +37,24 @@ export const resvHoldKey = (batchId: string, cartToken: string) =>
 export const resvBatchKey = (batchId: string) => `resv:batch:${batchId}`;
 
 export const resvCartKey = (cartToken: string) => `resv:cart:${cartToken}`;
+
+/**
+ * Most units of one product a cart may hold and an order may carry, summed across the product's batches
+ * (owner decision 17, SEC-A2 `fix-cart-reservation-hoarding`). Business rule, not tunable by env.
+ */
+export const MAX_UNITS_PER_PRODUCT = 5;
+
+function positiveIntFromEnv(name: string, fallback: number): number {
+  const parsed = Number.parseInt(process.env[name] ?? '', 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/**
+ * Reservation rate limits per client IP (`PUT /api/cart/reservations` needs no session, so IP is the only
+ * handle). Generous on purpose: mobile carriers put many buyers behind one address. The environment can
+ * raise them (the e2e web server does: one machine creates hundreds of carts); production uses the defaults.
+ */
+/** Requests without a `cartToken` cookie (each mints a cart) per IP per hour. */
+export const RESERVATION_NEW_CARTS_PER_HOUR = positiveIntFromEnv('CART_RESERVATION_NEW_CARTS_PER_HOUR', 30);
+/** Reservation writes (any `PUT`) per IP per 15 minutes. */
+export const RESERVATION_WRITES_PER_15_MIN = positiveIntFromEnv('CART_RESERVATION_WRITES_PER_15_MIN', 120);

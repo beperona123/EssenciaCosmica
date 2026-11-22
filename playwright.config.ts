@@ -39,6 +39,9 @@ const webServerEnv = {
   // /api/auth/google redirects to the configured host, dropping the state.
   NEXT_PUBLIC_APP_URL: e2eAppUrl(port),
   CART_RESERVATION_TTL_SECONDS: '1800',
+  // The whole suite shares one IP; the production reservation limits would throttle it (fix-cart-reservation-hoarding).
+  CART_RESERVATION_NEW_CARTS_PER_HOUR: '100000',
+  CART_RESERVATION_WRITES_PER_15_MIN: '100000',
   // `next start` also loads the developer's .env, which in the dev tier points
   // S3_ENDPOINT at the local S3 store; the test tier refuses it, so blank it (empty is kept).
   S3_ENDPOINT: '',

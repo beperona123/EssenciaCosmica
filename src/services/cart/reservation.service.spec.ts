@@ -13,18 +13,19 @@ const redisMock = {
 jest.mock('@/lib/redis', () => ({ redis: redisMock }));
 
 const batchFirst = jest.fn();
+const batchAll = jest.fn();
 jest.mock('@/prisma/db', () => ({
   db: {
     orm: {
       public: {
-        Batch: { where: jest.fn(() => ({ first: batchFirst })) },
+        Batch: { where: jest.fn(() => ({ first: batchFirst, all: batchAll })) },
       },
     },
   },
 }));
 
 import { ReservationService } from './reservation.service';
-import { CART_RESERVATION_TTL_SECONDS } from '@/lib/constants/cart-reservation';
+import { CART_RESERVATION_TTL_SECONDS, MAX_UNITS_PER_PRODUCT } from '@/lib/constants/cart-reservation';
 
 /** Minimal chainable pipeline/multi double whose `exec` yields `queued`. */
 function fakeChain(queued: Array<[unknown, unknown]>) {
@@ -38,7 +39,8 @@ function fakeChain(queued: Array<[unknown, unknown]>) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  batchFirst.mockResolvedValue({ availableQuantity: 10, status: 'ACTIVE' });
+  batchFirst.mockResolvedValue({ availableQuantity: 10, status: 'ACTIVE', productId: 'product-1' });
+  batchAll.mockResolvedValue([{ id: 'batch-1' }]);
   redisMock.multi.mockReturnValue(fakeChain([]));
 });
 
@@ -49,7 +51,7 @@ describe('ReservationService.grant', () => {
 
     const result = await ReservationService.grant('cart-1', 'user-1', 'batch-1', 0);
 
-    expect(result).toEqual({ granted: 0, requested: 0, expiresAt: null });
+    expect(result).toEqual({ granted: 0, requested: 0, expiresAt: null, limitReached: false });
     expect(chain.del).toHaveBeenCalledWith('resv:hold:batch-1:cart-1');
     expect(chain.hdel).toHaveBeenCalledWith('resv:batch:batch-1', 'cart-1');
     expect(chain.srem).toHaveBeenCalledWith('resv:cart:cart-1', 'batch-1');
@@ -65,7 +67,7 @@ describe('ReservationService.grant', () => {
 
     const result = await ReservationService.grant('cart-1', 'user-1', 'batch-1', 2);
 
-    expect(result).toEqual({ granted: 0, requested: 2, expiresAt: null });
+    expect(result).toEqual({ granted: 0, requested: 2, expiresAt: null, limitReached: false });
     expect(redisMock.eval).not.toHaveBeenCalled();
     expect(chain.del).toHaveBeenCalled();
   });
@@ -97,7 +99,36 @@ describe('ReservationService.grant', () => {
 
     const result = await ReservationService.grant('cart-1', null, 'batch-1', 3);
 
-    expect(result).toEqual({ granted: 0, requested: 3, expiresAt: null });
+    expect(result).toEqual({ granted: 0, requested: 3, expiresAt: null, limitReached: false });
+  });
+
+  describe('per-product ceiling (fix-cart-reservation-hoarding)', () => {
+    it('hands the script the ceiling and the cart\'s other batches of the same product', async () => {
+      batchAll.mockResolvedValue([{ id: 'batch-1' }, { id: 'batch-old' }, { id: 'batch-older' }]);
+      redisMock.eval.mockResolvedValue([2, 123, 1]);
+
+      await ReservationService.grant('cart-1', null, 'batch-1', 4);
+
+      const args = redisMock.eval.mock.calls[0];
+      // script, numKeys, 2 keys, then ARGV 1-6, then the ceiling and the sibling batch ids
+      expect(args.slice(10)).toEqual([String(MAX_UNITS_PER_PRODUCT), 'batch-old', 'batch-older']);
+    });
+
+    it('reports limitReached when the script says the ceiling cut the grant', async () => {
+      redisMock.eval.mockResolvedValue([5, Math.floor(Date.now() / 1000) + 900, 1]);
+
+      const result = await ReservationService.grant('cart-1', null, 'batch-1', 99999);
+
+      expect(result).toMatchObject({ granted: 5, requested: 99999, limitReached: true });
+    });
+
+    it('does not report limitReached when stock, not the ceiling, cut the grant', async () => {
+      redisMock.eval.mockResolvedValue([2, Math.floor(Date.now() / 1000) + 900, 0]);
+
+      const result = await ReservationService.grant('cart-1', null, 'batch-1', 4);
+
+      expect(result).toMatchObject({ granted: 2, requested: 4, limitReached: false });
+    });
   });
 
   it('passes the batch availableQuantity and userId through to the script', async () => {
