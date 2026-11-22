@@ -18,6 +18,8 @@
  * found gone. The per-cart set keeps "refresh every hold" and `GET` O(holds).
  */
 
+import { positiveIntFromEnv } from './api-limits';
+
 /** Hold lifetime in seconds. Overridable without a code change; default 1800 (30 min). */
 export const CART_RESERVATION_TTL_SECONDS = (() => {
   const raw = process.env.CART_RESERVATION_TTL_SECONDS;
@@ -43,11 +45,6 @@ export const resvCartKey = (cartToken: string) => `resv:cart:${cartToken}`;
  * (owner decision 17, SEC-A2 `fix-cart-reservation-hoarding`). Business rule, not tunable by env.
  */
 export const MAX_UNITS_PER_PRODUCT = 5;
-
-function positiveIntFromEnv(name: string, fallback: number): number {
-  const parsed = Number.parseInt(process.env[name] ?? '', 10);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
-}
 
 /**
  * Reservation rate limits per client IP (`PUT /api/cart/reservations` needs no session, so IP is the only

@@ -36,9 +36,11 @@ import { apiHandler } from './apiHandler';
 
 const MARKER = 'SECRET_INTERNAL';
 
-const request = { method: 'POST', url: 'http://localhost/api/test' } as unknown as Parameters<
-  ReturnType<typeof apiHandler>
->[0];
+const request = {
+  method: 'POST',
+  url: 'http://localhost/api/test',
+  headers: { get: () => null },
+} as unknown as Parameters<ReturnType<typeof apiHandler>>[0];
 
 async function respond(thrown: unknown) {
   const handler = apiHandler(async () => {
@@ -80,6 +82,22 @@ describe('apiHandler error disclosure', () => {
     expect(JSON.stringify(res.body)).not.toContain(MARKER);
     expect(loggedText(errorSpy)).toContain(MARKER);
     expect(loggedText(errorSpy)).toContain('/api/test');
+  });
+
+  it('refuses an oversized JSON body with 413 before the route runs (fix-api-abuse-limits)', async () => {
+    const route = jest.fn();
+    const handler = apiHandler(route);
+    const oversized = {
+      method: 'POST',
+      url: 'http://localhost/api/orders',
+      headers: { get: (name: string) => (name === 'content-length' ? String(2 * 1024 * 1024) : null) },
+    } as unknown as Parameters<typeof handler>[0];
+
+    const res = (await handler(oversized)) as unknown as { status: number; body: Record<string, unknown> };
+
+    expect(res.status).toBe(413);
+    expect(res.body).toMatchObject({ code: 'REQUEST_TOO_LARGE' });
+    expect(route).not.toHaveBeenCalled();
   });
 
   it('logs the path without its query string, so secrets passed there never reach the log', async () => {

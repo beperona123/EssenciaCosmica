@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { logServerError, toClientError } from './errors';
+import { assertBodyWithinCap } from './requestBodyCap';
 import { isNeverCacheApiRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
 
 export type RouteHandler<C = { params: Promise<Record<string, string | string[]>> }> = (
@@ -31,6 +32,8 @@ export function apiHandler<C = { params: Promise<Record<string, string | string[
     const pathname = pathOf(req);
     const shouldNeverCache = isNeverCacheApiRoute(pathname);
     try {
+      // Before the route reads anything: an oversized JSON body never reaches `req.json()`.
+      await assertBodyWithinCap(req);
       const res = await handler(req, context as C);
       if (shouldNeverCache && res) {
         setNeverCacheHeaders(res);

@@ -7,6 +7,7 @@ import { cepToState } from '@/lib/cepToState';
 import { resolveSellableBatch, selectSellablePrice } from '@/services/orders/resolveBatch';
 import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service';
 import { getClientIp } from '@/lib/getClientIp';
+import { assertCheckoutInputBounds } from '@/services/orders/checkoutInputBounds';
 
 const lineSchema = z.object({
   productId: z.string().min(1),
@@ -35,6 +36,8 @@ export const POST = apiHandler(async (req: NextRequest) => {
   });
 
   const body = await req.json();
+  // Before any batch read or carrier call; this route takes no coupons.
+  assertCheckoutInputBounds(body, { coupons: false });
   const parsed = shippingQuoteSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 

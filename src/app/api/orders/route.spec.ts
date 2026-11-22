@@ -19,6 +19,11 @@ jest.mock('@/lib/authGuard', () => ({
   requireAuth: jest.fn().mockResolvedValue({ userId: 'user-1' }),
 }));
 
+// The limiter reaches Redis; its own spec and `api-abuse-limits.integration.ts` cover it.
+jest.mock('@/services/orders/orderRateLimit', () => ({
+  enforceOrderRateLimit: jest.fn().mockResolvedValue(undefined),
+}));
+
 const mockCreateOrder = jest.fn();
 jest.mock('@/services/orders/order.service', () => ({
   OrderService: {

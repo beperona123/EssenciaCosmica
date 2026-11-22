@@ -42,6 +42,10 @@ const webServerEnv = {
   // The whole suite shares one IP; the production reservation limits would throttle it (fix-cart-reservation-hoarding).
   CART_RESERVATION_NEW_CARTS_PER_HOUR: '100000',
   CART_RESERVATION_WRITES_PER_15_MIN: '100000',
+  // Same reason for the order, quote and Pix limits: one account and one IP run many checkouts (fix-api-abuse-limits).
+  ORDER_SUBMITS_PER_15_MIN: '100000',
+  ORDER_QUOTES_PER_15_MIN: '100000',
+  PIX_REQUESTS_PER_15_MIN: '100000',
   // `next start` also loads the developer's .env, which in the dev tier points
   // S3_ENDPOINT at the local S3 store; the test tier refuses it, so blank it (empty is kept).
   S3_ENDPOINT: '',
