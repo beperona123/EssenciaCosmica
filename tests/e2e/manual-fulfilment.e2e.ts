@@ -22,7 +22,8 @@ function signWebhook(body: unknown): { raw: string; signature: string } {
 }
 
 async function createAdmin(): Promise<string> {
-  const email = `admin-manual-e2e-${RUN}@test.com`;
+  // Unique per call: both tests of this file create an admin in the same worker.
+  const email = `admin-manual-e2e-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;
   await db.orm.public.User.create({
     id: crypto.randomUUID(),
     email,
