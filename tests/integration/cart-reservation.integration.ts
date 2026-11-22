@@ -117,7 +117,7 @@ describe('ReservationService (Redis + PG integration)', () => {
       const batchId = await seedBatch(10);
       await ReservationService.grant('cart-a', null, batchId, 4);
       const res = await ReservationService.grant('cart-a', null, batchId, 0);
-      expect(res).toEqual({ granted: 0, requested: 0, expiresAt: null });
+      expect(res).toEqual({ granted: 0, requested: 0, expiresAt: null, limitReached: false });
       expect(await redis.exists(resvHoldKey(batchId, 'cart-a'))).toBe(0);
       expect(await redis.hexists(resvBatchKey(batchId), 'cart-a')).toBe(0);
       expect(await redis.sismember(resvCartKey('cart-a'), batchId)).toBe(0);
