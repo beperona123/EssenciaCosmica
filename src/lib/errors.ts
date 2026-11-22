@@ -120,6 +120,23 @@ export class ProductLimitExceededError extends ApplicationError {
 }
 
 /**
+ * 409 - The buyer already has an order awaiting payment (one per account,
+ * `fix-one-pending-order-and-buyer-cancel`). Nothing was written; `details`
+ * names that order so the checkout can offer to pay or cancel it. Only these
+ * three fields ever reach the client.
+ */
+export class PendingOrderExistsError extends ApplicationError {
+  constructor(pending: { orderId: string; total: number; payBy: string | null }) {
+    super(
+      'Você já tem um pedido aguardando pagamento. Pague ou cancele esse pedido para fazer outro.',
+      'PENDING_ORDER_EXISTS',
+      409,
+      { orderId: pending.orderId, total: pending.total, payBy: pending.payBy },
+    );
+  }
+}
+
+/**
  * 409 - The total the buyer confirmed is not what the server now computes
  * (e.g. a batch moved from pre-sale to active price). Nothing was written;
  * `details.quote` carries the refreshed quote so the checkout can show it for
@@ -315,7 +332,10 @@ export function toClientError(error: unknown): { status: number; body: ClientErr
   const message =
     error.userMessage ?? GENERIC_USER_MESSAGES[error.code] ?? GENERIC_USER_MESSAGES.INTERNAL_SERVER_ERROR;
   const body: ClientErrorBody = { error: message, code: error.code };
-  if ((error instanceof ValidationError || error instanceof PriceChangedError) && error.details !== undefined) {
+  if (
+    (error instanceof ValidationError || error instanceof PriceChangedError || error instanceof PendingOrderExistsError) &&
+    error.details !== undefined
+  ) {
     body.details = error.details;
   }
   return { status: error.statusCode, body, isServerSide: error.statusCode >= 500 };

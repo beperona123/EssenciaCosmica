@@ -288,6 +288,33 @@ export async function sendAdminOrderConfirmedEmail(orderId: string): Promise<voi
   await sendEmail(config.adminNotificationEmail, `Pagamento confirmado no pedido ${formatOrderId(id)}`, 'Pagamento confirmado', contentHtml);
 }
 
+/**
+ * Tells the store a Pix was paid for an order that is already cancelled
+ * (`fix-one-pending-order-and-buyer-cancel` D4): the money arrived, the order did not
+ * revive, so the admin refunds or recreates it. Skips silently when
+ * `StoreConfig.adminNotificationEmail` is unset.
+ */
+export async function sendAdminPaymentOnCancelledOrderEmail(orderId: string): Promise<void> {
+  const config = await getStoreConfig();
+  if (!config.adminNotificationEmail) return;
+
+  const order = await loadOrderWithUserAndItems(orderId);
+  const user = order.user as Record<string, unknown>;
+  const id = String(order.id ?? '');
+  const displayId = escapeHtml(formatOrderId(id));
+  const link = orderDetailUrl(id, 'admin');
+
+  const contentHtml = `
+    <p>Um Pix foi pago para o pedido <strong>${displayId}</strong>, que já estava cancelado. O pedido não foi reativado.</p>
+    <p>Cliente: ${escapeHtml(String(user.name ?? ''))} (${escapeHtml(String(user.email ?? ''))})</p>
+    <p>Total: R$ ${escapeHtml(String(order.total ?? ''))}</p>
+    <p>Reembolse o cliente ou recrie o pedido, se ainda houver estoque.</p>
+    <p>${cardLink(link, 'Ver pedido no admin')}</p>
+  `;
+
+  await sendEmail(config.adminNotificationEmail, `Pagamento em pedido cancelado ${formatOrderId(id)}`, 'Pagamento em pedido cancelado', contentHtml);
+}
+
 /** Sends the store admin a shipped notification — skips silently when `StoreConfig.adminNotificationEmail` is unset. */
 export async function sendAdminOrderShippedEmail(orderId: string): Promise<void> {
   const config = await getStoreConfig();

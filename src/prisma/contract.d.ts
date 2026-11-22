@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'48d6af79183741741522b642846490b4af059f0010b7dc903cbebc5ee63a35de'>;
+  StorageHashBase<'c9e1e42c29bc4cd27e6b6255d03ab6d883e0e4f52ec8a245e2062d77a1582083'>;
 export type ExecutionHash =
   ExecutionHashBase<'acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9'>;
 export type ProfileHash =
@@ -271,7 +271,8 @@ export type FieldOutputTypes = {
         | 'PRE_SALE_ITEM_PENDING'
         | 'PACKAGING_NOT_CONFIRMED'
         | 'STORE_CONFIG_INCOMPLETE'
-        | 'BATCH_RESTOCK_BLOCKED';
+        | 'BATCH_RESTOCK_BLOCKED'
+        | 'PAYMENT_ON_CANCELLED_ORDER';
       readonly status: 'OPEN' | 'RESOLVED' | 'DISMISSED';
       readonly orderId: CodecTypes['pg/text@1']['output'] | null;
       readonly shipmentId: CodecTypes['pg/text@1']['output'] | null;
@@ -736,7 +737,8 @@ export type FieldInputTypes = {
         | 'PRE_SALE_ITEM_PENDING'
         | 'PACKAGING_NOT_CONFIRMED'
         | 'STORE_CONFIG_INCOMPLETE'
-        | 'BATCH_RESTOCK_BLOCKED';
+        | 'BATCH_RESTOCK_BLOCKED'
+        | 'PAYMENT_ON_CANCELLED_ORDER';
       readonly status: 'OPEN' | 'RESOLVED' | 'DISMISSED';
       readonly orderId: CodecTypes['pg/text@1']['input'] | null;
       readonly shipmentId: CodecTypes['pg/text@1']['input'] | null;
@@ -1210,7 +1212,8 @@ export type StorageColumnTypes = {
         | 'PRE_SALE_ITEM_PENDING'
         | 'PACKAGING_NOT_CONFIRMED'
         | 'STORE_CONFIG_INCOMPLETE'
-        | 'BATCH_RESTOCK_BLOCKED';
+        | 'BATCH_RESTOCK_BLOCKED'
+        | 'PAYMENT_ON_CANCELLED_ORDER';
       readonly updatedAt: TimestampString<3>;
     };
     readonly Batch: {
@@ -1675,7 +1678,8 @@ export type StorageColumnInputTypes = {
         | 'PRE_SALE_ITEM_PENDING'
         | 'PACKAGING_NOT_CONFIRMED'
         | 'STORE_CONFIG_INCOMPLETE'
-        | 'BATCH_RESTOCK_BLOCKED';
+        | 'BATCH_RESTOCK_BLOCKED'
+        | 'PAYMENT_ON_CANCELLED_ORDER';
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly Batch: {
@@ -4972,6 +4976,7 @@ type ContractBase = Omit<
                 'PACKAGING_NOT_CONFIRMED',
                 'STORE_CONFIG_INCOMPLETE',
                 'BATCH_RESTOCK_BLOCKED',
+                'PAYMENT_ON_CANCELLED_ORDER',
               ];
             };
             readonly BatchStatus: {

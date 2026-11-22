@@ -62,6 +62,9 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 /** Standard reason recorded when an unpaid order is auto-cancelled by `PaymentExpiryService`. */
 export const PIX_EXPIRY_CANCELLATION_REASON = 'O pagamento do pedido não foi confirmado';
 
+/** Reason recorded when the buyer cancels their own order awaiting payment. */
+export const CUSTOMER_CANCELLATION_REASON = 'Cancelado pelo cliente';
+
 export const ORDER_STATUS_SEVERITY: Record<OrderStatus, string> = {
   AWAITING_PAYMENT: 'warning',
   PAYMENT_APPROVED: 'success',

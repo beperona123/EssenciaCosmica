@@ -39,6 +39,7 @@ const TYPE_OPTIONS = [
   { value: 'PRE_SALE_ITEM_PENDING', label: 'Item ainda em pré-venda' },
   { value: 'PACKAGING_NOT_CONFIRMED', label: 'Embalagem não confirmada' },
   { value: 'BATCH_RESTOCK_BLOCKED', label: 'Lote esgotado recebeu unidades de volta' },
+  { value: 'PAYMENT_ON_CANCELLED_ORDER', label: 'Pagamento em pedido cancelado' },
 ];
 
 const STATUS_OPTIONS = [
