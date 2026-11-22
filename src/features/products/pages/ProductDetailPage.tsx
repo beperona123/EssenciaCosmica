@@ -72,7 +72,8 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
    */
   const reserveOneMore = async (): Promise<'full' | 'partial' | 'none'> => {
     const existing = items.find((i) => i.productId === product.id)?.quantity ?? 0;
-    const desired = existing + 1;
+    // At the limit nothing is added: ask for the current quantity so the hold is refreshed, not refused.
+    const desired = atProductLimit(existing) ? existing : existing + 1;
     const line = {
       productId: product.id,
       slug: product.slug,
@@ -86,7 +87,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
       const { granted, limitReached } = await reserve({ productId: product.id, quantity: desired });
       const { nextQuantity, outcome, message, limitReached: cutByLimit } = capToGrant({ existing, desired, granted, limitReached });
       if (outcome === 'full') {
-        addItem({ ...line, quantity: 1 });
+        if (desired > existing) addItem({ ...line, quantity: 1 });
         return 'full';
       }
       if (cutByLimit) toast.productLimit();
@@ -106,8 +107,8 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
   // flight is a no-op, so it can't issue a second reserve or add the unit twice.
   const handleBuyNow = () =>
     runReservation(async () => {
-      // At the limit there is nothing to add: go on with what the cart already holds.
-      const outcome = atLimit ? 'full' : await reserveOneMore();
+      // At the limit nothing is added, but the hold on what the cart already has is refreshed before going on.
+      const outcome = await reserveOneMore();
       if (outcome !== 'none') {
         if (transition) {
           await transition.navigate('/carrinho');
@@ -318,12 +319,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                       <ShoppingCart className="w-5 h-5 shrink-0" />
                       <span className="flex flex-col items-center whitespace-normal text-center leading-tight">
                         {atLimit ? 'Limite atingido' : 'Adicionar ao carrinho'}
-                        {inCart > 0 && !atLimit && (
-                          <>
-                            {' '}
-                            <span className="text-xs font-normal">{inCart} no carrinho</span>
-                          </>
-                        )}
+                        {inCart > 0 && !atLimit && <span className="text-xs font-normal">{inCart} no carrinho</span>}
                       </span>
                     </Button>
                   </div>

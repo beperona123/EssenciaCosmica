@@ -260,6 +260,22 @@ describe('CartDrawer per-product limit (cart-product-limit-feedback)', () => {
     expect(screen.getByText('5')).toBeInTheDocument();
   });
 
+  it('locks "-" while a "+" reservation is in flight, so its answer cannot overwrite the decrease', async () => {
+    mockCart(oneLine(2));
+    let resolve: (v: unknown) => void = () => undefined;
+    reserve.mockReturnValue(new Promise((r) => { resolve = r; }));
+    render(<CartDrawer isOpen onClose={jest.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '+' }));
+    await waitFor(() => expect(reserve).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: '-' })).toBeDisabled();
+
+    await act(async () => {
+      resolve({ batchId: 'b1', granted: 3, requested: 3, expiresAt: 'x', shortfall: 0 });
+    });
+    expect(screen.getByRole('button', { name: '-' })).not.toBeDisabled();
+  });
+
   it('shows no notice below the limit', () => {
     mockCart(oneLine(4));
     render(<CartDrawer isOpen onClose={jest.fn()} />);

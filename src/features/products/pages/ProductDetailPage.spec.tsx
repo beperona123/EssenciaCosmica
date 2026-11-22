@@ -127,14 +127,16 @@ describe('ProductDetailPage per-product limit (cart-product-limit-feedback)', ()
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it('"Comprar agora" at the limit goes to the cart with what is there, without reserving or a toast', async () => {
+  it('"Comprar agora" at the limit refreshes the hold on the 5 it has, adds nothing and shows no toast', async () => {
     cartItems = [{ productId: 'prod-1', quantity: 5 }];
+    reserve.mockResolvedValue({ batchId: 'b1', granted: 5, requested: 5, expiresAt: 'x', shortfall: 0 });
     render(<ProductDetailPage product={baseProduct()} />);
 
     fireEvent.click(screen.getAllByRole('button', { name: /comprar agora/i })[0]);
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/carrinho'));
-    expect(reserve).not.toHaveBeenCalled();
+    expect(reserve).toHaveBeenCalledWith({ productId: 'prod-1', quantity: 5 });
+    expect(addItem).not.toHaveBeenCalled();
     expect(toastProductLimit).not.toHaveBeenCalled();
   });
 

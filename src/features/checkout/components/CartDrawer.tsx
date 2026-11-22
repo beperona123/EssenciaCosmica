@@ -126,8 +126,9 @@ function CartDrawerItem({ item, isUnreserved, onNavigate }: { item: CartItem; is
             <button
               type="button"
               aria-label="-"
+              disabled={isReserving}
               onClick={handleDecrease}
-              className="h-11 w-11 cursor-pointer text-xl"
+              className="h-11 w-11 cursor-pointer text-xl disabled:cursor-not-allowed disabled:opacity-40"
             >
               -
             </button>
