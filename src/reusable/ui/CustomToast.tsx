@@ -24,7 +24,7 @@ const bgColors: Record<ToastType, string> = {
   success: "bg-green-900/80",
   error: "bg-red-800/70",
   info: "bg-surface-container/80",
-  warning: "bg-yellow-600/80",
+  warning: "bg-yellow-800/80",
 }
 
 export function CustomToast({ id, title, description, type = 'info' }: CustomToastProps) {

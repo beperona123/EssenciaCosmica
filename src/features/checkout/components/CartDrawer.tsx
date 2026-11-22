@@ -11,6 +11,11 @@ import { RoughDrawer, type RoughPaperOptions } from '@/reusable/ui/RoughDrawer';
 import { ReservationCountdown } from '@/reusable/ui/ReservationCountdown';
 import { useCartStore, CartItem } from '@/store/useCartStore';
 import { useCartReservations } from '@/features/checkout/hooks/useCartReservations';
+import { capToGrant } from '@/features/checkout/lib/reservationCap';
+import { atProductLimit, productLimitControlLabel } from '@/features/checkout/lib/productLimit';
+import { ProductLimitNotice } from '@/features/checkout/components/ProductLimitNotice';
+import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
+import { appToast } from '@/lib/toast';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { productHref } from '@/features/products/lib/productHref';
 
@@ -19,6 +24,9 @@ const formatPrice = (price: number) =>
 
 function CartDrawerItem({ item, isUnreserved, onNavigate }: { item: CartItem; isUnreserved: boolean; onNavigate: () => void }) {
   const { updateQuantity, removeItem } = useCartStore();
+  const { reserve } = useCartReservations();
+  const { pending: isReserving, run: runReserve } = useAsyncGuard();
+  const [capMessage, setCapMessage] = React.useState<string | null>(null);
   const [localQuantity, setLocalQuantity] = React.useState(item.quantity);
   // Reserving again may lower the line in the store; follow it, or the
   // debounced write below would put the old quantity back.
@@ -41,12 +49,41 @@ function CartDrawerItem({ item, isUnreserved, onNavigate }: { item: CartItem; is
     };
   }, [localQuantity, item.quantity, item.productId, updateQuantity]);
 
+  const atLimit = atProductLimit(localQuantity);
+
   const handleDecrease = () => {
     if (localQuantity === 1) {
       removeItem(item.productId);
     } else {
+      setCapMessage(null);
       setLocalQuantity((prev) => prev - 1);
     }
+  };
+
+  // Same rule as the cart page: reserve the next unit first and keep what the server granted. At the
+  // limit the control is only marked unavailable, so a tap says why (toast) instead of doing nothing.
+  const handleIncrease = () => {
+    if (atLimit) {
+      appToast.productLimit();
+      return;
+    }
+    return runReserve(async () => {
+      const desired = localQuantity + 1;
+      try {
+        const { granted, limitReached } = await reserve({ productId: item.productId, quantity: desired });
+        const { nextQuantity, outcome, message, limitReached: cutByLimit } = capToGrant({
+          existing: localQuantity,
+          desired,
+          granted,
+          limitReached,
+        });
+        setLocalQuantity(Math.max(1, nextQuantity));
+        if (cutByLimit) appToast.productLimit();
+        setCapMessage(outcome === 'full' || cutByLimit ? null : message);
+      } catch {
+        setCapMessage('Não foi possível reservar o estoque. Tente novamente.');
+      }
+    });
   };
 
   return (
@@ -89,17 +126,20 @@ function CartDrawerItem({ item, isUnreserved, onNavigate }: { item: CartItem; is
             <button
               type="button"
               aria-label="-"
+              disabled={isReserving}
               onClick={handleDecrease}
-              className="h-11 w-11 cursor-pointer text-xl"
+              className="h-11 w-11 cursor-pointer text-xl disabled:cursor-not-allowed disabled:opacity-40"
             >
               -
             </button>
             <span className="w-6 text-center font-body text-sm">{localQuantity}</span>
             <button
               type="button"
-              aria-label="+"
-              onClick={() => setLocalQuantity((prev) => prev + 1)}
-              className="h-11 w-11 cursor-pointer text-xl"
+              aria-label={atLimit ? productLimitControlLabel() : '+'}
+              aria-disabled={atLimit || undefined}
+              disabled={isReserving}
+              onClick={handleIncrease}
+              className="h-11 w-11 cursor-pointer text-xl aria-disabled:opacity-40 disabled:cursor-not-allowed disabled:opacity-40"
             >
               +
             </button>
@@ -108,6 +148,12 @@ function CartDrawerItem({ item, isUnreserved, onNavigate }: { item: CartItem; is
             {formatPrice(item.price * localQuantity)}
           </Typography>
         </div>
+        {atLimit && <ProductLimitNotice tone="dark" />}
+        {capMessage && !atLimit && (
+          <Typography as="p" variant="body" color="dark-bg" role="alert" className="!text-xs leading-snug">
+            {capMessage}
+          </Typography>
+        )}
         <button
           type="button"
           onClick={() => removeItem(item.productId)}

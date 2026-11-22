@@ -13,6 +13,9 @@ jest.mock('@/reusable/ui/TransitionLink', () => ({
   ),
 }));
 
+const mockToastLimit = jest.fn();
+jest.mock('@/lib/toast', () => ({ appToast: { productLimit: () => mockToastLimit() } }));
+
 const mockReserve = jest.fn();
 const mockUpdateQuantity = jest.fn();
 const mockRemoveItem = jest.fn();
@@ -138,6 +141,60 @@ describe('CartItemList', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Apenas 2 unidades disponíveis');
     // Line stays at 2.
     expect(screen.getByText('2')).toBeInTheDocument();
+  });
+
+  describe('per-product limit (cart-product-limit-feedback)', () => {
+    it('shows the persistent notice and marks "+" unavailable with the reason when the line is at the limit', () => {
+      setCart(5);
+      render(<CartItemList />);
+
+      expect(screen.getByRole('status')).toHaveTextContent('Você chegou no limite de 5 unidades deste produto');
+      const plus = screen.getByRole('button', { name: 'Limite de 5 unidades por produto atingido' });
+      expect(plus).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.queryByRole('button', { name: '+' })).not.toBeInTheDocument();
+    });
+
+    it('shows no notice below the limit', () => {
+      setCart(4);
+      render(<CartItemList />);
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '+' })).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('tapping "+" at the limit shows the limit toast, sends no request and keeps the line', () => {
+      setCart(5);
+      render(<CartItemList />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Limite de 5 unidades por produto atingido' }));
+
+      expect(mockToastLimit).toHaveBeenCalledTimes(1);
+      expect(mockReserve).not.toHaveBeenCalled();
+      expect(screen.getByText('5')).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('reaching the limit with a tap swaps the stepper for the notice at once', async () => {
+      setCart(4);
+      mockReserve.mockResolvedValue({ batchId: 'b1', granted: 5, requested: 5, expiresAt: 'x', shortfall: 0 });
+      render(<CartItemList />);
+
+      fireEvent.click(screen.getByRole('button', { name: '+' }));
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('limite de 5 unidades'));
+      expect(screen.queryByText(/Apenas/)).not.toBeInTheDocument();
+    });
+
+    it('a stale line past the limit is refused by the server: limit toast, line back at the granted amount', async () => {
+      setCart(4);
+      mockReserve.mockResolvedValue({ batchId: 'b1', granted: 4, requested: 5, expiresAt: 'x', shortfall: 1, limitReached: true });
+      render(<CartItemList />);
+
+      fireEvent.click(screen.getByRole('button', { name: '+' }));
+
+      await waitFor(() => expect(mockToastLimit).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText(/Apenas/)).not.toBeInTheDocument();
+      expect(screen.getByText('4')).toBeInTheDocument();
+    });
   });
 
   // storefront-links-and-cards U-18.

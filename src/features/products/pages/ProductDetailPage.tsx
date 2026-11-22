@@ -13,6 +13,8 @@ import { ShoppingCart, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useCartStore } from '@/store/useCartStore';
 import { useCartReservations } from '@/features/checkout/hooks/useCartReservations';
 import { capToGrant } from '@/features/checkout/lib/reservationCap';
+import { atProductLimit } from '@/features/checkout/lib/productLimit';
+import { ProductLimitNotice } from '@/features/checkout/components/ProductLimitNotice';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { appToast as toast } from '@/lib/toast';
 
@@ -59,6 +61,9 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
   const { addItem, updateQuantity, openCartDrawer, items } = useCartStore();
   const { reserve } = useCartReservations();
   const { pending: isReserving, run: runReservation } = useAsyncGuard();
+  // Units of this product already in the cart: shown on the add button, and the limit gate.
+  const inCart = items.find((i) => i.productId === product.id)?.quantity ?? 0;
+  const atLimit = atProductLimit(inCart);
 
   /**
    * Reserve one more unit before it lands in the cart, capping the stored
@@ -67,7 +72,8 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
    */
   const reserveOneMore = async (): Promise<'full' | 'partial' | 'none'> => {
     const existing = items.find((i) => i.productId === product.id)?.quantity ?? 0;
-    const desired = existing + 1;
+    // At the limit nothing is added: ask for the current quantity so the hold is refreshed, not refused.
+    const desired = atProductLimit(existing) ? existing : existing + 1;
     const line = {
       productId: product.id,
       slug: product.slug,
@@ -78,13 +84,14 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
       category: product.category,
     };
     try {
-      const { granted } = await reserve({ productId: product.id, quantity: desired });
-      const { nextQuantity, outcome, message } = capToGrant({ existing, desired, granted });
+      const { granted, limitReached } = await reserve({ productId: product.id, quantity: desired });
+      const { nextQuantity, outcome, message, limitReached: cutByLimit } = capToGrant({ existing, desired, granted, limitReached });
       if (outcome === 'full') {
-        addItem({ ...line, quantity: 1 });
+        if (desired > existing) addItem({ ...line, quantity: 1 });
         return 'full';
       }
-      if (message) toast.error(message);
+      if (cutByLimit) toast.productLimit();
+      else if (message) toast.error(message);
       if (nextQuantity > existing) {
         if (existing === 0) addItem({ ...line, quantity: nextQuantity });
         else updateQuantity(product.id, nextQuantity);
@@ -100,6 +107,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
   // flight is a no-op, so it can't issue a second reserve or add the unit twice.
   const handleBuyNow = () =>
     runReservation(async () => {
+      // At the limit nothing is added, but the hold on what the cart already has is refreshed before going on.
       const outcome = await reserveOneMore();
       if (outcome !== 'none') {
         if (transition) {
@@ -110,14 +118,20 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
       }
     });
 
-  const handleAddToCart = () =>
-    runReservation(async () => {
+  const handleAddToCart = () => {
+    // Marked unavailable, not disabled: the tap answers with the reason instead of staying silent.
+    if (atLimit) {
+      toast.productLimit();
+      return;
+    }
+    return runReservation(async () => {
       const outcome = await reserveOneMore();
       if (outcome === 'full') {
         toast.success('Produto adicionado ao carrinho!');
         openCartDrawer();
       }
     });
+  };
 
   return (
     <main className="min-h-screen flex flex-col">
@@ -296,17 +310,20 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                     <Button
                       variant="outline"
                       size="lg"
-                      className="flex-1"
+                      className="flex-1 aria-disabled:opacity-80 aria-disabled:hover:bg-white/5 aria-disabled:hover:text-inherit"
                       disabled={isOutOfStock}
+                      aria-disabled={atLimit || undefined}
                       isLoading={isReserving}
                       onClick={handleAddToCart}
                     >
                       <ShoppingCart className="w-5 h-5 shrink-0" />
-                      <span className="whitespace-normal text-center leading-tight">
-                        Adicionar ao carrinho
+                      <span className="flex flex-col items-center whitespace-normal text-center leading-tight">
+                        {atLimit ? 'Limite atingido' : 'Adicionar ao carrinho'}
+                        {inCart > 0 && !atLimit && <span className="text-xs font-normal">{inCart} no carrinho</span>}
                       </span>
                     </Button>
                   </div>
+                  {atLimit && !isOutOfStock && <ProductLimitNotice tone="light" className="mt-2" />}
                 </div>
 
                 <hr className="w-full border-black/10 my-8" />

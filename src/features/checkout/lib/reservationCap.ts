@@ -6,6 +6,8 @@
  * cannot exceed the granted amount".
  */
 
+import { atProductLimit, productLimitToastMessage } from './productLimit';
+
 export type CapOutcome = 'full' | 'partial' | 'none';
 
 export interface CapInput {
@@ -15,6 +17,8 @@ export interface CapInput {
   desired: number;
   /** Units the server granted (`min(desired, availableToPromise)`). */
   granted: number;
+  /** `limitReached` of the reservation response: the per-product limit, not stock, cut the grant. */
+  limitReached?: boolean;
 }
 
 export interface CapResult {
@@ -28,14 +32,20 @@ export interface CapResult {
   outcome: CapOutcome;
   /** pt-BR message to surface when the grant was clamped, else `null`. */
   message: string | null;
+  /** Present (true) only when the clamp is the per-product limit, so the caller shows the limit toast, not a stock error. */
+  limitReached?: true;
 }
 
-export function capToGrant({ existing, desired, granted }: CapInput): CapResult {
+export function capToGrant({ existing, desired, granted, limitReached }: CapInput): CapResult {
   if (granted >= desired) {
     return { nextQuantity: desired, outcome: 'full', message: null };
   }
   const nextQuantity = Math.max(0, Math.min(granted, desired));
   const changedOrExists = nextQuantity > 0 || existing > 0;
+  // The limit explains the clamp when the server says so, or when the buyer asked for more than the limit.
+  if (limitReached || atProductLimit(desired - 1)) {
+    return { nextQuantity, outcome: changedOrExists ? 'partial' : 'none', message: productLimitToastMessage(), limitReached: true };
+  }
   return {
     nextQuantity,
     outcome: changedOrExists ? 'partial' : 'none',
