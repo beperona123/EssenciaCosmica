@@ -29,6 +29,17 @@ describe('PendingOrderDialog (checkout-pending-order-modal)', () => {
     expect(dialog).toHaveTextContent(/cancele/i);
   });
 
+  it('names the pay-by time while it is still ahead, and drops it once it has passed (the sweeper has not run yet)', () => {
+    const ahead = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    const behind = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const first = render(<PendingOrderDialog order={{ ...ORDER, payBy: ahead }} isCancelling={false} onPay={jest.fn()} onCancelAndMerge={jest.fn()} onClose={jest.fn()} />);
+    expect(screen.getByRole('dialog')).toHaveTextContent(/pague até/);
+    first.unmount();
+    render(<PendingOrderDialog order={{ ...ORDER, payBy: behind }} isCancelling={false} onPay={jest.fn()} onCancelAndMerge={jest.fn()} onClose={jest.fn()} />);
+    expect(screen.getByRole('dialog')).toHaveTextContent('C0CF1F46');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/pague até/);
+  });
+
   it('renders nothing without a pending order', () => {
     setup({ order: null });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

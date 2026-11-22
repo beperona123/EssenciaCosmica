@@ -13,11 +13,14 @@ export function orderReference(orderId: string): string {
   return `#${orderId.slice(0, 8).toUpperCase()}`;
 }
 
-/** "22/11 às 17:30", or `null` without a usable deadline. */
+/**
+ * "22/11 às 17:30", or `null` without a usable deadline. A deadline already behind us is dropped too:
+ * the order keeps awaiting payment until the sweeper runs, but we should not promise a time that has passed.
+ */
 export function payByLabel(payBy: string | null): string | null {
   if (!payBy) return null;
   const date = new Date(payBy);
-  if (Number.isNaN(date.getTime())) return null;
+  if (Number.isNaN(date.getTime()) || date.getTime() <= Date.now()) return null;
   const day = date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
   const time = date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   return `${day} às ${time}`;
