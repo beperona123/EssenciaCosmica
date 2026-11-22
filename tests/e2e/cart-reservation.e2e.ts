@@ -561,7 +561,10 @@ test.describe('Cart stock reservation', () => {
     // until the first order shows as cancelled, then place the new one. (The refusal while it
     // still awaits payment is the `409 PENDING_ORDER_EXISTS` integration test.)
     await page.goto(`/perfil/pedidos/${firstOrderId}`);
-    await expect(page.getByRole('button', { name: 'Comprar novamente' }).first()).toBeVisible({ timeout: 30000 });
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Comprar novamente' }).first()).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30000 });
 
     await page.goto(`/produtos/${productId}`);
     await page.getByRole('button', { name: 'Comprar agora' }).click();
