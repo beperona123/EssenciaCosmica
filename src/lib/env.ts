@@ -204,6 +204,13 @@ function fail(problems: string[]): never {
  */
 const MIN_PUBLIC_SECRET_LENGTH = 32;
 const PLACEHOLDER_PATTERN = /^(changeme|replace[-_]?me|placeholder|your[-_]|xxx+)$/i;
+/**
+ * A secret that still carries a template marker anywhere in it (`change-me-to-a-long-random-string`
+ * in `.env.example` is 33 characters, so only this check stops it from becoming a public JWT secret).
+ * Applied to secret-named settings only: URLs and e-mails legitimately contain `example`.
+ */
+const SECRET_PLACEHOLDER_MARKER = /change[-_]?me|replace[-_]?me|placeholder|example|your[-_]|xxx|dummy|dev-secret/i;
+const SECRET_SETTING_NAME = /(SECRET|PASSWORD|TOKEN|KEYS?)(_|$)/;
 const PUBLIC_SECRET_KEYS = [
   'JWT_SECRET',
   'CRON_SECRET',
@@ -220,7 +227,8 @@ function validatePublicTierContract(tier: 'staging' | 'production', source: EnvS
     if (name.startsWith('REMOTE_PREVIEW_')) {
       problems.push(`${name}: não permitido em APP_ENV=${tier}`);
     }
-    if (PLACEHOLDER_PATTERN.test(value)) {
+    const isSecretSetting = !name.startsWith('NEXT_PUBLIC_') && SECRET_SETTING_NAME.test(name);
+    if (PLACEHOLDER_PATTERN.test(value) || (isSecretSetting && SECRET_PLACEHOLDER_MARKER.test(value))) {
       problems.push(`${name}: valor placeholder não permitido em APP_ENV=${tier}`);
     }
   }

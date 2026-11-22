@@ -1,28 +1,10 @@
-import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { apiHandler } from '@/lib/apiHandler';
-import { AuthenticationError, InfrastructureError } from '@/lib/errors';
+import { requireCronAuth } from '@/lib/cronAuth';
 import { db } from '@/prisma/db';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
 import { hasConflictingSellableBatch, planLaunchSweep, selectDueForLaunch } from '@/services/batches/batch-status.service';
 import { logError } from '@/lib/log';
-
-function timingSafeEqualStrings(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
-}
-
-function isAuthorized(req: NextRequest, secret: string): boolean {
-  const header = req.headers.get('authorization');
-  if (header?.startsWith('Bearer ')) {
-    return timingSafeEqualStrings(header.slice('Bearer '.length), secret);
-  }
-  const query = req.nextUrl.searchParams.get('secret');
-  if (query) return timingSafeEqualStrings(query, secret);
-  return false;
-}
 
 /**
  * Scheduled sweep that flips a `PRE_SALE` batch to `ACTIVE` (or `SOLD_OUT`,
@@ -34,9 +16,7 @@ function isAuthorized(req: NextRequest, secret: string): boolean {
  * Contract: `specs/admin-batches/spec.md` "Launch date automatically advances a batch to active".
  */
 export const GET = apiHandler(async (req: NextRequest) => {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) throw new InfrastructureError('CRON_SECRET não configurado.');
-  if (!isAuthorized(req, secret)) throw new AuthenticationError('Credencial de cron ausente ou inválida.');
+  requireCronAuth(req);
 
   const preSaleBatches = await db.orm.public.Batch.where({ status: 'PRE_SALE' }).all();
   const due = selectDueForLaunch(preSaleBatches, new Date());

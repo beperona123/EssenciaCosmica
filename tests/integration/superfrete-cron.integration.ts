@@ -20,8 +20,8 @@ afterAll(() => {
 });
 
 function call(secret?: string) {
-  const url = secret ? `http://localhost/api/cron/shipment-reconcile?secret=${encodeURIComponent(secret)}` : 'http://localhost/api/cron/shipment-reconcile';
-  return Promise.resolve(cronGET(new NextRequest(url)));
+  const headers: Record<string, string> = secret ? { authorization: `Bearer ${secret}` } : {};
+  return Promise.resolve(cronGET(new NextRequest('http://localhost/api/cron/shipment-reconcile', { headers })));
 }
 
 async function seedOrderWithShipment(shipmentOverrides: Record<string, unknown>): Promise<string> {
@@ -86,6 +86,13 @@ describe('GET /api/cron/shipment-reconcile (DB integration)', () => {
 
   it('rejects a wrong secret', async () => {
     const res = await call('not-the-secret');
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects the correct secret when it only travels in the query string (fix-env-secret-hardening)', async () => {
+    const res = await Promise.resolve(
+      cronGET(new NextRequest(`http://localhost/api/cron/shipment-reconcile?secret=${encodeURIComponent(SECRET)}`)),
+    );
     expect(res.status).toBe(401);
   });
 

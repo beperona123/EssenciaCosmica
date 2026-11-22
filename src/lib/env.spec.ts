@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { InfrastructureError } from './errors';
 import { APP_TIERS, getTier, isMockEnabled, isSandboxTier, mockOtp, parseEnv, pixExpiresInSeconds, publicAppUrl } from './env';
 
@@ -163,6 +165,57 @@ describe('parseEnv — per-tier required settings', () => {
     expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'staging', CRON_SECRET: 'short' }))).toContain('CRON_SECRET');
     expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', REMOTE_PREVIEW_MODE: '1' }))).toContain('REMOTE_PREVIEW_MODE');
     expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', ADMIN_IP_ALLOWLIST: '127.0.0.1, ::1' }))).toContain('ADMIN_IP_ALLOWLIST');
+  });
+});
+
+/** Every non-empty `KEY="value"` of `.env.example` whose name looks like a secret, read at test time. */
+function exampleSecretValues(): Array<[string, string]> {
+  const text = readFileSync(join(process.cwd(), '.env.example'), 'utf8');
+  const found: Array<[string, string]> = [];
+  for (const line of text.split('\n')) {
+    const match = /^([A-Z0-9_]+)=(?:"([^"]*)"|'([^']*)'|(\S*))\s*(?:#.*)?$/.exec(line);
+    if (!match) continue;
+    const [, name, a, b, c] = match;
+    const value = a ?? b ?? c ?? '';
+    // `*_ID` settings (R2_ACCESS_KEY_ID) are identifiers, not secrets.
+    const isSecret = /(SECRET|PASSWORD|TOKEN|KEYS?)(_|$)/.test(name) && !name.endsWith('_ID');
+    if (value !== '' && !name.startsWith('NEXT_PUBLIC_') && isSecret) {
+      found.push([name, value]);
+    }
+  }
+  return found;
+}
+
+describe('parseEnv — placeholder secrets (fix-env-secret-hardening)', () => {
+  it('finds the example secrets this test is meant to cover', () => {
+    const names = exampleSecretValues().map(([name]) => name);
+    expect(names).toEqual(expect.arrayContaining(['JWT_SECRET', 'CRON_SECRET']));
+  });
+
+  it.each(['staging', 'production'] as const)('%s refuses every secret value shipped in .env.example', (tier) => {
+    for (const [name, value] of exampleSecretValues()) {
+      expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: tier, [name]: value }))).toContain(name);
+    }
+  });
+
+  it.each(['change-me', 'changeme', 'replace-me', 'replace_me', 'placeholder', 'example', 'your-', 'your_', 'xxx', 'dummy', 'dev-secret'])(
+    'refuses a long secret that contains the marker "%s" anywhere, in any case',
+    (marker) => {
+      const value = `a1B2c3D4e5F6g7H8-${marker.toUpperCase()}-i9J0k1L2m3N4o5P6`;
+      expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', JWT_SECRET: value }))).toContain('JWT_SECRET');
+      expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'staging', CRON_SECRET: value }))).toContain('CRON_SECRET');
+    },
+  );
+
+  it('accepts a real random secret and leaves URLs and e-mails that contain "example" alone', () => {
+    const random = 'q8Vn2LkP0sTz7YwRb4HdXc1MuJe6AaGf9NoSi3KtBvE5';
+    expect(() => parseEnv({ ...FULL, APP_ENV: 'production', JWT_SECRET: random, CRON_SECRET: random })).not.toThrow();
+  });
+
+  it.each(['dev', 'test'] as const)('%s keeps accepting the example secrets', (tier) => {
+    for (const [name, value] of exampleSecretValues()) {
+      expect(() => parseEnv({ ...FULL, APP_ENV: tier, [name]: value })).not.toThrow();
+    }
   });
 });
 
