@@ -120,6 +120,29 @@ export class ProductLimitExceededError extends ApplicationError {
 }
 
 /**
+ * 422 - A checkout input is over its bound (too many lines or coupon codes, a coupon code too long;
+ * `fix-api-abuse-limits`). Refused before any database or carrier call.
+ */
+export class InputLimitExceededError extends ApplicationError {
+  constructor(message: string) {
+    super(message, 'INPUT_LIMIT_EXCEEDED', 422);
+  }
+}
+
+/**
+ * 413 - A JSON request body is over the size cap (`fix-api-abuse-limits`). Refused before it is parsed.
+ */
+export class RequestTooLargeError extends ApplicationError {
+  constructor() {
+    super(
+      'A requisição é grande demais. Reduza o conteúdo e tente novamente.',
+      'REQUEST_TOO_LARGE',
+      413,
+    );
+  }
+}
+
+/**
  * 409 - The buyer already has an order awaiting payment (one per account,
  * `fix-one-pending-order-and-buyer-cancel`). Nothing was written; `details`
  * names that order so the checkout can offer to pay or cancel it. Only these

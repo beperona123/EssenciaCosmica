@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiHandler } from '@/lib/apiHandler';
 import { requireAuth } from '@/lib/authGuard';
 import { withUserMessages } from '@/lib/errors';
+import { getClientIp } from '@/lib/getClientIp';
+import { enforceOrderRateLimit } from '@/services/orders/orderRateLimit';
 import { PixChargeService } from '@/services/payments/pix-charge.service';
 
 /**
@@ -13,6 +15,7 @@ import { PixChargeService } from '@/services/payments/pix-charge.service';
  */
 export const POST = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   const { userId } = await requireAuth(req);
+  await enforceOrderRateLimit('pix', userId, getClientIp(req));
   const { id } = await context!.params;
 
   // Storefront: the provider is never named (user-facing-errors).

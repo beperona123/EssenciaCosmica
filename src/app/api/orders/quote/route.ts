@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { apiHandler } from '@/lib/apiHandler';
 import { requireAuth } from '@/lib/authGuard';
 import { ValidationError } from '@/lib/errors';
+import { getClientIp } from '@/lib/getClientIp';
 import { OrderService } from '@/services/orders/order.service';
+import { assertCheckoutInputBounds } from '@/services/orders/checkoutInputBounds';
+import { enforceOrderRateLimit } from '@/services/orders/orderRateLimit';
 
 const lineSchema = z.object({
   productId: z.string().min(1),
@@ -30,8 +33,10 @@ const quoteSchema = z.object({
  */
 export const POST = apiHandler(async (req: NextRequest) => {
   const { userId } = await requireAuth(req);
+  await enforceOrderRateLimit('quote', userId, getClientIp(req));
 
   const body = await req.json();
+  assertCheckoutInputBounds(body);
   const parsed = quoteSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
