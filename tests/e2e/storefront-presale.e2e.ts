@@ -6,6 +6,7 @@ import { db } from '../../src/prisma/db';
 import { testCategoryId } from './category-fixture';
 import { invalidateCatalogServerFree } from '../../src/lib/cache/catalogCache';
 import { VALID_CPF } from './buyer-fixtures';
+import { gotoUntilConverged } from './cache-convergence';
 
 const RUN = crypto.randomUUID().slice(0, 8);
 
@@ -132,19 +133,17 @@ test.describe('Storefront pre-sale pricing and display', () => {
     const card = page.locator('div.group').filter({ hasText: name }).first();
     // The listing is rendered on the server from the cached catalog; the cache picks up an
     // out-of-process invalidation within its 3s tag-refresh throttle, so reload until it does.
-    await expect(async () => {
-      // Do not wait for external seeded product images (`load` hangs when picsum.photos stalls);
-      // `expect(card).toBeVisible()` below waits for SSR/hydration rendering.
-      await page.goto('/produtos', { waitUntil: 'domcontentloaded' });
-      await expect(card).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 15000 });
-    await expect(card.getByText('Pré-venda').first()).toBeVisible();
-    await expect(card.getByText(/59,90/).first()).toBeVisible();
+    await gotoUntilConverged(page, '/produtos', async (opts) => {
+      await expect(card).toBeVisible(opts);
+      await expect(card.getByText('Pré-venda').first()).toBeVisible(opts);
+      await expect(card.getByText(/59,90/).first()).toBeVisible(opts);
+    });
 
-    await page.goto(`/produtos/${productId}`);
-    await expect(page.locator('main').getByText(name).last()).toBeVisible();
-    await expect(page.getByText('Pré-venda').first()).toBeVisible();
-    await expect(page.getByText(/59,90/).first()).toBeVisible();
+    await gotoUntilConverged(page, `/produtos/${productId}`, async (opts) => {
+      await expect(page.locator('main').getByText(name).last()).toBeVisible(opts);
+      await expect(page.getByText('Pré-venda').first()).toBeVisible(opts);
+      await expect(page.getByText(/59,90/).first()).toBeVisible(opts);
+    });
 
     await page.getByRole('button', { name: /adicionar ao carrinho/i }).click();
     await expect(page.getByText(/produto adicionado ao carrinho/i)).toBeVisible();
@@ -159,10 +158,11 @@ test.describe('Storefront pre-sale pricing and display', () => {
     const productId = await seedProduct({ name });
     await seedBatch(productId, { status: 'ACTIVE', regularPrice: '79.90' });
 
-    await page.goto(`/produtos/${productId}`);
-    await expect(page.locator('main').getByText(name).last()).toBeVisible();
-    await expect(page.getByText(/79,90/).first()).toBeVisible();
-    await expect(page.getByText('Pré-venda')).toHaveCount(0);
+    await gotoUntilConverged(page, `/produtos/${productId}`, async (opts) => {
+      await expect(page.locator('main').getByText(name).last()).toBeVisible(opts);
+      await expect(page.getByText(/79,90/).first()).toBeVisible(opts);
+      await expect(page.getByText('Pré-venda')).toHaveCount(0, opts);
+    });
   });
 
   test('a fully-populated product shows every descriptive block on its detail page', async ({ page }) => {
@@ -180,8 +180,9 @@ test.describe('Storefront pre-sale pricing and display', () => {
     });
     await seedBatch(productId, { status: 'ACTIVE', regularPrice: '89.90' });
 
-    await page.goto(`/produtos/${productId}`);
-    await expect(page.locator('main').getByText(name).last()).toBeVisible();
+    await gotoUntilConverged(page, `/produtos/${productId}`, (opts) =>
+      expect(page.locator('main').getByText(name).last()).toBeVisible(opts),
+    );
 
     await expect(page.getByText('Notas de aroma')).toBeVisible();
     await expect(page.getByText('Calmante e relaxante.')).toBeVisible();
