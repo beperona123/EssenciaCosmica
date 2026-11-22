@@ -71,8 +71,9 @@ const nextConfig: NextConfig = {
     serverFunctions: false,
   },
   experimental: {
-    // 2 GB target limit for Turbopack (Rust) native memory usage in dev/build
-    turbopackMemoryLimit: 2048 * 1024 * 1024,
+    // Next 16.4 removed `turbopackMemoryLimit`. Turbopack (Rust) now bounds its own native memory
+    // by evicting it after a snapshot when the system is under pressure (dev sessions).
+    turbopackMemoryEviction: 'auto',
   },
   // Next.js 16 Cache Components ('use cache', cacheTag, cacheLife).
   // Request-time fill for dynamic data, tag-based invalidation, and React Activity.

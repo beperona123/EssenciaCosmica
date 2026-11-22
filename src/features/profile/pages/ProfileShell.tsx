@@ -153,6 +153,8 @@ export function ProfileShell({ children }: { children: React.ReactNode }) {
   const handleLogoutConfirm = async () => {
     setLogoutModalOpen(false);
     await logout();
+    // Full reload on purpose: the server-rendered header and cached pages must drop the signed-in session.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = '/';
   };
 

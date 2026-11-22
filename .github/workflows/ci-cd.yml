@@ -82,6 +82,10 @@ jobs:
         env:
           OPENSPEC_TELEMETRY: '0'
 
+      # Weekly / manual only (never in `pr:gate`): a new upstream advisory must not block unrelated PRs.
+      - name: Runtime dependency audit (critical/high)
+        run: npm run audit:runtime
+
   checks:
     name: 1 · Lint, tests & build
     needs: changes
