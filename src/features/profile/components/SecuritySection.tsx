@@ -54,6 +54,7 @@ export function SecuritySection() {
   });
 
   const { pending: isVerifying, run: runVerify } = useAsyncGuard();
+  const { run: runChange } = useAsyncGuard();
 
   const resetFlow = React.useCallback(() => {
     setStep(0);
@@ -87,10 +88,12 @@ export function SecuritySection() {
       cancelText: 'Cancelar',
       destructive: true,
       onCancel: () => setModalState(prev => ({ ...prev, isOpen: false })),
-      onConfirm: async () => {
+      // The guard drops a second click of a double-click: the first already
+      // changed the password, and resending the old one would report it wrong.
+      onConfirm: () => runChange(async () => {
         setModalState(prev => ({ ...prev, isOpen: false }));
         const res = await changePasswordAction(oldPassword, data.password);
-        
+
         if ('error' in res) {
           setModalState({
             isOpen: true,
@@ -114,7 +117,7 @@ export function SecuritySection() {
             onCancel: undefined,
           });
         }
-      },
+      }),
     });
   };
 

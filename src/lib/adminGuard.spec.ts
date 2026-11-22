@@ -14,6 +14,12 @@ jest.mock('@/services/config/store-config.service', () => ({
   isStoreLaunched: () => isStoreLaunched(),
 }));
 
+// The account's stored role (`admin-auth-mfa` "Admin requests re-check the account's role").
+const mockStoredAccount = jest.fn();
+jest.mock('@/prisma/db', () => ({
+  db: { orm: { public: { User: { where: () => ({ select: () => ({ first: () => mockStoredAccount() }) }) } } } },
+}));
+
 import { requireAdmin, assertStoreLaunched } from './adminGuard';
 import { AuthenticationError, AuthorizationError } from './errors';
 
@@ -36,6 +42,8 @@ const ORIGINAL_ALLOWLIST = process.env.ADMIN_IP_ALLOWLIST;
 beforeEach(() => {
   verifyAccessToken.mockReset();
   isStoreLaunched.mockReset();
+  mockStoredAccount.mockReset();
+  mockStoredAccount.mockResolvedValue({ role: 'ADMIN' });
   process.env.ADMIN_IP_ALLOWLIST = ALLOWED_IP;
 });
 
@@ -113,6 +121,22 @@ describe('requireAdmin', () => {
       AuthorizationError,
     );
   });
+
+  it('answers 403 for a valid admin token whose account was demoted since sign-in', async () => {
+    verifyAccessToken.mockResolvedValue({ userId: 'u1', role: 'ADMIN' });
+    mockStoredAccount.mockResolvedValue({ role: 'CUSTOMER' });
+    await expect(requireAdmin(makeRequest({ adminAccessToken: 't' }, ALLOWED_IP))).rejects.toEqual(
+      expect.objectContaining({ statusCode: 403 }),
+    );
+  });
+
+  it('answers 403 for a valid admin token naming no account', async () => {
+    verifyAccessToken.mockResolvedValue({ userId: 'ghost', role: 'ADMIN' });
+    mockStoredAccount.mockResolvedValue(null);
+    await expect(requireAdmin(makeRequest({ adminAccessToken: 't' }, ALLOWED_IP))).rejects.toEqual(
+      expect.objectContaining({ statusCode: 403 }),
+    );
+  });
 });
 
 describe('assertStoreLaunched', () => {
@@ -133,6 +157,15 @@ describe('assertStoreLaunched', () => {
     await expect(
       assertStoreLaunched(makeRequest({ adminAccessToken: 'valid-admin' }, DISALLOWED_IP)),
     ).resolves.toBeUndefined();
+  });
+
+  it('before launch, a valid admin token whose account was demoted since sign-in does not pass', async () => {
+    isStoreLaunched.mockResolvedValue(false);
+    verifyAccessToken.mockResolvedValue({ userId: 'admin-1', role: 'ADMIN' });
+    mockStoredAccount.mockResolvedValue({ role: 'CUSTOMER' });
+    await expect(
+      assertStoreLaunched(makeRequest({ adminAccessToken: 'valid-admin' }, DISALLOWED_IP)),
+    ).rejects.toThrow(AuthorizationError);
   });
 
   it('throws AuthorizationError before launch for non-allowlisted IP and no admin token', async () => {

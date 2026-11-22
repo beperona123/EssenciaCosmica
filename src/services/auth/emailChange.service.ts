@@ -4,6 +4,7 @@ import { redis } from '@/lib/redis';
 import { db } from '@/prisma/db';
 import { mockOtp } from '@/lib/env';
 import { comparePassword } from '@/lib/auth/password';
+import { revokeAccessTokensIssuedBefore } from '@/lib/auth/jwt';
 import { RateLimiter } from '@/lib/rateLimiter';
 import { isUniqueViolation } from '@/lib/isUniqueViolation';
 import {
@@ -153,9 +154,15 @@ export class EmailChangeService {
   /**
    * Swaps the account e-mail when `code` matches the pending one, then tells
    * the previous address. The code is consumed before the swap, so it works
-   * once; too many wrong codes drop it.
+   * once; too many wrong codes drop it. Like a password change, it ends every
+   * other session of the account and keeps the one `currentRefreshToken`
+   * belongs to (`auth` "Credential changes end the account's other sessions").
    */
-  static async confirmEmailChange(userId: string, code: string): Promise<{ email: string }> {
+  static async confirmEmailChange(
+    userId: string,
+    code: string,
+    currentRefreshToken?: string,
+  ): Promise<{ email: string }> {
     const key = pendingKey(userId);
 
     try {
@@ -205,8 +212,10 @@ export class EmailChangeService {
         }
         throw error;
       }
+      await AuthService.deleteOtherSessions(userId, currentRefreshToken, tx);
       return previous;
     });
+    await revokeAccessTokensIssuedBefore(userId);
 
     await RateLimiter.reset('email_change_verify', userId);
     await this.notifyPreviousAddress(previousEmail, pending.newEmail);

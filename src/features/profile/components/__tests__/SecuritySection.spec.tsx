@@ -117,5 +117,26 @@ describe('SecuritySection', () => {
     finish();
     await screen.findByLabelText('Nova Senha');
   });
+
+  // Seen in real-app QA: a double-click on "Confirmar" changed the password,
+  // then sent the old one again and covered the success with "Senha atual incorreta".
+  it('confirming the change twice quickly changes the password once and shows the success', async () => {
+    const user = userEvent.setup();
+    render(<SecuritySection />);
+    await passStepOne(user);
+    await user.type(screen.getByLabelText('Nova Senha'), NEW_PASSWORD);
+    await user.type(screen.getByLabelText('Confirme a nova senha'), NEW_PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Alterar senha' }));
+
+    let finish!: () => void;
+    mockChange.mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ success: true }); }));
+    mockChange.mockResolvedValueOnce({ error: 'Senha atual incorreta', code: 'FORBIDDEN' });
+    await user.dblClick(screen.getByRole('button', { name: 'Confirmar' }));
+    finish();
+
+    expect(await screen.findByText('Senha alterada com sucesso.')).toBeInTheDocument();
+    expect(mockChange).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Senha atual incorreta')).not.toBeInTheDocument();
+  });
 });
 

@@ -113,22 +113,13 @@ export class RateLimiter {
   }
 
   /**
-   * Cleans up keys for a specific action/user (e.g. after successful OTP verify or login)
+   * Clears the identifier's counter after a successful operation (OTP verify,
+   * login). The IP counter is never cleared: it runs out its window, so one
+   * valid account of the caller's own can't refill an IP's budget for
+   * guessing other accounts (`auth` "Abuse rate limiting").
    */
-  static async reset(prefix: string, identifier?: string, ip?: string): Promise<void> {
-    const keysToDelete: string[] = [];
-
-    if (ip) {
-      keysToDelete.push(`rate_limit:${prefix}:ip:${ip.trim()}`);
-    }
-    if (identifier) {
-      const hashedId = this.hash(identifier);
-      keysToDelete.push(`rate_limit:${prefix}:id:${hashedId}`);
-    }
-
-    if (keysToDelete.length > 0) {
-      await redis.del(...keysToDelete);
-    }
+  static async reset(prefix: string, identifier: string): Promise<void> {
+    await redis.del(`rate_limit:${prefix}:id:${this.hash(identifier)}`);
   }
 
   /**

@@ -3,11 +3,18 @@ import { db } from '@/prisma/db';
 import { AuthorizationError, ValidationError } from '@/lib/errors';
 import { RateLimiter } from '@/lib/rateLimiter';
 import { comparePassword, hashPassword } from '@/lib/auth/password';
+import { revokeAccessTokensIssuedBefore } from '@/lib/auth/jwt';
+import { AuthService } from '@/services/auth.service';
 
 // profile-security-password-flow S1/S2: the current password is checked when
 // leaving step 1 (rate-limited like login) and a new password equal to it is refused.
-jest.mock('@/prisma/db', () => ({
-  db: { orm: { public: { User: { where: jest.fn() } } } },
+jest.mock('@/prisma/db', () => {
+  const orm = { public: { User: { where: jest.fn() } } };
+  return { db: { orm, transaction: jest.fn(async (fn: (tx: unknown) => unknown) => fn({ orm })) } };
+});
+jest.mock('@/lib/auth/jwt', () => ({ revokeAccessTokensIssuedBefore: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('@/services/auth.service', () => ({
+  AuthService: { deleteOtherSessions: jest.fn().mockResolvedValue(undefined) },
 }));
 jest.mock('@/lib/rateLimiter', () => ({
   RateLimiter: { check: jest.fn().mockResolvedValue(undefined), reset: jest.fn().mockResolvedValue(undefined) },
@@ -31,7 +38,8 @@ describe('ProfileService.verifyCurrentPassword', () => {
     mockCompare.mockResolvedValue(true);
     await expect(ProfileService.verifyCurrentPassword('u1', 'Certa123!', '203.0.113.7')).resolves.toBeUndefined();
     expect(RateLimiter.check).toHaveBeenCalledWith(expect.objectContaining({ prefix: 'password_verify', identifier: 'u1', ip: '203.0.113.7' }));
-    expect(RateLimiter.reset).toHaveBeenCalledWith('password_verify', 'u1', '203.0.113.7');
+    // The user's counter only: the IP counter expires on its own (auth "Abuse rate limiting").
+    expect(RateLimiter.reset).toHaveBeenCalledWith('password_verify', 'u1');
   });
 
   it('refuses a wrong password with an auth error', async () => {
@@ -54,6 +62,8 @@ describe('ProfileService.changePassword', () => {
       new ValidationError('A nova senha precisa ser diferente da atual.'),
     );
     expect(mockUpdate).not.toHaveBeenCalled();
+    expect(AuthService.deleteOtherSessions).not.toHaveBeenCalled();
+    expect(revokeAccessTokensIssuedBefore).not.toHaveBeenCalled();
   });
 
   it('changes a different new password', async () => {
@@ -61,5 +71,13 @@ describe('ProfileService.changePassword', () => {
     await ProfileService.changePassword('u1', 'Antiga123!', 'Nova12345!');
     expect(hashPassword).toHaveBeenCalledWith('Nova12345!');
     expect(mockUpdate).toHaveBeenCalledWith({ passwordHash: 'new-hash' });
+  });
+
+  it('ends every other session in the same transaction, keeping this device\'s, then refuses older access tokens', async () => {
+    mockCompare.mockImplementation(async (raw: string) => raw === 'Antiga123!');
+    await ProfileService.changePassword('u1', 'Antiga123!', 'Nova12345!', 'this-device-refresh');
+    expect(db.transaction).toHaveBeenCalled();
+    expect(AuthService.deleteOtherSessions).toHaveBeenCalledWith('u1', 'this-device-refresh', expect.anything());
+    expect(revokeAccessTokensIssuedBefore).toHaveBeenCalledWith('u1');
   });
 });

@@ -227,7 +227,7 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
       />
       {order.status === 'AWAITING_PAYMENT' && (
         <div className="w-full flex justify-center pt-4">
-          <Button variant="outline" className="h-11 w-full max-w-sm border-error text-error hover:bg-error hover:text-white" onClick={() => setIsConfirmingCancel(true)}>
+          <Button variant="outline" className="h-11 w-full max-w-sm border-error text-error-on-surface hover:bg-error hover:text-white" onClick={() => setIsConfirmingCancel(true)}>
             Cancelar pedido
           </Button>
         </div>
