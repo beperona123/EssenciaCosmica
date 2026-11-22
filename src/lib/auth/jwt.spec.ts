@@ -216,8 +216,16 @@ describe('JWT Utilities', () => {
       replicaSkewMs = 120_000; // a replica two minutes fast
       const token = await signAccessToken(basePayload);
       const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
-      expect(payload.exp - payload.iat).toBe(900);
+      expect(payload.exp - payload.iat).toBeGreaterThan(899);
+      expect(payload.exp - payload.iat).toBeLessThanOrEqual(900);
       expect(payload.iat).toBeCloseTo(now / 1000, 3);
+    });
+
+    it('keeps exp a whole second when the Redis clock has microseconds, so logout can block the jti with an integer EX', async () => {
+      now = 1_795_000_000_250; // 250 ms into the second
+      const token = await signAccessToken(basePayload);
+      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+      expect(Number.isInteger(payload.exp)).toBe(true);
     });
 
     it('a Redis failure is logged, not thrown: the change it follows has already committed', async () => {

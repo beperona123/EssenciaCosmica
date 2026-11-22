@@ -51,7 +51,9 @@ export async function signAccessToken(
     .setJti(crypto.randomUUID())
     .setIssuedAt(issuedAt)
     .setAudience(realm)
-    .setExpirationTime(issuedAt + ACCESS_TOKEN_TTL_SECONDS)
+    // iat keeps the sub-second Redis time for the revoked-before bar; exp is a
+    // whole second because logout blocks the jti with `EX exp - now`.
+    .setExpirationTime(Math.floor(issuedAt) + ACCESS_TOKEN_TTL_SECONDS)
     .sign(encodedSecret);
 }
 
