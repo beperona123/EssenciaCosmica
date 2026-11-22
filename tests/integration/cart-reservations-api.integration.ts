@@ -2,7 +2,13 @@ import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { PUT as reservationsPUT, GET as reservationsGET } from '@/app/api/cart/reservations/route';
-import { CART_RESERVATION_TTL_SECONDS, CART_TOKEN_COOKIE } from '@/lib/constants/cart-reservation';
+import {
+  CART_RESERVATION_TTL_SECONDS,
+  CART_TOKEN_COOKIE,
+  RESERVATION_NEW_CARTS_PER_HOUR,
+  RESERVATION_WRITES_PER_15_MIN,
+} from '@/lib/constants/cart-reservation';
+import { ReservationService } from '@/services/cart/reservation.service';
 import { testCategoryId } from './fixtures/category';
 
 async function seedBatch(availableQuantity = 10): Promise<{ productId: string; batchId: string }> {
@@ -159,19 +165,123 @@ describe('GET /api/cart/reservations', () => {
 
 describe('cross-cart availability (task 2.3)', () => {
   it('cart A’s hold reduces cart B’s grant; releasing it restores availability', async () => {
-    const { batchId } = await seedBatch(10);
+    // Scaled to the five-units-per-product ceiling (fix-cart-reservation-hoarding): stock still decides here.
+    const { batchId } = await seedBatch(5);
     const cartA = crypto.randomUUID();
     const cartB = crypto.randomUUID();
 
-    await put({ batchId, quantity: 4 }, cartA);
+    await put({ batchId, quantity: 2 }, cartA);
 
-    const clamped = await (await put({ batchId, quantity: 8 }, cartB)).json();
-    expect(clamped).toMatchObject({ granted: 6, requested: 8, shortfall: 2 });
+    const clamped = await (await put({ batchId, quantity: 4 }, cartB)).json();
+    expect(clamped).toMatchObject({ granted: 3, requested: 4, shortfall: 1, limitReached: false });
 
     await put({ batchId, quantity: 0 }, cartA); // A releases
     await put({ batchId, quantity: 0 }, cartB); // reset B
 
-    const raised = await (await put({ batchId, quantity: 10 }, cartB)).json();
-    expect(raised.granted).toBe(10);
+    const raised = await (await put({ batchId, quantity: 5 }, cartB)).json();
+    expect(raised.granted).toBe(5);
+  });
+});
+
+async function seedSiblingBatch(productId: string, availableQuantity: number): Promise<string> {
+  const batchId = crypto.randomUUID();
+  await db.orm.public.Batch.create({
+    id: batchId,
+    productId,
+    totalQuantity: availableQuantity,
+    availableQuantity,
+    preSalePrice: null,
+    regularPrice: '30.00',
+    status: 'ACTIVE',
+  });
+  return batchId;
+}
+
+describe('per-product ceiling (fix-cart-reservation-hoarding)', () => {
+  it('a cookie-less request for 99999 units holds five and leaves the rest to other carts', async () => {
+    const { batchId } = await seedBatch(40);
+
+    const res = await put({ batchId, quantity: 99999 });
+    const json = await res.json();
+    expect(json).toMatchObject({ granted: 5, requested: 99999, limitReached: true, maxPerProduct: 5 });
+
+    const other = await (await put({ batchId, quantity: 40 }, crypto.randomUUID())).json();
+    expect(other.granted).toBe(5); // the second cart is capped too, and 30 units are still free
+    expect(await ReservationService.availableToPromise(batchId)).toBe(30);
+  });
+
+  it('counts the cart’s holds in the product’s other batches toward the ceiling', async () => {
+    const { productId, batchId: oldBatch } = await seedBatch(10);
+    const token = crypto.randomUUID();
+    expect((await (await put({ batchId: oldBatch, quantity: 3 }, token)).json()).granted).toBe(3);
+
+    // The first batch closes (pre-sale over); its hold lives on for the rest of the TTL.
+    await db.orm.public.Batch.where({ id: oldBatch }).update({ status: 'SOLD_OUT' });
+    const newBatch = await seedSiblingBatch(productId, 10);
+
+    const json = await (await put({ batchId: newBatch, quantity: 4 }, token)).json();
+    expect(json).toMatchObject({ granted: 2, requested: 4, limitReached: true });
+  });
+
+  it('does not report the ceiling when stock cut the grant', async () => {
+    const { batchId } = await seedBatch(2);
+    const json = await (await put({ batchId, quantity: 4 }, crypto.randomUUID())).json();
+    expect(json).toMatchObject({ granted: 2, requested: 4, limitReached: false, maxPerProduct: 5 });
+  });
+
+  it('two carts racing for the last five units never hold more than five in total', async () => {
+    const { batchId } = await seedBatch(5);
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => put({ batchId, quantity: 5 }, crypto.randomUUID()).then((r) => r.json())),
+    );
+    const total = results.reduce((sum, r) => sum + r.granted, 0);
+    expect(total).toBe(5);
+    expect(await ReservationService.availableToPromise(batchId)).toBe(0);
+  });
+});
+
+describe('reservation rate limits (fix-cart-reservation-hoarding)', () => {
+  it('refuses the 31st cookie-less request within the hour: 429, no cart minted, nothing held', async () => {
+    const { batchId } = await seedBatch(1000);
+    for (let i = 0; i < RESERVATION_NEW_CARTS_PER_HOUR; i++) {
+      const ok = await put({ batchId, quantity: 1 });
+      expect(ok.status).toBe(200);
+    }
+    const heldBefore = await ReservationService.availableToPromise(batchId);
+
+    const res = await put({ batchId, quantity: 1 });
+    expect(res.status).toBe(429);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(await res.json()).toMatchObject({
+      code: 'TOO_MANY_REQUESTS',
+      error: expect.stringMatching(/^Muitos carrinhos/),
+    });
+    expect(await ReservationService.availableToPromise(batchId)).toBe(heldBefore);
+  });
+
+  it('refuses the 121st write of one cart within 15 minutes', async () => {
+    const { batchId } = await seedBatch(10);
+    const token = crypto.randomUUID();
+    for (let i = 0; i < RESERVATION_WRITES_PER_15_MIN; i++) {
+      const ok = await put({ batchId, quantity: (i % 3) + 1 }, token);
+      expect(ok.status).toBe(200);
+    }
+    const res = await put({ batchId, quantity: 1 }, token);
+    expect(res.status).toBe(429);
+  });
+
+  it('does not throttle ordinary shopping', async () => {
+    const a = await seedBatch(10);
+    const b = await seedBatch(10);
+    const first = await put({ batchId: a.batchId, quantity: 1 });
+    const token = /cartToken=([^;]+)/.exec(first.headers.get('set-cookie') ?? '')?.[1] ?? '';
+    expect(token).not.toBe('');
+    const statuses = [
+      (await put({ batchId: b.batchId, quantity: 2 }, token)).status,
+      (await put({ batchId: a.batchId, quantity: 3 }, token)).status,
+      (await put({ batchId: b.batchId, quantity: 1 }, token)).status,
+      (await put({ batchId: a.batchId, quantity: 0 }, token)).status,
+    ];
+    expect(statuses).toEqual([200, 200, 200, 200]);
   });
 });

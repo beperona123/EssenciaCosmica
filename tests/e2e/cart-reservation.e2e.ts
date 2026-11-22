@@ -608,22 +608,23 @@ test.describe('Cart stock reservation', () => {
   });
 
   test("one cart's hold reduces another cart's available-to-promise", async ({ browser }) => {
-    const { batchId } = await seedBatch(10);
+    // Scaled to the five-units-per-product ceiling (fix-cart-reservation-hoarding): stock still decides.
+    const { batchId } = await seedBatch(5);
 
     const ctxA = await browser.newContext();
     const ctxB = await browser.newContext();
     try {
-      const a = await ctxA.request.put('/api/cart/reservations', { data: { batchId, quantity: 4 } });
-      expect(await a.json()).toMatchObject({ granted: 4, shortfall: 0 });
+      const a = await ctxA.request.put('/api/cart/reservations', { data: { batchId, quantity: 2 } });
+      expect(await a.json()).toMatchObject({ granted: 2, shortfall: 0 });
 
-      const b = await ctxB.request.put('/api/cart/reservations', { data: { batchId, quantity: 8 } });
-      expect(await b.json()).toMatchObject({ granted: 6, requested: 8, shortfall: 2 });
+      const b = await ctxB.request.put('/api/cart/reservations', { data: { batchId, quantity: 4 } });
+      expect(await b.json()).toMatchObject({ granted: 3, requested: 4, shortfall: 1 });
 
       // After A releases, B can take the rest.
       await ctxA.request.put('/api/cart/reservations', { data: { batchId, quantity: 0 } });
       await ctxB.request.put('/api/cart/reservations', { data: { batchId, quantity: 0 } });
-      const b2 = await ctxB.request.put('/api/cart/reservations', { data: { batchId, quantity: 10 } });
-      expect((await b2.json()).granted).toBe(10);
+      const b2 = await ctxB.request.put('/api/cart/reservations', { data: { batchId, quantity: 5 } });
+      expect((await b2.json()).granted).toBe(5);
     } finally {
       await ctxA.close();
       await ctxB.close();
