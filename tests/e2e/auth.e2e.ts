@@ -222,7 +222,9 @@ test.describe('Authentication Flows', () => {
       const emailInput = page.locator('input[name="email"]');
       await expect(emailInput).toBeVisible();
       await emailInput.clear();
-      await emailInput.fill('wrong@test.com');
+      // Unique per run: login is limited to 5 attempts per e-mail per 15 min, so a fixed address
+      // turns into 429 on the 6th run inside that window (repeat runs, back-to-back gates).
+      await emailInput.fill(`wrong-${crypto.randomUUID().slice(0, 8)}@test.com`);
       await page.fill('input[name="password"]', 'WrongPassword123!');
       
       const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/login') && res.request().method() === 'POST');
@@ -240,12 +242,13 @@ test.describe('Authentication Flows', () => {
       // 1. Create a user via API
       const email = `login-success-${Date.now()}@test.com`;
       const password = 'StrongPass123!';
-      await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+      const registerToken = `mock-token-${crypto.randomUUID()}`;
+      await redis.set(`register_token:${registerToken}`, email, 'EX', 1800);
       
       const res = await request.post('/api/auth/register', {
         data: {
           agreeToTerms: true,
-          registerToken: 'mock-token',
+          registerToken,
           email,
           password,
           name: 'Login User',
@@ -284,11 +287,12 @@ test.describe('Authentication Flows', () => {
       const email = `refresh-test-${Date.now()}@test.com`;
       const pass = 'StrongPass123!';
       
-      await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+      const registerToken = `mock-token-${crypto.randomUUID()}`;
+      await redis.set(`register_token:${registerToken}`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
         data: {
           agreeToTerms: true,
-          registerToken: 'mock-token',
+          registerToken,
           email,
           password: pass,
           name: 'Refresh User',
@@ -355,11 +359,12 @@ test.describe('Authentication Flows', () => {
   // and the header never disagrees with the server.
   test.describe('Returning buyer with only a refresh token', () => {
     async function registerAndGetCookies(request: import('@playwright/test').APIRequestContext, email: string) {
-      await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+      const registerToken = `mock-token-${crypto.randomUUID()}`;
+      await redis.set(`register_token:${registerToken}`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
         data: {
           agreeToTerms: true,
-          registerToken: 'mock-token', email, password: 'StrongPass123!', name: 'Retorno Buyer',
+          registerToken, email, password: 'StrongPass123!', name: 'Retorno Buyer',
           phone: '(11) 99999-9999', cpf: VALID_CPF,
           address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' },
         },
@@ -475,7 +480,10 @@ test.describe('Authentication Flows', () => {
         
         if (i < 2) {
           expect(response.status()).toBe(200);
-          await page.waitForTimeout(500); 
+          // The resend button is `disabled` while its request is in flight (`isResending` in
+          // RecoveryFlow); the response can arrive before that flag clears, so wait for it to
+          // re-enable instead of sleeping. Success only shows a toast: no modal blocks the next click.
+          await expect(generateAgainButton).toBeEnabled();
         } else {
           expect(response.status()).toBe(429);
           // Assuming it shows the FeedbackModal with error on 429
@@ -498,11 +506,12 @@ test.describe('Authentication Flows', () => {
       // Create user first
       const email = `reset-success-${Date.now()}@test.com`;
       const password = 'OldPassword123!';
-      await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+      const registerToken = `mock-token-${crypto.randomUUID()}`;
+      await redis.set(`register_token:${registerToken}`, email, 'EX', 1800);
       const registerRes = await request.post('/api/auth/register', {
         data: {
           agreeToTerms: true,
-          registerToken: 'mock-token',
+          registerToken,
           email, password, name: 'Reset User', phone: '(11) 99999-9999', cpf: VALID_CPF,
           address: { cep: '01001-000', street: 'R', number: '1', district: 'B', city: 'Cid', state: 'SP' }
         }
@@ -565,9 +574,10 @@ test.describe('Authentication Flows', () => {
       // google-login-session-handoff D2: guest-only pages.
       const email = `already-logged-login-${Date.now()}@test.com`;
       const pass = 'StrongPass123!';
-      await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+      const registerToken = `mock-token-${crypto.randomUUID()}`;
+      await redis.set(`register_token:${registerToken}`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
-        data: { agreeToTerms: true, registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '(11) 99999-9999', cpf: VALID_CPF, address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' } }
+        data: { agreeToTerms: true, registerToken, email, password: pass, name: 'Logout User', phone: '(11) 99999-9999', cpf: VALID_CPF, address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' } }
       });
       const headersArr = res.headersArray();
       const setCookies = headersArr.filter(h => h.name.toLowerCase() === 'set-cookie').map(h => h.value);
@@ -592,9 +602,10 @@ test.describe('Authentication Flows', () => {
     test('Should logout from Profile page button', async ({ page, request }) => {
       const email = `profile-logout-${Date.now()}@test.com`;
       const pass = 'StrongPass123!';
-      await redis.set(`register_token:mock-token`, email, 'EX', 1800);
+      const registerToken = `mock-token-${crypto.randomUUID()}`;
+      await redis.set(`register_token:${registerToken}`, email, 'EX', 1800);
       const res = await request.post('/api/auth/register', {
-        data: { agreeToTerms: true, registerToken: 'mock-token', email, password: pass, name: 'Logout User', phone: '(11) 99999-9999', cpf: VALID_CPF, address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' } }
+        data: { agreeToTerms: true, registerToken, email, password: pass, name: 'Logout User', phone: '(11) 99999-9999', cpf: VALID_CPF, address: { cep: '01001-000', street: 'X', number: '1', district: 'Y', city: 'Z', state: 'SP' } }
       });
       const headersArr = res.headersArray();
       const setCookies = headersArr.filter(h => h.name.toLowerCase() === 'set-cookie').map(h => h.value);

@@ -23,12 +23,12 @@ test.describe('Google Authentication Flow', () => {
 
     try {
       await googleButton.click();
-      await page.waitForTimeout(2000); // Give it a bit of time to navigate
     } catch {
       // Ignored due to route abortion
     }
 
-    expect(navUrl).toContain('accounts.google.com');
+    // The navigation is observed through `framenavigated`; poll it instead of sleeping.
+    await expect.poll(() => navUrl).toContain('accounts.google.com');
   });
 
 });
