@@ -231,8 +231,8 @@ describe('per-product ceiling (fix-cart-reservation-hoarding)', () => {
 
   it('two carts racing for the last five units never hold more than five in total', async () => {
     const { batchId } = await seedBatch(5);
-    const results = await Promise.all(
-      Array.from({ length: 6 }, () => put({ batchId, quantity: 5 }, crypto.randomUUID()).then((r) => r.json())),
+    const results: Array<{ granted: number }> = await Promise.all(
+      Array.from({ length: 6 }, async () => (await put({ batchId, quantity: 5 }, crypto.randomUUID())).json()),
     );
     const total = results.reduce((sum, r) => sum + r.granted, 0);
     expect(total).toBe(5);
