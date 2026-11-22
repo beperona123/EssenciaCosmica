@@ -309,7 +309,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                     <Button
                       variant="outline"
                       size="lg"
-                      className="flex-1 aria-disabled:opacity-60"
+                      className="flex-1 aria-disabled:opacity-60 aria-disabled:hover:bg-white/5 aria-disabled:hover:text-inherit"
                       disabled={isOutOfStock}
                       aria-disabled={atLimit || undefined}
                       isLoading={isReserving}
