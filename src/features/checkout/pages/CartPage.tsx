@@ -11,6 +11,8 @@ import { ShippingOptions } from '../components/ShippingOptions';
 import { OrderSummary } from '../components/OrderSummary';
 import { PixModal } from '../components/PixModal';
 import { PendingOrderNotice } from '../components/PendingOrderNotice';
+import { PendingOrderDialog } from '../components/PendingOrderDialog';
+import { usePendingOrderModal } from '../hooks/usePendingOrderModal';
 import { rebuyOrder } from '../lib/rebuyOrder';
 import { mapApiOrder } from '@/features/profile/data/mapApiOrder';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
@@ -51,6 +53,9 @@ export function CartPage() {
     transition ? transition.navigate(href) : Promise.resolve(router.push(href));
 
   const isEmpty = items.length === 0;
+
+  // checkout-pending-order-modal: an order awaiting payment must be paid or cancelled before another is placed.
+  const pendingModal = usePendingOrderModal({ isAuthenticated, hasItems: !isEmpty, navigateTo });
 
   const handleNotAuthenticated = () => {
     setIsCheckoutFlow(true);
@@ -155,12 +160,21 @@ export function CartPage() {
                 quote={quote}
                 onFinish={handleNotAuthenticated}
                 onOrderPlaced={handleOrderPlaced}
+                onPendingOrderExists={pendingModal.openFromConflict}
                 isAuthenticated={isAuthenticated}
               />
             </div>
           </div>
         )}
       </div>
+
+      <PendingOrderDialog
+        order={pendingModal.order}
+        isCancelling={pendingModal.isCancelling}
+        onPay={pendingModal.pay}
+        onCancelAndMerge={() => void pendingModal.cancelAndMerge()}
+        onClose={pendingModal.close}
+      />
 
       {isPixModalMounted && (
         <PixModal

@@ -7,6 +7,7 @@ import { ShippingOptions } from '../ShippingOptions';
 import { useOrderQuote } from '../../hooks/useOrderQuote';
 import { useCartStore } from '@/store/useCartStore';
 import { useCartReservations } from '../../hooks/useCartReservations';
+import { appToast } from '@/lib/toast';
 
 jest.mock('@/store/useCartStore');
 jest.mock('../../hooks/useCartReservations');
@@ -21,7 +22,7 @@ beforeEach(() => {
 });
 
 /** The cart page wiring: one quote state shared by the Entrega section and the summary. */
-function Checkout(props: { onFinish?: () => void; onOrderPlaced?: (id: string, lines: Array<{ productId: string; quantity: number }>) => void; isAuthenticated?: boolean }) {
+function Checkout(props: { onPendingOrderExists?: (err: unknown) => boolean; onFinish?: () => void; onOrderPlaced?: (id: string, lines: Array<{ productId: string; quantity: number }>) => void; isAuthenticated?: boolean }) {
   const isAuthenticated = props.isAuthenticated ?? true;
   const quote = useOrderQuote(isAuthenticated);
   return (
@@ -31,6 +32,7 @@ function Checkout(props: { onFinish?: () => void; onOrderPlaced?: (id: string, l
         quote={quote}
         onFinish={props.onFinish ?? jest.fn()}
         onOrderPlaced={props.onOrderPlaced ?? jest.fn()}
+        onPendingOrderExists={props.onPendingOrderExists ?? jest.fn().mockReturnValue(false)}
         isAuthenticated={isAuthenticated}
       />
     </>
@@ -519,6 +521,37 @@ describe('OrderSummary — the confirmed total (fix-cart-reprices-after-batch-la
 
     await waitFor(() => expect(onOrderPlaced).toHaveBeenCalledWith('order-2', [{ productId: 'p1', quantity: 1 }]));
     expect(axios.post).toHaveBeenLastCalledWith('/api/orders', expect.objectContaining({ expectedTotal: 110 }));
+  });
+
+  it('on PENDING_ORDER_EXISTS hands the refusal to the pending-order modal instead of an error toast', async () => {
+    const toastError = jest.spyOn(appToast, 'error').mockImplementation(() => undefined as never);
+    const refusal = { response: { status: 409, data: { error: 'Você já tem um pedido aguardando pagamento.', code: 'PENDING_ORDER_EXISTS', details: { orderId: 'o-1', total: 92, payBy: null } } } };
+    const onPendingOrderExists = jest.fn().mockReturnValue(true);
+    const onOrderPlaced = jest.fn();
+    render(<Checkout onPendingOrderExists={onPendingOrderExists} onOrderPlaced={onOrderPlaced} />);
+    await waitFor(() => expect(screen.getByText('R$ 90,00')).toBeInTheDocument());
+    (axios.post as jest.Mock).mockRejectedValueOnce(refusal);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Realizar Pagamento' }));
+
+    await waitFor(() => expect(onPendingOrderExists).toHaveBeenCalledWith(refusal));
+    expect(onOrderPlaced).not.toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeEnabled();
+    toastError.mockRestore();
+  });
+
+  it('shows the error toast when the modal does not claim the refusal', async () => {
+    const toastError = jest.spyOn(appToast, 'error').mockImplementation(() => undefined as never);
+    const onPendingOrderExists = jest.fn().mockReturnValue(false);
+    render(<Checkout onPendingOrderExists={onPendingOrderExists} />);
+    await waitFor(() => expect(screen.getByText('R$ 90,00')).toBeInTheDocument());
+    (axios.post as jest.Mock).mockRejectedValueOnce({ response: { status: 500, data: { error: 'Falhou', code: 'INTERNAL' } } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Realizar Pagamento' }));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Falhou'));
+    toastError.mockRestore();
   });
 
   it('shows each line at the unit price of the latest quote, not the price it was added at', async () => {

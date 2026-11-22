@@ -28,10 +28,15 @@ interface OrderSummaryProps {
   onFinish: () => void;
   /** The new order's id and the lines submitted for it. */
   onOrderPlaced: (orderId: string, lines: PendingOrder['lines']) => void;
+  /**
+   * `checkout-pending-order-modal`: offered every refused submission first; `true` means the
+   * pending-order modal took it (a `PENDING_ORDER_EXISTS` refusal), so no error toast is shown.
+   */
+  onPendingOrderExists: (err: unknown) => boolean;
   isAuthenticated: boolean;
 }
 
-export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAuthenticated }: OrderSummaryProps) {
+export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, onPendingOrderExists, isAuthenticated }: OrderSummaryProps) {
   const { items, checkoutShippingCost, selectedAddressId } = useCartStore();
   const { status, secondsLeft, ttlSeconds, reserveAgain } = useCartReservations();
   const { pending: isReserving, run: runReserveAgain } = useAsyncGuard();
@@ -86,7 +91,7 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, isAut
           // Nothing was placed: show the new total and wait for a new click.
           adoptQuote(refreshed);
           appToast.warning(apiErrorMessage(err, 'O preço mudou. Confira o novo total antes de pagar.'));
-        } else {
+        } else if (!onPendingOrderExists(err)) {
           appToast.error(apiErrorMessage(err, 'Erro ao criar pedido.'));
         }
       }
