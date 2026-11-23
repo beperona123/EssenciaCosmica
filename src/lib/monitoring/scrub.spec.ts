@@ -497,3 +497,24 @@ describe('scrubEvent — bounded work on hostile text', () => {
     expect(scrubbed({ extra, event_id: EVENT_ID, user: { id: UUID } })).toMatchObject({ event_id: EVENT_ID, user: { id: UUID } });
   });
 });
+
+describe('scrubEvent — cookie and session pairs in free text', () => {
+  it.each([
+    ['sessionid', 'cookie sessionid=Zm9vYmFyc2VjcmV0Y29va2ll rejeitado'],
+    ['JSESSIONID', 'Set-Cookie: JSESSIONID=A1B2C3D4E5F6G7H8; Path=/'],
+    ['connect.sid', 'connect.sid=s%3Aabc123.def456 expirou'],
+    ['csrf token pair', 'csrftoken=Zm9vYmFyc2VjcmV0 invalido'],
+  ])('removes the value of a %s pair from exception value and message', (_label, text) => {
+    const out = scrubbed({ message: text, exception: { values: [{ type: 'Error', value: text }] } });
+
+    const secret = /(?:=|%3A)([\w.%]{8,})/.exec(text)?.[1] ?? '';
+    expect(secret).not.toBe('');
+    expect(JSON.stringify(out)).not.toContain(secret);
+  });
+
+  it('leaves unrelated key=value text alone', () => {
+    const out = scrubbed({ message: 'retry=3 inside=ok author=ana' });
+
+    expect(out.message).toBe('retry=3 inside=ok author=ana');
+  });
+});

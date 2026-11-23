@@ -42,6 +42,8 @@ const STRUCTURAL_CONTEXTS = new Set(['runtime', 'os', 'browser']);
 
 const ABSOLUTE_URL_QUERY = /(https?:\/\/[^\s?#"'<>()]+)[?#][^\s"'<>)]*/gi;
 const RELATIVE_URL_QUERY = /(\/[\w\-./%~]*)\?[^\s"'#<>)]*/g;
+/** A cookie or session pair quoted in text (`sessionid=...`, `JSESSIONID=...`, `connect.sid=...`): the name stays, the value goes. */
+const SESSION_PAIR = /\b((?:[\w.-]*(?:session|cookie|csrf|xsrf)[\w.-]*|(?:[\w-]*[._-])?sid)=)[^\s;&"',]+/gi;
 /** Postgres echoes the offending row (names, addresses) and the offending key value in its error text. */
 const FAILING_ROW = /(Failing row contains)[\s\S]*$/i;
 const KEY_VALUE = /(Key \([^)]*\)=)\([^)]*\)/gi;
@@ -107,7 +109,10 @@ function scrubString(input: string, walk: Walk): string {
 function scrubShort(input: string): string {
   const withoutQuery = input.replace(ABSOLUTE_URL_QUERY, '$1').replace(RELATIVE_URL_QUERY, '$1');
   const withoutRows = withoutQuery.replace(FAILING_ROW, `$1 ${REDACTED}`).replace(KEY_VALUE, `$1${REDACTED}`);
-  return redact(redactIpv6(withoutRows)).replace(LOOSE_CPF, REDACTED).replace(IPV4, REDACTED);
+  return redact(redactIpv6(withoutRows))
+    .replace(SESSION_PAIR, `$1${REDACTED}`)
+    .replace(LOOSE_CPF, REDACTED)
+    .replace(IPV4, REDACTED);
 }
 
 /** The tracker's own identifiers: 32 or 16 lowercase hex (event, trace, span), or a UUID (debug id, internal user id). */
