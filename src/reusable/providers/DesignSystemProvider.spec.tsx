@@ -138,7 +138,9 @@ describe('DesignSystemProvider', () => {
 
     function Capture() {
       const { importConfig } = useDesignSystem();
-      captured = importConfig;
+      React.useEffect(() => {
+        captured = importConfig;
+      }, [importConfig]);
       return null;
     }
 
