@@ -260,6 +260,14 @@
         "tests/e2e/manual-fulfilment.e2e.ts"
       ]
     },
+    "cache-convergence": {
+      "paths": [
+        "tests/e2e/cache-convergence.ts"
+      ],
+      "tests": [
+        "tests/e2e/cache-convergence.e2e.ts"
+      ]
+    },
     "store-config": {
       "paths": [
         "src/app/admin/(dashboard)/config/**",
