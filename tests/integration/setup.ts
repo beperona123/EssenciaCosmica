@@ -1,10 +1,19 @@
 import { redis } from '@/lib/redis';
 import { db } from '@/prisma/db';
+import { installDnsLookupGuard, throwIfDisallowedDnsLookups } from './dnsGuard';
+
+installDnsLookupGuard({
+  getCurrentTestName: () => expect.getState().currentTestName,
+});
 
 // CEP lookups answer from fixtures (`CepService`), never the real providers:
 // any CEP outside the fixture list is "unavailable", so saved addresses only
 // need to pass the format checks unless a test uses a fixture CEP on purpose.
 process.env.MOCK_CEP_LOOKUP = '1';
+
+// S3 calls use the in-memory mock (`S3Service`), matching `.env.test`'s contract
+// that test-tier runs never make a real network call (see `fix-integration-real-s3-call`).
+process.env.MOCK_S3 = '1';
 
 // Deterministic test-tier keyring when `.env.test` (e.g. CI ENV_TEST_FILE)
 // doesn't define one; real staging/production fail closed at boot if unset.
@@ -45,7 +54,12 @@ beforeEach(async () => {
   await redis.flushdb();
 }, 30000);
 
+afterEach(() => {
+  throwIfDisallowedDnsLookups();
+});
+
 afterAll(async () => {
+  throwIfDisallowedDnsLookups();
   await db.close();
   await redis.quit();
 });
