@@ -77,14 +77,14 @@ function pickActive(docs: readonly FiscalDocumentRecord[]): FiscalDocumentRecord
 }
 
 /**
- * ICMS block for an item — Simples Nacional (regime 1/2) uses CSOSN, Regime
- * Normal (3) uses CST. **Open question (design.md):** the exact CSOSN field
- * shape wasn't confirmed against a real Dados Jah sandbox response at
+ * ICMS block for an item — Simples Nacional / MEI (regime 1, 2, 4) uses CSOSN,
+ * Regime Normal (3) uses CST. **Open question (design.md):** the exact CSOSN
+ * field shape wasn't confirmed against a real Dados Jah sandbox response at
  * implementation time — this uses the standard SEFAZ layout convention
  * (CSOSN 102, no ICMS credit) pending that confirmation.
  */
 function buildIcms(regimeTributario: number, originCode: number): Record<string, unknown> {
-  if (regimeTributario === 1 || regimeTributario === 2) {
+  if (regimeTributario === 1 || regimeTributario === 2 || regimeTributario === 4) {
     return { orig: originCode, CSOSN: '102' };
   }
   return { orig: originCode, CST: '00', modBC: 0, vBC: '0.00', pICMS: '0.00', vICMS: '0.00' };

@@ -214,6 +214,37 @@ describe('FiscalService', () => {
 
       await expect(FiscalService.buildNfePayload('order-1')).rejects.toThrow(ValidationError);
     });
+
+    it.each([1, 2, 4])('emits CSOSN 102 ICMS block for Simples/MEI regime %i', async (regimeTributario) => {
+      mockGetStoreConfig.mockResolvedValue({ ...baseConfig, regimeTributario });
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture() }));
+
+      const payload = await FiscalService.buildNfePayload('order-1');
+
+      const emit = payload.emit as Record<string, unknown>;
+      const det = payload.det as DetLine[];
+      expect(emit.CRT).toBe(regimeTributario);
+      expect(det[0].imposto.ICMS).toEqual({ orig: 0, CSOSN: '102' });
+    });
+
+    it('emits Regime Normal CST 00 ICMS block for regime 3', async () => {
+      mockGetStoreConfig.mockResolvedValue({ ...baseConfig, regimeTributario: 3 });
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture() }));
+
+      const payload = await FiscalService.buildNfePayload('order-1');
+
+      const emit = payload.emit as Record<string, unknown>;
+      const det = payload.det as DetLine[];
+      expect(emit.CRT).toBe(3);
+      expect(det[0].imposto.ICMS).toEqual({
+        orig: 0,
+        CST: '00',
+        modBC: 0,
+        vBC: '0.00',
+        pICMS: '0.00',
+        vICMS: '0.00',
+      });
+    });
   });
 
   describe('emitForOrder', () => {
