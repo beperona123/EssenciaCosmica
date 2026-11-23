@@ -104,9 +104,22 @@ const nextConfig: NextConfig = {
   }
 };
 
-export default withSentryConfig(nextConfig, {
+const sentryConfig = withSentryConfig(nextConfig, {
   sourcemaps: {
     disable: !process.env.SENTRY_AUTH_TOKEN,
   },
   silent: !process.env.CI,
 });
+
+// `withSentryConfig` spreads `nextConfig` (`{ ...incomingUserNextConfigObject }`), which
+// flattens top-level getters at import time. Re-attach `allowedDevOrigins` as a getter so
+// `NGROK_DEV_DOMAIN` continues to be evaluated dynamically.
+Object.defineProperty(sentryConfig, 'allowedDevOrigins', {
+  enumerable: true,
+  configurable: true,
+  get() {
+    return ngrokDevHost(process.env.NGROK_DEV_DOMAIN);
+  },
+});
+
+export default sentryConfig;
