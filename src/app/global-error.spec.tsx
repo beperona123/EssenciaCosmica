@@ -1,0 +1,97 @@
+import React from 'react';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+
+jest.mock('./globals.css', () => ({}));
+jest.mock('next/font/google', () => {
+  const font = (name: string) => () => ({ variable: `var-${name}`, className: name });
+  return {
+    Bodoni_Moda: font('bodoni-moda'),
+    Cormorant_Garamond: font('cormorant-garamond'),
+    EB_Garamond: font('eb-garamond'),
+    Cinzel: font('cinzel'),
+  };
+});
+
+import GlobalError from './global-error';
+import { DEFAULT_DESIGN_CONFIG } from '@/reusable/providers/DesignSystemProvider';
+
+const SECRET = 'connection to db.internal:5432 refused for user admin';
+
+function renderPage(error: unknown = Object.assign(new Error(SECRET), { digest: 'dig-4821' }), retry = jest.fn()) {
+  render(<GlobalError error={error} retry={retry} />, { container: document });
+  return { retry };
+}
+
+describe('global-error', () => {
+  let consoleError: jest.SpyInstance;
+
+  beforeEach(() => {
+    // Rendering <html> inside the test document makes React warn about DOM nesting; that is test-only noise.
+    consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    cleanup();
+    consoleError.mockRestore();
+  });
+
+  it('is a full document in pt-BR with a title', () => {
+    renderPage();
+    expect(document.documentElement.getAttribute('lang')).toBe('pt-BR');
+    expect(document.title).toBe('Algo deu errado | Essência Cósmica');
+  });
+
+  it('shows one heading, a calm message and a retry button', () => {
+    renderPage();
+    expect(screen.getAllByRole('heading')).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: 'Algo deu errado' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy();
+  });
+
+  it('moves focus to the heading so a screen reader announces the failure', () => {
+    renderPage();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  });
+
+  it('calls retry once on click, and never reset', () => {
+    const { retry } = renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('never shows the error message or the digest', () => {
+    renderPage();
+    const text = document.documentElement.textContent ?? '';
+    expect(text).not.toContain('db.internal');
+    expect(text).not.toContain('admin');
+    expect(text).not.toContain('dig-4821');
+  });
+
+  it.each([['a string', 'boom'], ['undefined', undefined], ['null', null], ['an object', { digest: 'x', message: 'y' }]])(
+    'renders when the thrown value is %s',
+    (_label, value) => {
+      renderPage(value);
+      expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy();
+    },
+  );
+
+  it('carries its own colour tokens so it works when the provider is what failed', () => {
+    const fetchSpy = jest.fn();
+    Object.defineProperty(globalThis, 'fetch', { value: fetchSpy, configurable: true, writable: true });
+    renderPage();
+    const css = Array.from(document.querySelectorAll('style')).map((s) => s.textContent).join('\n');
+    expect(css).toContain(`--color-surface: ${DEFAULT_DESIGN_CONFIG.colors.surface}`);
+    expect(css).toContain(`--color-on-surface: ${DEFAULT_DESIGN_CONFIG.colors.onSurface}`);
+    expect(css).toContain(`--color-text-on-image-light: ${DEFAULT_DESIGN_CONFIG.colors.textOnImageLight}`);
+    expect(css).toContain('--button-gradient');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('loads the same four fonts the layout loads', () => {
+    renderPage();
+    const cls = document.documentElement.className;
+    for (const name of ['bodoni-moda', 'cormorant-garamond', 'eb-garamond', 'cinzel']) {
+      expect(cls).toContain(`var-${name}`);
+    }
+  });
+});
