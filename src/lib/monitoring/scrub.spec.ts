@@ -200,7 +200,7 @@ describe('scrubEvent — breadcrumbs, spans and URLs', () => {
     const out = scrubbed({
       type: 'transaction',
       transaction: `GET /conta?email=${EMAIL}`,
-      spans: [{ span_id: 'a', trace_id: 'b', start_timestamp: 1, description: `GET https://x.example/a?cpf=${CPF_RAW}`, data: { 'http.query': `cpf=${CPF_RAW}`, 'url.full': `https://x.example/a?cpf=${CPF_RAW}` } }],
+      spans: [{ span_id: 'a', trace_id: 'b', start_timestamp: 1, status: 'ok', description: `GET https://x.example/a?cpf=${CPF_RAW}`, data: { 'http.query': `cpf=${CPF_RAW}`, 'url.full': `https://x.example/a?cpf=${CPF_RAW}` } }],
     });
     expect(leaks(out)).toEqual([]);
   });
@@ -312,14 +312,14 @@ describe('scrubEvent — the tracker\'s own ids pass through untouched', () => {
     const out = scrubbed({
       event_id: EVENT_ID,
       contexts: { trace: { trace_id: TRACE_ID, span_id: SPAN_ID, parent_span_id: PARENT_SPAN_ID, op: 'http.server' } },
-      debug_meta: { images: [{ type: 'sourcemap', debug_id: DEBUG_ID, code_id: CODE_ID, code_file: 'app:///_next/x.js' }] },
+      debug_meta: { images: [{ type: 'wasm', debug_id: DEBUG_ID, code_id: CODE_ID, code_file: 'app:///_next/x.wasm' }] },
       user: { id: UUID },
       breadcrumbs: [{ message: 'x', event_id: EVENT_ID }],
     });
 
     expect(out.event_id).toBe(EVENT_ID);
     expect(out.contexts?.trace).toEqual({ trace_id: TRACE_ID, span_id: SPAN_ID, parent_span_id: PARENT_SPAN_ID, op: 'http.server' });
-    expect(out.debug_meta?.images).toEqual([{ type: 'sourcemap', debug_id: DEBUG_ID, code_id: CODE_ID, code_file: 'app:///_next/x.js' }]);
+    expect(out.debug_meta?.images).toEqual([{ type: 'wasm', debug_id: DEBUG_ID, code_id: CODE_ID, code_file: 'app:///_next/x.wasm' }]);
     expect(out.user).toEqual({ id: UUID });
     expect(out.breadcrumbs?.[0]?.event_id).toBe(EVENT_ID);
   });

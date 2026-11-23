@@ -1,4 +1,4 @@
-import type { Breadcrumb, DataCollection, ErrorEvent } from '@sentry/nextjs';
+import type { Breadcrumb, ErrorEvent, init } from '@sentry/nextjs';
 import { APP_TIERS, type AppTier } from '../env';
 import { scrubBreadcrumb, scrubEvent } from './scrub';
 
@@ -13,6 +13,9 @@ import { scrubBreadcrumb, scrubEvent } from './scrub';
  * each source is switched off here and `scrub.ts` backs it up on every event.
  * Tracing stays off (no `tracesSampleRate`/`tracesSampler`).
  */
+/** What the SDK may collect on its own; Sentry 11 does not export the type by name. */
+type DataCollection = NonNullable<Parameters<typeof init>[0]['dataCollection']>;
+
 export type MonitoringOptions = {
   enabled: boolean;
   dsn: string | undefined;
