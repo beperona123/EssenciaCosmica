@@ -22,6 +22,7 @@ jest.mock('next/server', () => {
 });
 
 import { NextResponse } from 'next/server';
+import vm from 'node:vm';
 import {
   AuthenticationError,
   ConflictError,
@@ -386,6 +387,124 @@ describe('apiHandler error disclosure', () => {
 
         expect(lines()[lines().length - 1]).toContain('path-0');
       });
+    });
+  });
+
+  describe('malformed JSON body mapping (fix-api-malformed-json-400)', () => {
+    it('maps a SyntaxError from req.json() to 400 VALIDATION_ERROR with pt-BR copy and does not log a server error', async () => {
+      const handler = apiHandler(async (req) => {
+        await req.json();
+        return (NextResponse.json({ ok: true }) as unknown) as NextResponse;
+      });
+      const malformedReq = {
+        method: 'POST',
+        url: 'http://localhost/api/orders',
+        headers: { get: () => null },
+        json: async () => {
+          throw new SyntaxError('Expected double-quoted property name in JSON');
+        },
+      } as unknown as Parameters<typeof handler>[0];
+
+      const res = (await handler(malformedReq)) as unknown as { status: number; body: Record<string, unknown> };
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        error: 'Corpo da requisição inválido.',
+        code: 'VALIDATION_ERROR',
+      });
+      expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    it('keeps a SyntaxError thrown by application code (not req.json()) as 500 INTERNAL_SERVER_ERROR and logs it', async () => {
+      const handler = apiHandler(async () => {
+        JSON.parse('{not-from-req-json');
+        return (NextResponse.json({ ok: true }) as unknown) as NextResponse;
+      });
+
+      const res = (await handler(request)) as unknown as { status: number; body: Record<string, unknown> };
+
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({
+        error: GENERIC_USER_MESSAGES.INTERNAL_SERVER_ERROR,
+        code: 'INTERNAL_SERVER_ERROR',
+      });
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets routes that handle req.json().catch(() => null) keep their own validation message', async () => {
+      const handler = apiHandler(async (req) => {
+        const body = await req.json().catch(() => null);
+        if (body === null) {
+          throw new ValidationError('Payload próprio inválido.');
+        }
+        return (NextResponse.json({ ok: true }) as unknown) as NextResponse;
+      });
+      const malformedReq = {
+        method: 'PUT',
+        url: 'http://localhost/api/cart/reservations',
+        headers: { get: () => null },
+        json: async () => {
+          throw new SyntaxError('Unexpected end of JSON input');
+        },
+      } as unknown as Parameters<typeof handler>[0];
+
+      const res = (await handler(malformedReq)) as unknown as { status: number; body: Record<string, unknown> };
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        error: 'Payload próprio inválido.',
+        code: 'VALIDATION_ERROR',
+      });
+      expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    it('maps a cross-realm SyntaxError from req.json() to 400 VALIDATION_ERROR without logging a server error', async () => {
+      const handler = apiHandler(async (req) => {
+        await req.json();
+        return (NextResponse.json({ ok: true }) as unknown) as NextResponse;
+      });
+      const crossRealmSyntaxError = vm.runInNewContext('new SyntaxError("Unexpected token")');
+      const malformedReq = {
+        method: 'POST',
+        url: 'http://localhost/api/orders',
+        headers: { get: () => null },
+        json: async () => {
+          throw crossRealmSyntaxError;
+        },
+      } as unknown as Parameters<typeof handler>[0];
+
+      const res = (await handler(malformedReq)) as unknown as { status: number; body: Record<string, unknown> };
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        error: 'Corpo da requisição inválido.',
+        code: 'VALIDATION_ERROR',
+      });
+      expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    it('keeps non-SyntaxError failures from req.json() (e.g. TypeError) as 500 and logs them', async () => {
+      const handler = apiHandler(async (req) => {
+        await req.json();
+        return (NextResponse.json({ ok: true }) as unknown) as NextResponse;
+      });
+      const disturbedReq = {
+        method: 'POST',
+        url: 'http://localhost/api/orders',
+        headers: { get: () => null },
+        json: async () => {
+          throw new TypeError('Body is unusable');
+        },
+      } as unknown as Parameters<typeof handler>[0];
+
+      const res = (await handler(disturbedReq)) as unknown as { status: number; body: Record<string, unknown> };
+
+      expect(res.status).toBe(500);
+      expect(res.body).toEqual({
+        error: GENERIC_USER_MESSAGES.INTERNAL_SERVER_ERROR,
+        code: 'INTERNAL_SERVER_ERROR',
+      });
+      expect(errorSpy).toHaveBeenCalledTimes(1);
     });
   });
 

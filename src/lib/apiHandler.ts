@@ -1,10 +1,52 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { AuthenticationError, logServerError, toClientError } from './errors';
+import { AuthenticationError, logServerError, toClientError, ValidationError } from './errors';
 import { logWarnSafe } from './log';
 import { createLogThrottle } from './logThrottle';
 import { reportError } from './monitoring/reportError';
 import { assertBodyWithinCap } from './requestBodyCap';
 import { isNeverCacheApiRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
+
+const INVALID_BODY_MESSAGE = 'Corpo da requisição inválido.';
+
+/**
+ * Matches `SyntaxError` across realms: `NextRequest.json()` runs in Node's
+ * host/undici realm, whose `SyntaxError` fails `instanceof` inside Jest's VM.
+ */
+function isSyntaxError(error: unknown): boolean {
+  if (error instanceof SyntaxError) return true;
+  return (
+    Object.prototype.toString.call(error) === '[object Error]' &&
+    (error as { name?: unknown }).name === 'SyntaxError'
+  );
+}
+
+/**
+ * Wraps `req.json()` so a malformed JSON body throws `ValidationError` (400)
+ * instead of an untyped `SyntaxError` (500). Application-code `SyntaxError`s
+ * outside `req.json()` stay 500s, and routes that attach `.catch(...)` to
+ * `req.json()` still intercept the rejection and keep their own handling.
+ */
+function withJsonBodyGuard(req: NextRequest): NextRequest {
+  if (typeof req.json !== 'function') return req;
+  return new Proxy(req, {
+    get(target, prop) {
+      if (prop === 'json') {
+        return async () => {
+          try {
+            return await target.json();
+          } catch (error) {
+            if (isSyntaxError(error)) {
+              throw new ValidationError(INVALID_BODY_MESSAGE);
+            }
+            throw error;
+          }
+        };
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
 
 export type RouteHandler<C = { params: Promise<Record<string, string | string[]>> }> = (
   req: NextRequest,
@@ -70,7 +112,7 @@ export function apiHandler<C = { params: Promise<Record<string, string | string[
     try {
       // Before the route reads anything: an oversized JSON body never reaches `req.json()`.
       await assertBodyWithinCap(req);
-      const res = await handler(req, context as C);
+      const res = await handler(withJsonBodyGuard(req), context as C);
       if (shouldNeverCache && res) {
         setNeverCacheHeaders(res);
       }
