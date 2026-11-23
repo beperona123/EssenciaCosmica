@@ -9,9 +9,9 @@ import { toClientError } from '../errors';
  * does nothing.
  */
 export type ReportContext = {
-  /** Which kind of seam caught it. */
-  surface: 'api' | 'action';
-  /** Route or action name; never request data. */
+  /** Which kind of seam caught it: `render` is Next's `onRequestError` hook. */
+  surface: 'api' | 'action' | 'render';
+  /** Route pattern or action name; never request data. */
   where: string;
 };
 
