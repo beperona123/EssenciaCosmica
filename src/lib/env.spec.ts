@@ -438,3 +438,24 @@ describe('pixExpiresInSeconds', () => {
     expect(pixExpiresInSeconds()).toBe(60);
   });
 });
+
+describe('parseEnv — SENTRY_DSN (error-monitoring "Only production and staging report")', () => {
+  const DSN = 'https://abc123@o1.ingest.sentry.io/42';
+
+  it.each(['staging', 'production'])('%s accepts a DSN and also runs without one', (tier) => {
+    expect(parseEnv({ ...FULL, APP_ENV: tier, SENTRY_DSN: DSN }).APP_ENV).toBe(tier);
+    expect(() => parseEnv({ ...FULL, APP_ENV: tier })).not.toThrow();
+    expect(() => parseEnv({ ...FULL, APP_ENV: tier, SENTRY_DSN: '' })).not.toThrow();
+  });
+
+  it.each(['dev', 'test'])('%s refuses a DSN at startup, naming the setting but not its value', (tier) => {
+    const message = messageOf(() => parseEnv({ ...FULL, APP_ENV: tier, SENTRY_DSN: DSN }));
+    expect(message).toContain('SENTRY_DSN');
+    expect(message).not.toContain('abc123');
+  });
+
+  it.each(['dev', 'test'])('%s accepts a blank or missing DSN', (tier) => {
+    expect(() => parseEnv({ ...FULL, APP_ENV: tier, SENTRY_DSN: '' })).not.toThrow();
+    expect(() => parseEnv({ ...FULL, APP_ENV: tier })).not.toThrow();
+  });
+});
