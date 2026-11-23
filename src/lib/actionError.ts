@@ -1,4 +1,5 @@
 import { logServerError, toClientError } from './errors';
+import { reportError } from './monitoring/reportError';
 
 /**
  * A Server Action's failure, in the same terms `apiHandler` would answer it:
@@ -8,6 +9,9 @@ import { logServerError, toClientError } from './errors';
  */
 export function toActionError(error: unknown, context: string): { error: string; code: string } {
   const { body, isServerSide } = toClientError(error);
-  if (isServerSide) logServerError('Action Error', context, error);
+  if (isServerSide) {
+    logServerError('Action Error', context, error);
+    reportError(error, { surface: 'action', where: context });
+  }
   return { error: body.error, code: body.code };
 }

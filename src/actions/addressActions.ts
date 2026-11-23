@@ -6,6 +6,7 @@ import { addressSchema, updateAddressSchema } from '@/schemas/address.schema';
 import { AuthenticationError, RateLimitError } from '@/lib/errors';
 import { validationErrorFromZod } from '@/lib/zodValidationError';
 import { toActionError } from '@/lib/actionError';
+import { reportError } from '@/lib/monitoring/reportError';
 import { headers } from 'next/headers';
 import { z } from 'zod';
 import { getClientIp } from '@/lib/getClientIp';
@@ -105,6 +106,8 @@ export async function lookupCepAction(cep: string): Promise<LookupCepResult> {
     });
   } catch (error) {
     if (error instanceof RateLimitError) return { status: 'rate_limited' };
+    // Rethrown past `toActionError`, so it is reported here (once: the Next error handler sees the same object).
+    reportError(error, { surface: 'action', where: 'lookupCepAction' });
     throw error;
   }
 

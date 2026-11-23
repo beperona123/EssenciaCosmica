@@ -6,6 +6,7 @@ import { AuthService } from '@/services/auth.service';
 import { getClientIp } from '@/lib/getClientIp';
 import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
 import { AuthorizationError } from '@/lib/errors';
+import { reportError } from '@/lib/monitoring/reportError';
 
 export async function getUserAction() {
   const cookieStore = await cookies();
@@ -40,6 +41,9 @@ export async function getUserAction() {
       cookieStore.delete('accessToken');
       cookieStore.delete('refreshToken');
     }
+    // Returns null instead of an error, so it bypasses `toActionError`: an
+    // expired or refused session is expected, an infrastructure failure is not.
+    reportError(error, { surface: 'action', where: 'getUserAction' });
     return null;
   }
 }
