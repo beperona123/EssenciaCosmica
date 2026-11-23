@@ -7,6 +7,7 @@ import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import { FulfilmentOrchestrator } from './fulfilmentOrchestrator';
 import { AddressService } from '@/services/address.service';
+import { resolveIbgeFromCep } from '@/services/address/resolveIbge';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
 
 const ELIGIBLE_PARENT_STATUSES = ['PAYMENT_APPROVED', 'SEPARATING', 'CANCELLED'];
@@ -83,7 +84,19 @@ export class OrderRecreationService {
    */
   static async recreate(parentId: string, input: RecreateOrderInput): Promise<RecreateOrderResult> {
     // Outside the transaction: a network lookup has no place inside SERIALIZABLE.
-    if (input.correctedAddress) await AddressService.assertMatchesCep(input.correctedAddress);
+    let resolvedIbge: string | null = null;
+    if (input.correctedAddress) {
+      const cepMatch = await AddressService.assertMatchesCep(input.correctedAddress);
+      resolvedIbge = cepMatch?.ibge ?? null;
+    } else {
+      const preParentAddress = await db.orm.public.OrderShippingAddress.where({ orderId: parentId }).first();
+      if (preParentAddress) {
+        resolvedIbge = await resolveIbgeFromCep(
+          preParentAddress.cep,
+          preParentAddress.ibge ?? null,
+        );
+      }
+    }
 
     const { newId, parentStatus, reDecrementedProductIds } = await db.transaction(async (tx) => {
       await tx.execute(db.raw.sql`SET TRANSACTION ISOLATION LEVEL SERIALIZABLE`.affectedCount().build());
@@ -176,6 +189,7 @@ export class OrderRecreationService {
         district: correctedAddress ? correctedAddress.district : parentAddress.district,
         city: correctedAddress ? correctedAddress.city : parentAddress.city,
         state: correctedAddress ? correctedAddress.state : parentAddress.state,
+        ibge: resolvedIbge,
         complement: correctedAddress ? (correctedAddress.complement ?? null) : parentAddress.complement,
         sourceAddressId: null,
       });

@@ -20,6 +20,7 @@ const mockDb = {
   orm: {
     public: {
       Shipment: { where: jest.fn() },
+      OrderShippingAddress: { where: jest.fn() },
     },
   },
 };
@@ -64,9 +65,13 @@ jest.mock('@/lib/cache/catalogCache', () => ({
 }));
 
 // The CEP check reaches Redis (its lookup cache); it has its own specs.
-const mockAssertMatchesCep = jest.fn().mockResolvedValue(undefined);
+const mockAssertMatchesCep = jest.fn().mockResolvedValue({ ibge: null });
 jest.mock('@/services/address.service', () => ({
   AddressService: { assertMatchesCep: (...args: unknown[]) => mockAssertMatchesCep(...args) },
+}));
+const mockCepLookup = jest.fn();
+jest.mock('@/services/address/cep.service', () => ({
+  CepService: { lookup: (...args: unknown[]) => mockCepLookup(...args) },
 }));
 
 import { db } from '@/prisma/db';
@@ -100,6 +105,7 @@ const parentAddress = {
   district: 'Bela Vista',
   city: 'São Paulo',
   state: 'SP',
+  ibge: '3550308' as string | null,
   complement: null,
 };
 
@@ -151,6 +157,7 @@ describe('OrderRecreationService.recreate', () => {
     mockTx.orm.public.OrderItem.where.mockReturnValue({ all: jest.fn().mockResolvedValue(parentItems) });
     mockTx.orm.public.OrderPromotion.where.mockReturnValue({ all: jest.fn().mockResolvedValue(parentPromotions) });
     mockTx.orm.public.OrderShippingAddress.where.mockReturnValue({ first: jest.fn().mockResolvedValue(parentAddress) });
+    mockDb.orm.public.OrderShippingAddress.where.mockReturnValue({ first: jest.fn().mockResolvedValue(parentAddress) });
     mockTx.orm.public.ShippingQuote.where.mockReturnValue({ first: jest.fn().mockResolvedValue(parentQuote) });
     mockTx.orm.public.Order.create.mockResolvedValue({});
     mockTx.orm.public.OrderItem.create.mockResolvedValue({});
@@ -285,12 +292,37 @@ describe('OrderRecreationService.recreate', () => {
     await OrderRecreationService.recreate('order-1', { actorUserId: 'admin-1' });
 
     expect(mockTx.orm.public.OrderShippingAddress.create).toHaveBeenCalledWith(
-      expect.objectContaining({ cep: '01310100', state: 'SP', sourceAddressId: null }),
+      expect.objectContaining({ cep: '01310100', state: 'SP', ibge: '3550308', sourceAddressId: null }),
     );
     expect(mockTx.orm.public.ShippingQuote.create).toHaveBeenCalledWith(
       expect.objectContaining({ orderId: expect.any(String), serviceId: 1, price: '20.00' }),
     );
     expect(mockQuoteForCart).not.toHaveBeenCalled();
+  });
+
+  it('resolves ibge outside db.transaction via CepService.lookup when parent address lacks ibge', async () => {
+    mockTx.orm.public.Order.where.mockReturnValue({
+      first: jest.fn().mockResolvedValue({ ...parentBase, status: 'PAYMENT_APPROVED' }),
+      update: jest.fn().mockResolvedValue({}),
+    });
+    const noIbgeParent = { ...parentAddress, ibge: null };
+    mockTx.orm.public.OrderShippingAddress.where.mockReturnValue({ first: jest.fn().mockResolvedValue(noIbgeParent) });
+    mockDb.orm.public.OrderShippingAddress.where.mockReturnValue({ first: jest.fn().mockResolvedValue(noIbgeParent) });
+    mockCepLookup.mockResolvedValueOnce({
+      ok: true,
+      value: { cep: '01310100', street: 'Av. Paulista', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP', ibge: '3550308' },
+    });
+    queueQueryResults([true]);
+
+    await OrderRecreationService.recreate('order-1', { actorUserId: 'admin-1' });
+
+    expect(mockCepLookup).toHaveBeenCalledWith('01310100');
+    expect(mockCepLookup.mock.invocationCallOrder[0]).toBeLessThan(
+      (mockDb.transaction as jest.Mock).mock.invocationCallOrder[0],
+    );
+    expect(mockTx.orm.public.OrderShippingAddress.create).toHaveBeenCalledWith(
+      expect.objectContaining({ ibge: '3550308' }),
+    );
   });
 
   it('re-quotes freight and recomputes the total when correctedAddress changes the UF', async () => {
@@ -320,6 +352,7 @@ describe('OrderRecreationService.recreate', () => {
       state: 'RJ',
     };
 
+    mockAssertMatchesCep.mockResolvedValueOnce({ ibge: '3304557' });
     await OrderRecreationService.recreate('order-1', { actorUserId: 'admin-1', correctedAddress });
     expect(mockAssertMatchesCep).toHaveBeenCalledWith(correctedAddress);
 
@@ -331,6 +364,7 @@ describe('OrderRecreationService.recreate', () => {
         cep: '20040020',
         state: 'RJ',
         street: 'Rua da Alfândega',
+        ibge: '3304557',
         sourceAddressId: null,
         recipientName: parentAddress.recipientName,
       }),

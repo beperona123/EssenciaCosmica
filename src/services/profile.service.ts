@@ -22,6 +22,7 @@ export interface CompleteProfileInput {
   neighborhood: string;
   city: string;
   state: string;
+  ibge?: string | null;
 }
 
 export class ProfileService {
@@ -60,6 +61,7 @@ export class ProfileService {
           district: input.neighborhood,
           city: input.city,
           state: input.state,
+          ...(input.ibge !== undefined ? { ibge: input.ibge } : {}),
         },
         tx,
       );
@@ -136,6 +138,7 @@ export class ProfileService {
       district: string;
       city: string;
       state: string;
+      ibge?: string | null;
     },
     tx: DbClient = db,
   ) {

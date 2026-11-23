@@ -6,10 +6,11 @@ import { hashPassword } from '@/lib/auth/password';
 import { POST as nfePOST, DELETE as nfeDELETE } from '@/app/api/admin/orders/[id]/nfe/route';
 import { GET as nfeSearchGET } from '@/app/api/admin/nfe/route';
 import { FiscalSearchService } from '@/services/fiscal/fiscal-search.service';
+import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
 import { testCategoryId } from './fixtures/category';
 import { DadosJahService } from '@/services/fiscal/dados-jah.service';
-import { ExternalServiceError } from '@/lib/errors';
+import { ExternalServiceError, ValidationError } from '@/lib/errors';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -129,6 +130,7 @@ async function seedFiscalOrder(): Promise<string> {
     district: 'Centro',
     city: 'Rio de Janeiro',
     state: 'RJ',
+    ibge: '3304557',
     createdAt: new Date(),
   });
 
@@ -273,6 +275,31 @@ describe('POST /api/admin/orders/[id]/nfe (DB integration)', () => {
       DadosJahService.emit = originalEmit;
       console.error = originalError;
     }
+  });
+
+  it('populates dest.enderDest.cMun from OrderShippingAddress.ibge, falls back to CEP lookup, and fails closed when unresolvable', async () => {
+    const orderId = await seedFiscalOrder();
+    const withStoredIbge = await FiscalService.buildNfePayload(orderId);
+    expect((withStoredIbge.dest as { enderDest: { cMun: string } }).enderDest.cMun).toBe('3304557');
+
+    // Null ibge with a CEP present in MOCK_CEP_LOOKUP resolves cMun via fallback.
+    await db.orm.public.OrderShippingAddress.where({ orderId }).update({
+      ibge: null,
+      cep: '01310100',
+      city: 'São Paulo',
+      state: 'SP',
+    });
+    const withFallback = await FiscalService.buildNfePayload(orderId);
+    expect((withFallback.dest as { enderDest: { cMun: string } }).enderDest.cMun).toBe('3550308');
+
+    // Null ibge with an unresolvable CEP fails closed with ValidationError.
+    await db.orm.public.OrderShippingAddress.where({ orderId }).update({
+      ibge: null,
+      cep: '20040020',
+      city: 'Rio de Janeiro',
+      state: 'RJ',
+    });
+    await expect(FiscalService.buildNfePayload(orderId)).rejects.toThrow(ValidationError);
   });
 });
 

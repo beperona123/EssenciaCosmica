@@ -9,6 +9,7 @@ import { PAID_ORDER_STATUSES, type OrderStatus } from '@/lib/constants/order-sta
 import { checkManualNfe, parseAuthorizedNfe, type ManualNfe } from './nfeXml';
 import { danfeMentionsChave, isPdf } from './danfePdf';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
+import { resolveIbgeFromCep } from '@/services/address/resolveIbge';
 import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
 import { S3Service } from '@/services/storage/s3.service';
 import {
@@ -218,6 +219,13 @@ export class FiscalService {
     if (!recipientCpf) {
       throw new ValidationError('Pedido sem CPF do destinatário para emissão da NF-e.');
     }
+    const recipientCmum = await resolveIbgeFromCep(
+      String(address.cep ?? ''),
+      (address.ibge as string | null | undefined) ?? null,
+    );
+    if (!recipientCmum) {
+      throw new ValidationError('Pedido sem código IBGE (cMun) do município do destinatário para emissão da NF-e.');
+    }
 
     const config = await getStoreConfig();
     const sameUf = String(config.uf ?? '').toUpperCase() === String(address.state ?? '').toUpperCase();
@@ -322,6 +330,7 @@ export class FiscalService {
           xCpl: address.complement,
           xBairro: address.district,
           xMun: address.city,
+          cMun: recipientCmum,
           CEP: address.cep,
           UF: address.state,
         },

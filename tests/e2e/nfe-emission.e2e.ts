@@ -154,6 +154,7 @@ async function seedFiscalOrder(batchStatus: 'ACTIVE' | 'PRE_SALE' = 'ACTIVE'): P
     district: 'Centro',
     city: 'Rio de Janeiro',
     state: 'RJ',
+    ibge: '3304557',
     createdAt: new Date(),
   });
 

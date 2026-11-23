@@ -90,6 +90,11 @@ jest.mock('@/services/notifications/order-notification.service', () => ({
   sendShippedEmail: (...args: unknown[]) => mockSendShippedEmail(...args),
 }));
 
+const mockCepLookup = jest.fn().mockResolvedValue({ ok: false, error: { kind: 'UNAVAILABLE' } });
+jest.mock('@/services/address/cep.service', () => ({
+  CepService: { lookup: (...args: unknown[]) => mockCepLookup(...args) },
+}));
+
 import { resolveSellableBatch } from './resolveBatch';
 import { PromotionService } from '@/services/promotions/promotion.service';
 import { OrderService } from './order.service';
@@ -907,6 +912,64 @@ describe('OrderService.createOrder', () => {
 
     expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
     expect(mockInvalidateCatalog).toHaveBeenCalledWith(['prod-1']);
+  });
+
+  it('persists OrderShippingAddress.ibge from owned address without calling CepService', async () => {
+    await OrderService.createOrder('user-1', {
+      lines: [{ productId: 'prod-1', quantity: 1 }],
+      couponCodes: [],
+      address: {
+        id: 'addr-1',
+        cep: '01310100',
+        street: 'Av. Paulista',
+        number: '10',
+        complement: null,
+        district: 'Bela Vista',
+        city: 'São Paulo',
+        state: 'SP',
+        ibge: '3550308',
+      },
+      shippingServiceId: 1,
+      expectedTotal: 120,
+    });
+
+    expect(mockCepLookup).not.toHaveBeenCalled();
+    expect(mockTx.orm.public.OrderShippingAddress.create).toHaveBeenCalledWith(
+      expect.objectContaining({ ibge: '3550308' }),
+    );
+  });
+
+  it('resolves missing ibge via CepService.lookup outside db.transaction before persisting OrderShippingAddress', async () => {
+    mockCepLookup.mockResolvedValueOnce({
+      ok: true,
+      value: { cep: '01310100', street: 'Av. Paulista', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP', ibge: '3550308' },
+    });
+
+    await OrderService.createOrder('user-1', {
+      lines: [{ productId: 'prod-1', quantity: 1 }],
+      couponCodes: [],
+      address: {
+        id: 'addr-1',
+        cep: '01310100',
+        street: 'Av. Paulista',
+        number: '10',
+        complement: null,
+        district: 'Bela Vista',
+        city: 'São Paulo',
+        state: 'SP',
+        ibge: null,
+      },
+      shippingServiceId: 1,
+      expectedTotal: 120,
+    });
+
+    expect(mockCepLookup).toHaveBeenCalledWith('01310100');
+    expect(mockCepLookup.mock.invocationCallOrder[0]).toBeLessThan(
+      (db.transaction as jest.Mock).mock.invocationCallOrder[0],
+    );
+    expect(mockTx.orm.public.OrderShippingAddress.create).toHaveBeenCalledWith(
+      expect.objectContaining({ ibge: '3550308' }),
+    );
   });
 
   it('does not invalidate catalog cache if stock check fails and transaction aborts', async () => {

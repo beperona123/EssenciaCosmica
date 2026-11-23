@@ -150,6 +150,7 @@ async function seedDispatchableOrder(quotePrice = '15.00'): Promise<string> {
     district: 'Centro',
     city: 'Rio de Janeiro',
     state: 'RJ',
+    ibge: '3304557',
     createdAt: new Date(),
   });
 

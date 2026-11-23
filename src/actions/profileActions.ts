@@ -229,9 +229,9 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
 
     // Before any write: a CEP rejection must not leave cpf/phone saved
     // without an address (address-cep-autofill D3).
-    await AddressService.assertMatchesCep({ cep: details.cep, city: details.city, state: details.state });
+    const cepMatch = await AddressService.assertMatchesCep({ cep: details.cep, city: details.city, state: details.state });
 
-    await ProfileService.completeProfile(user.userId, details);
+    await ProfileService.completeProfile(user.userId, { ...details, ibge: cepMatch?.ibge ?? null });
 
     // Reissue the access token now that cpf/phone/address are all on file, so
     // the `/carrinho` edge gate (which reads the JWT only) sees the profile as

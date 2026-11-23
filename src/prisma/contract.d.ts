@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'c9e1e42c29bc4cd27e6b6255d03ab6d883e0e4f52ec8a245e2062d77a1582083'>;
+  StorageHashBase<'8788fe12d060638167a3893a0a34b2d0c6e2c318ce985357bacf803955968849'>;
 export type ExecutionHash =
   ExecutionHashBase<'acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9'>;
 export type ProfileHash =
@@ -255,6 +255,7 @@ export type FieldOutputTypes = {
       readonly district: CodecTypes['pg/text@1']['output'];
       readonly city: CodecTypes['pg/text@1']['output'];
       readonly state: CodecTypes['pg/text@1']['output'];
+      readonly ibge: CodecTypes['pg/text@1']['output'] | null;
       readonly isMain: CodecTypes['pg/bool@1']['output'];
     };
     readonly AdminTask: {
@@ -413,6 +414,7 @@ export type FieldOutputTypes = {
       readonly district: CodecTypes['pg/text@1']['output'];
       readonly city: CodecTypes['pg/text@1']['output'];
       readonly state: CodecTypes['pg/text@1']['output'];
+      readonly ibge: CodecTypes['pg/text@1']['output'] | null;
       readonly complement: CodecTypes['pg/text@1']['output'] | null;
       readonly sourceAddressId: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: TimestampString<3>;
@@ -721,6 +723,7 @@ export type FieldInputTypes = {
       readonly district: CodecTypes['pg/text@1']['input'];
       readonly city: CodecTypes['pg/text@1']['input'];
       readonly state: CodecTypes['pg/text@1']['input'];
+      readonly ibge: CodecTypes['pg/text@1']['input'] | null;
       readonly isMain: CodecTypes['pg/bool@1']['input'];
     };
     readonly AdminTask: {
@@ -879,6 +882,7 @@ export type FieldInputTypes = {
       readonly district: CodecTypes['pg/text@1']['input'];
       readonly city: CodecTypes['pg/text@1']['input'];
       readonly state: CodecTypes['pg/text@1']['input'];
+      readonly ibge: CodecTypes['pg/text@1']['input'] | null;
       readonly complement: CodecTypes['pg/text@1']['input'] | null;
       readonly sourceAddressId: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
@@ -1182,6 +1186,7 @@ export type StorageColumnTypes = {
       readonly city: CodecTypes['pg/text@1']['output'];
       readonly complement: CodecTypes['pg/text@1']['output'] | null;
       readonly district: CodecTypes['pg/text@1']['output'];
+      readonly ibge: CodecTypes['pg/text@1']['output'] | null;
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly isMain: CodecTypes['pg/bool@1']['output'];
       readonly number: CodecTypes['pg/text@1']['output'];
@@ -1339,6 +1344,7 @@ export type StorageColumnTypes = {
       readonly complement: CodecTypes['pg/text@1']['output'] | null;
       readonly createdAt: TimestampString<3>;
       readonly district: CodecTypes['pg/text@1']['output'];
+      readonly ibge: CodecTypes['pg/text@1']['output'] | null;
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly number: CodecTypes['pg/text@1']['output'];
       readonly orderId: CodecTypes['pg/text@1']['output'];
@@ -1648,6 +1654,7 @@ export type StorageColumnInputTypes = {
       readonly city: CodecTypes['pg/text@1']['input'];
       readonly complement: CodecTypes['pg/text@1']['input'] | null;
       readonly district: CodecTypes['pg/text@1']['input'];
+      readonly ibge: CodecTypes['pg/text@1']['input'] | null;
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly isMain: CodecTypes['pg/bool@1']['input'];
       readonly number: CodecTypes['pg/text@1']['input'];
@@ -1805,6 +1812,7 @@ export type StorageColumnInputTypes = {
       readonly complement: CodecTypes['pg/text@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly district: CodecTypes['pg/text@1']['input'];
+      readonly ibge: CodecTypes['pg/text@1']['input'] | null;
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly number: CodecTypes['pg/text@1']['input'];
       readonly orderId: CodecTypes['pg/text@1']['input'];
@@ -2171,6 +2179,11 @@ type ContractBase = Omit<
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                };
+                readonly ibge: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                 };
                 readonly isMain: {
                   readonly nativeType: 'bool';
@@ -3144,6 +3157,11 @@ type ContractBase = Omit<
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
+                };
+                readonly ibge: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
                 };
                 readonly complement: {
                   readonly nativeType: 'text';
@@ -5177,6 +5195,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly ibge: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly isMain: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/bool@1' };
@@ -5216,6 +5238,7 @@ type ContractBase = Omit<
                 readonly district: { readonly column: 'district' };
                 readonly city: { readonly column: 'city' };
                 readonly state: { readonly column: 'state' };
+                readonly ibge: { readonly column: 'ibge' };
                 readonly isMain: { readonly column: 'isMain' };
               };
             };
@@ -6272,6 +6295,10 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly ibge: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
               readonly complement: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -6328,6 +6355,7 @@ type ContractBase = Omit<
                 readonly district: { readonly column: 'district' };
                 readonly city: { readonly column: 'city' };
                 readonly state: { readonly column: 'state' };
+                readonly ibge: { readonly column: 'ibge' };
                 readonly complement: { readonly column: 'complement' };
                 readonly sourceAddressId: { readonly column: 'sourceAddressId' };
                 readonly createdAt: { readonly column: 'createdAt' };

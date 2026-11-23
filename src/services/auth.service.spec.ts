@@ -132,6 +132,7 @@ describe('AuthService', () => {
     mockedDb.orm.public.User.create.mockResolvedValue({ id: '1', role: 'CUSTOMER', name: 'Test User', authProvider: 'LOCAL', cpf: null, phone: '11999' });
     // Default: no Address row on file (profile incomplete unless a test overrides this).
     mockedDb.orm.public.Address.where.mockReturnValue({ first: jest.fn().mockResolvedValue(null) });
+    mockedDb.orm.public.Address.create.mockResolvedValue({});
     mockedDb.orm.public.Session.where.mockReturnValue(makeSessionWhere());
     mockedDb.orm.public.Session.create.mockResolvedValue({});
     (NoticeLimiter.shouldSend as jest.Mock).mockResolvedValue(true);
@@ -145,7 +146,7 @@ describe('AuthService', () => {
         orm: {
           public: {
             User: { where: mockedDb.orm.public.User.where, create: mockedDb.orm.public.User.create },
-            Address: { create: jest.fn().mockResolvedValue({}) },
+            Address: { create: mockedDb.orm.public.Address.create },
             Session: { create: mockedDb.orm.public.Session.create, where: mockedDb.orm.public.Session.where },
           },
         },
@@ -420,6 +421,17 @@ describe('AuthService', () => {
       await expect(AuthService.register(validData, 'some-token')).rejects.toThrow('O estado não corresponde ao CEP.');
       expect(mockAssertMatchesCep).toHaveBeenCalledWith(validData.address);
       expect(redis.del).not.toHaveBeenCalledWith('register_token:some-token');
+    });
+
+    it('persists Address.ibge returned by assertMatchesCep (and null when unavailable)', async () => {
+      (redis.get as jest.Mock).mockResolvedValue('new@test.com');
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(null) });
+      mockAssertMatchesCep.mockResolvedValueOnce({ ibge: '3550308' });
+
+      await AuthService.register(validData, 'some-token');
+      expect(mockedDb.orm.public.Address.create).toHaveBeenCalledWith(
+        expect.objectContaining({ ibge: '3550308' }),
+      );
     });
   });
 

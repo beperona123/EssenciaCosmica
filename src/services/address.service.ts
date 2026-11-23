@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { NotFoundError, ConflictError, ValidationError } from '@/lib/errors';
 import { CepService } from '@/services/address/cep.service';
+import { normalizeIbge } from '@/services/address/resolveIbge';
 import { normalizePlace } from '@/lib/normalizePlace';
 import type { OwnedAddress } from '@/services/orders/orders.types';
 import { logError, logWarn } from '@/lib/log';
@@ -44,12 +45,12 @@ export class AddressService {
    * legitimately correct the neighbourhood. When the lookup is unavailable the
    * address is accepted — an outage must never block a purchase.
    */
-  static async assertMatchesCep(address: { cep: string; city: string; state: string }): Promise<void> {
+  static async assertMatchesCep(address: { cep: string; city: string; state: string }): Promise<{ ibge: string | null }> {
     const result = await CepService.lookup(address.cep);
     if (!result.ok) {
       if (result.error.kind === 'NOT_FOUND') throw new ValidationError('CEP não encontrado.');
       logError('AddressService', 'CEP lookup unavailable; accepting the address unchecked.');
-      return;
+      return { ibge: null };
     }
     const cepState = result.value.state;
     if (cepState !== address.state.trim().toUpperCase()) {
@@ -62,6 +63,7 @@ export class AddressService {
     if (normalizePlace(result.value.city) !== normalizePlace(address.city)) {
       logWarn('AddressService', 'City differs from the CEP lookup; accepted as the buyer typed it.');
     }
+    return { ibge: normalizeIbge(result.value.ibge) };
   }
 
   static async getUserAddresses(userId: string): Promise<CustomerAddress[]> {
@@ -80,7 +82,7 @@ export class AddressService {
       throw new ConflictError('Limite máximo de 6 endereços atingido');
     }
 
-    await AddressService.assertMatchesCep(data);
+    const cepMatch = await AddressService.assertMatchesCep(data);
 
     const isFirstAddress = userAddresses === 0;
     const shouldBeMain = isFirstAddress || Boolean(data.isMain);
@@ -93,6 +95,7 @@ export class AddressService {
     return db.orm.public.Address.create({
       id: crypto.randomUUID(),
       ...data,
+      ibge: cepMatch?.ibge ?? null,
       userId,
       isMain: shouldBeMain,
     });
@@ -110,8 +113,10 @@ export class AddressService {
       city: data.city ?? address.city,
       state: data.state ?? address.state,
     };
+    let resolvedIbge: string | null | undefined;
     if (next.cep !== address.cep || next.city !== address.city || next.state !== address.state) {
-      await AddressService.assertMatchesCep(next);
+      const cepMatch = await AddressService.assertMatchesCep(next);
+      resolvedIbge = cepMatch?.ibge ?? null;
     }
 
     if (data.isMain && !address.isMain) {
@@ -120,8 +125,8 @@ export class AddressService {
 
     // Only the fields actually sent change — an absent (undefined) field is left as is.
     const changes = Object.fromEntries(
-      Object.entries(data).filter(([, value]) => value !== undefined),
-    ) as Partial<CreateAddressDTO>;
+      Object.entries({ ...data, ...(resolvedIbge !== undefined ? { ibge: resolvedIbge } : {}) }).filter(([, value]) => value !== undefined),
+    ) as Partial<CreateAddressDTO> & { ibge?: string | null };
     // `update({})` issues no statement and resolves to null; keep returning the address.
     if (Object.keys(changes).length === 0) return address;
     return db.orm.public.Address.where({ id: addressId }).update(changes);

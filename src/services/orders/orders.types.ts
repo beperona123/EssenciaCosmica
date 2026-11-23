@@ -72,6 +72,7 @@ export interface OwnedAddress {
   readonly district: string;
   readonly city: string;
   readonly state: string;
+  readonly ibge?: string | null;
 }
 
 /** Everything `createOrder` needs beyond `priceCart`'s inputs. */

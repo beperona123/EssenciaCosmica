@@ -2,13 +2,25 @@ import { ValidationError } from '@/lib/errors';
 import { AddressService } from './address.service';
 
 const mockAddressAll = jest.fn();
-const mockAddressWhere = jest.fn((..._args: unknown[]) => ({ all: mockAddressAll }));
+const mockAddressFirst = jest.fn();
+const mockAddressUpdate = jest.fn();
+const mockAddressUpdateAndCount = jest.fn();
+const mockAddressAggregate = jest.fn().mockResolvedValue({ count: 0 });
+const mockAddressCreate = jest.fn();
+const mockAddressWhere = jest.fn((..._args: unknown[]) => ({
+  all: mockAddressAll,
+  first: mockAddressFirst,
+  update: mockAddressUpdate,
+  updateAndCount: mockAddressUpdateAndCount,
+  aggregate: mockAddressAggregate,
+}));
 jest.mock('@/prisma/db', () => ({
   db: {
     orm: {
       public: {
         Address: {
           where: (...args: unknown[]) => mockAddressWhere(...args),
+          create: (...args: unknown[]) => mockAddressCreate(...args),
         },
       },
     },
@@ -26,6 +38,7 @@ const SANTA_BARBARA = {
   neighborhood: '',
   city: "Santa Bárbara d'Oeste",
   state: 'SP',
+  ibge: '3545803',
 };
 
 describe('AddressService.assertMatchesCep', () => {
@@ -36,16 +49,16 @@ describe('AddressService.assertMatchesCep', () => {
 
     await expect(
       AddressService.assertMatchesCep({ cep: '13450-000', city: '  santa barbara d’oeste ', state: 'sp' }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ ibge: '3545803' });
     expect(mockLookup).toHaveBeenCalledWith('13450-000');
   });
 
   it('treats hyphens and spaces in a city name alike ("Embu Guaçu" is "Embu-Guaçu")', async () => {
-    mockLookup.mockResolvedValue({ ok: true, value: { ...SANTA_BARBARA, city: 'Embu-Guaçu' } });
+    mockLookup.mockResolvedValue({ ok: true, value: { ...SANTA_BARBARA, city: 'Embu-Guaçu', ibge: '3515103' } });
 
     await expect(
       AddressService.assertMatchesCep({ cep: '06900-000', city: 'Embu Guaçu', state: 'SP' }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ ibge: '3515103' });
   });
 
   it("rejects a UF that differs from the CEP, naming the CEP's UF", async () => {
@@ -62,7 +75,7 @@ describe('AddressService.assertMatchesCep', () => {
 
     await expect(
       AddressService.assertMatchesCep({ cep: '13450-000', city: 'Campinas', state: 'SP' }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ ibge: '3545803' });
 
     expect(warnSpy).toHaveBeenCalledTimes(1);
     const logged = warnSpy.mock.calls.flat().join(' ');
@@ -84,7 +97,7 @@ describe('AddressService.assertMatchesCep', () => {
 
     await expect(
       AddressService.assertMatchesCep({ cep: '01310-100', city: 'Qualquer', state: 'SP' }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ ibge: null });
     expect(errorSpy).toHaveBeenCalled();
     const logged = errorSpy.mock.calls.flat().join(' ');
     expect(logged).not.toContain('01310-100');
@@ -107,6 +120,7 @@ describe('AddressService.getUserAddresses', () => {
         district: 'Centro',
         city: 'São Paulo',
         state: 'SP',
+        ibge: '3550308',
         isMain: false,
         internalFlag: 'secret',
       },
@@ -120,6 +134,7 @@ describe('AddressService.getUserAddresses', () => {
         district: 'Sé',
         city: 'São Paulo',
         state: 'SP',
+        ibge: '3550308',
         isMain: true,
         internalFlag: 'secret',
       },
@@ -144,6 +159,82 @@ describe('AddressService.getUserAddresses', () => {
         'street',
       ]);
       expect('userId' in addr).toBe(false);
+      expect('ibge' in addr).toBe(false);
     }
+  });
+});
+
+describe('AddressService IBGE persistence on createAddress / updateAddress', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockLookup.mockReset();
+    mockAddressAggregate.mockResolvedValue({ count: 0 });
+  });
+
+  it('persists ibge returned by assertMatchesCep on createAddress (and null when unavailable)', async () => {
+    mockAddressAll.mockResolvedValue([]);
+    mockLookup.mockResolvedValueOnce({ ok: true, value: SANTA_BARBARA });
+    mockAddressCreate.mockImplementation(async (row: Record<string, unknown>) => ({ ...row }));
+
+    await AddressService.createAddress('user-1', {
+      cep: '13450-000',
+      street: 'Rua 1',
+      number: '10',
+      district: 'Centro',
+      city: "Santa Bárbara d'Oeste",
+      state: 'SP',
+    });
+
+    expect(mockAddressCreate).toHaveBeenCalledWith(expect.objectContaining({ ibge: '3545803' }));
+
+    mockLookup.mockResolvedValueOnce({ ok: false, error: { kind: 'UNAVAILABLE' } });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await AddressService.createAddress('user-1', {
+      cep: '13450-000',
+      street: 'Rua 1',
+      number: '10',
+      district: 'Centro',
+      city: "Santa Bárbara d'Oeste",
+      state: 'SP',
+    });
+    expect(mockAddressCreate).toHaveBeenLastCalledWith(expect.objectContaining({ ibge: null }));
+    jest.restoreAllMocks();
+  });
+
+  it('updates ibge when CEP changes and leaves ibge untouched when CEP/city/UF stay identical', async () => {
+    mockAddressFirst.mockResolvedValue({
+      id: 'addr-1',
+      userId: 'user-1',
+      cep: '01310-100',
+      city: 'São Paulo',
+      state: 'SP',
+      ibge: '3550308',
+      isMain: true,
+    });
+    mockLookup.mockResolvedValueOnce({
+      ok: true,
+      value: { ...SANTA_BARBARA, cep: '20040020', city: 'Rio de Janeiro', state: 'RJ', ibge: '3304557' },
+    });
+    mockAddressUpdate.mockImplementation(async (patch: Record<string, unknown>) => ({ id: 'addr-1', ...patch }));
+
+    await AddressService.updateAddress('user-1', 'addr-1', {
+      cep: '20040-020',
+      city: 'Rio de Janeiro',
+      state: 'RJ',
+    });
+    expect(mockAddressUpdate).toHaveBeenCalledWith(expect.objectContaining({ ibge: '3304557' }));
+
+    mockAddressUpdate.mockClear();
+    await AddressService.updateAddress('user-1', 'addr-1', { number: '200' });
+    expect(mockLookup).toHaveBeenCalledTimes(1);
+    expect(mockAddressUpdate).toHaveBeenCalledWith({ number: '200' });
+  });
+
+  it('normalizes invalid non-7-digit ibge codes to null in assertMatchesCep', async () => {
+    mockLookup.mockResolvedValueOnce({ ok: true, value: { ...SANTA_BARBARA, ibge: '35458' } });
+
+    await expect(
+      AddressService.assertMatchesCep({ cep: '13450-000', city: "Santa Bárbara d'Oeste", state: 'SP' }),
+    ).resolves.toEqual({ ibge: null });
   });
 });

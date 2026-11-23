@@ -139,6 +139,13 @@
                   "kind": "scalar"
                 }
               },
+              "ibge": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -227,6 +234,9 @@
                 },
                 "district": {
                   "column": "district"
+                },
+                "ibge": {
+                  "column": "ibge"
                 },
                 "id": {
                   "column": "id"
@@ -1876,6 +1886,13 @@
                   "kind": "scalar"
                 }
               },
+              "ibge": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
               "id": {
                 "nullable": false,
                 "type": {
@@ -1988,6 +2005,9 @@
                 },
                 "district": {
                   "column": "district"
+                },
+                "ibge": {
+                  "column": "ibge"
                 },
                 "id": {
                   "column": "id"
@@ -5253,6 +5273,11 @@
                   "nativeType": "text",
                   "nullable": false
                 },
+                "ibge": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
+                },
                 "id": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -6541,6 +6566,11 @@
                   "codecId": "pg/text@1",
                   "nativeType": "text",
                   "nullable": false
+                },
+                "ibge": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": true
                 },
                 "id": {
                   "codecId": "pg/text@1",
@@ -8995,7 +9025,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "c9e1e42c29bc4cd27e6b6255d03ab6d883e0e4f52ec8a245e2062d77a1582083"
+    "storageHash": "8788fe12d060638167a3893a0a34b2d0c6e2c318ce985357bacf803955968849"
   },
   "execution": {
     "executionHash": "acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9",
