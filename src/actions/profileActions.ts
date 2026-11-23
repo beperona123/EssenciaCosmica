@@ -7,6 +7,7 @@ import { getUserAction } from './authActions';
 import { AuthenticationError } from '@/lib/errors';
 import { validationErrorFromZod } from '@/lib/zodValidationError';
 import { toActionError } from '@/lib/actionError';
+import { reportError } from '@/lib/monitoring/reportError';
 import { cookies, headers } from 'next/headers';
 import { updatePersonalDataSchema, changePasswordSchema, requestEmailChangeSchema, confirmEmailChangeSchema } from '@/schemas/profile.schema';
 import { EmailChangeService } from '@/services/auth/emailChange.service';
@@ -30,9 +31,9 @@ import { logError } from '@/lib/log';
  * to keep, and gets no fresh token.
  *
  * The change has already committed when this runs, so a failure here is logged
- * rather than reported: the buyer would otherwise retry a change that is done
- * (a spent code, an old password that no longer matches) and only has to sign
- * in again.
+ * and reported to the error tracker, but not surfaced to the buyer: the buyer
+ * would otherwise retry a change that is done (a spent code, an old password
+ * that no longer matches) and only has to sign in again.
  */
 async function keepThisDeviceSignedIn(userId: string, refreshToken: string | undefined): Promise<void> {
   try {
@@ -42,6 +43,7 @@ async function keepThisDeviceSignedIn(userId: string, refreshToken: string | und
     cookieStore.set(ACCESS_TOKEN_COOKIE, accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
   } catch (error) {
     logError('profileActions', 'access cookie not reissued after a credential change', error);
+    reportError(error, { surface: 'action', where: 'keepThisDeviceSignedIn' });
   }
 }
 

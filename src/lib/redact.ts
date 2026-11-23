@@ -15,7 +15,7 @@ const CPF_PATTERN = /(?:\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b)/g;
 const PHONE_PATTERN =
   /(?:\+55[\s-]?)?(?:\(?\d{2}\)?[\s-]?)?9\d{4}[-\s]?\d{4}\b|(?:\+55[\s-]?)?\(?\d{2}\)?[\s-]?\d{4}[-\s]?\d{4}\b/g;
 
-function isSensitiveKey(key: string, value: unknown): boolean {
+export function isSensitiveKey(key: string, value: unknown): boolean {
   if (SENSITIVE_KEY_PATTERN.test(key)) {
     return true;
   }

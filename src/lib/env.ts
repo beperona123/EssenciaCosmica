@@ -106,6 +106,7 @@ const pixExpiry = {
 };
 
 const S3_ENDPOINT_NOT_IN_TEST = 'não permitido em APP_ENV=test; testes usam MOCK_S3';
+const SENTRY_DSN_ONLY_IN_PUBLIC_TIERS = 'não permitido em dev nem test; só staging e production reportam erros';
 const API_BASE_NOT_IN_PRODUCTION = 'não permitido em produção; o endpoint vem do APP_ENV';
 
 /** Staging and production object storage (Cloudflare R2) requires a public https endpoint when configured. */
@@ -144,6 +145,7 @@ const tierSchemas = {
     S3_ENDPOINT: optional,
     SUPERFRETE_API_BASE: sandboxSuperFreteApiBase,
     DADOSJAH_API_BASE: optional,
+    SENTRY_DSN: forbidden(SENTRY_DSN_ONLY_IN_PUBLIC_TIERS),
   }),
   test: z.object({
     APP_ENV: z.literal('test'),
@@ -156,6 +158,7 @@ const tierSchemas = {
     S3_ENDPOINT: forbidden(S3_ENDPOINT_NOT_IN_TEST),
     SUPERFRETE_API_BASE: sandboxSuperFreteApiBase,
     DADOSJAH_API_BASE: optional,
+    SENTRY_DSN: forbidden(SENTRY_DSN_ONLY_IN_PUBLIC_TIERS),
   }),
   staging: z.object({
     APP_ENV: z.literal('staging'),
@@ -170,6 +173,7 @@ const tierSchemas = {
     S3_ENDPOINT: publicS3Endpoint,
     SUPERFRETE_API_BASE: sandboxSuperFreteApiBase,
     DADOSJAH_API_BASE: optional,
+    SENTRY_DSN: optional,
   }),
   production: z.object({
     APP_ENV: z.literal('production'),
@@ -184,6 +188,7 @@ const tierSchemas = {
     S3_ENDPOINT: publicS3Endpoint,
     SUPERFRETE_API_BASE: forbidden(API_BASE_NOT_IN_PRODUCTION),
     DADOSJAH_API_BASE: forbidden(API_BASE_NOT_IN_PRODUCTION),
+    SENTRY_DSN: optional,
   }),
 } satisfies Record<AppTier, z.ZodType>;
 

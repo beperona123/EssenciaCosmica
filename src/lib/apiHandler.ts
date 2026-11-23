@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { logServerError, toClientError } from './errors';
+import { reportError } from './monitoring/reportError';
 import { assertBodyWithinCap } from './requestBodyCap';
 import { isNeverCacheApiRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
 
@@ -43,7 +44,11 @@ export function apiHandler<C = { params: Promise<Record<string, string | string[
       // Only the user-facing fields leave; a server-side failure's internal
       // message goes to the log (`user-safe-error-messages` D2).
       const { status, body, isServerSide } = toClientError(error);
-      if (isServerSide) logServerError('API Error', `${req.method} ${pathname}`, error);
+      if (isServerSide) {
+        const where = `${req.method} ${pathname}`;
+        logServerError('API Error', where, error);
+        reportError(error, { surface: 'api', where });
+      }
       const res = NextResponse.json(body, { status });
       if (shouldNeverCache) {
         setNeverCacheHeaders(res);
