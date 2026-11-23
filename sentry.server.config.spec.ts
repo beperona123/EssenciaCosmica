@@ -9,9 +9,13 @@
 import * as Sentry from '@sentry/nextjs';
 import { serializeEnvelope, type Envelope } from '@sentry/core';
 import { reportError } from '@/lib/monitoring/reportError';
+import { NotFoundError, ValidationError } from '@/lib/errors';
 import { initServerMonitoring } from './sentry.server.config';
 
 const DSN = 'https://k@example.test/1';
+
+// Every init adds process listeners (the SDK never removes them); the stale ones ignore events once their client is closed.
+process.setMaxListeners(100);
 
 type Sent = Envelope[];
 
@@ -66,13 +70,15 @@ describe('initServerMonitoring', () => {
     expect(Sentry.getClient()).toBe(client);
   });
 
-  it('keeps tracing off and turns off the integrations that collect on their own', () => {
+  it('keeps tracing sampled at zero and turns off the integrations that collect on their own', () => {
     initServerMonitoring({ APP_ENV: 'staging', SENTRY_DSN: DSN }, { transport: memoryTransport([]) });
 
     const options = Sentry.getClient()?.getOptions();
     const names = options?.integrations.map((integration) => integration.name) ?? [];
-    expect(options?.tracesSampleRate).toBeUndefined();
-    expect(options?.tracesSampler).toBeUndefined();
+    // A sampler that always answers 0: the env rate and an incoming sampled trace both lose to it.
+    expect(typeof options?.tracesSampler).toBe('function');
+    expect(resolvedOptions().spotlight).toBe(false);
+    expect(options?.debug).toBe(false);
     expect(options?.sendClientReports).toBe(false);
     // Outbound URL breadcrumbs and trace headers to third parties, console output, locals, sessions.
     for (const off of ['Console', 'Http', 'NodeFetch', 'LocalVariablesAsync', 'LocalVariables', 'ProcessSession', 'Postgres', 'Redis']) {
@@ -175,5 +181,159 @@ describe('what the server SDK sends (real SDK, in-memory transport)', () => {
     for (const forbidden of ['transaction', 'span', 'session', 'sessions', 'client_report', 'log', 'metric']) {
       expect(types).not.toContain(forbidden);
     }
+  });
+});
+
+function events(sent: Sent): Record<string, unknown>[] {
+  return sent.flatMap(([, items]) => items.filter(([header]) => header.type === 'event').map(([, payload]) => payload as Record<string, unknown>));
+}
+
+/** Next's router-server registers its own `uncaughtException` listener; with none, the SDK would exit the process. */
+const nextLikeListener = () => undefined;
+/** `process.emit` has no overload for `uncaughtException`; the plain emitter view does. */
+const emitter: NodeJS.EventEmitter = process;
+
+/** The options the SDK resolved, read as plain data: `spotlight` is not on the public type. */
+function resolvedOptions(): Record<string, unknown> {
+  return { ...Sentry.getClient()?.getOptions() };
+}
+
+describe('what the process-level listeners may report (real SDK, in-memory transport)', () => {
+  beforeEach(() => {
+    process.on('uncaughtException', nextLikeListener);
+  });
+  afterEach(async () => {
+    process.off('uncaughtException', nextLikeListener);
+    await reset();
+  });
+
+  function start(sent: Sent): void {
+    initServerMonitoring({ APP_ENV: 'staging', SENTRY_DSN: DSN }, { transport: memoryTransport(sent) });
+  }
+
+  const expected: [string, () => unknown][] = [
+    ['a validation error (400)', () => new ValidationError('CPF invalido')],
+    ['a not found error (404)', () => new NotFoundError('Pedido')],
+    ['a Next redirect', () => Object.assign(new Error('NEXT_REDIRECT'), { digest: 'NEXT_REDIRECT;replace;/login;307;' })],
+    ['a Next not found', () => Object.assign(new Error('NEXT_NOT_FOUND'), { digest: 'NEXT_HTTP_ERROR_FALLBACK;404' })],
+    ['a hanging promise rejection', () => Object.assign(new Error('hanging'), { digest: 'HANGING_PROMISE_REJECTION' })],
+  ];
+
+  it.each(expected)('does not report %s that escapes as an unhandled rejection', async (_name, make) => {
+    const sent: Sent = [];
+    start(sent);
+
+    process.emit('unhandledRejection', make(), Promise.resolve());
+    await Sentry.flush(2000);
+
+    expect(events(sent)).toEqual([]);
+  });
+
+  it.each(expected)('does not report %s that escapes as an uncaught exception', async (_name, make) => {
+    const sent: Sent = [];
+    start(sent);
+
+    emitter.emit('uncaughtException', make(), 'uncaughtException');
+    await Sentry.flush(2000);
+
+    expect(events(sent)).toEqual([]);
+  });
+
+  it('still reports an unexpected unhandled rejection, once and scrubbed', async () => {
+    const sent: Sent = [];
+    start(sent);
+
+    process.emit('unhandledRejection', new Error('falha para maria@example.com'), Promise.resolve());
+    await Sentry.flush(2000);
+
+    expect(events(sent)).toHaveLength(1);
+    expect(serializeEnvelope(sent[0])).not.toContain('maria@example.com');
+  });
+
+  it('still reports an unexpected uncaught exception, without exiting while another listener exists', async () => {
+    const sent: Sent = [];
+    const exit = jest.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    start(sent);
+
+    emitter.emit('uncaughtException', new Error('boom'), 'uncaughtException');
+    await Sentry.flush(2000);
+
+    expect(events(sent)).toHaveLength(1);
+    expect(exit).not.toHaveBeenCalled();
+    exit.mockRestore();
+  });
+
+  it('does not print the raw rejection reason: Next logs it, and its own logger redacts', async () => {
+    const printed = [jest.spyOn(console, 'error'), jest.spyOn(console, 'warn'), jest.spyOn(console, 'log')].map((spy) =>
+      spy.mockImplementation(() => undefined),
+    );
+    const write = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    start([]);
+
+    process.emit('unhandledRejection', new Error('falha para maria@example.com cpf 123.456.789-09'), Promise.resolve());
+    await Sentry.flush(2000);
+
+    const output = [...printed.flatMap((spy) => spy.mock.calls), ...write.mock.calls].flat().join(' ');
+    expect(output).not.toContain('maria@example.com');
+    expect(output).not.toContain('123.456.789-09');
+    for (const spy of [...printed, write]) spy.mockRestore();
+  });
+});
+
+describe('what the SDK reads from the environment on its own (real SDK, in-memory transport)', () => {
+  const NAMES = ['SENTRY_TRACES_SAMPLE_RATE', 'SENTRY_SPOTLIGHT', 'SENTRY_DEBUG'] as const;
+  const saved: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    for (const name of NAMES) saved[name] = process.env[name];
+    process.env.SENTRY_TRACES_SAMPLE_RATE = '1';
+    process.env.SENTRY_SPOTLIGHT = 'true';
+    process.env.SENTRY_DEBUG = 'true';
+  });
+  afterEach(async () => {
+    for (const name of NAMES) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
+    await reset();
+  });
+
+  it('keeps spotlight and debug off, and tracing out of the default integrations', () => {
+    initServerMonitoring({ APP_ENV: 'staging', SENTRY_DSN: DSN }, { transport: memoryTransport([]) });
+
+    const options = Sentry.getClient()?.getOptions();
+    const names = options?.integrations.map((integration) => integration.name) ?? [];
+    expect(resolvedOptions().spotlight).toBe(false);
+    expect(options?.debug).toBe(false);
+    for (const traced of ['Postgres', 'Redis', 'Http', 'NodeFetch', 'Connect', 'Mysql', 'Mongo', 'GraphQL']) {
+      expect(names).not.toContain(traced);
+    }
+  });
+
+  it('sends only the error event, never a transaction or a span, even with a sample rate of 1', async () => {
+    const sent: Sent = [];
+    initServerMonitoring({ APP_ENV: 'staging', SENTRY_DSN: DSN }, { transport: memoryTransport(sent) });
+
+    Sentry.startSpan({ name: 'GET /pedido/[id]', op: 'http.server' }, () => {
+      Sentry.startSpan({ name: 'select', op: 'db.query' }, () => undefined);
+      reportError(new Error('boom'), { surface: 'render', where: 'render /pedido/[id]' });
+    });
+    await Sentry.flush(2000);
+    await Sentry.close();
+
+    expect(itemTypes(sent)).toEqual(['event']);
+  });
+
+  it('ignores a sampled decision inherited from an incoming trace header', async () => {
+    const sent: Sent = [];
+    initServerMonitoring({ APP_ENV: 'staging', SENTRY_DSN: DSN }, { transport: memoryTransport(sent) });
+
+    Sentry.continueTrace({ sentryTrace: '0123456789abcdef0123456789abcdef-0123456789abcdef-1', baggage: undefined }, () => {
+      Sentry.startSpan({ name: 'GET /pedido/[id]', op: 'http.server' }, () => undefined);
+    });
+    await Sentry.flush(2000);
+    await Sentry.close();
+
+    expect(itemTypes(sent)).toEqual([]);
   });
 });

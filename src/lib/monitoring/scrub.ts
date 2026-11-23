@@ -42,8 +42,31 @@ const STRUCTURAL_CONTEXTS = new Set(['runtime', 'os', 'browser']);
 
 const ABSOLUTE_URL_QUERY = /(https?:\/\/[^\s?#"'<>()]+)[?#][^\s"'<>)]*/gi;
 const RELATIVE_URL_QUERY = /(\/[\w\-./%~]*)\?[^\s"'#<>)]*/g;
-/** A cookie or session pair quoted in text (`sessionid=...`, `JSESSIONID=...`, `connect.sid=...`): the name stays, the value goes. */
-const SESSION_PAIR = /\b((?:[\w.-]*(?:session|cookie|csrf|xsrf)[\w.-]*|(?:[\w-]*[._-])?sid)=)[^\s;&"',]+/gi;
+/**
+ * A cookie or session pair quoted in text (`sessionid=...`, `JSESSIONID=...`, `connect.sid=...`).
+ * Linear by construction: the name pattern is anchored at the start of a run of name characters
+ * (so no start position inside a run is tried) and has no nested quantifier; whether the name
+ * is secret-bearing is decided afterwards on the matched text.
+ */
+const NAME_EQUALS = /(?<![\w.-])[\w.-]+=/g;
+const SESSION_NAME = /session|cookie|csrf|xsrf|(?:^|[._-])sid$/i;
+const PAIR_VALUE = /[^\s;&"',]+/y;
+
+/** `name=value` pairs whose name carries a session or cookie secret keep the name and lose the value. */
+function redactSessionPairs(input: string): string {
+  let out = '';
+  let last = 0;
+  for (const match of input.matchAll(NAME_EQUALS)) {
+    if (match.index < last || !SESSION_NAME.test(match[0].slice(0, -1))) continue;
+    const valueStart = match.index + match[0].length;
+    PAIR_VALUE.lastIndex = valueStart;
+    const value = PAIR_VALUE.exec(input);
+    if (value === null) continue;
+    out += input.slice(last, valueStart) + REDACTED;
+    last = valueStart + value[0].length;
+  }
+  return out + input.slice(last);
+}
 /** Postgres echoes the offending row (names, addresses) and the offending key value in its error text. */
 const FAILING_ROW = /(Failing row contains)[\s\S]*$/i;
 const KEY_VALUE = /(Key \([^)]*\)=)\([^)]*\)/gi;
@@ -109,8 +132,7 @@ function scrubString(input: string, walk: Walk): string {
 function scrubShort(input: string): string {
   const withoutQuery = input.replace(ABSOLUTE_URL_QUERY, '$1').replace(RELATIVE_URL_QUERY, '$1');
   const withoutRows = withoutQuery.replace(FAILING_ROW, `$1 ${REDACTED}`).replace(KEY_VALUE, `$1${REDACTED}`);
-  return redact(redactIpv6(withoutRows))
-    .replace(SESSION_PAIR, `$1${REDACTED}`)
+  return redactSessionPairs(redact(redactIpv6(withoutRows)))
     .replace(LOOSE_CPF, REDACTED)
     .replace(IPV4, REDACTED);
 }
