@@ -62,6 +62,50 @@ function money(n: number): string {
   return round2(n).toFixed(2);
 }
 
+function toCents(n: number): number {
+  return Math.max(0, Math.round(n * 100));
+}
+
+function centsToMoney(cents: number): string {
+  return (cents / 100).toFixed(2);
+}
+
+/**
+ * Distributes `totalCents` proportionally across items by gross cents with
+ * remainder cents placed on the last item so line sums equal `ICMSTot` to the cent
+ * (SEFAZ W08-10 / W10-10).
+ */
+function prorateCents(totalCents: number, itemGrossCents: readonly number[], capToGross = false): number[] {
+  if (itemGrossCents.length === 0) return [];
+  const grossSum = itemGrossCents.reduce((sum, g) => sum + Math.max(0, g), 0);
+  const target = capToGross
+    ? Math.min(Math.max(0, Math.round(totalCents)), grossSum)
+    : Math.max(0, Math.round(totalCents));
+  if (target === 0 || grossSum === 0) return itemGrossCents.map(() => 0);
+
+  const allocations = itemGrossCents.map((g, i) => {
+    if (i === itemGrossCents.length - 1) return 0;
+    const share = Math.floor((target * Math.max(0, g)) / grossSum);
+    return capToGross ? Math.min(share, Math.max(0, g)) : share;
+  });
+  let remainder = target - allocations.reduce((sum, a) => sum + a, 0);
+  const lastIdx = itemGrossCents.length - 1;
+  const lastGross = Math.max(0, itemGrossCents[lastIdx]);
+  if (!capToGross || remainder <= lastGross) {
+    allocations[lastIdx] = remainder;
+    return allocations;
+  }
+  allocations[lastIdx] = lastGross;
+  remainder -= lastGross;
+  for (let i = lastIdx - 1; i >= 0 && remainder > 0; i--) {
+    const room = Math.max(0, itemGrossCents[i]) - allocations[i];
+    const extra = Math.min(room, remainder);
+    allocations[i] += extra;
+    remainder -= extra;
+  }
+  return allocations;
+}
+
 /** `chDfe`/`nProt` present and `cStat` is the SEFAZ "authorized" code. */
 function isAuthorized(nfe: { cStat?: string | null; chDfe?: string | null }): boolean {
   return nfe.cStat === SEFAZ_AUTHORIZED_CSTAT && !!nfe.chDfe;
@@ -170,56 +214,86 @@ export class FiscalService {
 
     const address = order.shippingAddress as Record<string, unknown> | null | undefined;
     if (!address) throw new ValidationError('Pedido sem endereço de entrega.');
+    const recipientCpf = String(address.recipientCpf ?? '').trim();
+    if (!recipientCpf) {
+      throw new ValidationError('Pedido sem CPF do destinatário para emissão da NF-e.');
+    }
 
     const config = await getStoreConfig();
     const sameUf = String(config.uf ?? '').toUpperCase() === String(address.state ?? '').toUpperCase();
 
     const items = (order.orderItems ?? []) as Array<Record<string, unknown>>;
-    const det = items.map((item, index) => {
+    const preparedItems = items.map((item) => {
       const product = item.product as Record<string, unknown> | null | undefined;
       const ncm = product?.ncm as string | null | undefined;
       const cfop = product?.cfop as string | null | undefined;
       const originCode = product?.originCode as number | null | undefined;
-      if (!ncm || !cfop || originCode === null || originCode === undefined) {
+      if (!ncm || !cfop || !/^\d{4}$/.test(cfop) || originCode === null || originCode === undefined) {
         throw new ValidationError('produto sem classificação fiscal');
       }
       const unidadeComercial = (product?.unidadeComercial as string | null | undefined) ?? 'UN';
       const quantity = Number(item.quantity);
       const unitPrice = Number(item.price);
       const grossValue = round2(quantity * unitPrice);
-      const finalCfop = sameUf ? cfop : `6${cfop.slice(1)}`;
-
+      const finalCfop = `${sameUf ? '5' : '6'}${cfop.slice(1)}`;
       return {
-        nItem: index + 1,
-        prod: {
-          cProd: product?.id,
-          xProd: product?.name,
-          NCM: ncm,
-          CFOP: finalCfop,
-          uCom: unidadeComercial,
-          qCom: quantity,
-          vUnCom: unitPrice.toFixed(2),
-          vProd: grossValue.toFixed(2),
-        },
-        imposto: {
-          vTotTrib: '0.00',
-          ICMS: buildIcms(Number(config.regimeTributario), originCode),
-        },
+        product,
+        ncm,
+        finalCfop,
+        originCode,
+        unidadeComercial,
+        quantity,
+        unitPrice,
+        grossCents: toCents(grossValue),
       };
     });
 
     const shippingQuote = order.shippingQuote as Record<string, unknown> | null | undefined;
-    const vFrete = shippingQuote ? Number(shippingQuote.price) : 0;
-    const vProdTotal = det.reduce((sum, d) => sum + Number(d.prod.vProd), 0);
-    const vSeg = round2(Number(order.subtotal) - Number(order.discount));
+    const freightCents = shippingQuote ? toCents(Number(shippingQuote.price)) : 0;
+    const discountCents = toCents(Number(order.discount ?? 0));
+    const itemGrossCents = preparedItems.map((i) => i.grossCents);
+    const freightAlloc = prorateCents(freightCents, itemGrossCents);
+    const discountAlloc = prorateCents(discountCents, itemGrossCents, true);
+
+    const det = preparedItems.map((item, index) => ({
+      nItem: index + 1,
+      prod: {
+        cProd: item.product?.id,
+        xProd: item.product?.name,
+        NCM: item.ncm,
+        CFOP: item.finalCfop,
+        uCom: item.unidadeComercial,
+        qCom: item.quantity,
+        vUnCom: item.unitPrice.toFixed(2),
+        vProd: centsToMoney(item.grossCents),
+        vFrete: centsToMoney(freightAlloc[index] ?? 0),
+        vDesc: centsToMoney(discountAlloc[index] ?? 0),
+        indTot: 1,
+      },
+      imposto: {
+        vTotTrib: '0.00',
+        ICMS: buildIcms(Number(config.regimeTributario), item.originCode),
+        PIS: { CST: '99', vBC: '0.00', pPIS: '0.00', vPIS: '0.00' },
+        COFINS: { CST: '99', vBC: '0.00', pCOFINS: '0.00', vCOFINS: '0.00' },
+      },
+    }));
+
+    const vProdTotalCents = preparedItems.reduce((sum, item) => sum + item.grossCents, 0);
 
     return {
       versao: '4.00',
       ide: {
         tpAmb: nfeTpAmb(),
+        mod: 55,
         serie: config.nfeSerie,
+        tpNF: 1,
+        idDest: sameUf ? 1 : 2,
+        cMunFG: config.municipioIbge,
+        finNFe: 1,
         natOp: 'Venda',
         indFinal: 1,
+        indPres: 2,
+        indIntermed: 0,
       },
       emit: {
         CNPJ: config.cnpj,
@@ -240,7 +314,8 @@ export class FiscalService {
       },
       dest: {
         xNome: address.recipientName,
-        CPF: address.recipientCpf,
+        CPF: recipientCpf,
+        indIEDest: 9,
         enderDest: {
           xLgr: address.street,
           nro: address.number,
@@ -256,10 +331,12 @@ export class FiscalService {
         ICMSTot: {
           vBC: '0.00',
           vICMS: '0.00',
-          vProd: money(vProdTotal),
-          vFrete: money(vFrete),
-          vSeg: money(vSeg),
-          vDesc: money(Number(order.discount)),
+          vProd: centsToMoney(vProdTotalCents),
+          vFrete: centsToMoney(freightCents),
+          vSeg: '0.00',
+          vDesc: centsToMoney(discountCents),
+          vPIS: '0.00',
+          vCOFINS: '0.00',
           vNF: money(Number(order.total)),
         },
       },

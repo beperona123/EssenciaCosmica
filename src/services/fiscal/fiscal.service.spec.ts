@@ -184,8 +184,9 @@ describe('FiscalService', () => {
       expect(det[0].prod.CFOP).toBe('6102');
     });
 
-    it('keeps the CFOP as-is for a same-state sale', async () => {
+    it('normalizes CFOP leading digit to 5 for a same-state sale even if stored CFOP starts with 6', async () => {
       const order = orderFixture({
+        orderItems: [{ id: 'item-1', productId: 'prod-1', quantity: 1, price: '50.00', product: product({ cfop: '6102' }) }],
         shippingAddress: { ...orderFixture().shippingAddress, state: 'SP' },
       });
       mockDb.orm.public.Order.where.mockReturnValue(chain({ first: order }));
@@ -194,16 +195,94 @@ describe('FiscalService', () => {
 
       const det = payload.det as DetLine[];
       expect(det[0].prod.CFOP).toBe('5102');
+      expect((payload.ide as Record<string, unknown>).idDest).toBe(1);
     });
 
-    it('sets the freight value from the locked ShippingQuote and the insured value as subtotal net of discount', async () => {
-      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture() }));
+    it('sets vFrete from locked ShippingQuote, sets vSeg to 0.00, and satisfies SEFAZ W16-10', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ total: '105.00' }) }));
 
       const payload = await FiscalService.buildNfePayload('order-1');
 
       const total = payload.total as TotalShape;
+      expect(total.ICMSTot.vProd).toBe('100.00');
+      expect(total.ICMSTot.vDesc).toBe('10.00');
       expect(total.ICMSTot.vFrete).toBe('15.00');
-      expect(total.ICMSTot.vSeg).toBe('90.00');
+      expect(total.ICMSTot.vSeg).toBe('0.00');
+      expect(total.ICMSTot.vNF).toBe('105.00');
+      const net =
+        Number(total.ICMSTot.vProd) -
+        Number(total.ICMSTot.vDesc) +
+        Number(total.ICMSTot.vFrete) +
+        Number(total.ICMSTot.vSeg);
+      expect(net.toFixed(2)).toBe(total.ICMSTot.vNF);
+    });
+
+    it.each([null, undefined, '', '   '])('raises ValidationError when recipientCpf is missing or blank (%p)', async (badCpf) => {
+      const order = orderFixture({
+        shippingAddress: { ...orderFixture().shippingAddress, recipientCpf: badCpf },
+      });
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: order }));
+
+      await expect(FiscalService.buildNfePayload('order-1')).rejects.toThrow(ValidationError);
+    });
+
+    it('prorates freight and discount across multi-item lines so item sums equal ICMSTot to the cent and sets indTot', async () => {
+      const order = orderFixture({
+        subtotal: '90.00',
+        discount: '1.00',
+        total: '99.00',
+        shippingQuote: { price: '10.00' },
+        orderItems: [
+          { id: 'item-1', productId: 'prod-1', quantity: 1, price: '30.00', product: product({ id: 'prod-1' }) },
+          { id: 'item-2', productId: 'prod-2', quantity: 1, price: '30.00', product: product({ id: 'prod-2' }) },
+          { id: 'item-3', productId: 'prod-3', quantity: 1, price: '30.00', product: product({ id: 'prod-3' }) },
+        ],
+      });
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: order }));
+
+      const payload = await FiscalService.buildNfePayload('order-1');
+
+      const det = payload.det as DetLine[];
+      const total = payload.total as TotalShape;
+      expect(det).toHaveLength(3);
+      for (const item of det) {
+        expect(item.prod.indTot).toBe(1);
+      }
+      expect(det.map((d) => d.prod.vFrete)).toEqual(['3.33', '3.33', '3.34']);
+      expect(det.map((d) => d.prod.vDesc)).toEqual(['0.33', '0.33', '0.34']);
+      const sumFreteCents = det.reduce((acc, d) => acc + Math.round(Number(d.prod.vFrete) * 100), 0);
+      const sumDescCents = det.reduce((acc, d) => acc + Math.round(Number(d.prod.vDesc) * 100), 0);
+      expect(sumFreteCents).toBe(1000);
+      expect(sumDescCents).toBe(100);
+      expect(total.ICMSTot.vFrete).toBe('10.00');
+      expect(total.ICMSTot.vDesc).toBe('1.00');
+    });
+
+    it('includes mandatory ide fields, dest.indIEDest, flat PIS/COFINS blocks, and ICMSTot vPIS/vCOFINS', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ total: '105.00' }) }));
+
+      const payload = await FiscalService.buildNfePayload('order-1');
+
+      const ide = payload.ide as Record<string, unknown>;
+      const dest = payload.dest as Record<string, unknown>;
+      const det = payload.det as DetLine[];
+      const total = payload.total as TotalShape;
+
+      expect(ide).toMatchObject({
+        mod: 55,
+        tpNF: 1,
+        idDest: 2,
+        cMunFG: '3550308',
+        finNFe: 1,
+        indFinal: 1,
+        indPres: 2,
+        indIntermed: 0,
+      });
+      expect(dest.indIEDest).toBe(9);
+      expect(det[0].imposto.PIS).toEqual({ CST: '99', vBC: '0.00', pPIS: '0.00', vPIS: '0.00' });
+      expect(det[0].imposto.COFINS).toEqual({ CST: '99', vBC: '0.00', pCOFINS: '0.00', vCOFINS: '0.00' });
+      expect(total.ICMSTot.vPIS).toBe('0.00');
+      expect(total.ICMSTot.vCOFINS).toBe('0.00');
     });
 
     it('raises a typed fiscal-classification error when a product has no ncm', async () => {
