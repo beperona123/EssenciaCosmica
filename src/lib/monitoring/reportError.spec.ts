@@ -131,6 +131,16 @@ describe('reportError', () => {
     expect(captureException).toHaveBeenCalledTimes(1);
   });
 
+  it('does not report a wrapper whose cause was already reported (inner seam first, outer seam wraps it)', () => {
+    const inner = new Error('db down');
+    reportError(inner, { surface: 'action', where: 'inner' });
+
+    const outer = new ExternalServiceError('wrapped', { cause: inner });
+    reportError(outer, { surface: 'api', where: 'outer' });
+
+    expect(captureException).toHaveBeenCalledTimes(1);
+  });
+
   it('survives a cause chain that loops', () => {
     const a = new Error('a');
     const b = new Error('b', { cause: a });

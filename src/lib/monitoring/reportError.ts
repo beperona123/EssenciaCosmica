@@ -63,17 +63,17 @@ function chainOf(error: object): object[] {
 /**
  * Reports `error` once. An error that crosses two seams (an action that logs
  * and rethrows into `apiHandler`) is reported by the first; the same object,
- * or any error in its cause chain, is not reported again.
+ * or any error sharing a cause chain with one already reported, is not reported again.
  */
 export function reportError(error: unknown, context: ReportContext): void {
   try {
     if (!isReportable(error)) return;
-    if (typeof error === 'object' && error !== null && reported.has(error)) return;
+    const chain = typeof error === 'object' && error !== null ? chainOf(error) : [];
+    // Any link already reported: the same error, a cause of it, or a wrapper's cause reported by an inner seam.
+    if (chain.some((link) => reported.has(link))) return;
     if (Sentry.getClient() === undefined) return;
 
-    if (typeof error === 'object' && error !== null) {
-      for (const link of chainOf(error)) reported.add(link);
-    }
+    for (const link of chain) reported.add(link);
     Sentry.captureException(error, { tags: { surface: context.surface }, extra: { where: context.where } });
   } catch {
     // Reporting must never change what the caller returns.
