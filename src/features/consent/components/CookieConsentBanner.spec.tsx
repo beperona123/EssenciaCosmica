@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { CookieConsentBanner } from './CookieConsentBanner';
 
 // Without this, the component's import chain (saveConsentAction ->
@@ -12,14 +12,23 @@ jest.mock('@/actions/consent/save-consent.action', () => ({
 }));
 
 // Mock cookies for test environment
-Object.defineProperty(window.document, 'cookie', {
-  writable: true,
-  value: '',
-});
+let cookieStore = '';
+const resetCookieMock = () => {
+  cookieStore = '';
+  Object.defineProperty(window.document, 'cookie', {
+    configurable: true,
+    get: () => cookieStore,
+    set: (value: string) => {
+      cookieStore = value;
+    },
+  });
+};
+resetCookieMock();
 
 describe('CookieConsentBanner', () => {
   beforeEach(() => {
-    window.document.cookie = '';
+    resetCookieMock();
+    jest.clearAllMocks();
   });
 
   it('should not render initially to avoid hydration mismatch', () => {
@@ -33,6 +42,44 @@ describe('CookieConsentBanner', () => {
     const banner = await findByRole('region', { name: 'Aviso de cookies' }, { timeout: 3000 });
     const z = Number(/\bz-\[(\d+)\]/.exec(banner.className)?.[1]);
     expect(z).toBeGreaterThan(999999999);
+  });
+
+  it('treats an unreadable document.cookie as no consent yet and opens the banner without crashing', async () => {
+    Object.defineProperty(window.document, 'cookie', {
+      configurable: true,
+      get: () => {
+        throw new DOMException('Access is denied for this document.', 'SecurityError');
+      },
+      set: () => {},
+    });
+
+    const { findByRole } = render(<CookieConsentBanner />);
+    const banner = await findByRole('region', { name: 'Aviso de cookies' }, { timeout: 3000 });
+    expect(banner).toBeTruthy();
+  });
+
+  it('keeps the banner open without an unhandled rejection when writing document.cookie throws', async () => {
+    Object.defineProperty(window.document, 'cookie', {
+      configurable: true,
+      get: () => '',
+      set: () => {
+        throw new DOMException('Access is denied for this document.', 'SecurityError');
+      },
+    });
+
+    const unhandledRejection = jest.fn();
+    process.on('unhandledRejection', unhandledRejection);
+
+    const { findByRole, getByRole, queryByRole } = render(<CookieConsentBanner />);
+    await findByRole('region', { name: 'Aviso de cookies' }, { timeout: 3000 });
+
+    fireEvent.click(getByRole('button', { name: 'Aceitar Todos' }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    process.off('unhandledRejection', unhandledRejection);
+
+    expect(unhandledRejection).not.toHaveBeenCalled();
+    expect(queryByRole('region', { name: 'Aviso de cookies' })).not.toBeNull();
   });
 
   // We would typically use something like testing-library's waitFor or act

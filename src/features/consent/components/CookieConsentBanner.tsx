@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Button } from '@/reusable/ui/button';
 import { Checkbox } from '@/reusable/ui/checkbox';
 import { saveConsentAction } from '@/actions/consent/save-consent.action';
+import { safeReadCookie, safeWriteCookie } from '@/lib/safeStorage';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -22,7 +23,8 @@ export function CookieConsentBanner() {
     setMounted(true);
 
     // Check for existing consent
-    const cookies = document.cookie.split(';');
+    const cookieResult = safeReadCookie();
+    const cookies = cookieResult.ok ? cookieResult.value.split(';') : [];
     const consentCookie = cookies.find((c) => c.trim().startsWith(`${CONSENT_COOKIE_KEY}=`));
     
     if (!consentCookie) {
@@ -53,7 +55,12 @@ export function CookieConsentBanner() {
     
     const d = new Date();
     d.setFullYear(d.getFullYear() + 1);
-    document.cookie = `${CONSENT_COOKIE_KEY}=${encodeURIComponent(JSON.stringify(consentState))}; expires=${d.toUTCString()}; path=/; SameSite=Lax`;
+    const writeResult = safeWriteCookie(
+      `${CONSENT_COOKIE_KEY}=${encodeURIComponent(JSON.stringify(consentState))}; expires=${d.toUTCString()}; path=/; SameSite=Lax`,
+    );
+    if (!writeResult.ok) {
+      return;
+    }
 
     await saveConsentAction(categories);
     setIsOpen(false);

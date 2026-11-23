@@ -1,6 +1,11 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import {
+  safeGetStorageItem,
+  safeRemoveStorageItem,
+  safeSetStorageItem,
+} from "@/lib/safeStorage";
 
 export type DesignConfig = {
   colors: {
@@ -183,10 +188,10 @@ export function DesignSystemProvider({
   useEffect(() => {
     // One-time read of an external system (localStorage) on mount — there's no
     // change-subscription API for same-tab localStorage to wrap this in.
-    const saved = localStorage.getItem("essencia-design-config");
-    if (saved) {
+    const saved = safeGetStorageItem("essencia-design-config");
+    if (saved.ok && saved.value) {
       try {
-        const parsed = JSON.parse(saved);
+        const parsed = JSON.parse(saved.value);
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setConfig(mergeDesignConfig(parsed));
       } catch (e) {
@@ -200,14 +205,14 @@ export function DesignSystemProvider({
     setConfig((prev) => {
       // Known keys and strings only; a field cleared while typing stays empty.
       const updated = mergeDesignConfig(newConfig, prev, { keepBlank: true });
-      localStorage.setItem("essencia-design-config", JSON.stringify(updated));
+      safeSetStorageItem("essencia-design-config", JSON.stringify(updated));
       return updated;
     });
   };
 
   const resetConfig = () => {
     setConfig(DEFAULT_DESIGN_CONFIG);
-    localStorage.removeItem("essencia-design-config");
+    safeRemoveStorageItem("essencia-design-config");
   };
 
   const exportConfig = () => {
@@ -227,7 +232,7 @@ export function DesignSystemProvider({
       const parsed = JSON.parse(jsonString);
       // An imported file is normalized like a load (blanks keep the defaults), not like a keystroke.
       const imported = mergeDesignConfig(parsed);
-      localStorage.setItem("essencia-design-config", JSON.stringify(imported));
+      safeSetStorageItem("essencia-design-config", JSON.stringify(imported));
       setConfig(imported);
     } catch (e) {
       console.error("Failed to import config", e);
