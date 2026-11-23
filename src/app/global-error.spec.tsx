@@ -96,6 +96,14 @@ describe('global-error', () => {
     expect(cls).not.toContain('bg-[image:var(--button-gradient)]');
   });
 
+  // Measured in the real app: the default focus ring is white on the #d6cede page, about 1.6:1 (needs 3:1).
+  it('draws the focus ring in the primary colour so it stands out on the page', () => {
+    renderPage();
+    const cls = screen.getByRole('button', { name: 'Tentar novamente' }).className;
+    expect(cls).toContain('focus-visible:ring-primary');
+    expect(cls).not.toContain('focus-visible:ring-ring');
+  });
+
   it('loads the same four fonts the layout loads', () => {
     renderPage();
     const cls = document.documentElement.className;

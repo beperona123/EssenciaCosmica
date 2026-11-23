@@ -58,8 +58,8 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
         <Typography variant="body" color="light-bg">
           Não foi possível carregar esta página. Tente novamente em instantes.
         </Typography>
-        {/* Solid primary instead of the default gradient: white on the gradient's light end is 3.18:1. */}
-        <Button variant="default" className="bg-none bg-primary" onClick={() => retry()}>
+        {/* Solid primary instead of the default gradient (white on its light end is 3.18:1) and a primary focus ring (the default white one is about 1.6:1 on this page). */}
+        <Button variant="default" className="bg-none bg-primary focus-visible:ring-primary" onClick={() => retry()}>
           Tentar novamente
         </Button>
       </body>
