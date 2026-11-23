@@ -21,6 +21,7 @@ import { isStoreLaunched } from '@/services/config/store-config.service';
 
 const HEALTH_PREFIX = '/api/health';
 const CRON_PREFIX = '/api/cron';
+const MONITORING_TUNNEL_PATH = '/monitoring';
 const REMOTE_PREVIEW_PATH = '/remote-preview';
 
 const PROTECTED_ROUTES = ['/perfil', '/carrinho', '/completar-perfil']; // Adjust as needed
@@ -224,6 +225,11 @@ export async function proxy(request: NextRequest) {
   }
 
   if (isCronRoute) {
+    return NextResponse.next();
+  }
+
+  // Sentry browser tunnel stays behind Cloudflare edge lock, skipping storefront session/launch lookup.
+  if (pathname === MONITORING_TUNNEL_PATH) {
     return NextResponse.next();
   }
 

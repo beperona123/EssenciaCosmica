@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import fs from "node:fs";
 import path from "node:path";
 import { mediaRewrites } from "./src/lib/mediaRewrites";
@@ -103,4 +104,9 @@ const nextConfig: NextConfig = {
   }
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  sourcemaps: {
+    disable: !process.env.SENTRY_AUTH_TOKEN,
+  },
+  silent: !process.env.CI,
+});

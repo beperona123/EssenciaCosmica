@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/nextjs';
 import { logError } from '@/lib/log';
 import { buildMonitoringOptions } from '@/lib/monitoring/options';
 import { isReportable } from '@/lib/monitoring/reportError';
+import { buildTracingOptions, scrubSpanLifecycle } from '@/lib/monitoring/tracing';
 
 /**
  * Starts the server-side error tracker (`error-monitoring`). Called once from
@@ -28,12 +29,11 @@ import { isReportable } from '@/lib/monitoring/reportError';
  * Fail closed against what the SDK reads from the environment by itself
  * (`SENTRY_TRACES_SAMPLE_RATE`, `SENTRY_SPOTLIGHT`, `SENTRY_DEBUG`): none of
  * them may widen what leaves. `spotlight` and `debug` are set to false (an
- * explicit option beats the variable). Tracing is set to `tracesSampler: () => 0`:
- * a sampler runs before the rate and before a sampling decision inherited from
- * an incoming `sentry-trace` header, so neither the variable nor a caller can
- * switch spans on. (`tracesSampleRate: 0` would still honour an inherited
- * "sampled", and `ignoreSpans` only matches spans that have a description.)
- * Turning tracing on is the sampling requirement's job, on purpose.
+ * explicit option beats the variable). `buildTracingOptions(options.environment)`
+ * returns `tracesSampler: () => 0` outside `production` and samples up to 20%
+ * of root spans in `production` (skipping `/monitoring` and `/api/health*`),
+ * with `ignoreSpans` for non-root spans and `beforeSendSpan` attribute scrubbing.
+ * `serveTunnelIntegration({ path: '/monitoring' })` handles Decision 3 tunneling.
  *
  * Two rules run in `beforeSend`, so no path can skip them: an error that
  * `reportError` would not report (4xx business failure, Next control flow) is
@@ -91,12 +91,14 @@ export function initServerMonitoring(
       integrations: (defaults) => [
         ...defaults.filter((integration) => KEPT_INTEGRATIONS.includes(integration.name)),
         Sentry.onUnhandledRejectionIntegration({ mode: 'none' }),
+        Sentry.serveTunnelIntegration({ path: '/monitoring' }),
       ],
-      tracesSampler: () => 0,
+      ...buildTracingOptions(options.environment),
       spotlight: false,
       debug: false,
       ...overrides,
     });
+    scrubSpanLifecycle(Sentry.getClient());
   } catch (error) {
     // The message of an SDK failure can quote the DSN, so only the class is logged.
     const name = error instanceof Error ? error.name : 'Error';

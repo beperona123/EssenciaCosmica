@@ -337,3 +337,93 @@ describe('what the SDK reads from the environment on its own (real SDK, in-memor
     expect(itemTypes(sent)).toEqual([]);
   });
 });
+
+describe('server tracing & tunnel wiring (error-monitoring Decisions 2 and 3)', () => {
+  beforeEach(async () => {
+    await reset();
+    Sentry.getIsolationScope().setClient(undefined);
+    Sentry.getGlobalScope().setClient(undefined);
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await reset();
+    Sentry.getIsolationScope().setClient(undefined);
+    Sentry.getGlobalScope().setClient(undefined);
+  });
+
+  it('registers the ServeTunnel integration for /monitoring and drops telemetry in staging', () => {
+    initServerMonitoring({ APP_ENV: 'staging', SENTRY_DSN: DSN }, { transport: memoryTransport([]) });
+
+    const options = Sentry.getClient()?.getOptions();
+    const names = options?.integrations.map((integration) => integration.name) ?? [];
+    expect(names).toContain('ServeTunnel');
+    expect(
+      options?.tracesSampler?.({
+        name: 'GET /',
+        attributes: { 'url.path': '/' },
+        inheritOrSampleWith: (fallback) => fallback,
+      }),
+    ).toBe(0);
+  });
+
+  it('samples root HTTP spans up to 0.2 in production while skipping /monitoring and /api/health', () => {
+    initServerMonitoring({ APP_ENV: 'production', SENTRY_DSN: DSN }, { transport: memoryTransport([]) });
+
+    const options = Sentry.getClient()?.getOptions();
+    expect(
+      options?.tracesSampler?.({
+        name: 'GET /pedido/1',
+        attributes: { 'url.path': '/pedido/1' },
+        inheritOrSampleWith: (fallback) => fallback,
+      }),
+    ).toBe(0.2);
+    expect(
+      options?.tracesSampler?.({
+        name: 'POST /monitoring',
+        attributes: { 'url.path': '/monitoring' },
+        inheritOrSampleWith: (fallback) => fallback,
+      }),
+    ).toBe(0);
+    expect(
+      options?.tracesSampler?.({
+        name: 'GET /api/health',
+        attributes: { 'url.path': '/api/health' },
+        inheritOrSampleWith: (fallback) => fallback,
+      }),
+    ).toBe(0);
+  });
+
+  it('drops non-root spans and scrubs query strings, headers and db statements in production', async () => {
+    const sent: Sent = [];
+    jest.spyOn(Math, 'random').mockReturnValue(0.05);
+    initServerMonitoring({ APP_ENV: 'production', SENTRY_DSN: DSN }, { transport: memoryTransport(sent) });
+
+    Sentry.startNewTrace(() => {
+      Sentry.startSpan(
+        {
+          name: 'GET /pedido/42?token=secret&email=maria@example.com',
+          op: 'http.server',
+          attributes: {
+            'url.path': '/pedido/42?token=secret',
+            'http.request.headers.authorization': 'Bearer super-secret',
+            'db.statement': 'SELECT * FROM users WHERE cpf = 12345678909',
+          },
+        },
+        () => {
+          Sentry.startSpan({ name: 'SELECT users', op: 'db.query', attributes: { 'db.statement': 'SELECT 1' } }, () => undefined);
+        },
+      );
+    });
+    await Sentry.flush(2000);
+    await Sentry.close();
+
+    expect(sent.length).toBeGreaterThan(0);
+    const serialized = sent.map(serializeEnvelope).join('\n');
+    expect(serialized).not.toContain('token=secret');
+    expect(serialized).not.toContain('maria@example.com');
+    expect(serialized).not.toContain('Bearer super-secret');
+    expect(serialized).not.toContain('SELECT * FROM users');
+    expect(serialized).not.toContain('SELECT users');
+  });
+});

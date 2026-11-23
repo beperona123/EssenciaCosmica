@@ -1093,4 +1093,31 @@ describe('proxy route gating', () => {
       expect(res.headers.set).not.toHaveBeenCalledWith('X-Robots-Tag', expect.anything());
     });
   });
+
+  describe('Sentry monitoring tunnel pass-through', () => {
+    it('lets /monitoring pass untouched (even pre-launch with session cookies) once origin-verify passes', async () => {
+      process.env.APP_ENV = 'production';
+      isStoreLaunched.mockResolvedValue(false);
+
+      const res = (await proxy(
+        makeRequest('/monitoring', { accessToken: 'tok', refreshToken: 'ref' }, DISALLOWED_IP),
+      )) as unknown as NextRes;
+
+      expect(res.kind).toBe('next');
+      expect(verifyAccessToken).not.toHaveBeenCalled();
+      expect(isStoreLaunched).not.toHaveBeenCalled();
+      expect(res.headers.set).not.toHaveBeenCalled();
+    });
+
+    it('still blocks /monitoring without valid X-Origin-Verify in staging/production', async () => {
+      process.env.APP_ENV = 'production';
+
+      const res = (await proxy(
+        makeRequest('/monitoring', {}, DISALLOWED_IP, { 'x-origin-verify': null }),
+      )) as unknown as { kind: string; status: number };
+
+      expect(res.kind).toBe('response');
+      expect(res.status).toBe(403);
+    });
+  });
 });
