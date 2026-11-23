@@ -32,10 +32,11 @@ Refs
 debug-screenshots
 tests
 *.md
-*.spec.ts
-*.spec.tsx
-*.test.ts
-*.test.tsx
+**/*.spec.ts
+**/*.spec.tsx
+**/*.test.ts
+**/*.test.tsx
+jest.setup.ts
 Dockerfile
 Dockerfile.prod
 docker-compose*.yml
