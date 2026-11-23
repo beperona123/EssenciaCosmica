@@ -87,6 +87,15 @@ describe('global-error', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  // Measured in the real app: white text on the default gradient's light end (#3C95E4) is 3.18:1 at
+  // 14px; on the solid primary (#1474BB) it is 4.95:1. The gradient stays off this screen.
+  it('paints the retry button on the solid primary colour, not the gradient, for AA contrast', () => {
+    renderPage();
+    const cls = screen.getByRole('button', { name: 'Tentar novamente' }).className;
+    expect(cls).toContain('bg-primary');
+    expect(cls).not.toContain('bg-[image:var(--button-gradient)]');
+  });
+
   it('loads the same four fonts the layout loads', () => {
     renderPage();
     const cls = document.documentElement.className;
