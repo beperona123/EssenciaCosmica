@@ -13,8 +13,10 @@ const JSON_STRING_SECRET_TAIL_PATTERN =
 
 const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const KEY_COLUMN_PATTERN = /Key \((\w+)\)=\(.*?\)/g;
-const JWT_PATTERN = /eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/g;
-const EMAIL_PATTERN = /[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g;
+const JWT_PATTERN =
+  /(?<![a-zA-Z0-9_-])eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/g;
+const EMAIL_PATTERN =
+  /(?<![a-zA-Z0-9_.+-])[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g;
 const CNPJ_PATTERN = /(?:\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\b\d{14}\b)/g;
 const CPF_PATTERN = /(?:\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b)/g;
 const PHONE_PATTERN =
