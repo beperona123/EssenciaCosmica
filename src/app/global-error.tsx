@@ -55,13 +55,18 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
         <Typography as="h1" variant="h1" color="light-bg" tabIndex={-1} ref={headingRef} className="outline-none">
           Algo deu errado
         </Typography>
-        <Typography variant="body" color="light-bg">
+        <Typography variant="body" color="light-bg" className="text-balance">
           Não foi possível carregar esta página. Tente novamente em instantes.
         </Typography>
         {/* Solid primary instead of the default gradient (white on its light end is 3.18:1) and a primary focus ring (the default white one is about 1.6:1 on this page). */}
-        <Button variant="default" className="bg-none bg-primary focus-visible:ring-primary" onClick={() => retry()}>
+        <Button variant="default" className="h-11 text-base bg-none bg-primary focus-visible:ring-primary" onClick={() => retry()}>
           Tentar novamente
         </Button>
+        {/* A plain anchor on purpose: a full document load works even when the router or the page's scripts are what failed. */}
+        <Typography asChild variant="body" color="light-bg" className="inline-flex min-h-11 items-center rounded-[var(--radius)] px-3 text-base underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full document load on purpose, see above */}
+          <a href="/">Ir para o início</a>
+        </Typography>
       </body>
     </html>
   );

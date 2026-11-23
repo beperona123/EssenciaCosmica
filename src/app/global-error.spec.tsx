@@ -104,6 +104,34 @@ describe('global-error', () => {
     expect(cls).not.toContain('focus-visible:ring-ring');
   });
 
+  // Critique round 1: a way out that needs no JavaScript, a 44px retry target with a 16px label, balanced lines.
+  it('offers a plain link to the home page after the button (full document load, no router)', () => {
+    renderPage();
+    const link = screen.getByRole('link', { name: 'Ir para o início' });
+    expect(link.getAttribute('href')).toBe('/');
+    expect(link.tagName).toBe('A');
+    expect(link.className).toContain('underline');
+    expect(link.className).toContain('min-h-11');
+    expect(link.className).toContain('text-base');
+    expect(link.className).toContain('focus-visible:ring-primary');
+    const button = screen.getByRole('button', { name: 'Tentar novamente' });
+    expect(button.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('makes the retry button at least 44px high with a 16px label', () => {
+    renderPage();
+    const cls = screen.getByRole('button', { name: 'Tentar novamente' }).className;
+    expect(cls).toContain('h-11');
+    expect(cls).toContain('text-base');
+    expect(cls).not.toContain('text-sm');
+  });
+
+  it('balances the lines of the explanation', () => {
+    renderPage();
+    const paragraph = screen.getByText('Não foi possível carregar esta página. Tente novamente em instantes.');
+    expect(paragraph.className).toContain('text-balance');
+  });
+
   it('loads the same four fonts the layout loads', () => {
     renderPage();
     const cls = document.documentElement.className;
