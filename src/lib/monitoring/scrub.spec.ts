@@ -432,3 +432,68 @@ describe('scrubEvent — database rows', () => {
     expect(leaks(out)).toEqual([]);
   });
 });
+
+/**
+ * The regexes are quadratic on long runs and `beforeSend` runs on the event
+ * loop, so every string is cut before any pattern touches it and one event has
+ * a total character budget. Asserted on the output, not on wall-clock time.
+ */
+describe('scrubEvent — bounded work on hostile text', () => {
+  const CUT = 4096;
+  const MARKER = '[Truncated]';
+
+  it.each(['/', 'a', '1', '1-'])('cuts a 64k run of %p in message, exception value, extra and a key', (unit) => {
+    const run = unit.repeat(Math.ceil(64_000 / unit.length));
+
+    const out = scrubbed({
+      message: run,
+      exception: { values: [{ type: 'Error', value: run }] },
+      extra: { text: run, [run]: 1 },
+    });
+
+    const key = Object.keys(out.extra ?? {}).find((k) => k !== 'text') ?? '';
+    for (const text of [out.message, out.exception?.values?.[0]?.value, out.extra?.text, key]) {
+      expect(typeof text).toBe('string');
+      expect((text as string).length).toBeLessThanOrEqual(CUT + MARKER.length);
+      expect((text as string).endsWith(MARKER)).toBe(true);
+    }
+  });
+
+  it('does not leave a fragment of a CPF that straddles the cut', () => {
+    for (const cpf of [CPF, CPF_RAW]) {
+      const out = scrubbed({ message: `${'a '.repeat(2045)}${cpf} tail` });
+
+      expect(out.message).toMatch(/\[Truncated\]$/);
+      expect(out.message).not.toMatch(/\d/);
+    }
+  });
+
+  it('does not leave a fragment of an e-mail that straddles the cut', () => {
+    const out = scrubbed({ message: `${'a '.repeat(2044)}${EMAIL} tail` });
+
+    expect(out.message).toMatch(/\[Truncated\]$/);
+    expect(out.message).not.toMatch(/maria|silva|@|example/);
+  });
+
+  it('keeps text under the cut whole', () => {
+    expect(scrubbed({ message: 'short message' }).message).toBe('short message');
+  });
+
+  it('stops spending work on one event after its character budget', () => {
+    const chunk = 'ab '.repeat(1300);
+    const extra = Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`k${i}`, chunk]));
+
+    const out = scrubbed({ extra });
+
+    const values = Object.values(out.extra ?? {});
+    expect(values.filter((v) => v === MARKER).length).toBeGreaterThan(0);
+    expect(JSON.stringify(out).length).toBeLessThan(260_000);
+  });
+
+  it('still passes an id through after the budget is spent', () => {
+    const chunk = 'ab '.repeat(1300);
+    const extra = Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`k${i}`, chunk]));
+
+    expect(scrubbed({ extra, event_id: EVENT_ID, user: { id: UUID } })).toMatchObject({ event_id: EVENT_ID, user: { id: UUID } });
+  });
+});

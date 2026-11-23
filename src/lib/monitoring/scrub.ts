@@ -72,7 +72,39 @@ function redactIpv6(input: string): string {
   return input.replace(IPV6_CANDIDATE, (candidate) => (isIpv6(candidate) ? REDACTED : candidate));
 }
 
-function scrubString(input: string): string {
+/** Where one string is cut before any pattern runs: the patterns are quadratic on long runs. */
+const MAX_STRING = 4096;
+/** The cut is pulled back to a token boundary found in this many trailing characters, else this many are dropped. */
+const BOUNDARY_WINDOW = 256;
+/** Total characters one event may spend on pattern work; past it every string becomes the marker. */
+const MAX_CHARS = 200_000;
+const TRUNCATED = '[Truncated]';
+/** Characters no CPF, e-mail, phone or IP contains, so cutting there never splits one. */
+const TOKEN_BOUNDARY = /[\s"'`,;()[\]{}<>|\\]/;
+
+/** `input` cut to `MAX_STRING`, trimmed back to a boundary so a half CPF or e-mail is never left, plus the marker. */
+function truncate(input: string): string {
+  if (input.length <= MAX_STRING) return input;
+  let cut = MAX_STRING;
+  if (!TOKEN_BOUNDARY.test(input.charAt(MAX_STRING))) {
+    const floor = MAX_STRING - BOUNDARY_WINDOW;
+    let at = MAX_STRING - 1;
+    while (at >= floor && !TOKEN_BOUNDARY.test(input.charAt(at))) at -= 1;
+    cut = at >= floor ? at : floor;
+  }
+  return `${input.slice(0, cut)}${TRUNCATED}`;
+}
+
+function scrubString(input: string, walk: Walk): string {
+  if (walk.chars >= MAX_CHARS) return TRUNCATED;
+  walk.chars += Math.min(input.length, MAX_STRING);
+  const cut = truncate(input);
+  // The marker is appended after the patterns have run, never fed to them.
+  if (cut === input) return scrubShort(input);
+  return `${scrubShort(cut.slice(0, cut.length - TRUNCATED.length))}${TRUNCATED}`;
+}
+
+function scrubShort(input: string): string {
   const withoutQuery = input.replace(ABSOLUTE_URL_QUERY, '$1').replace(RELATIVE_URL_QUERY, '$1');
   const withoutRows = withoutQuery.replace(FAILING_ROW, `$1 ${REDACTED}`).replace(KEY_VALUE, `$1${REDACTED}`);
   return redact(redactIpv6(withoutRows)).replace(LOOSE_CPF, REDACTED).replace(IPV4, REDACTED);
@@ -84,8 +116,8 @@ const ID_SHAPE = /^(?:[0-9a-f]{32}|[0-9a-f]{16}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]
 const CODE_ID_SHAPE = /^[0-9a-f]{16,64}$/;
 
 /** A string that is exactly an id passes untouched; anything else in an id position is scrubbed like any text. */
-function idOrScrub(value: string, shape: RegExp = ID_SHAPE): string {
-  return shape.test(value) ? value : scrubString(value);
+function idOrScrub(value: string, walk: Walk, shape: RegExp = ID_SHAPE): string {
+  return shape.test(value) ? value : scrubString(value, walk);
 }
 
 /**
@@ -104,7 +136,11 @@ function isPiiKey(key: string, value: unknown): boolean {
   return isSensitiveKey(key, value) || MONITORING_PII_KEY.test(key) || SECRET_LIKE_KEY.test(key);
 }
 
-type Walk = { ancestors: WeakSet<object>; nodes: number };
+type Walk = { ancestors: WeakSet<object>; nodes: number; chars: number };
+
+function newWalk(): Walk {
+  return { ancestors: new WeakSet(), nodes: 0, chars: 0 };
+}
 
 function isError(value: object): value is Error {
   return value instanceof Error || Object.prototype.toString.call(value) === '[object Error]';
@@ -143,14 +179,12 @@ function scrubWithIds(
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(source)) {
     if (key === '__proto__' || key === 'vars') continue;
-    out[uniqueKey(out, scrubString(key))] =
-      idKeys.has(key) && typeof value === 'string'
-        ? idOrScrub(value, shapes[key])
-        : exempt.has(key) && typeof value === 'number'
-          ? value
-          : isPiiKey(key, value)
-          ? REDACTED
-          : scrubValue(value, walk, 2, true);
+    let scrubbedValue: unknown;
+    if (idKeys.has(key) && typeof value === 'string') scrubbedValue = idOrScrub(value, walk, shapes[key]);
+    else if (exempt.has(key) && typeof value === 'number') scrubbedValue = value;
+    else if (isPiiKey(key, value)) scrubbedValue = REDACTED;
+    else scrubbedValue = scrubValue(value, walk, 2, true);
+    out[uniqueKey(out, scrubString(key, walk))] = scrubbedValue;
   }
   return out;
 }
@@ -161,13 +195,13 @@ function scrubObject(source: object, walk: Walk, depth: number, byKey: boolean):
     // `vars` are a stack frame's local variables: arbitrary application data.
     if (key === '__proto__' || key === 'vars') continue;
     const scrubbedValue = byKey && isPiiKey(key, value) ? REDACTED : scrubValue(value, walk, depth + 1, byKey);
-    out[uniqueKey(out, scrubString(key))] = scrubbedValue;
+    out[uniqueKey(out, scrubString(key, walk))] = scrubbedValue;
   }
   return out;
 }
 
 function scrubValue(value: unknown, walk: Walk, depth: number, byKey: boolean): unknown {
-  if (typeof value === 'string') return scrubString(value);
+  if (typeof value === 'string') return scrubString(value, walk);
   if (typeof value === 'number') return scrubNumber(value);
   if (value === null || value === undefined || typeof value === 'boolean') return value;
   if (typeof value === 'bigint') return '[BigInt]';
@@ -198,16 +232,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function scrubRequest(request: unknown): Record<string, unknown> | undefined {
+function scrubRequest(request: unknown, walk: Walk): Record<string, unknown> | undefined {
   if (!isRecord(request)) return undefined;
   const out: Record<string, unknown> = {};
-  if (typeof request.url === 'string') out.url = scrubString(request.url.split(/[?#]/, 1)[0] ?? '');
+  if (typeof request.url === 'string') out.url = scrubString(request.url.split(/[?#]/, 1)[0] ?? '', walk);
   if (typeof request.method === 'string') out.method = request.method;
   if (isRecord(request.headers)) {
     const headers: Record<string, string> = {};
     for (const [name, value] of Object.entries(request.headers)) {
       if (ALLOWED_REQUEST_HEADERS.has(name.toLowerCase()) && typeof value === 'string') {
-        headers[name] = scrubString(value);
+        headers[name] = scrubString(value, walk);
       }
     }
     out.headers = headers;
@@ -216,10 +250,10 @@ function scrubRequest(request: unknown): Record<string, unknown> | undefined {
 }
 
 /** Only the internal id of the user survives: never e-mail, name, username or IP. */
-function scrubUser(user: unknown): Record<string, unknown> | undefined {
+function scrubUser(user: unknown, walk: Walk): Record<string, unknown> | undefined {
   if (!isRecord(user)) return undefined;
   const { id } = user;
-  if (typeof id === 'string') return { id: idOrScrub(id) };
+  if (typeof id === 'string') return { id: idOrScrub(id, walk) };
   if (typeof id === 'number') return { id };
   return {};
 }
@@ -248,17 +282,17 @@ function scrubDebugMeta(debugMeta: unknown, walk: Walk): unknown {
 }
 
 function scrubEventUnsafe(event: Event): Record<string, unknown> {
-  const walk: Walk = { ancestors: new WeakSet(), nodes: 0 };
+  const walk = newWalk();
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(event)) {
     switch (key) {
       case 'request': {
-        const request = scrubRequest(value);
+        const request = scrubRequest(value, walk);
         if (request !== undefined) out.request = request;
         break;
       }
       case 'user': {
-        const user = scrubUser(value);
+        const user = scrubUser(value, walk);
         if (user !== undefined) out.user = user;
         break;
       }
@@ -266,7 +300,7 @@ function scrubEventUnsafe(event: Event): Record<string, unknown> {
         out.sdk = scrubValue(value, walk, 1, false);
         break;
       case 'event_id':
-        out.event_id = typeof value === 'string' ? idOrScrub(value) : scrubValue(value, walk, 1, true);
+        out.event_id = typeof value === 'string' ? idOrScrub(value, walk) : scrubValue(value, walk, 1, true);
         break;
       case 'timestamp':
       case 'start_timestamp':
@@ -313,7 +347,7 @@ export function scrubEvent<T extends Event>(event: T): T | null {
 /** Scrubbed copy of `breadcrumb`, or `null` (drop it) when scrubbing fails. Shaped for `beforeBreadcrumb`. */
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   try {
-    const scrubbed = scrubWithIds(breadcrumb, BREADCRUMB_ID_KEYS, { ancestors: new WeakSet(), nodes: 0 }, TIMESTAMP_KEYS);
+    const scrubbed = scrubWithIds(breadcrumb, BREADCRUMB_ID_KEYS, newWalk(), TIMESTAMP_KEYS);
     return isRecord(scrubbed) ? scrubbed : null;
   } catch {
     return dropped('breadcrumb');
