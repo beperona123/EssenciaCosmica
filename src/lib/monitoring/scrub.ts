@@ -20,9 +20,9 @@ const REDACTED = '[REDACTED]';
 const MAX_DEPTH = 24;
 const MAX_NODES = 20_000;
 
-/** Keys `redact` does not know: client addresses, request carriers, name parts, address parts. */
+/** Keys `redact` does not know: client addresses, request carriers, name parts, address parts, database row text and bound values. */
 const MONITORING_PII_KEY =
-  /^(ip|ip_?address|client_?ip|remote_?addr(?:ess)?|x-forwarded-for|x-real-ip|cf-connecting-ip|true-client-ip|forwarded|cookies|set-cookie|query_?string|query|body|raw_?body|request_?body|response_?body|first_?name|last_?name|full_?name|user_?name|sobrenome|city|cidade|zip|zip_?code|postal_?code)$/i;
+  /^(ip|ip_?address|client_?ip|remote_?addr(?:ess)?|x-forwarded-for|x-real-ip|cf-connecting-ip|true-client-ip|forwarded|cookies|set-cookie|query_?string|query|body|raw_?body|request_?body|response_?body|first_?name|last_?name|full_?name|user_?name|sobrenome|city|cidade|zip|zip_?code|postal_?code|detail|parameters|params|bindings)$/i;
 
 /** Secret-bearing names, matched anywhere in the key (`x-auth-token`, `sessionId`, `csrf_token`). */
 const SECRET_LIKE_KEY = /(token|secret|passw(?:or)?d|senha|cookie|authorization|api[-_]?key|credential|session|bearer|jwt|csrf)/i;
@@ -42,12 +42,62 @@ const STRUCTURAL_CONTEXTS = new Set(['runtime', 'os', 'browser']);
 
 const ABSOLUTE_URL_QUERY = /(https?:\/\/[^\s?#"'<>()]+)[?#][^\s"'<>)]*/gi;
 const RELATIVE_URL_QUERY = /(\/[\w\-./%~]*)\?[^\s"'#<>)]*/g;
+/** Postgres echoes the offending row (names, addresses) and the offending key value in its error text. */
+const FAILING_ROW = /(Failing row contains)[\s\S]*$/i;
+const KEY_VALUE = /(Key \([^)]*\)=)\([^)]*\)/gi;
+/** Candidate IPv6 runs; `isIpv6` decides, so times (12:34:56) and stack positions (loader:12:3) stay. */
+const IPV6_CANDIDATE = /(?<![\w:.\/])[0-9a-f:]+(?:\.\d{1,3}){0,3}(?![\w:])/gi;
 const LOOSE_CPF = /(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/g;
 const IPV4 = /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b/g;
 
+const HEX_GROUP = /^[0-9a-f]{1,4}$/i;
+
+function isIpv6(candidate: string): boolean {
+  let text = candidate;
+  if (text.includes('.')) {
+    // v4-mapped / NAT64 tail: the dotted quad stands for two groups.
+    const mapped = /^(.*:)(\d{1,3}(?:\.\d{1,3}){3})$/.exec(text);
+    if (mapped === null || mapped[2].split('.').some((octet) => Number(octet) > 255)) return false;
+    text = `${mapped[1]}0:0`;
+  }
+  const halves = text.split('::');
+  if (halves.length > 2) return false;
+  const groups = halves.map((half) => (half === '' ? [] : half.split(':')));
+  if (!groups.flat().every((group) => HEX_GROUP.test(group))) return false;
+  const count = groups.reduce((sum, half) => sum + half.length, 0);
+  return halves.length === 2 ? count >= 1 && count <= 7 : count === 8;
+}
+
+function redactIpv6(input: string): string {
+  return input.replace(IPV6_CANDIDATE, (candidate) => (isIpv6(candidate) ? REDACTED : candidate));
+}
+
 function scrubString(input: string): string {
   const withoutQuery = input.replace(ABSOLUTE_URL_QUERY, '$1').replace(RELATIVE_URL_QUERY, '$1');
-  return redact(withoutQuery).replace(LOOSE_CPF, REDACTED).replace(IPV4, REDACTED);
+  const withoutRows = withoutQuery.replace(FAILING_ROW, `$1 ${REDACTED}`).replace(KEY_VALUE, `$1${REDACTED}`);
+  return redact(redactIpv6(withoutRows)).replace(LOOSE_CPF, REDACTED).replace(IPV4, REDACTED);
+}
+
+/** The tracker's own identifiers: 32 or 16 lowercase hex (event, trace, span), or a UUID (debug id, internal user id). */
+const ID_SHAPE = /^(?:[0-9a-f]{32}|[0-9a-f]{16}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+/** Build ids (`code_id`) are hex of any length the platform uses. */
+const CODE_ID_SHAPE = /^[0-9a-f]{16,64}$/;
+
+/** A string that is exactly an id passes untouched; anything else in an id position is scrubbed like any text. */
+function idOrScrub(value: string, shape: RegExp = ID_SHAPE): string {
+  return shape.test(value) ? value : scrubString(value);
+}
+
+/**
+ * Epoch milliseconds are 13 digits, so a timestamp stored as an integer under
+ * a neutral key in `extra` is redacted too (accepted: it is not worth telling
+ * it from a CPF or CNPJ stored as a number). The event's own `timestamp`
+ * fields, line and column numbers are exempt where they are read.
+ */
+function scrubNumber(value: number): number | string {
+  if (!Number.isSafeInteger(value)) return value;
+  const digits = String(Math.abs(value)).length;
+  return digits >= 10 && digits <= 14 ? REDACTED : value;
 }
 
 function isPiiKey(key: string, value: unknown): boolean {
@@ -67,19 +117,59 @@ function errorFields(error: Error): Record<string, unknown> {
   return fields;
 }
 
+/** A key that scrubbed to the same text as an earlier one gets a suffix, so no value is lost to a collision. */
+function uniqueKey(into: Record<string, unknown>, key: string): string {
+  if (!Object.hasOwn(into, key)) return key;
+  let n = 2;
+  while (Object.hasOwn(into, `${key}#${n}`)) n += 1;
+  return `${key}#${n}`;
+}
+
+const NO_KEYS: ReadonlySet<string> = new Set();
+const TRACE_ID_KEYS: ReadonlySet<string> = new Set(['trace_id', 'span_id', 'parent_span_id']);
+const IMAGE_ID_KEYS: ReadonlySet<string> = new Set(['debug_id', 'code_id']);
+const BREADCRUMB_ID_KEYS: ReadonlySet<string> = new Set(['event_id']);
+const TIMESTAMP_KEYS: ReadonlySet<string> = new Set(['timestamp', 'start_timestamp']);
+
+/** Shallow copy of `source` where `idKeys` hold ids (kept when they are exactly one), everything else scrubbed by value. */
+function scrubWithIds(
+  source: unknown,
+  idKeys: ReadonlySet<string>,
+  walk: Walk,
+  exempt: ReadonlySet<string> = NO_KEYS,
+  shapes: Record<string, RegExp> = {},
+): unknown {
+  if (!isRecord(source)) return scrubValue(source, walk, 1, true);
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (key === '__proto__' || key === 'vars') continue;
+    out[uniqueKey(out, scrubString(key))] =
+      idKeys.has(key) && typeof value === 'string'
+        ? idOrScrub(value, shapes[key])
+        : exempt.has(key) && typeof value === 'number'
+          ? value
+          : isPiiKey(key, value)
+          ? REDACTED
+          : scrubValue(value, walk, 2, true);
+  }
+  return out;
+}
+
 function scrubObject(source: object, walk: Walk, depth: number, byKey: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(source)) {
     // `vars` are a stack frame's local variables: arbitrary application data.
     if (key === '__proto__' || key === 'vars') continue;
-    out[key] = byKey && isPiiKey(key, value) ? REDACTED : scrubValue(value, walk, depth + 1, byKey);
+    const scrubbedValue = byKey && isPiiKey(key, value) ? REDACTED : scrubValue(value, walk, depth + 1, byKey);
+    out[uniqueKey(out, scrubString(key))] = scrubbedValue;
   }
   return out;
 }
 
 function scrubValue(value: unknown, walk: Walk, depth: number, byKey: boolean): unknown {
   if (typeof value === 'string') return scrubString(value);
-  if (value === null || value === undefined || typeof value === 'number' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return scrubNumber(value);
+  if (value === null || value === undefined || typeof value === 'boolean') return value;
   if (typeof value === 'bigint') return '[BigInt]';
   if (typeof value === 'symbol') return '[Symbol]';
   if (typeof value === 'function') return '[Function]';
@@ -129,7 +219,7 @@ function scrubRequest(request: unknown): Record<string, unknown> | undefined {
 function scrubUser(user: unknown): Record<string, unknown> | undefined {
   if (!isRecord(user)) return undefined;
   const { id } = user;
-  if (typeof id === 'string') return { id: scrubString(id) };
+  if (typeof id === 'string') return { id: idOrScrub(id) };
   if (typeof id === 'number') return { id };
   return {};
 }
@@ -138,9 +228,23 @@ function scrubContexts(contexts: unknown, walk: Walk): unknown {
   if (!isRecord(contexts)) return scrubValue(contexts, walk, 1, true);
   const out: Record<string, unknown> = {};
   for (const [name, context] of Object.entries(contexts)) {
-    out[name] = scrubValue(context, walk, 2, !STRUCTURAL_CONTEXTS.has(name));
+    out[name] =
+      name === 'trace'
+        ? scrubWithIds(context, TRACE_ID_KEYS, walk)
+        : scrubValue(context, walk, 2, !STRUCTURAL_CONTEXTS.has(name));
   }
   return out;
+}
+
+function scrubDebugMeta(debugMeta: unknown, walk: Walk): unknown {
+  if (!isRecord(debugMeta) || !Array.isArray(debugMeta.images)) return scrubValue(debugMeta, walk, 1, true);
+  const { images, ...rest } = debugMeta;
+  return {
+    ...(scrubValue(rest, walk, 2, true) as Record<string, unknown>),
+    images: images.map((image: unknown) =>
+      scrubWithIds(image, IMAGE_ID_KEYS, walk, NO_KEYS, { code_id: CODE_ID_SHAPE }),
+    ),
+  };
 }
 
 function scrubEventUnsafe(event: Event): Record<string, unknown> {
@@ -160,6 +264,21 @@ function scrubEventUnsafe(event: Event): Record<string, unknown> {
       }
       case 'sdk':
         out.sdk = scrubValue(value, walk, 1, false);
+        break;
+      case 'event_id':
+        out.event_id = typeof value === 'string' ? idOrScrub(value) : scrubValue(value, walk, 1, true);
+        break;
+      case 'timestamp':
+      case 'start_timestamp':
+        out[key] = typeof value === 'number' ? value : scrubValue(value, walk, 1, true);
+        break;
+      case 'breadcrumbs':
+        out.breadcrumbs = Array.isArray(value)
+          ? value.map((crumb: unknown) => scrubWithIds(crumb, BREADCRUMB_ID_KEYS, walk, TIMESTAMP_KEYS))
+          : scrubValue(value, walk, 1, true);
+        break;
+      case 'debug_meta':
+        out.debug_meta = scrubDebugMeta(value, walk);
         break;
       case 'contexts':
         out.contexts = scrubContexts(value, walk);
@@ -194,7 +313,7 @@ export function scrubEvent<T extends Event>(event: T): T | null {
 /** Scrubbed copy of `breadcrumb`, or `null` (drop it) when scrubbing fails. Shaped for `beforeBreadcrumb`. */
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   try {
-    const scrubbed = scrubValue(breadcrumb, { ancestors: new WeakSet(), nodes: 0 }, 0, true);
+    const scrubbed = scrubWithIds(breadcrumb, BREADCRUMB_ID_KEYS, { ancestors: new WeakSet(), nodes: 0 }, TIMESTAMP_KEYS);
     return isRecord(scrubbed) ? scrubbed : null;
   } catch {
     return dropped('breadcrumb');

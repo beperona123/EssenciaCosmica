@@ -293,3 +293,142 @@ describe('scrubEvent — robustness', () => {
     warn.mockRestore();
   });
 });
+
+/**
+ * Fixed ids with the digit runs that look like personal data to a pattern
+ * (11 digits between letters, a trailing 10-digit run, a UUID whose last group
+ * is 12 digits): the tracker refuses an event whose ids were rewritten.
+ */
+const EVENT_ID = 'a12345678901bcdefe0f1a1234567890';
+const TRACE_ID = '1234567890abcdef1234567890abcdef';
+const SPAN_ID = 'f12345678901abcd';
+const PARENT_SPAN_ID = 'fa1234567890abcd';
+const UUID = '123e4567-e89b-12d3-a456-426614174000';
+const DEBUG_ID = 'a1b2c3d4-1234-5678-9abc-012345678901';
+const CODE_ID = '0123456789abcdef0123456789abcdef01234567';
+
+describe('scrubEvent — the tracker\'s own ids pass through untouched', () => {
+  it('keeps event_id, trace ids, debug ids, user id and breadcrumb event_id byte for byte', () => {
+    const out = scrubbed({
+      event_id: EVENT_ID,
+      contexts: { trace: { trace_id: TRACE_ID, span_id: SPAN_ID, parent_span_id: PARENT_SPAN_ID, op: 'http.server' } },
+      debug_meta: { images: [{ type: 'sourcemap', debug_id: DEBUG_ID, code_id: CODE_ID, code_file: 'app:///_next/x.js' }] },
+      user: { id: UUID },
+      breadcrumbs: [{ message: 'x', event_id: EVENT_ID }],
+    });
+
+    expect(out.event_id).toBe(EVENT_ID);
+    expect(out.contexts?.trace).toEqual({ trace_id: TRACE_ID, span_id: SPAN_ID, parent_span_id: PARENT_SPAN_ID, op: 'http.server' });
+    expect(out.debug_meta?.images).toEqual([{ type: 'sourcemap', debug_id: DEBUG_ID, code_id: CODE_ID, code_file: 'app:///_next/x.js' }]);
+    expect(out.user).toEqual({ id: UUID });
+    expect(out.breadcrumbs?.[0]?.event_id).toBe(EVENT_ID);
+  });
+
+  it('keeps the event_id of a standalone breadcrumb', () => {
+    expect(scrubBreadcrumb({ message: 'x', event_id: EVENT_ID })?.event_id).toBe(EVENT_ID);
+  });
+
+  it('does not whitelist the shape elsewhere: a 16-digit string in extra is still scrubbed', () => {
+    const out = scrubbed({ extra: { account: '1234567890123456', trace_id: EVENT_ID, user: { id: UUID } } });
+
+    expect(JSON.stringify(out.extra)).not.toContain('1234567890123456');
+    expect(JSON.stringify(out.extra)).not.toContain(EVENT_ID);
+    expect(JSON.stringify(out.extra)).not.toContain(UUID);
+  });
+
+  it('still scrubs an id position that holds something that is not an id', () => {
+    const out = scrubbed({
+      event_id: EMAIL,
+      contexts: { trace: { trace_id: CPF_RAW, span_id: '12345678909', parent_span_id: PHONE } },
+      user: { id: CPF_RAW },
+    });
+
+    expect(leaks(out)).toEqual([]);
+  });
+});
+
+describe('scrubEvent — client IPv6 in free text', () => {
+  it.each([
+    'peer 2804:14c:65:8000::1 closed',
+    'peer 2001:0db8:85a3:0000:0000:8a2e:0370:7334 closed',
+    'peer fe80::1ff:fe23:4567:890a closed',
+    'peer ::ffff:203.0.113.77 closed',
+    'peer 64:ff9b::203.0.113.77 closed',
+    'peer [2804:14c:65:8000::1]:443 closed',
+  ])('redacts the address in %p', (message) => {
+    const text = scrubbed({ message }).message ?? '';
+
+    expect(text).toContain('[REDACTED]');
+    expect(text).not.toMatch(/2804|0db8|fe80|ffff|ff9b|203\.0\.113/);
+  });
+
+  it.each([
+    'failed at 12:34:56 UTC',
+    'at Object.<anonymous> (node:internal/modules/cjs/loader:12:3)',
+    'at run (file:///app/.next/server/chunks/x.js:12:34)',
+    'started 2026-11-23T16:48:54.123Z after 3:45',
+    'std::string overflow in Foo::bar',
+  ])('leaves %p alone', (message) => {
+    expect(scrubbed({ message }).message).toBe(message);
+  });
+});
+
+describe('scrubEvent — numbers', () => {
+  it('redacts 10 to 14 digit integers under a neutral key, in extra, tags, contexts and breadcrumb data', () => {
+    const out = scrubbed({
+      extra: { n: 12345678909, cnpj: 12345678000195, phone: 11912345678, nested: [{ v: 11912345678 }] },
+      tags: { t: 12345678909 },
+      contexts: { custom: { n: 12345678909 } },
+      breadcrumbs: [{ data: { n: 12345678909 } }],
+    });
+
+    expect(JSON.stringify(out)).not.toMatch(/12345678909|12345678000195|11912345678/);
+  });
+
+  it('keeps timestamps, line and column numbers and small numbers', () => {
+    const out = scrubbed({
+      timestamp: 1763916534,
+      breadcrumbs: [{ timestamp: 1763916534, message: 'x' }],
+      extra: { count: 42, price: 123456789 },
+      exception: { values: [{ type: 'Error', stacktrace: { frames: [{ filename: 'a.js', lineno: 12, colno: 3 }] } }] },
+    });
+
+    expect(out.timestamp).toBe(1763916534);
+    expect(out.breadcrumbs?.[0]?.timestamp).toBe(1763916534);
+    expect(out.extra).toEqual({ count: 42, price: 123456789 });
+    expect(out.exception?.values?.[0]?.stacktrace?.frames?.[0]).toEqual({ filename: 'a.js', lineno: 12, colno: 3 });
+  });
+});
+
+describe('scrubEvent — object and Map keys', () => {
+  it('scrubs personal data used as a key', () => {
+    const out = scrubbed({
+      extra: { [EMAIL]: 1, [CPF]: 2, byPhone: new Map([[PHONE, 3]]) },
+    });
+
+    expect(leaks(out)).toEqual([]);
+  });
+
+  it('keeps both values when two keys scrub to the same text', () => {
+    const out = scrubbed({ extra: { 'a@example.com': 1, 'b@example.com': 2 } });
+
+    expect(Object.values(out.extra ?? {}).sort()).toEqual([1, 2]);
+  });
+});
+
+describe('scrubEvent — database rows', () => {
+  it.each(['detail', 'parameters', 'params', 'bindings'])('redacts the value of %s', (key) => {
+    const out = scrubbed({ extra: { [key]: ['Maria da Silva', 'Rua das Flores 10'] } });
+
+    expect(leaks(out)).toEqual([]);
+  });
+
+  it.each([
+    `new row violates check constraint "x"; Failing row contains (1, ${NAME}, ${STREET} 10)`,
+    `duplicate key value violates unique constraint; Key (name)=(${NAME}) already exists.`,
+  ])('redacts the row text inside %p', (message) => {
+    const out = scrubbed({ message, exception: { values: [{ type: 'Error', value: message }] } });
+
+    expect(leaks(out)).toEqual([]);
+  });
+});
