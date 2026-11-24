@@ -107,7 +107,7 @@ export default function StoreConfigPage() {
     <div className="space-y-6">
       <AdminPageHeader title="Configurações" />
 
-      <RoughCard className="p-8">
+      <RoughCard className="p-4 md:p-8">
         <StoreConfigForm
           initialData={{
             ...config,

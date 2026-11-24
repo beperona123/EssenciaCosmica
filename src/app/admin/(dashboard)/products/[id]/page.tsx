@@ -118,7 +118,7 @@ export default function EditProductPage() {
       />
 
       {/* Product Form */}
-      <RoughCard className="p-8">
+      <RoughCard className="p-4 md:p-8">
         <Typography variant="h3" color="light-bg" className="mb-6 text-umber">Informações do Produto</Typography>
         <ActiveCategoryGuard>
           {(categories) => (
@@ -156,7 +156,7 @@ export default function EditProductPage() {
       </RoughCard>
 
       {/* Product Media */}
-      <RoughCard className="p-8">
+      <RoughCard className="p-4 md:p-8">
         <ProductMediaSection
           productId={id}
           initialMedia={product.productMedia}
@@ -164,8 +164,8 @@ export default function EditProductPage() {
       </RoughCard>
 
       {/* Batches */}
-      <RoughCard className="p-8">
-        <div className="flex items-center justify-between mb-4">
+      <RoughCard className="p-4 md:p-8">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <Typography variant="h3" color="light-bg" className="text-umber">Lotes</Typography>
           <Link href={`/admin/batches/new?productId=${id}`}>
             <Button variant="outline" size="sm" className="text-umber border-umber">
@@ -182,7 +182,7 @@ export default function EditProductPage() {
           <div className="space-y-2">
             {product.batches.map((batch) => (
               <Link key={batch.id} href={`/admin/batches/${batch.id}`}>
-                <div className="flex items-center justify-between border border-umber rounded-lg px-4 py-3 bg-surface hover:bg-surface-container/30 transition-colors cursor-pointer">
+                <div className="flex flex-wrap items-center justify-between gap-2 border border-umber rounded-lg px-4 py-3 bg-surface hover:bg-surface-container/30 transition-colors cursor-pointer">
                   <div className="flex items-center gap-4">
                     <StatusBadge status={batch.status} />
                     <div>

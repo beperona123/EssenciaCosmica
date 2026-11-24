@@ -193,3 +193,32 @@ describe('ProductMediaSection — file upload', () => {
     expect(screen.getByText('fake.png')).toBeInTheDocument();
   });
 });
+
+// admin-mobile-detail-and-forms 1.2: at 360 px "Adicionar Mídia" was cut at the edge and the
+// page scrolled sideways. jsdom has no layout, so the phone layout is pinned by its classes.
+describe('ProductMediaSection — phone layout', () => {
+  it('lets the title and "Adicionar Mídia" wrap instead of overflowing the card', () => {
+    render(<ProductMediaSection productId="p1" initialMedia={[]} />);
+
+    const header = screen.getByRole('heading', { name: /mídias do produto/i }).parentElement;
+    expect(header).toHaveClass('flex-wrap', 'gap-2');
+    expect(screen.getByRole('button', { name: /adicionar mídia/i })).toBeVisible();
+  });
+
+  it('opens the add form and keeps its save and cancel buttons reachable', () => {
+    render(<ProductMediaSection productId="p1" initialMedia={[]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /adicionar mídia/i }));
+
+    const save = screen.getByRole('button', { name: 'Salvar' });
+    expect(save.parentElement).toHaveClass('flex-wrap');
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeVisible();
+  });
+
+  it('lets a media row wrap its actions under the preview on a narrow screen', () => {
+    render(<ProductMediaSection productId="p1" initialMedia={buildMedia({ catalogPhoto: true })} />);
+
+    const row = screen.getByAltText(/pré-visualização/i).closest('li');
+    expect(row).toHaveClass('flex-wrap');
+  });
+});

@@ -45,7 +45,7 @@ export default function NewProductPage() {
         backLabel="Produtos"
       />
 
-      <RoughCard className="p-8">
+      <RoughCard className="p-4 md:p-8">
         <ActiveCategoryGuard>
           {(categories) => (
             <ProductForm
