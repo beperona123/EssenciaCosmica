@@ -283,11 +283,18 @@ describe('/admin/orders: Pré-venda worklist', () => {
     },
   ];
 
-  const answerPresale = () =>
+  const answerPresale = (waitingLaunch = '2026-12-20T12:00:00.000Z') =>
     mockedAxios.get.mockImplementation(async (_url, config) => {
       const params = (config as { params?: Record<string, unknown> })?.params ?? {};
       return params.presale === '1'
-        ? { data: { data: presaleRows, total: 3 } }
+        ? {
+            data: {
+              data: presaleRows.map((row) =>
+                row.id === 'ord-waiting' ? { ...row, presale: { ...row.presale, launchDate: waitingLaunch } } : row,
+              ),
+              total: 3,
+            },
+          }
         : { data: { data: sampleOrders, total: 2 } };
     });
 
@@ -318,6 +325,27 @@ describe('/admin/orders: Pré-venda worklist', () => {
     expect(screen.getByText('Autorizada')).toBeInTheDocument();
     // the filter label also reads "Pronto para despachar"; the badge is the second match
     expect(screen.getAllByText('Pronto para despachar')).toHaveLength(2);
+  });
+
+  it('shows the launch day in São Paulo time when the launch is late in the evening', async () => {
+    // 21:30 on 20/12 in São Paulo is already 21/12 in UTC.
+    answerPresale('2026-12-21T00:30:00.000Z');
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    fireEvent.click(screen.getByLabelText(/Pré-venda/i));
+
+    expect(await screen.findByText('20/12/2026')).toBeInTheDocument();
+    expect(screen.queryByText('21/12/2026')).not.toBeInTheDocument();
+  });
+
+  it('does not label the previous list rows as pre-sale while the filter loads', async () => {
+    render(<OrdersListPage />);
+    await screen.findByText('ord-1');
+    fireEvent.click(screen.getByLabelText(/Pré-venda/i));
+
+    expect(screen.queryByText('ord-1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Aguardando lançamento')).not.toBeInTheDocument();
+    expect(await screen.findByText('ord-waiting')).toBeInTheDocument();
   });
 
   it('lets only ready rows be selected and feeds them to Despachar selecionados', async () => {

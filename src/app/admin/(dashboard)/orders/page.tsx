@@ -62,7 +62,7 @@ const PENDING_NFE_BADGE_CLASSES: Record<PendingNfeState | 'AUTHORIZED', string> 
 };
 
 const formatLaunchDate = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—';
+  iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—';
 
 const launchLabel = (order: Order) => (order.presale?.launched ? 'Lançado' : 'Aguardando lançamento');
 
@@ -232,6 +232,8 @@ export default function OrdersListPage() {
     setPresale(filter === 'presale' && on);
     setSelectedIds([]);
     setPage(1);
+    // Old rows under the new columns would show false launch and NF-e states.
+    setIsLoading(true);
   };
   const toggleSelected = (id: string, checked: boolean) =>
     setSelectedIds((prev) => (checked ? [...prev, id] : prev.filter((i) => i !== id)));
