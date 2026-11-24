@@ -123,28 +123,6 @@ export default function ShippingPage() {
           isError={isError}
           emptyLabel="Nenhuma regra de frete cadastrada."
           onRetry={load}
-          renderRow={(rule) => (
-            <TableRow key={rule.id} className="hover:bg-surface-container/30">
-              <TableCell>
-                <Typography as="span" variant="body" color="light-bg" className="text-sm font-mono font-semibold text-umber">
-                  {rule.state}
-                </Typography>
-              </TableCell>
-              <TableCell>
-                <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
-                  {stateName(rule.state)}
-                </Typography>
-              </TableCell>
-              <TableCell>
-                <Input
-                  variant="onLightBG"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={editValues[rule.id] ?? ''}
-                  onChange={(e) => handlePriceChange(rule.id, e.target.value)}
-                  className="w-28 border-umber text-right"
-                  aria-label={`Preço frete ${rule.state}`}
           renderMobileCard={(rule) => (
             <AdminListCard
               key={rule.id}
@@ -176,6 +154,28 @@ export default function ShippingPage() {
               }
             />
           )}
+          renderRow={(rule) => (
+            <TableRow key={rule.id} className="hover:bg-surface-container/30">
+              <TableCell>
+                <Typography as="span" variant="body" color="light-bg" className="text-sm font-mono font-semibold text-umber">
+                  {rule.state}
+                </Typography>
+              </TableCell>
+              <TableCell>
+                <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+                  {stateName(rule.state)}
+                </Typography>
+              </TableCell>
+              <TableCell>
+                <Input
+                  variant="onLightBG"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={editValues[rule.id] ?? ''}
+                  onChange={(e) => handlePriceChange(rule.id, e.target.value)}
+                  className="w-28 border-umber text-right"
+                  aria-label={`Preço frete ${rule.state}`}
                 />
               </TableCell>
               <TableCell>

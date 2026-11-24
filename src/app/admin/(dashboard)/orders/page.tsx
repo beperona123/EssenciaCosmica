@@ -255,19 +255,6 @@ export default function OrdersListPage() {
           isError={isError}
           emptyLabel="Nenhum pedido encontrado."
           onRetry={() => load(search, statusFilter, page, limit, readyToDispatch, pendingNfe)}
-          renderRow={(item) => (
-            <TableRow key={item.id} className="hover:bg-surface-container/30">
-              {readyToDispatch && (
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <Checkbox
-                      aria-label={`Selecionar pedido ${item.id}`}
-                      checked={selectedIds.includes(item.id)}
-                      onCheckedChange={(checked) => {
-                        setSelectedIds((prev) =>
-                          checked === true ? [...prev, item.id] : prev.filter((i) => i !== item.id),
-                        );
-                      }}
           renderMobileCard={(item) => (
             <AdminListCard
               key={item.id}
@@ -302,6 +289,19 @@ export default function OrdersListPage() {
               ]}
             />
           )}
+          renderRow={(item) => (
+            <TableRow key={item.id} className="hover:bg-surface-container/30">
+              {readyToDispatch && (
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      aria-label={`Selecionar pedido ${item.id}`}
+                      checked={selectedIds.includes(item.id)}
+                      onCheckedChange={(checked) => {
+                        setSelectedIds((prev) =>
+                          checked === true ? [...prev, item.id] : prev.filter((i) => i !== item.id),
+                        );
+                      }}
                     />
                     {item.packagingConfirmed === false && (
                       <Typography as="span" variant="body" color="light-bg" className="text-xs text-warning whitespace-nowrap">

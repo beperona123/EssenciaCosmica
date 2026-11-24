@@ -218,3 +218,39 @@ describe('/admin/orders — NF-e pendente filter', () => {
     expect(screen.getByText('ord-fresh')).toBeInTheDocument();
   });
 });
+
+describe('/admin/orders below the md breakpoint', () => {
+  const originalMatchMedia = window.matchMedia;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedAxios.get.mockResolvedValue({ data: { data: sampleOrders, total: 2 } });
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes('max-width'),
+        media: query,
+        onchange: null,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        addListener: jest.fn(),
+        removeListener: jest.fn(),
+        dispatchEvent: jest.fn(),
+      }),
+    });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: originalMatchMedia });
+  });
+
+  it('shows each order as a card that opens the order, with no table', async () => {
+    render(<OrdersListPage />);
+
+    expect(await screen.findByText('Cliente Um')).toBeInTheDocument();
+    const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+    expect(hrefs).toEqual(expect.arrayContaining(['/admin/orders/ord-1', '/admin/orders/ord-2']));
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+});
