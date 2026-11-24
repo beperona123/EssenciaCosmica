@@ -197,9 +197,17 @@ describe('DadosJahService', () => {
       });
     }
 
-    it('an emit response without idBatch fails loudly as ExternalServiceError', async () => {
+    it('an emit response without idBatch or NFe fails loudly as ExternalServiceError', async () => {
       respondAfterLogin({ batch: 'x' });
       await expect(DadosJahService.emit({ NFe: [] })).rejects.toThrow(ExternalServiceError);
+    });
+
+    it('accepts synchronous emit responses returning NFe[]', async () => {
+      respondAfterLogin({
+        NFe: [{ idExternal: 'pedido-1', cStat: '100', xMotivo: 'Autorizado o uso da NF-e', chDfe: '3526', nNF: '4', serie: '1' }],
+      });
+      const result = await DadosJahService.emit({ async: false, NFe: [] });
+      expect(result.NFe?.[0]?.cStat).toBe('100');
     });
 
     it('a consult response whose NFe is not an array fails loudly', async () => {

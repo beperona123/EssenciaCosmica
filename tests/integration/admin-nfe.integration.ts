@@ -301,6 +301,23 @@ describe('POST /api/admin/orders/[id]/nfe (DB integration)', () => {
     });
     await expect(FiscalService.buildNfePayload(orderId)).rejects.toThrow(ValidationError);
   });
+
+  it('allocates unique sequential ide.nNF strings per (cnpj, serie) under concurrent emitForOrder calls and sets string serie + dhEmi', async () => {
+    const orderIds = await Promise.all(Array.from({ length: 5 }, () => seedFiscalOrder()));
+
+    const docs = await Promise.all(orderIds.map((id) => FiscalService.emitForOrder(id)));
+
+    const nNfNumbers = docs.map((doc) => {
+      const ide = (doc?.requestPayloadJson as { ide: { nNF: unknown; serie: unknown; dhEmi: unknown } }).ide;
+      expect(typeof ide.serie).toBe('string');
+      expect(ide.serie).toBe('1');
+      expect(String(ide.dhEmi)).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}-03:00$/);
+      expect(typeof ide.nNF).toBe('string');
+      return Number(ide.nNF);
+    });
+
+    expect([...nNfNumbers].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
+  });
 });
 
 describe('DELETE /api/admin/orders/[id]/nfe (DB integration)', () => {

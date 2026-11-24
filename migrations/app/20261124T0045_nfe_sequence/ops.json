@@ -1,0 +1,80 @@
+[
+  {
+    "id": "table.NfeSequence",
+    "label": "Create table \"NfeSequence\"",
+    "summary": "Creates table \"NfeSequence\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "NfeSequence"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"NfeSequence\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"NfeSequence\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"NfeSequence\"",
+        "sql": "CREATE TABLE \"public\".\"NfeSequence\" (\n  \"cnpj\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"lastNumero\" int4 DEFAULT 0 NOT NULL,\n  \"serie\" int4 NOT NULL,\n  \"updatedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"NfeSequence\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"NfeSequence\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.NfeSequence.NfeSequence_cnpj_serie_idx_fa15a7f4",
+    "label": "Create index \"NfeSequence_cnpj_serie_idx_fa15a7f4\" on \"NfeSequence\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "NfeSequence_cnpj_serie_idx_fa15a7f4",
+        "table": "NfeSequence"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"NfeSequence_cnpj_serie_idx_fa15a7f4\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"NfeSequence_cnpj_serie_idx_fa15a7f4\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"NfeSequence_cnpj_serie_idx_fa15a7f4\"",
+        "sql": "CREATE UNIQUE INDEX \"NfeSequence_cnpj_serie_idx_fa15a7f4\" ON \"public\".\"NfeSequence\" (\"cnpj\", \"serie\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"NfeSequence_cnpj_serie_idx_fa15a7f4\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"NfeSequence_cnpj_serie_idx_fa15a7f4\""
+        ]
+      }
+    ]
+  }
+]

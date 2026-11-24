@@ -10,14 +10,6 @@ export const dadosJahLoginSchema = z.looseObject({
   expiresAt: z.string().min(1),
 });
 
-export const dadosJahEmitResultSchema = z.looseObject({
-  idBatch: z.string().min(1),
-});
-
-/**
- * One NF-e in a `consult` response. A SEFAZ rejection or a pending document is a valid body —
- * its protocol/key/files come back empty or `null` — not a contract breach.
- */
 export const dadosJahNfeConsultResultSchema = z.looseObject({
   idExternal: z.string().min(1),
   idDfe: z.string().nullish(),
@@ -37,6 +29,15 @@ export const dadosJahNfeConsultResultSchema = z.looseObject({
   pdf: z.string().nullish(),
   xmlLink: z.string().nullish(),
 });
+
+export const dadosJahEmitResultSchema = z
+  .looseObject({
+    idBatch: z.string().min(1).optional(),
+    NFe: z.array(dadosJahNfeConsultResultSchema).min(1).optional(),
+  })
+  .refine((data) => Boolean(data.idBatch) || (Array.isArray(data.NFe) && data.NFe.length > 0), {
+    message: 'Resposta de emissão da Dados Jah sem idBatch ou NFe.',
+  });
 
 export const dadosJahConsultResponseSchema = z.looseObject({
   NFe: z.array(dadosJahNfeConsultResultSchema),

@@ -28,6 +28,10 @@
       "model": "FiscalDocument",
       "namespace": "public"
     },
+    "NfeSequence": {
+      "model": "NfeSequence",
+      "namespace": "public"
+    },
     "Order": {
       "model": "Order",
       "namespace": "public"
@@ -1088,6 +1092,70 @@
               },
               "namespaceId": "public",
               "table": "FiscalDocument"
+            }
+          },
+          "NfeSequence": {
+            "fields": {
+              "cnpj": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "id": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/text@1",
+                  "kind": "scalar"
+                }
+              },
+              "lastNumero": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "serie": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/int4@1",
+                  "kind": "scalar"
+                }
+              },
+              "updatedAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              }
+            },
+            "relations": {},
+            "storage": {
+              "fields": {
+                "cnpj": {
+                  "column": "cnpj"
+                },
+                "id": {
+                  "column": "id"
+                },
+                "lastNumero": {
+                  "column": "lastNumero"
+                },
+                "serie": {
+                  "column": "serie"
+                },
+                "updatedAt": {
+                  "column": "updatedAt"
+                }
+              },
+              "namespaceId": "public",
+              "table": "NfeSequence"
             }
           },
           "Order": {
@@ -5993,6 +6061,64 @@
                 }
               ]
             },
+            "NfeSequence": {
+              "columns": {
+                "cnpj": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "id": {
+                  "codecId": "pg/text@1",
+                  "nativeType": "text",
+                  "nullable": false
+                },
+                "lastNumero": {
+                  "codecId": "pg/int4@1",
+                  "default": {
+                    "kind": "literal",
+                    "value": 0
+                  },
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "serie": {
+                  "codecId": "pg/int4@1",
+                  "nativeType": "int4",
+                  "nullable": false
+                },
+                "updatedAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
+              "foreignKeys": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "cnpj",
+                    "serie"
+                  ],
+                  "name": "NfeSequence_cnpj_serie_idx_fa15a7f4",
+                  "prefix": "NfeSequence_cnpj_serie_idx",
+                  "unique": true
+                }
+              ],
+              "primaryKey": {
+                "columns": [
+                  "id"
+                ]
+              },
+              "uniques": []
+            },
             "Order": {
               "columns": {
                 "cancellationReason": {
@@ -9025,10 +9151,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "8788fe12d060638167a3893a0a34b2d0c6e2c318ce985357bacf803955968849"
+    "storageHash": "447c68f818d333283244b9cfc446906180d96921e2b3fd69596817fe892d3c34"
   },
   "execution": {
-    "executionHash": "acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9",
+    "executionHash": "de0293103cd64a24d27ca7a20696ad8fd088c992a81c58fe8e0579eb0d66ac59",
     "mutations": {
       "defaults": [
         {
@@ -9084,6 +9210,17 @@
             "column": "id",
             "namespace": "public",
             "table": "FiscalDocument"
+          }
+        },
+        {
+          "onCreate": {
+            "id": "uuidv4",
+            "kind": "generator"
+          },
+          "ref": {
+            "column": "id",
+            "namespace": "public",
+            "table": "NfeSequence"
           }
         },
         {

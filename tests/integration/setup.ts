@@ -37,7 +37,7 @@ beforeEach(async () => {
   for (let attempt = 1; ; attempt++) {
     try {
       await db.runtime().execute(
-        db.raw.sql`TRUNCATE TABLE "Session", "Address", "OrderItem", "AdminTask", "Order", "Promotion", "User", "StoreConfig", "ShippingRule" CASCADE`
+        db.raw.sql`TRUNCATE TABLE "Session", "Address", "OrderItem", "AdminTask", "Order", "Promotion", "User", "StoreConfig", "ShippingRule", "NfeSequence" CASCADE`
           .affectedCount()
           .build(),
       );
