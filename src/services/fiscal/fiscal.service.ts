@@ -4,8 +4,9 @@ import { ConflictError, ExternalServiceError, InfrastructureError, NotFoundError
 import { logError } from '@/lib/log';
 import { getTier, isSandboxTier } from '@/lib/env';
 import { isNfeStuck } from './nfe-stuck';
+import { pickActiveFiscalDocument } from './pending-nfe';
 import type { NfeStatus } from '@/lib/constants/nfe-status';
-import { PAID_ORDER_STATUSES, type OrderStatus } from '@/lib/constants/order-status';
+import { canEmitNfe } from '@/services/orders/unlaunchedItem';
 import { checkManualNfe, parseAuthorizedNfe, type ManualNfe } from './nfeXml';
 import { danfeMentionsChave, isPdf } from './danfePdf';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
@@ -129,11 +130,7 @@ function decodeXmlContent(rawXml: string): Buffer {
 
 /** The newest non-superseded, non-`CANCELLED` document for an order — see design D2. */
 function pickActive(docs: readonly FiscalDocumentRecord[]): FiscalDocumentRecord | null {
-  const candidates = docs.filter((d) => !d.supersededById && d.status !== 'CANCELLED');
-  if (candidates.length === 0) return null;
-  return candidates.reduce((latest, d) =>
-    new Date(d.createdAt).getTime() > new Date(latest.createdAt).getTime() ? d : latest,
-  );
+  return pickActiveFiscalDocument(docs);
 }
 
 /**
@@ -426,7 +423,7 @@ export class FiscalService {
     // has the same guard.
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     if (!order) throw new NotFoundError('Pedido não encontrado.');
-    if (!PAID_ORDER_STATUSES.includes(order.status as OrderStatus)) {
+    if (!canEmitNfe(order.status)) {
       throw new ConflictError('O pedido ainda não foi pago: emita a NF-e depois da aprovação do pagamento.');
     }
 
@@ -819,7 +816,7 @@ export class FiscalService {
   ): Promise<{ fiscalDocument: FiscalDocumentRecord; danfeChaveFound: boolean }> {
     const order = await db.orm.public.Order.where({ id: orderId }).include('shippingAddress').first();
     if (!order) throw new NotFoundError('Pedido não encontrado.');
-    if (!PAID_ORDER_STATUSES.includes(order.status as OrderStatus)) {
+    if (!canEmitNfe(order.status)) {
       throw new ConflictError('O pedido ainda não foi pago: anexe a NF-e depois da aprovação do pagamento.');
     }
 
@@ -854,15 +851,23 @@ export class FiscalService {
       }
     }
 
-    const fiscalDocument = (await db.orm.public.FiscalDocument.create({
-      id: crypto.randomUUID(),
-      orderId,
-      ref: `manual-${nfe.chave}`,
-      status: 'AUTHORIZED',
-      source: 'MANUAL',
-      ...this.manualDocumentFields(nfe, keys),
-      createdAt: new Date(),
-    })) as FiscalDocumentRecord;
+    let fiscalDocument: FiscalDocumentRecord;
+    try {
+      fiscalDocument = (await db.orm.public.FiscalDocument.create({
+        id: crypto.randomUUID(),
+        orderId,
+        ref: `manual-${nfe.chave}`,
+        status: 'AUTHORIZED',
+        source: 'MANUAL',
+        ...this.manualDocumentFields(nfe, keys),
+        createdAt: new Date(),
+      })) as FiscalDocumentRecord;
+    } catch (err) {
+      if ((err as { code?: string })?.code === '23505') {
+        throw new ConflictError('Esta NF-e já está registrada em um pedido.');
+      }
+      throw err;
+    }
 
     if (active) {
       await db.orm.public.FiscalDocument.where({ id: active.id }).update({

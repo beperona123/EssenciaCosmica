@@ -275,14 +275,17 @@ describe('OrderService.advanceStatus', () => {
     mockRaiseAdminTask.mockReset().mockResolvedValue({ id: 'task-1' });
   });
 
-  /** Post-commit read of the order's items with their batches. */
+  /** Post-commit read of the order (and its items/batches for legacy shape). */
   function itemsWithBatches(...statuses: string[]) {
+    const orderPayload = {
+      id: 'order-1',
+      status: 'SEPARATING',
+      orderItems: statuses.map((status, i) => ({ id: `item-${i}`, productId: `p${i}`, batch: { id: `b${i}`, status } })),
+    };
     (db.orm.public.Order.where as jest.Mock).mockReturnValue({
+      first: jest.fn().mockResolvedValue(orderPayload),
       include: () => ({
-        first: jest.fn().mockResolvedValue({
-          id: 'order-1',
-          orderItems: statuses.map((status, i) => ({ id: `item-${i}`, productId: `p${i}`, batch: { id: `b${i}`, status } })),
-        }),
+        first: jest.fn().mockResolvedValue(orderPayload),
       }),
     });
   }
@@ -398,12 +401,13 @@ describe('OrderService.advanceStatus', () => {
       expect(mockEmitForOrder).toHaveBeenCalledWith('order-1');
     });
 
-    it('skips emission when an item\'s batch is not yet ACTIVE (pre-sale)', async () => {
+    it('emits even when an item\'s batch is still PRE_SALE (no pre-sale deferral)', async () => {
       itemsWithBatches('ACTIVE', 'PRE_SALE');
 
       const result = await OrderService.advanceStatus('order-1', 'SEPARATING', { actorUserId: 'admin-1' });
 
-      expect(mockEmitForOrder).not.toHaveBeenCalled();
+      expect(mockEmitForOrder).toHaveBeenCalledTimes(1);
+      expect(mockEmitForOrder).toHaveBeenCalledWith('order-1');
       expect(mockRaiseAdminTask).not.toHaveBeenCalled();
       expect(result.changed).toBe(true);
     });

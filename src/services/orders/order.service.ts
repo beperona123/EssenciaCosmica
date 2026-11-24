@@ -25,7 +25,7 @@ import { hasConflictingSellableBatch, resolveStatusAfterSale } from '@/services/
 import { SELLABLE_BATCH_STATUSES } from '@/lib/constants/batch-status';
 import { ReservationService } from '@/services/cart/reservation.service';
 import { assertCanTransition, Actor } from './orderStatusMachine';
-import { findUnlaunchedItem } from './unlaunchedItem';
+import { canEmitNfe } from './unlaunchedItem';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';
@@ -892,21 +892,17 @@ export class OrderService {
   }
 
   /**
-   * Best-effort NF-e request after an admin moves the order into
-   * `SEPARATING` — see `nfe-at-dispatch` design D1/D2. Skipped while any
-   * item's batch is still pre-sale (the admin uses "Emitir NF-e" after
-   * launch) and when the order already has an `AUTHORIZED` document. A
-   * failure is logged and raises `NFE_EMISSION_FAILED`; it never undoes the
-   * committed status change.
+   * Best-effort NF-e request after an admin moves a paid order into
+   * `SEPARATING` (`fix-presale-nfe-at-purchase`): uses `canEmitNfe` (paid,
+   * non-cancelled), regardless of whether any item's batch is still `PRE_SALE`.
+   * Skipped when the order already has an `AUTHORIZED` document. A failure is
+   * logged and raises `NFE_EMISSION_FAILED`; it never undoes the committed
+   * status change.
    */
   private static async emitNfeOnSeparation(orderId: string): Promise<void> {
     try {
-      const order = await db.orm.public.Order
-        .where({ id: orderId })
-        .include('orderItems', (items) => items.include('batch'))
-        .first();
-      const orderItems = (order?.orderItems ?? []) as Array<Record<string, unknown>>;
-      if (findUnlaunchedItem(orderItems, new Date())) return;
+      const order = await db.orm.public.Order.where({ id: orderId }).first();
+      if (!canEmitNfe(order?.status)) return;
 
       const active = await FiscalService.getActiveDocument(orderId);
       if (active?.status === 'AUTHORIZED') return;

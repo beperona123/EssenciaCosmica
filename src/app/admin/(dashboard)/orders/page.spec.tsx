@@ -126,3 +126,95 @@ describe('/admin/orders — bulk dispatch', () => {
     expect(taskLink).toHaveAttribute('href', '/admin/tarefas?id=task-sf-wallet');
   });
 });
+
+describe('/admin/orders — NF-e pendente filter', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('queries pendingNfe=1 and shows the fiscal document state column when checked', async () => {
+    mockedAxios.get.mockImplementation(async (_url, config) => {
+      const params = (config as { params?: Record<string, unknown> })?.params ?? {};
+      if (params.pendingNfe === '1') {
+        return {
+          data: {
+            data: [
+              { ...sampleOrders[0], id: 'ord-none', nfeState: 'NONE' },
+              { ...sampleOrders[1], id: 'ord-proc', nfeState: 'PROCESSING' },
+              { ...sampleOrders[1], id: 'ord-err', nfeState: 'ERROR' },
+            ],
+            total: 3,
+          },
+        };
+      }
+      return { data: { data: sampleOrders, total: 2 } };
+    });
+
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+
+    const pendingCheckbox = screen.getByLabelText(/NF-e pendente/i);
+    fireEvent.click(pendingCheckbox);
+
+    await waitFor(() => {
+      expect(mockedAxios.get).toHaveBeenCalledWith(
+        '/api/admin/orders',
+        expect.objectContaining({ params: expect.objectContaining({ pendingNfe: '1' }) }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Sem nota')).toBeInTheDocument();
+      expect(screen.getByText('Processando')).toBeInTheDocument();
+      expect(screen.getByText('Erro na emissão')).toBeInTheDocument();
+    });
+  });
+
+  it('unchecks Pronto para despachar when NF-e pendente is toggled on', async () => {
+    mockedAxios.get.mockResolvedValue({ data: { data: sampleOrders, total: 2 } });
+
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+
+    const readyCheckbox = screen.getByLabelText(/Pronto para despachar/i);
+    const pendingCheckbox = screen.getByLabelText(/NF-e pendente/i);
+
+    fireEvent.click(readyCheckbox);
+    expect(readyCheckbox).toBeChecked();
+
+    fireEvent.click(pendingCheckbox);
+    expect(pendingCheckbox).toBeChecked();
+    expect(readyCheckbox).not.toBeChecked();
+  });
+
+  it('ignores stale out-of-order responses when toggling filters', async () => {
+    let resolveFirst!: (val: unknown) => void;
+    let resolveSecond!: (val: unknown) => void;
+
+    mockedAxios.get
+      .mockResolvedValueOnce({ data: { data: sampleOrders, total: 2 } })
+      .mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }))
+      .mockImplementationOnce(() => new Promise((r) => { resolveSecond = r; }));
+
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalledTimes(1));
+
+    const pendingCheckbox = screen.getByLabelText(/NF-e pendente/i);
+    fireEvent.click(pendingCheckbox);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(pendingCheckbox);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalledTimes(3));
+
+    resolveSecond({
+      data: { data: [{ ...sampleOrders[0], id: 'ord-fresh' }], total: 1 },
+    });
+    await waitFor(() => expect(screen.getByText('ord-fresh')).toBeInTheDocument());
+
+    resolveFirst({
+      data: { data: [{ ...sampleOrders[0], id: 'ord-stale', nfeState: 'NONE' }], total: 1 },
+    });
+    await waitFor(() => expect(screen.queryByText('ord-stale')).not.toBeInTheDocument());
+    expect(screen.getByText('ord-fresh')).toBeInTheDocument();
+  });
+});

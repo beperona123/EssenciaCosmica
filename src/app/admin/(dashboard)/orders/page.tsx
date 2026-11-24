@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
@@ -16,6 +16,7 @@ import {
 import { TableCell, TableRow } from '@/reusable/ui/table';
 import { ListPagination } from '@/reusable/ui/ListPagination';
 import { ORDER_STATUSES, ORDER_STATUS_LABELS } from '@/lib/constants/order-status';
+import { PENDING_NFE_STATE_LABELS, type PendingNfeState } from '@/services/fiscal/pending-nfe';
 import { appToast } from '@/lib/toast';
 import { apiErrorMessage } from '@/lib/httpError';
 import { NewTabLink } from '@/reusable/ui/NewTabLink';
@@ -32,6 +33,7 @@ interface Order {
   createdAt: string;
   shipmentId?: string;
   packagingConfirmed?: boolean;
+  nfeState?: PendingNfeState;
 }
 
 const STATUS_OPTIONS = [
@@ -41,6 +43,13 @@ const STATUS_OPTIONS = [
 
 const COLUMNS = ['Código', 'Cliente', 'Data', 'Total', 'Status', 'Ações'];
 const READY_TO_DISPATCH_COLUMNS = ['', ...COLUMNS];
+const PENDING_NFE_COLUMNS = ['Código', 'Cliente', 'Data', 'Total', 'Status', 'NF-e', 'Ações'];
+
+const PENDING_NFE_BADGE_CLASSES: Record<PendingNfeState, string> = {
+  NONE: 'border-umber bg-transparent text-umber',
+  PROCESSING: 'border-info bg-info-container text-info',
+  ERROR: 'border-error bg-error-container text-error',
+};
 
 const brl = (n: number) =>
   Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -56,31 +65,37 @@ export default function OrdersListPage() {
   const [total, setTotal] = useState(0);
   const [limit, setLimit] = useState(20);
   const [readyToDispatch, setReadyToDispatch] = useState(false);
+  const [pendingNfe, setPendingNfe] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isDispatching, setIsDispatching] = useState(false);
+  const requestSeqRef = useRef(0);
 
-  const load = useCallback(async (q: string, status: string, p: number, l: number, ready: boolean) => {
+  const load = useCallback(async (q: string, status: string, p: number, l: number, ready: boolean, pending: boolean) => {
+    const seq = ++requestSeqRef.current;
     setIsLoading(true);
     setIsError(false);
     try {
       const params: Record<string, string | number> = { page: p, limit: l, q };
       if (status !== 'all') params.status = status;
       if (ready) params.readyToDispatch = '1';
+      if (pending) params.pendingNfe = '1';
       const res = await axios.get('/api/admin/orders', { params });
+      if (seq !== requestSeqRef.current) return;
       setOrders(res.data.data);
       setTotal(res.data.total);
       setSelectedIds([]);
     } catch {
+      if (seq !== requestSeqRef.current) return;
       setIsError(true);
     } finally {
-      setIsLoading(false);
+      if (seq === requestSeqRef.current) setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => load(search, statusFilter, page, limit, readyToDispatch), 300);
+    const t = setTimeout(() => load(search, statusFilter, page, limit, readyToDispatch, pendingNfe), 300);
     return () => clearTimeout(t);
-  }, [search, statusFilter, page, limit, readyToDispatch, load]);
+  }, [search, statusFilter, page, limit, readyToDispatch, pendingNfe, load]);
 
   const handleDispatchSelected = async () => {
     const shipmentIds = orders
@@ -151,7 +166,7 @@ export default function OrdersListPage() {
         );
         appToast.error(errorContent);
       }
-      await load(search, statusFilter, page, limit, readyToDispatch);
+      await load(search, statusFilter, page, limit, readyToDispatch, pendingNfe);
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao despachar envios selecionados.'));
     } finally {
@@ -160,6 +175,11 @@ export default function OrdersListPage() {
   };
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
+  const tableColumns = readyToDispatch
+    ? READY_TO_DISPATCH_COLUMNS
+    : pendingNfe
+      ? PENDING_NFE_COLUMNS
+      : COLUMNS;
 
   return (
     <div className="space-y-6">
@@ -187,10 +207,29 @@ export default function OrdersListPage() {
         <label className="flex items-center gap-2 cursor-pointer">
           <Checkbox
             checked={readyToDispatch}
-            onCheckedChange={(checked) => { setReadyToDispatch(checked === true); setPage(1); }}
+            onCheckedChange={(checked) => {
+              const next = checked === true;
+              setReadyToDispatch(next);
+              if (next) setPendingNfe(false);
+              setPage(1);
+            }}
           />
           <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
             Pronto para despachar
+          </Typography>
+        </label>
+        <label className="flex items-center gap-2 cursor-pointer">
+          <Checkbox
+            checked={pendingNfe}
+            onCheckedChange={(checked) => {
+              const next = checked === true;
+              setPendingNfe(next);
+              if (next) setReadyToDispatch(false);
+              setPage(1);
+            }}
+          />
+          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+            NF-e pendente
           </Typography>
         </label>
         {readyToDispatch && selectedIds.length > 0 && (
@@ -209,12 +248,12 @@ export default function OrdersListPage() {
 
       <Card className="border-umber bg-surface p-0 overflow-hidden">
         <AdminTable<Order>
-          columns={readyToDispatch ? READY_TO_DISPATCH_COLUMNS : COLUMNS}
+          columns={tableColumns}
           data={orders}
           isLoading={isLoading}
           isError={isError}
           emptyLabel="Nenhum pedido encontrado."
-          onRetry={() => load(search, statusFilter, page, limit, readyToDispatch)}
+          onRetry={() => load(search, statusFilter, page, limit, readyToDispatch, pendingNfe)}
           renderRow={(item) => (
             <TableRow key={item.id} className="hover:bg-surface-container/30">
               {readyToDispatch && (
@@ -258,6 +297,23 @@ export default function OrdersListPage() {
                 </Typography>
               </TableCell>
               <TableCell><StatusBadge status={item.status} /></TableCell>
+              {pendingNfe && (
+                <TableCell>
+                  {(() => {
+                    const state = item.nfeState ?? 'NONE';
+                    return (
+                      <Typography
+                        as="span"
+                        variant="label"
+                        color="light-bg"
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium normal-case tracking-normal ${PENDING_NFE_BADGE_CLASSES[state]}`}
+                      >
+                        {PENDING_NFE_STATE_LABELS[state]}
+                      </Typography>
+                    );
+                  })()}
+                </TableCell>
+              )}
               <TableCell>
                 <Button
                   variant="outline"

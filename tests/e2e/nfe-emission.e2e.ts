@@ -232,7 +232,7 @@ test.describe('NF-e emission', () => {
     expect(fiscalDoc?.danfeS3Key).toBeTruthy();
   });
 
-  test('a pre-sale item defers emission at separation; the admin emits with "Emitir NF-e"', async ({ page }) => {
+  test('a pre-sale item does not defer NF-e emission at separation, shows in "NF-e pendente" before authorization, and keeps dispatch blocked', async ({ page }) => {
     const orderId = await seedFiscalOrder('PRE_SALE');
 
     const adminEmail = await createAdmin();
@@ -240,19 +240,30 @@ test.describe('NF-e emission', () => {
     await configureStore(page);
 
     await approvePayment(page, orderId);
+
+    // Before separation, the paid pre-sale order has no NF-e and appears in "NF-e pendente".
+    await page.goto('/admin/orders');
+    await page.locator('#orders-search').fill(orderId);
+    await page.getByLabel(/NF-e pendente/i).click();
+    const orderRow = page.locator('tr', { hasText: orderId });
+    await expect(orderRow).toBeVisible();
+    await expect(orderRow.getByText('Sem nota')).toBeVisible();
+
     await moveToSeparating(page, orderId);
-    expect(await db.orm.public.FiscalDocument.where({ orderId }).all()).toHaveLength(0);
-
-    await page.goto(`/admin/orders/${orderId}`);
-    await expect(page.getByText('Nenhuma NF-e emitida para este pedido.')).toBeVisible();
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes(`/api/admin/orders/${orderId}/nfe`) && r.request().method() === 'POST'),
-      page.getByRole('button', { name: 'Emitir NF-e' }).click(),
-    ]);
-    await expect(page.getByText('Nenhuma NF-e emitida para este pedido.')).toBeHidden();
-
     const docs = await db.orm.public.FiscalDocument.where({ orderId }).all();
     expect(docs).toHaveLength(1);
+    expect(docs[0].status).toBe('PROCESSING');
     expect(docs[0].ref).toBe(`pedido-${orderId}`);
+
+    await page.goto(`/admin/orders/${orderId}`);
+    await expect(page.getByText('Autorizada')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ver DANFE' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Despachei por fora' })).toBeHidden();
+
+    // Once authorized, the order leaves "NF-e pendente".
+    await page.goto('/admin/orders');
+    await page.locator('#orders-search').fill(orderId);
+    await page.getByLabel(/NF-e pendente/i).click();
+    await expect(page.getByText(orderId)).toBeHidden();
   });
 });

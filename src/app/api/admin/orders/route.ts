@@ -6,6 +6,7 @@ import { PaymentExpiryService } from '@/services/payments/payment-expiry.service
 import { ShipmentService } from '@/services/shipping/shipment.service';
 import { logError } from '@/lib/log';
 import { findUnlaunchedItem } from '@/services/orders/unlaunchedItem';
+import { classifyPendingNfeState, type PendingNfeState } from '@/services/fiscal/pending-nfe';
 
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
@@ -16,6 +17,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const status = searchParams.get('status');
   const q = searchParams.get('q')?.trim() ?? '';
   const readyToDispatch = searchParams.get('readyToDispatch') === '1';
+  const pendingNfe = searchParams.get('pendingNfe') === '1';
 
   const all = await db.orm.public.Order.orderBy((o) => o.createdAt.desc()).all();
 
@@ -62,6 +64,25 @@ export const GET = apiHandler(async (req: NextRequest) => {
     filtered = checked.filter((o): o is NonNullable<typeof o> => o !== null);
   }
 
+  // "NF-e pendente" (`fix-presale-nfe-at-purchase`): every paid, unshipped order
+  // (`PAYMENT_APPROVED` or `SEPARATING`) without an `AUTHORIZED` fiscal document,
+  // pre-sale included. Read live so emitting, attaching, or cancelling updates
+  // the queue on the next fetch.
+  const nfeStateByOrderId = new Map<string, PendingNfeState>();
+  if (pendingNfe) {
+    const candidates = filtered.filter((o) => o.status === 'PAYMENT_APPROVED' || o.status === 'SEPARATING');
+    const checked = await Promise.all(
+      candidates.map(async (o) => {
+        const fiscalDocuments = await db.orm.public.FiscalDocument.where({ orderId: o.id }).all();
+        const state = classifyPendingNfeState(fiscalDocuments);
+        if (!state) return null;
+        nfeStateByOrderId.set(o.id, state);
+        return o;
+      }),
+    );
+    filtered = checked.filter((o): o is NonNullable<typeof o> => o !== null);
+  }
+
   const total = filtered.length;
   const pageOrders = filtered.slice((page - 1) * limit, page * limit);
 
@@ -81,6 +102,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
     ...(freshOrders[i] ?? {}),
     ...(shipmentIdByOrderId.has(o.id) ? { shipmentId: shipmentIdByOrderId.get(o.id) } : {}),
     ...(packagingConfirmedByOrderId.has(o.id) ? { packagingConfirmed: packagingConfirmedByOrderId.get(o.id) } : {}),
+    ...(nfeStateByOrderId.has(o.id) ? { nfeState: nfeStateByOrderId.get(o.id) } : {}),
   }));
 
   // Attach user names

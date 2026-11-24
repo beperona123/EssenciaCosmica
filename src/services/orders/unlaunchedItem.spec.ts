@@ -1,4 +1,4 @@
-import { findUnlaunchedItem, isBatchLaunched } from './unlaunchedItem';
+import { canEmitNfe, findUnlaunchedItem, isBatchLaunched } from './unlaunchedItem';
 
 const NOW = new Date('2026-11-18T12:00:00.000Z');
 const PAST = '2026-11-10T00:00:00.000Z';
@@ -48,5 +48,21 @@ describe('findUnlaunchedItem', () => {
 
   it('an item with no batch counts as unlaunched', () => {
     expect(findUnlaunchedItem([{ productId: 'x', batch: null }], NOW)?.productId).toBe('x');
+  });
+});
+
+describe('canEmitNfe', () => {
+  it.each([
+    ['PAYMENT_APPROVED', true],
+    ['SEPARATING', true],
+    ['SHIPPED', true],
+    ['DELIVERED', true],
+    ['AWAITING_PAYMENT', false],
+    ['CANCELLED', false],
+    ['REPLACED', false],
+    [null, false],
+    [undefined, false],
+  ])('%s -> %s (batch launch state is irrelevant)', (status, expected) => {
+    expect(canEmitNfe(status)).toBe(expected);
   });
 });
