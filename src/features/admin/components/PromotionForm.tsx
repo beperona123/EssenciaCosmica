@@ -3,6 +3,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Button } from '@/reusable/ui/button';
+import { AdminFormActions } from './AdminFormActions';
 import {
   Form,
   FormControl,
@@ -301,16 +302,18 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
           </div>
         </div>
 
-        <Button type="submit" variant="default" disabled={isLoading} isLoading={isLoading}>
-          <Typography
-            as="span"
-            variant="label"
-            color="light-bg"
-            className="text-[color:var(--color-text-on-image-dark)] normal-case tracking-normal"
-          >
-            {submitLabel}
-          </Typography>
-        </Button>
+        <AdminFormActions>
+          <Button type="submit" variant="default" disabled={isLoading} isLoading={isLoading}>
+            <Typography
+              as="span"
+              variant="label"
+              color="light-bg"
+              className="text-[color:var(--color-text-on-image-dark)] normal-case tracking-normal"
+            >
+              {submitLabel}
+            </Typography>
+          </Button>
+        </AdminFormActions>
       </form>
     </Form>
   );
