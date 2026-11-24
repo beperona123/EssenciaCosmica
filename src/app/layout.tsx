@@ -68,7 +68,10 @@ export default function RootLayout({
             </AuthProvider>
           </Suspense>
         </DesignSystemProvider>
-        <CookieConsentBanner />
+        {/* Reads the URL (usePathname): without this boundary dynamic routes cannot be prerendered. */}
+        <Suspense fallback={null}>
+          <CookieConsentBanner />
+        </Suspense>
         <Toaster />
         <RemotePreviewDebugConsole enabled={process.env.REMOTE_PREVIEW_MODE === '1'} />
       </body>
