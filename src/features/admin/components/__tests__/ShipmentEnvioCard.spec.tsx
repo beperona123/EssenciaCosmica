@@ -157,6 +157,20 @@ describe('ShipmentEnvioCard', () => {
     );
   });
 
+  it('stacks the manual dimension fields in one column on a phone', async () => {
+    render(
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} />,
+    );
+
+    await waitFor(() => expect(screen.getByText('Caixa P')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Personalizar dimensões' }));
+
+    const grid = screen.getByLabelText('Peso (g)').parentElement?.parentElement;
+    expect(grid).toHaveClass('grid-cols-1', 'sm:grid-cols-2');
+    expect(grid).not.toHaveClass('grid-cols-2');
+  });
+
   it('hides "Confirmar embalagem" once already confirmed, and the Despachar button carries no blocked reason', async () => {
     render(
       <ShipmentEnvioCard

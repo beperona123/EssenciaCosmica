@@ -37,6 +37,16 @@ describe('CorrectedAddressFields (admin order re-creation, address-cep-autofill)
     expect(current().state).toBe('MG');
   });
 
+  it('stacks the fields in one column on a phone, the street spanning both columns from sm', () => {
+    render(<Harness />);
+
+    const grid = screen.getByLabelText('CEP').parentElement?.parentElement;
+    expect(grid).toHaveClass('grid-cols-1', 'sm:grid-cols-2');
+    expect(grid).not.toHaveClass('grid-cols-2');
+    expect(screen.getByLabelText('Rua').parentElement).toHaveClass('sm:col-span-2');
+    expect(screen.getByLabelText('Rua').parentElement).not.toHaveClass('col-span-2');
+  });
+
   it('a found CEP fills street, district, city and UF', async () => {
     lookup.mockResolvedValue({
       status: 'found',

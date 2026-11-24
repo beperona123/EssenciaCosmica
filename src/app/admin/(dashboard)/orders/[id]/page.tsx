@@ -130,7 +130,7 @@ function orderLoadErrorMessage(err: unknown): string {
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <>
-      <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+      <Typography as="span" variant="body" color="light-bg" className="mt-2 text-sm text-umber/70 md:mt-0">
         {label}
       </Typography>
       {children}
@@ -352,10 +352,10 @@ export default function OrderDetailPage() {
             <StatusBadge status={order.status} />
           </div>
           {selectableEdges.length > 0 && (
-            <div className="flex flex-col gap-2 items-end">
-              <div className="flex items-center gap-2">
+            <div className="flex w-full flex-col gap-2 md:w-auto md:items-end">
+              <div className="flex flex-wrap items-center gap-2">
                 <Select value={newStatus} onValueChange={(val) => setNewStatus(val as OrderStatus)}>
-                  <SelectTrigger className="w-52 text-umber border-umber">
+                  <SelectTrigger className="w-full text-umber border-umber md:w-52">
                     <SelectValue placeholder="Novo status..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -398,7 +398,7 @@ export default function OrderDetailPage() {
       {/* Order Info */}
       <Card className="border-umber bg-surface p-6 space-y-4">
         <Typography variant="h3" as="h3" color="light-bg" className="text-umber">Informações</Typography>
-        <div className="grid grid-cols-2 gap-y-2">
+        <div className="grid grid-cols-1 gap-y-1 md:grid-cols-2 md:gap-y-2">
           <InfoRow label="Cliente">
             <Typography asChild variant="body" color="light-bg" className="text-sm text-umber underline hover:opacity-80">
               <Link href={`/admin/users/${order.userId}`}>{order.user?.name ?? '—'}</Link>
@@ -601,8 +601,8 @@ export default function OrderDetailPage() {
         <Typography variant="h3" as="h3" color="light-bg" className="mb-4 text-umber">Itens</Typography>
         <div className="space-y-2">
           {order.orderItems.map((item) => (
-            <div key={item.id} className="flex justify-between border-b border-umber/20 pb-2">
-              <div>
+            <div key={item.id} className="flex justify-between gap-3 border-b border-umber/20 pb-2">
+              <div className="min-w-0 break-words">
                 <Typography asChild variant="body" color="light-bg" className="text-sm text-umber underline hover:opacity-80">
                   <Link href={`/admin/products/${item.productId}`}>
                     {item.productName ?? `Produto ${item.productId.slice(0, 8)}`}

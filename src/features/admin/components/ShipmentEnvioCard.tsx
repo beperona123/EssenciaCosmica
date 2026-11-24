@@ -338,7 +338,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                       </div>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div className="flex flex-col gap-1">
                         <label htmlFor={`weight-${pkg.id}`} className="text-sm text-umber/60">Peso (g)</label>
                         <Input
@@ -379,7 +379,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                           className="border-umber text-umber"
                         />
                       </div>
-                      <Button variant="outline" size="sm" onClick={() => setManualMode(false)} className="w-fit col-span-2">
+                      <Button variant="outline" size="sm" onClick={() => setManualMode(false)} className="w-fit sm:col-span-2">
                         <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
                           Usar caixa do catálogo
                         </Typography>
