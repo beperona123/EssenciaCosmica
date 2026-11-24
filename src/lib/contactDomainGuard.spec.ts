@@ -21,4 +21,11 @@ describe('contact domain guard', () => {
       .filter((file) => WRONG_DOMAIN.test(readFileSync(file, 'utf8')));
     expect(offenders).toEqual([]);
   });
+
+  it('no shipped file in src/ uses the bare .com domain either', () => {
+    const offenders = sourceFiles(join(process.cwd(), 'src'))
+      .filter((file) => !/\.spec\.tsx?$/.test(file))
+      .filter((file) => /(@|\/\/|\.)essenciacosmica\.com\b/.test(readFileSync(file, 'utf8')));
+    expect(offenders).toEqual([]);
+  });
 });

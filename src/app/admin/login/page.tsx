@@ -96,7 +96,7 @@ export default function AdminLogin() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@essenciacosmica.com"
+                placeholder="admin@lojaessenciacosmica.com.br"
                 aria-required="true"
               />
             </div>
