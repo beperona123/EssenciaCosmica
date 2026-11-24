@@ -97,6 +97,26 @@ describe('sendTransactionalEmail (transactional-email-presentation "Email images
     for (const src of srcs) expect(src.startsWith('https://essencia.example/images/')).toBe(true);
   });
 
+  it('staging mail uses only the staging host or inline images when Cloudflare Access blocks /images/* — never production host', async () => {
+    process.env.APP_ENV = 'staging';
+    process.env.NEXT_PUBLIC_APP_URL = 'https://staging.lojaessenciacosmica.com.br';
+    (global.fetch as jest.Mock).mockImplementation((_url, init) => Promise.resolve(init?.method === 'HEAD' ? imageHead : brevoOk));
+
+    await sendTransactionalEmail(EMAIL);
+    const stagingHtml = apiHtml();
+    expect(stagingHtml).toContain('https://staging.lojaessenciacosmica.com.br/images/');
+    expect(stagingHtml).not.toContain('https://lojaessenciacosmica.com.br');
+
+    __resetReachabilityCache();
+    (global.fetch as jest.Mock).mockImplementation((_url, init) =>
+      Promise.resolve(init?.method === 'HEAD' ? { ok: true, headers: { get: () => 'text/html; charset=utf-8' } } : brevoOk),
+    );
+    await sendTransactionalEmail(EMAIL);
+    const smtpHtml = mockSendSmtp.mock.calls[0][0].html as string;
+    expect(smtpHtml).toContain('src="cid:');
+    expect(smtpHtml).not.toContain('https://lojaessenciacosmica.com.br');
+  });
+
   it('falls back to SMTP with inline images when the public images do not respond', async () => {
     process.env.APP_ENV = 'production';
     (global.fetch as jest.Mock).mockImplementation((_url, init) =>
