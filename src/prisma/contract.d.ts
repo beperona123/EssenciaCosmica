@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'447c68f818d333283244b9cfc446906180d96921e2b3fd69596817fe892d3c34'>;
+  StorageHashBase<'920f601fc6685514762f36bddf45b9cd082ff126d27b9e18770aebf81cfccaba'>;
 export type ExecutionHash =
   ExecutionHashBase<'de0293103cd64a24d27ca7a20696ad8fd088c992a81c58fe8e0579eb0d66ac59'>;
 export type ProfileHash =
@@ -347,6 +347,7 @@ export type FieldOutputTypes = {
       readonly lastResponseJson: CodecTypes['pg/json@1']['output'] | null;
       readonly emissionRequestedAt: TimestampString<3> | null;
       readonly authorizedAt: TimestampString<3> | null;
+      readonly buyerNotifiedAt: TimestampString<3> | null;
       readonly cancelledAt: TimestampString<3> | null;
       readonly createdAt: TimestampString<3>;
       readonly updatedAt: TimestampString<3>;
@@ -822,6 +823,7 @@ export type FieldInputTypes = {
       readonly lastResponseJson: CodecTypes['pg/json@1']['input'] | null;
       readonly emissionRequestedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly authorizedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly buyerNotifiedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly cancelledAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
@@ -1266,6 +1268,7 @@ export type StorageColumnTypes = {
     };
     readonly FiscalDocument: {
       readonly authorizedAt: TimestampString<3> | null;
+      readonly buyerNotifiedAt: TimestampString<3> | null;
       readonly cancelJustificativa: CodecTypes['pg/text@1']['output'] | null;
       readonly cancelledAt: TimestampString<3> | null;
       readonly chave: CodecTypes['pg/text@1']['output'] | null;
@@ -1741,6 +1744,7 @@ export type StorageColumnInputTypes = {
     };
     readonly FiscalDocument: {
       readonly authorizedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly buyerNotifiedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly cancelJustificativa: CodecTypes['pg/text@1']['input'] | null;
       readonly cancelledAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly chave: CodecTypes['pg/text@1']['input'] | null;
@@ -2681,6 +2685,12 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
                 readonly authorizedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly buyerNotifiedAt: {
                   readonly nativeType: 'timestamp';
                   readonly codecId: 'pg/timestamp-string@1';
                   readonly nullable: true;
@@ -5758,6 +5768,14 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
               };
+              readonly buyerNotifiedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly cancelledAt: {
                 readonly nullable: true;
                 readonly type: {
@@ -5825,6 +5843,7 @@ type ContractBase = Omit<
                 readonly lastResponseJson: { readonly column: 'lastResponseJson' };
                 readonly emissionRequestedAt: { readonly column: 'emissionRequestedAt' };
                 readonly authorizedAt: { readonly column: 'authorizedAt' };
+                readonly buyerNotifiedAt: { readonly column: 'buyerNotifiedAt' };
                 readonly cancelledAt: { readonly column: 'cancelledAt' };
                 readonly createdAt: { readonly column: 'createdAt' };
                 readonly updatedAt: { readonly column: 'updatedAt' };

@@ -13,6 +13,8 @@ import { get as getStoreConfig, assertConfigured } from '@/services/config/store
 import { resolveIbgeFromCep } from '@/services/address/resolveIbge';
 import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT, type DadosJahNfeConsultResult } from './dados-jah.service';
 import { S3Service } from '@/services/storage/s3.service';
+import { AdminTaskService } from '@/services/admin/admin-task.service';
+import { sendNfeAuthorizedEmail } from '@/services/notifications/order-notification.service';
 import {
   FISCAL_KEY_VERSION_METADATA,
   decryptFiscalDoc,
@@ -572,6 +574,7 @@ export class FiscalService {
       });
       if (claimed.length === 0) return 'noop';
       await this.storeFiles(doc.ref, { ...doc, chave: nfe.chDfe ?? doc.chave }, nfe);
+      await this.notifyBuyerIfAuthorized(doc.id, doc.orderId);
       return 'authorized';
     }
 
@@ -875,6 +878,7 @@ export class FiscalService {
         updatedAt: new Date(),
       });
     }
+    await this.notifyBuyerIfAuthorized(fiscalDocument.id, orderId);
     return { fiscalDocument, danfeChaveFound };
   }
 
@@ -914,6 +918,7 @@ export class FiscalService {
       const keys = await this.storeManualFiles(nfe.chave, input);
       await db.orm.public.FiscalDocument.where({ id: active.id }).update(this.manualDocumentFields(nfe, keys));
       const fiscalDocument = (await db.orm.public.FiscalDocument.where({ id: active.id }).first()) as FiscalDocumentRecord;
+      await this.notifyBuyerIfAuthorized(fiscalDocument.id, orderId);
       return { fiscalDocument, danfeChaveFound, previousChave: null };
     }
 
@@ -932,6 +937,7 @@ export class FiscalService {
       supersededById: fiscalDocument.id,
       updatedAt: new Date(),
     });
+    await this.notifyBuyerIfAuthorized(fiscalDocument.id, orderId);
     return { fiscalDocument, danfeChaveFound, previousChave: active.chave };
   }
 
@@ -980,34 +986,112 @@ export class FiscalService {
   }
 
   /**
-   * Decrypts the DANFE PDF for the customer who owns the order once shipped
-   * (`nfe-at-dispatch`). Returns `NotFoundError` for another customer's order
-   * so order IDs cannot be enumerated.
+   * Atomically claims `buyerNotifiedAt` on an `AUTHORIZED` `FiscalDocument` and
+   * emails the buyer once (`nfe-authorized-emails-buyer`). Never rolls back the
+   * authorization if sending fails: logs, clears `buyerNotifiedAt` so a retry
+   * can send it, and raises an `AdminTask`.
    */
-  static async getCustomerDanfeDownload(
+  static async notifyBuyerIfAuthorized(fiscalDocumentId: string, orderId: string): Promise<boolean> {
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    if (!order || !canEmitNfe(order.status)) {
+      return false;
+    }
+
+    const claimPlan = db.raw.sql`
+      UPDATE "FiscalDocument"
+      SET "buyerNotifiedAt" = NOW(), "updatedAt" = NOW()
+      WHERE "id" = ${fiscalDocumentId}
+        AND "status" = 'AUTHORIZED'
+        AND "buyerNotifiedAt" IS NULL
+      RETURNING "id"
+    `
+      .returnsRow({ id: 'pg/text@1' })
+      .build();
+
+    let claimed = false;
+    for await (const _row of db.runtime().query(claimPlan)) claimed = true;
+    if (!claimed) return false;
+
+    try {
+      await sendNfeAuthorizedEmail(orderId);
+      return true;
+    } catch (err) {
+      logError('fiscal.notifyBuyer', `failed to send NF-e email for order ${orderId} (doc ${fiscalDocumentId})`, err);
+      try {
+        await db.orm.public.FiscalDocument.where({ id: fiscalDocumentId }).update({
+          buyerNotifiedAt: null,
+          updatedAt: new Date(),
+        });
+      } catch (clearErr) {
+        logError('fiscal.notifyBuyer', `failed to clear buyerNotifiedAt for doc ${fiscalDocumentId}`, clearErr);
+      }
+      try {
+        await AdminTaskService.raise('NFE_EMISSION_FAILED', {
+          orderId,
+          fiscalDocumentId,
+          title: 'Falha ao enviar NF-e por e-mail ao comprador',
+          detail: err instanceof Error ? err.message : 'Falha ao enviar e-mail da NF-e ao comprador.',
+        });
+      } catch (taskErr) {
+        logError('fiscal.notifyBuyer', `failed to raise AdminTask for doc ${fiscalDocumentId}`, taskErr);
+      }
+      return false;
+    }
+  }
+
+  /**
+   * Decrypts the DANFE PDF or NF-e XML for the customer who owns a paid order
+   * with an `AUTHORIZED` document. Returns `NotFoundError` for another
+   * customer's order so order IDs cannot be enumerated.
+   */
+  private static async getCustomerFileDownload(
     userId: string,
     orderId: string,
-  ): Promise<{ body: Buffer; contentType: 'application/pdf'; filename: string }> {
+    kind: 'danfe' | 'xml',
+  ): Promise<{ body: Buffer; contentType: 'application/pdf' | 'application/xml'; filename: string }> {
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     if (!order || order.userId !== userId) {
       throw new NotFoundError('Pedido não encontrado.');
     }
-    if (order.status !== 'SHIPPED' && order.status !== 'DELIVERED') {
-      throw new NotFoundError('DANFE não disponível para este pedido.');
+    if (!canEmitNfe(order.status)) {
+      throw new NotFoundError(
+        kind === 'xml' ? 'XML não disponível para este pedido.' : 'DANFE não disponível para este pedido.',
+      );
     }
 
     const doc = await this.getActiveDocument(orderId);
-    const key = doc?.danfeS3Key as string | null | undefined;
+    const key = (kind === 'xml' ? doc?.xmlS3Key : doc?.danfeS3Key) as string | null | undefined;
     if (!doc || doc.status !== 'AUTHORIZED' || !key) {
-      throw new NotFoundError('DANFE não encontrado.');
+      throw new NotFoundError(kind === 'xml' ? 'XML não encontrado.' : 'DANFE não encontrado.');
     }
 
     const body = await this.readEncryptedFile(key);
-    return {
-      body,
-      contentType: 'application/pdf',
-      filename: `danfe-${doc.chave ?? orderId}.pdf`,
-    };
+    const baseName = doc.chave ?? orderId;
+    return kind === 'xml'
+      ? { body, contentType: 'application/xml', filename: `nfe-${baseName}.xml` }
+      : { body, contentType: 'application/pdf', filename: `danfe-${baseName}.pdf` };
+  }
+
+  static getCustomerDanfeDownload(
+    userId: string,
+    orderId: string,
+  ): Promise<{ body: Buffer; contentType: 'application/pdf'; filename: string }> {
+    return this.getCustomerFileDownload(userId, orderId, 'danfe') as Promise<{
+      body: Buffer;
+      contentType: 'application/pdf';
+      filename: string;
+    }>;
+  }
+
+  static getCustomerXmlDownload(
+    userId: string,
+    orderId: string,
+  ): Promise<{ body: Buffer; contentType: 'application/xml'; filename: string }> {
+    return this.getCustomerFileDownload(userId, orderId, 'xml') as Promise<{
+      body: Buffer;
+      contentType: 'application/xml';
+      filename: string;
+    }>;
   }
 
   /** The active `AUTHORIZED` document's chave — required for dispatch. */

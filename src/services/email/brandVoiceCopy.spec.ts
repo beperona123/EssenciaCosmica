@@ -49,6 +49,7 @@ import {
   sendCancelledEmail,
   sendShippedEmail,
   sendDeliveredEmail,
+  sendNfeAuthorizedEmail,
   sendAdminOrderConfirmedEmail,
   sendAdminOrderShippedEmail,
   sendAdminOrderDeliveredEmail,
@@ -107,6 +108,7 @@ const EMAILS: Array<[string, () => Promise<unknown>]> = [
   ['pedido cancelado', () => sendCancelledEmail('order-1', 'Pagamento recusado pelo banco.')],
   ['pedido enviado', () => sendShippedEmail('order-1')],
   ['pedido entregue', () => sendDeliveredEmail('order-1')],
+  ['nota fiscal disponível', () => sendNfeAuthorizedEmail('order-1')],
   ['admin: pagamento confirmado', () => sendAdminOrderConfirmedEmail('order-1')],
   ['admin: pedido enviado', () => sendAdminOrderShippedEmail('order-1')],
   ['admin: pedido entregue', () => sendAdminOrderDeliveredEmail('order-1')],
@@ -125,6 +127,7 @@ const COVERED_SENDERS = [
   'sendCancelledEmail',
   'sendShippedEmail',
   'sendDeliveredEmail',
+  'sendNfeAuthorizedEmail',
   'sendAdminOrderConfirmedEmail',
   'sendAdminOrderShippedEmail',
   'sendAdminOrderDeliveredEmail',
@@ -168,7 +171,7 @@ describe('transactional email copy follows the brand voice', () => {
   });
 
   it('covers all 14 transactional emails', () => {
-    expect(EMAILS).toHaveLength(17);
+    expect(EMAILS).toHaveLength(18);
   });
 
   it('covers every email sender the services export, so a new one cannot skip the check', () => {

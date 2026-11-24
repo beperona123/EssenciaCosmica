@@ -35,6 +35,7 @@ import {
   sendAdminOrderConfirmedEmail,
   sendShippedEmail,
   sendDeliveredEmail,
+  sendNfeAuthorizedEmail,
   sendAdminOrderShippedEmail,
   sendAdminOrderDeliveredEmail,
 } from './order-notification.service';
@@ -387,6 +388,31 @@ describe('OrderNotificationService', () => {
     });
   });
 
+  describe('sendNfeAuthorizedEmail', () => {
+    it('throws NotFoundError for a missing order', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(null));
+      await expect(sendNfeAuthorizedEmail('missing')).rejects.toThrow(NotFoundError);
+    });
+
+    it('sends pt-BR invoice email to the buyer with order code, DANFE link, XML link, and order detail link (no S3/secrets)', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture()));
+
+      await sendNfeAuthorizedEmail('order-1');
+
+      expect(mockGetSignedUrl).not.toHaveBeenCalled();
+      const body = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+      expect(body.to).toEqual([{ email: 'cliente@example.com' }]);
+      expect(body.subject).toContain('#order-1');
+      expect(body.htmlContent).toContain('Feliz encontro, Cliente.');
+      expect(body.htmlContent).toContain('#order-1');
+      expect(body.htmlContent).toContain('/api/orders/order-1/danfe');
+      expect(body.htmlContent).toContain('/api/orders/order-1/xml');
+      expect(body.htmlContent).toContain('/perfil/pedidos/order-1');
+      expect(body.htmlContent).not.toContain('nfe/');
+      expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);
+    });
+  });
+
   describe('sendAdminOrderShippedEmail', () => {
     it('is a no-op when adminNotificationEmail is unset', async () => {
       mockGetStoreConfig.mockResolvedValue(storeConfigFixture({ adminNotificationEmail: null }));
@@ -482,6 +508,7 @@ describe('OrderNotificationService', () => {
       ['confirmed', () => sendOrderConfirmedEmail('order-1'), 'Feliz encontro, Cliente.'],
       ['shipped', () => sendShippedEmail('order-1'), 'Feliz encontro, Cliente.'],
       ['delivered', () => sendDeliveredEmail('order-1'), 'Feliz encontro, Cliente.'],
+      ['nfe-authorized', () => sendNfeAuthorizedEmail('order-1'), 'Feliz encontro, Cliente.'],
       // Bad news opens directly, without the celebratory greeting (docs/brand-voice.md §7).
       ['cancelled', () => sendCancelledEmail('order-1', 'Pagamento recusado.'), 'Cliente, infelizmente temos uma má notícia.'],
     ])('%s opens with the guide greeting naming the first name', async (_name, send, expected) => {
@@ -561,12 +588,13 @@ describe('OrderNotificationService', () => {
       await sendCancelledEmail('ord"<img/src=x>', 'Motivo');
       await sendShippedEmail('ord"<img/src=x>');
       await sendDeliveredEmail('ord"<img/src=x>');
+      await sendNfeAuthorizedEmail('ord"<img/src=x>');
       await sendAdminOrderConfirmedEmail('ord"<img/src=x>');
       await sendAdminOrderShippedEmail('ord"<img/src=x>');
       await sendAdminOrderDeliveredEmail('ord"<img/src=x>');
 
       const calls = (global.fetch as jest.Mock).mock.calls;
-      expect(calls).toHaveLength(7);
+      expect(calls).toHaveLength(8);
       for (const call of calls) {
         const html: string = JSON.parse(call[1].body).htmlContent;
         expect(html).not.toContain('<script>');
@@ -596,6 +624,7 @@ describe('OrderNotificationService', () => {
       ['cancelled', (id: string) => sendCancelledEmail(id, 'Pagamento recusado.')],
       ['shipped', (id: string) => sendShippedEmail(id)],
       ['delivered', (id: string) => sendDeliveredEmail(id)],
+      ['nfe-authorized', (id: string) => sendNfeAuthorizedEmail(id)],
     ])('%s subject includes the order identifier so distinct orders do not thread together', async (_label, send) => {
       mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture({ id: 'order-1' })));
       await send('order-1');
@@ -645,6 +674,7 @@ describe('OrderNotificationService', () => {
       await sendCancelledEmail('order-1', 'Motivo.');
       await sendShippedEmail('order-1');
       await sendDeliveredEmail('order-1');
+      await sendNfeAuthorizedEmail('order-1');
       await sendAdminOrderConfirmedEmail('order-1');
       await sendAdminOrderShippedEmail('order-1');
       await sendAdminOrderDeliveredEmail('order-1');

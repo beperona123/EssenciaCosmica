@@ -264,6 +264,31 @@ export async function sendDeliveredEmail(orderId: string): Promise<void> {
 }
 
 /**
+ * Sends the buyer the authorized NF-e email (`nfe-authorized-emails-buyer`)
+ * with decrypting DANFE and XML download links plus a link back to the order.
+ * Never uses presigned S3 URLs, which would expire in the inbox.
+ */
+export async function sendNfeAuthorizedEmail(orderId: string): Promise<void> {
+  const order = await loadOrderWithUserAndItems(orderId);
+  const user = order.user as Record<string, unknown>;
+  const id = String(order.id ?? '');
+  const displayId = escapeHtml(formatOrderId(id));
+  const encodedId = encodeURIComponent(id);
+  const danfeLink = `${publicAppUrl()}/api/orders/${encodedId}/danfe`;
+  const xmlLink = `${publicAppUrl()}/api/orders/${encodedId}/xml`;
+  const orderLink = orderDetailUrl(id, 'buyer');
+
+  const contentHtml = `
+    ${greeting(user.name as string)}
+    <p>A nota fiscal do pedido <strong>${displayId}</strong> foi autorizada e já está disponível.</p>
+    <p>${cardLink(danfeLink, 'Baixar DANFE (PDF)')} &middot; ${cardLink(xmlLink, 'Baixar XML')}</p>
+    <p>${cardLink(orderLink, 'Ver detalhes do pedido')}</p>
+  `;
+
+  await sendEmail(user.email as string, `Nota fiscal do pedido ${formatOrderId(id)} disponível ✨`, 'Nota fiscal disponível', contentHtml);
+}
+
+/**
  * Sends the store admin a payment-confirmed notification — see design D6/D7.
  * Skips silently (no send, no error) when `StoreConfig.adminNotificationEmail`
  * is unset.
