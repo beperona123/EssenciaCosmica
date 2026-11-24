@@ -37,9 +37,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'8788fe12d060638167a3893a0a34b2d0c6e2c318ce985357bacf803955968849'>;
+  StorageHashBase<'447c68f818d333283244b9cfc446906180d96921e2b3fd69596817fe892d3c34'>;
 export type ExecutionHash =
-  ExecutionHashBase<'acbfc21da176f38d1ed9bcd4830d9971c36d9f461c3c050734ca00012d3610a9'>;
+  ExecutionHashBase<'de0293103cd64a24d27ca7a20696ad8fd088c992a81c58fe8e0579eb0d66ac59'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -349,6 +349,13 @@ export type FieldOutputTypes = {
       readonly authorizedAt: TimestampString<3> | null;
       readonly cancelledAt: TimestampString<3> | null;
       readonly createdAt: TimestampString<3>;
+      readonly updatedAt: TimestampString<3>;
+    };
+    readonly NfeSequence: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly cnpj: CodecTypes['pg/text@1']['output'];
+      readonly serie: CodecTypes['pg/int4@1']['output'];
+      readonly lastNumero: CodecTypes['pg/int4@1']['output'];
       readonly updatedAt: TimestampString<3>;
     };
     readonly Order: {
@@ -819,6 +826,13 @@ export type FieldInputTypes = {
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
+    readonly NfeSequence: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly cnpj: CodecTypes['pg/text@1']['input'];
+      readonly serie: CodecTypes['pg/int4@1']['input'];
+      readonly lastNumero: CodecTypes['pg/int4@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
     readonly Order: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly userId: CodecTypes['pg/text@1']['input'];
@@ -1287,6 +1301,13 @@ export type StorageColumnTypes = {
       readonly xmlS3Key: CodecTypes['pg/text@1']['output'] | null;
       readonly xmlUrl: CodecTypes['pg/text@1']['output'] | null;
     };
+    readonly NfeSequence: {
+      readonly cnpj: CodecTypes['pg/text@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly lastNumero: CodecTypes['pg/int4@1']['output'];
+      readonly serie: CodecTypes['pg/int4@1']['output'];
+      readonly updatedAt: TimestampString<3>;
+    };
     readonly Order: {
       readonly cancellationReason: CodecTypes['pg/text@1']['output'] | null;
       readonly cancelledAt: TimestampString<3> | null;
@@ -1754,6 +1775,13 @@ export type StorageColumnInputTypes = {
       readonly xmlCancelamentoUrl: CodecTypes['pg/text@1']['input'] | null;
       readonly xmlS3Key: CodecTypes['pg/text@1']['input'] | null;
       readonly xmlUrl: CodecTypes['pg/text@1']['input'] | null;
+    };
+    readonly NfeSequence: {
+      readonly cnpj: CodecTypes['pg/text@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly lastNumero: CodecTypes['pg/int4@1']['input'];
+      readonly serie: CodecTypes['pg/int4@1']['input'];
+      readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly Order: {
       readonly cancellationReason: CodecTypes['pg/text@1']['input'] | null;
@@ -2703,6 +2731,52 @@ type ContractBase = Omit<
                   };
                 },
               ];
+            };
+            readonly NfeSequence: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly cnpj: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly serie: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                };
+                readonly lastNumero: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/int4@1', 0>;
+                  };
+                };
+                readonly updatedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'NfeSequence_cnpj_serie_idx_fa15a7f4';
+                  readonly prefix: 'NfeSequence_cnpj_serie_idx';
+                  readonly columns: readonly ['cnpj', 'serie'];
+                  readonly unique: true;
+                },
+              ];
+              foreignKeys: readonly [];
             };
             readonly Order: {
               columns: {
@@ -5100,6 +5174,10 @@ type ContractBase = Omit<
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'FiscalDocument';
     };
+    readonly NfeSequence: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'NfeSequence';
+    };
     readonly AdminTask: { readonly namespace: 'public' & NamespaceId; readonly model: 'AdminTask' };
     readonly Shipment: { readonly namespace: 'public' & NamespaceId; readonly model: 'Shipment' };
     readonly ShipmentEvent: {
@@ -5749,6 +5827,46 @@ type ContractBase = Omit<
                 readonly authorizedAt: { readonly column: 'authorizedAt' };
                 readonly cancelledAt: { readonly column: 'cancelledAt' };
                 readonly createdAt: { readonly column: 'createdAt' };
+                readonly updatedAt: { readonly column: 'updatedAt' };
+              };
+            };
+          };
+          readonly NfeSequence: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly cnpj: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly serie: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly lastNumero: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly updatedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'NfeSequence';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly cnpj: { readonly column: 'cnpj' };
+                readonly serie: { readonly column: 'serie' };
+                readonly lastNumero: { readonly column: 'lastNumero' };
                 readonly updatedAt: { readonly column: 'updatedAt' };
               };
             };
@@ -8261,6 +8379,14 @@ type ContractBase = Omit<
           readonly ref: {
             readonly namespace: 'public';
             readonly table: 'FiscalDocument';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'NfeSequence';
             readonly column: 'id';
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };

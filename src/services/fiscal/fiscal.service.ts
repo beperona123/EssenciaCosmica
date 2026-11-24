@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
-import { ConflictError, ExternalServiceError, NotFoundError, ValidationError } from '@/lib/errors';
+import { ConflictError, ExternalServiceError, InfrastructureError, NotFoundError, ValidationError } from '@/lib/errors';
 import { logError } from '@/lib/log';
 import { getTier, isSandboxTier } from '@/lib/env';
 import { isNfeStuck } from './nfe-stuck';
@@ -10,7 +10,7 @@ import { checkManualNfe, parseAuthorizedNfe, type ManualNfe } from './nfeXml';
 import { danfeMentionsChave, isPdf } from './danfePdf';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { resolveIbgeFromCep } from '@/services/address/resolveIbge';
-import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
+import { DadosJahService, SEFAZ_AUTHORIZED_CSTAT, type DadosJahNfeConsultResult } from './dados-jah.service';
 import { S3Service } from '@/services/storage/s3.service';
 import {
   FISCAL_KEY_VERSION_METADATA,
@@ -47,6 +47,14 @@ export interface FiscalDocumentRecord {
 /** Deep-clones a value into a plain-object shape for a `Json` column. */
 function toJson(value: unknown) {
   return value == null ? null : JSON.parse(JSON.stringify(value));
+}
+
+const BRT_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+/** Formats an NF-e `ide.dhEmi` timestamp in fixed UTC-3 (`YYYY-MM-DDTHH:mm:ss-03:00`). */
+function formatNfeDhEmi(date: Date = new Date()): string {
+  const brt = new Date(date.getTime() - BRT_OFFSET_MS);
+  return `${brt.toISOString().slice(0, 19)}-03:00`;
 }
 
 /** SEFAZ `tpAmb`: production (`1`) only in the production tier, homologação (`2`) everywhere else (`environment-tiers` D3). */
@@ -112,6 +120,13 @@ function isAuthorized(nfe: { cStat?: string | null; chDfe?: string | null }): bo
   return nfe.cStat === SEFAZ_AUTHORIZED_CSTAT && !!nfe.chDfe;
 }
 
+/** Dados Jah returns plain UTF-8 XML in sync emit responses (`<?xml...`), while tests/mocks may pass base64. */
+function decodeXmlContent(rawXml: string): Buffer {
+  return rawXml.trimStart().startsWith('<')
+    ? Buffer.from(rawXml, 'utf8')
+    : Buffer.from(rawXml, 'base64');
+}
+
 /** The newest non-superseded, non-`CANCELLED` document for an order — see design D2. */
 function pickActive(docs: readonly FiscalDocumentRecord[]): FiscalDocumentRecord | null {
   const candidates = docs.filter((d) => !d.supersededById && d.status !== 'CANCELLED');
@@ -152,7 +167,21 @@ function isDefinitiveProviderFailure(err: unknown): boolean {
   return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 
-/** The provider's own message from an error body (`{message}` / `{error}`), else the error text. */
+function normalizeProviderMessage(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  if (Array.isArray(value)) {
+    const parts = value
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .map((item) => item.trim());
+    return parts.length > 0 ? parts.join('; ') : null;
+  }
+  return null;
+}
+
+/** The provider's own message from an error body (`{message}` / `{xMotivo}` / `{error}`), else the error text. */
 function providerFailureMessage(err: unknown): string {
   if (err instanceof ExternalServiceError) {
     const body = err.provider?.body;
@@ -161,7 +190,9 @@ function providerFailureMessage(err: unknown): string {
         const parsed: unknown = JSON.parse(body);
         if (parsed && typeof parsed === 'object') {
           const { message, error, xMotivo } = parsed as Record<string, unknown>;
-          const text = [message, error, xMotivo].find((v): v is string => typeof v === 'string' && v.length > 0);
+          const text = [message, xMotivo, error]
+            .map(normalizeProviderMessage)
+            .find((v): v is string => v !== null);
           if (text) return text;
         }
       } catch {
@@ -200,12 +231,36 @@ async function raiseAdminTask(input: {
  */
 export class FiscalService {
   /**
+   * Atomically allocates the next positive sequential NF-e number (`ide.nNF`)
+   * for `(cnpj, serie)` via PostgreSQL upsert (`ON CONFLICT DO UPDATE`).
+   */
+  private static async allocateNfeNumber(cnpj: string, serie: number): Promise<string> {
+    const id = crypto.randomUUID();
+    const plan = db.raw.sql`
+      INSERT INTO "NfeSequence" ("id", "cnpj", "serie", "lastNumero", "updatedAt")
+      VALUES (${id}, ${cnpj}, ${serie}, 1, NOW())
+      ON CONFLICT ("cnpj", "serie")
+      DO UPDATE SET "lastNumero" = "NfeSequence"."lastNumero" + 1, "updatedAt" = NOW()
+      RETURNING "lastNumero"
+    `
+      .returnsRow({ lastNumero: 'pg/int4@1' })
+      .build();
+    for await (const row of db.runtime().query(plan)) {
+      return String(row.lastNumero);
+    }
+    throw new InfrastructureError('Falha ao alocar número sequencial da NF-e.');
+  }
+
+  /**
    * Assembles the Dados Jah `infNF` body from the order, its items' fiscal
    * classification, its shipping-address snapshot, and the store's emitter
    * config. A product missing `ncm`/`cfop`/`originCode` raises a typed
    * "produto sem classificação fiscal" error.
    */
-  static async buildNfePayload(orderId: string): Promise<Record<string, unknown>> {
+  static async buildNfePayload(
+    orderId: string,
+    options?: { nNF?: string; now?: Date },
+  ): Promise<Record<string, unknown>> {
     const order = await db.orm.public.Order.where({ id: orderId })
       .include('orderItems', (items) => items.include('product'))
       .include('shippingAddress')
@@ -293,7 +348,9 @@ export class FiscalService {
       ide: {
         tpAmb: nfeTpAmb(),
         mod: 55,
-        serie: config.nfeSerie,
+        serie: String(config.nfeSerie),
+        nNF: options?.nNF ?? '1',
+        dhEmi: formatNfeDhEmi(options?.now),
         tpNF: 1,
         idDest: sameUf ? 1 : 2,
         cMunFG: config.municipioIbge,
@@ -386,6 +443,9 @@ export class FiscalService {
     const ref = docs.length === 0 ? `pedido-${orderId}` : `pedido-${orderId}-r${docs.length}`;
 
     const payload = await this.buildNfePayload(orderId);
+    const emitBlock = payload.emit as { CNPJ?: unknown };
+    const ideBlock = payload.ide as Record<string, unknown>;
+    ideBlock.nNF = await this.allocateNfeNumber(String(emitBlock.CNPJ ?? ''), Number(ideBlock.serie));
 
     const fiscalDocument = (await db.orm.public.FiscalDocument.create({
       id: crypto.randomUUID(),
@@ -406,11 +466,17 @@ export class FiscalService {
     }
 
     try {
-      const result = await DadosJahService.emit({ async: true, NFe: [{ idExternal: ref, infNF: payload }] });
+      const result = await DadosJahService.emit({ async: false, NFe: [{ idExternal: ref, infNF: payload }] });
       await db.orm.public.FiscalDocument.where({ id: fiscalDocument.id }).update({
         lastResponseJson: toJson(result),
         updatedAt: new Date(),
       });
+      const inlineNfe = result.NFe?.[0];
+      if (inlineNfe) {
+        await this.settleDocumentFromNfe(fiscalDocument, inlineNfe);
+        const settled = await db.orm.public.FiscalDocument.where({ id: fiscalDocument.id }).first();
+        return (settled as FiscalDocumentRecord | null) ?? fiscalDocument;
+      }
     } catch (err) {
       await db.orm.public.FiscalDocument.where({ id: fiscalDocument.id }).update({
         status: 'ERROR',
@@ -455,9 +521,13 @@ export class FiscalService {
       // a database error) is not the provider's fault and surfaces to the caller.
       if (!(err instanceof ExternalServiceError)) throw err;
       if (isDefinitiveProviderFailure(err)) {
-        return this.failOpenDocument(doc, providerFailureMessage(err), {
+        const rawMessage = providerFailureMessage(err);
+        const detailMessage = rawMessage.includes('Nenhuma NFe encontrada')
+          ? `${rawMessage} — o lote assíncrono pode ter sido rejeitado na validação do payload (DTO/XSD) antes do envio à SEFAZ.`
+          : rawMessage;
+        return this.failOpenDocument(doc, detailMessage, {
           status: err.provider?.status ?? null,
-          message: providerFailureMessage(err),
+          message: rawMessage,
         });
       }
       logError('fiscal.reconcile', `transient provider failure for ${ref}`, err);
@@ -478,6 +548,18 @@ export class FiscalService {
       return 'pending';
     }
 
+    return this.settleDocumentFromNfe(doc, nfe);
+  }
+
+  /**
+   * Claims an open `FiscalDocument` and transitions it to `AUTHORIZED` or
+   * `AUTHORIZATION_ERROR` from a Dados Jah NF-e payload (used by both sync
+   * `emitForOrder` and polling `reconcile`).
+   */
+  private static async settleDocumentFromNfe(
+    doc: FiscalDocumentRecord,
+    nfe: DadosJahNfeConsultResult,
+  ): Promise<ReconcileOutcome> {
     if (isAuthorized(nfe)) {
       const claimed = await db.orm.public.FiscalDocument.where({ id: doc.id, status: doc.status as NfeStatus }).updateAll({
         status: 'AUTHORIZED',
@@ -492,7 +574,7 @@ export class FiscalService {
         updatedAt: new Date(),
       });
       if (claimed.length === 0) return 'noop';
-      await this.storeFiles(ref);
+      await this.storeFiles(doc.ref, { ...doc, chave: nfe.chDfe ?? doc.chave }, nfe);
       return 'authorized';
     }
 
@@ -545,13 +627,20 @@ export class FiscalService {
    * un-authorizes the document — the Dados Jah URLs still work as a
    * fallback (see the admin route's signed-URL-or-provider-URL mapping).
    */
-  static async storeFiles(ref: string): Promise<void> {
-    const doc = (await db.orm.public.FiscalDocument.first({ ref })) as FiscalDocumentRecord | null;
+  static async storeFiles(
+    ref: string,
+    knownDoc?: FiscalDocumentRecord,
+    inlineNfe?: DadosJahNfeConsultResult,
+  ): Promise<void> {
+    const doc =
+      knownDoc ?? ((await db.orm.public.FiscalDocument.first({ ref })) as FiscalDocumentRecord | null);
     if (!doc || !doc.chave) return;
 
     try {
-      const result = await DadosJahService.consult({ idExternal: ref });
-      const nfe = result.NFe?.[0];
+      const nfe =
+        inlineNfe && (inlineNfe.xml || inlineNfe.pdf || inlineNfe.xmlLink)
+          ? inlineNfe
+          : (await DadosJahService.consult({ idExternal: ref })).NFe?.[0];
       if (!nfe) return;
 
       const xmlKey = `nfe/${doc.chave}.xml`;
@@ -559,7 +648,7 @@ export class FiscalService {
       const patch: Record<string, unknown> = { updatedAt: new Date() };
 
       if (nfe.xml) {
-        await this.putEncryptedFile(xmlKey, Buffer.from(nfe.xml, 'base64'), 'application/xml');
+        await this.putEncryptedFile(xmlKey, decodeXmlContent(nfe.xml), 'application/xml');
         patch.xmlS3Key = xmlKey;
       }
       if (nfe.pdf) {

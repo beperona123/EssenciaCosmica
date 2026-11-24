@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { ValidationError, ConflictError, NotFoundError, InfrastructureError, ExternalServiceError } from '@/lib/errors';
-import { decryptFiscalDoc, encryptFiscalDoc } from './fiscalCrypto';
+import { decryptFiscalDoc, encryptFiscalDoc, FISCAL_KEY_VERSION_METADATA } from './fiscalCrypto';
 
+const mockRuntimeQuery = jest.fn();
 const mockDb = {
   orm: {
     public: {
@@ -10,6 +11,12 @@ const mockDb = {
       AdminTask: { create: jest.fn() },
     },
   },
+  raw: {
+    sql: jest.fn(() => ({
+      returnsRow: () => ({ build: () => 'sql-plan' }),
+    })),
+  },
+  runtime: jest.fn(() => ({ query: mockRuntimeQuery })),
 };
 jest.mock('@/prisma/db', () => ({ db: mockDb }));
 
@@ -158,6 +165,13 @@ describe('FiscalService', () => {
     process.env.FISCAL_DOCS_ENCRYPTION_KEYS = `v1:${TEST_KEY_V1}`;
     mockGetStoreConfig.mockResolvedValue(baseConfig);
     mockAssertConfigured.mockResolvedValue(undefined);
+    mockDb.raw.sql.mockImplementation(() => ({
+      returnsRow: () => ({ build: () => 'sql-plan' }),
+    }));
+    mockDb.runtime.mockImplementation(() => ({ query: mockRuntimeQuery }));
+    mockRuntimeQuery.mockImplementation(async function* () {
+      yield { lastNumero: 1 };
+    });
   });
 
   afterAll(() => {
@@ -276,6 +290,8 @@ describe('FiscalService', () => {
 
       expect(ide).toMatchObject({
         mod: 55,
+        serie: '1',
+        nNF: '1',
         tpNF: 1,
         idDest: 2,
         cMunFG: '3550308',
@@ -284,6 +300,8 @@ describe('FiscalService', () => {
         indPres: 2,
         indIntermed: 0,
       });
+      expect(typeof ide.serie).toBe('string');
+      expect(String(ide.dhEmi)).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}-03:00$/);
       expect(dest.indIEDest).toBe(9);
       expect((dest.enderDest as Record<string, unknown>).cMun).toBe('3304557');
       expect(mockCepLookup).not.toHaveBeenCalled();
@@ -390,6 +408,110 @@ describe('FiscalService', () => {
       expect(mockEmit).toHaveBeenCalledTimes(1);
       const [payload] = mockEmit.mock.calls[0];
       expect(payload.NFe[0].idExternal).toBe('pedido-order-1');
+      expect(payload.NFe[0].infNF.ide.serie).toBe('1');
+      expect(payload.NFe[0].infNF.ide.nNF).toBe('1');
+      expect(String(payload.NFe[0].infNF.ide.dhEmi)).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}-03:00$/);
+    });
+
+    it('surfaces array validation messages from Dados Jah 400 responses on emit failure', async () => {
+      const updates: Array<Record<string, unknown>> = [];
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) => ('orderId' in q ? chain({ all: [] }) : undefined),
+        (q) =>
+          'id' in q
+            ? chain({
+                update: async (patch: Record<string, unknown>) => {
+                  updates.push(patch);
+                  return patch;
+                },
+              })
+            : undefined,
+      ]);
+      mockDb.orm.public.FiscalDocument.create.mockImplementation(async (data: Record<string, unknown>) => data);
+      mockEmit.mockRejectedValue(
+        new ExternalServiceError('DadosJah.emit HTTP 400', {
+          provider: {
+            provider: 'DadosJah',
+            operation: 'emit',
+            status: 400,
+            body: JSON.stringify({
+              statusCode: 400,
+              message: ['O campo serie deve ser uma string.', 'O campo tpNF deve conter apenas números.'],
+              error: 'Bad Request',
+            }),
+          },
+        }),
+      );
+
+      await expect(FiscalService.emitForOrder('order-1')).rejects.toThrow(ExternalServiceError);
+      expect(updates.at(-1)?.sefazMessage).toContain('O campo serie deve ser uma string.');
+      expect(updates.at(-1)?.sefazMessage).toContain('O campo tpNF deve conter apenas números.');
+    });
+
+    it('does not allocate an NF-e number when payload validation fails before emission', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(
+        chain({ first: orderFixture({ shippingAddress: { ...orderFixture().shippingAddress, recipientCpf: '' } }) }),
+      );
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue(chain({ all: [] }));
+
+      await expect(FiscalService.emitForOrder('order-1')).rejects.toThrow(ValidationError);
+      expect(mockRuntimeQuery).not.toHaveBeenCalled();
+    });
+
+    it('settles AUTHORIZED and encrypts plain XML + base64 DANFE when sync emit returns NFe[]', async () => {
+      let currentDoc: Record<string, unknown> = {
+        id: 'doc-sync-1',
+        orderId: 'order-1',
+        ref: 'pedido-order-1',
+        status: 'PROCESSING',
+      };
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) => ('orderId' in q ? chain({ all: [] }) : undefined),
+        (q) =>
+          'id' in q
+            ? chain({
+                first: currentDoc,
+                update: async (patch: Record<string, unknown>) => {
+                  currentDoc = { ...currentDoc, ...patch };
+                  return currentDoc;
+                },
+              })
+            : undefined,
+      ]);
+      mockDb.orm.public.FiscalDocument.create.mockImplementation(async (data: Record<string, unknown>) => {
+        currentDoc = { ...data };
+        return currentDoc;
+      });
+      mockPutObject.mockResolvedValue(undefined);
+      mockEmit.mockResolvedValue({
+        NFe: [
+          {
+            idExternal: 'pedido-order-1',
+            cStat: '100',
+            xMotivo: 'Autorizado o uso da NF-e',
+            chDfe: '35261169137874000191550010000000041000000001',
+            nNF: '4',
+            serie: '1',
+            nProt: '135260010208736',
+            xml: '<?xml version="1.0" encoding="UTF-8"?><nfeProc />',
+            pdf: Buffer.from('%PDF-1.4\nmock').toString('base64'),
+          },
+        ],
+      });
+
+      const result = await FiscalService.emitForOrder('order-1');
+
+      expect(mockEmit.mock.calls[0]?.[0]?.async).toBe(false);
+      expect(result?.status).toBe('AUTHORIZED');
+      expect(result?.xmlS3Key).toBe('nfe/35261169137874000191550010000000041000000001.xml');
+      expect(result?.danfeS3Key).toBe('nfe/35261169137874000191550010000000041000000001.pdf');
+      expect(mockPutObject).toHaveBeenCalledTimes(2);
+      const xmlCipher = mockPutObject.mock.calls[0][1] as Buffer;
+      const xmlMeta = mockPutObject.mock.calls[0][3].metadata as Record<string, string>;
+      expect(decryptFiscalDoc(xmlCipher, xmlMeta[FISCAL_KEY_VERSION_METADATA], `v1:${TEST_KEY_V1}`).toString('utf8')).toBe(
+        '<?xml version="1.0" encoding="UTF-8"?><nfeProc />',
+      );
+      expect(mockConsult).not.toHaveBeenCalled();
     });
 
     it('rejects and creates no FiscalDocument when assertConfigured() fails', async () => {
@@ -640,6 +762,32 @@ describe('FiscalService', () => {
       expect(doc.status).toBe('ERROR');
       expect(String(doc.sefazMessage)).toContain('Saldo insuficiente');
       expect(mockDb.orm.public.AdminTask.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('surfaces an actionable message when consult returns 400 Nenhuma NFe encontrada after an async batch failure', async () => {
+      const doc = trackedDoc();
+      trackWrites(doc);
+      mockConsult.mockRejectedValue(
+        new ExternalServiceError('DadosJah.consult HTTP 400', {
+          provider: {
+            provider: 'DadosJah',
+            operation: 'consult',
+            status: 400,
+            body: JSON.stringify({
+              statusCode: 400,
+              message: ['Nenhuma NFe encontrada na nossa base de dados.'],
+              error: 'Bad Request',
+            }),
+          },
+        }),
+      );
+
+      const outcome = await FiscalService.reconcile('pedido-order-1');
+
+      expect(outcome).toBe('error');
+      expect(doc.status).toBe('ERROR');
+      expect(String(doc.sefazMessage)).toContain('Nenhuma NFe encontrada na nossa base de dados.');
+      expect(String(doc.sefazMessage)).not.toBe('Bad Request');
     });
 
     it.each([
