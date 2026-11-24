@@ -7,6 +7,7 @@ const mockDb = {
   orm: {
     public: {
       Order: { where: jest.fn() },
+      Shipment: { where: jest.fn() },
       FiscalDocument: { first: jest.fn(), where: jest.fn(), create: jest.fn() },
       AdminTask: { create: jest.fn(), where: jest.fn() },
     },
@@ -1323,7 +1324,7 @@ describe('FiscalService', () => {
         createdAt: new Date().toISOString(),
       };
       mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ status: 'PAYMENT_APPROVED' }) }));
-      mockDb.orm.public.Shipment = { where: jest.fn().mockReturnValue(chain({ first: null })) } as unknown as never;
+      mockDb.orm.public.Shipment.where.mockReturnValue(chain({ first: null }));
       mockDb.orm.public.FiscalDocument.where = makeWhereMock([
         (q) => ('orderId' in q ? chain({ all: [existingDoc] }) : undefined),
         (q) => ('id' in q ? chain({ update: async (patch: Record<string, unknown>) => Object.assign(existingDoc, patch) }) : undefined),
@@ -1353,7 +1354,7 @@ describe('FiscalService', () => {
         createdAt: new Date().toISOString(),
       };
       mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ status: 'PAYMENT_APPROVED' }) }));
-      mockDb.orm.public.Shipment = { where: jest.fn().mockReturnValue(chain({ first: null })) } as unknown as never;
+      mockDb.orm.public.Shipment.where.mockReturnValue(chain({ first: null }));
       mockDb.orm.public.FiscalDocument.where = makeWhereMock([
         (q) => ('orderId' in q ? chain({ all: [existingDoc] }) : undefined),
         (q) =>
