@@ -34,7 +34,9 @@ interface Order {
   createdAt: string;
   shipmentId?: string;
   packagingConfirmed?: boolean;
-  nfeState?: PendingNfeState;
+  nfeState?: PendingNfeState | 'AUTHORIZED';
+  readyToDispatch?: boolean;
+  presale?: { products: string[]; launchDate: string | null; launched: boolean };
 }
 
 const STATUS_OPTIONS = [
@@ -45,15 +47,47 @@ const STATUS_OPTIONS = [
 const COLUMNS = ['Código', 'Cliente', 'Data', 'Total', 'Status', 'Ações'];
 const READY_TO_DISPATCH_COLUMNS = ['', ...COLUMNS];
 const PENDING_NFE_COLUMNS = ['Código', 'Cliente', 'Data', 'Total', 'Status', 'NF-e', 'Ações'];
+const PRESALE_COLUMNS = ['', 'Código', 'Cliente', 'Produto', 'Lançamento', 'NF-e', 'Situação', 'Ações'];
 
-const PENDING_NFE_BADGE_CLASSES: Record<PendingNfeState, string> = {
+const NFE_LABELS: Record<PendingNfeState | 'AUTHORIZED', string> = {
+  ...PENDING_NFE_STATE_LABELS,
+  AUTHORIZED: 'Autorizada',
+};
+
+const PENDING_NFE_BADGE_CLASSES: Record<PendingNfeState | 'AUTHORIZED', string> = {
+  AUTHORIZED: 'border-success bg-success-container text-success',
   NONE: 'border-umber bg-transparent text-umber',
   PROCESSING: 'border-info bg-info-container text-info',
   ERROR: 'border-error bg-error-container text-error',
 };
 
+const formatLaunchDate = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—';
+
+const launchLabel = (order: Order) => (order.presale?.launched ? 'Lançado' : 'Aguardando lançamento');
+
 const brl = (n: number) =>
   Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+function LaunchState({ order }: { order: Order }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+        {launchLabel(order)}
+      </Typography>
+      {order.readyToDispatch && (
+        <Typography
+          as="span"
+          variant="label"
+          color="light-bg"
+          className="inline-flex items-center rounded-full border border-success bg-success-container px-2.5 py-0.5 text-xs font-medium normal-case tracking-normal text-success"
+        >
+          Pronto para despachar
+        </Typography>
+      )}
+    </span>
+  );
+}
 
 export default function OrdersListPage() {
   const router = useRouter();
@@ -67,11 +101,13 @@ export default function OrdersListPage() {
   const [limit, setLimit] = useState(20);
   const [readyToDispatch, setReadyToDispatch] = useState(false);
   const [pendingNfe, setPendingNfe] = useState(false);
+  const [presale, setPresale] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isDispatching, setIsDispatching] = useState(false);
   const requestSeqRef = useRef(0);
+  const isDispatchingRef = useRef(false);
 
-  const load = useCallback(async (q: string, status: string, p: number, l: number, ready: boolean, pending: boolean) => {
+  const load = useCallback(async (q: string, status: string, p: number, l: number, ready: boolean, pending: boolean, pre: boolean) => {
     const seq = ++requestSeqRef.current;
     setIsLoading(true);
     setIsError(false);
@@ -80,6 +116,7 @@ export default function OrdersListPage() {
       if (status !== 'all') params.status = status;
       if (ready) params.readyToDispatch = '1';
       if (pending) params.pendingNfe = '1';
+      if (pre) params.presale = '1';
       const res = await axios.get('/api/admin/orders', { params });
       if (seq !== requestSeqRef.current) return;
       setOrders(res.data.data);
@@ -94,16 +131,17 @@ export default function OrdersListPage() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => load(search, statusFilter, page, limit, readyToDispatch, pendingNfe), 300);
+    const t = setTimeout(() => load(search, statusFilter, page, limit, readyToDispatch, pendingNfe, presale), 300);
     return () => clearTimeout(t);
-  }, [search, statusFilter, page, limit, readyToDispatch, pendingNfe, load]);
+  }, [search, statusFilter, page, limit, readyToDispatch, pendingNfe, presale, load]);
 
   const handleDispatchSelected = async () => {
     const shipmentIds = orders
       .filter((o) => selectedIds.includes(o.id) && o.shipmentId)
       .map((o) => o.shipmentId as string);
-    if (shipmentIds.length === 0) return;
+    if (shipmentIds.length === 0 || isDispatchingRef.current) return;
 
+    isDispatchingRef.current = true;
     setIsDispatching(true);
     try {
       const res = await axios.post('/api/admin/shipments/dispatch', { shipmentIds });
@@ -167,20 +205,38 @@ export default function OrdersListPage() {
         );
         appToast.error(errorContent);
       }
-      await load(search, statusFilter, page, limit, readyToDispatch, pendingNfe);
+      await load(search, statusFilter, page, limit, readyToDispatch, pendingNfe, presale);
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao despachar envios selecionados.'));
     } finally {
+      isDispatchingRef.current = false;
       setIsDispatching(false);
     }
   };
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
-  const tableColumns = readyToDispatch
-    ? READY_TO_DISPATCH_COLUMNS
-    : pendingNfe
-      ? PENDING_NFE_COLUMNS
-      : COLUMNS;
+  const selectable = readyToDispatch || presale;
+  const tableColumns = presale
+    ? PRESALE_COLUMNS
+    : readyToDispatch
+      ? READY_TO_DISPATCH_COLUMNS
+      : pendingNfe
+        ? PENDING_NFE_COLUMNS
+        : COLUMNS;
+
+  // The three list filters are mutually exclusive; any toggle restarts the list
+  // (page 1, nothing selected) so a selection never carries over to other rows.
+  const selectFilter = (filter: 'ready' | 'pendingNfe' | 'presale', on: boolean) => {
+    setReadyToDispatch(filter === 'ready' && on);
+    setPendingNfe(filter === 'pendingNfe' && on);
+    setPresale(filter === 'presale' && on);
+    setSelectedIds([]);
+    setPage(1);
+    // Old rows under the new columns would show false launch and NF-e states.
+    setIsLoading(true);
+  };
+  const toggleSelected = (id: string, checked: boolean) =>
+    setSelectedIds((prev) => (checked ? [...prev, id] : prev.filter((i) => i !== id)));
 
   return (
     <div className="space-y-6">
@@ -208,12 +264,7 @@ export default function OrdersListPage() {
         <label className="flex items-center gap-2 cursor-pointer">
           <Checkbox
             checked={readyToDispatch}
-            onCheckedChange={(checked) => {
-              const next = checked === true;
-              setReadyToDispatch(next);
-              if (next) setPendingNfe(false);
-              setPage(1);
-            }}
+            onCheckedChange={(checked) => selectFilter('ready', checked === true)}
           />
           <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
             Pronto para despachar
@@ -222,18 +273,22 @@ export default function OrdersListPage() {
         <label className="flex items-center gap-2 cursor-pointer">
           <Checkbox
             checked={pendingNfe}
-            onCheckedChange={(checked) => {
-              const next = checked === true;
-              setPendingNfe(next);
-              if (next) setReadyToDispatch(false);
-              setPage(1);
-            }}
+            onCheckedChange={(checked) => selectFilter('pendingNfe', checked === true)}
           />
           <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
             NF-e pendente
           </Typography>
         </label>
-        {readyToDispatch && selectedIds.length > 0 && (
+        <label className="flex items-center gap-2 cursor-pointer">
+          <Checkbox
+            checked={presale}
+            onCheckedChange={(checked) => selectFilter('presale', checked === true)}
+          />
+          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+            Pré-venda
+          </Typography>
+        </label>
+        {selectable && selectedIds.length > 0 && (
           <Button variant="default" size="sm" disabled={isDispatching} onClick={handleDispatchSelected}>
             <Typography
               as="span"
@@ -254,7 +309,7 @@ export default function OrdersListPage() {
           isLoading={isLoading}
           isError={isError}
           emptyLabel="Nenhum pedido encontrado."
-          onRetry={() => load(search, statusFilter, page, limit, readyToDispatch, pendingNfe)}
+          onRetry={() => load(search, statusFilter, page, limit, readyToDispatch, pendingNfe, presale)}
           renderMobileCard={(item) => (
             <AdminListCard
               key={item.id}
@@ -262,21 +317,25 @@ export default function OrdersListPage() {
               title={<span className="font-mono text-xs break-all">{item.id}</span>}
               badge={<StatusBadge status={item.status} />}
               leading={
-                readyToDispatch ? (
+                selectable ? (
                   <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
                     <Checkbox
                       aria-label={`Selecionar pedido ${item.id}`}
                       checked={selectedIds.includes(item.id)}
-                      onCheckedChange={(checked) => {
-                        setSelectedIds((prev) =>
-                          checked === true ? [...prev, item.id] : prev.filter((i) => i !== item.id),
-                        );
-                      }}
+                      disabled={presale && !item.readyToDispatch}
+                      onCheckedChange={(checked) => toggleSelected(item.id, checked === true)}
                     />
                   </label>
                 ) : undefined
               }
-              fields={[
+              fields={presale ? [
+                { label: 'Cliente', value: item.customerName },
+                { label: 'Produto', value: item.presale?.products.join(', ') ?? '—' },
+                { label: 'Lançamento', value: formatLaunchDate(item.presale?.launchDate) },
+                { label: 'Situação', value: <LaunchState order={item} /> },
+                { label: 'NF-e', value: NFE_LABELS[item.nfeState ?? 'NONE'] },
+                ...(item.packagingConfirmed === false ? [{ label: 'Embalagem', value: 'Pendente' }] : []),
+              ] : [
                 { label: 'Cliente', value: item.customerName },
                 { label: 'Data', value: new Date(item.createdAt).toLocaleDateString('pt-BR') },
                 { label: 'Total', value: brl(item.total) },
@@ -284,24 +343,21 @@ export default function OrdersListPage() {
                   ? [{ label: 'Embalagem', value: 'Pendente' }]
                   : []),
                 ...(pendingNfe
-                  ? [{ label: 'NF-e', value: PENDING_NFE_STATE_LABELS[item.nfeState ?? 'NONE'] }]
+                  ? [{ label: 'NF-e', value: NFE_LABELS[item.nfeState ?? 'NONE'] }]
                   : []),
               ]}
             />
           )}
           renderRow={(item) => (
             <TableRow key={item.id} className="hover:bg-surface-container/30">
-              {readyToDispatch && (
+              {selectable && (
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <Checkbox
                       aria-label={`Selecionar pedido ${item.id}`}
                       checked={selectedIds.includes(item.id)}
-                      onCheckedChange={(checked) => {
-                        setSelectedIds((prev) =>
-                          checked === true ? [...prev, item.id] : prev.filter((i) => i !== item.id),
-                        );
-                      }}
+                      disabled={presale && !item.readyToDispatch}
+                      onCheckedChange={(checked) => toggleSelected(item.id, checked === true)}
                     />
                     {item.packagingConfirmed === false && (
                       <Typography as="span" variant="body" color="light-bg" className="text-xs text-warning whitespace-nowrap">
@@ -321,18 +377,35 @@ export default function OrdersListPage() {
                   {item.customerName}
                 </Typography>
               </TableCell>
-              <TableCell>
-                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/70">
-                  {new Date(item.createdAt).toLocaleDateString('pt-BR')}
-                </Typography>
-              </TableCell>
-              <TableCell>
-                <Typography as="span" variant="body" color="light-bg" className="text-sm font-semibold text-umber">
-                  {brl(item.total)}
-                </Typography>
-              </TableCell>
-              <TableCell><StatusBadge status={item.status} /></TableCell>
-              {pendingNfe && (
+              {presale ? (
+                <>
+                  <TableCell>
+                    <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
+                      {item.presale?.products.join(', ') ?? '—'}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/70">
+                      {formatLaunchDate(item.presale?.launchDate)}
+                    </Typography>
+                  </TableCell>
+                </>
+              ) : (
+                <>
+                  <TableCell>
+                    <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/70">
+                      {new Date(item.createdAt).toLocaleDateString('pt-BR')}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Typography as="span" variant="body" color="light-bg" className="text-sm font-semibold text-umber">
+                      {brl(item.total)}
+                    </Typography>
+                  </TableCell>
+                  <TableCell><StatusBadge status={item.status} /></TableCell>
+                </>
+              )}
+              {(pendingNfe || presale) && (
                 <TableCell>
                   {(() => {
                     const state = item.nfeState ?? 'NONE';
@@ -343,11 +416,14 @@ export default function OrdersListPage() {
                         color="light-bg"
                         className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium normal-case tracking-normal ${PENDING_NFE_BADGE_CLASSES[state]}`}
                       >
-                        {PENDING_NFE_STATE_LABELS[state]}
+                        {NFE_LABELS[state]}
                       </Typography>
                     );
                   })()}
                 </TableCell>
+              )}
+              {presale && (
+                <TableCell><LaunchState order={item} /></TableCell>
               )}
               <TableCell>
                 <Button

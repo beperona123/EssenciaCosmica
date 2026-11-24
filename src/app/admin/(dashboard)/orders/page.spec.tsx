@@ -254,3 +254,222 @@ describe('/admin/orders below the md breakpoint', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 });
+
+describe('/admin/orders: Pré-venda worklist', () => {
+  const presaleRows = [
+    {
+      ...sampleOrders[0],
+      id: 'ord-waiting',
+      shipmentId: undefined,
+      readyToDispatch: false,
+      nfeState: 'NONE',
+      presale: { products: ['Essência Cósmica'], launchDate: '2026-12-20T12:00:00.000Z', launched: false },
+    },
+    {
+      ...sampleOrders[0],
+      id: 'ord-launched',
+      shipmentId: undefined,
+      readyToDispatch: false,
+      nfeState: 'PROCESSING',
+      presale: { products: ['Essência Cósmica'], launchDate: '2026-11-20T12:00:00.000Z', launched: true },
+    },
+    {
+      ...sampleOrders[1],
+      id: 'ord-ready',
+      shipmentId: 'ship-ready',
+      readyToDispatch: true,
+      nfeState: 'AUTHORIZED',
+      presale: { products: ['Essência Cósmica'], launchDate: '2026-11-20T12:00:00.000Z', launched: true },
+    },
+  ];
+
+  const answerPresale = (waitingLaunch = '2026-12-20T12:00:00.000Z') =>
+    mockedAxios.get.mockImplementation(async (_url, config) => {
+      const params = (config as { params?: Record<string, unknown> })?.params ?? {};
+      return params.presale === '1'
+        ? {
+            data: {
+              data: presaleRows.map((row) =>
+                row.id === 'ord-waiting' ? { ...row, presale: { ...row.presale, launchDate: waitingLaunch } } : row,
+              ),
+              total: 3,
+            },
+          }
+        : { data: { data: sampleOrders, total: 2 } };
+    });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    answerPresale();
+  });
+
+  it('queries presale=1 and shows product, launch date, launch state, NF-e and the ready badge', async () => {
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByLabelText(/Pré-venda/i));
+
+    await waitFor(() =>
+      expect(mockedAxios.get).toHaveBeenCalledWith(
+        '/api/admin/orders',
+        expect.objectContaining({ params: expect.objectContaining({ presale: '1' }) }),
+      ),
+    );
+    expect(await screen.findByText('ord-waiting')).toBeInTheDocument();
+    expect(screen.getAllByText('Essência Cósmica')).toHaveLength(3);
+    expect(screen.getByText('Aguardando lançamento')).toBeInTheDocument();
+    expect(screen.getAllByText('Lançado')).toHaveLength(2);
+    expect(screen.getByText('20/12/2026')).toBeInTheDocument();
+    expect(screen.getByText('Sem nota')).toBeInTheDocument();
+    expect(screen.getByText('Processando')).toBeInTheDocument();
+    expect(screen.getByText('Autorizada')).toBeInTheDocument();
+    // the filter label also reads "Pronto para despachar"; the badge is the second match
+    expect(screen.getAllByText('Pronto para despachar')).toHaveLength(2);
+  });
+
+  it('shows the launch day in São Paulo time when the launch is late in the evening', async () => {
+    // 21:30 on 20/12 in São Paulo is already 21/12 in UTC.
+    answerPresale('2026-12-21T00:30:00.000Z');
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    fireEvent.click(screen.getByLabelText(/Pré-venda/i));
+
+    expect(await screen.findByText('20/12/2026')).toBeInTheDocument();
+    expect(screen.queryByText('21/12/2026')).not.toBeInTheDocument();
+  });
+
+  it('does not label the previous list rows as pre-sale while the filter loads', async () => {
+    render(<OrdersListPage />);
+    await screen.findByText('ord-1');
+    fireEvent.click(screen.getByLabelText(/Pré-venda/i));
+
+    expect(screen.queryByText('ord-1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Aguardando lançamento')).not.toBeInTheDocument();
+    expect(await screen.findByText('ord-waiting')).toBeInTheDocument();
+  });
+
+  it('lets only ready rows be selected and feeds them to Despachar selecionados', async () => {
+    mockedAxios.post.mockResolvedValue({ data: { data: [{ shipmentId: 'ship-ready', ok: true }] } });
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    fireEvent.click(screen.getByLabelText(/Pré-venda/i));
+    await screen.findByText('ord-ready');
+
+    expect(screen.getByLabelText('Selecionar pedido ord-waiting')).toBeDisabled();
+    expect(screen.getByLabelText('Selecionar pedido ord-launched')).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Selecionar pedido ord-ready'));
+    fireEvent.click(screen.getByRole('button', { name: /Despachar selecionados \(1\)/ }));
+
+    await waitFor(() =>
+      expect(mockedAxios.post).toHaveBeenCalledWith('/api/admin/shipments/dispatch', { shipmentIds: ['ship-ready'] }),
+    );
+  });
+
+  it('does not submit twice while a dispatch is pending', async () => {
+    let finish!: (v: unknown) => void;
+    mockedAxios.post.mockImplementation(() => new Promise((r) => { finish = r; }));
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    fireEvent.click(screen.getByLabelText(/Pré-venda/i));
+    await screen.findByText('ord-ready');
+    fireEvent.click(screen.getByLabelText('Selecionar pedido ord-ready'));
+
+    const button = screen.getByRole('button', { name: /Despachar selecionados \(1\)/ });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: /Despachando/ })).toBeDisabled();
+    finish({ data: { data: [{ shipmentId: 'ship-ready', ok: true }] } });
+    await waitFor(() => expect(appToast.success).toHaveBeenCalled());
+  });
+
+  it('clears the selection and goes back to page 1 when a filter is toggled', async () => {
+    mockedAxios.get.mockImplementation(async (_url, config) => {
+      const params = (config as { params?: Record<string, unknown> })?.params ?? {};
+      return params.presale === '1'
+        ? { data: { data: presaleRows, total: 60 } }
+        : { data: { data: sampleOrders, total: 60 } };
+    });
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    fireEvent.click(screen.getByLabelText(/Pré-venda/i));
+    await screen.findByText('ord-ready');
+    fireEvent.click(screen.getByLabelText('Selecionar pedido ord-ready'));
+    expect(screen.getByRole('button', { name: /Despachar selecionados \(1\)/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText(/Pronto para despachar/i, { selector: 'button' }));
+    expect(screen.queryByRole('button', { name: /Despachar selecionados/ })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(mockedAxios.get).toHaveBeenLastCalledWith(
+        '/api/admin/orders',
+        expect.objectContaining({ params: expect.objectContaining({ page: 1, readyToDispatch: '1' }) }),
+      ),
+    );
+    expect(mockedAxios.get).not.toHaveBeenLastCalledWith(
+      '/api/admin/orders',
+      expect.objectContaining({ params: expect.objectContaining({ presale: '1' }) }),
+    );
+  });
+
+  it('ignores a stale presale response that lands after a newer toggle', async () => {
+    let resolveStale!: (v: unknown) => void;
+    mockedAxios.get
+      .mockResolvedValueOnce({ data: { data: sampleOrders, total: 2 } })
+      .mockImplementationOnce(() => new Promise((r) => { resolveStale = r; }))
+      .mockResolvedValueOnce({ data: { data: [{ ...sampleOrders[0], id: 'ord-fresh' }], total: 1 } });
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalledTimes(1));
+
+    const presaleBox = screen.getByLabelText(/Pré-venda/i);
+    fireEvent.click(presaleBox);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalledTimes(2));
+    fireEvent.click(presaleBox);
+    await screen.findByText('ord-fresh');
+
+    resolveStale({ data: { data: presaleRows, total: 3 } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText('ord-waiting')).not.toBeInTheDocument();
+    expect(screen.getByText('ord-fresh')).toBeInTheDocument();
+  });
+
+  describe('below the md breakpoint', () => {
+    const originalMatchMedia = window.matchMedia;
+    beforeEach(() => {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        writable: true,
+        value: (query: string) => ({
+          matches: query.includes('max-width'),
+          media: query,
+          onchange: null,
+          addEventListener: jest.fn(),
+          removeEventListener: jest.fn(),
+          addListener: jest.fn(),
+          removeListener: jest.fn(),
+          dispatchEvent: jest.fn(),
+        }),
+      });
+    });
+    afterEach(() => {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: originalMatchMedia });
+    });
+
+    it('shows product, launch date, launch state, NF-e and readiness in each card', async () => {
+      render(<OrdersListPage />);
+      await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+      fireEvent.click(screen.getByLabelText(/Pré-venda/i));
+      await screen.findByText('ord-ready');
+
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      expect(screen.getAllByText('Produto')).toHaveLength(3);
+      expect(screen.getAllByText('Lançamento')).toHaveLength(3);
+      expect(screen.getByText('Aguardando lançamento')).toBeInTheDocument();
+      expect(screen.getByText('Autorizada')).toBeInTheDocument();
+      expect(screen.getAllByText('Pronto para despachar')).toHaveLength(2);
+      expect(screen.getByLabelText('Selecionar pedido ord-waiting')).toBeDisabled();
+      expect(screen.getByLabelText('Selecionar pedido ord-ready')).not.toBeDisabled();
+    });
+  });
+});
