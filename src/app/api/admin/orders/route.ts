@@ -5,8 +5,23 @@ import { db } from '@/prisma/db';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';
 import { logError } from '@/lib/log';
-import { findUnlaunchedItem } from '@/services/orders/unlaunchedItem';
+import {
+  PAID_UNSHIPPED_STATUSES,
+  isReadyToDispatch,
+  summarizePresale,
+  type PresaleSummary,
+} from '@/services/orders/dispatchReadiness';
 import { classifyPendingNfeState, type PendingNfeState } from '@/services/fiscal/pending-nfe';
+
+function groupByOrder<T extends { orderId: string }>(rows: readonly T[]): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const row of rows) {
+    const list = map.get(row.orderId);
+    if (list) list.push(row);
+    else map.set(row.orderId, [row]);
+  }
+  return map;
+}
 
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
@@ -18,6 +33,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const q = searchParams.get('q')?.trim() ?? '';
   const readyToDispatch = searchParams.get('readyToDispatch') === '1';
   const pendingNfe = searchParams.get('pendingNfe') === '1';
+  const presale = searchParams.get('presale') === '1';
 
   const all = await db.orm.public.Order.orderBy((o) => o.createdAt.desc()).all();
 
@@ -29,46 +45,66 @@ export const GET = apiHandler(async (req: NextRequest) => {
     );
   }
 
-  // "Pronto para despachar" — see shipment-fulfilment spec's "A ready-to-dispatch
-  // queue" requirement: paid/separating, a DRAFT shipment, a locked non-estimated
-  // quote, no manual handling, an authorized NF-e, and every item's batch ACTIVE.
-  // Batch launch status is read live here — no caching — so a launch makes the
-  // order appear on the very next fetch.
+  // "Pronto para despachar" (shipment-fulfilment "ready-to-dispatch queue") and
+  // "Pré-venda" (admin-orders "Pre-sale dispatch worklist") share one rule,
+  // `isReadyToDispatch`. Batch launch status is read live — no caching — so a
+  // launch shows on the very next fetch. Reads are batched (one query per table
+  // for the whole candidate set), never per order.
   const shipmentIdByOrderId = new Map<string, string>();
   const packagingConfirmedByOrderId = new Map<string, boolean>();
-  if (readyToDispatch) {
-    const candidates = filtered.filter(
-      (o) => ['PAYMENT_APPROVED', 'SEPARATING'].includes(o.status) && !o.manualHandlingRequired,
-    );
-    const checked = await Promise.all(
-      candidates.map(async (o) => {
-        const shipment = await db.orm.public.Shipment.where({ orderId: o.id, type: 'ORIGINAL' }).first();
-        if (!shipment || shipment.status !== 'DRAFT') return null;
+  const presaleByOrderId = new Map<string, PresaleSummary>();
+  const readyByOrderId = new Map<string, boolean>();
+  const nfeStateByOrderId = new Map<string, PendingNfeState | 'AUTHORIZED'>();
+  if (readyToDispatch || presale) {
+    const now = new Date();
+    const candidates = filtered.filter((o) => PAID_UNSHIPPED_STATUSES.includes(o.status));
+    const orderIds = candidates.map((o) => o.id);
+    const quoteIds = candidates.map((o) => o.shippingQuoteId).filter((id): id is string => Boolean(id));
+    const [shipments, quotes, fiscalDocuments, items] = candidates.length === 0
+      ? [[], [], [], []]
+      : await Promise.all([
+          db.orm.public.Shipment.where((s) => s.orderId.in(orderIds)).all(),
+          quoteIds.length === 0
+            ? Promise.resolve([])
+            : db.orm.public.ShippingQuote.where((q) => q.id.in(quoteIds)).all(),
+          db.orm.public.FiscalDocument.where((d) => d.orderId.in(orderIds)).all(),
+          db.orm.public.OrderItem.where((i) => i.orderId.in(orderIds)).include('batch').include('product').all(),
+        ]);
+    const shipmentByOrder = new Map(shipments.filter((s) => s.type === 'ORIGINAL').map((s) => [s.orderId, s]));
+    const quoteById = new Map(quotes.map((q) => [q.id, q]));
+    const docsByOrder = groupByOrder(fiscalDocuments);
+    const itemsByOrder = groupByOrder(items);
 
-        const quote = o.shippingQuoteId
-          ? await db.orm.public.ShippingQuote.where({ id: o.shippingQuoteId }).first()
-          : null;
-        if (!quote || !quote.lockedAt || quote.isEstimated) return null;
-
-        const fiscalDocuments = await db.orm.public.FiscalDocument.where({ orderId: o.id }).all();
-        if (!fiscalDocuments.some((d) => d.status === 'AUTHORIZED')) return null;
-
-        const items = await db.orm.public.OrderItem.where({ orderId: o.id }).include('batch').all();
-        if (items.length === 0 || findUnlaunchedItem(items, new Date())) return null;
-
+    const kept = candidates.filter((o) => {
+      const orderItems = itemsByOrder.get(o.id) ?? [];
+      const summary = summarizePresale(orderItems, now);
+      if (presale && !summary) return false;
+      const shipment = shipmentByOrder.get(o.id);
+      const ready = isReadyToDispatch({
+        order: o,
+        shipment,
+        quote: o.shippingQuoteId ? quoteById.get(o.shippingQuoteId) : null,
+        fiscalDocuments: docsByOrder.get(o.id) ?? [],
+        items: orderItems,
+        now,
+      });
+      if (readyToDispatch && !ready) return false;
+      readyByOrderId.set(o.id, ready);
+      if (summary) presaleByOrderId.set(o.id, summary);
+      if (ready && shipment) {
         shipmentIdByOrderId.set(o.id, shipment.id);
         packagingConfirmedByOrderId.set(o.id, Boolean(shipment.packagingConfirmedAt));
-        return o;
-      }),
-    );
-    filtered = checked.filter((o): o is NonNullable<typeof o> => o !== null);
+      }
+      if (presale) nfeStateByOrderId.set(o.id, classifyPendingNfeState(docsByOrder.get(o.id) ?? []) ?? 'AUTHORIZED');
+      return true;
+    });
+    filtered = kept;
   }
 
   // "NF-e pendente" (`fix-presale-nfe-at-purchase`): every paid, unshipped order
   // (`PAYMENT_APPROVED` or `SEPARATING`) without an `AUTHORIZED` fiscal document,
   // pre-sale included. Read live so emitting, attaching, or cancelling updates
   // the queue on the next fetch.
-  const nfeStateByOrderId = new Map<string, PendingNfeState>();
   if (pendingNfe) {
     const candidates = filtered.filter((o) => o.status === 'PAYMENT_APPROVED' || o.status === 'SEPARATING');
     const checked = await Promise.all(
@@ -103,6 +139,8 @@ export const GET = apiHandler(async (req: NextRequest) => {
     ...(shipmentIdByOrderId.has(o.id) ? { shipmentId: shipmentIdByOrderId.get(o.id) } : {}),
     ...(packagingConfirmedByOrderId.has(o.id) ? { packagingConfirmed: packagingConfirmedByOrderId.get(o.id) } : {}),
     ...(nfeStateByOrderId.has(o.id) ? { nfeState: nfeStateByOrderId.get(o.id) } : {}),
+    ...(presaleByOrderId.has(o.id) ? { presale: presaleByOrderId.get(o.id) } : {}),
+    ...(presale ? { readyToDispatch: readyByOrderId.get(o.id) === true } : {}),
   }));
 
   // Attach user names
