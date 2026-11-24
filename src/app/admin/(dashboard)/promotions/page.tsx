@@ -243,6 +243,7 @@ export default function PromotionsListPage() {
       />
 
       <ConfirmDialog
+        destructive
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}

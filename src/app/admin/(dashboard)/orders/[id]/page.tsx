@@ -699,6 +699,7 @@ export default function OrderDetailPage() {
       />
 
       <ConfirmDialog
+        destructive
         isOpen={confirmNfeCancel}
         onClose={() => setConfirmNfeCancel(false)}
         onConfirm={handleCancelNfe}
@@ -708,6 +709,7 @@ export default function OrderDetailPage() {
       />
 
       <ConfirmDialog
+        destructive
         isOpen={confirmRecreate}
         onClose={() => setConfirmRecreate(false)}
         onConfirm={handleRecreate}

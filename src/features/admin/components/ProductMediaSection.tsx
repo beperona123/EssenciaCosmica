@@ -365,6 +365,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
       )}
 
       <ConfirmDialog
+        destructive
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}

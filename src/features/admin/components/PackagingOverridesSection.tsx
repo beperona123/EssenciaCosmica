@@ -221,6 +221,7 @@ export function PackagingOverridesSection({ packagingOptionId, initialOverrides,
       )}
 
       <ConfirmDialog
+        destructive
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}
