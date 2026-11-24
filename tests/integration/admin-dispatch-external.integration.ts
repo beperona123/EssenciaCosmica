@@ -7,6 +7,7 @@ import { POST as dispatchExternalPOST } from '@/app/api/admin/orders/[id]/dispat
 import { PATCH as orderPATCH } from '@/app/api/admin/orders/[id]/route';
 import { SuperFreteService } from '@/services/shipping/superfrete.service';
 import { testCategoryId } from './fixtures/category';
+import { settle, waitUntil } from './fixtures/waitUntil';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -26,12 +27,12 @@ async function flushBestEffortSends(): Promise<void> {
 }
 
 /** `jest` isn't an ambient global under this ESM integration config: patch `console.warn` and restore it. */
-async function captureWarn(fn: () => Promise<void>): Promise<string[]> {
+async function captureWarn(fn: (lines: string[]) => Promise<void>): Promise<string[]> {
   const original = console.warn;
   const lines: string[] = [];
   console.warn = (...args: unknown[]) => { lines.push(args.map(String).join(' ')); };
   try {
-    await fn();
+    await fn(lines);
     return lines;
   } finally {
     console.warn = original;
@@ -191,9 +192,12 @@ describe('POST /api/admin/orders/[id]/dispatch-external — "Despachei por fora"
     const { orderId, shipmentId } = await seedPaidOrder();
 
     let status = 0;
-    const warnings = await captureWarn(async () => {
+    const shippedLine = `Pedido #${orderId} está a caminho`;
+    const warnings = await captureWarn(async (lines) => {
       status = (await dispatchExternal(token, orderId, { superfreteOrderId: MOCK_SUPERFRETE_ID })).status;
-      await flushBestEffortSends();
+      // The shipped e-mail is fire-and-forget: wait (bounded) for it, then settle briefly so a second one would still show.
+      await waitUntil(() => lines.some((line) => line.includes(shippedLine)), { label: 'the shipped e-mail warning' });
+      await settle();
     });
 
     expect(status).toBe(200);
@@ -208,7 +212,7 @@ describe('POST /api/admin/orders/[id]/dispatch-external — "Despachei por fora"
     expect(await historyFor(orderId)).toEqual(['SEPARATING', 'SHIPPED']);
 
     // Exactly one shipped email (dev-mode logged): advanceStatus sends it, the dispatch doesn't repeat it.
-    expect(warnings.filter((line) => line.includes(`Pedido #${orderId} está a caminho`))).toHaveLength(1);
+    expect(warnings.filter((line) => line.includes(shippedLine))).toHaveLength(1);
   });
 
   it('with a carrier and tracking code only: records them, and the order becomes SHIPPED', async () => {

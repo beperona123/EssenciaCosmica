@@ -152,16 +152,20 @@ describe('RedisTagCacheHandler', () => {
   it('marks an entry stale when performance-clock entry.timestamp is slightly ahead of Date.now() invalidation', async () => {
     const handler = createRedisTagCacheHandler();
     const now = Date.now();
-    // Next.js sets entry.timestamp via `performance.timeOrigin + performance.now()`, which can
-    // sit ~1ms ahead of `Date.now()` in the same wall-clock window.
-    const entry = createEntry({ value: 'stale-catalog', tags: ['catalog'], timestamp: now + 2 });
-
-    await handler.set('catalog-list', Promise.resolve(entry));
-
-    (redis.mget as jest.Mock).mockResolvedValue([String(now + 1)]);
-
-    const refreshed = await handler.get('catalog-list', []);
-    expect(refreshed).toBeUndefined();
+    // Freeze the wall clock: `set()` clamps entry.timestamp to its own `Date.now()` read, so a real
+    // 1 ms tick between this read and that one made the clamp land on now+1 and the entry look fresh.
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      // Next.js sets entry.timestamp via `performance.timeOrigin + performance.now()`, which can
+      // sit ~1ms ahead of `Date.now()` in the same wall-clock window.
+      const entry = createEntry({ value: 'stale-catalog', tags: ['catalog'], timestamp: now + 2 });
+      await handler.set('catalog-list', Promise.resolve(entry));
+      (redis.mget as jest.Mock).mockResolvedValue([String(now + 1)]);
+      const refreshed = await handler.get('catalog-list', []);
+      expect(refreshed).toBeUndefined();
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('never writes cache entries or payload to Redis (scenario: Redis keys are inspected)', async () => {

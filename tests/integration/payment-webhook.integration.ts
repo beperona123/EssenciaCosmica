@@ -8,6 +8,7 @@ import { POST as webhookPOST } from '@/app/api/webhooks/payment-confirmation/rou
 import { PATCH as adminOrderPATCH } from '@/app/api/admin/orders/[id]/route';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
 import { testCategoryId } from './fixtures/category';
+import { settle, waitUntil } from './fixtures/waitUntil';
 import { abacatePayWebhookEvent, abacatePayWebhookRequest } from '../abacatepayWebhookEvent';
 import { markMockChargePaid } from '@/services/payments/abacatepay.mock';
 
@@ -16,9 +17,16 @@ import { markMockChargePaid } from '@/services/payments/abacatepay.mock';
 // marked paid below, so no test reaches the real API.
 process.env.MOCK_ABACATEPAY = '1';
 
-/** Waits for the fire-and-forget notification calls `OrderService.confirmPayment` starts (not awaited by the webhook response) to settle — each does a real DB round-trip — so `console.warn` assertions below aren't racing them. */
-async function flushBestEffortSends(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 100));
+/**
+ * Waits (bounded) for the fire-and-forget notification warnings `OrderService.confirmPayment` starts (not
+ * awaited by the webhook response) to be logged — each does a real DB round-trip — then settles briefly so a
+ * line asserted absent below would still have time to appear.
+ */
+async function waitForSends(warn: string[], expected: string[]): Promise<void> {
+  await waitUntil(() => expected.every((part) => warn.some((msg) => msg.includes(part))), {
+    label: `e-mail warnings: ${expected.join(', ')}`,
+  });
+  await settle();
 }
 
 /**
@@ -26,7 +34,7 @@ async function flushBestEffortSends(): Promise<void> {
  * `shipping-quote.integration.ts`'s note) — monkey-patch `console.warn`/
  * `console.error` directly and restore them in `finally`.
  */
-async function captureConsole(fn: () => Promise<void>): Promise<{ warn: string[]; error: string[] }> {
+async function captureConsole(fn: (logs: { warn: string[]; error: string[] }) => Promise<void>): Promise<{ warn: string[]; error: string[] }> {
   const originalWarn = console.warn;
   const originalError = console.error;
   const warn: string[] = [];
@@ -34,7 +42,7 @@ async function captureConsole(fn: () => Promise<void>): Promise<{ warn: string[]
   console.warn = (...args: unknown[]) => { warn.push(String(args[0])); };
   console.error = (...args: unknown[]) => { error.push(String(args[0])); };
   try {
-    await fn();
+    await fn({ warn, error });
     return { warn, error };
   } finally {
     console.warn = originalWarn;
@@ -323,11 +331,11 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
 
     let status = 0;
     let data: { status: string } | undefined;
-    const { warn, error } = await captureConsole(async () => {
+    const { warn, error } = await captureConsole(async (logs) => {
       const res = await call(abacatePayWebhookEvent(orderId), SECRET);
       status = res.status;
       data = (await res.json()).data;
-      await flushBestEffortSends();
+      await waitForSends(logs.warn, [`Pedido #${orderId} confirmado`]);
     });
 
     expect(status).toBe(200);
@@ -344,11 +352,11 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
 
     let status = 0;
     let data: { status: string } | undefined;
-    const { warn, error } = await captureConsole(async () => {
+    const { warn, error } = await captureConsole(async (logs) => {
       const res = await call(abacatePayWebhookEvent(orderId), SECRET);
       status = res.status;
       data = (await res.json()).data;
-      await flushBestEffortSends();
+      await waitForSends(logs.warn, [`Pedido #${orderId} confirmado`, 'Pagamento confirmado']);
     });
 
     expect(status).toBe(200);

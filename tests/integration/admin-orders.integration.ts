@@ -5,6 +5,7 @@ import { db } from '@/prisma/db';
 import { hashPassword } from '@/lib/auth/password';
 import { OrderStatus } from '@/lib/constants/order-status';
 import { testCategoryId } from './fixtures/category';
+import { waitUntil } from './fixtures/waitUntil';
 import {
   GET as orderDetailGET,
   PATCH as orderPATCH,
@@ -327,8 +328,10 @@ describe('Admin order cancellation cascades to shipment and NF-e (DB integration
       status = res.status;
       // The email send is a fire-and-forget `.catch()`-guarded call (never
       // awaited by cancelOrder) that still does a real DB round-trip to load
-      // the order — give it real time to settle, not just one microtask tick.
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // the order: wait (bounded) for its logged line instead of sleeping.
+      await waitUntil(() => warn.some((msg) => msg.includes(`Pedido #${orderId} cancelado`)), {
+        label: 'the cancellation e-mail warning',
+      });
     } finally {
       console.warn = originalWarn;
       console.error = originalError;
