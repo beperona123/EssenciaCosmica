@@ -40,7 +40,7 @@ export default function NewPackagingPage() {
     <div className="max-w-3xl mx-auto space-y-6">
       <AdminPageHeader title="Nova Embalagem" backHref="/admin/packaging" />
 
-      <RoughCard className="p-8">
+      <RoughCard className="p-4 md:p-8">
         <PackagingForm key={formKey} onSubmit={handleFormSubmit} submitLabel="Salvar Embalagem" />
       </RoughCard>
 

@@ -179,7 +179,7 @@ export default function BatchesListPage() {
 
       {total > 0 && (
         <div className="flex items-center justify-between pt-2 flex-wrap gap-3">
-          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
             {`${total} lote${total !== 1 ? 's' : ''}`}
           </Typography>
           <ListPagination
@@ -193,6 +193,7 @@ export default function BatchesListPage() {
       )}
 
       <ConfirmDialog
+        destructive
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}

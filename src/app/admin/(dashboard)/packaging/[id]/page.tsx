@@ -101,7 +101,7 @@ export default function EditPackagingPage() {
         backLabel="Embalagens"
       />
 
-      <RoughCard className="p-8">
+      <RoughCard className="p-4 md:p-8">
         <Typography variant="h3" color="light-bg" className="mb-6 text-umber">Dados da Embalagem</Typography>
         <PackagingForm
           initialData={option}
@@ -110,7 +110,7 @@ export default function EditPackagingPage() {
         />
       </RoughCard>
 
-      <RoughCard className="p-8">
+      <RoughCard className="p-4 md:p-8">
         <PackagingOverridesSection
           packagingOptionId={option.id}
           initialOverrides={option.productOverrides}

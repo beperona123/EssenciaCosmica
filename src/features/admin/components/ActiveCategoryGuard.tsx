@@ -46,7 +46,7 @@ export function ActiveCategoryGuard({ children }: ActiveCategoryGuardProps) {
 
   if (state.status === 'loading') {
     return (
-      <Typography variant="body" color="light-bg" className="text-umber/60">
+      <Typography variant="body" color="light-bg" className="text-umber/75">
         Carregando categorias...
       </Typography>
     );

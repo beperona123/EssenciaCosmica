@@ -153,7 +153,7 @@ export default function PromotionsListPage() {
                     </Typography>
                   )}
                   {item.usageLimit == null && item.usageLimitPerUser == null && (
-                    <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/60">
+                    <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">
                       sem limite
                     </Typography>
                   )}
@@ -220,7 +220,7 @@ export default function PromotionsListPage() {
 
       {total > 0 && (
         <div className="flex items-center justify-between pt-2 flex-wrap gap-3">
-          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
             {`${total} promoção${total !== 1 ? 'ões' : ''}`}
           </Typography>
           <ListPagination
@@ -243,6 +243,7 @@ export default function PromotionsListPage() {
       />
 
       <ConfirmDialog
+        destructive
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}

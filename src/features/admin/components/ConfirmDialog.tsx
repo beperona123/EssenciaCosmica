@@ -11,6 +11,8 @@ interface ConfirmDialogProps {
   description?: string;
   confirmText?: string;
   cancelText?: string;
+  /** Irreversible action (delete, cancel a NF-e): the confirm button takes the destructive colour. */
+  destructive?: boolean;
 }
 
 /**
@@ -23,20 +25,25 @@ export function ConfirmDialog({
   onClose,
   onConfirm,
   title,
-  description = 'Esta ação não poderá ser desfeita.',
+  description,
   confirmText = 'Confirmar',
   cancelText = 'Cancelar',
+  destructive = false,
 }: ConfirmDialogProps) {
+  const resolvedDescription =
+    description ?? (destructive ? undefined : 'Esta ação não poderá ser desfeita.');
+
   return (
     <FeedbackModal
       isOpen={isOpen}
       onClose={onClose}
       title={title}
-      message={description}
+      message={resolvedDescription}
       onConfirm={onConfirm}
       onCancel={onClose}
       confirmText={confirmText}
       cancelText={cancelText}
+      destructive={destructive}
     />
   );
 }

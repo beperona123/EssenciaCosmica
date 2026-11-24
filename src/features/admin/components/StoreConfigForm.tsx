@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Button } from '@/reusable/ui/button';
+import { AdminFormActions } from './AdminFormActions';
 import {
   Form,
   FormControl,
@@ -570,9 +571,11 @@ export function StoreConfigForm({
           </div>
         </section>
 
-        <Button type="submit" disabled={isLoading} isLoading={isLoading}>
-          {submitLabel}
-        </Button>
+        <AdminFormActions>
+          <Button type="submit" disabled={isLoading} isLoading={isLoading}>
+            {submitLabel}
+          </Button>
+        </AdminFormActions>
       </form>
     </Form>
   );

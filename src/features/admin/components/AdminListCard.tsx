@@ -53,7 +53,7 @@ export function AdminListCard({
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
           {fields.map((field) => (
             <React.Fragment key={field.label}>
-              <Typography as="dt" variant="label" color="light-bg" className="text-xs normal-case tracking-normal text-umber/70">
+              <Typography as="dt" variant="label" color="light-bg" className="text-xs normal-case tracking-normal text-umber/75">
                 {field.label}
               </Typography>
               <Typography as="dd" variant="body" color="light-bg" className="m-0 min-w-0 break-words text-sm text-umber">
@@ -73,7 +73,7 @@ export function AdminListCard({
         {href ? (
           <Link href={href} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md">
             <div className="flex min-w-0 flex-1 flex-col gap-2">{body}</div>
-            <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-umber/60" />
+            <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-umber/75" />
           </Link>
         ) : (
           <div className="flex min-w-0 flex-1 flex-col gap-2">{body}</div>

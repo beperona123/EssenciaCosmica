@@ -181,7 +181,7 @@ export function PackagingOverridesSection({ packagingOptionId, initialOverrides,
 
       {/* Overrides list */}
       {overrides.length === 0 && !isAdding ? (
-        <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber/50 py-4">
+        <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber/75 py-4">
           Nenhuma exceção cadastrada — o solver usa apenas a heurística de volume para todos os produtos.
         </Typography>
       ) : (
@@ -192,7 +192,7 @@ export function PackagingOverridesSection({ packagingOptionId, initialOverrides,
                 <Typography as="p" variant="body" color="light-bg" className="text-sm font-medium text-umber truncate">
                   {productName(o.productId)}
                 </Typography>
-                <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/60">
+                <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/75">
                   {o.fits ? `Sempre cabe${o.maxQuantity ? ` (máx. ${o.maxQuantity}/caixa)` : ''}` : 'Nunca cabe'}
                 </Typography>
               </div>
@@ -221,6 +221,7 @@ export function PackagingOverridesSection({ packagingOptionId, initialOverrides,
       )}
 
       <ConfirmDialog
+        destructive
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}

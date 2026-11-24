@@ -568,3 +568,39 @@ describe('/admin/orders/[id] — valid HTML nesting', () => {
   });
 });
 
+
+// admin-mobile-detail-and-forms 1.1: jsdom has no layout, so the phone layout is pinned by the
+// responsive classes that produce it (one column below `md`, wrapping title and status).
+describe('/admin/orders/[id] — phone layout', () => {
+  beforeEach(() => {
+    mockedAxios.get.mockReset();
+    mockedAxios.get.mockResolvedValue({ data: { data: order() } });
+  });
+
+  it('stacks the info card into one column below md, so labels never overlap values', async () => {
+    render(<OrderDetailPage />);
+
+    const label = await screen.findByText('Cliente');
+    const grid = label.parentElement;
+    expect(grid).toHaveClass('grid-cols-1', 'md:grid-cols-2');
+    expect(grid).not.toHaveClass('grid-cols-2');
+  });
+
+  it('lets the title wrap instead of being cut', async () => {
+    render(<OrderDetailPage />);
+
+    const title = await screen.findByRole('heading', { level: 1 });
+    expect(title).toHaveClass('break-words');
+    expect(title.parentElement).toHaveClass('min-w-0');
+  });
+
+  it('lets the status row wrap and the status picker use the full width on a phone', async () => {
+    render(<OrderDetailPage />);
+
+    const statusLabel = await screen.findByText('Status:');
+    const row = statusLabel.parentElement?.parentElement;
+    expect(row).toHaveClass('flex-wrap');
+    const picker = await screen.findByRole('combobox');
+    expect(picker).toHaveClass('w-full', 'md:w-52');
+  });
+});

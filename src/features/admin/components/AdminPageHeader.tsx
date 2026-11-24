@@ -26,7 +26,7 @@ export function AdminPageHeader({
 }: AdminPageHeaderProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-3">
         {backHref && (
           <Link href={backHref}>
             <Button
@@ -39,7 +39,7 @@ export function AdminPageHeader({
             </Button>
           </Link>
         )}
-        <Typography variant="h1" as="h1" color="light-bg" className="text-umber">
+        <Typography variant="h1" as="h1" color="light-bg" className="min-w-0 break-words text-umber">
           {title}
         </Typography>
       </div>

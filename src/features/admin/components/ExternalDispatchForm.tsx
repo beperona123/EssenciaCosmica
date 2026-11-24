@@ -64,7 +64,7 @@ export function ExternalDispatchForm({ orderId, blockedReason, onRecorded }: Ext
           </Typography>
         </Button>
         {blockedReason && (
-          <Typography variant="body" color="light-bg" className="text-sm text-umber/70">
+          <Typography variant="body" color="light-bg" className="text-sm text-umber/75">
             {blockedReason}
           </Typography>
         )}
@@ -87,7 +87,7 @@ export function ExternalDispatchForm({ orderId, blockedReason, onRecorded }: Ext
 
   return (
     <div className="w-full space-y-3 border-t border-umber/30 pt-3">
-      <Typography variant="body" color="light-bg" className="text-sm text-umber/70">
+      <Typography variant="body" color="light-bg" className="text-sm text-umber/75">
         Comprou e postou a etiqueta fora do sistema? Registre o despacho: o pedido passa para Enviado e o comprador
         recebe o e-mail com o rastreio e a nota fiscal.
       </Typography>
@@ -108,11 +108,11 @@ export function ExternalDispatchForm({ orderId, blockedReason, onRecorded }: Ext
           />
           {/* The SuperFrete API takes only its internal id: the panel's "Pedido Nº SND-…", its
               digits and the tracking code all come back "Pedido não encontrado" (manual-fulfilment D1). */}
-          <Typography variant="body" color="light-bg" className="text-sm text-umber/70">
+          <Typography variant="body" color="light-bg" className="text-sm text-umber/75">
             Não é o “Pedido Nº SND-…” nem o código de rastreio. Etiqueta comprada no painel da SuperFrete? Use “Outra
             transportadora”, com o código de rastreio.
           </Typography>
-          <Typography variant="body" color="light-bg" className="text-sm text-umber/70">
+          <Typography variant="body" color="light-bg" className="text-sm text-umber/75">
             Com esse ID, o rastreio atualiza o pedido sozinho, até a entrega.
           </Typography>
         </div>
@@ -138,7 +138,7 @@ export function ExternalDispatchForm({ orderId, blockedReason, onRecorded }: Ext
               />
             </div>
           </div>
-          <Typography variant="body" color="light-bg" className="text-sm text-umber/70">
+          <Typography variant="body" color="light-bg" className="text-sm text-umber/75">
             O rastreio não é automático: marque o pedido como Entregue quando ele chegar.
           </Typography>
         </div>

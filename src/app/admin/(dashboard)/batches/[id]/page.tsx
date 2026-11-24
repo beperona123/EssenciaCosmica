@@ -143,7 +143,7 @@ export default function EditBatchPage() {
       </RoughCard>
 
       {/* Edit form */}
-      <RoughCard className="p-8">
+      <RoughCard className="p-4 md:p-8">
         <Typography variant="h3" color="light-bg" className="mb-6 text-umber">Dados do Lote</Typography>
         <BatchForm
           products={batch.product ? [{ id: batch.product.id, name: batch.product.name }] : []}

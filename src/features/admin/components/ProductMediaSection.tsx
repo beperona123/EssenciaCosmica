@@ -176,7 +176,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Typography as="h3" variant="h3" color="light-bg" className="text-umber">Mídias do Produto</Typography>
         <Button
           variant="outline"
@@ -264,7 +264,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
                 </Button>
               </>
             ) : (
-              <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/60">JPEG, PNG, WebP ou GIF, até 8 MB</Typography>
+              <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">JPEG, PNG, WebP ou GIF, até 8 MB</Typography>
             )}
           </div>
           <div className="flex items-center gap-2">
@@ -279,7 +279,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
               className="w-20 text-umber border-umber"
             />
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="default" size="sm" onClick={handleAddSave} isLoading={isSavingNew}>
               Salvar
             </Button>
@@ -292,13 +292,13 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
 
       {/* Media list */}
       {sorted.length === 0 && !isAdding ? (
-        <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber/50 py-4">Nenhuma mídia adicionada.</Typography>
+        <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber/75 py-4">Nenhuma mídia adicionada.</Typography>
       ) : (
         <ul className="space-y-2">
           {sorted.map((m) => (
             <li
               key={m.id}
-              className="flex items-center gap-3 border border-umber rounded-lg p-3 bg-surface"
+              className="flex flex-wrap items-center gap-3 border border-umber rounded-lg p-3 bg-surface"
             >
               {/* Preview */}
               <div className="w-14 h-14 shrink-0 rounded overflow-hidden border border-umber/40 bg-surface">
@@ -344,13 +344,13 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
               ) : (
                 <div className="flex-1 min-w-0">
                   <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber font-medium">{MEDIA_TYPE_LABELS[m.mediaType]}</Typography>
-                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/60 truncate">{m.url}</Typography>
-                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/40">{`Ordem: ${m.displayOrder}`}</Typography>
+                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/75 truncate">{m.url}</Typography>
+                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/75">{`Ordem: ${m.displayOrder}`}</Typography>
                 </div>
               )}
 
               {editingId !== m.id && (
-                <div className="flex gap-1 shrink-0">
+                <div className="flex shrink-0 gap-1">
                   <Button variant="outline" size="sm" aria-label="Editar mídia" className="text-umber border-umber" onClick={() => startEdit(m)}>
                     <Pencil className="w-3 h-3" />
                   </Button>
@@ -365,6 +365,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
       )}
 
       <ConfirmDialog
+        destructive
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}

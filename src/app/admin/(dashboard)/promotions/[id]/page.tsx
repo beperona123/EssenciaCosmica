@@ -91,7 +91,7 @@ export default function EditPromotionPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <AdminPageHeader title={`Editar: ${promotion.name}`} backHref="/admin/promotions" />
-      <RoughCard className="p-8">
+      <RoughCard className="p-4 md:p-8">
         <PromotionForm
           products={products}
           initialData={{

@@ -160,7 +160,7 @@ export default function AdminLaunchPage() {
       <RoughCard className="p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-2">
-            <Typography variant="label" color="light-bg" className="text-xs uppercase tracking-widest text-umber opacity-60">
+            <Typography variant="label" color="light-bg" className="text-xs uppercase tracking-widest text-umber/75">
               Status Atual
             </Typography>
             <Typography variant="h2" color="light-bg" className="text-umber font-headline">
@@ -172,7 +172,7 @@ export default function AdminLaunchPage() {
                 : 'O storefront público está bloqueado pela tela de Em Breve. Apenas administradores autenticados e IPs autorizados têm acesso antecipado.'}
             </Typography>
             {data.launchedAt && (
-              <Typography variant="body" color="light-bg" className="text-xs text-umber opacity-60 block pt-1">
+              <Typography variant="body" color="light-bg" className="text-xs text-umber/75 block pt-1">
                 Lançada em: {new Date(data.launchedAt).toLocaleDateString('pt-BR')}
               </Typography>
             )}
@@ -224,7 +224,7 @@ export default function AdminLaunchPage() {
                         />
                       ) : (
                         <AlertCircle
-                          className="w-5 h-5 text-umber opacity-40"
+                          className="w-5 h-5 text-umber/75"
                           aria-label={`Critério ${item.title}: Pendente`}
                         />
                       )}
@@ -238,7 +238,8 @@ export default function AdminLaunchPage() {
                           as="span"
                           variant="label"
                           color="light-bg"
-                          className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded border border-umber text-umber"
+                          data-badge
+                          className="text-xs uppercase tracking-wider px-2 py-0.5 rounded border border-umber text-umber"
                         >
                           {isPassed ? 'Pronto' : 'Pendente'}
                         </Typography>

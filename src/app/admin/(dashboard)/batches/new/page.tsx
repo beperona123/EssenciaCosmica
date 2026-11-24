@@ -57,7 +57,7 @@ export default function NewBatchPage() {
     <div className="max-w-3xl mx-auto space-y-6">
       <AdminPageHeader title="Novo Lote" backHref="/admin/batches" />
 
-      <RoughCard className="p-8">
+      <RoughCard className="p-4 md:p-8">
         <BatchForm
           key={formKey}
           products={products}

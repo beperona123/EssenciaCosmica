@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Button } from '@/reusable/ui/button';
+import { AdminFormActions } from './AdminFormActions';
 import {
   Form,
   FormControl,
@@ -97,7 +98,7 @@ export function PackagingForm({
                         className="text-umber border-umber pr-10"
                       />
                     </FormControl>
-                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">mm</Typography>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/75 pointer-events-none select-none">mm</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -120,7 +121,7 @@ export function PackagingForm({
                         className="text-umber border-umber pr-10"
                       />
                     </FormControl>
-                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">mm</Typography>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/75 pointer-events-none select-none">mm</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -143,7 +144,7 @@ export function PackagingForm({
                         className="text-umber border-umber pr-10"
                       />
                     </FormControl>
-                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">mm</Typography>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/75 pointer-events-none select-none">mm</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -171,7 +172,7 @@ export function PackagingForm({
                       className="text-umber border-umber pr-8"
                     />
                   </FormControl>
-                  <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">g</Typography>
+                  <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/75 pointer-events-none select-none">g</Typography>
                 </div>
                 <FormMessage />
               </FormItem>
@@ -194,7 +195,7 @@ export function PackagingForm({
                       className="text-umber border-umber pr-8"
                     />
                   </FormControl>
-                  <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">g</Typography>
+                  <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/75 pointer-events-none select-none">g</Typography>
                 </div>
                 <FormMessage />
               </FormItem>
@@ -225,9 +226,11 @@ export function PackagingForm({
           />
         </div>
 
-        <Button type="submit" disabled={isLoading || form.formState.isSubmitting} isLoading={isLoading}>
-          {submitLabel}
-        </Button>
+        <AdminFormActions>
+          <Button type="submit" disabled={isLoading || form.formState.isSubmitting} isLoading={isLoading}>
+            {submitLabel}
+          </Button>
+        </AdminFormActions>
       </form>
     </Form>
   );

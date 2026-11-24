@@ -82,7 +82,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
       as="h2"
       variant="h3"
       color="light-bg"
-      className="mb-3 text-sm uppercase tracking-widest text-umber/60"
+      className="mb-3 text-sm uppercase tracking-widest text-umber/75"
     >
       {children}
     </Typography>
@@ -107,7 +107,7 @@ function StatCard({
   const body = (
     <Card
       className={`flex items-center gap-4 border-umber transition-colors ${lead ? 'p-6' : 'p-5'} ${
-        highlight ? 'bg-warning-container' : 'bg-surface hover:bg-surface-container/40'
+        highlight ? 'bg-warning-container' : 'bg-surface hover:bg-surface-container/10'
       }`}
     >
       <div
@@ -130,7 +130,7 @@ function StatCard({
           as="p"
           variant="label"
           color="light-bg"
-          className="mt-0.5 text-xs normal-case tracking-normal text-umber/70"
+          className="mt-0.5 text-xs normal-case tracking-normal text-umber/75"
         >
           {label}
         </Typography>
@@ -153,7 +153,7 @@ function AttentionRow({
   return (
     <Link
       href={href}
-      className="flex items-center justify-between px-4 py-3 hover:bg-surface-container/30 transition-colors"
+      className="flex items-center justify-between px-4 py-3 hover:bg-surface-container/10 transition-colors"
     >
       <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
         {label}
@@ -190,7 +190,7 @@ function KpiTile({ label, value }: { label: string; value: string | number }) {
         as="p"
         variant="label"
         color="light-bg"
-        className="mt-1 text-xs normal-case tracking-normal text-umber/70"
+        className="mt-1 text-xs normal-case tracking-normal text-umber/75"
       >
         {label}
       </Typography>
@@ -265,7 +265,7 @@ function TopProducts({ data }: { data: TopProduct[] }) {
     <Card className="border-umber bg-surface p-4">
       <SectionTitle>Produtos mais vendidos</SectionTitle>
       {data.length === 0 ? (
-        <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber/60">
+        <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber/75">
           Nenhuma venda no período.
         </Typography>
       ) : (
@@ -387,7 +387,7 @@ export default function AdminDashboard() {
         <Typography as="h1" variant="h1" color="light-bg" className="text-umber">
           Dashboard
         </Typography>
-        <Typography as="p" variant="body" color="light-bg" className="mt-1 text-sm text-umber/60">
+        <Typography as="p" variant="body" color="light-bg" className="mt-1 text-sm text-umber/75">
           Visão geral do painel administrativo
         </Typography>
       </div>
@@ -472,7 +472,7 @@ export default function AdminDashboard() {
               </div>
               <Card className="border-umber bg-surface p-0 overflow-hidden">
                 {recentOrders.length === 0 ? (
-                  <Typography as="p" variant="body" color="light-bg" className="p-6 text-sm text-umber/60">
+                  <Typography as="p" variant="body" color="light-bg" className="p-6 text-sm text-umber/75">
                     Nenhum pedido ainda.
                   </Typography>
                 ) : (
@@ -481,13 +481,13 @@ export default function AdminDashboard() {
                       <li key={order.id}>
                         <Link
                           href={`/admin/orders/${order.id}`}
-                          className="flex items-center justify-between px-5 py-3 hover:bg-surface-container/30 transition-colors"
+                          className="flex items-center justify-between px-5 py-3 hover:bg-surface-container/10 transition-colors"
                         >
                           <div>
                             <Typography as="p" variant="body" color="light-bg" className="text-sm font-medium text-umber">
                               {order.customerName}
                             </Typography>
-                            <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/60">
+                            <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/75">
                               {`#${order.id.slice(0, 8)} · ${format(new Date(order.createdAt), 'dd/MM/yyyy', { locale: ptBR })}`}
                             </Typography>
                           </div>

@@ -52,11 +52,11 @@ const STATUS_OPTIONS = [
 ];
 
 const NFE_STATUS_COLOR: Record<string, string> = {
-  PENDING: 'text-umber/60',
+  PENDING: 'text-umber/75',
   PROCESSING: 'text-info',
   AUTHORIZED: 'text-success',
   AUTHORIZATION_ERROR: 'text-error',
-  CANCELLED: 'text-umber/60',
+  CANCELLED: 'text-umber/75',
   DENIED: 'text-error',
   ERROR: 'text-error',
 };
@@ -189,7 +189,7 @@ export default function NfeSearchPage() {
                 </Typography>
               </TableCell>
               <TableCell>
-                <Typography as="span" variant="body" color="light-bg" className="text-xs font-mono text-umber/70 break-all">
+                <Typography as="span" variant="body" color="light-bg" className="text-xs font-mono text-umber/75 break-all">
                   {item.chave ?? '—'}
                 </Typography>
               </TableCell>
@@ -221,7 +221,7 @@ export default function NfeSearchPage() {
                 </Typography>
               </TableCell>
               <TableCell>
-                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/70">
+                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">
                   {new Date(item.authorizedAt ?? item.createdAt).toLocaleDateString('pt-BR')}
                 </Typography>
               </TableCell>
@@ -282,7 +282,7 @@ export default function NfeSearchPage() {
 
       {total > 0 && (
         <div className="flex items-center justify-between pt-2 flex-wrap gap-3">
-          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
             {`${total} nota${total !== 1 ? 's' : ''} fiscal${total !== 1 ? 'is' : ''}`}
           </Typography>
           <ListPagination

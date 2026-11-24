@@ -114,4 +114,12 @@ describe('AdminSidebar', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     pathname.mockReturnValue('/admin');
   });
+
+  // admin-mobile-detail-and-forms 2.2: the drawer is portalled outside the admin shell, so its
+  // touch targets are sized on the elements themselves.
+  it('gives every navigation link and Sair a 44 px touch target', () => {
+    render(<AdminSidebar />);
+    for (const link of screen.getAllByRole('link')) expect(link).toHaveClass('min-h-11');
+    expect(screen.getByRole('button', { name: /sair/i })).toHaveClass('min-h-11');
+  });
 });

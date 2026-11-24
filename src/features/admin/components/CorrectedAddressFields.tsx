@@ -89,7 +89,7 @@ export function CorrectedAddressFields({
   );
 
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div className="flex flex-col gap-1">
         <Label htmlFor="corrected-cep" className="text-umber text-xs">CEP</Label>
         <CepInput
@@ -122,7 +122,7 @@ export function CorrectedAddressFields({
           className={FIELD}
         />
       </div>
-      {field('street', 'Rua', 'col-span-2')}
+      {field('street', 'Rua', 'sm:col-span-2')}
       {field('number', 'Número')}
       {field('complement', 'Complemento (opcional)')}
       {field('district', 'Bairro')}

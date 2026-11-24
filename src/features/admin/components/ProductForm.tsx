@@ -2,6 +2,7 @@
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/reusable/ui/button';
+import { AdminFormActions } from './AdminFormActions';
 import {
   Form,
   FormControl,
@@ -50,9 +51,9 @@ function HelpTooltip({ title, content, label }: { title: string; content: string
         <button
           type="button"
           aria-label={label}
-          className="inline-flex items-center justify-center w-4 h-4 rounded-full border border-umber/60 text-[10px] font-semibold text-umber hover:bg-umber/10 ml-1.5 focus:outline-none"
+          className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-umber hover:bg-umber/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Typography as="span" variant="body" color="light-bg" className="text-[10px] lg:text-[10px] font-semibold leading-none text-umber">
+          <Typography as="span" variant="body" color="light-bg" className="flex h-5 w-5 items-center justify-center rounded-full border border-umber/75 text-sm font-semibold leading-none text-umber">
             ?
           </Typography>
         </button>
@@ -464,7 +465,7 @@ export function ProductForm({
                         className="pr-8"
                       />
                     </FormControl>
-                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">g</Typography>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/75 pointer-events-none select-none">g</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -490,7 +491,7 @@ export function ProductForm({
                         className="pr-10"
                       />
                     </FormControl>
-                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">mm</Typography>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/75 pointer-events-none select-none">mm</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -516,7 +517,7 @@ export function ProductForm({
                         className="pr-10"
                       />
                     </FormControl>
-                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">mm</Typography>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/75 pointer-events-none select-none">mm</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -542,7 +543,7 @@ export function ProductForm({
                         className="pr-10"
                       />
                     </FormControl>
-                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/70 pointer-events-none select-none">mm</Typography>
+                    <Typography as="span" variant="body" color="light-bg" className="absolute right-3 text-sm lg:text-sm font-normal text-umber/75 pointer-events-none select-none">mm</Typography>
                   </div>
                   <FormMessage />
                 </FormItem>
@@ -669,9 +670,11 @@ export function ProductForm({
           </div>
         </fieldset>
 
-        <Button type="submit" disabled={isLoading || form.formState.isSubmitting} isLoading={isLoading}>
-          {submitLabel}
-        </Button>
+        <AdminFormActions>
+          <Button type="submit" disabled={isLoading || form.formState.isSubmitting} isLoading={isLoading}>
+            {submitLabel}
+          </Button>
+        </AdminFormActions>
       </form>
     </Form>
   );

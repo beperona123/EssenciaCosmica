@@ -104,11 +104,11 @@ const NFE_STATUS_LABELS: Record<string, string> = {
 };
 
 const NFE_STATUS_COLOR: Record<string, string> = {
-  PENDING: 'text-umber/60',
+  PENDING: 'text-umber/75',
   PROCESSING: 'text-info',
   AUTHORIZED: 'text-success',
   AUTHORIZATION_ERROR: 'text-error',
-  CANCELLED: 'text-umber/60',
+  CANCELLED: 'text-umber/75',
   DENIED: 'text-error',
   ERROR: 'text-error',
 };
@@ -130,7 +130,7 @@ function orderLoadErrorMessage(err: unknown): string {
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <>
-      <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+      <Typography as="span" variant="body" color="light-bg" className="mt-2 text-sm text-umber/75 md:mt-0">
         {label}
       </Typography>
       {children}
@@ -352,10 +352,10 @@ export default function OrderDetailPage() {
             <StatusBadge status={order.status} />
           </div>
           {selectableEdges.length > 0 && (
-            <div className="flex flex-col gap-2 items-end">
-              <div className="flex items-center gap-2">
+            <div className="flex w-full flex-col gap-2 md:w-auto md:items-end">
+              <div className="flex flex-wrap items-center gap-2">
                 <Select value={newStatus} onValueChange={(val) => setNewStatus(val as OrderStatus)}>
-                  <SelectTrigger className="w-52 text-umber border-umber">
+                  <SelectTrigger className="w-full text-umber border-umber md:w-52">
                     <SelectValue placeholder="Novo status..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -398,7 +398,7 @@ export default function OrderDetailPage() {
       {/* Order Info */}
       <Card className="border-umber bg-surface p-6 space-y-4">
         <Typography variant="h3" as="h3" color="light-bg" className="text-umber">Informações</Typography>
-        <div className="grid grid-cols-2 gap-y-2">
+        <div className="grid grid-cols-1 gap-y-1 md:grid-cols-2 md:gap-y-2">
           <InfoRow label="Cliente">
             <Typography asChild variant="body" color="light-bg" className="text-sm text-umber underline hover:opacity-80">
               <Link href={`/admin/users/${order.userId}`}>{order.user?.name ?? '—'}</Link>
@@ -443,7 +443,7 @@ export default function OrderDetailPage() {
         {order.fiscalDocument ? (
           <div className="space-y-3">
             <div className="flex items-center gap-3 flex-wrap">
-              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
                 Status:
               </Typography>
               <Typography
@@ -455,13 +455,13 @@ export default function OrderDetailPage() {
                 {NFE_STATUS_LABELS[order.fiscalDocument.status] ?? order.fiscalDocument.status}
               </Typography>
               {order.fiscalDocument.chave && (
-                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/50 font-mono">
+                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75 font-mono">
                   {order.fiscalDocument.chave}
                 </Typography>
               )}
             </div>
             <div className="flex items-center gap-3 flex-wrap">
-              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
                 Origem:
               </Typography>
               <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
@@ -475,14 +475,14 @@ export default function OrderDetailPage() {
                   {NFE_FAILED_MESSAGE}
                 </Typography>
                 {order.fiscalDocument.failureMessage && (
-                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/70">
+                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/75">
                     {order.fiscalDocument.failureMessage}
                   </Typography>
                 )}
               </div>
             )}
             {order.fiscalDocument.reconcileError && (
-              <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/70">
+              <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/75">
                 {order.fiscalDocument.reconcileError}
               </Typography>
             )}
@@ -516,7 +516,7 @@ export default function OrderDetailPage() {
                 </Button>
               )}
               {order.fiscalDocument.status === 'AUTHORIZED' && isManualNfe && (
-                <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/70">
+                <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
                   Para cancelar esta NF-e, use o emissor em que ela foi emitida.
                 </Typography>
               )}
@@ -550,7 +550,7 @@ export default function OrderDetailPage() {
           </div>
         ) : (
           <div className="flex items-center justify-between flex-wrap gap-4">
-            <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+            <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
               Nenhuma NF-e emitida para este pedido.
             </Typography>
             {isPaid ? (
@@ -560,7 +560,7 @@ export default function OrderDetailPage() {
                 </Typography>
               </Button>
             ) : (
-              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
                 A NF-e só pode ser emitida depois da aprovação do pagamento.
               </Typography>
             )}
@@ -601,15 +601,15 @@ export default function OrderDetailPage() {
         <Typography variant="h3" as="h3" color="light-bg" className="mb-4 text-umber">Itens</Typography>
         <div className="space-y-2">
           {order.orderItems.map((item) => (
-            <div key={item.id} className="flex justify-between border-b border-umber/20 pb-2">
-              <div>
+            <div key={item.id} className="flex justify-between gap-3 border-b border-umber/20 pb-2">
+              <div className="min-w-0 break-words">
                 <Typography asChild variant="body" color="light-bg" className="text-sm text-umber underline hover:opacity-80">
                   <Link href={`/admin/products/${item.productId}`}>
                     {item.productName ?? `Produto ${item.productId.slice(0, 8)}`}
                   </Link>
                 </Typography>
                 {item.batchId && (
-                  <Typography as="span" variant="body" color="light-bg" className="ml-2 text-xs text-umber/50">
+                  <Typography as="span" variant="body" color="light-bg" className="ml-2 text-xs text-umber/75">
                     {`Lote: ${item.batchId.slice(0, 8)}`}
                   </Typography>
                 )}
@@ -681,7 +681,7 @@ export default function OrderDetailPage() {
             <div key={h.id} className="flex items-center gap-3">
               <div className={`w-2 h-2 rounded-full ${i === order.statusHistory.length - 1 ? 'bg-umber' : 'bg-umber/30'}`} />
               <StatusBadge status={h.status} />
-              <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/50">
+              <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">
                 {new Date(h.createdAt).toLocaleString('pt-BR')}
               </Typography>
             </div>
@@ -699,6 +699,7 @@ export default function OrderDetailPage() {
       />
 
       <ConfirmDialog
+        destructive
         isOpen={confirmNfeCancel}
         onClose={() => setConfirmNfeCancel(false)}
         onConfirm={handleCancelNfe}
@@ -708,6 +709,7 @@ export default function OrderDetailPage() {
       />
 
       <ConfirmDialog
+        destructive
         isOpen={confirmRecreate}
         onClose={() => setConfirmRecreate(false)}
         onConfirm={handleRecreate}

@@ -197,7 +197,8 @@ export function FeedbackModal({
                 {children}
               </div>
 
-              {destructive && (
+              {destructive &&
+                !(typeof message === 'string' && /não pode(?:rá)? ser (?:desfeita|revertida)/i.test(message)) && (
                 <Typography variant="label" className="text-error mb-2 normal-case tracking-normal">
                   Esta ação não pode ser desfeita.
                 </Typography>

@@ -88,7 +88,7 @@ function NavLink({ href, label, icon, onNavigate }: NavLinkProps) {
       href={href}
       onClick={onNavigate}
       className={cn(
-        'flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors text-umber hover:bg-black/5',
+        'flex min-h-11 items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors text-umber hover:bg-black/5',
         isActive && 'bg-black/10 font-medium'
       )}
     >
@@ -120,7 +120,7 @@ function SidebarBody({ onNavigate, onLogout }: SidebarBodyProps) {
           as="span"
           variant="label"
           color="light-bg"
-          className="text-xs text-umber opacity-50 uppercase tracking-widest block"
+          className="text-sm text-umber/75 uppercase tracking-widest block"
         >
           Admin
         </Typography>
@@ -132,7 +132,7 @@ function SidebarBody({ onNavigate, onLogout }: SidebarBodyProps) {
           href="/admin"
           onClick={onNavigate}
           className={cn(
-            'flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors text-umber hover:bg-black/5',
+            'flex min-h-11 items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors text-umber hover:bg-black/5',
             pathname === '/admin' && 'bg-black/10 font-medium'
           )}
         >
@@ -150,7 +150,7 @@ function SidebarBody({ onNavigate, onLogout }: SidebarBodyProps) {
             <Typography
               variant="label"
               color="light-bg"
-              className="px-3 py-1 text-[10px] text-umber opacity-50 uppercase tracking-widest block"
+              className="px-3 py-1 text-sm text-umber/75 uppercase tracking-widest block"
             >
               {section.header}
             </Typography>
@@ -167,7 +167,7 @@ function SidebarBody({ onNavigate, onLogout }: SidebarBodyProps) {
       <div className="px-3 py-4 border-t border-outline">
         <button
           onClick={onLogout}
-          className="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-umber hover:bg-black/5 transition-colors w-full text-left cursor-pointer"
+          className="flex min-h-11 items-center gap-2 px-3 py-2 rounded-md text-sm text-umber hover:bg-black/5 transition-colors w-full text-left cursor-pointer"
           aria-label="Sair do painel administrativo"
         >
           <LogOut className="w-4 h-4 opacity-70" />

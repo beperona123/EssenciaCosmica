@@ -168,6 +168,7 @@ export default function ProductsListPage() {
           )}
 
           <ConfirmDialog
+            destructive
             isOpen={!!confirmDelete}
             onClose={() => setConfirmDelete(null)}
             onConfirm={handleDeleteConfirm}

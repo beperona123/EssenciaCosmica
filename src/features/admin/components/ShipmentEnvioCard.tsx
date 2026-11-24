@@ -91,7 +91,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
 
   if (!shipment) {
     return (
-      <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+      <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
         Nenhum envio criado ainda.
       </Typography>
     );
@@ -238,7 +238,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3 flex-wrap">
-        <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+        <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
           Status:
         </Typography>
         <Typography as="span" variant="body" color="light-bg" className="text-sm font-medium text-umber">
@@ -248,7 +248,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
 
       {shipment.trackingCode && (
         <div className="flex items-center gap-3 flex-wrap">
-          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
             Rastreio:
           </Typography>
           {shipment.trackingUrl ? (
@@ -289,7 +289,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                     {`${pkg.weightGrams}g · ${pkg.lengthMm}×${pkg.widthMm}×${pkg.heightMm}mm`}
                   </Typography>
                   {pkg.contentsJson && (
-                    <Typography as="span" variant="body" color="light-bg" className="block text-xs text-umber/60">
+                    <Typography as="span" variant="body" color="light-bg" className="block text-xs text-umber/75">
                       {pkg.contentsJson.map((c) => `${c.quantity}x ${productNames[c.productId] ?? c.productId.slice(0, 8)}`).join(', ')}
                     </Typography>
                   )}
@@ -307,7 +307,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                 <div className="space-y-3 bg-surface-container/20 p-3 rounded-md">
                   {!manualMode ? (
                     <div className="flex flex-col gap-1">
-                      <label htmlFor={`packaging-option-${pkg.id}`} className="text-sm text-umber/60">
+                      <label htmlFor={`packaging-option-${pkg.id}`} className="text-sm text-umber/75">
                         Caixa do catálogo
                       </label>
                       <Select
@@ -338,9 +338,9 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                       </div>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div className="flex flex-col gap-1">
-                        <label htmlFor={`weight-${pkg.id}`} className="text-sm text-umber/60">Peso (g)</label>
+                        <label htmlFor={`weight-${pkg.id}`} className="text-sm text-umber/75">Peso (g)</label>
                         <Input
                           id={`weight-${pkg.id}`}
                           type="number"
@@ -350,7 +350,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                         />
                       </div>
                       <div className="flex flex-col gap-1">
-                        <label htmlFor={`height-${pkg.id}`} className="text-sm text-umber/60">Altura (mm)</label>
+                        <label htmlFor={`height-${pkg.id}`} className="text-sm text-umber/75">Altura (mm)</label>
                         <Input
                           id={`height-${pkg.id}`}
                           type="number"
@@ -360,7 +360,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                         />
                       </div>
                       <div className="flex flex-col gap-1">
-                        <label htmlFor={`width-${pkg.id}`} className="text-sm text-umber/60">Largura (mm)</label>
+                        <label htmlFor={`width-${pkg.id}`} className="text-sm text-umber/75">Largura (mm)</label>
                         <Input
                           id={`width-${pkg.id}`}
                           type="number"
@@ -370,7 +370,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                         />
                       </div>
                       <div className="flex flex-col gap-1">
-                        <label htmlFor={`length-${pkg.id}`} className="text-sm text-umber/60">Comprimento (mm)</label>
+                        <label htmlFor={`length-${pkg.id}`} className="text-sm text-umber/75">Comprimento (mm)</label>
                         <Input
                           id={`length-${pkg.id}`}
                           type="number"
@@ -379,7 +379,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                           className="border-umber text-umber"
                         />
                       </div>
-                      <Button variant="outline" size="sm" onClick={() => setManualMode(false)} className="w-fit col-span-2">
+                      <Button variant="outline" size="sm" onClick={() => setManualMode(false)} className="w-fit sm:col-span-2">
                         <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
                           Usar caixa do catálogo
                         </Typography>
