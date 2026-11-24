@@ -92,6 +92,8 @@ const AUDITED = [
   'src/features/admin/components/ExternalDispatchForm.tsx',
   // storefront-launch-checklist-and-e2e
   'src/app/admin/(dashboard)/lancamento/page.tsx',
+  // sentry-sourcemaps-and-alerts
+  'src/app/admin/(dashboard)/monitoring/page.tsx',
   // admin-layout-legibility
   'src/app/admin/(dashboard)/layout.tsx',
   'src/app/admin/login/page.tsx',
