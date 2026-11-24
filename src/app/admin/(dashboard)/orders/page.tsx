@@ -343,7 +343,7 @@ export default function OrdersListPage() {
                   ? [{ label: 'Embalagem', value: 'Pendente' }]
                   : []),
                 ...(pendingNfe
-                  ? [{ label: 'NF-e', value: PENDING_NFE_STATE_LABELS[item.nfeState ?? 'NONE'] }]
+                  ? [{ label: 'NF-e', value: NFE_LABELS[item.nfeState ?? 'NONE'] }]
                   : []),
               ]}
             />
