@@ -190,6 +190,7 @@ async function seedDispatchableOrder(): Promise<{ orderId: string; buyerEmail: s
     district: 'Centro',
     city: 'Rio de Janeiro',
     state: 'RJ',
+    ibge: '3304557',
     createdAt: new Date(),
   });
 

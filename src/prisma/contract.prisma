@@ -35,6 +35,7 @@ namespace public {
     district   String
     city       String
     state      String
+    ibge       String?
     isMain     Boolean @default(false)
     user       User    @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Address_userId_fkey", index: false)
     orderShippingAddresses OrderShippingAddress[]
@@ -86,6 +87,7 @@ namespace public {
     district         String
     city             String
     state            String
+    ibge             String?
     complement       String?
     sourceAddressId  String?
     createdAt        TimestampString(3) @default(now())

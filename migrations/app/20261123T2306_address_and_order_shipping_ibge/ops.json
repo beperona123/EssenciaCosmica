@@ -1,0 +1,86 @@
+[
+  {
+    "id": "column.public.Address.ibge",
+    "label": "Add column \"ibge\" to \"Address\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ibge",
+        "table": "Address"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ibge\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Address",
+          "ibge"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"ibge\"",
+        "sql": "ALTER TABLE \"public\".\"Address\" ADD COLUMN \"ibge\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ibge\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Address",
+          "ibge"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.OrderShippingAddress.ibge",
+    "label": "Add column \"ibge\" to \"OrderShippingAddress\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "ibge",
+        "table": "OrderShippingAddress"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"ibge\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "OrderShippingAddress",
+          "ibge"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"ibge\"",
+        "sql": "ALTER TABLE \"public\".\"OrderShippingAddress\" ADD COLUMN \"ibge\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"ibge\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "OrderShippingAddress",
+          "ibge"
+        ]
+      }
+    ]
+  }
+]

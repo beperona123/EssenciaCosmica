@@ -30,6 +30,7 @@ import { PaymentExpiryService } from '@/services/payments/payment-expiry.service
 import { ShippingQuoteService } from '@/services/shipping/shipping-quote.service';
 import { ShipmentService } from '@/services/shipping/shipment.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
+import { resolveIbgeFromCep } from '@/services/address/resolveIbge';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import {
   sendOrderConfirmedEmail,
@@ -302,6 +303,7 @@ export class OrderService {
       district: address.district,
       city: address.city,
       state: address.state,
+      ibge: address.ibge ?? null,
     };
   }
 
@@ -382,6 +384,9 @@ export class OrderService {
     if (round2(input.expectedTotal) !== pricing.total) {
       throw new PriceChangedError(this.toClientQuote(pricing));
     }
+
+    // Outside db.transaction: never perform a network CEP lookup inside SERIALIZABLE.
+    const resolvedIbge = await resolveIbgeFromCep(input.address.cep, input.address.ibge ?? null);
 
     const attempt = (): Promise<CreatedOrder> => db.transaction(async (tx) => {
       await tx.execute(
@@ -561,6 +566,7 @@ export class OrderService {
         district: input.address.district,
         city: input.address.city,
         state: input.address.state,
+        ibge: resolvedIbge,
         complement: input.address.complement,
         sourceAddressId: input.address.id,
       });

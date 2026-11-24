@@ -371,7 +371,7 @@ export class AuthService {
     }
 
     // Before the token is consumed, so a buyer who fixes the address can retry.
-    await AddressService.assertMatchesCep(address);
+    const cepMatch = await AddressService.assertMatchesCep(address);
 
     await redis.del(`register_token:${registerToken}`);
 
@@ -404,6 +404,7 @@ export class AuthService {
         district: address.district,
         city: address.city,
         state: address.state,
+        ibge: cepMatch?.ibge ?? null,
         isMain: true,
       });
 

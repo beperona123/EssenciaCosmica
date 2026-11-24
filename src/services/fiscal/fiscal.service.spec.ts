@@ -48,6 +48,11 @@ jest.mock('@/services/email/sendTransactionalEmail', () => ({
   sendTransactionalEmail: (...args: unknown[]) => mockSendTransactionalEmail(...args),
 }));
 
+const mockCepLookup = jest.fn();
+jest.mock('@/services/address/cep.service', () => ({
+  CepService: { lookup: (...args: unknown[]) => mockCepLookup(...args) },
+}));
+
 import { FiscalService } from './fiscal.service';
 
 interface DetLine {
@@ -134,6 +139,7 @@ function orderFixture(overrides: Record<string, unknown> = {}) {
       district: 'Centro',
       city: 'Rio de Janeiro',
       state: 'RJ',
+      ibge: '3304557',
       complement: null,
     },
     shippingQuote: { price: '15.00' },
@@ -279,10 +285,51 @@ describe('FiscalService', () => {
         indIntermed: 0,
       });
       expect(dest.indIEDest).toBe(9);
+      expect((dest.enderDest as Record<string, unknown>).cMun).toBe('3304557');
+      expect(mockCepLookup).not.toHaveBeenCalled();
       expect(det[0].imposto.PIS).toEqual({ CST: '99', vBC: '0.00', pPIS: '0.00', vPIS: '0.00' });
       expect(det[0].imposto.COFINS).toEqual({ CST: '99', vBC: '0.00', pCOFINS: '0.00', vCOFINS: '0.00' });
       expect(total.ICMSTot.vPIS).toBe('0.00');
       expect(total.ICMSTot.vCOFINS).toBe('0.00');
+    });
+
+    it('falls back to CepService.lookup when OrderShippingAddress.ibge is null', async () => {
+      const order = orderFixture({
+        total: '105.00',
+        shippingAddress: { ...orderFixture().shippingAddress, ibge: null, cep: '01310100', city: 'São Paulo', state: 'SP' },
+      });
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: order }));
+      mockCepLookup.mockResolvedValueOnce({
+        ok: true,
+        value: { cep: '01310100', street: 'Av. Paulista', neighborhood: 'Bela Vista', city: 'São Paulo', state: 'SP', ibge: '3550308' },
+      });
+
+      const payload = await FiscalService.buildNfePayload('order-1');
+
+      const dest = payload.dest as Record<string, unknown>;
+      expect(mockCepLookup).toHaveBeenCalledWith('01310100');
+      expect((dest.enderDest as Record<string, unknown>).cMun).toBe('3550308');
+    });
+
+    it('throws ValidationError when OrderShippingAddress.ibge is missing and CepService cannot resolve one', async () => {
+      const order = orderFixture({
+        shippingAddress: { ...orderFixture().shippingAddress, ibge: null, cep: '20040020' },
+      });
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: order }));
+      mockCepLookup.mockResolvedValueOnce({ ok: false, error: { kind: 'UNAVAILABLE' } });
+
+      await expect(FiscalService.buildNfePayload('order-1')).rejects.toThrow(ValidationError);
+    });
+
+    it('rejects malformed non-7-digit OrderShippingAddress.ibge when CepService cannot resolve a valid 7-digit code', async () => {
+      const order = orderFixture({
+        shippingAddress: { ...orderFixture().shippingAddress, ibge: '123', cep: '20040020' },
+      });
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: order }));
+      mockCepLookup.mockResolvedValueOnce({ ok: false, error: { kind: 'UNAVAILABLE' } });
+
+      await expect(FiscalService.buildNfePayload('order-1')).rejects.toThrow(ValidationError);
+      expect(mockCepLookup).toHaveBeenCalledWith('20040020');
     });
 
     it('raises a typed fiscal-classification error when a product has no ncm', async () => {

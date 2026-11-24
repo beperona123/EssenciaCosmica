@@ -557,5 +557,48 @@ describe('POST /api/orders — five units per product (fix-cart-reservation-hoar
 
     expect(res.status).toBe(201);
   });
+
+  it('persists OrderShippingAddress.ibge from Address.ibge or falls back to CepService lookup', async () => {
+    const { token, userId, addressId } = await customer();
+    const { productId } = await seedProduct();
+    await db.orm.public.Address.where({ id: addressId }).update({ ibge: '3550308' });
+
+    const res = await place(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 1 }],
+      shippingServiceId: 0,
+    });
+    expect(res.status).toBe(201);
+    const { data } = await res.json();
+    const firstSnapshot = await db.orm.public.OrderShippingAddress.where({ orderId: data.id }).first();
+    expect(firstSnapshot?.ibge).toBe('3550308');
+
+    await db.orm.public.Order.where({ id: data.id }).update({ status: 'CANCELLED', updatedAt: new Date() });
+    const fallbackAddrId = crypto.randomUUID();
+    await db.orm.public.Address.create({
+      id: fallbackAddrId,
+      userId,
+      cep: '01310100',
+      street: 'Avenida Paulista',
+      number: '1000',
+      district: 'Bela Vista',
+      city: 'São Paulo',
+      state: 'SP',
+      ibge: null,
+      isMain: false,
+    });
+
+    const fallbackRes = await place(token, {
+      addressId: fallbackAddrId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 1 }],
+      shippingServiceId: 0,
+    });
+    expect(fallbackRes.status).toBe(201);
+    const fallbackBody = await fallbackRes.json();
+    const fallbackSnapshot = await db.orm.public.OrderShippingAddress.where({ orderId: fallbackBody.data.id }).first();
+    expect(fallbackSnapshot?.ibge).toBe('3550308');
+  });
 });
 
