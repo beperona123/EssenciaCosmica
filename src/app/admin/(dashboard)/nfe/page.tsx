@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
+import { AdminListCard } from '@/features/admin/components/AdminListCard';
 import { Button } from '@/reusable/ui/button';
 import { Card } from '@/reusable/ui/card';
 import { Input } from '@/reusable/ui/input';
@@ -118,7 +119,7 @@ export default function NfeSearchPage() {
           placeholder="Buscar por ID do pedido..."
           value={filters.orderId}
           onChange={(e) => setFilter('orderId', e.target.value)}
-          className="max-w-xs text-umber border-umber"
+          className="w-full text-umber border-umber sm:max-w-xs"
         />
         <Input
           id="nfe-customer-search"
@@ -126,7 +127,7 @@ export default function NfeSearchPage() {
           placeholder="Buscar por nome, e-mail ou CPF..."
           value={filters.customer}
           onChange={(e) => setFilter('customer', e.target.value)}
-          className="max-w-xs text-umber border-umber"
+          className="w-full text-umber border-umber sm:max-w-xs"
         />
         <Input
           id="nfe-numero-search"
@@ -134,7 +135,7 @@ export default function NfeSearchPage() {
           placeholder="Número da NF-e..."
           value={filters.numero}
           onChange={(e) => setFilter('numero', e.target.value)}
-          className="max-w-[10rem] text-umber border-umber"
+          className="w-full text-umber border-umber sm:max-w-[10rem]"
         />
         <Input
           id="nfe-chave-search"
@@ -142,10 +143,10 @@ export default function NfeSearchPage() {
           placeholder="Chave de acesso..."
           value={filters.chave}
           onChange={(e) => setFilter('chave', e.target.value)}
-          className="max-w-xs text-umber border-umber"
+          className="w-full text-umber border-umber sm:max-w-xs"
         />
         <Select value={filters.status} onValueChange={(v) => setFilter('status', v)}>
-          <SelectTrigger className="w-52 text-umber border-umber" aria-label="Filtrar por status">
+          <SelectTrigger className="w-full text-umber border-umber sm:w-52" aria-label="Filtrar por status">
             <SelectValue placeholder="Todos os status" />
           </SelectTrigger>
           <SelectContent>
@@ -239,6 +240,42 @@ export default function NfeSearchPage() {
                 </div>
               </TableCell>
             </TableRow>
+          )}
+          renderMobileCard={(item) => (
+            <AdminListCard
+              key={item.id}
+              href={`/admin/orders/${item.orderId}`}
+              title={`NF-e ${item.numero ?? '—'}`}
+              badge={
+                <Typography
+                  as="span"
+                  variant="body"
+                  color="light-bg"
+                  className={`text-sm font-medium ${NFE_STATUS_COLOR[item.status] ?? 'text-umber'}`}
+                >
+                  {NFE_STATUS_LABELS[item.status as keyof typeof NFE_STATUS_LABELS] ?? item.status}
+                </Typography>
+              }
+              fields={[
+                { label: 'Cliente', value: item.customerName ?? '—' },
+                { label: 'Data', value: new Date(item.authorizedAt ?? item.createdAt).toLocaleDateString('pt-BR') },
+                { label: 'Chave', value: <span className="font-mono text-xs break-all">{item.chave ?? '—'}</span> },
+              ]}
+              actions={
+                <>
+                  {item.danfeUrl && (
+                    <Typography asChild variant="body" color="light-bg" className="inline-flex min-h-11 items-center text-sm text-umber underline hover:opacity-80">
+                      <a href={item.danfeUrl} target="_blank" rel="noreferrer">Ver DANFE</a>
+                    </Typography>
+                  )}
+                  {item.xmlUrl && (
+                    <Typography asChild variant="body" color="light-bg" className="inline-flex min-h-11 items-center text-sm text-umber underline hover:opacity-80">
+                      <a href={item.xmlUrl} target="_blank" rel="noreferrer">Ver XML</a>
+                    </Typography>
+                  )}
+                </>
+              }
+            />
           )}
         />
       </Card>

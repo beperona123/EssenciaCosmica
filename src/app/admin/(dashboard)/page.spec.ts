@@ -44,6 +44,7 @@ const AUDITED = [
   'src/app/admin/(dashboard)/orders/[id]/page.tsx',
   'src/features/admin/components/AdminPageHeader.tsx',
   'src/features/admin/components/AdminTable.tsx',
+  'src/features/admin/components/AdminListCard.tsx',
   'src/features/admin/components/StatusBadge.tsx',
   'src/features/admin/components/ConfirmDialog.tsx',
   // promotions-engine-and-admin

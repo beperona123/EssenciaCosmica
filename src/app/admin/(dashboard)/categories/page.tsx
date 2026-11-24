@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
+import { AdminListCard } from '@/features/admin/components/AdminListCard';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
 import { CategoryForm } from '@/features/admin/components/CategoryForm';
@@ -145,6 +146,31 @@ export default function CategoriesListPage() {
                 </div>
               </TableCell>
             </TableRow>
+          )}
+          renderMobileCard={(item) => (
+            <AdminListCard
+              key={item.id}
+              title={item.name}
+              badge={<StatusBadge status={item.isActive ? 'active' : 'inactive'} />}
+              fields={[{ label: 'Ordem', value: String(item.sortOrder) }]}
+              actions={
+                <>
+                  <Button variant="outline" size="sm" className="min-h-11 border-umber" onClick={() => setEditor({ category: item })}>
+                    <Typography as="span" variant="label" color="light-bg" className="text-umber normal-case tracking-normal">
+                      Editar
+                    </Typography>
+                  </Button>
+                  <Button
+                    variant={item.isActive ? 'destructive' : 'success'}
+                    size="sm"
+                    className="min-h-11"
+                    onClick={() => setToggleTarget(item)}
+                  >
+                    {item.isActive ? 'Desativar' : 'Ativar'}
+                  </Button>
+                </>
+              }
+            />
           )}
         />
       </div>

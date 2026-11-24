@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
+import { AdminListCard } from '@/features/admin/components/AdminListCard';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';
 import { Button } from '@/reusable/ui/button';
 import { Card } from '@/reusable/ui/card';
@@ -192,10 +193,10 @@ export default function OrdersListPage() {
           placeholder="Buscar por código..."
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          className="max-w-xs text-umber border-umber"
+          className="w-full text-umber border-umber sm:max-w-xs"
         />
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
-          <SelectTrigger className="w-52 text-umber border-umber" aria-label="Filtrar por status">
+          <SelectTrigger className="w-full text-umber border-umber sm:w-52" aria-label="Filtrar por status">
             <SelectValue placeholder="Todos os status" />
           </SelectTrigger>
           <SelectContent>
@@ -267,6 +268,40 @@ export default function OrdersListPage() {
                           checked === true ? [...prev, item.id] : prev.filter((i) => i !== item.id),
                         );
                       }}
+          renderMobileCard={(item) => (
+            <AdminListCard
+              key={item.id}
+              href={`/admin/orders/${item.id}`}
+              title={<span className="font-mono text-xs break-all">{item.id}</span>}
+              badge={<StatusBadge status={item.status} />}
+              leading={
+                readyToDispatch ? (
+                  <label className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+                    <Checkbox
+                      aria-label={`Selecionar pedido ${item.id}`}
+                      checked={selectedIds.includes(item.id)}
+                      onCheckedChange={(checked) => {
+                        setSelectedIds((prev) =>
+                          checked === true ? [...prev, item.id] : prev.filter((i) => i !== item.id),
+                        );
+                      }}
+                    />
+                  </label>
+                ) : undefined
+              }
+              fields={[
+                { label: 'Cliente', value: item.customerName },
+                { label: 'Data', value: new Date(item.createdAt).toLocaleDateString('pt-BR') },
+                { label: 'Total', value: brl(item.total) },
+                ...(readyToDispatch && item.packagingConfirmed === false
+                  ? [{ label: 'Embalagem', value: 'Pendente' }]
+                  : []),
+                ...(pendingNfe
+                  ? [{ label: 'NF-e', value: PENDING_NFE_STATE_LABELS[item.nfeState ?? 'NONE'] }]
+                  : []),
+              ]}
+            />
+          )}
                     />
                     {item.packagingConfirmed === false && (
                       <Typography as="span" variant="body" color="light-bg" className="text-xs text-warning whitespace-nowrap">

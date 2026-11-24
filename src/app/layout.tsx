@@ -35,6 +35,7 @@ export const metadata: Metadata = {
 import { DesignSystemProvider } from "@/reusable/providers/DesignSystemProvider";
 import { Toaster } from "@/reusable/ui/sonner";
 import { Footer } from "@/reusable/layout/Footer";
+import { HideOnAdminRoute } from "@/reusable/layout/HideOnAdminRoute";
 import { AuthProvider } from "@/features/auth/providers/AuthProvider";
 import { TransitionProvider } from "@/reusable/providers/TransitionProvider";
 import { PageTransitionOverlay } from "@/reusable/layout/PageTransitionOverlay";
@@ -59,7 +60,9 @@ export default function RootLayout({
                 <PageTransitionOverlay />
                 <div className="flex flex-col min-h-screen">
                   {children}
-                  <Footer />
+                  <HideOnAdminRoute>
+                    <Footer />
+                  </HideOnAdminRoute>
                 </div>
               </TransitionProvider>
             </AuthProvider>

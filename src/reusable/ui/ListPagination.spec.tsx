@@ -95,4 +95,14 @@ describe('<ListPagination />', () => {
 
     expect(onLimitChange).toHaveBeenCalledWith(50);
   });
+
+  // admin-mobile-shell-and-lists Task 2.2: compact mobile layout with zero horizontal overflow.
+  it('stacks controls compactly across full width on mobile without overflowing', () => {
+    const { container } = render(
+      <ListPagination page={2} totalPages={5} limit={20} onPageChange={jest.fn()} onLimitChange={jest.fn()} />,
+    );
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain('w-full');
+    expect(root.className).toContain('sm:w-auto');
+  });
 });

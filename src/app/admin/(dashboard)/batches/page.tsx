@@ -5,6 +5,7 @@ import axios from 'axios';
 import { apiErrorMessage, errorStatus } from '@/lib/httpError';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
+import { AdminListCard } from '@/features/admin/components/AdminListCard';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
 import { Button } from '@/reusable/ui/button';
@@ -151,6 +152,27 @@ export default function BatchesListPage() {
                 </div>
               </TableCell>
             </TableRow>
+          )}
+          renderMobileCard={(item) => (
+            <AdminListCard
+              key={item.id}
+              href={`/admin/batches/${item.id}`}
+              title={item.productName}
+              badge={<StatusBadge status={item.status} />}
+              fields={[
+                { label: 'Total', value: item.totalQuantity },
+                { label: 'Disponível', value: item.availableQuantity },
+                { label: 'Preço regular', value: `R$ ${Number(item.regularPrice).toFixed(2)}` },
+                { label: 'Pré-venda', value: item.preSalePrice ? `R$ ${Number(item.preSalePrice).toFixed(2)}` : '—' },
+              ]}
+              actions={
+                !item.hasOrders ? (
+                  <Button variant="destructive" size="sm" className="min-h-11" onClick={() => setDeleteTarget(item)}>
+                    Excluir
+                  </Button>
+                ) : undefined
+              }
+            />
           )}
         />
       </div>

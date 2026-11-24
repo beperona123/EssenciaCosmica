@@ -5,6 +5,7 @@ import axios from 'axios';
 import { apiErrorMessage } from '@/lib/httpError';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
+import { AdminListCard } from '@/features/admin/components/AdminListCard';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
 import { Button } from '@/reusable/ui/button';
@@ -184,6 +185,35 @@ export default function PromotionsListPage() {
                 </div>
               </TableCell>
             </TableRow>
+          )}
+          renderMobileCard={(item) => (
+            <AdminListCard
+              key={item.id}
+              href={`/admin/promotions/${item.id}`}
+              title={item.name}
+              badge={<StatusBadge status={item.isActive ? 'active' : 'inactive'} />}
+              fields={[
+                { label: 'Código', value: item.code ?? (item.isAutomatic ? 'Automática' : '—') },
+                {
+                  label: 'Desconto',
+                  value: item.discountType === 'PERCENTAGE' ? `${item.value}%` : `R$ ${Number(item.value).toFixed(2)}`,
+                },
+                { label: 'Alvo', value: item.targetType === 'CART_TOTAL' ? 'Carrinho' : 'Produto' },
+                { label: 'Expira em', value: formatDate(item.expirationDate) },
+              ]}
+              actions={
+                <>
+                  <Button variant="outline" size="sm" className="min-h-11 border-umber" onClick={() => setToggleTarget(item)}>
+                    <Typography as="span" variant="label" color="light-bg" className="text-umber normal-case tracking-normal">
+                      {item.isActive ? 'Desativar' : 'Ativar'}
+                    </Typography>
+                  </Button>
+                  <Button variant="destructive" size="sm" className="min-h-11" onClick={() => setDeleteTarget(item)}>
+                    Excluir
+                  </Button>
+                </>
+              }
+            />
           )}
         />
       </div>
