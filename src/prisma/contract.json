@@ -778,6 +778,16 @@
                   }
                 }
               },
+              "buyerNotifiedAt": {
+                "nullable": true,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "cancelJustificativa": {
                 "nullable": true,
                 "type": {
@@ -1007,6 +1017,9 @@
               "fields": {
                 "authorizedAt": {
                   "column": "authorizedAt"
+                },
+                "buyerNotifiedAt": {
+                  "column": "buyerNotifiedAt"
                 },
                 "cancelJustificativa": {
                   "column": "cancelJustificativa"
@@ -5828,6 +5841,14 @@
                     "precision": 3
                   }
                 },
+                "buyerNotifiedAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "nativeType": "timestamp",
+                  "nullable": true,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "cancelJustificativa": {
                   "codecId": "pg/text@1",
                   "nativeType": "text",
@@ -9151,7 +9172,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "447c68f818d333283244b9cfc446906180d96921e2b3fd69596817fe892d3c34"
+    "storageHash": "920f601fc6685514762f36bddf45b9cd082ff126d27b9e18770aebf81cfccaba"
   },
   "execution": {
     "executionHash": "de0293103cd64a24d27ca7a20696ad8fd088c992a81c58fe8e0579eb0d66ac59",

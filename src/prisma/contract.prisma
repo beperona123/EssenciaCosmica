@@ -165,6 +165,7 @@ namespace public {
     lastResponseJson     Json?
     emissionRequestedAt  TimestampString(3)?
     authorizedAt         TimestampString(3)?
+    buyerNotifiedAt      TimestampString(3)?
     cancelledAt          TimestampString(3)?
     createdAt            TimestampString(3)  @default(now())
     updatedAt            TimestampString(3)  @default(now())

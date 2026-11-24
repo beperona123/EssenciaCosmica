@@ -7,8 +7,9 @@ const mockDb = {
   orm: {
     public: {
       Order: { where: jest.fn() },
+      Shipment: { where: jest.fn() },
       FiscalDocument: { first: jest.fn(), where: jest.fn(), create: jest.fn() },
-      AdminTask: { create: jest.fn() },
+      AdminTask: { create: jest.fn(), where: jest.fn() },
     },
   },
   raw: {
@@ -48,11 +49,9 @@ jest.mock('@/services/storage/s3.service', () => ({
   },
 }));
 
-// Every buyer email goes through sendTransactionalEmail; authorization must
-// send none (the DANFE travels with the shipped email — nfe-at-dispatch D4).
-const mockSendTransactionalEmail = jest.fn();
-jest.mock('@/services/email/sendTransactionalEmail', () => ({
-  sendTransactionalEmail: (...args: unknown[]) => mockSendTransactionalEmail(...args),
+const mockSendNfeAuthorizedEmail = jest.fn();
+jest.mock('@/services/notifications/order-notification.service', () => ({
+  sendNfeAuthorizedEmail: (...args: unknown[]) => mockSendNfeAuthorizedEmail(...args),
 }));
 
 const mockCepLookup = jest.fn();
@@ -165,6 +164,10 @@ describe('FiscalService', () => {
     process.env.FISCAL_DOCS_ENCRYPTION_KEYS = `v1:${TEST_KEY_V1}`;
     mockGetStoreConfig.mockResolvedValue(baseConfig);
     mockAssertConfigured.mockResolvedValue(undefined);
+    mockSendNfeAuthorizedEmail.mockResolvedValue(undefined);
+    mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ status: 'PAYMENT_APPROVED' }) }));
+    mockDb.orm.public.AdminTask.where.mockReturnValue(chain({ first: null }));
+    mockDb.orm.public.AdminTask.create.mockImplementation(async (data: Record<string, unknown>) => data);
     mockDb.raw.sql.mockImplementation(() => ({
       returnsRow: () => ({ build: () => 'sql-plan' }),
     }));
@@ -680,7 +683,8 @@ describe('FiscalService', () => {
       expect(doc.serie).toBe('1');
       expect(doc.protocolo).toBe('prot-1');
       expect(mockPutObject).toHaveBeenCalledTimes(2);
-      expect(mockSendTransactionalEmail).not.toHaveBeenCalled();
+      expect(mockSendNfeAuthorizedEmail).toHaveBeenCalledTimes(1);
+      expect(mockSendNfeAuthorizedEmail).toHaveBeenCalledWith('order-1');
     });
 
     it('marks AUTHORIZATION_ERROR and raises an AdminTask on a rejection', async () => {
@@ -1242,6 +1246,236 @@ describe('FiscalService', () => {
       const file = await FiscalService.getCustomerDanfeDownload('owner-1', 'order-1');
       expect(file.body).toEqual(plainPdf);
       expect(file.contentType).toBe('application/pdf');
+    });
+
+    it('getCustomerDanfeDownload and getCustomerXmlDownload work for paid pre-shipping orders (PAYMENT_APPROVED) and reject unpaid/cancelled', async () => {
+      const plainPdf = Buffer.from('%PDF-1.4 presale', 'utf8');
+      const plainXml = Buffer.from('<nfeProc>presale</nfeProc>', 'utf8');
+      const encPdf = encryptFiscalDoc(plainPdf, `v1:${TEST_KEY_V1}`);
+      const encXml = encryptFiscalDoc(plainXml, `v1:${TEST_KEY_V1}`);
+
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue(
+        chain({
+          all: [
+            {
+              id: 'doc-1',
+              orderId: 'order-1',
+              status: 'AUTHORIZED',
+              chave: 'chave-1',
+              danfeS3Key: 'nfe/chave-1.pdf',
+              xmlS3Key: 'nfe/chave-1.xml',
+              supersededById: null,
+              createdAt: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+        }),
+      );
+
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: { id: 'order-1', userId: 'owner-1', status: 'PAYMENT_APPROVED' } }));
+      mockGetObjectWithMetadata.mockResolvedValueOnce({ body: encPdf.body, metadata: { 'key-version': 'v1' } });
+      expect((await FiscalService.getCustomerDanfeDownload('owner-1', 'order-1')).body).toEqual(plainPdf);
+
+      mockGetObjectWithMetadata.mockResolvedValueOnce({ body: encXml.body, metadata: { 'key-version': 'v1' } });
+      const xmlFile = await FiscalService.getCustomerXmlDownload('owner-1', 'order-1');
+      expect(xmlFile.body).toEqual(plainXml);
+      expect(xmlFile.contentType).toBe('application/xml');
+
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: { id: 'order-1', userId: 'owner-1', status: 'CANCELLED' } }));
+      await expect(FiscalService.getCustomerXmlDownload('owner-1', 'order-1')).rejects.toThrow(NotFoundError);
+    });
+  });
+
+  describe('buyer email on NF-e authorization (nfe-authorized-emails-buyer)', () => {
+    const manualChave = '5'.repeat(44);
+    const otherChave = '6'.repeat(44);
+    const buildManualXml = (chave: string) =>
+      Buffer.from(
+        `<nfeProc versao="4.00"><NFe><infNFe Id="NFe${chave}" versao="4.00"><ide><mod>55</mod><nNF>11</nNF><serie>1</serie><tpAmb>2</tpAmb></ide><emit><CNPJ>11222333000181</CNPJ></emit><dest><CPF>12345678909</CPF></dest><total><ICMSTot><vNF>95.00</vNF></ICMSTot></total></infNFe></NFe><protNFe versao="4.00"><infProt><cStat>100</cStat><nProt>135260000012346</nProt><chNFe>${chave}</chNFe></infProt></protNFe></nfeProc>`,
+        'utf8',
+      );
+    const buildManualPdf = (chave: string) => Buffer.from(`%PDF-1.4\n%chave ${chave}\n%%EOF`, 'utf8');
+
+    it('emails the buyer once on attachManualNfe', async () => {
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ status: 'PAYMENT_APPROVED' }) }));
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue(chain({ all: [] }));
+      mockDb.orm.public.FiscalDocument.first.mockResolvedValue(null);
+      mockDb.orm.public.FiscalDocument.create.mockImplementation(async (data: Record<string, unknown>) => data);
+      mockPutObject.mockResolvedValue(undefined);
+
+      await FiscalService.attachManualNfe('order-1', {
+        xml: buildManualXml(manualChave),
+        danfePdf: buildManualPdf(manualChave),
+      });
+
+      expect(mockSendNfeAuthorizedEmail).toHaveBeenCalledTimes(1);
+      expect(mockSendNfeAuthorizedEmail).toHaveBeenCalledWith('order-1');
+    });
+
+    it('emails the buyer once for the replacement document on replaceManualNfe with a new chave', async () => {
+      const existingDoc = {
+        id: 'doc-old',
+        orderId: 'order-1',
+        ref: `manual-${manualChave}`,
+        status: 'AUTHORIZED',
+        source: 'MANUAL',
+        chave: manualChave,
+        supersededById: null,
+        buyerNotifiedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      };
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ status: 'PAYMENT_APPROVED' }) }));
+      mockDb.orm.public.Shipment.where.mockReturnValue(chain({ first: null }));
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) => ('orderId' in q ? chain({ all: [existingDoc] }) : undefined),
+        (q) => ('id' in q ? chain({ update: async (patch: Record<string, unknown>) => Object.assign(existingDoc, patch) }) : undefined),
+      ]);
+      mockDb.orm.public.FiscalDocument.first.mockResolvedValue(null);
+      mockDb.orm.public.FiscalDocument.create.mockImplementation(async (data: Record<string, unknown>) => data);
+      mockPutObject.mockResolvedValue(undefined);
+
+      await FiscalService.replaceManualNfe('order-1', {
+        xml: buildManualXml(otherChave),
+        danfePdf: buildManualPdf(otherChave),
+      });
+
+      expect(mockSendNfeAuthorizedEmail).toHaveBeenCalledTimes(1);
+      expect(mockSendNfeAuthorizedEmail).toHaveBeenCalledWith('order-1');
+    });
+
+    it('sends nothing on replaceManualNfe with the same chave when buyerNotifiedAt is already claimed, and retries once when cleared', async () => {
+      const existingDoc = {
+        id: 'doc-old',
+        orderId: 'order-1',
+        ref: `manual-${manualChave}`,
+        status: 'AUTHORIZED',
+        source: 'MANUAL',
+        chave: manualChave,
+        supersededById: null,
+        createdAt: new Date().toISOString(),
+      };
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ status: 'PAYMENT_APPROVED' }) }));
+      mockDb.orm.public.Shipment.where.mockReturnValue(chain({ first: null }));
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) => ('orderId' in q ? chain({ all: [existingDoc] }) : undefined),
+        (q) =>
+          'id' in q
+            ? chain({
+                first: existingDoc,
+                update: async (patch: Record<string, unknown>) => Object.assign(existingDoc, patch),
+              })
+            : undefined,
+      ]);
+      mockPutObject.mockResolvedValue(undefined);
+
+      // First replace with same chave: claim loses (already notified) -> no email.
+      mockRuntimeQuery.mockImplementationOnce(async function* () {});
+      await FiscalService.replaceManualNfe('order-1', {
+        xml: buildManualXml(manualChave),
+        danfePdf: buildManualPdf(manualChave),
+      });
+      expect(mockSendNfeAuthorizedEmail).not.toHaveBeenCalled();
+
+      // Retry after a cleared claim: claim succeeds -> sends once.
+      mockRuntimeQuery.mockImplementationOnce(async function* () {
+        yield { id: 'doc-old' };
+      });
+      await FiscalService.replaceManualNfe('order-1', {
+        xml: buildManualXml(manualChave),
+        danfePdf: buildManualPdf(manualChave),
+      });
+      expect(mockSendNfeAuthorizedEmail).toHaveBeenCalledTimes(1);
+      expect(mockSendNfeAuthorizedEmail).toHaveBeenCalledWith('order-1');
+    });
+
+    it('sends nothing when reconcile resolves to AUTHORIZATION_ERROR', async () => {
+      const doc: Record<string, unknown> = {
+        id: 'doc-1',
+        orderId: 'order-1',
+        ref: 'pedido-order-1',
+        status: 'PROCESSING',
+      };
+      mockDb.orm.public.FiscalDocument.first.mockResolvedValue(doc);
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) => ('id' in q ? chain({ update: async (patch: Record<string, unknown>) => Object.assign(doc, patch) }) : undefined),
+      ]);
+      mockConsult.mockResolvedValue({
+        NFe: [{ idExternal: 'pedido-order-1', cStat: '204', xMotivo: 'Rejeição: duplicidade', chDfe: '' }],
+      });
+
+      const outcome = await FiscalService.reconcile('pedido-order-1');
+      expect(outcome).toBe('rejected');
+      expect(mockSendNfeAuthorizedEmail).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing when the conditional claim loses (buyerNotifiedAt already set)', async () => {
+      const doc: Record<string, unknown> = {
+        id: 'doc-1',
+        orderId: 'order-1',
+        ref: 'pedido-order-1',
+        status: 'PROCESSING',
+        chave: null,
+      };
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ status: 'PAYMENT_APPROVED' }) }));
+      mockDb.orm.public.FiscalDocument.first.mockResolvedValue(doc);
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) => ('id' in q ? chain({ update: async (patch: Record<string, unknown>) => Object.assign(doc, patch) }) : undefined),
+      ]);
+      mockConsult.mockResolvedValue({
+        NFe: [{ idExternal: 'pedido-order-1', cStat: '100', chDfe: 'chave-1', nProt: 'p', nNF: '1', serie: '1' }],
+      });
+      mockPutObject.mockResolvedValue(undefined);
+      // Empty query result = conditional UPDATE ... WHERE "buyerNotifiedAt" IS NULL matched 0 rows.
+      mockRuntimeQuery.mockImplementation(async function* () {
+        // yields nothing
+      });
+
+      const outcome = await FiscalService.reconcile('pedido-order-1');
+
+      expect(outcome).toBe('authorized');
+      expect(mockSendNfeAuthorizedEmail).not.toHaveBeenCalled();
+    });
+
+    it.each(['AWAITING_PAYMENT', 'CANCELLED', 'REPLACED'])(
+      'sends nothing and does not claim when order status is %s',
+      async (status) => {
+        mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ status }) }));
+        const claimed = await FiscalService.notifyBuyerIfAuthorized('doc-1', 'order-1');
+        expect(claimed).toBe(false);
+        expect(mockSendNfeAuthorizedEmail).not.toHaveBeenCalled();
+      },
+    );
+
+    it('logs, clears buyerNotifiedAt, raises one AdminTask, and keeps AUTHORIZED when email sending fails', async () => {
+      const docUpdates: Array<Record<string, unknown>> = [];
+      mockDb.orm.public.Order.where.mockReturnValue(chain({ first: orderFixture({ status: 'PAYMENT_APPROVED' }) }));
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) =>
+          'id' in q
+            ? chain({
+                update: async (patch: Record<string, unknown>) => {
+                  docUpdates.push(patch);
+                  return patch;
+                },
+              })
+            : undefined,
+      ]);
+      mockSendNfeAuthorizedEmail.mockRejectedValueOnce(new ExternalServiceError('Brevo 500'));
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      const sent = await FiscalService.notifyBuyerIfAuthorized('doc-1', 'order-1');
+
+      expect(sent).toBe(false);
+      expect(errorSpy).toHaveBeenCalled();
+      expect(docUpdates.some((u) => u.buyerNotifiedAt === null)).toBe(true);
+      expect(mockDb.orm.public.AdminTask.create).toHaveBeenCalledTimes(1);
+      expect(mockDb.orm.public.AdminTask.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'NFE_EMISSION_FAILED',
+          orderId: 'order-1',
+          fiscalDocumentId: 'doc-1',
+        }),
+      );
+      errorSpy.mockRestore();
     });
   });
 });
