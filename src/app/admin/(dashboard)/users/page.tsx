@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
+import { AdminListCard } from '@/features/admin/components/AdminListCard';
 import { Button } from '@/reusable/ui/button';
 import { Card } from '@/reusable/ui/card';
 import { Input } from '@/reusable/ui/input';
@@ -110,6 +111,18 @@ export default function UsersListPage() {
                 </Button>
               </TableCell>
             </TableRow>
+          )}
+          renderMobileCard={(item) => (
+            <AdminListCard
+              key={item.id}
+              href={`/admin/users/${item.id}`}
+              title={item.name}
+              fields={[
+                { label: 'E-mail', value: item.email },
+                { label: 'Telefone', value: item.phone ?? '—' },
+                { label: 'Pedidos', value: String(item.orderCount) },
+              ]}
+            />
           )}
         />
       </Card>

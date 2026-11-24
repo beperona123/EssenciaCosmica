@@ -5,6 +5,7 @@ import axios from 'axios';
 import { apiErrorMessage } from '@/lib/httpError';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
+import { AdminListCard } from '@/features/admin/components/AdminListCard';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
 import { Button } from '@/reusable/ui/button';
@@ -131,6 +132,29 @@ export default function PackagingListPage() {
                 </div>
               </TableCell>
             </TableRow>
+          )}
+          renderMobileCard={(item) => (
+            <AdminListCard
+              key={item.id}
+              href={`/admin/packaging/${item.id}`}
+              title={item.name}
+              badge={<StatusBadge status={item.isActive ? 'active' : 'inactive'} />}
+              fields={[
+                { label: 'Dimensões (mm)', value: `${item.innerHeightMm} × ${item.innerWidthMm} × ${item.innerLengthMm}` },
+                { label: 'Peso máx. (g)', value: item.maxWeightGrams },
+                { label: 'Tara (g)', value: item.emptyWeightGrams },
+              ]}
+              actions={
+                <Button
+                  variant={item.isActive ? 'destructive' : 'success'}
+                  size="sm"
+                  className="min-h-11"
+                  onClick={() => setToggleTarget(item)}
+                >
+                  {item.isActive ? 'Desativar' : 'Ativar'}
+                </Button>
+              }
+            />
           )}
         />
       </div>

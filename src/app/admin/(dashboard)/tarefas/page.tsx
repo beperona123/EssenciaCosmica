@@ -4,6 +4,7 @@ import Link from 'next/link';
 import axios from 'axios';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
+import { AdminListCard } from '@/features/admin/components/AdminListCard';
 import { Button } from '@/reusable/ui/button';
 import { Card } from '@/reusable/ui/card';
 import { Typography } from '@/reusable/ui/typography';
@@ -102,7 +103,7 @@ export default function AdminTasksPage() {
 
       <div className="flex gap-3 flex-wrap">
         <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
-          <SelectTrigger className="w-52 text-umber border-umber" aria-label="Filtrar por status">
+          <SelectTrigger className="w-full text-umber border-umber sm:w-52" aria-label="Filtrar por status">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
@@ -112,7 +113,7 @@ export default function AdminTasksPage() {
           </SelectContent>
         </Select>
         <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); setPage(1); }}>
-          <SelectTrigger className="w-64 text-umber border-umber" aria-label="Filtrar por tipo">
+          <SelectTrigger className="w-full text-umber border-umber sm:w-64" aria-label="Filtrar por tipo">
             <SelectValue placeholder="Todos os tipos" />
           </SelectTrigger>
           <SelectContent>
@@ -193,6 +194,55 @@ export default function AdminTasksPage() {
                 )}
               </TableCell>
             </TableRow>
+          )}
+          renderMobileCard={(item) => (
+            <AdminListCard
+              key={item.id}
+              data-task-id={item.id}
+              title={typeLabel(item.type)}
+              fields={[
+                {
+                  label: 'Descrição',
+                  value: (
+                    <>
+                      {item.title}
+                      {item.detail && <span className="block text-xs text-umber/70">{item.detail}</span>}
+                    </>
+                  ),
+                },
+                {
+                  label: 'Pedido',
+                  value: item.orderId ? (
+                    <Link href={`/admin/orders/${item.orderId}`} className="inline-flex min-h-11 items-center underline">
+                      {`${item.orderId.slice(0, 8)}…`}
+                    </Link>
+                  ) : (
+                    '—'
+                  ),
+                },
+                { label: 'Criada em', value: new Date(item.createdAt).toLocaleString('pt-BR') },
+              ]}
+              actions={
+                item.status === 'OPEN' ? (
+                  <>
+                    <Button variant="outline" size="sm" className="min-h-11 border-umber" onClick={() => handleAction(item.id, 'RESOLVED')}>
+                      <Typography as="span" variant="label" color="light-bg" className="text-umber normal-case tracking-normal">
+                        Resolver
+                      </Typography>
+                    </Button>
+                    <Button variant="outline" size="sm" className="min-h-11 border-umber" onClick={() => handleAction(item.id, 'DISMISSED')}>
+                      <Typography as="span" variant="label" color="light-bg" className="text-umber normal-case tracking-normal">
+                        Descartar
+                      </Typography>
+                    </Button>
+                  </>
+                ) : (
+                  <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/50">
+                    {item.status === 'RESOLVED' ? 'Resolvida' : 'Descartada'}
+                  </Typography>
+                )
+              }
+            />
           )}
         />
       </Card>

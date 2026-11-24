@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
+import { AdminListCard } from '@/features/admin/components/AdminListCard';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
 import { ActiveCategoryGuard } from '@/features/admin/components/ActiveCategoryGuard';
 import { Button } from '@/reusable/ui/button';
@@ -125,6 +126,27 @@ export default function ProductsListPage() {
                     </div>
                   </TableCell>
                 </TableRow>
+              )}
+              renderMobileCard={(item) => (
+                <AdminListCard
+                  key={item.id}
+                  href={`/admin/products/${item.id}`}
+                  title={item.name}
+                  fields={[
+                    { label: 'Categoria', value: item.category },
+                    { label: 'Tarot Card', value: item.tarotCard },
+                  ]}
+                  actions={
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      className="min-h-11"
+                      onClick={() => setConfirmDelete({ id: item.id, name: item.name })}
+                    >
+                      Excluir
+                    </Button>
+                  }
+                />
               )}
             />
           </div>

@@ -66,8 +66,8 @@ export function ListPagination({
   };
 
   return (
-    <div className={`flex flex-wrap items-center gap-3 ${className ?? ''}`}>
-      <div className="flex items-center gap-2">
+    <div className={`flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3 ${className ?? ''}`}>
+      <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start">
         <Button
           variant="outline"
           size="sm"
@@ -95,7 +95,7 @@ export function ListPagination({
         </Button>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none">
         <Typography asChild variant="label" color="light-bg" className={`text-xs normal-case tracking-normal ${textCls}`}>
           <label htmlFor={jumpInputId}>Ir para</label>
         </Typography>
@@ -124,7 +124,7 @@ export function ListPagination({
         </Button>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:flex-none sm:justify-start">
         <Typography as="span" variant="label" color="light-bg" className={`text-xs normal-case tracking-normal ${textCls}`}>
           Por página
         </Typography>

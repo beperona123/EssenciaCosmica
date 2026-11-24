@@ -2,7 +2,13 @@ import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import axios from 'axios';
+import { usePathname } from 'next/navigation';
 import { AdminSidebar } from '../AdminSidebar';
+
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn() }),
+  usePathname: jest.fn(() => '/admin'),
+}));
 
 describe('AdminSidebar', () => {
   it('renders a "Notas Fiscais" nav entry linking to /admin/nfe', () => {
@@ -45,5 +51,67 @@ describe('AdminSidebar', () => {
     expect(screen.queryByRole('link', { name: /segurança/i })).not.toBeInTheDocument();
     expect(document.querySelector('a[href="/admin/security"]')).toBeNull();
   });
-});
 
+  // admin-mobile-shell-and-lists Task 1.1: drawer below lg; desktop unchanged.
+  it('hides the fixed desktop sidebar below lg and opens a navigation drawer with Sair that closes on click', () => {
+    render(<AdminSidebar />);
+
+    const desktopNav = screen.getByRole('navigation', { name: 'admin sidebar' });
+    expect(desktopNav.className).toContain('hidden');
+    expect(desktopNav.className).toContain('lg:flex');
+
+    const menuButton = screen.getByRole('button', { name: /abrir menu/i });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(menuButton);
+
+    const drawer = screen.getByRole('dialog');
+    expect(drawer).toBeInTheDocument();
+    const drawerOrdersLink = drawer.querySelector('a[href="/admin/orders"]');
+    expect(drawerOrdersLink).toBeTruthy();
+    expect(drawer.querySelector('button[aria-label="Sair do painel administrativo"]')).toBeTruthy();
+
+    fireEvent.click(drawerOrdersLink as HTMLElement);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps a single drawer open on a double tap of the menu button', () => {
+    render(<AdminSidebar />);
+    const menuButton = screen.getByRole('button', { name: /abrir menu/i });
+
+    fireEvent.click(menuButton);
+    fireEvent.click(menuButton);
+
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('closes the drawer on Escape and from its close button', () => {
+    render(<AdminSidebar />);
+    const menuButton = screen.getByRole('button', { name: /abrir menu/i });
+
+    fireEvent.click(menuButton);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(menuButton);
+    fireEvent.click(screen.getByRole('button', { name: /fechar menu/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('does not reopen by itself when the admin leaves with the back button and returns to the same page', () => {
+    const pathname = jest.mocked(usePathname);
+    pathname.mockReturnValue('/admin/orders');
+    const { rerender } = render(<AdminSidebar />);
+    fireEvent.click(screen.getByRole('button', { name: /abrir menu/i }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    pathname.mockReturnValue('/admin');
+    rerender(<AdminSidebar />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    pathname.mockReturnValue('/admin/orders');
+    rerender(<AdminSidebar />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    pathname.mockReturnValue('/admin');
+  });
+});

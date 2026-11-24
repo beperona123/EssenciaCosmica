@@ -2,6 +2,13 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react';
 import { CookieConsentBanner } from './CookieConsentBanner';
 
+let mockPathname = '/';
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), prefetch: jest.fn() }),
+  usePathname: () => mockPathname,
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 // Without this, the component's import chain (saveConsentAction ->
 // consent.service -> @/prisma/db) reaches the real Prisma Next runtime,
 // which is an ESM-only module Jest's CJS loader can't require directly —
@@ -27,6 +34,7 @@ resetCookieMock();
 
 describe('CookieConsentBanner', () => {
   beforeEach(() => {
+    mockPathname = '/';
     resetCookieMock();
     jest.clearAllMocks();
   });
@@ -82,6 +90,14 @@ describe('CookieConsentBanner', () => {
     expect(queryByRole('region', { name: 'Aviso de cookies' })).not.toBeNull();
   });
 
-  // We would typically use something like testing-library's waitFor or act
-  // since the banner mounts after useEffect.
+  // admin-mobile-shell-and-lists Task 1.2: never render storefront cookie banner under /admin.
+  it.each(['/admin', '/admin/login', '/admin/orders'])(
+    'does not render under %s even when no consent cookie is present',
+    async (adminPath) => {
+      mockPathname = adminPath;
+      const { queryByRole } = render(<CookieConsentBanner />);
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      expect(queryByRole('region', { name: 'Aviso de cookies' })).toBeNull();
+    },
+  );
 });

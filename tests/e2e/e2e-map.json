@@ -159,6 +159,7 @@
         "tests/e2e/admin-config.e2e.ts",
         "tests/e2e/admin-customers.e2e.ts",
         "tests/e2e/admin-layout.e2e.ts",
+        "tests/e2e/admin-mobile.e2e.ts",
         "tests/e2e/admin-nfe.e2e.ts",
         "tests/e2e/admin-orders.e2e.ts",
         "tests/e2e/admin-packaging.e2e.ts",

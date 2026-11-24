@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
+import { AdminListCard } from '@/features/admin/components/AdminListCard';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
 import { Button } from '@/reusable/ui/button';
@@ -122,6 +123,37 @@ export default function ShippingPage() {
           isError={isError}
           emptyLabel="Nenhuma regra de frete cadastrada."
           onRetry={load}
+          renderMobileCard={(rule) => (
+            <AdminListCard
+              key={rule.id}
+              title={`${rule.state} — ${stateName(rule.state)}`}
+              badge={<StatusBadge status={rule.isActive ? 'active' : 'inactive'} />}
+              fields={[
+                {
+                  label: 'Preço (R$)',
+                  value: (
+                    <Input
+                      variant="onLightBG"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={editValues[rule.id] ?? ''}
+                      onChange={(e) => handlePriceChange(rule.id, e.target.value)}
+                      className="w-28 border-umber text-right"
+                      aria-label={`Preço frete ${rule.state}`}
+                    />
+                  ),
+                },
+              ]}
+              actions={
+                <Button variant="outline" size="sm" className="min-h-11 border-umber" onClick={() => setToggleTarget(rule)}>
+                  <Typography as="span" variant="label" color="light-bg" className="text-umber normal-case tracking-normal">
+                    {rule.isActive ? 'Desativar' : 'Ativar'}
+                  </Typography>
+                </Button>
+              }
+            />
+          )}
           renderRow={(rule) => (
             <TableRow key={rule.id} className="hover:bg-surface-container/30">
               <TableCell>

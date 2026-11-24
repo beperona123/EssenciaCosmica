@@ -6,12 +6,15 @@ import { Checkbox } from '@/reusable/ui/checkbox';
 import { saveConsentAction } from '@/actions/consent/save-consent.action';
 import { safeReadCookie, safeWriteCookie } from '@/lib/safeStorage';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { isAdminPath } from '@/reusable/layout/HideOnAdminRoute';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const CURRENT_POLICY_VERSION = '1.0';
 const CONSENT_COOKIE_KEY = 'essenciacosmica_consent';
 
 export function CookieConsentBanner() {
+  const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
@@ -66,7 +69,8 @@ export function CookieConsentBanner() {
     setIsOpen(false);
   };
 
-  if (!mounted) return null;
+  // The admin is not the storefront: no cookie banner over its pages or login.
+  if (!mounted || isAdminPath(pathname)) return null;
 
   return (
     <AnimatePresence>
