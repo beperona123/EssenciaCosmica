@@ -144,7 +144,7 @@ export default function AdminTasksPage() {
                   {item.title}
                 </Typography>
                 {item.detail && (
-                  <Typography as="span" variant="body" color="light-bg" className="block text-xs text-umber/70">
+                  <Typography as="span" variant="body" color="light-bg" className="block text-xs text-umber/75">
                     {item.detail}
                   </Typography>
                 )}
@@ -159,7 +159,7 @@ export default function AdminTasksPage() {
                 )}
               </TableCell>
               <TableCell>
-                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/70">
+                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">
                   {new Date(item.createdAt).toLocaleString('pt-BR')}
                 </Typography>
               </TableCell>
@@ -206,7 +206,7 @@ export default function AdminTasksPage() {
                   value: (
                     <>
                       {item.title}
-                      {item.detail && <span className="block text-xs text-umber/70">{item.detail}</span>}
+                      {item.detail && <span className="block text-xs text-umber/75">{item.detail}</span>}
                     </>
                   ),
                 },

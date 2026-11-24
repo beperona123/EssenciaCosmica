@@ -385,7 +385,7 @@ export default function OrdersListPage() {
                     </Typography>
                   </TableCell>
                   <TableCell>
-                    <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/70">
+                    <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">
                       {formatLaunchDate(item.presale?.launchDate)}
                     </Typography>
                   </TableCell>
@@ -393,7 +393,7 @@ export default function OrdersListPage() {
               ) : (
                 <>
                   <TableCell>
-                    <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/70">
+                    <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">
                       {new Date(item.createdAt).toLocaleDateString('pt-BR')}
                     </Typography>
                   </TableCell>

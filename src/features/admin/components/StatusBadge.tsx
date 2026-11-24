@@ -53,10 +53,10 @@ const NEUTRAL_ORDER_STATUSES = new Set<OrderStatus>(['PAYMENT_APPROVED', 'SEPARA
 
 /** `ORDER_STATUS_SEVERITY` value → semantic token triple for the admin badge. */
 const SEVERITY_CLASSES: Record<string, string> = {
-  cancelled: 'border-error bg-error-container text-error',
-  warning: 'border-warning bg-warning-container text-warning',
-  success: 'border-success bg-success-container text-success',
-  info: 'border-info bg-info-container text-info',
+  cancelled: 'border-error bg-error-container text-error-on-surface',
+  warning: 'border-warning bg-warning-container text-warning-on-surface',
+  success: 'border-success bg-success-container text-success-on-surface',
+  info: 'border-info bg-info-container text-info-on-surface',
 };
 
 const NEUTRAL_OUTLINE = 'border-umber bg-transparent text-umber';

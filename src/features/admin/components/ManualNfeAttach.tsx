@@ -103,7 +103,7 @@ export function ManualNfeAttach({ orderId, mode = 'attach', onAttached }: Manual
 
   return (
     <div className="w-full space-y-3 border-t border-umber/30 pt-3">
-      <Typography variant="body" color="light-bg" className="text-sm text-umber/70">
+      <Typography variant="body" color="light-bg" className="text-sm text-umber/75">
         {copy.intro}
       </Typography>
       <div className="grid gap-3 sm:grid-cols-2">

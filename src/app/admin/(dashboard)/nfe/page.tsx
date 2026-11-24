@@ -189,7 +189,7 @@ export default function NfeSearchPage() {
                 </Typography>
               </TableCell>
               <TableCell>
-                <Typography as="span" variant="body" color="light-bg" className="text-xs font-mono text-umber/70 break-all">
+                <Typography as="span" variant="body" color="light-bg" className="text-xs font-mono text-umber/75 break-all">
                   {item.chave ?? '—'}
                 </Typography>
               </TableCell>
@@ -221,7 +221,7 @@ export default function NfeSearchPage() {
                 </Typography>
               </TableCell>
               <TableCell>
-                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/70">
+                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">
                   {new Date(item.authorizedAt ?? item.createdAt).toLocaleDateString('pt-BR')}
                 </Typography>
               </TableCell>

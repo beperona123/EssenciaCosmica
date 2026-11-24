@@ -25,17 +25,20 @@ export function ConfirmDialog({
   onClose,
   onConfirm,
   title,
-  description = 'Esta ação não poderá ser desfeita.',
+  description,
   confirmText = 'Confirmar',
   cancelText = 'Cancelar',
   destructive = false,
 }: ConfirmDialogProps) {
+  const resolvedDescription =
+    description ?? (destructive ? undefined : 'Esta ação não poderá ser desfeita.');
+
   return (
     <FeedbackModal
       isOpen={isOpen}
       onClose={onClose}
       title={title}
-      message={description}
+      message={resolvedDescription}
       onConfirm={onConfirm}
       onCancel={onClose}
       confirmText={confirmText}

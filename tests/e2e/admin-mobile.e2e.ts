@@ -233,15 +233,24 @@ async function measure(page: Page): Promise<AuditFindings> {
     controls.forEach((el) => {
       if (!visible(el) || el.closest('[data-nextjs-dialog-overlay], nextjs-portal')) return;
       const r = el.getBoundingClientRect();
-      if (r.height < 43.5) small.push(`${label(el)} is ${Math.round(r.height)}px tall`);
-      if (el.matches('button:has(> svg:only-child)') && r.width < 43.5) small.push(`${label(el)} is ${Math.round(r.width)}px wide`);
+      let hitHeight = r.height;
+      let hitWidth = r.width;
+      if (el.matches('[role="checkbox"], [role="radio"], [role="switch"]')) {
+        const after = getComputedStyle(el, '::after');
+        if (after.content && after.content !== 'none') {
+          hitHeight -= Math.min(0, parseFloat(after.top) || 0) + Math.min(0, parseFloat(after.bottom) || 0);
+          hitWidth -= Math.min(0, parseFloat(after.left) || 0) + Math.min(0, parseFloat(after.right) || 0);
+        }
+      }
+      if (hitHeight < 43.5) small.push(`${label(el)} is ${Math.round(hitHeight)}px tall`);
+      if (el.matches('button:has(> svg:only-child)') && hitWidth < 43.5) small.push(`${label(el)} is ${Math.round(hitWidth)}px wide`);
     });
     const tiny: string[] = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const el = node.parentElement;
       if (!el || !(node.textContent ?? '').trim()) continue;
-      if (el.closest('svg, script, style, noscript, [data-badge], .sr-only, nextjs-portal')) continue;
+      if (el.closest('svg, script, style, noscript, [data-badge], .sr-only, nextjs-portal, #recharts_measurement_span')) continue;
       if (!visible(el)) continue;
       const size = parseFloat(getComputedStyle(el).fontSize);
       if (size < 13.99) tiny.push(`${label(el)} is ${size}px`);

@@ -182,7 +182,7 @@ export default function EditProductPage() {
           <div className="space-y-2">
             {product.batches.map((batch) => (
               <Link key={batch.id} href={`/admin/batches/${batch.id}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2 border border-umber rounded-lg px-4 py-3 bg-surface hover:bg-surface-container/30 transition-colors cursor-pointer">
+                <div className="flex flex-wrap items-center justify-between gap-2 border border-umber rounded-lg px-4 py-3 bg-surface hover:bg-surface-container/10 transition-colors cursor-pointer">
                   <div className="flex items-center gap-4">
                     <StatusBadge status={batch.status} />
                     <div>

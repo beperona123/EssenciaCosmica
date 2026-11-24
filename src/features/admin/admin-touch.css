@@ -36,7 +36,7 @@
   [data-admin] :is([role="checkbox"], [role="radio"], [role="switch"])::after {
     content: "";
     position: absolute;
-    inset: -0.75rem;
+    inset: -0.875rem;
   }
 
   [data-admin] :is(.text-xs, .text-\[11px\], .text-\[10px\]):not([data-badge], [data-badge] *) {

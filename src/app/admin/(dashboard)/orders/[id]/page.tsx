@@ -130,7 +130,7 @@ function orderLoadErrorMessage(err: unknown): string {
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <>
-      <Typography as="span" variant="body" color="light-bg" className="mt-2 text-sm text-umber/70 md:mt-0">
+      <Typography as="span" variant="body" color="light-bg" className="mt-2 text-sm text-umber/75 md:mt-0">
         {label}
       </Typography>
       {children}
@@ -475,14 +475,14 @@ export default function OrderDetailPage() {
                   {NFE_FAILED_MESSAGE}
                 </Typography>
                 {order.fiscalDocument.failureMessage && (
-                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/70">
+                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/75">
                     {order.fiscalDocument.failureMessage}
                   </Typography>
                 )}
               </div>
             )}
             {order.fiscalDocument.reconcileError && (
-              <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/70">
+              <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/75">
                 {order.fiscalDocument.reconcileError}
               </Typography>
             )}
@@ -516,7 +516,7 @@ export default function OrderDetailPage() {
                 </Button>
               )}
               {order.fiscalDocument.status === 'AUTHORIZED' && isManualNfe && (
-                <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/70">
+                <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
                   Para cancelar esta NF-e, use o emissor em que ela foi emitida.
                 </Typography>
               )}

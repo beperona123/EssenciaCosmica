@@ -107,7 +107,7 @@ function StatCard({
   const body = (
     <Card
       className={`flex items-center gap-4 border-umber transition-colors ${lead ? 'p-6' : 'p-5'} ${
-        highlight ? 'bg-warning-container' : 'bg-surface hover:bg-surface-container/40'
+        highlight ? 'bg-warning-container' : 'bg-surface hover:bg-surface-container/10'
       }`}
     >
       <div
@@ -130,7 +130,7 @@ function StatCard({
           as="p"
           variant="label"
           color="light-bg"
-          className="mt-0.5 text-xs normal-case tracking-normal text-umber/70"
+          className="mt-0.5 text-xs normal-case tracking-normal text-umber/75"
         >
           {label}
         </Typography>
@@ -153,7 +153,7 @@ function AttentionRow({
   return (
     <Link
       href={href}
-      className="flex items-center justify-between px-4 py-3 hover:bg-surface-container/30 transition-colors"
+      className="flex items-center justify-between px-4 py-3 hover:bg-surface-container/10 transition-colors"
     >
       <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
         {label}
@@ -190,7 +190,7 @@ function KpiTile({ label, value }: { label: string; value: string | number }) {
         as="p"
         variant="label"
         color="light-bg"
-        className="mt-1 text-xs normal-case tracking-normal text-umber/70"
+        className="mt-1 text-xs normal-case tracking-normal text-umber/75"
       >
         {label}
       </Typography>
@@ -481,7 +481,7 @@ export default function AdminDashboard() {
                       <li key={order.id}>
                         <Link
                           href={`/admin/orders/${order.id}`}
-                          className="flex items-center justify-between px-5 py-3 hover:bg-surface-container/30 transition-colors"
+                          className="flex items-center justify-between px-5 py-3 hover:bg-surface-container/10 transition-colors"
                         >
                           <div>
                             <Typography as="p" variant="body" color="light-bg" className="text-sm font-medium text-umber">

@@ -38,8 +38,8 @@ describe('admin legibility on a phone', () => {
     expect(offenders(/text-\[(?:[0-9]|1[01])px\]/)).toEqual([]);
   });
 
-  it('fades no text below AA: no text-umber/30..60 and no opacity-40/50/60 on text', () => {
-    expect(offenders(/text-umber\/(?:[1-5][0-9]|60)\b/)).toEqual([]);
+  it('fades no text below AA: no text-umber/10..70 and no opacity-40/50/60 on text', () => {
+    expect(offenders(/text-umber\/(?:[1-6][0-9]|70)\b/)).toEqual([]);
     expect(offenders(/\btext-[a-z-]+\b[^"'`]*(?<![:\w-])opacity-(?:40|50|60)\b|(?<![:\w-])opacity-(?:40|50|60)\b[^"'`]*\btext-(?:xs|sm|umber)\b/)).toEqual([]);
   });
 });

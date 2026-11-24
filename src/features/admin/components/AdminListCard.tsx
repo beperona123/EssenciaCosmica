@@ -53,7 +53,7 @@ export function AdminListCard({
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
           {fields.map((field) => (
             <React.Fragment key={field.label}>
-              <Typography as="dt" variant="label" color="light-bg" className="text-xs normal-case tracking-normal text-umber/70">
+              <Typography as="dt" variant="label" color="light-bg" className="text-xs normal-case tracking-normal text-umber/75">
                 {field.label}
               </Typography>
               <Typography as="dd" variant="body" color="light-bg" className="m-0 min-w-0 break-words text-sm text-umber">
