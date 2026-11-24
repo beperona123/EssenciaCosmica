@@ -73,7 +73,7 @@ export function AdminListCard({
         {href ? (
           <Link href={href} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md">
             <div className="flex min-w-0 flex-1 flex-col gap-2">{body}</div>
-            <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-umber/60" />
+            <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-umber/75" />
           </Link>
         ) : (
           <div className="flex min-w-0 flex-1 flex-col gap-2">{body}</div>

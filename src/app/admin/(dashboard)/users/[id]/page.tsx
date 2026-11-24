@@ -46,7 +46,7 @@ const brl = (n: number) =>
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
     <>
-      <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+      <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
         {label}
       </Typography>
       <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
@@ -110,7 +110,7 @@ export default function UserDetailPage() {
           {`Pedidos (${user.orders.length})`}
         </Typography>
         {user.orders.length === 0 ? (
-          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/50">
+          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
             Nenhum pedido registrado.
           </Typography>
         ) : (
@@ -122,7 +122,7 @@ export default function UserDetailPage() {
                     <Typography as="span" variant="body" color="light-bg" className="block text-sm text-umber font-mono">
                       {`#${order.id.slice(0, 8)}`}
                     </Typography>
-                    <Typography as="span" variant="body" color="light-bg" className="block text-xs text-umber/50">
+                    <Typography as="span" variant="body" color="light-bg" className="block text-xs text-umber/75">
                       {new Date(order.createdAt).toLocaleDateString('pt-BR')}
                     </Typography>
                   </div>

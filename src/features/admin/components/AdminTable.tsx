@@ -86,7 +86,7 @@ export function AdminTable<T>({
           </div>
         ) : data.length === 0 ? (
           <div className="p-6 text-center">
-            <Typography variant="body" color="light-bg" className="text-umber/60">
+            <Typography variant="body" color="light-bg" className="text-umber/75">
               {emptyLabel}
             </Typography>
           </div>
@@ -147,7 +147,7 @@ export function AdminTable<T>({
         ) : data.length === 0 ? (
           <TableRow>
             <TableCell colSpan={columns.length} className="text-center h-24">
-              <Typography variant="body" color="light-bg" className="text-umber/60">
+              <Typography variant="body" color="light-bg" className="text-umber/75">
                 {emptyLabel}
               </Typography>
             </TableCell>

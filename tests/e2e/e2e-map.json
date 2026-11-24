@@ -150,7 +150,9 @@
         "src/features/admin/components/AdminSidebar.tsx",
         "src/features/admin/components/AdminTable.tsx",
         "src/features/admin/components/ConfirmDialog.tsx",
-        "src/features/admin/components/StatusBadge.tsx"
+        "src/features/admin/components/StatusBadge.tsx",
+        "src/features/admin/components/AdminFormActions.tsx",
+        "src/features/admin/admin-touch.css"
       ],
       "tests": [
         "tests/e2e/admin-auth.e2e.ts",
@@ -227,7 +229,8 @@
         "tests/e2e/cart-reservation.e2e.ts",
         "tests/e2e/orders.e2e.ts",
         "tests/e2e/catalog-data-cache.e2e.ts",
-        "tests/e2e/catalog-browse-order.e2e.ts"
+        "tests/e2e/catalog-browse-order.e2e.ts",
+        "tests/e2e/admin-mobile.e2e.ts"
       ]
     },
     "catalog": {
@@ -257,7 +260,8 @@
         "tests/e2e/orders.e2e.ts",
         "tests/e2e/catalog-data-cache.e2e.ts",
         "tests/e2e/catalog-browse-order.e2e.ts",
-        "tests/e2e/product-slug.e2e.ts"
+        "tests/e2e/product-slug.e2e.ts",
+        "tests/e2e/admin-mobile.e2e.ts"
       ]
     },
     "storage": {
@@ -294,7 +298,8 @@
         "tests/e2e/orders.e2e.ts",
         "tests/e2e/nfe-emission.e2e.ts",
         "tests/e2e/shipment-dispatch.e2e.ts",
-        "tests/e2e/manual-fulfilment.e2e.ts"
+        "tests/e2e/manual-fulfilment.e2e.ts",
+        "tests/e2e/admin-mobile.e2e.ts"
       ]
     },
     "customers": {
@@ -331,7 +336,8 @@
       "tests": [
         "tests/e2e/admin-packaging.e2e.ts",
         "tests/e2e/shipment-packaging-review.e2e.ts",
-        "tests/e2e/shipment-dispatch.e2e.ts"
+        "tests/e2e/shipment-dispatch.e2e.ts",
+        "tests/e2e/admin-mobile.e2e.ts"
       ]
     },
     "promotions": {
@@ -347,7 +353,8 @@
         "tests/e2e/admin-orders.e2e.ts",
         "tests/e2e/orders.e2e.ts",
         "tests/e2e/cart-reservation.e2e.ts",
-        "tests/e2e/storefront-presale.e2e.ts"
+        "tests/e2e/storefront-presale.e2e.ts",
+        "tests/e2e/admin-mobile.e2e.ts"
       ]
     },
     "shipping": {
@@ -389,7 +396,8 @@
         "tests/e2e/shipment-dispatch.e2e.ts",
         "tests/e2e/shipment-packaging-review.e2e.ts",
         "tests/e2e/shipment-tracking.e2e.ts",
-        "tests/e2e/manual-fulfilment.e2e.ts"
+        "tests/e2e/manual-fulfilment.e2e.ts",
+        "tests/e2e/admin-mobile.e2e.ts"
       ]
     },
     "orders-checkout": {

@@ -1,0 +1,51 @@
+/*
+ * admin-mobile-detail-and-forms 2.2 (MA-12/13): on a phone (or any touch screen) admin controls
+ * are at least 44 px and text at least 14 px, except badges (12 px).
+ *
+ * Scoped to `[data-admin]` (the admin layout root) on purpose: the shared Button, Input and
+ * Select in src/reusable are the storefront's too, and their sizes are part of its look. This
+ * sheet is imported by the admin layout only, so it never loads on a customer page. Unlayered,
+ * so it wins over Tailwind's utilities (`h-8`, `text-xs`).
+ */
+@media (max-width: 767px), (pointer: coarse) {
+  [data-admin] :is(
+      button,
+      [role="button"],
+      [role="combobox"],
+      select,
+      textarea,
+      input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"])
+    ):not([role="checkbox"], [role="radio"], [role="switch"]) {
+    min-height: 2.75rem;
+  }
+
+  /* Icon-only buttons (back arrow, edit, delete) get a 44 px square. */
+  [data-admin] button:not([role="combobox"], [role="checkbox"], [role="radio"], [role="switch"]):has(> svg:only-child) {
+    min-width: 2.75rem;
+  }
+
+  /* 16 px keeps iOS from zooming into a focused field. */
+  [data-admin] :is(input, select, textarea) {
+    font-size: 1rem;
+  }
+
+  /* Checkboxes stay small to look at; a 44 px hit area is added around them. */
+  [data-admin] :is([role="checkbox"], [role="radio"], [role="switch"]) {
+    position: relative;
+  }
+  [data-admin] :is([role="checkbox"], [role="radio"], [role="switch"])::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem;
+  }
+
+  [data-admin] :is(.text-xs, .text-\[11px\], .text-\[10px\]):not([data-badge], [data-badge] *) {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  /* Room under the page for the fixed form action bar, so it never covers the last field. */
+  [data-admin] main:has([data-testid="admin-form-actions"]) {
+    padding-bottom: 6rem;
+  }
+}

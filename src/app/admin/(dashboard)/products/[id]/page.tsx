@@ -175,7 +175,7 @@ export default function EditProductPage() {
         </div>
 
         {product.batches.length === 0 ? (
-          <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber/50">
+          <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber/75">
             Nenhum lote cadastrado.
           </Typography>
         ) : (
@@ -189,13 +189,13 @@ export default function EditProductPage() {
                       <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber font-medium">
                         {`${batch.availableQuantity} / ${batch.totalQuantity} unidades`}
                       </Typography>
-                      <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/50">
+                      <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/75">
                         {`Preço: R$ ${Number(batch.regularPrice).toFixed(2)}${batch.preSalePrice ? ` · Pré-venda: R$ ${Number(batch.preSalePrice).toFixed(2)}` : ''
                           }`}
                       </Typography>
                     </div>
                   </div>
-                  <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/40">
+                  <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">
                     Editar →
                   </Typography>
                 </div>

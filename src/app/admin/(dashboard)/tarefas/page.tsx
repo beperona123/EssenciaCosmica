@@ -155,7 +155,7 @@ export default function AdminTasksPage() {
                     {item.orderId.slice(0, 8)}…
                   </Link>
                 ) : (
-                  <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/50">—</Typography>
+                  <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">—</Typography>
                 )}
               </TableCell>
               <TableCell>
@@ -188,7 +188,7 @@ export default function AdminTasksPage() {
                     </Button>
                   </div>
                 ) : (
-                  <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/50">
+                  <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">
                     {item.status === 'RESOLVED' ? 'Resolvida' : 'Descartada'}
                   </Typography>
                 )}
@@ -237,7 +237,7 @@ export default function AdminTasksPage() {
                     </Button>
                   </>
                 ) : (
-                  <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/50">
+                  <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">
                     {item.status === 'RESOLVED' ? 'Resolvida' : 'Descartada'}
                   </Typography>
                 )

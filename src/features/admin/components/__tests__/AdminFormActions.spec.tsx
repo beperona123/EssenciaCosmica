@@ -16,18 +16,14 @@ describe('<AdminFormActions />', () => {
     expect(bar).toHaveClass('fixed', 'inset-x-0', 'bottom-0', 'md:static');
   });
 
-  it('keeps a spacer in the flow below md so the bar never covers the last field', () => {
+  it('renders nothing but the bar: the room under the page is reserved by the admin sheet, not a spacer', () => {
     const { container } = render(
       <AdminFormActions>
         <button type="submit">Salvar</button>
       </AdminFormActions>,
     );
 
-    const spacer = container.querySelector('[data-testid="admin-form-actions-spacer"]');
-    expect(spacer).toHaveAttribute('aria-hidden', 'true');
-    expect(spacer).toHaveClass('md:hidden');
-    // Taller than the bar itself (44px button + padding), so the field above stays reachable.
-    expect(spacer).toHaveClass('h-24');
+    expect(container.children).toHaveLength(1);
   });
 
   it('sits under the mobile drawer and dialogs (z-50 and above) but over the page content', () => {

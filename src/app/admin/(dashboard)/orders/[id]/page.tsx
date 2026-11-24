@@ -104,11 +104,11 @@ const NFE_STATUS_LABELS: Record<string, string> = {
 };
 
 const NFE_STATUS_COLOR: Record<string, string> = {
-  PENDING: 'text-umber/60',
+  PENDING: 'text-umber/75',
   PROCESSING: 'text-info',
   AUTHORIZED: 'text-success',
   AUTHORIZATION_ERROR: 'text-error',
-  CANCELLED: 'text-umber/60',
+  CANCELLED: 'text-umber/75',
   DENIED: 'text-error',
   ERROR: 'text-error',
 };
@@ -443,7 +443,7 @@ export default function OrderDetailPage() {
         {order.fiscalDocument ? (
           <div className="space-y-3">
             <div className="flex items-center gap-3 flex-wrap">
-              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
                 Status:
               </Typography>
               <Typography
@@ -455,13 +455,13 @@ export default function OrderDetailPage() {
                 {NFE_STATUS_LABELS[order.fiscalDocument.status] ?? order.fiscalDocument.status}
               </Typography>
               {order.fiscalDocument.chave && (
-                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/50 font-mono">
+                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75 font-mono">
                   {order.fiscalDocument.chave}
                 </Typography>
               )}
             </div>
             <div className="flex items-center gap-3 flex-wrap">
-              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
                 Origem:
               </Typography>
               <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber">
@@ -550,7 +550,7 @@ export default function OrderDetailPage() {
           </div>
         ) : (
           <div className="flex items-center justify-between flex-wrap gap-4">
-            <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+            <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
               Nenhuma NF-e emitida para este pedido.
             </Typography>
             {isPaid ? (
@@ -560,7 +560,7 @@ export default function OrderDetailPage() {
                 </Typography>
               </Button>
             ) : (
-              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+              <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
                 A NF-e só pode ser emitida depois da aprovação do pagamento.
               </Typography>
             )}
@@ -609,7 +609,7 @@ export default function OrderDetailPage() {
                   </Link>
                 </Typography>
                 {item.batchId && (
-                  <Typography as="span" variant="body" color="light-bg" className="ml-2 text-xs text-umber/50">
+                  <Typography as="span" variant="body" color="light-bg" className="ml-2 text-xs text-umber/75">
                     {`Lote: ${item.batchId.slice(0, 8)}`}
                   </Typography>
                 )}
@@ -681,7 +681,7 @@ export default function OrderDetailPage() {
             <div key={h.id} className="flex items-center gap-3">
               <div className={`w-2 h-2 rounded-full ${i === order.statusHistory.length - 1 ? 'bg-umber' : 'bg-umber/30'}`} />
               <StatusBadge status={h.status} />
-              <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/50">
+              <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">
                 {new Date(h.createdAt).toLocaleString('pt-BR')}
               </Typography>
             </div>

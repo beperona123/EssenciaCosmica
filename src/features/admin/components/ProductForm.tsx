@@ -51,9 +51,9 @@ function HelpTooltip({ title, content, label }: { title: string; content: string
         <button
           type="button"
           aria-label={label}
-          className="inline-flex items-center justify-center w-4 h-4 rounded-full border border-umber/60 text-[10px] font-semibold text-umber hover:bg-umber/10 ml-1.5 focus:outline-none"
+          className="ml-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-umber hover:bg-umber/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Typography as="span" variant="body" color="light-bg" className="text-[10px] lg:text-[10px] font-semibold leading-none text-umber">
+          <Typography as="span" variant="body" color="light-bg" className="flex h-5 w-5 items-center justify-center rounded-full border border-umber/75 text-sm font-semibold leading-none text-umber">
             ?
           </Typography>
         </button>

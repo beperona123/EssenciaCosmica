@@ -42,7 +42,7 @@ export function OrderPromotionBreakdown({
     <>
       {promotions.map((promo) => (
         <React.Fragment key={promo.id}>
-          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/60">
+          <Typography as="span" variant="body" color="light-bg" className="text-sm text-umber/75">
             {[promo.name, promo.code, promoRule(promo.discountType, promo.value)]
               .filter(Boolean)
               .join(' · ')}

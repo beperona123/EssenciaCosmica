@@ -368,7 +368,7 @@ export default function OrdersListPage() {
                 </TableCell>
               )}
               <TableCell>
-                <Typography as="span" variant="body" color="light-bg" className="font-mono text-[11px] break-all text-umber">
+                <Typography as="span" variant="body" color="light-bg" className="font-mono text-sm break-all text-umber">
                   {item.id}
                 </Typography>
               </TableCell>

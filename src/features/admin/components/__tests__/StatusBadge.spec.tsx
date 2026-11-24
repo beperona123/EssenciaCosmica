@@ -87,3 +87,11 @@ describe('StatusBadge — semantic severity palette', () => {
     expect(container.textContent).toBe(ORDER_STATUS_LABELS.CANCELLED);
   });
 });
+
+// admin-mobile-detail-and-forms 2.2: the admin raises text under 14 px on a phone, except badges.
+describe('StatusBadge — badge marker', () => {
+  it('carries data-badge so the phone text-size floor leaves its 12 px alone', () => {
+    const { container } = render(<StatusBadge status="CANCELLED" />);
+    expect(container.querySelector('span')).toHaveAttribute('data-badge');
+  });
+});

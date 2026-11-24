@@ -42,6 +42,7 @@ const AUDITED = [
   // add-admin-orders
   'src/app/admin/(dashboard)/orders/page.tsx',
   'src/app/admin/(dashboard)/orders/[id]/page.tsx',
+  'src/features/admin/components/AdminFormActions.tsx',
   'src/features/admin/components/AdminPageHeader.tsx',
   'src/features/admin/components/AdminTable.tsx',
   'src/features/admin/components/AdminListCard.tsx',

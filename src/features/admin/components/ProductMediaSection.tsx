@@ -264,7 +264,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
                 </Button>
               </>
             ) : (
-              <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/60">JPEG, PNG, WebP ou GIF, até 8 MB</Typography>
+              <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75">JPEG, PNG, WebP ou GIF, até 8 MB</Typography>
             )}
           </div>
           <div className="flex items-center gap-2">
@@ -292,7 +292,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
 
       {/* Media list */}
       {sorted.length === 0 && !isAdding ? (
-        <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber/50 py-4">Nenhuma mídia adicionada.</Typography>
+        <Typography as="p" variant="body" color="light-bg" className="text-sm text-umber/75 py-4">Nenhuma mídia adicionada.</Typography>
       ) : (
         <ul className="space-y-2">
           {sorted.map((m) => (
@@ -344,8 +344,8 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
               ) : (
                 <div className="flex-1 min-w-0">
                   <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber font-medium">{MEDIA_TYPE_LABELS[m.mediaType]}</Typography>
-                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/60 truncate">{m.url}</Typography>
-                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/40">{`Ordem: ${m.displayOrder}`}</Typography>
+                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/75 truncate">{m.url}</Typography>
+                  <Typography as="p" variant="body" color="light-bg" className="text-xs text-umber/75">{`Ordem: ${m.displayOrder}`}</Typography>
                 </div>
               )}
 
