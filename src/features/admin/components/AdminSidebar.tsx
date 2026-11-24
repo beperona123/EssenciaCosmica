@@ -21,6 +21,7 @@ import {
   FileText,
   Tags,
   Rocket,
+  Activity,
 } from 'lucide-react';
 import { appToast } from '@/lib/toast';
 
@@ -65,6 +66,7 @@ const NAV_SECTIONS: NavSection[] = [
     header: 'Sistema',
     items: [
       { label: 'Lançamento', href: '/admin/lancamento', icon: <Rocket className="w-4 h-4" /> },
+      { label: 'Monitoramento', href: '/admin/monitoring', icon: <Activity className="w-4 h-4" /> },
       { label: 'Configurações', href: '/admin/config', icon: <Settings className="w-4 h-4" /> },
     ],
   },
