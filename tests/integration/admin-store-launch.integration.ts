@@ -76,9 +76,9 @@ describe('POST /api/admin/store/launch', () => {
       uf: 'SP',
       superFreteFromCep: '01001000',
       superFretePlatformName: 'EssenciaCosmica',
-      superFreteContactEmail: 'contato@essenciacosmica.com.br',
+      superFreteContactEmail: 'contato@lojaessenciacosmica.com.br',
       // AD35: readiness requires the store's contact.
-      contactEmail: 'contato@essenciacosmica.com.br',
+      contactEmail: 'contato@lojaessenciacosmica.com.br',
       whatsappUrl: 'https://wa.me/5511999999999',
     });
 

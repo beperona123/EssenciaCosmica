@@ -224,7 +224,7 @@ describe('PATCH /api/admin/config (DB integration)', () => {
       whatsappUrl: 'https://wa.me/5511999999999',
       instagramUrl: 'https://instagram.com/essenciacosmica',
       tiktokUrl: 'https://tiktok.com/@essenciacosmica',
-      contactEmail: 'contato@essenciacosmica.com.br'
+      contactEmail: 'contato@lojaessenciacosmica.com.br'
     });
     expect(res.status).toBe(200);
     const { data } = await res.json();

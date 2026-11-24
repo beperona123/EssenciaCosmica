@@ -28,7 +28,7 @@ const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '0.0.0.0']);
 /** Absolute http(s) URL — every absolute link and email asset URL is built from it. */
 const appUrl = z.preprocess(
   blankAsUnset,
-  z.url({ protocol: /^https?$/, error: 'obrigatório; URL absoluta (ex: https://essenciacosmica.com.br)' }),
+  z.url({ protocol: /^https?$/, error: 'obrigatório; URL absoluta (ex: https://lojaessenciacosmica.com.br)' }),
 );
 
 /** Staging and production send real email: their URL must be reachable from the internet. */

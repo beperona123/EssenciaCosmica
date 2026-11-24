@@ -1,6 +1,7 @@
 import React from 'react';
 import { Metadata } from 'next';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
+import { CONTACT_EMAIL } from '@/lib/constants/contact';
 
 export const metadata: Metadata = {
   title: 'Termos e Condições de Uso | Essência Cósmica',
@@ -94,7 +95,7 @@ export default function TermsPage() {
             </h2>
             <div className="prose prose-lg prose-neutral font-body text-umber leading-relaxed font-medium">
               <p className="mb-4">
-                Ficou com dúvida, teve algum problema ou quer dar uma sugestão? Escreva para <a href="mailto:contato@essenciacosmica.com.br" className="text-secondaryContainer underline decoration-primary/30 underline-offset-4 hover:decoration-primary transition-colors">contato@essenciacosmica.com.br</a>. Prometemos responder o mais rápido possível!
+                Ficou com dúvida, teve algum problema ou quer dar uma sugestão? Escreva para <a href={`mailto:${CONTACT_EMAIL}`} className="text-secondaryContainer underline decoration-primary/30 underline-offset-4 hover:decoration-primary transition-colors">{CONTACT_EMAIL}</a>. Prometemos responder o mais rápido possível!
               </p>
             </div>
           </section>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Metadata } from 'next';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
+import { CONTACT_EMAIL } from '@/lib/constants/contact';
 
 export const metadata: Metadata = {
   title: 'Política de Privacidade e Cookies | Essência Cósmica',
@@ -102,7 +103,7 @@ export default function PrivacyPolicyPage() {
                 Nós guardamos suas Notas Fiscais e registros financeiros por 5 anos porque a lei nos obriga. Outros dados cadastrais podem ser apagados antes disso, se você pedir.
               </p>
               <p className="mb-4">
-                Valendo-nos da <strong className="text-umber font-semibold">Resolução CD/ANPD nº 2/2022</strong> (aplicável a empresas do nosso porte), instituímos um canal de comunicação direto para você exercer todos os seus direitos previstos no <strong className="text-umber font-semibold">Art. 18 da LGPD</strong> (como acessar seus dados, corrigir alguma coisa ou pedir para apagá-los). É só mandar um e-mail para <a href="mailto:contato@essenciacosmica.com.br" className="text-secondaryContainer underline decoration-primary/30 underline-offset-4 hover:decoration-primary transition-colors">contato@essenciacosmica.com.br</a>.
+                Valendo-nos da <strong className="text-umber font-semibold">Resolução CD/ANPD nº 2/2022</strong> (aplicável a empresas do nosso porte), instituímos um canal de comunicação direto para você exercer todos os seus direitos previstos no <strong className="text-umber font-semibold">Art. 18 da LGPD</strong> (como acessar seus dados, corrigir alguma coisa ou pedir para apagá-los). É só mandar um e-mail para <a href={`mailto:${CONTACT_EMAIL}`} className="text-secondaryContainer underline decoration-primary/30 underline-offset-4 hover:decoration-primary transition-colors">{CONTACT_EMAIL}</a>.
               </p>
             </div>
           </section>
