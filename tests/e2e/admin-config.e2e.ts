@@ -68,7 +68,7 @@ test.describe('Admin Store Config', () => {
     await page.getByLabel('URL do WhatsApp').fill('https://wa.me/5511999999999');
     await page.getByLabel('URL do Instagram').fill('https://instagram.com/essenciacosmica');
     // Leaving TikTok blank
-    await page.getByLabel('E-mail de Contato Público').fill('oi@essenciacosmica.com.br');
+    await page.getByLabel('E-mail de Contato Público').fill('oi@lojaessenciacosmica.com.br');
 
     await cepInput.fill('04567000');
 
@@ -117,7 +117,7 @@ test.describe('Admin Store Config', () => {
     const instagram = page.locator('footer a[href="https://instagram.com/essenciacosmica"]');
     await expect(instagram).toBeVisible();
 
-    const email = page.locator('footer a[href="mailto:oi@essenciacosmica.com.br"]');
+    const email = page.locator('footer a[href="mailto:oi@lojaessenciacosmica.com.br"]');
     await expect(email).toBeVisible();
 
     const links = page.locator('footer a');

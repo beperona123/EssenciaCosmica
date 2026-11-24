@@ -267,7 +267,7 @@ describe('StoreConfigService', () => {
         whatsappUrl: 'https://wa.me/5511999999999',
         instagramUrl: 'https://instagram.com/essenciacosmica',
         tiktokUrl: 'https://tiktok.com/@essenciacosmica',
-        contactEmail: 'contato@essenciacosmica.com.br'
+        contactEmail: 'contato@lojaessenciacosmica.com.br'
       };
       
       mockUpdate.mockResolvedValueOnce({ ...defaultsRow(), ...updatedFields });
@@ -304,7 +304,7 @@ describe('StoreConfigService', () => {
       cnpj: '12.345.678/0001-90',
       superFreteFromCep: '01001-000',
       superFretePlatformName: 'Essência Cósmica',
-      superFreteContactEmail: 'contato@essenciacosmica.com.br',
+      superFreteContactEmail: 'contato@lojaessenciacosmica.com.br',
       razaoSocial: 'Essência Cósmica Comércio de Cosméticos LTDA',
       inscricaoEstadual: '110042490114',
       logradouro: 'Rua das Flores',
@@ -358,7 +358,7 @@ describe('StoreConfigService', () => {
         cnpj: '12.345.678/0001-90',
         superFreteFromCep: '01001-000',
         superFretePlatformName: PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
-        superFreteContactEmail: 'contato@essenciacosmica.com.br',
+        superFreteContactEmail: 'contato@lojaessenciacosmica.com.br',
       });
 
       await expect(assertConfigured()).rejects.toThrow(InfrastructureError);
@@ -392,7 +392,7 @@ describe('StoreConfigService — environment fallbacks for blank fields', () => 
     cnpj: '11222333000181',
     superFreteFromCep: '01001000',
     superFretePlatformName: 'Essência Cósmica',
-    superFreteContactEmail: 'contato@essenciacosmica.com.br',
+    superFreteContactEmail: 'contato@lojaessenciacosmica.com.br',
     razaoSocial: 'Essência Cósmica LTDA',
     inscricaoEstadual: '110042490114',
     logradouro: 'Rua das Flores',
@@ -494,8 +494,8 @@ describe('StoreConfigService — environment fallbacks for blank fields', () => 
       uf: 'SP',
       superFreteFromCep: '01001000',
       superFretePlatformName: 'EssenciaCosmica',
-      superFreteContactEmail: 'contato@essenciacosmica.com.br',
-      contactEmail: 'contato@essenciacosmica.com.br',
+      superFreteContactEmail: 'contato@lojaessenciacosmica.com.br',
+      contactEmail: 'contato@lojaessenciacosmica.com.br',
       whatsappUrl: 'https://wa.me/5511999999999',
     });
 
@@ -631,9 +631,9 @@ describe('StoreConfigService — environment fallbacks for blank fields', () => 
       uf: 'SP',
       superFreteFromCep: '01001000',
       superFretePlatformName: 'EssenciaCosmica',
-      superFreteContactEmail: 'contato@essenciacosmica.com.br',
+      superFreteContactEmail: 'contato@lojaessenciacosmica.com.br',
       // AD35: readiness now also needs the store's contact.
-      contactEmail: 'contato@essenciacosmica.com.br',
+      contactEmail: 'contato@lojaessenciacosmica.com.br',
       whatsappUrl: 'https://wa.me/5511999999999',
     });
 

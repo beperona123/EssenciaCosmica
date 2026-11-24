@@ -1,6 +1,7 @@
 import React from 'react';
 import { Metadata } from 'next';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
+import { CONTACT_EMAIL } from '@/lib/constants/contact';
 
 export const metadata: Metadata = {
   title: 'Trocas e Devoluções | Essência Cósmica',
@@ -38,7 +39,7 @@ export default function ReturnsPolicyPage() {
               <ul className="space-y-4 my-6 list-none pl-0">
                 <li className="flex gap-3">
                   <span className="text-secondaryContainer font-bold">→</span>
-                  <span><strong className="text-umber font-semibold">Como pedir:</strong> Envie um e-mail para <a href="mailto:contato@essenciacosmica.com.br" className="text-secondaryContainer underline decoration-primary/30 underline-offset-4 hover:decoration-primary transition-colors">contato@essenciacosmica.com.br</a>. Nós responderemos rapidamente confirmando o recebimento (conforme exige o <strong className="text-umber font-semibold">Art. 5º, § 4º do Decreto nº 7.962/2013</strong>) e enviando o passo a passo.</span>
+                  <span><strong className="text-umber font-semibold">Como pedir:</strong> Envie um e-mail para <a href={`mailto:${CONTACT_EMAIL}`} className="text-secondaryContainer underline decoration-primary/30 underline-offset-4 hover:decoration-primary transition-colors">{CONTACT_EMAIL}</a>. Nós responderemos rapidamente confirmando o recebimento (conforme exige o <strong className="text-umber font-semibold">Art. 5º, § 4º do Decreto nº 7.962/2013</strong>) e enviando o passo a passo.</span>
                 </li>
                 <li className="flex gap-3">
                   <span className="text-secondaryContainer font-bold">→</span>
@@ -63,7 +64,7 @@ export default function ReturnsPolicyPage() {
               <ul className="space-y-4 my-6 list-none pl-0">
                 <li className="flex gap-3">
                   <span className="text-secondaryContainer font-bold">→</span>
-                  <span><strong className="text-umber font-semibold">O que fazer:</strong> Mande um e-mail para <a href="mailto:contato@essenciacosmica.com.br" className="text-secondaryContainer underline decoration-primary/30 underline-offset-4 hover:decoration-primary transition-colors">contato@essenciacosmica.com.br</a>. Para resolvermos tudo o mais rápido possível, anexe <strong className="text-umber font-semibold">fotos ou vídeos</strong> mostrando o dano. Assim, na maioria das vezes, você nem precisa se dar ao trabalho de ir aos Correios nos devolver produtos vazados ou quebrados.</span>
+                  <span><strong className="text-umber font-semibold">O que fazer:</strong> Mande um e-mail para <a href={`mailto:${CONTACT_EMAIL}`} className="text-secondaryContainer underline decoration-primary/30 underline-offset-4 hover:decoration-primary transition-colors">{CONTACT_EMAIL}</a>. Para resolvermos tudo o mais rápido possível, anexe <strong className="text-umber font-semibold">fotos ou vídeos</strong> mostrando o dano. Assim, na maioria das vezes, você nem precisa se dar ao trabalho de ir aos Correios nos devolver produtos vazados ou quebrados.</span>
                 </li>
                 <li className="flex gap-3">
                   <span className="text-secondaryContainer font-bold">→</span>

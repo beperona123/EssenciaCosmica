@@ -32,8 +32,8 @@ jest.mock('@/services/config/store-config.service', () => ({
     instagramUrl: 'https://instagram.com/essenciacosmica',
     whatsappUrl: 'https://wa.me/5511999999999',
     tiktokUrl: null,
-    contactEmail: 'contato@essenciacosmica.com.br',
-    adminNotificationEmail: 'admin@essenciacosmica.com.br',
+    contactEmail: 'contato@lojaessenciacosmica.com.br',
+    adminNotificationEmail: 'admin@lojaessenciacosmica.com.br',
   }),
 }));
 
