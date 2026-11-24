@@ -3,14 +3,17 @@
 const mockInit = jest.fn();
 const mockGetClient = jest.fn();
 const mockCaptureRouterTransitionStart = jest.fn();
+const mockCaptureException = jest.fn();
 
 jest.mock('@sentry/nextjs', () => ({
   init: (...args: unknown[]) => mockInit(...args),
   getClient: () => mockGetClient(),
+  captureException: (...args: unknown[]) => mockCaptureException(...args),
   captureRouterTransitionStart: (...args: unknown[]) => mockCaptureRouterTransitionStart(...args),
 }));
 
-import { initClientMonitoring, onRouterTransitionStart } from './instrumentation-client';
+import { initClientMonitoring, onRouterTransitionStart, registerBrowserCheckHandler } from './instrumentation-client';
+import { BROWSER_CHECK_REQUEST_EVENT, BROWSER_CHECK_RESULT_EVENT } from '@/lib/browserCheck';
 
 describe('instrumentation-client', () => {
   const originalFetch = global.fetch;
@@ -81,4 +84,59 @@ describe('instrumentation-client', () => {
       expect(typeof opts.tracesSampler).toBe('function');
     },
   );
+
+  describe('browser check handler', () => {
+    let dispose: () => void;
+    let answers: Array<Record<string, unknown>>;
+    const onResult = (event: Event) => {
+      answers.push((event as CustomEvent<Record<string, unknown>>).detail);
+    };
+    const request = (requestId: string) =>
+      window.dispatchEvent(new CustomEvent(BROWSER_CHECK_REQUEST_EVENT, { detail: { requestId } }));
+
+    beforeEach(() => {
+      answers = [];
+      window.addEventListener(BROWSER_CHECK_RESULT_EVENT, onResult);
+      dispose = registerBrowserCheckHandler();
+    });
+    afterEach(() => {
+      dispose();
+      window.removeEventListener(BROWSER_CHECK_RESULT_EVENT, onResult);
+    });
+
+    it('captures a tagged exception and answers with the same request id', () => {
+      mockGetClient.mockReturnValue({});
+      mockCaptureException.mockReturnValue('evt-1');
+      request('r1');
+
+      expect(mockCaptureException).toHaveBeenCalledWith(
+        expect.any(Error),
+        expect.objectContaining({ tags: expect.objectContaining({ check: 'true', surface: 'admin-check' }) }),
+      );
+      expect(answers).toEqual([{ requestId: 'r1', reported: true, eventId: 'evt-1', failed: false }]);
+    });
+
+    it('answers reported:false with a null event id when the SDK is not initialized', () => {
+      mockGetClient.mockReturnValue(undefined);
+      mockCaptureException.mockReturnValue(undefined);
+      request('r2');
+      expect(answers).toEqual([{ requestId: 'r2', reported: false, eventId: null, failed: false }]);
+    });
+
+    it('answers failed:true when capturing throws', () => {
+      mockCaptureException.mockImplementation(() => {
+        throw new Error('boom');
+      });
+      request('r3');
+      expect(answers).toEqual([{ requestId: 'r3', reported: false, eventId: null, failed: true }]);
+    });
+
+    it('ignores a request without a request id and stops answering once disposed', () => {
+      window.dispatchEvent(new CustomEvent(BROWSER_CHECK_REQUEST_EVENT, { detail: {} }));
+      expect(answers).toEqual([]);
+      dispose();
+      request('r4');
+      expect(answers).toEqual([]);
+    });
+  });
 });

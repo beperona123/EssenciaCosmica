@@ -1,8 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import * as Sentry from '@sentry/nextjs';
 import { Activity, Globe, ServerCrash } from 'lucide-react';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { Card } from '@/reusable/ui/card';
@@ -10,6 +9,16 @@ import { Button } from '@/reusable/ui/button';
 import { Typography } from '@/reusable/ui/typography';
 import { appToast } from '@/lib/toast';
 import { apiErrorMessage } from '@/lib/httpError';
+import {
+  BROWSER_CHECK_REQUEST_EVENT,
+  BROWSER_CHECK_RESULT_EVENT,
+  isBrowserCheckResult,
+  type BrowserCheckRequestDetail,
+  type BrowserCheckResultDetail,
+} from '@/lib/browserCheck';
+
+/** How long the page waits for instrumentation-client before treating the SDK as inactive. */
+const BROWSER_CHECK_TIMEOUT_MS = 2000;
 
 interface VerificationResult {
   target: 'servidor' | 'navegador';
@@ -52,31 +61,56 @@ export default function AdminMonitoringPage() {
     }
   };
 
-  const handleBrowserTest = () => {
-    if (isTestingBrowser) return;
-    setIsTestingBrowser(true);
-    try {
-      const reported = Sentry.getClient() !== undefined;
-      const rawId = Sentry.captureException(new Error('Sentry browser verification check'), {
-        tags: { check: 'true', surface: 'admin-check' },
-      });
-      const eventId = rawId ?? null;
+  const cancelPendingBrowserCheck = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => cancelPendingBrowserCheck.current?.(), []);
+
+  const finishBrowserTest = useCallback((result: BrowserCheckResultDetail) => {
+    if (result.failed) {
+      appToast.error('Falha ao executar verificação no navegador.');
+    } else {
       setLastResult({
         target: 'navegador',
-        reported,
-        eventId,
+        reported: result.reported,
+        eventId: result.eventId,
         checkedAt: new Date().toLocaleTimeString('pt-BR'),
       });
-      if (reported) {
+      if (result.reported) {
         appToast.success('Erro de verificação enviado pelo navegador (tag check:true).');
       } else {
         appToast.success('Verificação do navegador executada (Sentry inativo neste ambiente).');
       }
-    } catch {
-      appToast.error('Falha ao executar verificação no navegador.');
-    } finally {
-      setIsTestingBrowser(false);
     }
+    setIsTestingBrowser(false);
+  }, []);
+
+  const handleBrowserTest = () => {
+    if (isTestingBrowser || cancelPendingBrowserCheck.current) return;
+    setIsTestingBrowser(true);
+    const requestId = crypto.randomUUID();
+
+    const settle = (result: BrowserCheckResultDetail) => {
+      cancelPendingBrowserCheck.current?.();
+      finishBrowserTest(result);
+    };
+    const onResult = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (isBrowserCheckResult(detail) && detail.requestId === requestId) settle(detail);
+    };
+    const timer = setTimeout(
+      () => settle({ requestId, reported: false, eventId: null, failed: false }),
+      BROWSER_CHECK_TIMEOUT_MS,
+    );
+    cancelPendingBrowserCheck.current = () => {
+      clearTimeout(timer);
+      window.removeEventListener(BROWSER_CHECK_RESULT_EVENT, onResult);
+      cancelPendingBrowserCheck.current = null;
+    };
+
+    window.addEventListener(BROWSER_CHECK_RESULT_EVENT, onResult);
+    window.dispatchEvent(
+      new CustomEvent<BrowserCheckRequestDetail>(BROWSER_CHECK_REQUEST_EVENT, { detail: { requestId } }),
+    );
   };
 
   return (
