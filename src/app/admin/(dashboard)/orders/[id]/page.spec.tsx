@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import axios from 'axios';
 import { appToast } from '@/lib/toast';
 import OrderDetailPage from './page';
@@ -130,6 +130,73 @@ describe('/admin/orders/[id] — Nota Fiscal card', () => {
     expect(await screen.findByText('Processando')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Emitir NF-e' })).not.toBeInTheDocument();
     expect(detailReads()).toBe(2);
+  });
+});
+
+describe('/admin/orders/[id] — re-reading a label waiting for SuperFrete', () => {
+  const waiting = {
+    id: 's1',
+    status: 'DRAFT',
+    superfreteOrderId: 'sf-1',
+    trackingCode: null,
+    trackingUrl: null,
+    labelUrl: null,
+    packagingConfirmedAt: '2026-01-01T00:00:00.000Z',
+    packages: [],
+  };
+  const detail = '/api/admin/orders/order-1';
+
+  beforeEach(() => {
+    mockedAxios.get.mockReset();
+    mockedAxios.patch.mockReset();
+    Object.values(mockedToast).forEach((fn) => fn.mockReset());
+  });
+
+  it('keeps the newer answer when an older read of the order arrives after it', async () => {
+    let reads = 0;
+    let answerOldRead!: () => void;
+    mockedAxios.get.mockImplementation((url: string) => {
+      if (url !== detail) return Promise.resolve({ data: { data: [] } });
+      reads += 1;
+      if (reads === 1) return Promise.resolve({ data: { data: order({ shipment: waiting }) } });
+      // The admin's click on "Verificar confirmação": slow, and it answers with the label still waiting.
+      if (reads === 2) return new Promise((resolve) => { answerOldRead = () => resolve({ data: { data: order({ shipment: waiting }) } }); });
+      return Promise.resolve({ data: { data: order({ status: 'SEPARATING', shipment: { ...waiting, status: 'LABEL_PURCHASED' } }) } });
+    });
+    mockedAxios.patch.mockResolvedValue({ data: { data: { status: 'SEPARATING' } } });
+
+    render(<OrderDetailPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Verificar confirmação' }));
+    await waitFor(() => expect(reads).toBe(2));
+
+    fireEvent.click(screen.getByRole('combobox'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Separando Pedido' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => expect(screen.queryByText('Aguardando confirmação da SuperFrete')).not.toBeInTheDocument());
+
+    await act(async () => { answerOldRead(); });
+
+    expect(screen.queryByText('Aguardando confirmação da SuperFrete')).not.toBeInTheDocument();
+  });
+
+  it('tells the admin in plain Portuguese when the order cannot be re-read, and never shows the technical text', async () => {
+    let reads = 0;
+    mockedAxios.get.mockImplementation((url: string) => {
+      if (url !== detail) return Promise.resolve({ data: { data: [] } });
+      reads += 1;
+      if (reads === 1) return Promise.resolve({ data: { data: order({ shipment: waiting }) } });
+      return Promise.reject(Object.assign(new Error('connect ECONNREFUSED 10.0.0.4:5432'), {
+        response: { status: 500, data: { error: 'PrismaClientKnownRequestError: connect ECONNREFUSED' } },
+      }));
+    });
+
+    render(<OrderDetailPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Verificar confirmação' }));
+
+    await waitFor(() => expect(mockedToast.error).toHaveBeenCalledTimes(1));
+    expect(mockedToast.error).toHaveBeenCalledWith('Não foi possível atualizar o pedido. Tente de novo.');
+    expect(screen.getByText('Aguardando confirmação da SuperFrete')).toBeInTheDocument();
   });
 });
 

@@ -221,7 +221,8 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
   });
 
   it('resolves the shipment via a tag carrying the orderId when superfreteOrderId is unset on the shipment', async () => {
-    const { orderId } = await seedOrderWithShipment('PAYMENT_APPROVED', { superfreteOrderId: null });
+    // Still open (the dispatch has not persisted the label it bought yet): the only state a tag may link.
+    const { orderId } = await seedOrderWithShipment('PAYMENT_APPROVED', { superfreteOrderId: null, status: 'DRAFT' });
     const event = postedEvent(`sf-tagged-${crypto.randomUUID()}`, { tags: orderTag(orderId) });
     const body = JSON.stringify(event);
 
@@ -230,6 +231,39 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
 
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     expect(order?.status).toBe('SHIPPED');
+  });
+
+  it('never links a label by tag to a shipment that is no longer open', async () => {
+    // A shipment that lost its label (released) and was already purchased again elsewhere is not waiting for one.
+    const { orderId } = await seedOrderWithShipment('PAYMENT_APPROVED', { superfreteOrderId: null, status: 'LABEL_PURCHASED' });
+    const label = `sf-late-${crypto.randomUUID()}`;
+
+    const res = await deliver(postedEvent(label, { tags: orderTag(orderId) }));
+
+    expect((await res.json()).ignored).toBe(true);
+    const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
+    expect(shipment?.superfreteOrderId).toBeNull();
+    expect(shipment?.status).toBe('LABEL_PURCHASED');
+    expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('PAYMENT_APPROVED');
+  });
+
+  it('links only one label when two different labels of the same order arrive at the same time', async () => {
+    const { orderId } = await seedOrderWithShipment('PAYMENT_APPROVED', { superfreteOrderId: null, status: 'DRAFT' });
+    const labelA = `sf-a-${crypto.randomUUID()}`;
+    const labelB = `sf-b-${crypto.randomUUID()}`;
+
+    const [a, b] = await Promise.all([
+      deliver(carrierEvent('order.released', labelA, { tags: orderTag(orderId) })),
+      deliver(carrierEvent('order.released', labelB, { tags: orderTag(orderId) })),
+    ]);
+
+    const outcomes = [await a.json(), await b.json()];
+    expect(outcomes.filter((o) => o.ok === true)).toHaveLength(1);
+    expect(outcomes.filter((o) => o.ignored === true)).toHaveLength(1);
+    const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
+    expect([labelA, labelB]).toContain(shipment?.superfreteOrderId);
+    const events = await db.orm.public.ShipmentEvent.where({ shipmentId: shipment!.id }).all();
+    expect(events).toHaveLength(1);
   });
 
   it.each([
@@ -309,6 +343,34 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
         status: 'POSTED',
         trackingCode: 'KEEP1BR',
         trackingUrl: 'https://t.test/KEEP1BR',
+      });
+    });
+
+    it('does not move updatedAt when the event repeats what is stored', async () => {
+      const updatedAt = new Date(Date.now() - 5 * 60 * 1000);
+      const { superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED', {
+        status: 'DRAFT',
+        updatedAt,
+        trackingCode: 'KEEP1BR',
+        trackingUrl: 'https://t.test/KEEP1BR',
+      });
+      await deliver(carrierEvent('order.created', superfreteOrderId, { tracking: 'KEEP1BR', tracking_url: 'https://t.test/KEEP1BR' }));
+      const after = await db.orm.public.Shipment.where({ superfreteOrderId }).first();
+      expect(new Date(String(after?.updatedAt)).getTime()).toBe(updatedAt.getTime());
+    });
+
+    it('is saved when it arrives on a duplicate of an event already applied', async () => {
+      const { superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      const first = carrierEvent('order.generated', superfreteOrderId);
+      expect(await (await deliver(first)).json()).toEqual({ ok: true });
+
+      const again = carrierEvent('order.generated', superfreteOrderId, { tracking: 'LATE1BR', tracking_url: 'https://t.test/LATE1BR' });
+      expect(await (await deliver(again)).json()).toEqual({ duplicate: true });
+
+      expect(await db.orm.public.Shipment.where({ superfreteOrderId }).first()).toMatchObject({
+        status: 'PRINTED',
+        trackingCode: 'LATE1BR',
+        trackingUrl: 'https://t.test/LATE1BR',
       });
     });
 

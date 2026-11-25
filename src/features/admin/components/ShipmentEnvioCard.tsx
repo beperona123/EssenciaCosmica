@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { apiErrorMessage } from '@/lib/httpError';
 import { Button } from '@/reusable/ui/button';
@@ -50,7 +50,7 @@ interface ShipmentEnvioCardProps {
   blockedReason: string | null;
   onShipmentChange: (shipment: ShipmentView) => void;
   /** Re-reads the order from the server, which also asks SuperFrete about a label still waiting. */
-  onReload: () => void;
+  onReload: () => void | Promise<void>;
 }
 
 const SHIPMENT_STATUS_LABELS: Record<string, string> = {
@@ -81,6 +81,8 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
   const [isConfirming, setIsConfirming] = useState(false);
   const [isDispatching, setIsDispatching] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [isChecking, setIsChecking] = useState(false);
+  const checkingRef = useRef(false);
 
   const fetchOptions = () => {
     axios.get('/api/admin/packaging').then((res) => setOptions(res.data.data)).catch(() => {});
@@ -160,6 +162,19 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
       appToast.error(apiErrorMessage(err, 'Erro ao confirmar embalagem.'));
     } finally {
       setIsConfirming(false);
+    }
+  };
+
+  /** "Verificar confirmação": one re-read at a time, however fast the admin clicks. */
+  const checkConfirmation = async () => {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
+    setIsChecking(true);
+    try {
+      await onReload();
+    } finally {
+      checkingRef.current = false;
+      setIsChecking(false);
     }
   };
 
@@ -450,9 +465,9 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
           </Button>
         )}
         {awaitingConfirmation && (
-          <Button variant="outline" size="sm" onClick={onReload}>
+          <Button variant="outline" size="sm" disabled={isChecking} onClick={checkConfirmation}>
             <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
-              Verificar confirmação
+              {isChecking ? 'Verificando...' : 'Verificar confirmação'}
             </Typography>
           </Button>
         )}

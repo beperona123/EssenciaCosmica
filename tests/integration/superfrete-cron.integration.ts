@@ -4,6 +4,8 @@ import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { GET as cronGET } from '@/app/api/cron/shipment-reconcile/route';
+import { ExternalServiceError } from '@/lib/errors';
+import { ShipmentService } from '@/services/shipping/shipment.service';
 
 const SECRET = 'test-cron-secret-shipment-reconcile';
 const originalSecret = process.env.CRON_SECRET;
@@ -160,6 +162,123 @@ describe('GET /api/cron/shipment-reconcile (DB integration)', () => {
     } finally {
       info.mockRestore();
     }
+  });
+
+  describe('a poll that learns nothing new', () => {
+    it('leaves updatedAt alone, so the unpaid clock and the staleness window keep running', async () => {
+      const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockImplementation(async (id) => ({
+        id,
+        status: 'pending',
+        trackingCode: 'KEEP1BR',
+        raw: { tracking_url: 'https://t.test/KEEP1BR' },
+      }));
+      try {
+        const updatedAt = hoursAgo(5 / 60);
+        const orderId = await seedOrderWithShipment({ status: 'DRAFT', updatedAt, trackingCode: 'KEEP1BR', trackingUrl: 'https://t.test/KEEP1BR' });
+        await call(SECRET);
+        expect(info).toHaveBeenCalled();
+        const after = await db.orm.public.Shipment.where({ orderId }).first();
+        expect(new Date(String(after?.updatedAt)).getTime()).toBe(updatedAt.getTime());
+      } finally {
+        info.mockRestore();
+      }
+    });
+
+    it('still saves a tracking code that changed, and moves updatedAt for it', async () => {
+      const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockImplementation(async (id) => ({ id, status: 'pending', trackingCode: 'NEW1BR', raw: {} }));
+      try {
+        const updatedAt = hoursAgo(5 / 60);
+        const orderId = await seedOrderWithShipment({ status: 'DRAFT', updatedAt, trackingCode: 'OLD1BR' });
+        await call(SECRET);
+        const after = await db.orm.public.Shipment.where({ orderId }).first();
+        expect(after?.trackingCode).toBe('NEW1BR');
+        expect(new Date(String(after?.updatedAt)).getTime()).toBeGreaterThan(updatedAt.getTime());
+      } finally {
+        info.mockRestore();
+      }
+    });
+  });
+
+  it('saves the tracking code a later poll learns for a status it already applied', async () => {
+    const orderId = await seedOrderWithShipment({ status: 'DRAFT' });
+    const answers = [null, 'LATE1BR'];
+    const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockImplementation(async (id) => ({
+      id,
+      status: 'released',
+      trackingCode: answers.shift() ?? null,
+      raw: { updated_at: '2026-11-24T21:41:49.835Z' },
+    }));
+    try {
+      await ShipmentService.reconcileOpenShipments([orderId]);
+      expect((await db.orm.public.Shipment.where({ orderId }).first())?.status).toBe('LABEL_PURCHASED');
+      await ShipmentService.reconcileOpenShipments([orderId]);
+      expect(await db.orm.public.ShipmentEvent.where({ shipmentId: (await db.orm.public.Shipment.where({ orderId }).first())!.id }).all()).toHaveLength(1);
+      expect((await db.orm.public.Shipment.where({ orderId }).first())?.trackingCode).toBe('LATE1BR');
+    } finally {
+      info.mockRestore();
+    }
+  });
+
+  describe('a label SuperFrete no longer knows (it was removed in its panel)', () => {
+    const notFound = () => new ExternalServiceError('Falha ao comunicar com a SuperFrete.', { code: 'SUPERFRETE_NOT_FOUND' });
+
+    it('is released with an operator task once it waited past 10 minutes, so it is not paid twice', async () => {
+      const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockRejectedValue(notFound());
+      try {
+        const orderId = await seedOrderWithShipment({ status: 'DRAFT', updatedAt: hoursAgo(11 / 60) });
+        await call(SECRET);
+        const released = await db.orm.public.Shipment.where({ orderId }).first();
+        expect(released?.superfreteOrderId).toBeNull();
+        expect(released?.status).toBe('DRAFT');
+        const task = await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION' }).first();
+        expect(task?.detail).toMatch(/painel da SuperFrete/);
+        expect(`${task?.title} ${task?.detail}`).not.toMatch(/SUPERFRETE_NOT_FOUND|ExternalServiceError/);
+      } finally {
+        info.mockRestore();
+      }
+    });
+
+    it('is kept inside the 10 minute window', async () => {
+      const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockRejectedValue(notFound());
+      const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const orderId = await seedOrderWithShipment({ status: 'DRAFT', updatedAt: hoursAgo(5 / 60) });
+        await call(SECRET);
+        expect((await db.orm.public.Shipment.where({ orderId }).first())?.superfreteOrderId).toBeTruthy();
+        expect(await db.orm.public.AdminTask.where({ orderId }).all()).toHaveLength(0);
+      } finally {
+        info.mockRestore();
+        errors.mockRestore();
+      }
+    });
+
+    it('is kept on a shipment that is not waiting for confirmation', async () => {
+      const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockRejectedValue(notFound());
+      const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const orderId = await seedOrderWithShipment({ status: 'PRINTED', updatedAt: hoursAgo(7) });
+        await call(SECRET);
+        expect((await db.orm.public.Shipment.where({ orderId }).first())?.superfreteOrderId).toBeTruthy();
+        expect(await db.orm.public.AdminTask.where({ orderId }).all()).toHaveLength(0);
+      } finally {
+        info.mockRestore();
+        errors.mockRestore();
+      }
+    });
+
+    it('is kept when SuperFrete fails for any other reason', async () => {
+      const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockRejectedValue(new ExternalServiceError('Falha ao comunicar com a SuperFrete.'));
+      const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const orderId = await seedOrderWithShipment({ status: 'DRAFT', updatedAt: hoursAgo(11 / 60) });
+        await call(SECRET);
+        expect((await db.orm.public.Shipment.where({ orderId }).first())?.superfreteOrderId).toBeTruthy();
+        expect(await db.orm.public.AdminTask.where({ orderId }).all()).toHaveLength(0);
+      } finally {
+        info.mockRestore();
+        errors.mockRestore();
+      }
+    });
   });
 
   it('includes a posted-but-silent shipment past 24h even though it is under the general staleness threshold otherwise', async () => {

@@ -10,6 +10,8 @@ import { AuthService } from '@/services/auth.service';
 import { hashPassword } from '@/lib/auth/password';
 import { POST as dispatchPOST } from '@/app/api/admin/shipments/dispatch/route';
 import { POST as printPOST } from '@/app/api/admin/shipments/[id]/print/route';
+import { PATCH as packagePATCH } from '@/app/api/admin/shipments/[id]/packages/[packageId]/route';
+import { POST as confirmPackagingPOST } from '@/app/api/admin/shipments/[id]/confirm-packaging/route';
 import { GET as ordersGET } from '@/app/api/admin/orders/route';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
 import { testCategoryId } from './fixtures/category';
@@ -347,6 +349,114 @@ describe('POST /api/admin/shipments/dispatch (DB integration)', () => {
     } finally {
       checkout.mockRestore();
     }
+  });
+
+  describe('the packaging is edited while the dispatch is creating the cart', () => {
+    /** Holds `createCart` until `release()`, so the test decides what happens in the middle of the dispatch. */
+    function gatedCreateCart() {
+      let release!: () => void;
+      let reached!: () => void;
+      const reachedCart = new Promise<void>((resolve) => { reached = resolve; });
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      const real = SuperFreteService.createCart.bind(SuperFreteService);
+      const spy = jest.spyOn(SuperFreteService, 'createCart').mockImplementation(async (...args) => {
+        reached();
+        await gate;
+        return real(...args);
+      });
+      return { spy, reachedCart, release };
+    }
+
+    function patchPackage(token: string, shipmentId: string, packageId: string, body: unknown) {
+      return Promise.resolve(
+        packagePATCH(
+          new NextRequest(`http://localhost/api/admin/shipments/${shipmentId}/packages/${packageId}`, {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json', cookie: `adminAccessToken=${token}` },
+            body: JSON.stringify(body),
+          }),
+          { params: Promise.resolve({ id: shipmentId, packageId }) },
+        ),
+      );
+    }
+
+    function confirmPackaging(token: string, shipmentId: string) {
+      return Promise.resolve(
+        confirmPackagingPOST(
+          new NextRequest(`http://localhost/api/admin/shipments/${shipmentId}/confirm-packaging`, {
+            method: 'POST',
+            headers: { cookie: `adminAccessToken=${token}` },
+          }),
+          { params: Promise.resolve({ id: shipmentId }) },
+        ),
+      );
+    }
+
+    it('does not link or pay a label made from packages that changed meanwhile', async () => {
+      const token = await adminToken();
+      const { shipmentId } = await seedDispatchableOrder();
+      const pkg = await db.orm.public.ShipmentPackage.where({ shipmentId }).first();
+      const { spy, reachedCart, release } = gatedCreateCart();
+      const checkout = jest.spyOn(SuperFreteService, 'checkout');
+      try {
+        const dispatching = dispatch(token, [shipmentId]);
+        await reachedCart;
+        const patch = await patchPackage(token, shipmentId, pkg!.id, { weightGrams: 900, heightMm: 120, widthMm: 120, lengthMm: 200 });
+        expect(patch.status).toBe(200);
+        release();
+
+        const [result] = (await (await dispatching).json()).data;
+
+        expect(result).toMatchObject({ ok: false, error: 'PACKAGING_NOT_CONFIRMED' });
+        expect(result.message).toBe('Confirme a embalagem antes de despachar o envio.');
+        expect(checkout).not.toHaveBeenCalled();
+        const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+        expect(shipment?.superfreteOrderId).toBeNull();
+        expect(shipment?.packagingConfirmedAt).toBeNull();
+      } finally {
+        release();
+        spy.mockRestore();
+        checkout.mockRestore();
+      }
+    });
+
+    it('does not link or pay a label made from packages that were edited and confirmed again meanwhile', async () => {
+      const token = await adminToken();
+      const { shipmentId } = await seedDispatchableOrder();
+      const pkg = await db.orm.public.ShipmentPackage.where({ shipmentId }).first();
+      const { spy, reachedCart, release } = gatedCreateCart();
+      const checkout = jest.spyOn(SuperFreteService, 'checkout');
+      try {
+        const dispatching = dispatch(token, [shipmentId]);
+        await reachedCart;
+        expect((await patchPackage(token, shipmentId, pkg!.id, { weightGrams: 900, heightMm: 120, widthMm: 120, lengthMm: 200 })).status).toBe(200);
+        expect((await confirmPackaging(token, shipmentId)).status).toBe(200);
+        release();
+
+        expect((await (await dispatching).json()).data[0]).toMatchObject({ ok: false, error: 'PACKAGING_NOT_CONFIRMED' });
+        expect(checkout).not.toHaveBeenCalled();
+        expect((await db.orm.public.Shipment.where({ id: shipmentId }).first())?.superfreteOrderId).toBeNull();
+      } finally {
+        release();
+        spy.mockRestore();
+        checkout.mockRestore();
+      }
+    });
+
+    it('still buys the label when the packaging did not change', async () => {
+      const token = await adminToken();
+      const { shipmentId } = await seedDispatchableOrder();
+      const { spy, reachedCart, release } = gatedCreateCart();
+      try {
+        const dispatching = dispatch(token, [shipmentId]);
+        await reachedCart;
+        release();
+        expect((await (await dispatching).json()).data[0]).toMatchObject({ ok: true, awaitingConfirmation: true });
+      } finally {
+        release();
+        spy.mockRestore();
+      }
+    });
   });
 
   it('releases the reservation when SuperFrete refuses the payment, and a later dispatch buys the label', async () => {

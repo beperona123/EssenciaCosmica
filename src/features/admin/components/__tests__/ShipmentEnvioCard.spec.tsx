@@ -292,6 +292,21 @@ describe('ShipmentEnvioCard', () => {
       await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
     });
 
+    it('checks once and stays disabled while the order is being re-read', async () => {
+      let finish!: () => void;
+      const onReload = jest.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+      render(<ShipmentEnvioCard orderId="order-1" shipment={awaiting} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      const check = screen.getByRole('button', { name: 'Verificar confirmação' });
+      fireEvent.click(check);
+      fireEvent.click(check);
+
+      expect(onReload).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: /Verificando/ })).toBeDisabled();
+      finish();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Verificar confirmação' })).toBeEnabled());
+    });
+
     it('dispatch never marks the label as bought: it re-reads the order', async () => {
       mockedAxios.post.mockResolvedValueOnce({
         data: { data: [{ shipmentId: 'shipment-1', ok: true, awaitingConfirmation: true, trackingCode: null }] },

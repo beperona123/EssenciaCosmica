@@ -125,6 +125,8 @@ export const POST = apiHandler(async (req: NextRequest) => {
     occurredAt,
     dedupeKey,
   });
+  // The code is saved even for an event already applied: a repeated status may be the first to carry it.
+  await ShipmentService.saveCarrierTracking(shipment.id, { name, data });
   if (duplicate && applied) {
     return NextResponse.json({ duplicate: true }, { status: 200 });
   }

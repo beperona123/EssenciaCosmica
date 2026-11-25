@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import axios from 'axios';
@@ -208,21 +208,40 @@ export default function OrderDetailPage() {
     correctedAddress.city.trim().length > 0 &&
     isUf(correctedAddress.state);
 
+  // Only the newest read of the order, or the newest local change to it, may set it: answers can arrive
+  // out of order, and a slow one must not put back what a later action already changed.
+  const orderSeqRef = useRef(0);
+
   useEffect(() => {
+    const seq = ++orderSeqRef.current;
     axios.get(`/api/admin/orders/${id}`)
       .then((res) => {
+        if (seq !== orderSeqRef.current) return;
         setLoadError(null);
         setOrder(res.data.data);
       })
-      .catch((err: unknown) => setLoadError(orderLoadErrorMessage(err)))
-      .finally(() => setIsLoading(false));
+      .catch((err: unknown) => {
+        if (seq === orderSeqRef.current) setLoadError(orderLoadErrorMessage(err));
+      })
+      .finally(() => {
+        if (seq === orderSeqRef.current) setIsLoading(false);
+      });
+    // Leaving the order (or the page) drops whatever is still in flight.
+    return () => { orderSeqRef.current += 1; };
   }, [id]);
 
   /** Re-reads the order after an action with side effects elsewhere on the page. */
-  const reloadOrder = () => {
-    axios.get(`/api/admin/orders/${id}`)
-      .then((detail) => setOrder(detail.data.data))
-      .catch(() => {});
+  const reloadOrder = async () => {
+    const seq = ++orderSeqRef.current;
+    try {
+      const detail = await axios.get(`/api/admin/orders/${id}`);
+      if (seq === orderSeqRef.current) {
+        setOrder(detail.data.data);
+        setIsLoading(false);
+      }
+    } catch {
+      if (seq === orderSeqRef.current) appToast.error('Não foi possível atualizar o pedido. Tente de novo.');
+    }
   };
 
   const handleStatusUpdate = async () => {
@@ -240,6 +259,7 @@ export default function OrderDetailPage() {
       }
       
       const res = await axios.patch(`/api/admin/orders/${id}`, payload);
+      orderSeqRef.current += 1;
       setOrder((prev) => prev
         ? {
             ...prev,
@@ -269,6 +289,7 @@ export default function OrderDetailPage() {
     setIsEmittingNfe(true);
     try {
       const res = await axios.post(`/api/admin/orders/${id}/nfe`);
+      orderSeqRef.current += 1;
       setOrder((prev) =>
         prev ? { ...prev, fiscalDocument: { status: res.data.data.status, chave: null, xmlUrl: null, danfeUrl: null } } : null,
       );
@@ -285,6 +306,7 @@ export default function OrderDetailPage() {
     setIsCancelingNfe(true);
     try {
       const res = await axios.delete(`/api/admin/orders/${id}/nfe`, { data: { justificativa: nfeCancelReason } });
+      orderSeqRef.current += 1;
       setOrder((prev) => (prev ? { ...prev, fiscalDocument: res.data.data } : null));
       appToast.success('NF-e cancelada com sucesso.');
       setNfeCancelReason('');
@@ -586,7 +608,10 @@ export default function OrderDetailPage() {
             order.openTasks.find((t) => t.type === 'PRE_SALE_ITEM_PENDING')?.detail
               ?? (order.openTasks.some((t) => t.type === 'PRE_SALE_ITEM_PENDING') ? 'Item em pré-venda impede o despacho.' : null)
           }
-          onShipmentChange={(shipment) => setOrder((prev) => (prev ? { ...prev, shipment } : null))}
+          onShipmentChange={(shipment) => {
+            orderSeqRef.current += 1;
+            setOrder((prev) => (prev ? { ...prev, shipment } : null));
+          }}
           onReload={reloadOrder}
         />
         {canRecordExternalDispatch && (

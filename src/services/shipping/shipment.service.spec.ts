@@ -38,6 +38,11 @@ const mockDb = {
   },
 };
 jest.mock('@/prisma/db', () => ({ db: mockDb }));
+// The ORM client is an ES module Jest cannot load; the mocked `where` chains never run the predicate.
+jest.mock('@prisma/orm-postgres/orm-client', () => ({
+  and: (...args: boolean[]) => args.every(Boolean),
+  or: (...args: boolean[]) => args.some(Boolean),
+}));
 
 const mockGetStoreConfig = jest.fn();
 const mockAssertConfigured = jest.fn();
@@ -649,7 +654,9 @@ describe('ShipmentService', () => {
   });
 
   describe('applyCarrierEvent', () => {
+    /** The shipment is linked to label `sf-1`, the label every event below carries (`data.id`). */
     function mockShipmentAndEvent(shipment: Record<string, unknown>) {
+      shipment = { superfreteOrderId: 'sf-1', ...shipment };
       const shipmentChain = ormChain(shipment);
       const eventChain = ormChain({ id: 'event-1' });
       mockDb.orm.public.Shipment.where = byKey({ [shipment.id as string]: shipmentChain }, 'id');
@@ -661,7 +668,7 @@ describe('ShipmentService', () => {
     it('maps order.released → LABEL_PURCHASED and records normalizedStatus on the event', async () => {
       const { shipmentChain, eventChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'DRAFT' });
 
-      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.released', data: {} });
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.released', data: { id: 'sf-1' } });
 
       expect(shipmentChain.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'LABEL_PURCHASED' }));
       expect(eventChain.update).toHaveBeenCalledWith({ normalizedStatus: 'LABEL_PURCHASED', orderStatusApplied: null });
@@ -671,7 +678,7 @@ describe('ShipmentService', () => {
     it('never moves a shipment backwards — a late order.posted after delivered is a no-op', async () => {
       const { shipmentChain, eventChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'DELIVERED' });
 
-      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.posted', data: {} });
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.posted', data: { id: 'sf-1' } });
 
       expect(shipmentChain.update).not.toHaveBeenCalled();
       expect(eventChain.update).toHaveBeenCalledWith({ normalizedStatus: 'POSTED', orderStatusApplied: null });
@@ -684,7 +691,7 @@ describe('ShipmentService', () => {
 
       await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', {
         name: 'order.posted',
-        data: { posted_at: '2026-09-17T12:00:00.000Z' },
+        data: { id: 'sf-1', posted_at: '2026-09-17T12:00:00.000Z' },
       });
 
       expect(shipmentChain.update).toHaveBeenCalledWith(
@@ -701,7 +708,7 @@ describe('ShipmentService', () => {
       const { eventChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'POSTED' });
       mockAdvanceOrderSystem.mockResolvedValue({ order: { id: 'order-1', status: 'DELIVERED' }, changed: true });
 
-      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.delivered', data: {} });
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.delivered', data: { id: 'sf-1' } });
 
       expect(mockAdvanceOrderSystem).toHaveBeenCalledWith('order-1', 'DELIVERED');
       expect(eventChain.update).toHaveBeenCalledWith({ normalizedStatus: 'DELIVERED', orderStatusApplied: 'DELIVERED' });
@@ -709,10 +716,50 @@ describe('ShipmentService', () => {
       expect(mockSendAdminOrderDeliveredEmail).toHaveBeenCalledWith('order-1');
     });
 
+    describe("an event of a label the shipment does not hold", () => {
+      let warn: jest.SpyInstance;
+      beforeEach(() => { warn = jest.spyOn(console, 'warn').mockImplementation(() => {}); });
+      afterEach(() => warn.mockRestore());
+
+      it.each([
+        ['another label', 'sf-other', { status: 'DRAFT' }],
+        ['no label at all', 'sf-1', { status: 'DRAFT', superfreteOrderId: null }],
+      ])('is ignored, logged and not recorded as applied (%s)', async (_label, eventLabel, shipment) => {
+        const { shipmentChain, eventChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', ...shipment });
+
+        await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', {
+          name: 'order.posted',
+          data: { id: eventLabel, tracking: 'SF1BR', tracking_url: 'https://t.test/SF1BR' },
+        });
+
+        expect(shipmentChain.update).not.toHaveBeenCalled();
+        expect(shipmentChain.updateAll).not.toHaveBeenCalled();
+        expect(eventChain.update).not.toHaveBeenCalled();
+        expect(mockAdvanceOrderSystem).not.toHaveBeenCalled();
+        expect(mockRaise).not.toHaveBeenCalled();
+        expect(warn.mock.calls.flat().join(' ')).toContain('shipment-1');
+      });
+
+      it('is ignored when the event carries no label', async () => {
+        const { shipmentChain, eventChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'DRAFT' });
+        await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.posted', data: {} });
+        expect(shipmentChain.updateAll).not.toHaveBeenCalled();
+        expect(eventChain.update).not.toHaveBeenCalled();
+      });
+    });
+
+    it("writes the status only under the event's own label", async () => {
+      mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'DRAFT' });
+
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.released', data: { id: 'sf-1' } });
+
+      expect(mockDb.orm.public.Shipment.where).toHaveBeenCalledWith({ id: 'shipment-1', superfreteOrderId: 'sf-1', status: 'DRAFT' });
+    });
+
     it('order.cancelled sets the side status + exceptionFlaggedAt, raises SHIPMENT_EXCEPTION, and never touches the order', async () => {
       const { shipmentChain, eventChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'POSTED' });
 
-      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.cancelled', data: {} });
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.cancelled', data: { id: 'sf-1' } });
 
       expect(shipmentChain.update).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'CANCELLED', exceptionFlaggedAt: expect.any(Date) }),
@@ -725,7 +772,7 @@ describe('ShipmentService', () => {
     it('a poll-derived "returned" status raises SHIPMENT_RETURNED, not SHIPMENT_EXCEPTION', async () => {
       mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'UNDELIVERED' });
 
-      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { data: { status: 'returned' } });
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { data: { id: 'sf-1', status: 'returned' } });
 
       expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_RETURNED', expect.objectContaining({ orderId: 'order-1' }));
     });
@@ -733,7 +780,7 @@ describe('ShipmentService', () => {
     it('a poll-derived "undelivered" status is a side state even though there is no rank for it', async () => {
       const { shipmentChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'POSTED' });
 
-      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { data: { status: 'undelivered' } });
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { data: { id: 'sf-1', status: 'undelivered' } });
 
       expect(shipmentChain.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'UNDELIVERED' }));
       expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.anything());
@@ -742,7 +789,7 @@ describe('ShipmentService', () => {
     it('an unmapped event (e.g. order.created) is a no-op', async () => {
       const { shipmentChain, eventChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'DRAFT' });
 
-      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.created', data: {} });
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.created', data: { id: 'sf-1' } });
 
       expect(shipmentChain.update).not.toHaveBeenCalled();
       expect(eventChain.update).not.toHaveBeenCalled();
@@ -752,11 +799,89 @@ describe('ShipmentService', () => {
       const { eventChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'PRINTED' });
       mockAdvanceOrderSystem.mockResolvedValue({ order: { id: 'order-1' }, changed: false });
 
-      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.posted', data: {} });
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.posted', data: { id: 'sf-1' } });
 
       expect(eventChain.update).toHaveBeenCalledWith({ normalizedStatus: 'POSTED', orderStatusApplied: null });
       expect(mockSendShippedEmail).not.toHaveBeenCalled();
       expect(mockSendAdminOrderShippedEmail).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('applyCarrierEvent: the retry of an event whose first processing crashed', () => {
+    function mockShipmentAndEvent(shipment: Record<string, unknown>) {
+      shipment = { superfreteOrderId: 'sf-1', id: 'shipment-1', orderId: 'order-1', ...shipment };
+      const shipmentChain = ormChain(shipment);
+      const eventChain = ormChain({ id: 'event-1' });
+      mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': shipmentChain }, 'id');
+      mockDb.orm.public.ShipmentEvent.where = byKey({ 'event-1': eventChain }, 'id');
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain({ id: 'order-1' }));
+      return { shipmentChain, eventChain };
+    }
+    const retry = (name: string) => ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name, data: { id: 'sf-1' } }, { retry: true });
+
+    describe('a side status', () => {
+      it.each(['RETURNED', 'UNDELIVERED', 'EXPIRED', 'DELIVERED'])(
+        'neither moves a shipment already %s nor raises a task there',
+        async (current) => {
+          const { shipmentChain } = mockShipmentAndEvent({ status: current });
+
+          await retry('order.cancelled');
+
+          expect(shipmentChain.update).not.toHaveBeenCalled();
+          expect(mockRaise).not.toHaveBeenCalled();
+        },
+      );
+
+      it('raises the task it missed, without writing the status again, when its own status is already stored', async () => {
+        const { shipmentChain, eventChain } = mockShipmentAndEvent({ status: 'CANCELLED' });
+
+        await retry('order.cancelled');
+
+        expect(shipmentChain.update).not.toHaveBeenCalled();
+        expect(mockRaise).toHaveBeenCalledTimes(1);
+        expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.objectContaining({ shipmentId: 'shipment-1' }));
+        expect(eventChain.update).toHaveBeenCalledWith({ normalizedStatus: 'CANCELLED' });
+      });
+
+      it('still moves a shipment that is on the happy path, and raises the task', async () => {
+        const { shipmentChain } = mockShipmentAndEvent({ status: 'POSTED' });
+
+        await retry('order.cancelled');
+
+        expect(shipmentChain.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'CANCELLED' }));
+        expect(mockRaise).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('a happy-path status', () => {
+      it('runs the order steps when the shipment moved past it between the read and the write, and sends no "on its way" e-mail for a delivered one', async () => {
+        const { shipmentChain } = mockShipmentAndEvent({ status: 'PRINTED' });
+        // The claim finds nothing to update, and the shipment has been delivered in the meantime.
+        shipmentChain.update.mockResolvedValue(null);
+        shipmentChain.first
+          .mockResolvedValueOnce({ id: 'shipment-1', orderId: 'order-1', status: 'PRINTED', superfreteOrderId: 'sf-1' })
+          .mockResolvedValueOnce({ id: 'shipment-1', orderId: 'order-1', status: 'DELIVERED', superfreteOrderId: 'sf-1' });
+        mockAdvanceOrderSystem.mockResolvedValue({ order: {}, changed: true });
+
+        await retry('order.posted');
+
+        expect(mockAdvanceOrderSystem).toHaveBeenCalledWith('order-1', 'SHIPPED');
+        expect(mockAdvanceOrderSystem).toHaveBeenCalledWith('order-1', 'DELIVERED');
+        expect(mockSendShippedEmail).not.toHaveBeenCalled();
+        expect(mockSendAdminOrderShippedEmail).not.toHaveBeenCalled();
+        expect(mockSendDeliveredEmail).toHaveBeenCalledTimes(1);
+      });
+
+      it('never overwrites the order step the first attempt stored with null', async () => {
+        const { eventChain } = mockShipmentAndEvent({ status: 'POSTED' });
+        // The first attempt already advanced the order and stored it: this pass changes nothing.
+        mockAdvanceOrderSystem.mockResolvedValue({ order: {}, changed: false });
+
+        await retry('order.posted');
+
+        expect(eventChain.update).toHaveBeenCalledWith({ normalizedStatus: 'POSTED' });
+        expect(mockSendShippedEmail).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -1057,12 +1182,12 @@ describe('ShipmentService', () => {
     });
 
     it('a carrier order.posted arriving after the recorded dispatch is a no-op', async () => {
-      const posted = ormChain({ id: 'shipment-1', orderId: 'order-1', status: 'POSTED' });
+      const posted = ormChain({ id: 'shipment-1', orderId: 'order-1', status: 'POSTED', superfreteOrderId: null });
       const eventChain = ormChain({ id: 'event-1' });
       mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': posted }, 'id');
       mockDb.orm.public.ShipmentEvent.where = byKey({ 'event-1': eventChain }, 'id');
 
-      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.posted', data: {} });
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.posted', data: { id: 'sf-1' } });
 
       expect(posted.update).not.toHaveBeenCalled();
       expect(mockAdvanceOrderSystem).not.toHaveBeenCalled();
