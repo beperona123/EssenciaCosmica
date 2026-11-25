@@ -33,6 +33,8 @@ jest.mock('@/services/orders/fulfilmentOrchestrator', () => ({
 
 import type { NextRequest } from 'next/server';
 import { POST } from './route';
+import { resetRefusedCallThrottleForTests } from '@/lib/apiHandler';
+import { ConflictError, ExternalServiceError, NotFoundError, toClientError } from '@/lib/errors';
 import { abacatePaySignature } from '@/services/payments/abacatepay-webhook-signature';
 
 const SECRET = 'unit-test-webhook-secret';
@@ -94,6 +96,7 @@ describe('POST /api/webhooks/payment-confirmation — reason-only log lines', ()
     errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     mockConfirmFromWebhook.mockReset();
     mockOnPaymentApproved.mockReset();
+    resetRefusedCallThrottleForTests();
   });
 
   afterEach(() => {
@@ -113,6 +116,7 @@ describe('POST /api/webhooks/payment-confirmation — reason-only log lines', ()
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain(PATH);
     expect(lines[0]).toContain('401');
+    expect(lines[0]).toContain('reason=secret-mismatch');
     expectNothingPrivate(lines);
     expect(mockConfirmFromWebhook).not.toHaveBeenCalled();
   });
@@ -123,10 +127,12 @@ describe('POST /api/webhooks/payment-confirmation — reason-only log lines', ()
     );
 
     expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'Assinatura ausente ou inválida.', code: 'AUTHENTICATION_ERROR' });
     const lines = warnLines(warnSpy);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain(PATH);
     expect(lines[0]).toContain('401');
+    expect(lines[0]).toContain('reason=signature-mismatch');
     expectNothingPrivate(lines);
   });
 
@@ -221,6 +227,75 @@ describe('POST /api/webhooks/payment-confirmation — reason-only log lines', ()
     expect(mockConfirmFromWebhook).toHaveBeenCalledWith('order-1');
     expect(mockOnPaymentApproved).toHaveBeenCalledWith('order-1');
     expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  describe('a completed event the service refuses (fix-webhook-ignore-logging)', () => {
+    const confirming = () =>
+      signedRequest({ id: 'evt_9', event: 'transparent.completed', data: { transparent: { externalId: `order_${MARKER}` } }, ...personal });
+
+    const refusals: Array<[string, number, () => Error]> = [
+      ['order-not-found', 404, () => new NotFoundError('Pedido não encontrado.')],
+      [
+        'order-without-pix-charge',
+        409,
+        () => new ConflictError('Este pedido não tem uma cobrança PIX para confirmar.', 'ORDER_WITHOUT_PIX_CHARGE'),
+      ],
+      [
+        'payment-not-confirmed',
+        409,
+        () => new ConflictError('A AbacatePay não confirma o pagamento deste pedido.', 'PAYMENT_NOT_CONFIRMED'),
+      ],
+    ];
+
+    it.each(refusals)('%s: the same %i response as before, one line with the fixed reason, no order id or payload', async (reason, status, makeError) => {
+      mockConfirmFromWebhook.mockRejectedValue(makeError());
+
+      const res = await post(confirming());
+
+      expect(res.status).toBe(status);
+      expect(res.body).toEqual(toClientError(makeError()).body);
+      const lines = warnLines(warnSpy);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain(PATH);
+      expect(lines[0]).toContain(String(status));
+      expect(lines[0]).toContain(`reason=${reason}`);
+      expectNothingPrivate(lines);
+      expect(lines[0]).not.toContain(`order_${MARKER}`);
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(mockOnPaymentApproved).not.toHaveBeenCalled();
+    });
+
+    it('any other conflict is rethrown unchanged with no extra line', async () => {
+      mockConfirmFromWebhook.mockRejectedValue(new ConflictError('Outro conflito.', 'SOMETHING_ELSE'));
+
+      const res = await post(confirming());
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ code: 'SOMETHING_ELSE' });
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('a provider failure (5xx) is rethrown unchanged and the route adds no warning of its own', async () => {
+      mockConfirmFromWebhook.mockRejectedValue(new ExternalServiceError('AbacatePay fora do ar'));
+
+      const res = await post(confirming());
+
+      expect(res.status).toBe(502);
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalled();
+    });
+
+    it('a log that throws never changes the refusal response', async () => {
+      mockConfirmFromWebhook.mockRejectedValue(new NotFoundError('Pedido não encontrado.'));
+      warnSpy.mockImplementation(() => {
+        throw new Error('stdout closed');
+      });
+
+      const res = await post(confirming());
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual(toClientError(new NotFoundError('Pedido não encontrado.')).body);
+    });
   });
 
   it('a duplicate delivery is logged once per delivery and changes nothing else', async () => {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthenticationError, logServerError, toClientError } from './errors';
-import { logWarn } from './log';
+import { logWarnSafe } from './log';
+import { createLogThrottle } from './logThrottle';
 import { reportError } from './monitoring/reportError';
 import { assertBodyWithinCap } from './requestBodyCap';
 import { isNeverCacheApiRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
@@ -26,18 +27,34 @@ function pathOf(req: NextRequest): string {
 /** Routes that take a secret from a caller we do not control: a refused call there must not be silent. */
 const SECRET_GUARDED_PREFIXES = ['/api/webhooks/', '/api/cron/'];
 
+const REFUSED_CALL_WINDOW_MS = 60_000;
+const REFUSED_CALL_MAX_KEYS = 100;
+
+/**
+ * At most one refused-call line per method, path and reason each minute, per process. Cron routes are exempt
+ * from the origin lock (`src/proxy.ts`), so anyone can reach them and flood the log with 401s; the throttle,
+ * not the edge, bounds that. Its key map is capped, so distinct paths cannot grow memory.
+ */
+const refusedCallThrottle = createLogThrottle({ windowMs: REFUSED_CALL_WINDOW_MS, maxKeys: REFUSED_CALL_MAX_KEYS });
+
+/** Test-only: forgets the throttle's state so a spec does not depend on what ran before it. */
+export function resetRefusedCallThrottleForTests(): void {
+  refusedCallThrottle.reset();
+}
+
 /**
  * One warning for a 401 on a webhook or cron route (`fix-webhook-ignore-logging`): the method, the path
- * without its query, the status and the typed error's constant message. Nothing from the request (no header,
- * secret, signature or body) is read, and a failing log never changes the response.
+ * without its query, the status and the error's log-only reason (`logReason`, else its fixed `code`: never
+ * its `message`, which could one day be interpolated). Nothing from the request (no header, secret, signature
+ * or body) is read, repeats are throttled, and a failing log never changes the response.
  */
 function logRefusedCall(req: NextRequest, pathname: string, error: AuthenticationError): void {
   if (!SECRET_GUARDED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return;
-  try {
-    logWarn('API Refused', `${req.method} ${pathname} status=${error.statusCode} reason=${error.message}`);
-  } catch {
-    // The log is best-effort: the 401 below is the contract.
-  }
+  const reason = error.logReason ?? error.code;
+  const verdict = refusedCallThrottle.admit(`${req.method} ${pathname} ${reason}`);
+  if (!verdict.emit) return;
+  const suppressed = verdict.suppressed > 0 ? ` suppressed=${verdict.suppressed}` : '';
+  logWarnSafe('API Refused', `${req.method} ${pathname} status=${error.statusCode} reason=${reason}${suppressed}`);
 }
 
 /**

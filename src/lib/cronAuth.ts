@@ -24,6 +24,6 @@ export function requireCronAuth(req: Pick<NextRequest, 'headers'>): void {
   const header = req.headers.get('authorization');
   const presented = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
   if (presented === '' || !timingSafeEqualStrings(presented, secret)) {
-    throw new AuthenticationError('Credencial de cron ausente ou inválida.');
+    throw new AuthenticationError('Credencial de cron ausente ou inválida.', 'AUTHENTICATION_ERROR', 'cron-secret-mismatch');
   }
 }

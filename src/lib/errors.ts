@@ -72,10 +72,25 @@ export class ValidationError extends ApplicationError {
  * the specific failure (`OTP_EXPIRED`, …) for clients that branch on it.
  */
 export class AuthenticationError extends ApplicationError {
-  constructor(message: string = 'Autenticação falhou', code: string = 'AUTHENTICATION_ERROR') {
+  /**
+   * Log-only reason for a refused webhook or cron call (`fix-webhook-ignore-logging`). It tells the owner
+   * which check failed without changing what the caller sees: `toClientError` never reads it, and the
+   * refused-call log writes it instead of `message`.
+   */
+  public readonly logReason?: AuthenticationLogReason;
+
+  constructor(
+    message: string = 'Autenticação falhou',
+    code: string = 'AUTHENTICATION_ERROR',
+    logReason?: AuthenticationLogReason,
+  ) {
     super(message, code, 401);
+    this.logReason = logReason;
   }
 }
+
+/** The fixed, non-secret reasons an `AuthenticationError` may carry for the log only. */
+export type AuthenticationLogReason = 'secret-mismatch' | 'signature-mismatch' | 'cron-secret-mismatch';
 
 /**
  * 403 - Authorization Error (Forbidden role/access, stale flow token)

@@ -63,7 +63,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
   const hmac = crypto.createHmac('sha256', secret).update(raw).digest('hex');
   const provided = req.headers.get('x-me-signature') ?? '';
   if (!provided || !timingSafeEqualStrings(hmac, provided)) {
-    throw new AuthenticationError('Assinatura ausente ou inválida.');
+    throw new AuthenticationError('Assinatura ausente ou inválida.', 'AUTHENTICATION_ERROR', 'signature-mismatch');
   }
 
   let json: unknown;

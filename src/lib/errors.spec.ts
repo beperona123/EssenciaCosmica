@@ -80,6 +80,19 @@ describe('ApplicationError userMessage', () => {
     expect(stale.statusCode).toBe(403);
   });
 
+  it('AuthenticationError carries a log-only reason that no client response ever serialises (fix-webhook-ignore-logging)', () => {
+    const refused = new AuthenticationError('Assinatura ausente ou inválida.', 'AUTHENTICATION_ERROR', 'secret-mismatch');
+
+    expect(refused.logReason).toBe('secret-mismatch');
+    expect(refused.code).toBe('AUTHENTICATION_ERROR');
+    expect(new AuthenticationError().logReason).toBeUndefined();
+
+    const plain = toClientError(new AuthenticationError('Assinatura ausente ou inválida.'));
+    const withReason = toClientError(refused);
+    expect(withReason).toEqual(plain);
+    expect(JSON.stringify(withReason)).not.toContain('secret-mismatch');
+  });
+
   it('auth errors keep their class codes by default', () => {
     expect(new AuthenticationError().code).toBe('AUTHENTICATION_ERROR');
     expect(new AuthorizationError().code).toBe('AUTHORIZATION_ERROR');

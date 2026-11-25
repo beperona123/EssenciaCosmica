@@ -1,4 +1,4 @@
-import { logError, logWarn } from './log';
+import { logError, logWarn, logWarnSafe } from './log';
 
 describe('logWarn', () => {
   it('calls console.warn once with the prefixed, redacted message and never console.error', () => {
@@ -70,5 +70,49 @@ describe('logError', () => {
     const [msg] = consoleSpy.mock.calls[0];
     expect(msg).toContain('[Background]');
     expect(msg).not.toContain('user@exemplo.com');
+  });
+});
+
+describe('logWarnSafe', () => {
+  let warnSpy: jest.SpyInstance;
+  let errorSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    warnSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
+  it('writes the same single warning as logWarn and nothing else when the log works', () => {
+    logWarnSafe('Webhook', 'POST /api/x status=401 reason=secret-mismatch');
+
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(String(warnSpy.mock.calls[0]![0])).toBe('[Webhook] POST /api/x status=401 reason=secret-mismatch');
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('never throws when the warning cannot be written, and leaves one constant line without the message', () => {
+    warnSpy.mockImplementation(() => {
+      throw new Error('stdout closed for ana@example.com');
+    });
+
+    expect(() => logWarnSafe('Webhook', 'secret-bearing message')).not.toThrow();
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy.mock.calls[0]).toEqual(['[Log] failed to write a warning']);
+  });
+
+  it('never throws when the fallback line cannot be written either', () => {
+    warnSpy.mockImplementation(() => {
+      throw new Error('stdout closed');
+    });
+    errorSpy.mockImplementation(() => {
+      throw new Error('stderr closed');
+    });
+
+    expect(() => logWarnSafe('Webhook', 'anything')).not.toThrow();
   });
 });

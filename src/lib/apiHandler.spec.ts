@@ -32,7 +32,7 @@ import {
   ServiceUnavailableError,
   ValidationError,
 } from './errors';
-import { apiHandler } from './apiHandler';
+import { apiHandler, resetRefusedCallThrottleForTests } from './apiHandler';
 
 const MARKER = 'SECRET_INTERNAL';
 
@@ -197,14 +197,23 @@ describe('apiHandler error disclosure', () => {
 
   describe('refused webhook and cron calls (fix-webhook-ignore-logging)', () => {
     const AUTH_MESSAGE = 'Assinatura ausente ou inválida.';
+    const FAKE_CPF = '529.982.247-25';
+    const FAKE_EMAIL = 'ana.fake@example.com';
+    const FAKE_JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.c2lnbmF0dXJlLWZha2U';
+    const BODY_MARKER = 'RAW_BODY_MARKER';
+    const BODY = JSON.stringify({ marker: BODY_MARKER, taxId: FAKE_CPF, email: FAKE_EMAIL, token: FAKE_JWT });
+    const WINDOW_MS = 60_000;
     let warnSpy: jest.SpyInstance;
 
     beforeEach(() => {
+      jest.useFakeTimers({ now: new Date('2026-11-25T12:00:00Z') });
+      resetRefusedCallThrottleForTests();
       warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     });
 
     afterEach(() => {
       warnSpy.mockRestore();
+      jest.useRealTimers();
     });
 
     function requestTo(url: string, headers: Record<string, string> = {}, method = 'POST') {
@@ -212,13 +221,14 @@ describe('apiHandler error disclosure', () => {
         method,
         url,
         headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
-        text: async () => 'RAW_BODY_MARKER',
+        text: async () => BODY,
+        json: async () => JSON.parse(BODY),
       } as unknown as Parameters<ReturnType<typeof apiHandler>>[0];
     }
 
-    async function refuse(url: string, headers: Record<string, string> = {}) {
+    async function refuse(url: string, headers: Record<string, string> = {}, thrown: unknown = new AuthenticationError(AUTH_MESSAGE)) {
       const handler = apiHandler(async () => {
-        throw new AuthenticationError(AUTH_MESSAGE);
+        throw thrown;
       });
       return (await handler(requestTo(url, headers))) as unknown as { status: number; body: Record<string, unknown> };
     }
@@ -227,10 +237,18 @@ describe('apiHandler error disclosure', () => {
       return warnSpy.mock.calls.map((call) => call.map(String).join(' '));
     }
 
+    it('the stubbed request really carries a CPF, an e-mail and a JWT in its body', async () => {
+      const req = requestTo('http://localhost/api/webhooks/x');
+      const text = await req.text();
+
+      for (const value of [FAKE_CPF, FAKE_EMAIL, FAKE_JWT, BODY_MARKER]) expect(text).toContain(value);
+      expect(await req.json()).toMatchObject({ taxId: FAKE_CPF, email: FAKE_EMAIL, token: FAKE_JWT });
+    });
+
     it.each([
       ['a webhook, with the secret in its query', 'http://localhost/api/webhooks/x?token=SECRET', '/api/webhooks/x'],
       ['a cron route', 'http://localhost/api/cron/y', '/api/cron/y'],
-    ])('a 401 on %s writes one warning with the path, status and constant message, response unchanged', async (_label, url, path) => {
+    ])('a 401 on %s writes one warning with the path, status and reason code, response unchanged', async (_label, url, path) => {
       const res = await refuse(url);
 
       expect(res.status).toBe(401);
@@ -238,10 +256,28 @@ describe('apiHandler error disclosure', () => {
       expect(lines()).toHaveLength(1);
       expect(lines()[0]).toContain(path);
       expect(lines()[0]).toContain('401');
-      expect(lines()[0]).toContain(AUTH_MESSAGE);
+      expect(lines()[0]).toContain('reason=AUTHENTICATION_ERROR');
+      expect(lines()[0]).not.toContain(AUTH_MESSAGE);
       expect(lines()[0]).not.toContain('SECRET');
       expect(lines()[0]).not.toContain('?');
       expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    it('logs the typed log-only reason, never the message, and the response stays identical', async () => {
+      const plain = await refuse('http://localhost/api/webhooks/x');
+      resetRefusedCallThrottleForTests();
+      const withReason = await refuse(
+        'http://localhost/api/webhooks/x',
+        {},
+        new AuthenticationError('message that must not be logged', 'AUTHENTICATION_ERROR', 'secret-mismatch'),
+      );
+
+      expect(lines()).toHaveLength(2);
+      expect(lines()[1]).toContain('reason=secret-mismatch');
+      expect(lines()[1]).not.toContain('must not be logged');
+      expect(withReason.status).toBe(plain.status);
+      expect(withReason.body).toEqual({ error: 'message that must not be logged', code: 'AUTHENTICATION_ERROR' });
+      expect(JSON.stringify(withReason)).not.toContain('secret-mismatch');
     });
 
     it('a 401 on an admin route writes no warning', async () => {
@@ -251,35 +287,41 @@ describe('apiHandler error disclosure', () => {
       expect(warnSpy).not.toHaveBeenCalled();
     });
 
-    it('another client error on a webhook path (400, 404) writes no warning here', async () => {
-      const handler = apiHandler(async () => {
-        throw new ValidationError('Dados inválidos.');
-      });
-      const res = (await handler(requestTo('http://localhost/api/webhooks/x'))) as unknown as { status: number };
+    it.each([
+      ['400', new ValidationError('Dados inválidos.'), 400],
+      ['404', new NotFoundError('Pedido não encontrado.'), 404],
+    ])('another client error on a webhook path (%s) writes no warning here, whatever the request carries', async (_label, thrown, status) => {
+      const res = await refuse(
+        'http://localhost/api/webhooks/x?token=SECRET',
+        { authorization: 'Bearer abc123def', 'x-signature': 'sig_fake_9876' },
+        thrown,
+      );
 
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(status);
       expect(warnSpy).not.toHaveBeenCalled();
     });
 
     it('the line never carries a header, the body or personal data, and is the same for any payload', async () => {
       const plain = await refuse('http://localhost/api/webhooks/x');
+      resetRefusedCallThrottleForTests();
       const loaded = await refuse('http://localhost/api/webhooks/x?token=SECRET&cpf=529.982.247-25', {
         authorization: 'Bearer abc123def',
         'x-signature': 'sig_fake_9876',
         'x-webhook-secret': 'hook_secret_fake',
-        cookie: 'session=ana@example.com',
+        cookie: `session=${FAKE_EMAIL}`,
         'content-type': 'application/json',
       });
 
       expect(loaded).toEqual(plain);
       expect(lines()).toHaveLength(2);
       expect(lines()[1]).toBe(lines()[0]);
-      for (const value of ['abc123def', 'sig_fake_9876', 'hook_secret_fake', 'ana@example.com', '529.982.247-25', 'RAW_BODY_MARKER']) {
-        expect(lines().join('\n')).not.toContain(value);
+      const logged = lines().join('\n');
+      for (const value of ['abc123def', 'sig_fake_9876', 'hook_secret_fake', FAKE_EMAIL, FAKE_CPF, FAKE_JWT, BODY_MARKER, 'SECRET']) {
+        expect(logged).not.toContain(value);
       }
     });
 
-    it('a log that throws never changes the response', async () => {
+    it('a log that throws never changes the response, and leaves one constant fallback line', async () => {
       warnSpy.mockImplementation(() => {
         throw new Error('stdout closed');
       });
@@ -288,6 +330,62 @@ describe('apiHandler error disclosure', () => {
 
       expect(res.status).toBe(401);
       expect(res.body).toEqual({ error: AUTH_MESSAGE, code: 'AUTHENTICATION_ERROR' });
+      expect(errorSpy.mock.calls).toEqual([['[Log] failed to write a warning']]);
+    });
+
+    describe('throttle: one line per method, path and reason per minute', () => {
+      it('logs the first refusal, holds back the repeats, and the next window carries the count', async () => {
+        const first = await refuse('http://localhost/api/cron/y');
+        for (let i = 0; i < 5; i++) {
+          jest.advanceTimersByTime(1_000);
+          const repeat = await refuse('http://localhost/api/cron/y');
+          expect(repeat).toEqual(first);
+        }
+
+        expect(lines()).toHaveLength(1);
+        expect(lines()[0]).not.toContain('suppressed');
+
+        jest.advanceTimersByTime(WINDOW_MS);
+        await refuse('http://localhost/api/cron/y');
+
+        expect(lines()).toHaveLength(2);
+        expect(lines()[1]).toContain('suppressed=5');
+
+        jest.advanceTimersByTime(WINDOW_MS);
+        await refuse('http://localhost/api/cron/y');
+
+        expect(lines()).toHaveLength(3);
+        expect(lines()[2]).not.toContain('suppressed');
+      });
+
+      it('distinct reasons, paths and methods on the same endpoint never hide each other', async () => {
+        const url = 'http://localhost/api/webhooks/x';
+        await refuse(url, {}, new AuthenticationError(AUTH_MESSAGE, 'AUTHENTICATION_ERROR', 'secret-mismatch'));
+        await refuse(url, {}, new AuthenticationError(AUTH_MESSAGE, 'AUTHENTICATION_ERROR', 'signature-mismatch'));
+        await refuse('http://localhost/api/webhooks/other', {}, new AuthenticationError(AUTH_MESSAGE, 'AUTHENTICATION_ERROR', 'secret-mismatch'));
+        const handler = apiHandler(async () => {
+          throw new AuthenticationError(AUTH_MESSAGE, 'AUTHENTICATION_ERROR', 'secret-mismatch');
+        });
+        await handler(requestTo(url, {}, 'GET'));
+
+        expect(lines()).toHaveLength(4);
+        // And a repeat of any of them is held back.
+        await refuse(url, {}, new AuthenticationError(AUTH_MESSAGE, 'AUTHENTICATION_ERROR', 'signature-mismatch'));
+        expect(lines()).toHaveLength(4);
+      });
+
+      it('a flood of distinct paths stays bounded: a capped number of lines, then one shared overflow key', async () => {
+        for (let i = 0; i < 300; i++) await refuse(`http://localhost/api/cron/path-${i}`);
+
+        // The cap of tracked keys (100, one of them the shared overflow key) bounds the lines per window.
+        expect(lines().length).toBeLessThanOrEqual(100);
+        expect(lines().length).toBeGreaterThan(1);
+
+        jest.advanceTimersByTime(WINDOW_MS);
+        await refuse('http://localhost/api/cron/path-0');
+
+        expect(lines()[lines().length - 1]).toContain('path-0');
+      });
     });
   });
 

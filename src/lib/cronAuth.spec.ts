@@ -26,6 +26,18 @@ describe('requireCronAuth (fix-env-secret-hardening)', () => {
     expect(() => requireCronAuth(req('/api/cron/x', { authorization: `Bearer ${SECRET}` }))).not.toThrow();
   });
 
+  it('a wrong bearer carries the log-only reason cron-secret-mismatch (fix-webhook-ignore-logging)', () => {
+    let thrown: unknown;
+    try {
+      requireCronAuth(req('/api/cron/x', { authorization: 'Bearer wrong' }));
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(AuthenticationError);
+    expect((thrown as AuthenticationError).logReason).toBe('cron-secret-mismatch');
+  });
+
   it('rejects the secret when it only travels in the query string', () => {
     expect(() => requireCronAuth(req(`/api/cron/x?secret=${SECRET}`))).toThrow(AuthenticationError);
   });

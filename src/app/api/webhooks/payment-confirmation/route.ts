@@ -2,8 +2,8 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/apiHandler';
-import { AuthenticationError, InfrastructureError, ValidationError } from '@/lib/errors';
-import { logWarn } from '@/lib/log';
+import { AuthenticationError, ConflictError, InfrastructureError, NotFoundError, ValidationError } from '@/lib/errors';
+import { logWarnSafe } from '@/lib/log';
 import { isValidAbacatePaySignature } from '@/services/payments/abacatepay-webhook-signature';
 import { PaymentConfirmationService } from '@/services/payments/payment-confirmation.service';
 import { FulfilmentOrchestrator } from '@/services/orders/fulfilmentOrchestrator';
@@ -36,19 +36,34 @@ const payloadSchema = z.object({
 
 const WEBHOOK_PATH = '/api/webhooks/payment-confirmation';
 
-type RefusalReason = 'bad-json' | 'schema-mismatch' | 'event-not-handled' | 'missing-external-id';
+type RefusalReason =
+  | 'bad-json'
+  | 'schema-mismatch'
+  | 'event-not-handled'
+  | 'missing-external-id'
+  | 'order-not-found'
+  | 'order-without-pix-charge'
+  | 'payment-not-confirmed';
+
+/** The reason for an error `confirmFromWebhook` raises on purpose (404 or 409); anything else has none. */
+function confirmationRefusal(error: unknown): { status: number; reason: RefusalReason } | null {
+  if (error instanceof NotFoundError) return { status: error.statusCode, reason: 'order-not-found' };
+  if (error instanceof ConflictError && error.code === 'ORDER_WITHOUT_PIX_CHARGE') {
+    return { status: error.statusCode, reason: 'order-without-pix-charge' };
+  }
+  if (error instanceof ConflictError && error.code === 'PAYMENT_NOT_CONFIRMED') {
+    return { status: error.statusCode, reason: 'payment-not-confirmed' };
+  }
+  return null;
+}
 
 /**
  * One warning for a delivery we reject or acknowledge without acting on (`fix-webhook-ignore-logging`).
- * Only a fixed reason, the status and the constant path: never the body, a header, the secret or the
- * signature. Best-effort, so a failing log cannot change the response.
+ * Only a fixed reason, the status and the constant path: never the body, an order id, a header, the secret
+ * or the signature. Best-effort (`logWarnSafe`), so a failing log cannot change the response.
  */
 function logRefusal(status: number, reason: RefusalReason): void {
-  try {
-    logWarn('Webhook', `POST ${WEBHOOK_PATH} status=${status} reason=${reason}`);
-  } catch {
-    // The response is the contract; the log is not.
-  }
+  logWarnSafe('Webhook', `POST ${WEBHOOK_PATH} status=${status} reason=${reason}`);
 }
 
 function timingSafeEqualStrings(a: string, b: string): boolean {
@@ -84,13 +99,13 @@ export const POST = apiHandler(async (req: NextRequest) => {
 
   const provided = req.headers.get('x-webhook-secret');
   if (!provided || !timingSafeEqualStrings(provided, secret)) {
-    throw new AuthenticationError('Assinatura ausente ou inválida.');
+    throw new AuthenticationError('Assinatura ausente ou inválida.', 'AUTHENTICATION_ERROR', 'secret-mismatch');
   }
 
   // One read: the signature is checked over exactly the bytes that are parsed (D3).
   const rawBody = await req.text();
   if (!isValidAbacatePaySignature(rawBody, req.headers.get('x-webhook-signature'))) {
-    throw new AuthenticationError('Assinatura ausente ou inválida.');
+    throw new AuthenticationError('Assinatura ausente ou inválida.', 'AUTHENTICATION_ERROR', 'signature-mismatch');
   }
 
   let json: unknown;
@@ -114,7 +129,17 @@ export const POST = apiHandler(async (req: NextRequest) => {
   }
 
   // Approves only after AbacatePay's API reports the order's own stored charge as paid (D5).
-  const { order, changed } = await PaymentConfirmationService.confirmFromWebhook(externalId);
+  let confirmed: Awaited<ReturnType<typeof PaymentConfirmationService.confirmFromWebhook>>;
+  try {
+    confirmed = await PaymentConfirmationService.confirmFromWebhook(externalId);
+  } catch (error) {
+    // A 404 or 409 here is a completed payment we refuse to act on: leave the reason, then rethrow the
+    // same error (the response is unchanged). Anything else, 5xx included, is logged by `apiHandler`.
+    const refusal = confirmationRefusal(error);
+    if (refusal) logRefusal(refusal.status, refusal.reason);
+    throw error;
+  }
+  const { order, changed } = confirmed;
 
   // Best-effort fulfilment pipeline (quote relock, shipment draft, NF-e
   // emission) — never blocks the webhook's 200; each step's own failure is

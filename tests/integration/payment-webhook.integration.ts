@@ -4,6 +4,7 @@ import { db } from '@/prisma/db';
 import { AuthService } from '@/services/auth.service';
 import type { OrderStatus } from '@/lib/constants/order-status';
 import { hashPassword } from '@/lib/auth/password';
+import { resetRefusedCallThrottleForTests } from '@/lib/apiHandler';
 import { POST as webhookPOST } from '@/app/api/webhooks/payment-confirmation/route';
 import { PATCH as adminOrderPATCH } from '@/app/api/admin/orders/[id]/route';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
@@ -58,6 +59,8 @@ const originalSecret = process.env.ABACATEPAY_WEBHOOK_SECRET;
 beforeEach(async () => {
   process.env.ABACATEPAY_WEBHOOK_SECRET = SECRET;
   process.env.MOCK_DADOSJAH = '1';
+  // The refused-call warning is throttled per process: earlier 401 cases in this file must not hide this one's line.
+  resetRefusedCallThrottleForTests();
   __resetCacheForTests();
   // relock/emitForOrder now fail closed via assertConfigured() (see
   // launch-readiness-seeding) — give the fulfilment pipeline a complete,
@@ -266,6 +269,7 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
     const lines = warn.filter((line) => line.includes('/api/webhooks/payment-confirmation'));
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('401');
+    expect(lines[0]).toContain('reason=secret-mismatch');
     expect(lines[0]).not.toContain('wrong-secret');
     expect(lines[0]).not.toContain('webhookSecret');
     expect(lines[0]).not.toContain(orderId);
