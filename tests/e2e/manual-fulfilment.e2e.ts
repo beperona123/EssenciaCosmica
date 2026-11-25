@@ -175,7 +175,7 @@ async function seedOrder(tag = 'a'): Promise<string> {
 }
 
 // A different valid-format chave for the failed-emission scenario, so the two tests never share one.
-const FAILED_FLOW_CHAVE = '35261011222333000181550010000000201123456781';
+const FAILED_FLOW_CHAVE = '35261011222333000181550010000000401123456789';
 
 /**
  * A test's own fixed chave, freed before it attaches: the attach refuses a chave any document records, and a

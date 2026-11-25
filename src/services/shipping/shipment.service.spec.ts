@@ -627,6 +627,69 @@ describe('ShipmentService', () => {
       expect(results).toEqual([expect.objectContaining({ ok: false, error: 'NFE_EMISSION_FAILED', message: expect.stringMatching(/\S+/) })]);
     });
 
+    // fix-manual-nfe-chave-check-digit: the stored manual chave is checked again before any label is bought.
+    describe('the manual NF-e chave preflight', () => {
+      const INVALID_CHAVE_DETAIL =
+        'A chave de acesso da NF-e não é válida (o dígito verificador não confere). Confira se o arquivo XML é o da nota certa.';
+      const VALID_CHAVE = `${'3'.repeat(43)}6`;
+
+      it.each([
+        ['a wrong check digit', '3'.repeat(44)],
+        ['fewer than 44 digits', '3'.repeat(43)],
+      ])('refuses a stored MANUAL chave with %s: task detail is the fixed sentence, no cart, no wallet spent', async (_label, chave) => {
+        mockGetActiveDocument.mockResolvedValue({ id: 'fiscal-1', status: 'AUTHORIZED', source: 'MANUAL', chave, numero: '123' });
+        mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': ormChain(shipmentFixture()) }, 'id');
+        mockDb.orm.public.Order.where = byKey({ 'order-1': ormChain(orderFixture()) }, 'id');
+
+        const results = await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+
+        expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.objectContaining({ orderId: 'order-1', detail: INVALID_CHAVE_DETAIL }));
+        expect(results).toEqual([expect.objectContaining({ ok: false, error: 'SHIPMENT_EXCEPTION', message: INVALID_CHAVE_DETAIL })]);
+        expect(INVALID_CHAVE_DETAIL).not.toMatch(/\d|SHIPMENT|CHAVE_/);
+        expect(mockCreateCart).not.toHaveBeenCalled();
+        expect(mockCheckout).not.toHaveBeenCalled();
+      });
+
+      it('does not count a refused shipment against the wallet or label slots of the next one', async () => {
+        mockGetActiveDocument.mockImplementation(async (orderId: string) =>
+          orderId === 'order-1'
+            ? { id: 'fiscal-1', status: 'AUTHORIZED', source: 'MANUAL', chave: '3'.repeat(44), numero: '1' }
+            : { id: 'fiscal-2', status: 'AUTHORIZED', source: 'MANUAL', chave: VALID_CHAVE, numero: '2' },
+        );
+        mockDb.orm.public.Shipment.where = byKey(
+          { 'shipment-1': ormChain(shipmentFixture()), 'shipment-2': ormChain(shipmentFixture({ id: 'shipment-2', orderId: 'order-2' })) },
+          'id',
+        );
+        mockDb.orm.public.Order.where = byKey(
+          { 'order-1': ormChain(orderFixture()), 'order-2': ormChain(orderFixture({ id: 'order-2' })) },
+          'id',
+        );
+
+        const results = await ShipmentService.dispatch(['shipment-1', 'shipment-2'], { actorUserId: 'admin-1' });
+
+        expect(results.find((r) => r.shipmentId === 'shipment-1')).toEqual(expect.objectContaining({ ok: false, error: 'SHIPMENT_EXCEPTION' }));
+        expect(mockRaise).not.toHaveBeenCalledWith('WALLET_LOW_BALANCE', expect.anything());
+        expect(mockRaise).not.toHaveBeenCalledWith('LABEL_CAP_REACHED', expect.anything());
+      });
+
+      it('lets a valid MANUAL chave and a non-manual mock chave through to the carrier', async () => {
+        for (const doc of [
+          { id: 'fiscal-1', status: 'AUTHORIZED', source: 'MANUAL', chave: VALID_CHAVE, numero: '123' },
+          { id: 'fiscal-1', status: 'AUTHORIZED', source: 'PROVIDER', chave: 'mock-chave-order-1', numero: '123' },
+        ]) {
+          mockCreateCart.mockClear();
+          mockGetActiveDocument.mockResolvedValue(doc);
+          mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': ormChain(shipmentFixture()) }, 'id');
+          mockDb.orm.public.Order.where = byKey({ 'order-1': ormChain(orderFixture()) }, 'id');
+
+          await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+
+          expect(mockRaise).not.toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.objectContaining({ detail: INVALID_CHAVE_DETAIL }));
+          expect(mockCreateCart).toHaveBeenCalled();
+        }
+      });
+    });
+
     it('is a no-op for a shipment already LABEL_PURCHASED — no second cart/checkout', async () => {
       mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': ormChain(shipmentFixture({ status: 'LABEL_PURCHASED' })) }, 'id');
 

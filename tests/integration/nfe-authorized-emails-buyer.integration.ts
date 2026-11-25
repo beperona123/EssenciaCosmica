@@ -17,7 +17,7 @@ import { NFE_PROC_CHAVE, danfePdfBytes, nfeProcXml } from '../nfeProcFixture';
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
 const CRON_SECRET = process.env.CRON_SECRET!;
-const REPLACEMENT_CHAVE = '35261011222333000181550010000000201123456782';
+const REPLACEMENT_CHAVE = '35261011222333000181550010000000201123456786';
 
 interface CapturedBrevoEmail {
   to: Array<{ email: string }>;

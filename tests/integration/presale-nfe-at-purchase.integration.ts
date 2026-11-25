@@ -299,7 +299,7 @@ describe('Pre-sale NF-e emission on separation (DB integration)', () => {
     const pendingRows = (await pendingRes.json()).data as Array<{ id: string; nfeState?: string }>;
     expect(pendingRows.find((r) => r.id === orderId)?.nfeState).toBe('ERROR');
 
-    const attachChave = '35261011222333000181550010000000301123456789';
+    const attachChave = '35261011222333000181550010000000301123456782';
     const attachRes = await uploadManual(token, orderId, attachChave);
     expect(attachRes.status).toBe(201);
 
