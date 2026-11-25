@@ -15,9 +15,12 @@ const mockDb = {
   raw: {
     sql: jest.fn(() => ({
       returnsRow: () => ({ build: () => 'sql-plan' }),
+      affectedCount: () => ({ build: () => 'lock-plan' }),
     })),
   },
   runtime: jest.fn(() => ({ query: mockRuntimeQuery })),
+  // `AdminTaskService.raise` runs inside a transaction, on the same mocks.
+  transaction: jest.fn(),
 };
 jest.mock('@/prisma/db', () => ({ db: mockDb }));
 
@@ -170,7 +173,11 @@ describe('FiscalService', () => {
     mockDb.orm.public.AdminTask.create.mockImplementation(async (data: Record<string, unknown>) => data);
     mockDb.raw.sql.mockImplementation(() => ({
       returnsRow: () => ({ build: () => 'sql-plan' }),
+      affectedCount: () => ({ build: () => 'lock-plan' }),
     }));
+    mockDb.transaction.mockImplementation(async (fn: (tx: unknown) => unknown) =>
+      fn({ orm: mockDb.orm, execute: jest.fn() }),
+    );
     mockDb.runtime.mockImplementation(() => ({ query: mockRuntimeQuery }));
     mockRuntimeQuery.mockImplementation(async function* () {
       yield { lastNumero: 1 };
