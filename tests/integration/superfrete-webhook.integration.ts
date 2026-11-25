@@ -6,6 +6,7 @@ import { POST as webhookPOST } from '@/app/api/webhooks/superfrete/route';
 import type { OrderStatus } from '@/lib/constants/order-status';
 import { ShipmentService, buildShipmentEventDedupeKey } from '@/services/shipping/shipment.service';
 import { OrderService } from '@/services/orders/order.service';
+import { SuperFreteService } from '@/services/shipping/superfrete.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import { buildSuperFreteWebhookEvent, signSuperFreteWebhookBody } from '@/services/shipping/devShipmentSimulator';
 
@@ -208,6 +209,42 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
 
     const history = await db.orm.public.OrderStatusHistory.where({ orderId }).all();
     expect(history.filter((h) => h.status === 'SHIPPED')).toHaveLength(1);
+  });
+
+  it('SuperFrete generates the label by itself after order.released: the paid label can still be printed, and stays PRINTED', async () => {
+    const { superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED', { status: 'DRAFT' });
+    for (const name of ['order.released', 'order.generated']) {
+      const event = carrierEvent(name, superfreteOrderId);
+      expect((await call(event, sign(JSON.stringify(event)))).status).toBe(200);
+    }
+    const generated = await db.orm.public.Shipment.where({ superfreteOrderId }).first();
+    expect(generated).toMatchObject({ status: 'PRINTED', labelUrl: null });
+
+    const printTag = jest.spyOn(SuperFreteService, 'printTag').mockResolvedValue({ url: 'https://superfrete.test/label.pdf', raw: {} });
+    try {
+      const results = await ShipmentService.printLabels([generated!.id]);
+
+      expect(results).toEqual([{ shipmentId: generated!.id, ok: true, labelUrl: 'https://superfrete.test/label.pdf' }]);
+      expect(printTag).toHaveBeenCalledWith([superfreteOrderId]);
+      const printed = await db.orm.public.Shipment.where({ superfreteOrderId }).first();
+      expect(printed).toMatchObject({ status: 'PRINTED', labelUrl: 'https://superfrete.test/label.pdf' });
+    } finally {
+      printTag.mockRestore();
+    }
+  });
+
+  it('does not print a shipment already POSTED', async () => {
+    const { superfreteOrderId } = await seedOrderWithShipment('SHIPPED', { status: 'POSTED' });
+    const shipment = await db.orm.public.Shipment.where({ superfreteOrderId }).first();
+    const printTag = jest.spyOn(SuperFreteService, 'printTag').mockResolvedValue({ url: 'https://superfrete.test/label.pdf', raw: {} });
+    try {
+      const results = await ShipmentService.printLabels([shipment!.id]);
+
+      expect(results).toEqual([expect.objectContaining({ ok: false, error: 'NOT_PRINTABLE' })]);
+      expect(printTag).not.toHaveBeenCalled();
+    } finally {
+      printTag.mockRestore();
+    }
   });
 
   it('acknowledges an event for an unknown superfreteOrderId (and no matching tag) without writing anything', async () => {

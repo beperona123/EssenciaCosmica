@@ -83,6 +83,8 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
   const [isPrinting, setIsPrinting] = useState(false);
   const [isChecking, setIsChecking] = useState(false);
   const checkingRef = useRef(false);
+  const dispatchingRef = useRef(false);
+  const printingRef = useRef(false);
 
   const fetchOptions = () => {
     axios.get('/api/admin/packaging').then((res) => setOptions(res.data.data)).catch(() => {});
@@ -178,7 +180,10 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
     }
   };
 
+  /** One dispatch request at a time: two clicks in the same tick would leave an unpaid cart at SuperFrete. */
   const dispatch = async () => {
+    if (dispatchingRef.current) return;
+    dispatchingRef.current = true;
     setIsDispatching(true);
     try {
       const res = await axios.post('/api/admin/shipments/dispatch', { shipmentIds: [shipment.id] });
@@ -221,18 +226,28 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
       appToast.error(apiErrorMessage(err, 'Erro ao despachar envio.'));
       onReload();
     } finally {
+      dispatchingRef.current = false;
       setIsDispatching(false);
     }
   };
 
   const printLabel = async () => {
+    if (printingRef.current) return;
+    printingRef.current = true;
     setIsPrinting(true);
     try {
       const res = await axios.post(`/api/admin/shipments/${shipment.id}/print`);
       const result = res.data.data;
       if (result?.ok) {
-        onShipmentChange({ ...shipment, status: 'PRINTED', labelUrl: result.labelUrl ?? shipment.labelUrl });
+        // Only a bought label moves on to PRINTED: a shipment that is already PRINTED (or past it) keeps its status.
+        onShipmentChange({
+          ...shipment,
+          status: shipment.status === 'LABEL_PURCHASED' ? 'PRINTED' : shipment.status,
+          labelUrl: result.labelUrl ?? shipment.labelUrl,
+        });
         appToast.success('Etiqueta impressa com sucesso.');
+        // The click's snapshot may be older than the server (a webhook can move the shipment on meanwhile).
+        onReload();
       } else {
         const errorContent = (
           <div className="flex flex-col gap-1">
@@ -253,6 +268,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao imprimir etiqueta.'));
     } finally {
+      printingRef.current = false;
       setIsPrinting(false);
     }
   };
@@ -261,6 +277,9 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
   const hasLabel = Boolean(shipment.superfreteOrderId);
   const isOpen = DISPATCHABLE_SHIPMENT_STATUSES.has(shipment.status);
   const awaitingConfirmation = isOpen && hasLabel;
+  /** SuperFrete may generate the label by itself (`order.generated`), so PRINTED with no file is still printable. */
+  const canPrint =
+    shipment.status === 'LABEL_PURCHASED' || (shipment.status === 'PRINTED' && hasLabel && !shipment.labelUrl);
   /** The packages are editable, and confirmable, only until a label is bought for them. */
   const canEditPackaging = isOpen && !hasLabel;
   const dispatchBlockedReason = !packagingConfirmed
@@ -490,7 +509,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
             </Typography>
           </Button>
         )}
-        {shipment.status === 'LABEL_PURCHASED' && (
+        {canPrint && (
           <Button variant="outline" size="sm" disabled={isPrinting} onClick={printLabel}>
             <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
               {isPrinting ? 'Imprimindo...' : 'Imprimir etiqueta'}

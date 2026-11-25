@@ -250,6 +250,9 @@ const SIDE_STATUSES = new Set(['CANCELLED', 'EXPIRED', 'UNDELIVERED', 'RETURNED'
 /** No longer worth polling — `reconcileOpenShipments` skips these. */
 const TERMINAL_SHIPMENT_STATUSES = new Set(['DELIVERED', 'CANCELLED', 'EXPIRED', 'RETURNED']);
 
+/** Statuses whose label may be printed (`PRINTED` because SuperFrete can generate the label by itself). */
+const PRINTABLE_SHIPMENT_STATUSES = new Set<string>(['LABEL_PURCHASED', 'PRINTED']);
+
 const RECONCILE_CONCURRENCY = 5;
 
 /** SuperFrete states that mean a paid label exists, so a recorded dispatch can track it (manual-fulfilment D4). */
@@ -890,13 +893,17 @@ export class ShipmentService {
     return false;
   }
 
-  /** `/tag/print` for `LABEL_PURCHASED` shipments, moving each to `PRINTED`. */
+  /**
+   * `/tag/print` for `LABEL_PURCHASED` shipments, moving each to `PRINTED`. SuperFrete may generate the label by
+   * itself (`order.generated` moves the shipment to `PRINTED` with no file), so a `PRINTED` one with a label is
+   * printable too: it stays `PRINTED`. POSTED and later are never printed.
+   */
   static async printLabels(shipmentIds: string[]): Promise<PrintResult[]> {
     const results: PrintResult[] = [];
 
     for (const shipmentId of shipmentIds) {
       const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
-      if (!shipment || shipment.status !== 'LABEL_PURCHASED' || !shipment.superfreteOrderId) {
+      if (!shipment || !PRINTABLE_SHIPMENT_STATUSES.has(shipment.status) || !shipment.superfreteOrderId) {
         const { message, actionUrl } = dispatchResultMessage('NOT_PRINTABLE');
         results.push({ shipmentId, ok: false, error: 'NOT_PRINTABLE', message, actionUrl });
         continue;
@@ -907,7 +914,7 @@ export class ShipmentService {
         const label = { id: shipmentId, superfreteOrderId: shipment.superfreteOrderId };
         const stored = await db.orm.public.Shipment.where(label).updateAll({ labelUrl: printed.url, updatedAt: new Date() });
         if (stored.length === 0) throw new InfrastructureError('Falha ao atualizar envio após impressão da etiqueta.');
-        // A webhook may have moved it past PRINTED while SuperFrete generated the PDF.
+        // A webhook may have moved it past PRINTED while SuperFrete generated the PDF; a PRINTED one is never rewritten.
         await this.claimStatus(shipment, shipment.superfreteOrderId, 'PRINTED', { status: 'PRINTED', updatedAt: new Date() });
         results.push({ shipmentId, ok: true, labelUrl: printed.url });
       } catch {
