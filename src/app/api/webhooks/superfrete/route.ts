@@ -132,7 +132,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
   }
 
   // A stored event never applied is the provider's retry of a delivery that crashed after the insert.
-  await ShipmentService.applyCarrierEvent(shipment.id, eventId, { name, data }, { retry: duplicate });
+  await ShipmentService.applyCarrierEvent(shipment.id, eventId, { name, data }, { retry: duplicate, source: 'WEBHOOK' });
 
   return NextResponse.json({ ok: true }, { status: 200 });
 });

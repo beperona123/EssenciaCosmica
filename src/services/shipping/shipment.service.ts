@@ -165,11 +165,18 @@ const UNPAID_LABEL_AFTER_MS = 10 * 60 * 1000;
 /** Refusals that don't say whether the wallet was debited: request timeout, and "already bought". */
 const AMBIGUOUS_CHECKOUT_STATUSES = new Set([408, 409]);
 
+/** The title of the task that says a paid label is no longer linked to its shipment (shared by the raise and by the checks that must not overwrite it). */
+const paidLabelTaskTitle = (superfreteOrderId: string) => `A etiqueta ${superfreteOrderId} foi paga na SuperFrete mas não ficou ligada ao envio`;
+
 function isAwaitingConfirmation(shipment: { status: string; superfreteOrderId?: string | null }): boolean {
   return OPEN_SHIPMENT_STATUSES.has(shipment.status) && Boolean(shipment.superfreteOrderId);
 }
 
-/** Whether SuperFrete surely refused the payment; anything else may have debited the wallet. */
+/**
+ * Whether the checkout failed with a 4xx other than 408/409. The label of such a failure is released so the shipment
+ * can be dispatched again, but the code alone does not prove the wallet is untouched (which 4xx are certain refusals
+ * is the open question of `fix-checkout-refusal-ambiguity`): a bulk dispatch reads the wallet again to learn it.
+ */
 function isCheckoutRefused(err: unknown): boolean {
   const status = err instanceof ExternalServiceError ? err.provider?.status : undefined;
   return status !== undefined && status >= 400 && status < 500 && !AMBIGUOUS_CHECKOUT_STATUSES.has(status);
@@ -177,9 +184,10 @@ function isCheckoutRefused(err: unknown): boolean {
 
 /**
  * Errors of a purchase that certainly debited nothing because it failed before the payment was sent. A
- * bulk dispatch gives the balance and label slot it counted for the order back; any other failure (a
- * refused checkout included: the refusal's cause is not known to leave the wallet untouched) may have
- * paid, so its share stays counted and the next order is deferred rather than risking a second debit.
+ * bulk dispatch gives the balance and label slot it counted for the order back; any other failure may have
+ * paid, so its share stays counted and the next order is deferred rather than risking a second debit. A
+ * refused checkout (`isCheckoutRefused`) is not in this set either: the dispatch reads the wallet again and
+ * counts what SuperFrete reports, and keeps the share counted when that read fails.
  */
 const NOTHING_BOUGHT = new WeakSet<object>();
 
@@ -534,7 +542,9 @@ export class ShipmentService {
    * batch. See `shipment-fulfilment` spec "Dispatch buys the label under
    * preflight guards".
    */
-  static async dispatch(shipmentIds: string[], opts: { actorUserId: string }): Promise<DispatchResult[]> {
+  static async dispatch(requestedIds: string[], opts: { actorUserId: string }): Promise<DispatchResult[]> {
+    // One result and one purchase per shipment, whatever the caller listed twice.
+    const shipmentIds = [...new Set(requestedIds)];
     if (shipmentIds.length === 0) return [];
 
     try {
@@ -721,6 +731,17 @@ export class ShipmentService {
         if (typeof err === 'object' && err !== null && NOTHING_BOUGHT.has(err)) {
           remainingBalance += estimatedCost;
           remainingLabels += 1;
+        } else if (isCheckoutRefused(err)) {
+          // The refusal does not say whether the wallet was left untouched: the next orders are counted from what
+          // SuperFrete reports now. A timed-out payment may not be in it yet: SuperFrete itself then refuses without
+          // balance. When it cannot be read, the share stays counted and the next order is deferred.
+          try {
+            const fresh = await SuperFreteService.getUser();
+            remainingBalance = fresh.balance;
+            remainingLabels = fresh.limits.shipmentsAvailable;
+          } catch (readErr) {
+            logError('shipment.service', `Could not read the SuperFrete wallet after it refused the payment of shipment ${shipmentId}`, readErr);
+          }
         }
         if (err instanceof ConflictError && err.code === 'PACKAGING_CHANGED') {
           const task = await AdminTaskService.raise('PACKAGING_NOT_CONFIRMED', {
@@ -758,12 +779,13 @@ export class ShipmentService {
     fiscalDocument: { id: string; chave: string; numero?: string | null },
     dispatchIdempotencyKey: string,
   ): Promise<{ trackingCode: string | null; superfreteOrderId: string | null; awaitingConfirmation: boolean }> {
-    const stage = { paymentSent: false };
+    const stage = { paymentSent: false, contested: false };
     try {
       return await this.buyLabelSteps(shipment, order, fiscalDocument, dispatchIdempotencyKey, stage);
     } catch (err) {
-      // Only a failure before the payment was sent surely debited nothing.
-      if (!stage.paymentSent) nothingBought(err);
+      // Only a failure before the payment was sent surely debited nothing, and not one that lost the shipment
+      // to a change this dispatch cannot see into (another dispatch may be paying for it).
+      if (!stage.paymentSent && !stage.contested) nothingBought(err);
       throw err;
     }
   }
@@ -773,7 +795,7 @@ export class ShipmentService {
     order: Record<string, unknown>,
     fiscalDocument: { id: string; chave: string; numero?: string | null },
     dispatchIdempotencyKey: string,
-    stage: { paymentSent: boolean },
+    stage: { paymentSent: boolean; contested: boolean },
   ): Promise<{ trackingCode: string | null; superfreteOrderId: string | null; awaitingConfirmation: boolean }> {
     const config = await getStoreConfig();
     const packages = await db.orm.public.ShipmentPackage.where({ shipmentId: shipment.id as string }).all();
@@ -843,6 +865,7 @@ export class ShipmentService {
         if (current && current.packagingConfirmedAt !== confirmedAt) {
           throw new ConflictError('A embalagem mudou durante o despacho. Confirme a embalagem de novo.', 'PACKAGING_CHANGED');
         }
+        stage.contested = true;
         throw new ConflictError('O envio mudou durante o despacho. Recarregue a página.');
       }
       return { trackingCode: current.trackingCode, superfreteOrderId: null, awaitingConfirmation: isAwaitingConfirmation(current) };
@@ -1254,7 +1277,7 @@ export class ShipmentService {
     shipmentId: string,
     eventId: string,
     event: CarrierEvent,
-    opts: { retry?: boolean } = {},
+    opts: { retry?: boolean; source?: ShipmentEventSource } = {},
   ): Promise<void> {
     let shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
     if (!shipment) throw new NotFoundError('Envio não encontrado.');
@@ -1329,14 +1352,19 @@ export class ShipmentService {
     const { claimed, status: statusNow } = claim;
     // An undelivered shipment keeps its status for a repeated undelivered or an expiry, and still owes the task.
     const stillUndelivered = statusNow === 'UNDELIVERED' && (mapped === 'UNDELIVERED' || mapped === 'EXPIRED');
+    // Only a webhook is a new report: the poll reads the same current state again and again, and says nothing new.
+    const fromWebhook = opts.source === 'WEBHOOK';
+    // An undelivered report for a shipment already cancelled or expired: the status stays, the carrier's report is not lost.
+    const lateUndelivered = fromWebhook && mapped === 'UNDELIVERED' && (statusNow === 'CANCELLED' || statusNow === 'EXPIRED');
     const alreadyPast = Boolean(opts.retry && !claimed && (isSideStatus
-      ? statusNow === mapped || stillUndelivered
+      ? statusNow === mapped || stillUndelivered || lateUndelivered
       : statusNow === mapped || (HAPPY_PATH_RANK[statusNow] ?? -1) >= (HAPPY_PATH_RANK[mapped] ?? Infinity)));
-    // A genuinely new report on a shipment that is already undelivered: the flag is set under the label and
-    // status it was decided on, and only that write raises the task, so a concurrent change raises nothing.
-    const reportedAgain = !opts.retry && !claimed && stillUndelivered
+    // A genuinely new webhook report on a shipment that is already undelivered (or cancelled, or expired): the flag
+    // is set under the label and status it was decided on, and only that write raises the task, so a concurrent
+    // change raises nothing.
+    const reportedAgain = fromWebhook && !opts.retry && !claimed && (stillUndelivered || lateUndelivered)
       && (await db.orm.public.Shipment
-        .where({ id: shipment.id, superfreteOrderId: label, status: 'UNDELIVERED' })
+        .where({ id: shipment.id, superfreteOrderId: label, status: statusNow })
         .updateAll({ exceptionFlaggedAt: new Date(), updatedAt: new Date() })).length > 0;
     if (claimed || alreadyPast || reportedAgain) {
       if (isSideStatus) {
@@ -1432,6 +1460,14 @@ export class ShipmentService {
   /** Unlinks a label that stayed unconfirmed, and tells the admin to dispatch again. Whether the shipment moved is the return value. */
   private static async releaseUnpaidLabel(shipment: Record<string, unknown>, superfreteOrderId: string, detail: string): Promise<boolean> {
     if (!(await this.releaseLabel(shipment.id as string, superfreteOrderId))) return false;
+    // "Dispatch again" must not replace what is already known better: an open task that the label proved paid, or a
+    // shipment that holds a label again. A task or a link made between this check and the raise is not seen (D24).
+    const paidTask = await db.orm.public.AdminTask
+      .where({ type: 'SHIPMENT_EXCEPTION', shipmentId: shipment.id as string, title: paidLabelTaskTitle(superfreteOrderId), status: 'OPEN' })
+      .first();
+    if (paidTask) return true;
+    const relinked = await db.orm.public.Shipment.where({ id: shipment.id as string }).first();
+    if (relinked?.superfreteOrderId) return true;
     await AdminTaskService.raise('SHIPMENT_EXCEPTION', {
       orderId: shipment.orderId as string,
       shipmentId: shipment.id as string,
@@ -1453,6 +1489,12 @@ export class ShipmentService {
       .where({ type: 'SHIPMENT_EXCEPTION', shipmentId: shipment.id as string, title })
       .first();
     if (settled) return;
+    // `raise` rewrites the open task of a shipment: another one that is open now says something else, and is not
+    // overwritten. The sweep raises this one on a later pass, once that task is closed.
+    const otherOpen = await db.orm.public.AdminTask
+      .where({ type: 'SHIPMENT_EXCEPTION', shipmentId: shipment.id as string, status: 'OPEN' })
+      .first();
+    if (otherOpen) return;
     await AdminTaskService.raise('SHIPMENT_EXCEPTION', {
       orderId: shipment.orderId as string,
       shipmentId: shipment.id as string,
@@ -1476,7 +1518,9 @@ export class ShipmentService {
       if (!unknown && waitedPastUnpaidWindow && err instanceof ExternalServiceError && err.provider?.status === 404) {
         // A 404 whose body is not the known "order not found" one: the label is NOT released (it may be paid),
         // but every sweep would fail on it silently, so the admin is told once to look at the SuperFrete panel.
-        await this.raiseUnrecognisedLabelTask(shipment, superfreteOrderId);
+        await this.raiseUnrecognisedLabelTask(shipment, superfreteOrderId).catch((taskErr: unknown) => {
+          logError('shipment.service', `Could not raise the task for the label ${superfreteOrderId} SuperFrete does not recognise (shipment ${shipment.id})`, taskErr);
+        });
       }
       if (!unknown || !waitedPastUnpaidWindow) throw err;
       return this.releaseUnpaidLabel(
@@ -1517,7 +1561,7 @@ export class ShipmentService {
 
     const before = shipment.status as string;
     try {
-      await this.applyCarrierEvent(shipment.id as string, eventId, carrierEvent, { retry: duplicate });
+      await this.applyCarrierEvent(shipment.id as string, eventId, carrierEvent, { retry: duplicate, source: 'POLL' });
     } catch (err) {
       // The label proved paid but the shipment lost it meanwhile: later sweeps skip a shipment with no label,
       // so nothing would ever tell the admin. `raise` updates an open task of the same shipment in place, so this
@@ -1526,8 +1570,10 @@ export class ShipmentService {
         await AdminTaskService.raise('SHIPMENT_EXCEPTION', {
           orderId: shipment.orderId as string,
           shipmentId: shipment.id as string,
-          title: `A etiqueta ${superfreteOrderId} foi paga na SuperFrete mas não ficou ligada ao envio`,
+          title: paidLabelTaskTitle(superfreteOrderId),
           detail: 'Não despache de novo: pagar outra etiqueta duplica o custo. Confira o painel da SuperFrete. Se a encomenda já foi postada com essa etiqueta, use "Despachei por fora" na página do pedido, em "Etiqueta da SuperFrete", com o ID dela.',
+        }).catch((taskErr: unknown) => {
+          logError('shipment.service', `Could not raise the task for the paid label ${superfreteOrderId} that left shipment ${shipment.id}`, taskErr);
         });
       }
       throw err;

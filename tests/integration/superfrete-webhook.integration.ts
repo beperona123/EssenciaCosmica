@@ -569,6 +569,45 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
       expect(await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION' }).all()).toHaveLength(2);
     });
 
+    it('does not raise a task again when the poll reads that the shipment is still undelivered after the admin resolved the first (review round 4, A)', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      await deliver(postedEvent(superfreteOrderId));
+      await deliver(carrierEvent('order.undelivered', superfreteOrderId, { created_at: '2026-09-18T12:00:00.000Z' }));
+      const open = await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION', status: 'OPEN' }).all();
+      expect(open).toHaveLength(1);
+      await db.orm.public.AdminTask.where({ id: open[0]!.id }).updateAll({ status: 'RESOLVED' });
+      const flaggedAt = (await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.exceptionFlaggedAt;
+      expect(flaggedAt).toBeTruthy();
+
+      const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockImplementation(async (id) => ({ id, status: 'undelivered', trackingCode: null, raw: { updated_at: '2026-09-19T12:00:00.000Z' } }));
+      try {
+        await ShipmentService.reconcileOpenShipments([orderId]);
+      } finally {
+        info.mockRestore();
+      }
+
+      const shipment = await db.orm.public.Shipment.where({ superfreteOrderId }).first();
+      expect(shipment?.status).toBe('UNDELIVERED');
+      expect(new Date(shipment?.exceptionFlaggedAt as string | Date).getTime()).toBe(new Date(flaggedAt as string | Date).getTime());
+      expect(await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION' }).all()).toHaveLength(1);
+    });
+
+    it('raises the exception for an undelivered webhook that reaches a cancelled shipment, and stays silent for a delivered one (review round 4, B)', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      await deliver(postedEvent(superfreteOrderId));
+      await deliver(carrierEvent('order.cancelled', superfreteOrderId, { canceled_at: '2026-09-18T12:00:00.000Z' }));
+      const [first] = await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION', status: 'OPEN' }).all();
+      await db.orm.public.AdminTask.where({ id: first!.id }).updateAll({ status: 'RESOLVED' });
+
+      const late = carrierEvent('order.undelivered', superfreteOrderId, { created_at: '2026-09-19T12:00:00.000Z' });
+      expect((await deliver(late)).status).toBe(200);
+      expect((await deliver(late)).status).toBe(200); // the same delivery again is a duplicate
+
+      expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('CANCELLED');
+      expect(await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION', status: 'OPEN' }).all()).toHaveLength(1);
+      expect(await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION' }).all()).toHaveLength(2);
+    });
+
     it('applies two simultaneous deliveries of the same event once', async () => {
       const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
       const event = postedEvent(superfreteOrderId);
