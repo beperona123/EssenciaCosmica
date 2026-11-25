@@ -535,6 +535,40 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
       expect(await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_RETURNED' }).all()).toHaveLength(1);
     });
 
+    it.each([
+      ['order.undelivered', 'undelivered'],
+      ['order.expired', 'expired'],
+    ])('does not move a delivered shipment to %s, and raises nothing (review round 3, D20)', async (name) => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      await deliver(postedEvent(superfreteOrderId));
+      await deliver(carrierEvent('order.delivered', superfreteOrderId, { delivered_at: '2026-09-20T12:00:00.000Z' }));
+
+      expect((await deliver(carrierEvent(name, superfreteOrderId, { created_at: '2026-09-21T12:00:00.000Z' }))).status).toBe(200);
+
+      const shipment = await db.orm.public.Shipment.where({ superfreteOrderId }).first();
+      expect(shipment?.status).toBe('DELIVERED');
+      expect(shipment?.exceptionFlaggedAt ?? null).toBeNull();
+      expect(await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION' }).all()).toHaveLength(0);
+    });
+
+    it('raises a new operator task when a genuinely new undelivered event arrives for an undelivered shipment (review round 3, D21)', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      await deliver(postedEvent(superfreteOrderId));
+      await deliver(carrierEvent('order.undelivered', superfreteOrderId, { created_at: '2026-09-18T12:00:00.000Z' }));
+      const open = await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION', status: 'OPEN' }).all();
+      expect(open).toHaveLength(1);
+      await db.orm.public.AdminTask.where({ id: open[0]!.id }).updateAll({ status: 'RESOLVED' });
+
+      const again = carrierEvent('order.undelivered', superfreteOrderId, { created_at: '2026-09-19T12:00:00.000Z' });
+      expect((await deliver(again)).status).toBe(200);
+      // The same delivery repeated is a duplicate: it raises nothing more.
+      expect((await deliver(again)).status).toBe(200);
+
+      expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('UNDELIVERED');
+      expect(await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION', status: 'OPEN' }).all()).toHaveLength(1);
+      expect(await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION' }).all()).toHaveLength(2);
+    });
+
     it('applies two simultaneous deliveries of the same event once', async () => {
       const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
       const event = postedEvent(superfreteOrderId);

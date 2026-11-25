@@ -246,8 +246,6 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
           labelUrl: result.labelUrl ?? shipment.labelUrl,
         });
         appToast.success('Etiqueta impressa com sucesso.');
-        // The click's snapshot may be older than the server (a webhook can move the shipment on meanwhile).
-        onReload();
       } else {
         const errorContent = (
           <div className="flex flex-col gap-1">
@@ -270,6 +268,9 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
     } finally {
       printingRef.current = false;
       setIsPrinting(false);
+      // After every outcome: the click's snapshot may be older than the server (a webhook can move the
+      // shipment on meanwhile), and a refused or failed print may have changed the label's state there.
+      onReload();
     }
   };
 

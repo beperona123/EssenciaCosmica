@@ -547,6 +547,20 @@ describe('ShipmentEnvioCard', () => {
       await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
     });
 
+    it.each([
+      ['SuperFrete refuses the print', () => mockedAxios.post.mockResolvedValueOnce({ data: { data: { shipmentId: 'shipment-1', ok: false, error: 'PRINT_FAILED', message: 'Falha ao imprimir etiqueta na SuperFrete.' } } })],
+      ['the request throws', () => mockedAxios.post.mockRejectedValueOnce(new Error('network'))],
+    ])('re-reads the order exactly once when %s, because the label may have changed server-side', async (_outcome, arrange) => {
+      arrange();
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment({ ...generated, status: 'LABEL_PURCHASED' })} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Imprimir etiqueta' }));
+
+      await waitFor(() => expect(appToast.error).toHaveBeenCalled());
+      await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+    });
+
     it('two clicks in the same tick on "Imprimir etiqueta" send one request', async () => {
       let resolve: (value: unknown) => void = () => undefined;
       mockedAxios.post.mockReturnValueOnce(new Promise((r) => { resolve = r; }));

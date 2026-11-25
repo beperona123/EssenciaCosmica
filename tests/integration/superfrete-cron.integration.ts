@@ -6,6 +6,7 @@ import { db } from '@/prisma/db';
 import { GET as cronGET } from '@/app/api/cron/shipment-reconcile/route';
 import { ExternalServiceError } from '@/lib/errors';
 import { ShipmentService } from '@/services/shipping/shipment.service';
+import { AdminTaskService } from '@/services/admin/admin-task.service';
 
 const SECRET = 'test-cron-secret-shipment-reconcile';
 const originalSecret = process.env.CRON_SECRET;
@@ -261,6 +262,87 @@ describe('GET /api/cron/shipment-reconcile (DB integration)', () => {
         expect((await db.orm.public.Shipment.where({ orderId }).first())?.superfreteOrderId).toBeTruthy();
         expect(await db.orm.public.AdminTask.where({ orderId }).all()).toHaveLength(0);
       } finally {
+        info.mockRestore();
+        errors.mockRestore();
+      }
+    });
+
+    it('raises one plain operator task, keeps the label and never reopens a resolved one when SuperFrete answers 404 without the not-found code (review round 3)', async () => {
+      const unrecognised = new ExternalServiceError('Falha ao comunicar com a SuperFrete.', {
+        provider: { provider: 'SuperFrete', operation: 'getOrderInfo', status: 404 },
+      });
+      const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockRejectedValue(unrecognised);
+      const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const orderId = await seedOrderWithShipment({ status: 'DRAFT', updatedAt: hoursAgo(11 / 60) });
+        const before = await db.orm.public.Shipment.where({ orderId }).first();
+        await call(SECRET);
+        await call(SECRET);
+        const kept = await db.orm.public.Shipment.where({ orderId }).first();
+        expect(kept?.superfreteOrderId).toBe(before?.superfreteOrderId);
+        const tasks = await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION' }).all();
+        expect(tasks).toHaveLength(1);
+        expect(tasks[0]?.detail).toMatch(/painel da SuperFrete/);
+        expect(tasks[0]?.detail).toContain(before!.superfreteOrderId!);
+        expect(`${tasks[0]?.title} ${tasks[0]?.detail}`).not.toMatch(/404|ExternalServiceError|getOrderInfo/);
+
+        await db.orm.public.AdminTask.where({ id: tasks[0]!.id }).updateAll({ status: 'RESOLVED' });
+        await call(SECRET);
+        expect(await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION' }).all()).toHaveLength(1);
+        expect((await db.orm.public.Shipment.where({ orderId }).first())?.superfreteOrderId).toBe(before?.superfreteOrderId);
+      } finally {
+        info.mockRestore();
+        errors.mockRestore();
+      }
+    });
+
+    /** The label is released by someone else between the poll's read and its claim. */
+    function releasedWhilePolling(shipmentId: string) {
+      return jest.spyOn(SuperFreteService, 'getOrderInfo').mockImplementation(async (id) => {
+        await db.orm.public.Shipment.where({ id: shipmentId }).updateAll({ superfreteOrderId: null, status: 'DRAFT' });
+        return { id, status: 'released', trackingCode: null, raw: {} };
+      });
+    }
+
+    it('adopts the paid label again, with no operator task, when it was released while the poll applied it (review round 3)', async () => {
+      const orderId = await seedOrderWithShipment({ status: 'DRAFT', updatedAt: hoursAgo(3 / 60) });
+      const seeded = await db.orm.public.Shipment.where({ orderId }).first();
+      const info = releasedWhilePolling(seeded!.id);
+      try {
+        await call(SECRET);
+        const after = await db.orm.public.Shipment.where({ orderId }).first();
+        expect(after?.superfreteOrderId).toBe(seeded?.superfreteOrderId);
+        expect(after?.status).toBe('LABEL_PURCHASED');
+        expect(await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION' }).all()).toHaveLength(0);
+      } finally {
+        info.mockRestore();
+      }
+    });
+
+    it('replaces the open "dispatch again" task with one that says the label is paid, when the poll cannot link it (review round 3)', async () => {
+      const orderId = await seedOrderWithShipment({ status: 'DRAFT', updatedAt: hoursAgo(3 / 60) });
+      const seeded = await db.orm.public.Shipment.where({ orderId }).first();
+      const label = seeded!.superfreteOrderId!;
+      await AdminTaskService.raise('SHIPMENT_EXCEPTION', {
+        orderId,
+        shipmentId: seeded!.id,
+        title: 'Etiqueta liberada',
+        detail: 'Despache de novo para comprar outra etiqueta.',
+      });
+      const info = releasedWhilePolling(seeded!.id);
+      const find = jest.spyOn(ShipmentService, 'findForCarrierEvent').mockResolvedValue(null);
+      const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        await call(SECRET);
+        expect((await db.orm.public.Shipment.where({ orderId }).first())?.superfreteOrderId).toBeNull();
+        const tasks = await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION' }).all();
+        expect(tasks).toHaveLength(1);
+        expect(tasks[0]?.title).toContain(label);
+        expect(tasks[0]?.title).toMatch(/paga na SuperFrete/);
+        expect(tasks[0]?.detail).toMatch(/Não despache de novo/);
+        expect(`${tasks[0]?.title} ${tasks[0]?.detail}`).not.toMatch(/SHIPMENT_LABEL_RELEASED|ServiceUnavailableError/);
+      } finally {
+        find.mockRestore();
         info.mockRestore();
         errors.mockRestore();
       }

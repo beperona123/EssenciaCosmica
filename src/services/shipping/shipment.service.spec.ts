@@ -32,6 +32,7 @@ const mockDb = {
       ShipmentPackage: { where: jest.fn(), create: jest.fn(), all: jest.fn() },
       ShipmentEvent: { where: jest.fn(), create: jest.fn() },
       Order: { where: jest.fn() },
+      AdminTask: { where: jest.fn() },
       PackagingOption: { where: jest.fn(), all: jest.fn(), create: jest.fn() },
       PackagingOptionProduct: { all: jest.fn() },
     },
@@ -439,6 +440,53 @@ describe('ShipmentService', () => {
         expect(results.find((r) => r.shipmentId === 'shipment-a')).toEqual(expect.objectContaining({ ok: false, error: 'SHIPMENT_EXCEPTION' }));
         expect(results.find((r) => r.shipmentId === 'shipment-b')).toEqual(expect.objectContaining({ ok: false, error: 'LABEL_CAP_REACHED' }));
         expect(mockCreateCart).toHaveBeenCalledTimes(1);
+      });
+
+      /** Room for both labels, a wallet for one: what the first order spent, or may have spent, decides the second. */
+      function walletForOne() {
+        const fixtures = twoOrders();
+        mockGetUser.mockResolvedValue({ balance: 10, limits: { shipmentsAvailable: 5 } });
+        return fixtures;
+      }
+
+      it.each([402, 400, 422])('keeps the balance spent when SuperFrete refuses the checkout with %s: the next order is deferred, no cart for it', async (status) => {
+        walletForOne();
+        mockCheckout.mockRejectedValueOnce(new ExternalServiceError('recusado', { provider: { provider: 'superfrete', operation: 'checkout', status } }));
+
+        const results = await ShipmentService.dispatch(['shipment-a', 'shipment-b'], { actorUserId: 'admin-1' });
+
+        expect(results.find((r) => r.shipmentId === 'shipment-a')).toEqual(expect.objectContaining({ ok: false, error: 'SHIPMENT_EXCEPTION' }));
+        expect(results.find((r) => r.shipmentId === 'shipment-b')).toEqual(expect.objectContaining({ ok: false, error: 'WALLET_LOW_BALANCE' }));
+        expect(mockCreateCart).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps the balance spent when a concurrent dispatch won the shipment (nothing was bought here, the winner spent the same wallet)', async () => {
+        const { chainA } = twoOrders({
+          first: [shipmentFixture({ id: 'shipment-a', orderId: 'order-a' }), shipmentFixture({ id: 'shipment-a', orderId: 'order-a', superfreteOrderId: 'sf-winner' })],
+        });
+        mockGetUser.mockResolvedValue({ balance: 10, limits: { shipmentsAvailable: 5 } });
+        chainA.update.mockResolvedValue(null); // the reservation matches nothing: another dispatch linked its label
+
+        const results = await ShipmentService.dispatch(['shipment-a', 'shipment-b'], { actorUserId: 'admin-1' });
+
+        expect(results.find((r) => r.shipmentId === 'shipment-a')).toEqual(expect.objectContaining({ ok: true }));
+        expect(results.find((r) => r.shipmentId === 'shipment-b')).toEqual(expect.objectContaining({ ok: false, error: 'WALLET_LOW_BALANCE' }));
+        expect(mockCheckout).not.toHaveBeenCalled();
+      });
+
+      it('reports the original provider error when unlinking the refused label fails too', async () => {
+        const { chainA } = walletForOne();
+        const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        mockCheckout.mockRejectedValueOnce(new ExternalServiceError('Pagamento recusado pela SuperFrete', { provider: { provider: 'superfrete', operation: 'checkout', status: 402 } }));
+        // The reservation matches, the unlink after the refusal fails.
+        chainA.update.mockResolvedValueOnce({ id: 'shipment-a' }).mockRejectedValueOnce(new Error('db fora do ar'));
+
+        const results = await ShipmentService.dispatch(['shipment-a'], { actorUserId: 'admin-1' });
+
+        expect(results).toEqual([expect.objectContaining({ ok: false, error: 'SHIPMENT_EXCEPTION', message: expect.stringContaining('Pagamento recusado pela SuperFrete') })]);
+        expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.objectContaining({ detail: 'Pagamento recusado pela SuperFrete' }));
+        expect(errorSpy.mock.calls.flat().join(' ')).toContain('shipment-a');
+        errorSpy.mockRestore();
       });
     });
 
@@ -918,6 +966,61 @@ describe('ShipmentService', () => {
       });
     });
 
+    describe('a shipment released from the event\'s label between the read and the claim', () => {
+      let warn: jest.SpyInstance;
+      let find: jest.SpyInstance;
+      beforeEach(() => {
+        warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        find = jest.spyOn(ShipmentService, 'findForCarrierEvent');
+      });
+      afterEach(() => { warn.mockRestore(); find.mockRestore(); });
+      const linked = { id: 'shipment-1', orderId: 'order-1', status: 'DRAFT', superfreteOrderId: 'sf-1' };
+      const released = { ...linked, superfreteOrderId: null };
+
+      it('adopts the paid label again and applies the event, instead of dropping it with a 200', async () => {
+        const { shipmentChain, eventChain } = mockShipmentAndEvent(linked);
+        // The first claim matches nothing (a release unlinked the label); the second one, under the adopted label, does.
+        shipmentChain.update.mockResolvedValueOnce(null);
+        shipmentChain.first.mockResolvedValueOnce(linked).mockResolvedValue(released);
+        find.mockResolvedValue(linked);
+
+        await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.released', data: { id: 'sf-1' } });
+
+        expect(find).toHaveBeenCalledWith({ name: 'order.released', superfreteOrderId: 'sf-1', orderId: 'order-1' });
+        expect(shipmentChain.update).toHaveBeenCalledTimes(2);
+        expect(shipmentChain.update).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'LABEL_PURCHASED', generatedAt: expect.any(Date) }));
+        expect(eventChain.update).toHaveBeenCalledWith({ normalizedStatus: 'LABEL_PURCHASED', orderStatusApplied: null });
+      });
+
+      it('throws the retriable error, and records nothing, when it is unlinked again and the shipment is still open and unlabelled', async () => {
+        const { shipmentChain, eventChain } = mockShipmentAndEvent(linked);
+        shipmentChain.update.mockResolvedValue(null);
+        shipmentChain.first.mockResolvedValueOnce(linked).mockResolvedValue(released);
+        find.mockResolvedValue(linked);
+
+        await expect(
+          ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.released', data: { id: 'sf-1' } }),
+        ).rejects.toMatchObject({ code: 'SHIPMENT_LABEL_RELEASED' });
+
+        expect(shipmentChain.update).toHaveBeenCalledTimes(2);
+        expect(eventChain.update).not.toHaveBeenCalled();
+      });
+
+      it('ignores the event, and records nothing, when the shipment holds another label by then', async () => {
+        const { shipmentChain, eventChain } = mockShipmentAndEvent(linked);
+        shipmentChain.update.mockResolvedValue(null);
+        shipmentChain.first.mockResolvedValueOnce(linked).mockResolvedValue({ ...linked, superfreteOrderId: 'sf-other' });
+
+        await expect(
+          ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.released', data: { id: 'sf-1' } }),
+        ).resolves.toBeUndefined();
+
+        expect(shipmentChain.update).toHaveBeenCalledTimes(1);
+        expect(find).not.toHaveBeenCalled();
+        expect(eventChain.update).not.toHaveBeenCalled();
+      });
+    });
+
     it("writes the status only under the event's own label", async () => {
       mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'DRAFT' });
 
@@ -956,13 +1059,59 @@ describe('ShipmentService', () => {
       expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.anything());
     });
 
+    it.each(['order.undelivered', 'order.expired'])('a new %s on an already undelivered shipment keeps the status but still flags the exception and raises the task', async (name) => {
+      const { shipmentChain, eventChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'UNDELIVERED' });
+
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name, data: { id: 'sf-1' } });
+
+      expect(mockDb.orm.public.Shipment.where).toHaveBeenCalledWith({ id: 'shipment-1', superfreteOrderId: 'sf-1', status: 'UNDELIVERED' });
+      expect(shipmentChain.update).toHaveBeenCalledTimes(1);
+      expect(shipmentChain.update).toHaveBeenCalledWith({ exceptionFlaggedAt: expect.any(Date), updatedAt: expect.any(Date) });
+      expect(mockRaise).toHaveBeenCalledTimes(1);
+      expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.objectContaining({ orderId: 'order-1', shipmentId: 'shipment-1' }));
+      expect(eventChain.update).toHaveBeenCalledWith({ normalizedStatus: name === 'order.expired' ? 'EXPIRED' : 'UNDELIVERED', orderStatusApplied: null });
+    });
+
+    it('raises no task for that repeated event when the shipment moved or was released meanwhile (the flag is guarded by label and status)', async () => {
+      const { shipmentChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'UNDELIVERED' });
+      shipmentChain.update.mockResolvedValue(null);
+
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.undelivered', data: { id: 'sf-1' } });
+
+      expect(mockRaise).not.toHaveBeenCalled();
+    });
+
+    it.each(['order.undelivered', 'order.expired'])('the retry of %s on an undelivered shipment writes nothing and raises the task its first attempt may have missed exactly once', async (name) => {
+      const { shipmentChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'UNDELIVERED' });
+
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name, data: { id: 'sf-1' } }, { retry: true });
+
+      expect(shipmentChain.update).not.toHaveBeenCalled();
+      expect(mockRaise).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['DELIVERED', 'order.undelivered'], ['DELIVERED', 'order.expired'],
+      ['RETURNED', 'order.undelivered'], ['RETURNED', 'order.expired'],
+      ['CANCELLED', 'order.undelivered'], ['CANCELLED', 'order.expired'],
+      ['EXPIRED', 'order.undelivered'], ['EXPIRED', 'order.expired'],
+    ])('a shipment already %s is not moved by a late %s, and no task is raised', async (current, name) => {
+      const { shipmentChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: current });
+
+      await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name, data: { id: 'sf-1' } });
+
+      expect(shipmentChain.update).not.toHaveBeenCalled();
+      expect(mockRaise).not.toHaveBeenCalled();
+    });
+
     it('an event whose label was released while it was being applied is not recorded as applied', async () => {
       const { shipmentChain, eventChain } = mockShipmentAndEvent({ id: 'shipment-1', orderId: 'order-1', status: 'PRINTED' });
-      // The claim finds nothing to update, and the shipment has since been released from this label.
+      // The claim finds nothing to update, and the shipment has since been released from this label and has
+      // moved on to another one (a released DRAFT is covered by "released between the read and the claim").
       shipmentChain.update.mockResolvedValue(null);
       shipmentChain.first
         .mockResolvedValueOnce({ id: 'shipment-1', orderId: 'order-1', status: 'PRINTED', superfreteOrderId: 'sf-1' })
-        .mockResolvedValueOnce({ id: 'shipment-1', orderId: 'order-1', status: 'DRAFT', superfreteOrderId: null });
+        .mockResolvedValue({ id: 'shipment-1', orderId: 'order-1', status: 'PRINTED', superfreteOrderId: 'sf-other' });
 
       await ShipmentService.applyCarrierEvent('shipment-1', 'event-1', { name: 'order.posted', data: { id: 'sf-1' } });
 
@@ -1175,6 +1324,101 @@ describe('ShipmentService', () => {
       expect(result).toEqual({ checked: 1, changed: 0 });
       expect(errorSpy).toHaveBeenCalled();
       errorSpy.mockRestore();
+    });
+  });
+
+  describe('reconcileOpenShipments: a label the poll cannot make sense of', () => {
+    const OLD = new Date(Date.now() - 60 * 60 * 1000);
+    const open = (overrides: Record<string, unknown> = {}) => ({ id: 's-open', orderId: 'order-open', status: 'DRAFT', superfreteOrderId: 'sf-open', updatedAt: OLD, ...overrides });
+    let errorSpy: jest.SpyInstance;
+    beforeEach(() => {
+      errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      mockDb.orm.public.ShipmentEvent.where.mockReturnValue(ormChain(null));
+      mockDb.orm.public.ShipmentEvent.create.mockResolvedValue({ id: 'event-poll-1' });
+      mockDb.orm.public.AdminTask.where.mockReturnValue(ormChain(null));
+    });
+    afterEach(() => errorSpy.mockRestore());
+
+    function mockShipment(row: Record<string, unknown>, now: Record<string, unknown> = row) {
+      const chain = ormChain(now);
+      mockDb.orm.public.Shipment.where = jest.fn().mockImplementation((query: Record<string, unknown>) => ('orderId' in query ? ormChain([row]) : chain));
+      return chain;
+    }
+    const http404 = () => new ExternalServiceError('Falha ao comunicar com a SuperFrete.', { provider: { provider: 'superfrete', operation: 'getOrderInfo', status: 404 } });
+
+    it('an unrecognised HTTP 404 on an unpaid label past the window keeps the label and raises a plain pt-BR task naming the order, once the poll fails', async () => {
+      const chain = mockShipment(open());
+      mockGetOrderInfo.mockRejectedValue(http404());
+
+      const result = await ShipmentService.reconcileOpenShipments(['order-open']);
+
+      expect(result).toEqual({ checked: 1, changed: 0 });
+      expect(chain.updateAll).not.toHaveBeenCalled();
+      expect(mockRaise).toHaveBeenCalledTimes(1);
+      const [type, input] = mockRaise.mock.calls[0] as [string, { title: string; detail: string; orderId: string; shipmentId: string }];
+      expect(type).toBe('SHIPMENT_EXCEPTION');
+      expect(input).toMatchObject({ orderId: 'order-open', shipmentId: 's-open', title: 'A SuperFrete não reconheceu a etiqueta sf-open deste envio' });
+      expect(input.detail).toContain('sf-open');
+      expect(input.detail).toMatch(/painel da SuperFrete/);
+      expect(`${input.title} ${input.detail}`).not.toMatch(/404|HTTP|SUPERFRETE_|EXTERNAL_|Falha ao comunicar/);
+      expect(errorSpy).toHaveBeenCalled(); // still rethrown: the sweep logs it
+    });
+
+    it('does not raise it again when the admin already resolved or dismissed that task', async () => {
+      mockShipment(open());
+      mockGetOrderInfo.mockRejectedValue(http404());
+      mockDb.orm.public.AdminTask.where.mockReturnValue(ormChain({ id: 'task-old', status: 'RESOLVED' }));
+
+      await ShipmentService.reconcileOpenShipments(['order-open']);
+
+      expect(mockRaise).not.toHaveBeenCalled();
+    });
+
+    it('raises for a later, different unrecognised label of the same shipment although the admin settled the task of the first one', async () => {
+      mockShipment(open({ superfreteOrderId: 'sf-b' }));
+      mockGetOrderInfo.mockRejectedValue(http404());
+      // Only the task of label A exists (resolved); a lookup that is not about label B finds it.
+      mockDb.orm.public.AdminTask.where.mockImplementation((query: Record<string, unknown>) =>
+        ormChain(String(query.title).includes('sf-b') ? null : { id: 'task-a', status: 'RESOLVED' }));
+
+      await ShipmentService.reconcileOpenShipments(['order-open']);
+
+      expect(mockRaise).toHaveBeenCalledTimes(1);
+      expect((mockRaise.mock.calls[0] as [string, { title: string }])[1].title).toContain('sf-b');
+    });
+
+    it.each([
+      ['inside the unpaid window', open({ updatedAt: new Date() })],
+      ['on a label that is no longer open', open({ status: 'POSTED' })],
+    ])('raises nothing for that 404 %s', async (_case, row) => {
+      mockShipment(row);
+      mockGetOrderInfo.mockRejectedValue(http404());
+
+      await ShipmentService.reconcileOpenShipments(['order-open']);
+
+      expect(mockRaise).not.toHaveBeenCalled();
+    });
+
+    it('names the paid label in a task when the poll finds it released from the shipment, because later sweeps skip a shipment with no label', async () => {
+      const find = jest.spyOn(ShipmentService, 'findForCarrierEvent').mockResolvedValue(null);
+      mockShipment(open({ updatedAt: new Date() }), open({ superfreteOrderId: null, updatedAt: new Date() }));
+      mockGetOrderInfo.mockResolvedValue({ id: 'sf-open', status: 'released', trackingCode: null, raw: { updated_at: '2026-09-17T10:00:00.000Z' } });
+
+      const result = await ShipmentService.reconcileOpenShipments(['order-open']);
+
+      expect(result).toEqual({ checked: 1, changed: 0 });
+      expect(mockRaise).toHaveBeenCalledTimes(1);
+      const [type, input] = mockRaise.mock.calls[0] as [string, { title: string; detail: string; shipmentId: string }];
+      expect(type).toBe('SHIPMENT_EXCEPTION');
+      expect(input.shipmentId).toBe('s-open');
+      expect(input.title).toBe('A etiqueta sf-open foi paga na SuperFrete mas não ficou ligada ao envio');
+      expect(input.detail).toMatch(/Não despache de novo/);
+      expect(input.detail).toMatch(/painel da SuperFrete/);
+      // Only the action the order page really offers: "Despachei por fora" with the SuperFrete id (no "ligue a etiqueta").
+      expect(input.detail).toContain('Despachei por fora');
+      expect(input.detail).toContain('Etiqueta da SuperFrete');
+      expect(input.detail).not.toMatch(/ligue a etiqueta/);
+      find.mockRestore();
     });
   });
 
