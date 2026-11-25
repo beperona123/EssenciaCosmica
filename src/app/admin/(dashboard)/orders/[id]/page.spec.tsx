@@ -180,6 +180,54 @@ describe('/admin/orders/[id] — re-reading a label waiting for SuperFrete', () 
     expect(screen.queryByText('Aguardando confirmação da SuperFrete')).not.toBeInTheDocument();
   });
 
+  it('re-reads the order again when a local change discards a read still in flight, once and without looping', async () => {
+    const post = (axios as unknown as { post: jest.Mock }).post;
+    post.mockReset();
+    post.mockResolvedValue({ data: { data: { status: 'PROCESSING' } } });
+    let reads = 0;
+    let answerOldRead!: () => void;
+    mockedAxios.get.mockImplementation((url: string) => {
+      if (url !== detail) return Promise.resolve({ data: { data: [] } });
+      reads += 1;
+      if (reads === 1) return Promise.resolve({ data: { data: order({ shipment: waiting }) } });
+      // "Verificar confirmação": slow. Its answer is discarded once the admin emits the NF-e.
+      if (reads === 2) return new Promise((resolve) => { answerOldRead = () => resolve({ data: { data: order({ shipment: waiting }) } }); });
+      return Promise.resolve({ data: { data: order({ shipment: { ...waiting, status: 'LABEL_PURCHASED' } }) } });
+    });
+
+    render(<OrderDetailPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Verificar confirmação' }));
+    await waitFor(() => expect(reads).toBe(2));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir NF-e' }));
+
+    // The discarded read's data is not lost: the order is read again.
+    await waitFor(() => expect(reads).toBe(3));
+    await waitFor(() => expect(screen.queryByText('Aguardando confirmação da SuperFrete')).not.toBeInTheDocument());
+    await act(async () => { answerOldRead(); });
+    expect(reads).toBe(3);
+    expect(screen.queryByText('Aguardando confirmação da SuperFrete')).not.toBeInTheDocument();
+  });
+
+  it('does not re-read the order after a local change when no read was in flight', async () => {
+    const post = (axios as unknown as { post: jest.Mock }).post;
+    post.mockReset();
+    post.mockResolvedValue({ data: { data: { status: 'PROCESSING' } } });
+    let reads = 0;
+    mockedAxios.get.mockImplementation((url: string) => {
+      if (url !== detail) return Promise.resolve({ data: { data: [] } });
+      reads += 1;
+      return Promise.resolve({ data: { data: order() } });
+    });
+
+    render(<OrderDetailPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Emitir NF-e' }));
+    await waitFor(() => expect(mockedToast.success).toHaveBeenCalled());
+    await act(async () => {});
+
+    expect(reads).toBe(1);
+  });
+
   it('tells the admin in plain Portuguese when the order cannot be re-read, and never shows the technical text', async () => {
     let reads = 0;
     mockedAxios.get.mockImplementation((url: string) => {

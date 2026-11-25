@@ -198,6 +198,39 @@ describe('ShipmentEnvioCard', () => {
     await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
   });
 
+  it.each(['LABEL_PURCHASED', 'PRINTED', 'POSTED', 'CANCELLED'] as const)(
+    'offers neither "Editar" nor "Confirmar embalagem" once the shipment is %s, even with no label of its own',
+    async (status) => {
+      render(
+        <ShipmentEnvioCard
+          orderId="order-1"
+          shipment={shipment({ status, superfreteOrderId: null, packagingConfirmedAt: null })}
+          blockedReason={null}
+          onShipmentChange={jest.fn()} onReload={jest.fn()}
+        />,
+      );
+
+      expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Confirmar embalagem' })).not.toBeInTheDocument();
+      await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    },
+  );
+
+  it('offers "Editar" and "Confirmar embalagem" while the shipment is open with no label', async () => {
+    render(
+      <ShipmentEnvioCard
+        orderId="order-1"
+        shipment={shipment({ status: 'QUOTE_LOCKED', superfreteOrderId: null, packagingConfirmedAt: null })}
+        blockedReason={null}
+        onShipmentChange={jest.fn()} onReload={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar embalagem' })).toBeInTheDocument();
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+  });
+
   it('refetches the packaging option list each time the picker is opened, not only once on mount', async () => {
     render(
       <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />,

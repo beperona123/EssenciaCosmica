@@ -261,6 +261,8 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
   const hasLabel = Boolean(shipment.superfreteOrderId);
   const isOpen = DISPATCHABLE_SHIPMENT_STATUSES.has(shipment.status);
   const awaitingConfirmation = isOpen && hasLabel;
+  /** The packages are editable, and confirmable, only until a label is bought for them. */
+  const canEditPackaging = isOpen && !hasLabel;
   const dispatchBlockedReason = !packagingConfirmed
     ? 'Confirme a embalagem antes de despachar.'
     : blockedReason;
@@ -326,7 +328,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                     </Typography>
                   )}
                 </div>
-                {!isEditing && !hasLabel && (
+                {!isEditing && canEditPackaging && (
                   <Button variant="outline" size="sm" onClick={() => startEdit(pkg)}>
                     <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
                       Editar
@@ -335,7 +337,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                 )}
               </div>
 
-              {isEditing && !hasLabel && (
+              {isEditing && canEditPackaging && (
                 <div className="space-y-3 bg-surface-container/20 p-3 rounded-md">
                   {!manualMode ? (
                     <div className="flex flex-col gap-1">
@@ -457,7 +459,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
       )}
 
       <div className="flex items-center gap-3 flex-wrap">
-        {!packagingConfirmed && !hasLabel && (
+        {!packagingConfirmed && canEditPackaging && (
           <Button variant="outline" size="sm" disabled={isConfirming} onClick={confirmPackaging}>
             <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
               {isConfirming ? 'Confirmando...' : 'Confirmar embalagem'}

@@ -518,8 +518,12 @@ describe('SuperFreteService', () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('marks a 404 as SUPERFRETE_NOT_FOUND, so a caller can tell an unknown id from an outage', async () => {
-      (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 404, json: async () => ({}) });
+    it('marks a 404 carrying SuperFrete\'s own "order not found" body as SUPERFRETE_NOT_FOUND, so a caller can tell an unknown id from an outage', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 404,
+        text: async () => '{"errors":{"orders.0":["Pedido não encontrado."]},"message":"Ocorreu um ou mais erros."}',
+      });
       await expect(SuperFreteService.getOrderInfo('sf-nope')).rejects.toMatchObject({ code: 'SUPERFRETE_NOT_FOUND' });
 
       (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 503, json: async () => ({}) });
@@ -535,6 +539,25 @@ describe('SuperFreteService', () => {
         text: async () => '{"errors":{"orders.0":["Pedido não encontrado."]},"message":"Ocorreu um ou mais erros."}',
       });
       await expect(SuperFreteService.getOrderInfo('SND-000006554')).rejects.toMatchObject({ code: 'SUPERFRETE_NOT_FOUND' });
+    });
+
+    it.each([
+      ['an HTML page from a proxy', '<html><body>404 Not Found</body></html>'],
+      ['an empty body', ''],
+      ['another JSON message', '{"message":"Rota não encontrada."}'],
+      ['another error about orders', '{"errors":{"orders.0":["Pedido já pago."]}}'],
+    ])('keeps a 404 with %s an EXTERNAL_SERVICE_ERROR: it must never release a label', async (_what, body) => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 404, text: async () => body });
+      await expect(SuperFreteService.getOrderInfo('sf-1')).rejects.toMatchObject({ code: 'EXTERNAL_SERVICE_ERROR' });
+    });
+
+    it('recognizes the not-found message whatever its case or accents, at the top level too', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 404,
+        text: async () => '{"message":"PEDIDO NAO ENCONTRADO"}',
+      });
+      await expect(SuperFreteService.getOrderInfo('sf-1')).rejects.toMatchObject({ code: 'SUPERFRETE_NOT_FOUND' });
     });
 
     it('recognizes the not-found message with an escaped accent too', async () => {

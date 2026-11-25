@@ -470,6 +470,34 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
       expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('DELIVERED');
     });
 
+    it('lets an undelivered shipment be delivered afterwards, with its order (D19)', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      await deliver(postedEvent(superfreteOrderId));
+      await deliver(carrierEvent('order.undelivered', superfreteOrderId, { created_at: '2026-09-18T12:00:00.000Z' }));
+      expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('UNDELIVERED');
+
+      expect((await deliver(carrierEvent('order.delivered', superfreteOrderId, { delivered_at: '2026-09-20T12:00:00.000Z' }))).status).toBe(200);
+
+      expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('DELIVERED');
+      expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('DELIVERED');
+    });
+
+    it('applies a retried returned event to an undelivered shipment and raises its task once (D19)', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      await deliver(postedEvent(superfreteOrderId));
+      await deliver(carrierEvent('order.undelivered', superfreteOrderId, { created_at: '2026-09-18T12:00:00.000Z' }));
+      const returned = carrierEvent('order.returned', superfreteOrderId, { created_at: '2026-09-19T12:00:00.000Z' });
+      jest.spyOn(ShipmentService, 'applyCarrierEvent').mockRejectedValueOnce(new Error('db down'));
+      expect((await deliver(returned)).status).toBeGreaterThanOrEqual(500);
+      jest.restoreAllMocks();
+
+      expect((await deliver(returned)).status).toBe(200);
+      expect((await deliver(returned)).status).toBe(200);
+
+      expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('RETURNED');
+      expect(await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_RETURNED' }).all()).toHaveLength(1);
+    });
+
     it('applies two simultaneous deliveries of the same event once', async () => {
       const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
       const event = postedEvent(superfreteOrderId);

@@ -211,9 +211,19 @@ export default function OrderDetailPage() {
   // Only the newest read of the order, or the newest local change to it, may set it: answers can arrive
   // out of order, and a slow one must not put back what a later action already changed.
   const orderSeqRef = useRef(0);
+  // How many reads of the order are still on their way, so a local change can tell whether it just
+  // discarded one (and read again once, so the page does not keep the state from before that read).
+  const readsInFlightRef = useRef(0);
+
+  /** Marks every read in flight as stale; true when there was one. The caller applies its change, then re-reads. */
+  const discardReadsInFlight = () => {
+    orderSeqRef.current += 1;
+    return readsInFlightRef.current > 0;
+  };
 
   useEffect(() => {
     const seq = ++orderSeqRef.current;
+    readsInFlightRef.current += 1;
     axios.get(`/api/admin/orders/${id}`)
       .then((res) => {
         if (seq !== orderSeqRef.current) return;
@@ -224,6 +234,7 @@ export default function OrderDetailPage() {
         if (seq === orderSeqRef.current) setLoadError(orderLoadErrorMessage(err));
       })
       .finally(() => {
+        readsInFlightRef.current -= 1;
         if (seq === orderSeqRef.current) setIsLoading(false);
       });
     // Leaving the order (or the page) drops whatever is still in flight.
@@ -233,6 +244,7 @@ export default function OrderDetailPage() {
   /** Re-reads the order after an action with side effects elsewhere on the page. */
   const reloadOrder = async () => {
     const seq = ++orderSeqRef.current;
+    readsInFlightRef.current += 1;
     try {
       const detail = await axios.get(`/api/admin/orders/${id}`);
       if (seq === orderSeqRef.current) {
@@ -241,6 +253,8 @@ export default function OrderDetailPage() {
       }
     } catch {
       if (seq === orderSeqRef.current) appToast.error('Não foi possível atualizar o pedido. Tente de novo.');
+    } finally {
+      readsInFlightRef.current -= 1;
     }
   };
 
@@ -289,10 +303,11 @@ export default function OrderDetailPage() {
     setIsEmittingNfe(true);
     try {
       const res = await axios.post(`/api/admin/orders/${id}/nfe`);
-      orderSeqRef.current += 1;
+      const discarded = discardReadsInFlight();
       setOrder((prev) =>
         prev ? { ...prev, fiscalDocument: { status: res.data.data.status, chave: null, xmlUrl: null, danfeUrl: null } } : null,
       );
+      if (discarded) void reloadOrder();
       appToast.success('Emissão da NF-e solicitada com sucesso.');
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao emitir NF-e.'));
@@ -306,8 +321,9 @@ export default function OrderDetailPage() {
     setIsCancelingNfe(true);
     try {
       const res = await axios.delete(`/api/admin/orders/${id}/nfe`, { data: { justificativa: nfeCancelReason } });
-      orderSeqRef.current += 1;
+      const discarded = discardReadsInFlight();
       setOrder((prev) => (prev ? { ...prev, fiscalDocument: res.data.data } : null));
+      if (discarded) void reloadOrder();
       appToast.success('NF-e cancelada com sucesso.');
       setNfeCancelReason('');
       setShowNfeCancelInput(false);
@@ -609,8 +625,9 @@ export default function OrderDetailPage() {
               ?? (order.openTasks.some((t) => t.type === 'PRE_SALE_ITEM_PENDING') ? 'Item em pré-venda impede o despacho.' : null)
           }
           onShipmentChange={(shipment) => {
-            orderSeqRef.current += 1;
+            const discarded = discardReadsInFlight();
             setOrder((prev) => (prev ? { ...prev, shipment } : null));
+            if (discarded) void reloadOrder();
           }}
           onReload={reloadOrder}
         />

@@ -342,8 +342,11 @@ async function readErrorBody(res: Response): Promise<string> {
 
 /**
  * SuperFrete answers an unknown order id with `400 {"errors":{"orders.0":["Pedido não
- * encontrado."]}}`, not 404 (manual-fulfilment D1, real-app QA). Parsed rather than
- * matched as text, so an escaped (`não`) or decomposed accent still counts.
+ * encontrado."]}}` (manual-fulfilment D1, real-app QA); a 404 is read the same way. Only that JSON
+ * body counts, as a message of `errors` or the top-level `message`, parsed rather than matched as
+ * text and compared without case or accents. Any other answer (an HTML page from a proxy, an empty
+ * body, another message) is an ordinary provider error: a caller that releases a label on "not found"
+ * must never do it on an outage (fix-superfrete-webhook-payload D18).
  */
 function isOrderNotFoundBody(body: string): boolean {
   let parsed: unknown;
@@ -352,11 +355,12 @@ function isOrderNotFoundBody(body: string): boolean {
   } catch {
     return false;
   }
-  const errors = (parsed as { errors?: unknown } | null)?.errors;
-  if (!errors || typeof errors !== 'object') return false;
-  return Object.values(errors as Record<string, unknown>)
-    .flat()
-    .some((msg) => typeof msg === 'string' && /pedido não encontrado/i.test(msg.normalize('NFC')));
+  if (!parsed || typeof parsed !== 'object') return false;
+  const { errors, message } = parsed as { errors?: unknown; message?: unknown };
+  const messages: unknown[] = [message];
+  if (errors && typeof errors === 'object') messages.push(...Object.values(errors as Record<string, unknown>).flat());
+  return messages.some((msg) => typeof msg === 'string'
+    && /^pedido nao encontrado\b/.test(msg.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()));
 }
 
 /** Shared request plumbing for the fulfilment methods below — see design D2. Not used by `calculate` (predates this). */
@@ -383,10 +387,10 @@ async function callApi(operation: string, method: 'GET' | 'POST', path: string, 
   }
 
   if (!res.ok) {
-    // An unknown id is SuperFrete saying it doesn't exist, not an outage: the
-    // recorded dispatch turns it into a validation error (manual-fulfilment D4).
+    // An unknown id is SuperFrete saying it doesn't exist, not an outage: the recorded dispatch turns it
+    // into a validation error (manual-fulfilment D4) and the poll may release an unpaid label (D18).
     const body = await readErrorBody(res);
-    const notFound = res.status === 404 || (operation === 'getOrderInfo' && isOrderNotFoundBody(body));
+    const notFound = operation === 'getOrderInfo' && isOrderNotFoundBody(body);
     throw await providerFailure(PROVIDER, operation, res, {
       message: 'Falha ao comunicar com a SuperFrete.',
       body,

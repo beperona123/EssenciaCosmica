@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { and, or } from '@prisma/orm-postgres/orm-client';
-import { ConflictError, ExternalServiceError, InfrastructureError, NotFoundError, ValidationError } from '@/lib/errors';
+import { ConflictError, ExternalServiceError, InfrastructureError, NotFoundError, ServiceUnavailableError, ValidationError } from '@/lib/errors';
 import { getTier, publicAppUrl } from '@/lib/env';
 import { get as getStoreConfig, assertConfigured } from '@/services/config/store-config.service';
 import { CORREIOS_BOUNDS } from './correiosBounds';
@@ -175,6 +175,18 @@ function isCheckoutRefused(err: unknown): boolean {
   return status !== undefined && status >= 400 && status < 500 && !AMBIGUOUS_CHECKOUT_STATUSES.has(status);
 }
 
+/**
+ * Errors of a purchase that certainly debited nothing (before `/checkout`, or refused by it). A bulk
+ * dispatch gives the balance and label slot it counted for the order back; any other failure may have
+ * paid, so its share stays counted and the next order is deferred rather than risking a second debit.
+ */
+const NOTHING_BOUGHT = new WeakSet<object>();
+
+function nothingBought<T>(err: T): T {
+  if (typeof err === 'object' && err !== null) NOTHING_BOUGHT.add(err);
+  return err;
+}
+
 export type ShipmentEventSource = 'WEBHOOK' | 'POLL' | 'MANUAL' | 'SYSTEM';
 
 /** A carrier event to map/apply — a webhook's event name and `data`, or a synthetic poll-derived one (`data.status` only, no `name`). */
@@ -248,8 +260,15 @@ function resolveMappedStatus(event: CarrierEvent): string | null {
   return EVENT_STATUS_MAP[raw.toLowerCase()] ?? null;
 }
 
-/** Monotonic: a side status is always writable; a happy-path status only if it ranks strictly past the current one. */
+/**
+ * `UNDELIVERED` is not final: the carrier tries again, so the parcel can still be delivered, returned or
+ * cancelled. Nothing else follows it (no happy-path step, no expiry, no second undelivered).
+ */
+const AFTER_UNDELIVERED = new Set(['DELIVERED', 'RETURNED', 'CANCELLED']);
+
+/** Monotonic: a side status is always writable (but after `UNDELIVERED`, see above); a happy-path status only if it ranks strictly past the current one. */
 function shouldWriteStatus(current: string, next: string): boolean {
+  if (current === 'UNDELIVERED') return AFTER_UNDELIVERED.has(next);
   if (SIDE_STATUSES.has(next)) return true;
   const currentRank = HAPPY_PATH_RANK[current];
   const nextRank = HAPPY_PATH_RANK[next];
@@ -675,6 +694,11 @@ export class ShipmentService {
           { id: fiscalDocument.id, chave: fiscalDocument.chave, numero: fiscalDocument.numero ?? undefined },
           idempotencyKeyFor(shipmentId),
         );
+        // Another dispatch had linked its own label: this one bought nothing.
+        if (outcome.superfreteOrderId === null) {
+          remainingBalance += estimatedCost;
+          remainingLabels += 1;
+        }
         results.push({
           shipmentId,
           ok: true,
@@ -691,6 +715,10 @@ export class ShipmentService {
           });
         }
       } catch (err) {
+        if (typeof err === 'object' && err !== null && NOTHING_BOUGHT.has(err)) {
+          remainingBalance += estimatedCost;
+          remainingLabels += 1;
+        }
         if (err instanceof ConflictError && err.code === 'PACKAGING_CHANGED') {
           const task = await AdminTaskService.raise('PACKAGING_NOT_CONFIRMED', {
             orderId: order.id as string,
@@ -726,6 +754,23 @@ export class ShipmentService {
     order: Record<string, unknown>,
     fiscalDocument: { id: string; chave: string; numero?: string | null },
     dispatchIdempotencyKey: string,
+  ): Promise<{ trackingCode: string | null; superfreteOrderId: string | null; awaitingConfirmation: boolean }> {
+    const stage = { paymentSent: false };
+    try {
+      return await this.buyLabelSteps(shipment, order, fiscalDocument, dispatchIdempotencyKey, stage);
+    } catch (err) {
+      // Nothing failed after the payment was sent, or it was refused: the wallet was not debited.
+      if (!stage.paymentSent) nothingBought(err);
+      throw err;
+    }
+  }
+
+  private static async buyLabelSteps(
+    shipment: Record<string, unknown>,
+    order: Record<string, unknown>,
+    fiscalDocument: { id: string; chave: string; numero?: string | null },
+    dispatchIdempotencyKey: string,
+    stage: { paymentSent: boolean },
   ): Promise<{ trackingCode: string | null; superfreteOrderId: string | null; awaitingConfirmation: boolean }> {
     const config = await getStoreConfig();
     const packages = await db.orm.public.ShipmentPackage.where({ shipmentId: shipment.id as string }).all();
@@ -801,10 +846,14 @@ export class ShipmentService {
     }
 
     let checkoutResult: SuperFreteCheckoutResult | undefined;
+    stage.paymentSent = true;
     try {
       [checkoutResult] = await SuperFreteService.checkout([cart.orderId]);
     } catch (err) {
-      if (isCheckoutRefused(err)) await this.releaseLabel(shipment.id as string, cart.orderId);
+      if (isCheckoutRefused(err)) {
+        await this.releaseLabel(shipment.id as string, cart.orderId);
+        nothingBought(err);
+      }
       throw err;
     }
 
@@ -1047,7 +1096,10 @@ export class ShipmentService {
     if (linked || !event.orderId) return linked;
 
     const shipment = await db.orm.public.Shipment.where({ orderId: event.orderId, type: 'ORIGINAL' }).first();
-    if (!shipment || shipment.superfreteOrderId) return null;
+    if (!shipment) return null;
+    // A concurrent event linked this very label between the two reads: it is this shipment's.
+    if (shipment.superfreteOrderId === event.superfreteOrderId) return shipment;
+    if (shipment.superfreteOrderId) return null;
 
     const mapped = resolveMappedStatus({ name: event.name, data: {} });
     if (!mapped) return shipment;
@@ -1088,7 +1140,9 @@ export class ShipmentService {
   ): Promise<{ claimed: boolean; status: ShipmentStatus; linked: boolean }> {
     let current: ShipmentStatus = shipment.status;
     const writable = (from: string) => {
-      if (opts.retry && SIDE_STATUSES.has(next) && (from === 'DELIVERED' || SIDE_STATUSES.has(from))) return false;
+      // From UNDELIVERED a retry may still land on DELIVERED, RETURNED or CANCELLED (`shouldWriteStatus`).
+      const settled = from === 'DELIVERED' || (SIDE_STATUSES.has(from) && from !== 'UNDELIVERED');
+      if (opts.retry && SIDE_STATUSES.has(next) && settled) return false;
       return shouldWriteStatus(from, next);
     };
     while (writable(current)) {
@@ -1143,6 +1197,38 @@ export class ShipmentService {
   }
 
   /**
+   * The event's label is not the one the shipment holds. Usually it belongs to another label and is
+   * ignored. But when the shipment has no label and is still open, it was released between the lookup
+   * that matched the event and this read (`releaseLabel`) while the label proved paid: the event adopts
+   * the label again, as it would have at the lookup. If that fails while the shipment is still open and
+   * unlabelled, the event is not applied and a retriable error makes the provider deliver it again; an
+   * event for a genuinely different label, or one that says nothing about a shipment without a label
+   * (unmapped, side status), is ignored. Returns the shipment to apply the event to, or null to ignore it.
+   */
+  private static async adoptReleasedLabel(
+    shipment: { id: string; orderId: string; status: string; superfreteOrderId: string | null },
+    label: string,
+    event: CarrierEvent,
+  ) {
+    const mapped = resolveMappedStatus(event);
+    const waiting = !shipment.superfreteOrderId && OPEN_SHIPMENT_STATUSES.has(shipment.status);
+    if (!waiting || !mapped || SIDE_STATUSES.has(mapped)) {
+      logWarn('shipment.service', `Carrier event ignored: SuperFrete order ${label} is not the label of shipment ${shipment.id}`);
+      return null;
+    }
+
+    const found = await this.findForCarrierEvent({ name: event.name ?? event.data.status ?? '', superfreteOrderId: label, orderId: shipment.orderId });
+    if (found && found.id === shipment.id && found.superfreteOrderId === label) return found;
+
+    const now = await db.orm.public.Shipment.where({ id: shipment.id }).first();
+    if (now && !now.superfreteOrderId && OPEN_SHIPMENT_STATUSES.has(now.status)) {
+      throw new ServiceUnavailableError('A etiqueta do envio mudou durante o processamento do evento; o provedor deve reenviá-lo.', { code: 'SHIPMENT_LABEL_RELEASED' });
+    }
+    logWarn('shipment.service', `Carrier event ignored: SuperFrete order ${label} is not the label of shipment ${shipment.id}`);
+    return null;
+  }
+
+  /**
    * Maps a carrier event to `ShipmentStatus` and applies it monotonically
    * (never backwards — see spec "Carrier events map monotonically to
    * shipment status"). `POSTED` sets `postedAt` and advances the order to
@@ -1159,15 +1245,20 @@ export class ShipmentService {
     event: CarrierEvent,
     opts: { retry?: boolean } = {},
   ): Promise<void> {
-    const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+    let shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
     if (!shipment) throw new NotFoundError('Envio não encontrado.');
 
     // Only the label the shipment holds can move it: an event of a released, replaced or unlinked label
     // says nothing about this shipment, and is not recorded as applied.
     const label = typeof event.data.id === 'string' && event.data.id ? event.data.id : null;
-    if (!label || label !== shipment.superfreteOrderId) {
-      logWarn('shipment.service', `Carrier event ignored: SuperFrete order ${label ?? '(none)'} is not the label of shipment ${shipmentId}`);
+    if (!label) {
+      logWarn('shipment.service', `Carrier event ignored: it carries no SuperFrete order, so it is not the label of shipment ${shipmentId}`);
       return;
+    }
+    if (label !== shipment.superfreteOrderId) {
+      const adopted = await this.adoptReleasedLabel(shipment, label, event);
+      if (!adopted) return;
+      shipment = adopted;
     }
 
     await this.saveCarrierTracking(shipment.id, event);
@@ -1198,6 +1289,11 @@ export class ShipmentService {
     // change). What it owes is decided from the status the shipment has AFTER the claim attempt, because
     // another event can move it between the read above and the write.
     const { claimed, status: statusNow, linked } = await this.claimStatus(shipment, label, mapped, updates, opts);
+    // Released from this label while the event was being applied: it says nothing now, and is not recorded as applied.
+    if (!linked) {
+      logWarn('shipment.service', `Carrier event ignored: shipment ${shipmentId} was released from SuperFrete order ${label} while it was applied`);
+      return;
+    }
     const alreadyPast = Boolean(opts.retry && !claimed && linked && (isSideStatus
       ? statusNow === mapped
       : statusNow === mapped || (HAPPY_PATH_RANK[statusNow] ?? -1) >= (HAPPY_PATH_RANK[mapped] ?? Infinity)));
