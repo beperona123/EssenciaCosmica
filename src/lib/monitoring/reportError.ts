@@ -10,7 +10,7 @@ import { toClientError } from '../errors';
  */
 export type ReportContext = {
   /** Which kind of seam caught it: `render` is Next's `onRequestError` hook. */
-  surface: 'api' | 'action' | 'render';
+  surface: 'api' | 'action' | 'render' | 'service';
   /** Route pattern or action name; never request data. */
   where: string;
 };

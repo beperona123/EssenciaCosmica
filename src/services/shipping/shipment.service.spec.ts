@@ -69,6 +69,12 @@ jest.mock('./superfrete.service', () => ({
   },
 }));
 
+const mockCaptureException = jest.fn();
+jest.mock('@sentry/nextjs', () => ({
+  captureException: (...args: unknown[]) => mockCaptureException(...args),
+  getClient: () => ({}),
+}));
+
 const mockRelock = jest.fn();
 jest.mock('./shipping-quote.service', () => ({
   ShippingQuoteService: { relock: (...args: unknown[]) => mockRelock(...args) },
@@ -552,8 +558,9 @@ describe('ShipmentService', () => {
 
         const results = await ShipmentService.dispatch(['shipment-a'], { actorUserId: 'admin-1' });
 
-        expect(results).toEqual([expect.objectContaining({ ok: false, error: 'SHIPMENT_EXCEPTION', message: expect.stringContaining('Pagamento recusado pela SuperFrete') })]);
-        expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.objectContaining({ detail: 'Pagamento recusado pela SuperFrete' }));
+        expect(results).toEqual([expect.objectContaining({ ok: false, error: 'SHIPMENT_EXCEPTION', message: expect.stringMatching(/confira os dados do pedido e da nota fiscal/i) })]);
+        expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.objectContaining({ detail: results[0]?.message }));
+        expect(mockRaise.mock.calls.flat().map((c) => JSON.stringify(c)).join(' ')).not.toContain('Pagamento recusado pela SuperFrete');
         expect(errorSpy.mock.calls.flat().join(' ')).toContain('shipment-a');
         errorSpy.mockRestore();
       });
@@ -762,6 +769,127 @@ describe('ShipmentService', () => {
       expect(results).toEqual([
         expect.objectContaining({ shipmentId: 'shipment-1', ok: false, error: 'PRINT_FAILED', message: expect.stringMatching(/\S+/) }),
       ]);
+    });
+  });
+
+  describe('a failed dispatch step is logged and explained in plain language (fix-dispatch-error-capture)', () => {
+    const PII_BODY = '{"error":"Nota 99 invalida","cpf":"123.456.789-09","email":"maria@example.com","t":"eyJhbGciOi.eyJzdWIiOi.abcdef12345","h":"Bearer abc123def"}';
+    const FORBIDDEN = /123\.456\.789-09|maria@example\.com|eyJhbGciOi|abc123def/;
+    const UNREACHABLE = 'A SuperFrete não respondeu. Aguarde alguns minutos, atualize a página e confira o envio antes de tentar de novo.';
+    let errorSpy: jest.SpyInstance;
+    let warnSpy: jest.SpyInstance;
+
+    function setupOne() {
+      mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': ormChain(shipmentFixture()) }, 'id');
+      mockDb.orm.public.Order.where = byKey({ 'order-1': ormChain(orderFixture()) }, 'id');
+    }
+    const providerError = (status?: number, cause?: unknown) =>
+      new ExternalServiceError('SuperFrete checkout failed', { provider: { provider: 'superfrete', operation: 'checkout', status, body: PII_BODY, cause } });
+    const everythingWritten = (...extra: unknown[]) =>
+      JSON.stringify([errorSpy.mock.calls, warnSpy.mock.calls, mockRaise.mock.calls, mockCaptureException.mock.calls.map((c) => c[1]), ...extra]);
+
+    beforeEach(() => {
+      errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      setupOne();
+    });
+    afterEach(() => {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    });
+
+    it('purchase 400 with PII: one redacted log with status, one report, the fixed sentence in task and result', async () => {
+      mockCheckout.mockRejectedValueOnce(providerError(400, new Error('cpf 123.456.789-09 maria@example.com Bearer abc123def')));
+
+      const results = await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+
+      const sentence = results[0]?.message ?? '';
+      expect(results[0]).toEqual(expect.objectContaining({ ok: false, error: 'SHIPMENT_EXCEPTION' }));
+      expect(sentence).toMatch(/confira os dados do pedido e da nota fiscal/i);
+      expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.objectContaining({ detail: sentence }));
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      const logged = JSON.stringify(errorSpy.mock.calls[0]);
+      expect(logged).toContain('shipment-1');
+      expect(logged).toContain('400');
+      expect(logged).toContain('[REDACTED]');
+      expect(mockCaptureException).toHaveBeenCalledTimes(1);
+      expect(everythingWritten(results)).not.toMatch(FORBIDDEN);
+      expect(JSON.stringify([mockRaise.mock.calls, results])).not.toContain('Nota 99');
+    });
+
+    it('a 5xx or a status-less failure says the payment may be pending', async () => {
+      mockCheckout.mockRejectedValueOnce(providerError(503));
+      const results = await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+      expect(results[0]?.message).toBe(UNREACHABLE);
+      expect(mockRaise).toHaveBeenCalledWith('SHIPMENT_EXCEPTION', expect.objectContaining({ detail: UNREACHABLE }));
+    });
+
+    it('a TypeError gets the generic sentence, with the cause only in the log and the tracker', async () => {
+      mockCheckout.mockRejectedValueOnce(new TypeError('x.y is undefined'));
+      const results = await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+      expect(results[0]?.message).toMatch(/O detalhe técnico foi registrado/);
+      expect(results[0]?.message).not.toMatch(/undefined|TypeError/);
+      expect(JSON.stringify(mockRaise.mock.calls)).not.toMatch(/undefined|TypeError/);
+      expect(JSON.stringify(errorSpy.mock.calls[0])).toContain('x.y is undefined');
+      expect(mockCaptureException).toHaveBeenCalledTimes(1);
+    });
+
+    it('a conflict from a concurrent dispatch keeps its own message, as a warning, unreported', async () => {
+      mockCheckout.mockRejectedValueOnce(new ConflictError('O envio mudou durante o despacho. Recarregue a página.'));
+      const results = await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+      expect(results[0]?.message).toBe('O envio mudou durante o despacho. Recarregue a página.');
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(mockCaptureException).not.toHaveBeenCalled();
+    });
+
+    it('the wallet check failing for three shipments logs once, raises three fixed tasks and buys nothing', async () => {
+      const ids = ['shipment-1', 'shipment-2', 'shipment-3'];
+      mockDb.orm.public.Shipment.where = byKey(Object.fromEntries(ids.map((id) => [id, ormChain(shipmentFixture({ id }))])), 'id');
+      mockGetUser.mockRejectedValueOnce(providerError(400));
+
+      const results = await ShipmentService.dispatch(ids, { actorUserId: 'admin-1' });
+
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(mockCaptureException).toHaveBeenCalledTimes(1);
+      expect(mockRaise).toHaveBeenCalledTimes(3);
+      for (const call of mockRaise.mock.calls) expect(call[1].detail).toMatch(/confira os dados do pedido e da nota fiscal/i);
+      expect(results.map((r) => r.message)).toEqual(Array(3).fill(results[0]?.message));
+      expect(mockCreateCart).not.toHaveBeenCalled();
+      expect(everythingWritten(results)).not.toMatch(FORBIDDEN);
+    });
+
+    it('the config check failing keeps STORE_CONFIG_INCOMPLETE and records the cause once per batch', async () => {
+      mockAssertConfigured.mockRejectedValue(new InfrastructureError('Configuração da loja incompleta.'));
+      const results = await ShipmentService.dispatch(['shipment-1', 'shipment-2'], { actorUserId: 'admin-1' });
+      expect(results.map((r) => r.error)).toEqual(['STORE_CONFIG_INCOMPLETE', 'STORE_CONFIG_INCOMPLETE']);
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(mockCaptureException).toHaveBeenCalledTimes(1);
+    });
+
+    it('a failing quote relock is recorded and the dispatch goes on', async () => {
+      mockRelock.mockRejectedValueOnce(providerError(400));
+      const results = await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+      expect(results[0]?.ok).toBe(true);
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(errorSpy.mock.calls[0])).toContain('400');
+      expect(mockCaptureException).toHaveBeenCalledTimes(1);
+      expect(everythingWritten(results)).not.toMatch(FORBIDDEN);
+    });
+
+    it('a failing label print records the cause and keeps the fixed PRINT_FAILED message', async () => {
+      mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': ormChain(shipmentFixture({ status: 'LABEL_PURCHASED', superfreteOrderId: 'sf-cart-1' })) }, 'id');
+      mockPrintTag.mockRejectedValueOnce(providerError(400));
+      const results = await ShipmentService.printLabels(['shipment-1']);
+      expect(results[0]).toEqual(expect.objectContaining({ ok: false, error: 'PRINT_FAILED', message: dispatchResultMessage('PRINT_FAILED').message }));
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(mockCaptureException).toHaveBeenCalledTimes(1);
+      expect(everythingWritten(results)).not.toMatch(FORBIDDEN);
+    });
+
+    it('dispatchResultMessage(SHIPMENT_EXCEPTION) never prefixes or appends error text', () => {
+      expect(dispatchResultMessage('SHIPMENT_EXCEPTION').message).toBe('Falha ao processar envio com a SuperFrete.');
+      expect(dispatchResultMessage('SHIPMENT_EXCEPTION', { detail: UNREACHABLE }).message).toBe(UNREACHABLE);
     });
   });
 

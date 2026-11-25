@@ -498,6 +498,52 @@ describe('POST /api/admin/shipments/dispatch (DB integration)', () => {
     }
   });
 
+  describe('a carrier refusal is explained in plain language and recorded for the owner (fix-dispatch-error-capture)', () => {
+    const PII_BODY = JSON.stringify({ error: 'Nota fiscal 99 invalida', cpf: '123.456.789-09', email: 'maria@example.com', auth: 'Bearer abc123def' });
+    const LEAK = /123\.456\.789-09|maria@example\.com|abc123def|Nota fiscal 99|\b400\b/;
+
+    it('shows the admin a fixed sentence, logs status 400 and the redacted excerpt, and keeps one open task on a repeat', async () => {
+      delete process.env.MOCK_SUPERFRETE;
+      const token = await adminToken();
+      const { shipmentId } = await seedDispatchableOrder();
+      const realFetch = globalThis.fetch;
+      const json = (status: number, body: string) => new Response(body, { status, headers: { 'content-type': 'application/json' } });
+      const fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url.endsWith('/user')) return json(200, JSON.stringify({ balance: '999.99', limits: { shipments_available: 5 } }));
+        if (url.endsWith('/cart')) return json(200, JSON.stringify({ id: 'cart-400', price: '12.50' }));
+        if (url.endsWith('/checkout')) return json(400, PII_BODY);
+        return realFetch(input, init);
+      });
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const res = await dispatch(token, [shipmentId]);
+        const body = await res.text();
+        const first = JSON.parse(body).data[0];
+        expect(first).toMatchObject({ ok: false, error: 'SHIPMENT_EXCEPTION' });
+        expect(first.message).toMatch(/confira os dados do pedido e da nota fiscal/i);
+        expect(body).not.toMatch(LEAK);
+
+        const tasks = await db.orm.public.AdminTask.where({ shipmentId }).all();
+        expect(tasks).toHaveLength(1);
+        expect(JSON.stringify(tasks)).not.toMatch(LEAK);
+        expect(tasks[0]?.detail).toBe(first.message);
+
+        const logged = JSON.stringify(errorSpy.mock.calls);
+        expect(logged).toContain('400');
+        expect(logged).toContain('Nota fiscal 99');
+        expect(logged).not.toMatch(/123\.456\.789-09|maria@example\.com|abc123def/);
+
+        await dispatch(token, [shipmentId]);
+        expect(await db.orm.public.AdminTask.where({ shipmentId, status: 'OPEN' }).all()).toHaveLength(1);
+      } finally {
+        errorSpy.mockRestore();
+        fetchSpy.mockRestore();
+        process.env.MOCK_SUPERFRETE = '1';
+      }
+    });
+  });
+
   it('waits, without failing, when the checkout answers without a paid label', async () => {
     const token = await adminToken();
     const { shipmentId } = await seedDispatchableOrder();

@@ -267,3 +267,72 @@ describe('serializeError', () => {
   });
 });
 
+
+describe('redact hardening (fix-dispatch-error-capture)', () => {
+  const PII = 'cpf 123.456.789-09 mail maria@example.com tok eyJhbGciOi.eyJzdWIiOi.abcdef12345 hdr Bearer abc123def end';
+
+  function expectMasked(text: string) {
+    expect(text).not.toContain('123.456.789-09');
+    expect(text).not.toContain('maria@example.com');
+    expect(text).not.toContain('eyJhbGciOi');
+    expect(text).not.toContain('abc123def');
+    expect(text).toContain('[REDACTED]');
+  }
+
+  it('masks a Bearer token in a string', () => {
+    expect(redact('Authorization failed for Bearer abc123def.xyz')).toBe('Authorization failed for Bearer [REDACTED]');
+  });
+
+  it('masks a sensitive key whose string value is cut by the cap', () => {
+    expect(redact('{"error":"x","cpf":"123.4')).toBe('{"error":"x","cpf":"[REDACTED]');
+  });
+
+  it('masks a nested Error cause carrying PII through the allow-list projection', () => {
+    const out = redact({ provider: { cause: new Error(PII) } });
+    expectMasked(JSON.stringify(out));
+  });
+
+  it('masks an Error at every level of a three-level cause chain', () => {
+    const c = new Error(`c ${PII}`);
+    const b = new Error(`b ${PII}`, { cause: c });
+    const a = new Error(`a ${PII}`, { cause: b });
+    const json = JSON.stringify(redact({ e: a }));
+    expectMasked(json);
+    expect(json.match(/\[REDACTED\]/g)!.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it('stops a ten-level chain at the bound', () => {
+    let err = new Error('level-10');
+    for (let i = 9; i >= 1; i -= 1) err = new Error(`level-${i}`, { cause: err });
+    const json = JSON.stringify(redact({ e: err }));
+    expect(json).toContain('level-1');
+    expect(json).not.toContain('level-10');
+    expect(json).toContain('[TRUNCATED]');
+  });
+
+  it('terminates on a cycle', () => {
+    const a = new Error('a');
+    const b = new Error('b');
+    a.cause = b;
+    b.cause = a;
+    expect(() => redact({ e: a })).not.toThrow();
+    expect(JSON.stringify(redact({ e: a }))).toContain('[CIRCULAR]');
+  });
+
+  it('masks an Error inside an array and inside a plain object', () => {
+    expectMasked(JSON.stringify(redact([new Error(PII)])));
+    expectMasked(JSON.stringify(redact({ a: { b: new Error(PII) } })));
+  });
+
+  it('never copies an own enumerable field of an Error (a request body)', () => {
+    const err = Object.assign(new Error('boom'), { config: { data: '{"cpf":"123.456.789-09"}' } });
+    const json = JSON.stringify(redact({ e: err }));
+    expect(json).not.toContain('123.456.789-09');
+    expect(json).not.toContain('config');
+  });
+
+  it('serializeError masks provider.cause', () => {
+    const err = Object.assign(new Error('x'), { provider: { cause: new Error(PII) } });
+    expectMasked(JSON.stringify(serializeError(err)));
+  });
+});

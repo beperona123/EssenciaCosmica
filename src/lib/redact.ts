@@ -7,6 +7,11 @@ const QUERY_SECRET_PATTERN =
 const JSON_STRING_SECRET_PATTERN =
   /("(?:token|accessToken|refreshToken|idToken|password|senha|secret|apiKey|api-key|authorization|webhookSecret|cookie|brCode|pixCode|qrCode|brCodeBase64|xml|requestPayloadJson|cpf|cnpj|email|phone|telefone|name|nome|recipientName|street|logradouro|number|complement|district|neighborhood|bairro|address|endereco|cep)"\s*:\s*)"(?:\\.|[^"\\])*"/gi;
 
+/** Same keys as above, value opened but never closed: a provider body cut by the cap in the middle of the value. */
+const JSON_STRING_SECRET_TAIL_PATTERN =
+  /("(?:token|accessToken|refreshToken|idToken|password|senha|secret|apiKey|api-key|authorization|webhookSecret|cookie|brCode|pixCode|qrCode|brCodeBase64|xml|requestPayloadJson|cpf|cnpj|email|phone|telefone|name|nome|recipientName|street|logradouro|number|complement|district|neighborhood|bairro|address|endereco|cep)"\s*:\s*)"(?:\\.|[^"\\])*$/i;
+
+const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const KEY_COLUMN_PATTERN = /Key \((\w+)\)=\(.*?\)/g;
 const JWT_PATTERN = /eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/g;
 const EMAIL_PATTERN = /[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g;
@@ -46,6 +51,8 @@ function redactString(input: string): string {
     .replace(KEY_COLUMN_PATTERN, 'Key ($1)=([REDACTED])')
     .replace(QUERY_SECRET_PATTERN, '$1[REDACTED]')
     .replace(JSON_STRING_SECRET_PATTERN, '$1"[REDACTED]"')
+    .replace(JSON_STRING_SECRET_TAIL_PATTERN, '$1"[REDACTED]')
+    .replace(BEARER_PATTERN, 'Bearer [REDACTED]')
     .replace(JWT_PATTERN, '[REDACTED]')
     .replace(EMAIL_PATTERN, '[REDACTED]')
     .replace(CNPJ_PATTERN, '[REDACTED]')
@@ -53,44 +60,74 @@ function redactString(input: string): string {
     .replace(PHONE_PATTERN, '[REDACTED]');
 }
 
+/** `Error.cause` levels projected before the rest becomes `[TRUNCATED]` (same class of bound as `serializeError`). */
+const MAX_ERROR_DEPTH = 4;
+
 /**
- * Masks personal data and secrets by key name at any depth, guards against cycles,
- * and masks known sensitive patterns (CPF, CNPJ, e-mail, phone, JWT, query params, etc.)
- * inside strings (`log-hygiene` D1).
+ * Safe projection of an `Error` met inside a value being redacted: the `serializeError` allow-list
+ * (name, message, code, statusCode, stack) and the cause, never the error's other own fields (an
+ * `AxiosError.config.data` holds a request body).
  */
-export function redact<T>(value: T, seen = new WeakSet<object>()): T {
+function projectError(error: Error, seen: WeakSet<object>, depth: number): unknown {
+  if (depth >= MAX_ERROR_DEPTH) {
+    return '[TRUNCATED]';
+  }
+  if (seen.has(error)) {
+    return '[CIRCULAR]';
+  }
+  seen.add(error);
+  const fields = error as Error & { code?: unknown; statusCode?: unknown };
+  const out: Record<string, unknown> = { name: error.name, message: redactString(error.message) };
+  if (fields.code !== undefined) out.code = redactNode(fields.code, seen, depth);
+  if (fields.statusCode !== undefined) out.statusCode = fields.statusCode;
+  if (typeof error.stack === 'string') out.stack = redactString(error.stack);
+  if (error.cause !== undefined) out.cause = redactNode(error.cause, seen, depth + 1);
+  return out;
+}
+
+function redactNode(value: unknown, seen: WeakSet<object>, depth: number): unknown {
   if (typeof value === 'string') {
-    return redactString(value) as unknown as T;
+    return redactString(value);
   }
   if (value === null || typeof value !== 'object') {
     return value;
   }
   if (value instanceof Error) {
-    return value;
+    return projectError(value, seen, depth);
   }
   if (seen.has(value)) {
-    return '[CIRCULAR]' as unknown as T;
+    return '[CIRCULAR]';
   }
   seen.add(value);
 
   if (Array.isArray(value)) {
-    return value.map((item) => redact(item, seen)) as unknown as T;
+    return value.map((item) => redactNode(item, seen, depth));
   }
 
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (isSensitiveKey(k, v)) {
-      out[k] = '[REDACTED]';
-    } else {
-      out[k] = redact(v, seen);
-    }
+  for (const [k, v] of Object.entries(value)) {
+    out[k] = isSensitiveKey(k, v) ? '[REDACTED]' : redactNode(v, seen, depth);
   }
-  return out as T;
+  return out;
+}
+
+/**
+ * Masks personal data and secrets by key name at any depth, guards against cycles,
+ * and masks known sensitive patterns (CPF, CNPJ, e-mail, phone, JWT, Bearer, query params, etc.)
+ * inside strings (`log-hygiene` D1).
+ *
+ * An `Error` met at any depth comes back as its allow-list projection (name, message, code,
+ * statusCode, stack, cause, each redacted; cause chain capped at 4 levels, repeats `[CIRCULAR]`),
+ * still typed as `T` for compatibility: callers must not read `instanceof Error` on a redacted value.
+ */
+export function redact<T>(value: T, seen = new WeakSet<object>()): T {
+  return redactNode(value, seen, 0) as T;
 }
 
 /**
  * Serializes an error using a strict allow-list of diagnostic fields (`log-hygiene` D1).
- * Leaves out driver detail, rejected recipients, provider response bodies, and unknown fields.
+ * Leaves out driver detail, rejected recipients and unknown fields; `provider` (status, redacted capped body,
+ * and a `cause` projected through `redact`) is kept.
  * Recursively serializes cause up to depth, with each error serialized at most once.
  */
 export function serializeError(

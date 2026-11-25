@@ -308,6 +308,32 @@ describe('ShipmentEnvioCard', () => {
     expect(taskLink).toHaveAttribute('href', '/admin/tarefas?id=task-123');
   });
 
+  it('shows the plain failure sentence the server wrote, never an error code (fix-dispatch-error-capture)', async () => {
+    const sentence = 'A SuperFrete não respondeu. Aguarde alguns minutos, atualize a página e confira o envio antes de tentar de novo.';
+    mockedAxios.post.mockResolvedValueOnce({
+      data: { data: [{ shipmentId: 'shipment-1', ok: false, error: 'SHIPMENT_EXCEPTION', message: sentence, taskId: 'task-9' }] },
+    });
+
+    render(
+      <ShipmentEnvioCard
+        orderId="order-1"
+        shipment={shipment({ packagingConfirmedAt: '2026-01-01T00:00:00.000Z' })}
+        blockedReason={null}
+        onShipmentChange={jest.fn()} onReload={jest.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Despachar' }));
+
+    await waitFor(() => {
+      expect(appToast.error).toHaveBeenCalled();
+    });
+    const errorArg = (appToast.error as jest.Mock).mock.calls[0][0];
+    render(<div>{errorArg}</div>);
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+    expect(screen.queryByText(/SHIPMENT_EXCEPTION/)).not.toBeInTheDocument();
+  });
+
   describe('a label waiting for the SuperFrete confirmation', () => {
     const confirmed = { packagingConfirmedAt: '2026-01-01T00:00:00.000Z' };
     const awaiting = shipment({ ...confirmed, superfreteOrderId: 'sf-1' });

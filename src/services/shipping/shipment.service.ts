@@ -14,6 +14,8 @@ import { ShippingQuoteService } from './shipping-quote.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import { logError, logWarn } from '@/lib/log';
+import { recordHandledFailure } from '@/lib/handledFailure';
+import { adminFailureText } from '@/lib/adminFailureText';
 import { OrderService } from '@/services/orders/order.service';
 import { findUnlaunchedItem } from '@/services/orders/unlaunchedItem';
 import {
@@ -102,9 +104,8 @@ const DISPATCH_RESULT_MESSAGE_BUILDERS: Record<
     message: 'Configuração da loja incompleta impede o despacho. Preencha os dados nas configurações.',
   }),
   SHIPMENT_EXCEPTION: (ctx) => ({
-    message: ctx?.detail
-      ? `Falha ao processar envio com a SuperFrete: ${ctx.detail}`
-      : 'Falha ao processar envio com a SuperFrete.',
+    // `detail` is always a fixed sentence from `adminFailureText`, never error text: it is the message as is.
+    message: ctx?.detail ? ctx.detail : 'Falha ao processar envio com a SuperFrete.',
   }),
   NOT_FOUND: () => ({
     message: 'Envio não encontrado.',
@@ -549,7 +550,8 @@ export class ShipmentService {
 
     try {
       await assertConfigured();
-    } catch {
+    } catch (configErr) {
+      recordHandledFailure('shipment.service', 'dispatch batch config check', configErr);
       const results: DispatchResult[] = [];
       const { message, actionUrl } = dispatchResultMessage('STORE_CONFIG_INCOMPLETE');
       for (const shipmentId of shipmentIds) {
@@ -618,7 +620,9 @@ export class ShipmentService {
         continue;
       }
 
-      await ShippingQuoteService.relock(order.id as string).catch(() => {});
+      await ShippingQuoteService.relock(order.id as string).catch((relockErr: unknown) => {
+        recordHandledFailure('shipment.service', `shipment ${shipmentId} quote relock`, relockErr);
+      });
 
       eligible.push({ shipment, order });
     }
@@ -628,15 +632,16 @@ export class ShipmentService {
     let user: { balance: number; limits: { shipmentsAvailable: number } };
     try {
       user = await SuperFreteService.getUser();
-    } catch {
-      const { message, actionUrl } = dispatchResultMessage('SHIPMENT_EXCEPTION', {
-        detail: 'Falha ao consultar a carteira SuperFrete',
-      });
+    } catch (walletErr) {
+      recordHandledFailure('shipment.service', 'dispatch batch wallet check', walletErr);
+      const detail = adminFailureText(walletErr);
+      const { message, actionUrl } = dispatchResultMessage('SHIPMENT_EXCEPTION', { detail });
       for (const { shipment, order } of eligible) {
         const task = await AdminTaskService.raise('SHIPMENT_EXCEPTION', {
           orderId: order.id as string,
           shipmentId: shipment.id as string,
           title: 'Falha ao consultar a carteira SuperFrete',
+          detail,
         });
         results.push({ shipmentId: shipment.id as string, ok: false, error: 'SHIPMENT_EXCEPTION', message, actionUrl, taskId: task.id });
       }
@@ -753,7 +758,8 @@ export class ShipmentService {
           results.push({ shipmentId, ok: false, error: 'PACKAGING_NOT_CONFIRMED', message, actionUrl, taskId: task.id });
           continue;
         }
-        const detail = err instanceof Error ? err.message : undefined;
+        recordHandledFailure('shipment.service', `shipment ${shipmentId} label purchase`, err);
+        const detail = adminFailureText(err);
         const task = await AdminTaskService.raise('SHIPMENT_EXCEPTION', {
           orderId: order.id as string,
           shipmentId,
@@ -944,7 +950,8 @@ export class ShipmentService {
         // A webhook may have moved it past PRINTED while SuperFrete generated the PDF; a PRINTED one is never rewritten.
         await this.claimStatus(shipment, shipment.superfreteOrderId, 'PRINTED', { status: 'PRINTED', updatedAt: new Date() });
         results.push({ shipmentId, ok: true, labelUrl: printed.url });
-      } catch {
+      } catch (printErr) {
+        recordHandledFailure('shipment.service', `shipment ${shipmentId} label print`, printErr);
         const { message, actionUrl } = dispatchResultMessage('PRINT_FAILED');
         results.push({ shipmentId, ok: false, error: 'PRINT_FAILED', message, actionUrl });
       }
