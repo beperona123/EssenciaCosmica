@@ -235,6 +235,15 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
     expect(screen.getByRole('button', { name: 'Cancelar NF-e' })).toBeInTheDocument();
   });
 
+  it('lets the 44-digit access key wrap instead of overflowing its card on a phone', async () => {
+    mockedAxios.get.mockResolvedValue({ data: { data: order({ fiscalDocument: manualDoc }) } });
+
+    render(<OrderDetailPage />);
+
+    const key = await screen.findByText(manualDoc.chave);
+    expect(key).toHaveClass('break-all');
+  });
+
   it('offers the attach option after an emission error too', async () => {
     mockedAxios.get.mockResolvedValue({
       data: { data: order({ fiscalDocument: { status: 'ERROR', source: 'PROVIDER', chave: null, xmlUrl: null, danfeUrl: null } }) },

@@ -458,7 +458,7 @@ export default function OrderDetailPage() {
                 {NFE_STATUS_LABELS[order.fiscalDocument.status] ?? order.fiscalDocument.status}
               </Typography>
               {order.fiscalDocument.chave && (
-                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75 font-mono">
+                <Typography as="span" variant="body" color="light-bg" className="text-xs text-umber/75 font-mono min-w-0 break-all">
                   {order.fiscalDocument.chave}
                 </Typography>
               )}

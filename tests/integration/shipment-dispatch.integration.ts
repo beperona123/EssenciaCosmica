@@ -493,7 +493,7 @@ describe('POST /api/admin/shipments/[id]/print (DB integration)', () => {
     await db.orm.public.Shipment.where({ id: shipmentId }).update({ status: 'LABEL_PURCHASED' });
     const printTag = jest.spyOn(SuperFreteService, 'printTag').mockImplementation(async () => {
       await db.orm.public.Shipment.where({ id: shipmentId }).update({ status });
-      return { url: 'https://superfrete.test/label.pdf' };
+      return { url: 'https://superfrete.test/label.pdf', raw: {} };
     });
 
     try {

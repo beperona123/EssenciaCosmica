@@ -199,9 +199,12 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
           </div>
         );
         appToast.error(errorContent);
+        // An unknown payment outcome keeps the label linked on the server, so the card must not stay stale.
+        onReload();
       }
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao despachar envio.'));
+      onReload();
     } finally {
       setIsDispatching(false);
     }

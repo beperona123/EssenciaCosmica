@@ -6,7 +6,11 @@ const mockDb = {
       AdminTask: { where: jest.fn(), create: jest.fn(), orderBy: jest.fn() },
     },
   },
+  // `raise` reads and writes inside one transaction under an advisory lock: the transaction runs on the same mocks.
+  raw: { sql: jest.fn() },
+  transaction: jest.fn(),
 };
+const mockExecute = jest.fn();
 jest.mock('@/prisma/db', () => ({ db: mockDb }));
 
 import { AdminTaskService } from './admin-task.service';
@@ -22,6 +26,10 @@ function whereChain(result: unknown) {
 describe('AdminTaskService', () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    mockDb.raw.sql.mockReturnValue({ affectedCount: () => ({ build: () => 'lock-plan' }) });
+    mockDb.transaction.mockImplementation(async (fn: (tx: unknown) => unknown) =>
+      fn({ orm: mockDb.orm, execute: mockExecute }),
+    );
   });
 
   describe('raise', () => {

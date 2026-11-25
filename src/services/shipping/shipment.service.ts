@@ -911,12 +911,14 @@ export class ShipmentService {
    * NOTHING` semantics via check-then-create (mirrors `StoreConfig`'s
    * singleton-seed race handling): a concurrent duplicate delivery's `create`
    * loses the unique-constraint race and is treated the same as the
-   * check-first duplicate. See spec "The SuperFrete webhook is verified and
+   * check-first duplicate. `applied` tells a duplicate whose processing finished (the row carries its
+   * `normalizedStatus`) from one whose processing crashed after the insert, which the caller applies
+   * again (`applyCarrierEvent` with `retry`). See spec "The SuperFrete webhook is verified and
    * idempotent".
    */
-  static async appendEvent(input: AppendShipmentEventInput): Promise<{ id: string; duplicate: boolean }> {
+  static async appendEvent(input: AppendShipmentEventInput): Promise<{ id: string; duplicate: boolean; applied: boolean }> {
     const existing = await db.orm.public.ShipmentEvent.where({ dedupeKey: input.dedupeKey }).first();
-    if (existing) return { id: existing.id, duplicate: true };
+    if (existing) return { id: existing.id, duplicate: true, applied: existing.normalizedStatus != null };
 
     try {
       const created = await db.orm.public.ShipmentEvent.create({
@@ -931,10 +933,10 @@ export class ShipmentService {
         dedupeKey: input.dedupeKey,
         createdAt: new Date(),
       });
-      return { id: created.id, duplicate: false };
+      return { id: created.id, duplicate: false, applied: false };
     } catch {
       const row = await db.orm.public.ShipmentEvent.where({ dedupeKey: input.dedupeKey }).first();
-      if (row) return { id: row.id, duplicate: true };
+      if (row) return { id: row.id, duplicate: true, applied: row.normalizedStatus != null };
       throw new InfrastructureError('Falha ao registrar evento de rastreio.');
     }
   }
@@ -991,6 +993,32 @@ export class ShipmentService {
     return false;
   }
 
+  /** Moves an order to DELIVERED and sends the delivery e-mails, only when that is a real change. */
+  private static async advanceToDelivered(orderId: string): Promise<boolean> {
+    const { changed } = await OrderService.advanceOrderSystem(orderId, 'DELIVERED');
+    if (!changed) return false;
+    sendDeliveredEmail(orderId).catch((err) => logError('shipment.service', `sendDeliveredEmail failed for order ${orderId}`, err));
+    sendAdminOrderDeliveredEmail(orderId).catch((err) => logError('shipment.service', `sendAdminOrderDeliveredEmail failed for order ${orderId}`, err));
+    return true;
+  }
+
+  /**
+   * Stores the tracking code and URL an event carries, whatever its status: never an empty value over
+   * a stored one, and only while the shipment still has the event's own label (a released label's late
+   * event writes nothing).
+   */
+  private static async saveTracking(shipmentId: string, event: CarrierEvent): Promise<void> {
+    const labelId = typeof event.data.id === 'string' ? event.data.id : null;
+    const trackingCode = event.data.tracking?.trim();
+    const trackingUrl = event.data.tracking_url?.trim();
+    if (!labelId || (!trackingCode && !trackingUrl)) return;
+    await db.orm.public.Shipment.where({ id: shipmentId, superfreteOrderId: labelId }).updateAll({
+      ...(trackingCode ? { trackingCode } : {}),
+      ...(trackingUrl ? { trackingUrl } : {}),
+      updatedAt: new Date(),
+    });
+  }
+
   /**
    * Maps a carrier event to `ShipmentStatus` and applies it monotonically
    * (never backwards — see spec "Carrier events map monotonically to
@@ -1002,9 +1030,16 @@ export class ShipmentService {
    * and (when the order was actually advanced) `orderStatusApplied` back onto
    * the already-inserted `ShipmentEvent` row (`eventId`).
    */
-  static async applyCarrierEvent(shipmentId: string, eventId: string, event: CarrierEvent): Promise<void> {
+  static async applyCarrierEvent(
+    shipmentId: string,
+    eventId: string,
+    event: CarrierEvent,
+    opts: { retry?: boolean } = {},
+  ): Promise<void> {
     const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
     if (!shipment) throw new NotFoundError('Envio não encontrado.');
+
+    await this.saveTracking(shipment.id, event);
 
     const mapped = resolveMappedStatus(event);
     if (!mapped) return;
@@ -1014,9 +1049,9 @@ export class ShipmentService {
     const updates: Record<string, unknown> = { status: mapped, updatedAt: new Date() };
 
     if (mapped === 'POSTED') {
-      updates.postedAt = event.data.posted_at ? new Date(event.data.posted_at) : new Date();
+      updates.postedAt = event.data.posted_at ? new Date(event.data.posted_at) : (shipment.postedAt ?? new Date());
     } else if (mapped === 'DELIVERED') {
-      updates.deliveredAt = event.data.delivered_at ? new Date(event.data.delivered_at) : new Date();
+      updates.deliveredAt = event.data.delivered_at ? new Date(event.data.delivered_at) : (shipment.deliveredAt ?? new Date());
     } else if (mapped === 'CANCELLED') {
       updates.canceledAt = event.data.canceled_at ? new Date(event.data.canceled_at) : new Date();
     } else if (mapped === 'EXPIRED') {
@@ -1027,7 +1062,15 @@ export class ShipmentService {
     if (isSideStatus) updates.exceptionFlaggedAt = new Date();
     else if (OPEN_SHIPMENT_STATUSES.has(shipment.status)) updates.generatedAt = new Date();
 
-    if (await this.claimStatus(shipment, mapped, updates)) {
+    // A retry of an event whose first processing crashed may find the status already written: its
+    // order steps still run (`advanceOrderSystem` and the e-mails only act on a real change).
+    // A retried side status never moves a delivered shipment back (the schema cannot tell what moved
+    // since the first attempt, so this is the one case skipped).
+    const skipRetriedSide = opts.retry && isSideStatus && shipment.status === 'DELIVERED';
+    const claimed = skipRetriedSide ? false : await this.claimStatus(shipment, mapped, updates);
+    const alreadyPast = Boolean(opts.retry && !isSideStatus
+      && (HAPPY_PATH_RANK[shipment.status] ?? -1) >= (HAPPY_PATH_RANK[mapped] ?? Infinity));
+    if (claimed || alreadyPast || (opts.retry && !skipRetriedSide && shipment.status === mapped)) {
       if (isSideStatus) {
         await AdminTaskService.raise(mapped === 'RETURNED' ? 'SHIPMENT_RETURNED' : 'SHIPMENT_EXCEPTION', {
           orderId: shipment.orderId,
@@ -1043,26 +1086,22 @@ export class ShipmentService {
           updatedAt: new Date(),
         });
         const { changed } = await OrderService.advanceOrderSystem(shipment.orderId, 'SHIPPED');
+        // A retry that finds the shipment already delivered must not announce a shipment that is over.
+        const delivered = alreadyPast && shipment.status === 'DELIVERED';
         if (changed) {
           orderStatusApplied = 'SHIPPED';
-          sendShippedEmail(shipment.orderId).catch((err) => {
-            logError('shipment.service', `sendShippedEmail failed for order ${shipment.orderId}`, err);
-          });
-          sendAdminOrderShippedEmail(shipment.orderId).catch((err) => {
-            logError('shipment.service', `sendAdminOrderShippedEmail failed for order ${shipment.orderId}`, err);
-          });
+          if (!delivered) {
+            sendShippedEmail(shipment.orderId).catch((err) => {
+              logError('shipment.service', `sendShippedEmail failed for order ${shipment.orderId}`, err);
+            });
+            sendAdminOrderShippedEmail(shipment.orderId).catch((err) => {
+              logError('shipment.service', `sendAdminOrderShippedEmail failed for order ${shipment.orderId}`, err);
+            });
+          }
         }
+        if (delivered) await this.advanceToDelivered(shipment.orderId);
       } else if (mapped === 'DELIVERED') {
-        const { changed } = await OrderService.advanceOrderSystem(shipment.orderId, 'DELIVERED');
-        if (changed) {
-          orderStatusApplied = 'DELIVERED';
-          sendDeliveredEmail(shipment.orderId).catch((err) => {
-            logError('shipment.service', `sendDeliveredEmail failed for order ${shipment.orderId}`, err);
-          });
-          sendAdminOrderDeliveredEmail(shipment.orderId).catch((err) => {
-            logError('shipment.service', `sendAdminOrderDeliveredEmail failed for order ${shipment.orderId}`, err);
-          });
-        }
+        if (await this.advanceToDelivered(shipment.orderId)) orderStatusApplied = 'DELIVERED';
       }
     }
 
@@ -1141,7 +1180,8 @@ export class ShipmentService {
       return true;
     }
 
-    const rawUpdatedAt = (info.raw as Record<string, unknown> | undefined)?.updated_at as string | undefined;
+    const rawFields = info.raw as Record<string, unknown> | undefined;
+    const rawUpdatedAt = rawFields?.updated_at as string | undefined;
 
     const dedupeKey = buildShipmentEventDedupeKey({
       superfreteOrderId,
@@ -1149,17 +1189,23 @@ export class ShipmentService {
       timestamp: rawUpdatedAt ?? null,
     });
 
-    const { id: eventId, duplicate } = await this.appendEvent({
+    const { id: eventId, duplicate, applied } = await this.appendEvent({
       shipmentId: shipment.id as string,
       source: 'POLL',
       rawCode: info.status,
       payloadJson: info.raw,
       dedupeKey,
     });
-    if (duplicate) return false;
+    if (duplicate && applied) return false;
 
     const before = shipment.status as string;
-    await this.applyCarrierEvent(shipment.id as string, eventId, { data: { status: info.status } });
+    const trackingUrl = typeof rawFields?.tracking_url === 'string' ? rawFields.tracking_url : null;
+    await this.applyCarrierEvent(
+      shipment.id as string,
+      eventId,
+      { data: { id: superfreteOrderId, status: info.status, tracking: info.trackingCode, tracking_url: trackingUrl } },
+      { retry: duplicate },
+    );
     const after = await db.orm.public.Shipment.where({ id: shipment.id as string }).first();
     return (after?.status as string | undefined) !== before;
   }

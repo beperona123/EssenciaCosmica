@@ -308,6 +308,44 @@ describe('ShipmentEnvioCard', () => {
       expect(appToast.success).not.toHaveBeenCalled();
     });
 
+    it('re-reads the order when the dispatch is refused, because an unknown payment outcome keeps the label linked', async () => {
+      mockedAxios.post.mockResolvedValueOnce({
+        data: { data: [{ shipmentId: 'shipment-1', ok: false, message: 'Não foi possível confirmar o pagamento.' }] },
+      });
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment(confirmed)} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Despachar' }));
+
+      await waitFor(() => expect(appToast.error).toHaveBeenCalled());
+      expect(onReload).toHaveBeenCalledTimes(1);
+    });
+
+    it('re-reads the order when the dispatch request throws', async () => {
+      mockedAxios.post.mockRejectedValueOnce(new Error('timeout'));
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment(confirmed)} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Despachar' }));
+
+      await waitFor(() => expect(appToast.error).toHaveBeenCalled());
+      expect(onReload).toHaveBeenCalledTimes(1);
+    });
+
+    it('a double click on "Despachar" sends one request', async () => {
+      let resolve: (value: unknown) => void = () => undefined;
+      mockedAxios.post.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment(confirmed)} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />);
+
+      const button = screen.getByRole('button', { name: 'Despachar' });
+      fireEvent.click(button);
+      fireEvent.click(button);
+
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+      resolve({ data: { data: [{ shipmentId: 'shipment-1', ok: true, trackingCode: 'AA1' }] } });
+      await waitFor(() => expect(appToast.success).toHaveBeenCalled());
+    });
+
     it('a dispatch the webhook already confirmed is reported as done', async () => {
       mockedAxios.post.mockResolvedValueOnce({ data: { data: [{ shipmentId: 'shipment-1', ok: true, trackingCode: 'AA1' }] } });
       const onReload = jest.fn();

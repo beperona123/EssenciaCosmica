@@ -4,6 +4,9 @@ import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
 import { POST as webhookPOST } from '@/app/api/webhooks/superfrete/route';
 import type { OrderStatus } from '@/lib/constants/order-status';
+import { ShipmentService, buildShipmentEventDedupeKey } from '@/services/shipping/shipment.service';
+import { OrderService } from '@/services/orders/order.service';
+import { AdminTaskService } from '@/services/admin/admin-task.service';
 import { buildSuperFreteWebhookEvent, signSuperFreteWebhookBody } from '@/services/shipping/devShipmentSimulator';
 
 const SECRET = 'test-superfrete-webhook-secret';
@@ -283,6 +286,193 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
     expect((await db.orm.public.Shipment.where({ orderId }).first())?.status).toBe('DRAFT');
   });
 
+  describe('the tracking code', () => {
+    it('is saved from the event that carries it, with its URL', async () => {
+      const { superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      await deliver(postedEvent(superfreteOrderId));
+      expect(await db.orm.public.Shipment.where({ superfreteOrderId }).first()).toMatchObject({
+        trackingCode: 'SF123456789BR',
+        trackingUrl: 'https://superfrete.com/rastreio/SF123456789BR',
+      });
+    });
+
+    it('is saved even when the event does not move the status', async () => {
+      const { superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED', { status: 'POSTED' });
+      await deliver(carrierEvent('order.generated', superfreteOrderId, { tracking: 'SF999BR' }));
+      expect(await db.orm.public.Shipment.where({ superfreteOrderId }).first()).toMatchObject({ status: 'POSTED', trackingCode: 'SF999BR' });
+    });
+
+    it.each([null, ''])('never replaces a stored code with %j', async (empty) => {
+      const { superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED', { trackingCode: 'KEEP1BR', trackingUrl: 'https://t.test/KEEP1BR' });
+      await deliver(carrierEvent('order.posted', superfreteOrderId, { tracking: empty, tracking_url: empty }));
+      expect(await db.orm.public.Shipment.where({ superfreteOrderId }).first()).toMatchObject({
+        status: 'POSTED',
+        trackingCode: 'KEEP1BR',
+        trackingUrl: 'https://t.test/KEEP1BR',
+      });
+    });
+
+    it("is not written by another label's event", async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      await deliver(postedEvent(`sf-other-${crypto.randomUUID()}`, { tags: orderTag(orderId) }));
+      expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.trackingCode).toBeNull();
+    });
+  });
+
+  describe('a delivery whose processing failed after the event was stored', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('is applied when the provider retries it', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      const event = postedEvent(superfreteOrderId);
+      jest.spyOn(ShipmentService, 'applyCarrierEvent').mockRejectedValueOnce(new Error('db down'));
+
+      expect((await deliver(event)).status).toBeGreaterThanOrEqual(500);
+      expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('LABEL_PURCHASED');
+
+      expect((await deliver(event)).status).toBe(200);
+      expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('POSTED');
+      expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('SHIPPED');
+      expect(await db.orm.public.ShipmentEvent.where({ dedupeKey: buildShipmentEventDedupeKey({ superfreteOrderId, event: 'order.posted', timestamp: '2026-09-17T12:00:00.000Z', rawCode: 'posted' }) }).all()).toHaveLength(1);
+    });
+
+    it('finishes the order step a crash left undone, once', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      const event = postedEvent(superfreteOrderId);
+      jest.spyOn(OrderService, 'advanceOrderSystem').mockRejectedValueOnce(new Error('db down'));
+
+      expect((await deliver(event)).status).toBeGreaterThanOrEqual(500);
+      expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('POSTED');
+      expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('PAYMENT_APPROVED');
+
+      expect((await deliver(event)).status).toBe(200);
+      expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('SHIPPED');
+      const duplicate = await deliver(event);
+      expect(await duplicate.json()).toEqual({ duplicate: true });
+      const history = await db.orm.public.OrderStatusHistory.where({ orderId }).all();
+      expect(history.filter((h) => h.status === 'SHIPPED')).toHaveLength(1);
+    });
+  });
+
+  describe('retries and simultaneous deliveries of one event', () => {
+    let warn: jest.SpiedFunction<typeof console.warn>;
+    beforeEach(() => { warn = jest.spyOn(console, 'warn').mockImplementation(() => {}); });
+    afterEach(() => { jest.restoreAllMocks(); });
+
+    const mails = () => warn.mock.calls.flat().filter((m) => String(m).includes('[email]')).map(String);
+    const settle = () => new Promise((r) => setTimeout(r, 300));
+
+    it('catches the order up to DELIVERED when a crashed POSTED is retried after the DELIVERED arrived', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      jest.spyOn(OrderService, 'advanceOrderSystem').mockRejectedValueOnce(new Error('db down'));
+      expect((await deliver(postedEvent(superfreteOrderId))).status).toBeGreaterThanOrEqual(500);
+      await deliver(carrierEvent('order.delivered', superfreteOrderId, { delivered_at: '2026-09-20T12:00:00.000Z' }));
+      expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('PAYMENT_APPROVED');
+      await settle();
+      warn.mockClear();
+
+      expect((await deliver(postedEvent(superfreteOrderId))).status).toBe(200);
+      await settle();
+
+      expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('DELIVERED');
+      expect((await db.orm.public.Order.where({ id: orderId }).first())?.status).toBe('DELIVERED');
+      const history = await db.orm.public.OrderStatusHistory.where({ orderId }).all();
+      for (const status of ['SEPARATING', 'SHIPPED', 'DELIVERED']) expect(history.filter((h) => h.status === status)).toHaveLength(1);
+      expect(mails().some((m) => m.includes('a caminho'))).toBe(false);
+    });
+
+    it('keeps the posted dates of a shipment when its event is retried without a date', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      const event = postedEvent(superfreteOrderId, { posted_at: null, created_at: '2026-09-17T12:00:00.000Z' });
+      jest.spyOn(OrderService, 'advanceOrderSystem').mockRejectedValueOnce(new Error('db down'));
+      await deliver(event);
+      const first = await db.orm.public.Shipment.where({ superfreteOrderId }).first();
+      await settle();
+      await deliver(event);
+      const second = await db.orm.public.Shipment.where({ superfreteOrderId }).first();
+      const ms = (v: unknown) => new Date(String(v)).getTime();
+      expect(first?.postedAt).toBeTruthy();
+      expect(ms(second?.postedAt)).toBe(ms(first?.postedAt));
+      expect(ms((await db.orm.public.Order.where({ id: orderId }).first())?.postedAt)).toBe(ms(first?.postedAt));
+    });
+
+    it('does not move a delivered shipment back when a crashed side status is retried', async () => {
+      const { superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      const undelivered = carrierEvent('order.undelivered', superfreteOrderId, { created_at: '2026-09-18T12:00:00.000Z' });
+      jest.spyOn(ShipmentService, 'applyCarrierEvent').mockRejectedValueOnce(new Error('db down'));
+      expect((await deliver(undelivered)).status).toBeGreaterThanOrEqual(500);
+      jest.restoreAllMocks();
+      await deliver(postedEvent(superfreteOrderId));
+      await deliver(carrierEvent('order.delivered', superfreteOrderId));
+      expect((await deliver(undelivered)).status).toBe(200);
+      expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('DELIVERED');
+    });
+
+    it('applies two simultaneous deliveries of the same event once', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      const event = postedEvent(superfreteOrderId);
+      await Promise.all([deliver(event), deliver(event), deliver(event)]);
+      await settle();
+      const history = await db.orm.public.OrderStatusHistory.where({ orderId }).all();
+      for (const status of ['SEPARATING', 'SHIPPED']) expect(history.filter((h) => h.status === status)).toHaveLength(1);
+      const subjects = mails();
+      expect(new Set(subjects).size).toBe(subjects.length);
+    });
+
+    it('raises one operator task for two simultaneous deliveries of a side status', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      const event = carrierEvent('order.cancelled', superfreteOrderId, { canceled_at: '2026-09-18T12:00:00.000Z' });
+      await Promise.all([deliver(event), deliver(event), deliver(event)]);
+      const tasks = await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION' }).all();
+      expect(tasks).toHaveLength(1);
+    });
+  });
+
+  describe('simultaneous retries of a half-applied side status', () => {
+    afterEach(() => { jest.restoreAllMocks(); });
+
+    /**
+     * Holds every "is there an open task already?" read of `AdminTaskService.raise` until both retries have made it,
+     * so both decide "none yet" before either inserts: the one interleaving a find-then-create cannot survive.
+     */
+    function holdOpenTaskReadsUntilBothArrive() {
+      const AdminTask = db.orm.public.AdminTask;
+      const realWhere = AdminTask.where.bind(AdminTask);
+      let arrived = 0;
+      let release: () => void = () => {};
+      const bothArrived = new Promise<void>((resolve) => { release = resolve; });
+      const timeout = new Promise<void>((resolve) => setTimeout(resolve, 1500));
+      jest.spyOn(AdminTask, 'where').mockImplementation(((...args: Parameters<typeof AdminTask.where>) => {
+        const query = realWhere(...args);
+        const first = query.first.bind(query);
+        query.first = (async (...firstArgs: Parameters<typeof first>) => {
+          const found = await first(...firstArgs);
+          if (++arrived >= 2) release();
+          await Promise.race([bothArrived, timeout]);
+          return found;
+        }) as typeof query.first;
+        return query;
+      }) as typeof AdminTask.where);
+    }
+
+    it('raises one operator task when both retries find the status already written', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      const event = carrierEvent('order.cancelled', superfreteOrderId, { canceled_at: '2026-09-18T12:00:00.000Z' });
+      // The first delivery crashes after the status was claimed, before the task: stored, written, not applied.
+      jest.spyOn(AdminTaskService, 'raise').mockRejectedValueOnce(new Error('db down'));
+      expect((await deliver(event)).status).toBeGreaterThanOrEqual(500);
+      expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('CANCELLED');
+      expect(await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION' }).all()).toHaveLength(0);
+
+      holdOpenTaskReadsUntilBothArrive();
+      const [a, b] = await Promise.all([deliver(event), deliver(event)]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+
+      const tasks = await db.orm.public.AdminTask.where({ orderId, type: 'SHIPMENT_EXCEPTION', status: 'OPEN' }).all();
+      expect(tasks).toHaveLength(1);
+    });
+  });
+
   describe('ignored events are logged', () => {
     let warn: jest.SpiedFunction<typeof console.warn>;
     beforeEach(() => { warn = jest.spyOn(console, 'warn').mockImplementation(() => {}); });
@@ -300,7 +490,8 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
     });
 
     it('logs an event that matches no shipment', async () => {
-      const id = `unknown-${crypto.randomUUID()}`;
+      // No digits: the log redactor masks long digit runs (a uuid sometimes holds one), which made this test flaky.
+      const id = `unknown-${crypto.randomUUID().replace(/\d/g, 'x')}`;
       await deliver(postedEvent(id));
       const logged = warn.mock.calls.flat().join(' ');
       expect(logged).toContain('order.posted');

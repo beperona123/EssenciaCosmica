@@ -620,7 +620,7 @@ describe('ShipmentService', () => {
         dedupeKey: 'key-1',
       });
 
-      expect(result).toEqual({ id: 'event-1', duplicate: false });
+      expect(result).toEqual({ id: 'event-1', duplicate: false, applied: false });
       expect(mockDb.orm.public.ShipmentEvent.create).toHaveBeenCalledWith(
         expect.objectContaining({ shipmentId: 'shipment-1', source: 'WEBHOOK', dedupeKey: 'key-1' }),
       );
@@ -635,8 +635,16 @@ describe('ShipmentService', () => {
         dedupeKey: 'key-1',
       });
 
-      expect(result).toEqual({ id: 'event-existing', duplicate: true });
+      expect(result).toEqual({ id: 'event-existing', duplicate: true, applied: false });
       expect(mockDb.orm.public.ShipmentEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('tells a duplicate that was applied (it carries its normalizedStatus) from one that crashed before', async () => {
+      mockDb.orm.public.ShipmentEvent.where.mockReturnValue(ormChain({ id: 'event-done', normalizedStatus: 'POSTED' }));
+
+      const result = await ShipmentService.appendEvent({ shipmentId: 'shipment-1', source: 'WEBHOOK', dedupeKey: 'key-1' });
+
+      expect(result).toEqual({ id: 'event-done', duplicate: true, applied: true });
     });
   });
 

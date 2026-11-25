@@ -130,6 +130,22 @@ describe('GET /api/cron/shipment-reconcile (DB integration)', () => {
     }
   });
 
+  it('saves the tracking code the poll learns, without replacing a stored one with nothing', async () => {
+    const lost = await seedOrderWithShipment({ status: 'LABEL_PURCHASED', updatedAt: hoursAgo(7) });
+    const kept = await seedOrderWithShipment({ status: 'LABEL_PURCHASED', updatedAt: hoursAgo(7), trackingCode: 'KEEP1BR' });
+    const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockImplementation(async (id) => {
+      const mine = (await db.orm.public.Shipment.where({ superfreteOrderId: id }).first())?.orderId === lost;
+      return { id, status: 'posted', trackingCode: mine ? 'POLL1BR' : null, raw: {} };
+    });
+    try {
+      await call(SECRET);
+      expect((await db.orm.public.Shipment.where({ orderId: lost }).first())?.trackingCode).toBe('POLL1BR');
+      expect((await db.orm.public.Shipment.where({ orderId: kept }).first())?.trackingCode).toBe('KEEP1BR');
+    } finally {
+      info.mockRestore();
+    }
+  });
+
   it('releases a label SuperFrete still reports unpaid after 10 minutes, not before', async () => {
     const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockImplementation(async (id) => ({ id, status: 'pending', trackingCode: null, raw: {} }));
     try {

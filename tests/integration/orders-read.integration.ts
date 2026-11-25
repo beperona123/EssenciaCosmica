@@ -5,6 +5,8 @@ import { AuthService } from '@/services/auth.service';
 import { hashPassword } from '@/lib/auth/password';
 import { GET as listGET } from '@/app/api/orders/route';
 import { GET as detailGET } from '@/app/api/orders/[id]/route';
+import { jest } from '@jest/globals';
+import { SuperFreteService } from '@/services/shipping/superfrete.service';
 import { OrderService } from '@/services/orders/order.service';
 import type { OrderStatus } from '@/lib/constants/order-status';
 import { testCategoryId } from './fixtures/category';
@@ -366,7 +368,14 @@ describe('GET /api/orders/[id] (DB integration)', () => {
         updatedAt: new Date(),
       });
 
-      const res = await detail(token, orderId);
+      // The mocked provider answers `released` after a checkout; this case is about a `posted` one.
+      const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockImplementation(async (id) => ({ id, status: 'posted', trackingCode: 'SFMOCK000000BR', raw: {} }));
+      let res: Response;
+      try {
+        res = await detail(token, orderId);
+      } finally {
+        info.mockRestore();
+      }
       expect(res.status).toBe(200);
       const body = await res.json();
 

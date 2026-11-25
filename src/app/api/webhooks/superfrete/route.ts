@@ -116,7 +116,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
     rawCode,
   });
 
-  const { id: eventId, duplicate } = await ShipmentService.appendEvent({
+  const { id: eventId, duplicate, applied } = await ShipmentService.appendEvent({
     shipmentId: shipment.id,
     source: 'WEBHOOK',
     superfreteEvent: name,
@@ -125,11 +125,12 @@ export const POST = apiHandler(async (req: NextRequest) => {
     occurredAt,
     dedupeKey,
   });
-  if (duplicate) {
+  if (duplicate && applied) {
     return NextResponse.json({ duplicate: true }, { status: 200 });
   }
 
-  await ShipmentService.applyCarrierEvent(shipment.id, eventId, { name, data });
+  // A stored event never applied is the provider's retry of a delivery that crashed after the insert.
+  await ShipmentService.applyCarrierEvent(shipment.id, eventId, { name, data }, { retry: duplicate });
 
   return NextResponse.json({ ok: true }, { status: 200 });
 });

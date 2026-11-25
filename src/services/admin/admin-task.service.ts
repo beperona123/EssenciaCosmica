@@ -59,32 +59,39 @@ export class AdminTaskService {
       throw new ValidationError('AdminTask requer ao menos um vínculo (pedido, envio ou documento fiscal).');
     }
 
-    const existing = await db.orm.public.AdminTask.where({ type, status: 'OPEN', ...target }).first();
+    // The "is one open already?" read and the write run under one transaction-scoped advisory lock keyed by
+    // (type, target): two concurrent raises (a webhook and its retry, say) cannot both find none and both insert.
+    return db.transaction(async (tx) => {
+      await tx.execute(
+        db.raw.sql`SELECT pg_advisory_xact_lock(hashtext(${`admin-task:${type}:${JSON.stringify(target)}`}))`.affectedCount().build(),
+      );
+      const existing = await tx.orm.public.AdminTask.where({ type, status: 'OPEN', ...target }).first();
 
-    if (existing) {
-      const updated = await db.orm.public.AdminTask.where({ id: existing.id }).update({
+      if (existing) {
+        const updated = await tx.orm.public.AdminTask.where({ id: existing.id }).update({
+          title: input.title,
+          detail: input.detail ?? null,
+          orderId: input.orderId ?? existing.orderId,
+          shipmentId: input.shipmentId ?? existing.shipmentId,
+          fiscalDocumentId: input.fiscalDocumentId ?? existing.fiscalDocumentId,
+          updatedAt: new Date(),
+        });
+        if (!updated) throw new InfrastructureError('Falha ao atualizar tarefa administrativa.');
+        return updated;
+      }
+
+      return tx.orm.public.AdminTask.create({
+        id: crypto.randomUUID(),
+        type,
+        status: 'OPEN',
+        orderId: input.orderId ?? null,
+        shipmentId: input.shipmentId ?? null,
+        fiscalDocumentId: input.fiscalDocumentId ?? null,
         title: input.title,
         detail: input.detail ?? null,
-        orderId: input.orderId ?? existing.orderId,
-        shipmentId: input.shipmentId ?? existing.shipmentId,
-        fiscalDocumentId: input.fiscalDocumentId ?? existing.fiscalDocumentId,
+        createdAt: new Date(),
         updatedAt: new Date(),
       });
-      if (!updated) throw new InfrastructureError('Falha ao atualizar tarefa administrativa.');
-      return updated;
-    }
-
-    return db.orm.public.AdminTask.create({
-      id: crypto.randomUUID(),
-      type,
-      status: 'OPEN',
-      orderId: input.orderId ?? null,
-      shipmentId: input.shipmentId ?? null,
-      fiscalDocumentId: input.fiscalDocumentId ?? null,
-      title: input.title,
-      detail: input.detail ?? null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
     });
   }
 
