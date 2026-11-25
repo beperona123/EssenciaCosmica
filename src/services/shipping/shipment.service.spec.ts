@@ -490,6 +490,16 @@ describe('ShipmentService', () => {
         expect(mockCreateCart).toHaveBeenCalledTimes(2);
       });
 
+      it('after a 429 checkout, still treats it as a refusal: reads the wallet again', async () => {
+        walletForOne();
+        walletReads({ balance: 10, slots: 5 }, { balance: 10, slots: 5 });
+        mockCheckout.mockRejectedValueOnce(refused(429));
+
+        await ShipmentService.dispatch(['shipment-a', 'shipment-b'], { actorUserId: 'admin-1' });
+
+        expect(mockGetUser).toHaveBeenCalledTimes(2);
+      });
+
       it('after a refusal, defers the next order when the wallet cannot be read again (the share stays counted)', async () => {
         walletForOne();
         walletReads({ balance: 10, slots: 5 }, new Error('SuperFrete fora do ar'));
@@ -563,6 +573,33 @@ describe('ShipmentService', () => {
         expect(mockRaise.mock.calls.flat().map((c) => JSON.stringify(c)).join(' ')).not.toContain('Pagamento recusado pela SuperFrete');
         expect(errorSpy.mock.calls.flat().join(' ')).toContain('shipment-a');
         errorSpy.mockRestore();
+      });
+    });
+
+    describe('failures after the payment may have been sent', () => {
+      it('tells the admin to check the shipment when the update after the checkout fails', async () => {
+        mockGetUser.mockResolvedValue({ balance: 99, limits: { shipmentsAvailable: 5 } });
+        const chainA = ormChain(shipmentFixture());
+        mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': chainA }, 'id');
+        mockDb.orm.public.Order.where = byKey({ 'order-1': ormChain(orderFixture()) }, 'id');
+        mockCheckout.mockResolvedValueOnce([{ orderId: 'sf-cart-1', trackingCode: 'X', trackingUrl: null, labelUrl: null, price: 1 }]);
+        chainA.update.mockResolvedValueOnce({ id: 'shipment-1' }).mockRejectedValueOnce(new InfrastructureError('db fora do ar'));
+
+        const results = await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+
+        expect(results[0]).toEqual(expect.objectContaining({ ok: false, error: 'SHIPMENT_EXCEPTION', message: expect.stringMatching(/confira o envio antes de tentar de novo/i) }));
+        expect(results[0]?.message).not.toMatch(/SuperFrete/);
+      });
+
+      it('keeps the generic sentence when the failure is before any label', async () => {
+        mockGetUser.mockResolvedValue({ balance: 99, limits: { shipmentsAvailable: 5 } });
+        mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': ormChain(shipmentFixture()) }, 'id');
+        mockDb.orm.public.Order.where = byKey({ 'order-1': ormChain(orderFixture()) }, 'id');
+        mockCreateCart.mockRejectedValueOnce(new InfrastructureError('db fora do ar'));
+
+        const results = await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+
+        expect(results[0]?.message).toMatch(/Tente de novo/);
       });
     });
 
@@ -827,7 +864,7 @@ describe('ShipmentService', () => {
     it('a TypeError gets the generic sentence, with the cause only in the log and the tracker', async () => {
       mockCheckout.mockRejectedValueOnce(new TypeError('x.y is undefined'));
       const results = await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
-      expect(results[0]?.message).toMatch(/O detalhe técnico foi registrado/);
+      expect(results[0]?.message).toMatch(/confira o envio antes de tentar de novo/);
       expect(results[0]?.message).not.toMatch(/undefined|TypeError/);
       expect(JSON.stringify(mockRaise.mock.calls)).not.toMatch(/undefined|TypeError/);
       expect(JSON.stringify(errorSpy.mock.calls[0])).toContain('x.y is undefined');

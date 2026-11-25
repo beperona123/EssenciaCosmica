@@ -43,4 +43,19 @@ describe('adminFailureText', () => {
     const out = adminFailureText(new ExternalServiceError('Bearer abc123def failed', { provider: provider(400) }));
     expect(out).not.toMatch(/abc123def|123\.456|failed/);
   });
+
+  it('treats an ExternalServiceError with any other status as unreachable', () => {
+    expect(adminFailureText(new ExternalServiceError('x', { provider: provider(200) }))).toBe(ADMIN_FAILURE_SENTENCES.unreachable);
+    expect(adminFailureText(new ExternalServiceError('x', { provider: provider(302) }))).toBe(ADMIN_FAILURE_SENTENCES.unreachable);
+  });
+
+  it.each([408, 409, 429])('treats %s as unreachable, not as a refused request', (status) => {
+    expect(adminFailureText(new ExternalServiceError('x', { provider: provider(status) }))).toBe(ADMIN_FAILURE_SENTENCES.unreachable);
+  });
+
+  it('has an unconfirmed sentence that does not blame SuperFrete', () => {
+    expect(ADMIN_FAILURE_SENTENCES.unconfirmed).toBe(
+      'Não foi possível confirmar o envio. Aguarde alguns minutos, atualize a página e confira o envio antes de tentar de novo.',
+    );
+  });
 });

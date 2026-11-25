@@ -287,6 +287,25 @@ describe('redact hardening (fix-dispatch-error-capture)', () => {
     expect(redact('{"error":"x","cpf":"123.4')).toBe('{"error":"x","cpf":"[REDACTED]');
   });
 
+  it('masks a value cut right after a backslash', () => {
+    expect(redact('{"error":"x","cpf":"123.4\\')).toBe('{"error":"x","cpf":"[REDACTED]');
+  });
+
+  it('masks a value cut after a backslash and a newline that is not a stack frame', () => {
+    expect(redact('{"a":1,"name":"Maria \\\nSilva')).toBe('{"a":1,"name":"[REDACTED]');
+  });
+
+  it('keeps stack frames after an unclosed value', () => {
+    const out = redact('{"cpf":"123.4\n    at Foo.bar (file.ts:1:1)');
+    expect(out).toBe('{"cpf":"[REDACTED]\n    at Foo.bar (file.ts:1:1)');
+  });
+
+  it('stays linear on a long unclosed value', () => {
+    const start = Date.now();
+    redact('{"cpf":"' + '\\a'.repeat(50000));
+    expect(Date.now() - start).toBeLessThan(500);
+  });
+
   it('masks a nested Error cause carrying PII through the allow-list projection', () => {
     const out = redact({ provider: { cause: new Error(PII) } });
     expectMasked(JSON.stringify(out));

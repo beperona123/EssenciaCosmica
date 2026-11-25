@@ -1,5 +1,5 @@
 import { ApplicationError, logServerError } from './errors';
-import { logWarn } from './log';
+import { logWarnSafe } from './log';
 import { isReportable, reportError } from './monitoring/reportError';
 
 /**
@@ -11,13 +11,18 @@ import { isReportable, reportError } from './monitoring/reportError';
 export function recordHandledFailure(prefix: string, where: string, error: unknown): void {
   try {
     if (isReportable(error)) {
-      logServerError(prefix, where, error);
+      try {
+        logServerError(prefix, where, error);
+      } catch {
+        // Never throws; the report below must still go out.
+        logWarnSafe(prefix, 'failed to write a handled failure');
+      }
       reportError(error, { surface: 'service', where: `${prefix} ${where}` });
       return;
     }
     const code = error instanceof ApplicationError ? error.code : 'ERROR';
     const message = error instanceof Error ? error.message : String(error);
-    logWarn(prefix, `${where} ${code}: ${message}`);
+    logWarnSafe(prefix, `${where} ${code}: ${message}`);
   } catch {
     // The caller's result is the contract; a broken log must not change it.
   }

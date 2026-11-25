@@ -15,7 +15,8 @@ import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import { logError, logWarn } from '@/lib/log';
 import { recordHandledFailure } from '@/lib/handledFailure';
-import { adminFailureText } from '@/lib/adminFailureText';
+import { adminFailureText, ADMIN_FAILURE_SENTENCES } from '@/lib/adminFailureText';
+import { AMBIGUOUS_CHECKOUT_STATUSES } from '@/lib/ambiguousStatuses';
 import { OrderService } from '@/services/orders/order.service';
 import { findUnlaunchedItem } from '@/services/orders/unlaunchedItem';
 import {
@@ -162,9 +163,6 @@ export const OPEN_SHIPMENT_STATUSES: ReadonlySet<string> = new Set(OPEN_STATUS_L
 
 /** A label SuperFrete still reports `pending` this long after it was linked was never paid (observed confirmation: 3 s). */
 const UNPAID_LABEL_AFTER_MS = 10 * 60 * 1000;
-
-/** Refusals that don't say whether the wallet was debited: request timeout, and "already bought". */
-const AMBIGUOUS_CHECKOUT_STATUSES = new Set([408, 409]);
 
 /** The title of the task that says a paid label is no longer linked to its shipment (shared by the raise and by the checks that must not overwrite it). */
 const paidLabelTaskTitle = (superfreteOrderId: string) => `A etiqueta ${superfreteOrderId} foi paga na SuperFrete mas não ficou ligada ao envio`;
@@ -759,7 +757,10 @@ export class ShipmentService {
           continue;
         }
         recordHandledFailure('shipment.service', `shipment ${shipmentId} label purchase`, err);
-        const detail = adminFailureText(err);
+        // A failure that is not marked "nothing bought" came after the payment was sent: the label may be paid.
+        const mayHavePaid = !(typeof err === 'object' && err !== null && NOTHING_BOUGHT.has(err));
+        const text = adminFailureText(err);
+        const detail = mayHavePaid && text === ADMIN_FAILURE_SENTENCES.generic ? ADMIN_FAILURE_SENTENCES.unconfirmed : text;
         const task = await AdminTaskService.raise('SHIPMENT_EXCEPTION', {
           orderId: order.id as string,
           shipmentId,

@@ -9,7 +9,7 @@ const JSON_STRING_SECRET_PATTERN =
 
 /** Same keys as above, value opened but never closed: a provider body cut by the cap in the middle of the value. */
 const JSON_STRING_SECRET_TAIL_PATTERN =
-  /("(?:token|accessToken|refreshToken|idToken|password|senha|secret|apiKey|api-key|authorization|webhookSecret|cookie|brCode|pixCode|qrCode|brCodeBase64|xml|requestPayloadJson|cpf|cnpj|email|phone|telefone|name|nome|recipientName|street|logradouro|number|complement|district|neighborhood|bairro|address|endereco|cep)"\s*:\s*)"(?:\\.|[^"\\])*$/i;
+  /("(?:token|accessToken|refreshToken|idToken|password|senha|secret|apiKey|api-key|authorization|webhookSecret|cookie|brCode|pixCode|qrCode|brCodeBase64|xml|requestPayloadJson|cpf|cnpj|email|phone|telefone|name|nome|recipientName|street|logradouro|number|complement|district|neighborhood|bairro|address|endereco|cep)"\s*:\s*)"(?:\\(?!\n {2,}at )[\s\S]|[^"\\\n]|\n(?! {2,}at ))*\\?(?=\n {2,}at |$)/i;
 
 const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const KEY_COLUMN_PATTERN = /Key \((\w+)\)=\(.*?\)/g;

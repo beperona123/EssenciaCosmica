@@ -47,4 +47,14 @@ describe('recordHandledFailure', () => {
     });
     expect(() => recordHandledFailure('p', 'w', new Error('x'))).not.toThrow();
   });
+
+  it('still reports when the log call throws, leaving one constant warning line', () => {
+    errorSpy.mockImplementationOnce(() => {
+      throw new Error('stdout closed secret');
+    });
+    expect(() => recordHandledFailure('p', 'w', new ExternalServiceError('x'))).not.toThrow();
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warnSpy.mock.calls)).not.toContain('secret');
+  });
 });
