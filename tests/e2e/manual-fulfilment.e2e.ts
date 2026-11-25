@@ -231,7 +231,7 @@ test.describe('Manual fulfilment', () => {
 
     // 3. SuperFrete keeps tracking the panel label: a signed order.delivered delivers the order.
     const { raw, signature } = signWebhook({
-      name: 'order.delivered',
+      event: 'order.delivered',
       data: { id: superfreteOrderId, status: 'delivered', tracking: shipment?.trackingCode, delivered_at: new Date().toISOString() },
     });
     const delivered = await page.request.post('/api/webhooks/superfrete', {

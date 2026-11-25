@@ -147,7 +147,7 @@ describe('devShipmentSimulation (integration)', () => {
           body,
         });
         const res = await webhookPOST(req);
-        if (payload.name === 'order.released') {
+        if (payload.event === 'order.released') {
           handle.cancel();
         }
         return res;

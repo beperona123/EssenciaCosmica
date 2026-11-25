@@ -413,6 +413,7 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
 
     it.each([
       ['the shipment already has a label', order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: { ...draftShipment, status: 'LABEL_PURCHASED' } })],
+      ['the label waits for the SuperFrete confirmation', order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: { ...draftShipment, superfreteOrderId: 'sf-1' } })],
       ['the order is SHIPPED', order({ status: 'SHIPPED', fiscalDocument: manualDoc, shipment: { ...draftShipment, status: 'POSTED' } })],
       ['the order is unpaid', order({ status: 'AWAITING_PAYMENT' })],
       ['there is no shipment draft at all (the server would refuse it)', order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: null })],
@@ -480,6 +481,7 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
 
     it.each([
       ['the shipment already has a label', order({ fiscalDocument: manualDoc, shipment: { id: 's1', status: 'LABEL_PURCHASED', packages: [] } })],
+      ['the label waits for the SuperFrete confirmation', order({ fiscalDocument: manualDoc, shipment: { id: 's1', status: 'DRAFT', superfreteOrderId: 'sf-1', packages: [] } })],
       ['the order is SHIPPED', order({ status: 'SHIPPED', fiscalDocument: manualDoc })],
       ['the NF-e came from Dados Jah', order({ fiscalDocument: { ...manualDoc, source: 'PROVIDER' } })],
       ['the order was cancelled', order({ status: 'CANCELLED', fiscalDocument: manualDoc })],

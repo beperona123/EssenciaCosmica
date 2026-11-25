@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { InfrastructureError, providerFailure, ValidationError } from '@/lib/errors';
 import { isSandboxTier, isMockEnabled } from '@/lib/env';
+import { logWarn } from '@/lib/log';
 import { parseProviderResponse } from '@/lib/providerContract';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
 import { CORREIOS_BOUNDS } from './correiosBounds';
@@ -515,13 +516,13 @@ export class SuperFreteService {
   static async checkout(orderIds: string[]): Promise<SuperFreteCheckoutResult[]> {
     if (isMocked()) {
       return toCheckoutResults({
-        purchase: { orders: orderIds.map((id) => ({ id, tracking: MOCKED_TRACKING_CODE, price: '12.50' })) },
-      });
+        purchase: { status: 'paid', orders: orderIds.map((id) => ({ id, tracking: MOCKED_TRACKING_CODE, price: '12.50' })) },
+      }, orderIds);
     }
 
     requireNonEmptyIds(orderIds, 'É necessário informar ao menos um pedido para o checkout.');
 
-    return toCheckoutResults(await callApi('checkout', 'POST', '/checkout', { orders: orderIds }));
+    return toCheckoutResults(await callApi('checkout', 'POST', '/checkout', { orders: orderIds }), orderIds);
   }
 
   /** Generates the shipping label PDF for already-purchased orders via `POST /tag/print` — see design D2/D3. */
@@ -536,8 +537,8 @@ export class SuperFreteService {
   /** Reads a single cart/posted order's current status via `GET /order/info/:id` — see design D2. */
   static async getOrderInfo(id: string): Promise<SuperFreteOrderInfo> {
     requireNonEmptyString(id, 'Identificador do pedido é obrigatório.');
-    if (isMocked()) return mapOrderInfo(parseProviderResponse(PROVIDER, orderInfoSchema, { id, status: 'posted', tracking: MOCKED_TRACKING_CODE }));
-
+    // What the sandbox answers seconds after a checkout: paid, not posted.
+    if (isMocked()) return mapOrderInfo(parseProviderResponse(PROVIDER, orderInfoSchema, { id, status: 'released', tracking: MOCKED_TRACKING_CODE }));
 
     const body = await callApi('getOrderInfo', 'GET', `/order/info/${encodeURIComponent(id)}`);
     return mapOrderInfo(parseProviderResponse(PROVIDER, orderInfoSchema, body));
@@ -562,7 +563,7 @@ export class SuperFreteService {
     requireNonEmptyString(id, 'Identificador do pedido é obrigatório.');
     requireNonEmptyString(description, 'Motivo do cancelamento é obrigatório.');
 
-    const body = await callApi('cancelOrder', 'POST', '/order/cancel', { order: { id }, description });
+    const body = await callApi('cancelOrder', 'POST', '/order/cancel', { order: { id, description } });
     return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, body) };
   }
 
@@ -607,9 +608,12 @@ function toCartResult(body: unknown): SuperFreteCartResult {
   return { orderId: cart.id, price: toNumberOrNull(cart.price) ?? 0, raw: cart };
 }
 
-function toCheckoutResults(body: unknown): SuperFreteCheckoutResult[] {
-  const orders = parseProviderResponse(PROVIDER, checkoutResponseSchema, body).purchase?.orders ?? [];
-  return orders.map((o) => ({
+function toCheckoutResults(body: unknown, orderIds: string[]): SuperFreteCheckoutResult[] {
+  const purchase = parseProviderResponse(PROVIDER, checkoutResponseSchema, body).purchase;
+  if (purchase?.status !== 'paid') {
+    logWarn('superfrete', `Checkout of ${orderIds.join(', ')} answered without a paid purchase (status: ${purchase?.status ?? 'none'})`);
+  }
+  return (purchase?.orders ?? []).map((o) => ({
     orderId: o.id,
     trackingCode: o.tracking ?? null,
     trackingUrl: o.tracking ? `https://superfrete.com/rastreio/${o.tracking}` : null,

@@ -148,6 +148,7 @@ export default function OrdersListPage() {
       const results: Array<{
         shipmentId: string;
         ok: boolean;
+        awaitingConfirmation?: boolean;
         error?: string;
         message?: string;
         actionUrl?: string;
@@ -155,7 +156,11 @@ export default function OrdersListPage() {
       }> = res.data.data;
       const okCount = results.filter((r) => r.ok).length;
       if (okCount === results.length) {
-        appToast.success(`${okCount} envio(s) despachado(s) com sucesso.`);
+        if (results.some((r) => r.awaitingConfirmation)) {
+          appToast.info(`${okCount} etiqueta(s) enviada(s) à SuperFrete. Aguardando a confirmação da compra.`);
+        } else {
+          appToast.success(`${okCount} envio(s) despachado(s) com sucesso.`);
+        }
       } else {
         const blocked = results.filter((r) => !r.ok);
         const orderMap = new Map(orders.map((o) => [o.shipmentId, o]));

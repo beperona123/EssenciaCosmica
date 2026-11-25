@@ -14,7 +14,7 @@ export const PAID_UNSHIPPED_STATUSES: readonly string[] = ['PAYMENT_APPROVED', '
 
 export interface ReadinessInput {
   order: { status: string; manualHandlingRequired?: boolean | null };
-  shipment: { status: string } | null | undefined;
+  shipment: { status: string; superfreteOrderId?: string | null } | null | undefined;
   quote: { lockedAt?: unknown; isEstimated?: boolean | null } | null | undefined;
   fiscalDocuments: ReadonlyArray<PendingNfeDocLike & { chave?: string | null }>;
   items: ReadonlyArray<{ batch?: unknown }>;
@@ -23,7 +23,8 @@ export interface ReadinessInput {
 
 export function isReadyToDispatch({ order, shipment, quote, fiscalDocuments, items, now }: ReadinessInput): boolean {
   if (!PAID_UNSHIPPED_STATUSES.includes(order.status) || order.manualHandlingRequired) return false;
-  if (!shipment || shipment.status !== 'DRAFT') return false;
+  // A linked draft already has its label, waiting for SuperFrete's confirmation.
+  if (!shipment || shipment.status !== 'DRAFT' || shipment.superfreteOrderId) return false;
   if (!quote || !quote.lockedAt || quote.isEstimated) return false;
   const active = pickActiveFiscalDocument(fiscalDocuments) as (PendingNfeDocLike & { chave?: string | null }) | null;
   if (!active || active.status !== 'AUTHORIZED' || !active.chave) return false;

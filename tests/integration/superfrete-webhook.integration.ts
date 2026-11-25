@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
@@ -90,18 +91,48 @@ function call(bodyObj: unknown, signature?: string) {
   );
 }
 
-function postedEvent(superfreteOrderId: string, overrides: Record<string, unknown> = {}) {
+/** `data.tags` as SuperFrete sends it: an index-keyed object, the order id in `value`. */
+function orderTag(orderId: string) {
+  return { 0: { name: 'order_id', url: 'https://example.test/admin/orders/1', value: orderId } };
+}
+
+/** The envelope captured from the SuperFrete sandbox on 2026-11-24 (ids replaced). */
+function carrierEvent(event: string, superfreteOrderId: string, overrides: Record<string, unknown> = {}) {
   return {
-    name: 'order.posted',
+    event,
     data: {
       id: superfreteOrderId,
-      status: 'posted',
-      tracking: 'SF123456789BR',
-      tracking_url: 'https://superfrete.com/rastreio/SF123456789BR',
-      posted_at: '2026-09-17T12:00:00.000Z',
+      order_id: superfreteOrderId,
+      protocol: null,
+      status: event.replace('order.', ''),
+      tracking: null,
+      self_tracking: null,
+      user_id: 'sf-user',
+      tags: orderTag('order-of-another-store'),
+      created_at: '2026-11-24T21:37:50.070Z',
+      paid_at: '2026-11-24T21:41:49.835Z',
+      generated_at: null,
+      posted_at: null,
+      delivered_at: null,
+      canceled_at: null,
+      expired_at: null,
+      tracking_url: null,
       ...overrides,
     },
   };
+}
+
+function postedEvent(superfreteOrderId: string, overrides: Record<string, unknown> = {}) {
+  return carrierEvent('order.posted', superfreteOrderId, {
+    tracking: 'SF123456789BR',
+    tracking_url: 'https://superfrete.com/rastreio/SF123456789BR',
+    posted_at: '2026-09-17T12:00:00.000Z',
+    ...overrides,
+  });
+}
+
+function deliver(event: ReturnType<typeof carrierEvent>) {
+  return call(event, sign(JSON.stringify(event)));
 }
 
 describe('POST /api/webhooks/superfrete (DB integration)', () => {
@@ -188,7 +219,7 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
 
   it('resolves the shipment via a tag carrying the orderId when superfreteOrderId is unset on the shipment', async () => {
     const { orderId } = await seedOrderWithShipment('PAYMENT_APPROVED', { superfreteOrderId: null });
-    const event = postedEvent(`sf-tagged-${crypto.randomUUID()}`, { tags: [{ tag: orderId }] });
+    const event = postedEvent(`sf-tagged-${crypto.randomUUID()}`, { tags: orderTag(orderId) });
     const body = JSON.stringify(event);
 
     const res = await call(event, sign(body));
@@ -198,6 +229,85 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
     expect(order?.status).toBe('SHIPPED');
   });
 
+  it.each([
+    ['order.released', 'LABEL_PURCHASED'],
+    ['order.generated', 'PRINTED'],
+    ['order.cancelled', 'CANCELLED'],
+  ])('applies a captured %s event', async (name, status) => {
+    const { superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+
+    const res = await deliver(carrierEvent(name, superfreteOrderId));
+
+    expect(await res.json()).toEqual({ ok: true });
+    const shipment = await db.orm.public.Shipment.where({ superfreteOrderId }).first();
+    expect(shipment?.status).toBe(status);
+    const events = await db.orm.public.ShipmentEvent.where({ shipmentId: shipment!.id }).all();
+    expect(events.map((e) => [e.superfreteEvent, e.normalizedStatus])).toEqual([[name, status]]);
+  });
+
+  it('records order.created without changing the status', async () => {
+    const { superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+    const res = await deliver(carrierEvent('order.created', superfreteOrderId));
+    expect(await res.json()).toEqual({ ok: true });
+    expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('LABEL_PURCHASED');
+  });
+
+  it('keeps the furthest status when events arrive out of order', async () => {
+    const { superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+    await deliver(carrierEvent('order.generated', superfreteOrderId));
+    await deliver(carrierEvent('order.released', superfreteOrderId));
+    expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('PRINTED');
+  });
+
+  it('keeps the furthest status when events arrive at the same time', async () => {
+    const { superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+    await Promise.all(
+      ['order.generated', 'order.posted', 'order.released', 'order.delivered'].map((name) =>
+        deliver(carrierEvent(name, superfreteOrderId)),
+      ),
+    );
+    expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('DELIVERED');
+  });
+
+  it("does not apply another label's event to a shipment already linked to its own label", async () => {
+    const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+    const res = await deliver(carrierEvent('order.cancelled', `sf-other-${crypto.randomUUID()}`, { tags: orderTag(orderId) }));
+    expect(await res.json()).toEqual({ ignored: true });
+    expect((await db.orm.public.Shipment.where({ superfreteOrderId }).first())?.status).toBe('LABEL_PURCHASED');
+  });
+
+  it('does not cancel a draft that has no label yet because a discarded label was cancelled', async () => {
+    const { orderId } = await seedOrderWithShipment('PAYMENT_APPROVED', { superfreteOrderId: null, status: 'DRAFT' });
+    const res = await deliver(carrierEvent('order.cancelled', `sf-old-${crypto.randomUUID()}`, { tags: orderTag(orderId) }));
+    expect(await res.json()).toEqual({ ignored: true });
+    expect((await db.orm.public.Shipment.where({ orderId }).first())?.status).toBe('DRAFT');
+  });
+
+  describe('ignored events are logged', () => {
+    let warn: jest.SpiedFunction<typeof console.warn>;
+    beforeEach(() => { warn = jest.spyOn(console, 'warn').mockImplementation(() => {}); });
+    afterEach(() => warn.mockRestore());
+
+    it('logs the failing field paths of an unparseable event, without payload values', async () => {
+      const event = { name: 'order.posted', data: { id: 'sf-legacy', tracking: 'SECRET-TRACKING' } };
+      const res = await call(event, sign(JSON.stringify(event)));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ignored: true });
+      const logged = warn.mock.calls.flat().join(' ');
+      expect(logged).toContain('webhooks/superfrete');
+      expect(logged).toMatch(/invalid fields: event\b/);
+      expect(logged).not.toContain('SECRET-TRACKING');
+    });
+
+    it('logs an event that matches no shipment', async () => {
+      const id = `unknown-${crypto.randomUUID()}`;
+      await deliver(postedEvent(id));
+      const logged = warn.mock.calls.flat().join(' ');
+      expect(logged).toContain('order.posted');
+      expect(logged).toContain(id);
+    });
+  });
+
   describe('buildSuperFreteWebhookEvent & signSuperFreteWebhookBody', () => {
     it('builds and signs a valid event accepted by the route to advance order to SHIPPED', async () => {
       const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
@@ -205,7 +315,7 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
         name: 'order.posted',
         superfreteOrderId,
         tracking: 'SF999888777BR',
-        tags: [{ tag: orderId }],
+        orderId,
       });
       const body = JSON.stringify(event);
       const signature = signSuperFreteWebhookBody(body);

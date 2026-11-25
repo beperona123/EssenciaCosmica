@@ -325,6 +325,17 @@ describe('POST /api/admin/orders/[id]/dispatch-external — "Despachei por fora"
     }
   });
 
+  it('refuses while a paid label waits for confirmation', async () => {
+    const token = await adminToken();
+    const { orderId, shipmentId } = await seedPaidOrder();
+    await db.orm.public.Shipment.where({ id: shipmentId }).update({ superfreteOrderId: 'sf-waiting', updatedAt: new Date() });
+
+    const res = await dispatchExternal(token, orderId, { carrier: 'Correios', trackingCode: 'AA1' });
+    expect(res.status).toBe(409);
+    const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+    expect([shipment?.status, shipment?.superfreteOrderId]).toEqual(['DRAFT', 'sf-waiting']);
+  });
+
   it('refuses a shipment that already has a label', async () => {
     const token = await adminToken();
     const { orderId } = await seedPaidOrder({ shipmentStatus: 'LABEL_PURCHASED' });

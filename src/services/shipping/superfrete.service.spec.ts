@@ -455,6 +455,21 @@ describe('SuperFreteService', () => {
       ]);
     });
 
+    it.each([
+      ['paid', 0],
+      ['pending', 1],
+      [undefined, 1],
+    ])('logs a checkout that answers 200 with purchase status %s', async (status, warnings) => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({ purchase: { status, orders: [{ id: 'cart-order-1' }] } }),
+      });
+      await SuperFreteService.checkout(['cart-order-1']);
+      expect(warn.mock.calls.filter((c) => c.join(' ').includes('cart-order-1'))).toHaveLength(warnings);
+      warn.mockRestore();
+    });
+
     it('throws ValidationError for an empty order id list, without calling fetch', async () => {
       await expect(SuperFreteService.checkout([])).rejects.toThrow(ValidationError);
       expect(global.fetch).not.toHaveBeenCalled();
@@ -573,7 +588,7 @@ describe('SuperFreteService', () => {
         SuperFreteService.cancelOrder('cart-order-1', 'Cliente desistiu da compra.'),
       );
       expect(url).toBe('https://sandbox.superfrete.com/api/v0/order/cancel');
-      expect(JSON.parse(init.body)).toEqual({ order: { id: 'cart-order-1' }, description: 'Cliente desistiu da compra.' });
+      expect(JSON.parse(init.body)).toEqual({ order: { id: 'cart-order-1', description: 'Cliente desistiu da compra.' } });
 
       const result = await SuperFreteService.cancelOrder('cart-order-1', 'Cliente desistiu da compra.');
       expect(result.ok).toBe(true);

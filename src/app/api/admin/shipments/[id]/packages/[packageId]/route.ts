@@ -4,6 +4,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { assertPackagingOpen } from '@/services/shipping/shipment.service';
 import { CORREIOS_BOUNDS } from '@/services/shipping/correiosBounds';
 
 const reassignSchema = z.object({ packagingOptionId: z.string().min(1) });
@@ -28,6 +29,9 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
 
   const pkg = await db.orm.public.ShipmentPackage.where({ id: packageId }).first();
   if (!pkg || pkg.shipmentId !== shipmentId) throw new NotFoundError('Pacote não encontrado.');
+
+  const before = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+  if (before) assertPackagingOpen(before);
 
   const body = await req.json();
   const parsed = bodySchema.safeParse(body);

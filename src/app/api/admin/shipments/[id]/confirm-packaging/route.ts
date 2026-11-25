@@ -3,6 +3,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { NotFoundError } from '@/lib/errors';
 import { db } from '@/prisma/db';
+import { assertPackagingOpen } from '@/services/shipping/shipment.service';
 
 /**
  * Records that an admin reviewed (and, if needed, corrected) a shipment's
@@ -16,6 +17,7 @@ export const POST = apiHandler(async (req: NextRequest, context?: { params: Prom
 
   const shipment = await db.orm.public.Shipment.where({ id }).first();
   if (!shipment) throw new NotFoundError('Envio não encontrado.');
+  assertPackagingOpen(shipment);
 
   const updated = await db.orm.public.Shipment.where({ id }).update({
     packagingConfirmedAt: new Date(),

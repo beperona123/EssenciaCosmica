@@ -1,3 +1,5 @@
+import { jest } from '@jest/globals';
+import { SuperFreteService } from '@/services/shipping/superfrete.service';
 import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
@@ -99,8 +101,10 @@ describe('GET /api/cron/shipment-reconcile (DB integration)', () => {
   it('refreshes a silent non-terminal shipment and returns { checked, changed }', async () => {
     const staleOrderId = await seedOrderWithShipment({ status: 'LABEL_PURCHASED', updatedAt: hoursAgo(7) });
     await seedOrderWithShipment({ status: 'LABEL_PURCHASED', updatedAt: hoursAgo(1) }); // fresh, must be skipped
+    const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockImplementation(async (id) => ({ id, status: 'posted', trackingCode: null, raw: {} }));
 
     const res = await call(SECRET);
+    info.mockRestore();
     expect(res.status).toBe(200);
     const body = await res.json();
 
@@ -109,6 +113,37 @@ describe('GET /api/cron/shipment-reconcile (DB integration)', () => {
 
     const order = await db.orm.public.Order.where({ id: staleOrderId }).first();
     expect(order?.status).toBe('SHIPPED');
+  });
+
+  it('confirms a label whose webhook was lost after 2 minutes, not before', async () => {
+    const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockImplementation(async (id) => ({ id, status: 'released', trackingCode: null, raw: {} }));
+    try {
+      const waiting = await seedOrderWithShipment({ status: 'DRAFT', updatedAt: hoursAgo(3 / 60) });
+      const fresh = await seedOrderWithShipment({ status: 'DRAFT', updatedAt: hoursAgo(1 / 60) });
+      await call(SECRET);
+      const confirmed = await db.orm.public.Shipment.where({ orderId: waiting }).first();
+      expect(confirmed?.status).toBe('LABEL_PURCHASED');
+      expect(confirmed?.generatedAt).toBeTruthy();
+      expect((await db.orm.public.Shipment.where({ orderId: fresh }).first())?.status).toBe('DRAFT');
+    } finally {
+      info.mockRestore();
+    }
+  });
+
+  it('releases a label SuperFrete still reports unpaid after 10 minutes, not before', async () => {
+    const info = jest.spyOn(SuperFreteService, 'getOrderInfo').mockImplementation(async (id) => ({ id, status: 'pending', trackingCode: null, raw: {} }));
+    try {
+      const unpaid = await seedOrderWithShipment({ status: 'DRAFT', updatedAt: hoursAgo(11 / 60) });
+      const waiting = await seedOrderWithShipment({ status: 'DRAFT', updatedAt: hoursAgo(5 / 60) });
+      await call(SECRET);
+      const released = await db.orm.public.Shipment.where({ orderId: unpaid }).first();
+      expect(released?.superfreteOrderId).toBeNull();
+      expect(released?.status).toBe('DRAFT');
+      expect(await db.orm.public.AdminTask.where({ orderId: unpaid, type: 'SHIPMENT_EXCEPTION' }).first()).toBeTruthy();
+      expect((await db.orm.public.Shipment.where({ orderId: waiting }).first())?.superfreteOrderId).toBeTruthy();
+    } finally {
+      info.mockRestore();
+    }
   });
 
   it('includes a posted-but-silent shipment past 24h even though it is under the general staleness threshold otherwise', async () => {

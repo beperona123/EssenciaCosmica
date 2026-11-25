@@ -8,7 +8,7 @@ export interface SuperFreteWebhookData {
   status?: string | null;
   tracking?: string | null;
   tracking_url?: string | null;
-  tags?: Array<{ tag: string }>;
+  tags?: Record<string, { name: string; value: string }>;
   created_at?: string | null;
   paid_at?: string | null;
   generated_at?: string | null;
@@ -20,7 +20,7 @@ export interface SuperFreteWebhookData {
 }
 
 export interface SuperFreteWebhookPayload {
-  name: string;
+  event: string;
   data: SuperFreteWebhookData;
 }
 
@@ -32,13 +32,14 @@ export interface BuildSuperFreteWebhookEventInput {
   tracking?: string | null;
   tracking_url?: string | null;
   trackingUrl?: string | null;
-  tags?: Array<{ tag: string }> | string[];
+  /** Our order id, sent back by SuperFrete as the `order_id` tag. */
+  orderId?: string | null;
   timestamp?: string | Date | null;
   data?: Record<string, unknown>;
 }
 
 /**
- * Builds a valid SuperFrete webhook payload shape `{ name, data }` matching
+ * Builds a valid SuperFrete webhook payload shape `{ event, data }` matching
  * the carrier webhook schema and timestamp conventions.
  */
 export function buildSuperFreteWebhookEvent(
@@ -61,9 +62,7 @@ export function buildSuperFreteWebhookEvent(
   const status = input.status ?? name.replace(/^order\./, '');
   const ts = (input.timestamp instanceof Date ? input.timestamp.toISOString() : input.timestamp) ?? new Date().toISOString();
 
-  const tags: Array<{ tag: string }> | undefined = input.tags
-    ? input.tags.map((t) => (typeof t === 'string' ? { tag: t } : t))
-    : undefined;
+  const tags = input.orderId ? { 0: { name: 'order_id', value: input.orderId } } : undefined;
 
   const tracking = input.tracking ?? null;
   const trackingUrl =
@@ -87,7 +86,7 @@ export function buildSuperFreteWebhookEvent(
     ...(input.data ?? {}),
   };
 
-  return { name, data };
+  return { event: name, data };
 }
 
 /**
@@ -252,7 +251,7 @@ export function scheduleDevShipmentSimulation(
       superfreteOrderId: superfreteOrderId ?? undefined,
       tracking: trackingCode,
       trackingUrl,
-      tags: orderId ? [{ tag: orderId }] : undefined,
+      orderId,
     });
 
     try {

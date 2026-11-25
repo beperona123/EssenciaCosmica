@@ -26,6 +26,8 @@ export interface ShipmentView {
   trackingUrl: string | null;
   labelUrl: string | null;
   packagingConfirmedAt: string | null;
+  /** The SuperFrete label this shipment is linked to, confirmed or not. */
+  superfreteOrderId?: string | null;
   packages: ShipmentPackageView[];
 }
 
@@ -47,6 +49,8 @@ interface ShipmentEnvioCardProps {
   /** Human-readable reason the shipment can't dispatch yet (e.g. a pending pre-sale item), if any. */
   blockedReason: string | null;
   onShipmentChange: (shipment: ShipmentView) => void;
+  /** Re-reads the order from the server, which also asks SuperFrete about a label still waiting. */
+  onReload: () => void;
 }
 
 const SHIPMENT_STATUS_LABELS: Record<string, string> = {
@@ -66,7 +70,7 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = {
 
 const DISPATCHABLE_SHIPMENT_STATUSES = new Set(['DRAFT', 'QUOTE_LOCKED']);
 
-export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blockedReason, onShipmentChange }: ShipmentEnvioCardProps) {
+export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blockedReason, onShipmentChange, onReload }: ShipmentEnvioCardProps) {
   void orderId;
   const [options, setOptions] = useState<PackagingOption[]>([]);
   const [editingPackageId, setEditingPackageId] = useState<string | null>(null);
@@ -165,8 +169,13 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
       const res = await axios.post('/api/admin/shipments/dispatch', { shipmentIds: [shipment.id] });
       const result = res.data.data?.[0];
       if (result?.ok) {
-        appToast.success('Envio despachado com sucesso.');
-        onShipmentChange({ ...shipment, status: 'LABEL_PURCHASED', trackingCode: result.trackingCode ?? shipment.trackingCode });
+        // Only SuperFrete's confirmation moves the status, so the card shows what the server has.
+        if (result.awaitingConfirmation) {
+          appToast.info('Etiqueta enviada à SuperFrete. Aguardando a confirmação da compra.');
+        } else {
+          appToast.success('Envio despachado com sucesso.');
+        }
+        onReload();
       } else {
         const errorContent = (
           <div className="flex flex-col gap-1">
@@ -231,6 +240,9 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
   };
 
   const packagingConfirmed = Boolean(shipment.packagingConfirmedAt);
+  const hasLabel = Boolean(shipment.superfreteOrderId);
+  const isOpen = DISPATCHABLE_SHIPMENT_STATUSES.has(shipment.status);
+  const awaitingConfirmation = isOpen && hasLabel;
   const dispatchBlockedReason = !packagingConfirmed
     ? 'Confirme a embalagem antes de despachar.'
     : blockedReason;
@@ -242,7 +254,9 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
           Status:
         </Typography>
         <Typography as="span" variant="body" color="light-bg" className="text-sm font-medium text-umber">
-          {SHIPMENT_STATUS_LABELS[shipment.status] ?? shipment.status}
+          {awaitingConfirmation
+            ? 'Aguardando confirmação da SuperFrete'
+            : (SHIPMENT_STATUS_LABELS[shipment.status] ?? shipment.status)}
         </Typography>
       </div>
 
@@ -294,7 +308,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                     </Typography>
                   )}
                 </div>
-                {!isEditing && (
+                {!isEditing && !hasLabel && (
                   <Button variant="outline" size="sm" onClick={() => startEdit(pkg)}>
                     <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
                       Editar
@@ -303,7 +317,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                 )}
               </div>
 
-              {isEditing && (
+              {isEditing && !hasLabel && (
                 <div className="space-y-3 bg-surface-container/20 p-3 rounded-md">
                   {!manualMode ? (
                     <div className="flex flex-col gap-1">
@@ -425,14 +439,21 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
       )}
 
       <div className="flex items-center gap-3 flex-wrap">
-        {!packagingConfirmed && (
+        {!packagingConfirmed && !hasLabel && (
           <Button variant="outline" size="sm" disabled={isConfirming} onClick={confirmPackaging}>
             <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
               {isConfirming ? 'Confirmando...' : 'Confirmar embalagem'}
             </Typography>
           </Button>
         )}
-        {DISPATCHABLE_SHIPMENT_STATUSES.has(shipment.status) && (
+        {awaitingConfirmation && (
+          <Button variant="outline" size="sm" onClick={onReload}>
+            <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
+              Verificar confirmação
+            </Typography>
+          </Button>
+        )}
+        {isOpen && !hasLabel && (
           <Button
             variant="default"
             size="sm"
@@ -458,7 +479,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
         )}
       </div>
 
-      {!packagingConfirmed && DISPATCHABLE_SHIPMENT_STATUSES.has(shipment.status) && (
+      {!packagingConfirmed && isOpen && !hasLabel && (
         <Typography as="span" variant="body" color="light-bg" className="text-sm text-warning">
           {dispatchBlockedReason}
         </Typography>

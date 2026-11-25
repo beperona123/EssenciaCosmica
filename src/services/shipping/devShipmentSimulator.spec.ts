@@ -29,15 +29,15 @@ describe('devShipmentSimulator', () => {
         name: 'order.posted',
         superfreteOrderId: 'sf-123',
         tracking: 'SF123456789BR',
-        tags: [{ tag: 'order-123' }],
+        orderId: 'order-123',
       });
 
-      expect(event.name).toBe('order.posted');
+      expect(event.event).toBe('order.posted');
       expect(event.data.id).toBe('sf-123');
       expect(event.data.status).toBe('posted');
       expect(event.data.tracking).toBe('SF123456789BR');
       expect(event.data.tracking_url).toBe('https://superfrete.com/rastreio/SF123456789BR');
-      expect(event.data.tags).toEqual([{ tag: 'order-123' }]);
+      expect(event.data.tags).toEqual({ 0: { name: 'order_id', value: 'order-123' } });
       expect(event.data.posted_at).toBeDefined();
     });
   });
@@ -84,28 +84,28 @@ describe('devShipmentSimulator', () => {
       // Advance to step 1: order.released
       await jest.advanceTimersByTimeAsync(1000);
       expect(dispatched).toHaveLength(1);
-      expect(dispatched[0]!.payload.name).toBe('order.released');
+      expect(dispatched[0]!.payload.event).toBe('order.released');
       expect(dispatched[0]!.payload.data.paid_at).toBeDefined();
       expect(dispatched[0]!.signature).toBe(signSuperFreteWebhookBody(dispatched[0]!.payload, SECRET));
 
       // Advance to step 2: order.generated
       await jest.advanceTimersByTimeAsync(1000);
       expect(dispatched).toHaveLength(2);
-      expect(dispatched[1]!.payload.name).toBe('order.generated');
+      expect(dispatched[1]!.payload.event).toBe('order.generated');
       expect(dispatched[1]!.payload.data.generated_at).toBeDefined();
       expect(dispatched[1]!.signature).toBe(signSuperFreteWebhookBody(dispatched[1]!.payload, SECRET));
 
       // Advance to step 3: order.posted
       await jest.advanceTimersByTimeAsync(1000);
       expect(dispatched).toHaveLength(3);
-      expect(dispatched[2]!.payload.name).toBe('order.posted');
+      expect(dispatched[2]!.payload.event).toBe('order.posted');
       expect(dispatched[2]!.payload.data.posted_at).toBeDefined();
       expect(dispatched[2]!.signature).toBe(signSuperFreteWebhookBody(dispatched[2]!.payload, SECRET));
 
       // Advance to step 4: order.delivered
       await jest.advanceTimersByTimeAsync(1000);
       expect(dispatched).toHaveLength(4);
-      expect(dispatched[3]!.payload.name).toBe('order.delivered');
+      expect(dispatched[3]!.payload.event).toBe('order.delivered');
       expect(dispatched[3]!.payload.data.delivered_at).toBeDefined();
       expect(dispatched[3]!.signature).toBe(signSuperFreteWebhookBody(dispatched[3]!.payload, SECRET));
 
@@ -115,7 +115,7 @@ describe('devShipmentSimulator', () => {
     it('stops subsequent events when cancelled via handle.cancel()', async () => {
       const dispatched: Array<string> = [];
       const dispatcher = jest.fn().mockImplementation((payload) => {
-        dispatched.push(payload.name);
+        dispatched.push(payload.event);
         return Promise.resolve();
       });
 
@@ -143,7 +143,7 @@ describe('devShipmentSimulator', () => {
     it('stops subsequent events when cancelled via cancelDevShipmentSimulation(shipmentId)', async () => {
       const dispatched: Array<string> = [];
       const dispatcher = jest.fn().mockImplementation((payload) => {
-        dispatched.push(payload.name);
+        dispatched.push(payload.event);
         return Promise.resolve();
       });
 

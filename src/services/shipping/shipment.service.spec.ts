@@ -6,7 +6,12 @@ function ormChain(result: unknown) {
   chain.include = jest.fn().mockReturnValue(chain);
   chain.first = jest.fn().mockResolvedValue(result);
   chain.all = jest.fn().mockResolvedValue(Array.isArray(result) ? result : result ? [result] : []);
+  chain.where = jest.fn(() => chain);
   chain.update = jest.fn().mockResolvedValue(result);
+  chain.updateAll = jest.fn(async (updates: unknown) => {
+    const row = await chain.update!(updates);
+    return row ? [row] : [];
+  });
   return chain;
 }
 
@@ -283,7 +288,7 @@ describe('ShipmentService', () => {
       expect(mockCheckout).not.toHaveBeenCalled();
     });
 
-    it('happy path: buys a label and sets LABEL_PURCHASED with tracking', async () => {
+    it('happy path: reserves the shipment, pays once and waits for confirmation, writing no status', async () => {
       const shipmentChain = ormChain(shipmentFixture());
       mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': shipmentChain }, 'id');
       mockDb.orm.public.Order.where = byKey({ 'order-1': ormChain(orderFixture()) }, 'id');
@@ -295,9 +300,11 @@ describe('ShipmentService', () => {
       );
       expect(mockCheckout).toHaveBeenCalledWith(['sf-cart-1']);
       expect(shipmentChain.update).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'LABEL_PURCHASED', trackingCode: 'SF123', superfreteOrderId: 'sf-cart-1' }),
+        expect.objectContaining({ superfreteOrderId: 'sf-cart-1' }),
       );
-      expect(results).toEqual([{ shipmentId: 'shipment-1', ok: true, trackingCode: 'SF123' }]);
+      expect(shipmentChain.update).toHaveBeenCalledWith(expect.objectContaining({ trackingCode: 'SF123' }));
+      expect(shipmentChain.update).not.toHaveBeenCalledWith(expect.objectContaining({ status: expect.anything() }));
+      expect(results).toEqual([{ shipmentId: 'shipment-1', ok: true, trackingCode: 'SF123', awaitingConfirmation: true }]);
     });
 
     it('skips a shipment with a pre-sale item, raises PRE_SALE_ITEM_PENDING, and never calls SuperFrete for it — other shipments still process', async () => {
@@ -514,14 +521,15 @@ describe('ShipmentService', () => {
   describe('printLabels', () => {
     it('prints a LABEL_PURCHASED shipment and moves it to PRINTED', async () => {
       const shipmentChain = ormChain(shipmentFixture({ status: 'LABEL_PURCHASED', superfreteOrderId: 'sf-cart-1' }));
-      shipmentChain.update.mockResolvedValue({ id: 'shipment-1', status: 'PRINTED', labelUrl: 'https://label.pdf' });
+      shipmentChain.updateAll.mockResolvedValue([{ id: 'shipment-1' }]);
       mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': shipmentChain }, 'id');
       mockPrintTag.mockResolvedValue({ url: 'https://label.pdf', raw: {} });
 
       const results = await ShipmentService.printLabels(['shipment-1']);
 
       expect(mockPrintTag).toHaveBeenCalledWith(['sf-cart-1']);
-      expect(shipmentChain.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'PRINTED', labelUrl: 'https://label.pdf' }));
+      expect(shipmentChain.updateAll).toHaveBeenCalledWith(expect.objectContaining({ labelUrl: 'https://label.pdf' }));
+      expect(shipmentChain.updateAll).toHaveBeenCalledWith(expect.objectContaining({ status: 'PRINTED' }));
       expect(results).toEqual([{ shipmentId: 'shipment-1', ok: true, labelUrl: 'https://label.pdf' }]);
     });
 

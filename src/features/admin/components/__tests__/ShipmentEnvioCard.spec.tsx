@@ -37,6 +37,7 @@ function shipment(overrides: Partial<ShipmentView> = {}): ShipmentView {
     trackingUrl: null,
     labelUrl: null,
     packagingConfirmedAt: null,
+    superfreteOrderId: null,
     packages: [
       {
         id: 'pkg-1',
@@ -69,7 +70,7 @@ describe('ShipmentEnvioCard', () => {
           ],
         })}
         blockedReason={null}
-        onShipmentChange={jest.fn()}
+        onShipmentChange={jest.fn()} onReload={jest.fn()}
       />,
     );
 
@@ -87,7 +88,7 @@ describe('ShipmentEnvioCard', () => {
         })}
         productNames={{ 'prod-12345678': 'Essência Lua Cheia' }}
         blockedReason={null}
-        onShipmentChange={jest.fn()}
+        onShipmentChange={jest.fn()} onReload={jest.fn()}
       />,
     );
 
@@ -105,7 +106,7 @@ describe('ShipmentEnvioCard', () => {
         orderId="order-1"
         shipment={shipment({ packagingConfirmedAt: '2026-01-01T00:00:00.000Z' })}
         blockedReason={null}
-        onShipmentChange={onShipmentChange}
+        onShipmentChange={onShipmentChange} onReload={jest.fn()}
       />,
     );
 
@@ -136,7 +137,7 @@ describe('ShipmentEnvioCard', () => {
     });
 
     render(
-      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} />,
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />,
     );
 
     await waitFor(() => expect(screen.getByText('Caixa P')).toBeInTheDocument());
@@ -159,7 +160,7 @@ describe('ShipmentEnvioCard', () => {
 
   it('stacks the manual dimension fields in one column on a phone', async () => {
     render(
-      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} />,
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />,
     );
 
     await waitFor(() => expect(screen.getByText('Caixa P')).toBeInTheDocument());
@@ -177,7 +178,7 @@ describe('ShipmentEnvioCard', () => {
         orderId="order-1"
         shipment={shipment({ packagingConfirmedAt: '2026-01-01T00:00:00.000Z' })}
         blockedReason={null}
-        onShipmentChange={jest.fn()}
+        onShipmentChange={jest.fn()} onReload={jest.fn()}
       />,
     );
 
@@ -188,7 +189,7 @@ describe('ShipmentEnvioCard', () => {
 
   it('shows "Confirmar embalagem" and blocks Despachar with a visible reason when unconfirmed', async () => {
     render(
-      <ShipmentEnvioCard orderId="order-1" shipment={shipment({ packagingConfirmedAt: null })} blockedReason={null} onShipmentChange={jest.fn()} />,
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment({ packagingConfirmedAt: null })} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />,
     );
 
     expect(screen.getByRole('button', { name: 'Confirmar embalagem' })).toBeInTheDocument();
@@ -199,7 +200,7 @@ describe('ShipmentEnvioCard', () => {
 
   it('refetches the packaging option list each time the picker is opened, not only once on mount', async () => {
     render(
-      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} />,
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />,
     );
     await waitFor(() => expect(mockedAxios.get).toHaveBeenCalledTimes(1));
 
@@ -220,7 +221,7 @@ describe('ShipmentEnvioCard', () => {
     const onShipmentChange = jest.fn();
 
     render(
-      <ShipmentEnvioCard orderId="order-1" shipment={shipment({ packagingConfirmedAt: null })} blockedReason={null} onShipmentChange={onShipmentChange} />,
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment({ packagingConfirmedAt: null })} blockedReason={null} onShipmentChange={onShipmentChange} onReload={jest.fn()} />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar embalagem' }));
@@ -253,7 +254,7 @@ describe('ShipmentEnvioCard', () => {
         orderId="order-1"
         shipment={shipment({ packagingConfirmedAt: '2026-01-01T00:00:00.000Z' })}
         blockedReason={null}
-        onShipmentChange={jest.fn()}
+        onShipmentChange={jest.fn()} onReload={jest.fn()}
       />,
     );
 
@@ -274,6 +275,64 @@ describe('ShipmentEnvioCard', () => {
     expect(taskLink).toHaveAttribute('href', '/admin/tarefas?id=task-123');
   });
 
+  describe('a label waiting for the SuperFrete confirmation', () => {
+    const confirmed = { packagingConfirmedAt: '2026-01-01T00:00:00.000Z' };
+    const awaiting = shipment({ ...confirmed, superfreteOrderId: 'sf-1' });
+
+    it('shows the waiting status and only lets the admin check it again', async () => {
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={awaiting} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      expect(screen.getByText('Aguardando confirmação da SuperFrete')).toBeInTheDocument();
+      for (const name of ['Despachar', 'Imprimir etiqueta', 'Editar', 'Confirmar embalagem']) {
+        expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Verificar confirmação' }));
+      expect(onReload).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    });
+
+    it('dispatch never marks the label as bought: it re-reads the order', async () => {
+      mockedAxios.post.mockResolvedValueOnce({
+        data: { data: [{ shipmentId: 'shipment-1', ok: true, awaitingConfirmation: true, trackingCode: null }] },
+      });
+      const onShipmentChange = jest.fn();
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment(confirmed)} blockedReason={null} onShipmentChange={onShipmentChange} onReload={onReload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Despachar' }));
+
+      await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+      expect(onShipmentChange).not.toHaveBeenCalled();
+      expect(appToast.info).toHaveBeenCalledWith('Etiqueta enviada à SuperFrete. Aguardando a confirmação da compra.');
+      expect(appToast.success).not.toHaveBeenCalled();
+    });
+
+    it('a dispatch the webhook already confirmed is reported as done', async () => {
+      mockedAxios.post.mockResolvedValueOnce({ data: { data: [{ shipmentId: 'shipment-1', ok: true, trackingCode: 'AA1' }] } });
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment(confirmed)} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Despachar' }));
+
+      await waitFor(() => expect(appToast.success).toHaveBeenCalledWith('Envio despachado com sucesso.'));
+      expect(onReload).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['Editar', shipment({ ...confirmed, status: 'LABEL_PURCHASED', superfreteOrderId: 'sf-1' })],
+      ['Despachar', shipment({ ...confirmed, status: 'LABEL_PURCHASED', superfreteOrderId: 'sf-1' })],
+      ['Verificar confirmação', shipment({ ...confirmed, status: 'LABEL_PURCHASED', superfreteOrderId: 'sf-1' })],
+    ])('a confirmed label unlocks printing and hides "%s"', async (name, view) => {
+      render(<ShipmentEnvioCard orderId="order-1" shipment={view} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />);
+
+      expect(screen.getByText('Etiqueta comprada')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Imprimir etiqueta' })).toBeEnabled();
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    });
+  });
+
   it('printLabel checks ok: on false shows result message as error, leaves status unchanged, and shows no success toast', async () => {
     mockedAxios.post.mockResolvedValueOnce({
       data: {
@@ -292,7 +351,7 @@ describe('ShipmentEnvioCard', () => {
         orderId="order-1"
         shipment={shipment({ status: 'LABEL_PURCHASED', labelUrl: null })}
         blockedReason={null}
-        onShipmentChange={onShipmentChange}
+        onShipmentChange={onShipmentChange} onReload={jest.fn()}
       />,
     );
 
@@ -328,7 +387,7 @@ describe('ShipmentEnvioCard', () => {
         orderId="order-1"
         shipment={shipment({ status: 'LABEL_PURCHASED', labelUrl: null })}
         blockedReason={null}
-        onShipmentChange={onShipmentChange}
+        onShipmentChange={onShipmentChange} onReload={jest.fn()}
       />,
     );
 

@@ -365,6 +365,19 @@ describe('/admin/orders: Pré-venda worklist', () => {
     );
   });
 
+  it('a label still waiting for SuperFrete is not reported as dispatched', async () => {
+    mockedAxios.post.mockResolvedValue({ data: { data: [{ shipmentId: 'ship-ready', ok: true, awaitingConfirmation: true }] } });
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    fireEvent.click(screen.getByLabelText(/Pré-venda/i));
+    await screen.findByText('ord-ready');
+    fireEvent.click(screen.getByLabelText('Selecionar pedido ord-ready'));
+    fireEvent.click(screen.getByRole('button', { name: /Despachar selecionados \(1\)/ }));
+
+    await waitFor(() => expect(appToast.info).toHaveBeenCalledWith('1 etiqueta(s) enviada(s) à SuperFrete. Aguardando a confirmação da compra.'));
+    expect(appToast.success).not.toHaveBeenCalled();
+  });
+
   it('does not submit twice while a dispatch is pending', async () => {
     let finish!: (v: unknown) => void;
     mockedAxios.post.mockImplementation(() => new Promise((r) => { finish = r; }));
