@@ -195,6 +195,102 @@ describe('apiHandler error disclosure', () => {
     expect(res.body).toEqual({ error: 'Conflito.', code: 'CONFLICT_ERROR' });
   });
 
+  describe('refused webhook and cron calls (fix-webhook-ignore-logging)', () => {
+    const AUTH_MESSAGE = 'Assinatura ausente ou inválida.';
+    let warnSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      warnSpy.mockRestore();
+    });
+
+    function requestTo(url: string, headers: Record<string, string> = {}, method = 'POST') {
+      return {
+        method,
+        url,
+        headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
+        text: async () => 'RAW_BODY_MARKER',
+      } as unknown as Parameters<ReturnType<typeof apiHandler>>[0];
+    }
+
+    async function refuse(url: string, headers: Record<string, string> = {}) {
+      const handler = apiHandler(async () => {
+        throw new AuthenticationError(AUTH_MESSAGE);
+      });
+      return (await handler(requestTo(url, headers))) as unknown as { status: number; body: Record<string, unknown> };
+    }
+
+    function lines(): string[] {
+      return warnSpy.mock.calls.map((call) => call.map(String).join(' '));
+    }
+
+    it.each([
+      ['a webhook, with the secret in its query', 'http://localhost/api/webhooks/x?token=SECRET', '/api/webhooks/x'],
+      ['a cron route', 'http://localhost/api/cron/y', '/api/cron/y'],
+    ])('a 401 on %s writes one warning with the path, status and constant message, response unchanged', async (_label, url, path) => {
+      const res = await refuse(url);
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: AUTH_MESSAGE, code: 'AUTHENTICATION_ERROR' });
+      expect(lines()).toHaveLength(1);
+      expect(lines()[0]).toContain(path);
+      expect(lines()[0]).toContain('401');
+      expect(lines()[0]).toContain(AUTH_MESSAGE);
+      expect(lines()[0]).not.toContain('SECRET');
+      expect(lines()[0]).not.toContain('?');
+      expect(errorSpy).not.toHaveBeenCalled();
+    });
+
+    it('a 401 on an admin route writes no warning', async () => {
+      const res = await refuse('http://localhost/api/admin/z');
+
+      expect(res.status).toBe(401);
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('another client error on a webhook path (400, 404) writes no warning here', async () => {
+      const handler = apiHandler(async () => {
+        throw new ValidationError('Dados inválidos.');
+      });
+      const res = (await handler(requestTo('http://localhost/api/webhooks/x'))) as unknown as { status: number };
+
+      expect(res.status).toBe(400);
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('the line never carries a header, the body or personal data, and is the same for any payload', async () => {
+      const plain = await refuse('http://localhost/api/webhooks/x');
+      const loaded = await refuse('http://localhost/api/webhooks/x?token=SECRET&cpf=529.982.247-25', {
+        authorization: 'Bearer abc123def',
+        'x-signature': 'sig_fake_9876',
+        'x-webhook-secret': 'hook_secret_fake',
+        cookie: 'session=ana@example.com',
+        'content-type': 'application/json',
+      });
+
+      expect(loaded).toEqual(plain);
+      expect(lines()).toHaveLength(2);
+      expect(lines()[1]).toBe(lines()[0]);
+      for (const value of ['abc123def', 'sig_fake_9876', 'hook_secret_fake', 'ana@example.com', '529.982.247-25', 'RAW_BODY_MARKER']) {
+        expect(lines().join('\n')).not.toContain(value);
+      }
+    });
+
+    it('a log that throws never changes the response', async () => {
+      warnSpy.mockImplementation(() => {
+        throw new Error('stdout closed');
+      });
+
+      const res = await refuse('http://localhost/api/cron/y');
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: AUTH_MESSAGE, code: 'AUTHENTICATION_ERROR' });
+    });
+  });
+
   describe('personal-data-cache-policy headers', () => {
     it.each([
       '/api/orders',

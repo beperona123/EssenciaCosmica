@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/apiHandler';
 import { AuthenticationError, InfrastructureError, ValidationError } from '@/lib/errors';
+import { logWarn } from '@/lib/log';
 import { isValidAbacatePaySignature } from '@/services/payments/abacatepay-webhook-signature';
 import { PaymentConfirmationService } from '@/services/payments/payment-confirmation.service';
 import { FulfilmentOrchestrator } from '@/services/orders/fulfilmentOrchestrator';
@@ -32,6 +33,23 @@ const payloadSchema = z.object({
       .optional(),
   }),
 });
+
+const WEBHOOK_PATH = '/api/webhooks/payment-confirmation';
+
+type RefusalReason = 'bad-json' | 'schema-mismatch' | 'event-not-handled' | 'missing-external-id';
+
+/**
+ * One warning for a delivery we reject or acknowledge without acting on (`fix-webhook-ignore-logging`).
+ * Only a fixed reason, the status and the constant path: never the body, a header, the secret or the
+ * signature. Best-effort, so a failing log cannot change the response.
+ */
+function logRefusal(status: number, reason: RefusalReason): void {
+  try {
+    logWarn('Webhook', `POST ${WEBHOOK_PATH} status=${status} reason=${reason}`);
+  } catch {
+    // The response is the contract; the log is not.
+  }
+}
 
 function timingSafeEqualStrings(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
@@ -79,13 +97,19 @@ export const POST = apiHandler(async (req: NextRequest) => {
   try {
     json = JSON.parse(rawBody);
   } catch {
+    logRefusal(400, 'bad-json');
     throw new ValidationError('Corpo da requisição inválido.');
   }
   const parsed = payloadSchema.safeParse(json);
-  if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
+  if (!parsed.success) {
+    logRefusal(400, 'schema-mismatch');
+    throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
+  }
 
   const externalId = parsed.data.data.transparent?.externalId;
   if (parsed.data.event !== CONFIRMING_EVENT || !externalId) {
+    // The event type is checked first, so an unhandled event that also lacks an id is `event-not-handled`.
+    logRefusal(200, parsed.data.event !== CONFIRMING_EVENT ? 'event-not-handled' : 'missing-external-id');
     return NextResponse.json({ ignored: true }, { status: 200 });
   }
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { logServerError, toClientError } from './errors';
+import { AuthenticationError, logServerError, toClientError } from './errors';
+import { logWarn } from './log';
 import { reportError } from './monitoring/reportError';
 import { assertBodyWithinCap } from './requestBodyCap';
 import { isNeverCacheApiRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
@@ -19,6 +20,23 @@ function pathOf(req: NextRequest): string {
     return new URL(req.url).pathname;
   } catch {
     return '(unknown path)';
+  }
+}
+
+/** Routes that take a secret from a caller we do not control: a refused call there must not be silent. */
+const SECRET_GUARDED_PREFIXES = ['/api/webhooks/', '/api/cron/'];
+
+/**
+ * One warning for a 401 on a webhook or cron route (`fix-webhook-ignore-logging`): the method, the path
+ * without its query, the status and the typed error's constant message. Nothing from the request (no header,
+ * secret, signature or body) is read, and a failing log never changes the response.
+ */
+function logRefusedCall(req: NextRequest, pathname: string, error: AuthenticationError): void {
+  if (!SECRET_GUARDED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return;
+  try {
+    logWarn('API Refused', `${req.method} ${pathname} status=${error.statusCode} reason=${error.message}`);
+  } catch {
+    // The log is best-effort: the 401 below is the contract.
   }
 }
 
@@ -48,6 +66,8 @@ export function apiHandler<C = { params: Promise<Record<string, string | string[
         const where = `${req.method} ${pathname}`;
         logServerError('API Error', where, error);
         reportError(error, { surface: 'api', where });
+      } else if (error instanceof AuthenticationError) {
+        logRefusedCall(req, pathname, error);
       }
       const res = NextResponse.json(body, { status });
       if (shouldNeverCache) {

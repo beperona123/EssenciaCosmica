@@ -255,6 +255,22 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
     expect(order?.status).toBe('AWAITING_PAYMENT');
   });
 
+  it('logs a refused call (wrong secret) with its path and status, never the secret or the query (fix-webhook-ignore-logging)', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    const out: { status?: number } = {};
+    const { warn } = await captureConsole(async () => {
+      out.status = (await call(abacatePayWebhookEvent(orderId), 'wrong-secret')).status;
+    });
+
+    expect(out.status).toBe(401);
+    const lines = warn.filter((line) => line.includes('/api/webhooks/payment-confirmation'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('401');
+    expect(lines[0]).not.toContain('wrong-secret');
+    expect(lines[0]).not.toContain('webhookSecret');
+    expect(lines[0]).not.toContain(orderId);
+  });
+
   it('rejects with 409 and leaves the order unchanged when AbacatePay does not report the charge as paid', async () => {
     const orderId = await seedOrder('AWAITING_PAYMENT', { chargePaid: false });
 
@@ -269,6 +285,25 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
     const orderId = await seedOrder('AWAITING_PAYMENT');
     const res = await call(abacatePayWebhookEvent(orderId, 'transparent.refunded'), SECRET);
     expect(res.status).toBe(200);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('AWAITING_PAYMENT');
+  });
+
+  it('logs the reason of an ignored event, with the response and the order unchanged (fix-webhook-ignore-logging)', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    const out: { res?: Response } = {};
+    const { warn } = await captureConsole(async () => {
+      out.res = await call(abacatePayWebhookEvent(orderId, 'transparent.refunded'), SECRET);
+    });
+
+    expect(out.res?.status).toBe(200);
+    expect(await out.res?.json()).toEqual({ ignored: true });
+    const lines = warn.filter((line) => line.includes('/api/webhooks/payment-confirmation'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('event-not-handled');
+    expect(lines[0]).not.toContain(orderId);
+    expect(lines[0]).not.toContain(SECRET);
 
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     expect(order?.status).toBe('AWAITING_PAYMENT');
