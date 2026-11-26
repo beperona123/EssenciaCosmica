@@ -1561,7 +1561,7 @@ describe('FiscalService', () => {
 
       expect(sent).toBe(false);
       expect(errorSpy).toHaveBeenCalled();
-      expect(docUpdates.some((u) => u.buyerNotifiedAt === null)).toBe(true);
+      expect(docUpdates.some((u) => u.buyerNotifiedAt === null && u.retryCount === 1)).toBe(true);
       expect(mockDb.orm.public.AdminTask.create).toHaveBeenCalledTimes(1);
       expect(mockDb.orm.public.AdminTask.create).toHaveBeenCalledWith(
         expect.objectContaining({

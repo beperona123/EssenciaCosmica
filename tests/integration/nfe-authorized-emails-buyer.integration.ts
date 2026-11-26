@@ -460,15 +460,81 @@ describe('Buyer e-mail on NF-e authorization (DB + Redis integration)', () => {
     const tasks = await db.orm.public.AdminTask.where({ orderId, type: 'NFE_EMISSION_FAILED', status: 'OPEN' }).all();
     expect(tasks).toHaveLength(1);
 
-    // Retry succeeds once and a second retry is a no-op.
+    // Two racing cron sweeps retry the missed email and send it exactly once.
     await withBrevoCapture(async (sent) => {
-      expect(await FiscalService.notifyBuyerIfAuthorized(docAfterFail!.id, orderId)).toBe(true);
-      expect(await FiscalService.notifyBuyerIfAuthorized(docAfterFail!.id, orderId)).toBe(false);
+      const req = () =>
+        cronReconcileGET(
+          new NextRequest('http://localhost/api/cron/nfe-reconcile', {
+            headers: { authorization: `Bearer ${CRON_SECRET}` },
+          }),
+        );
+      const [r1, r2] = await Promise.all([req(), req()]);
+      expect(r1.status).toBe(200);
+      expect(r2.status).toBe(200);
       expect(sent).toHaveLength(1);
+      expect(sent[0].to).toEqual([{ email: buyer.email }]);
     });
 
     const docAfterRetry = await db.orm.public.FiscalDocument.where({ id: docAfterFail!.id }).first();
     expect(docAfterRetry?.buyerNotifiedAt).toBeTruthy();
+    expect(docAfterRetry?.retryCount).toBe(1);
+  });
+
+  it('provider-issued AUTHORIZED document whose initial buyer e-mail failed is retried once by cron reconcile', async () => {
+    const buyer = await customerAccount();
+    const orderId = await seedOrder(buyer.userId, 'PAYMENT_APPROVED');
+
+    const docId = crypto.randomUUID();
+    const ref = `pedido-${orderId}`;
+    await db.orm.public.FiscalDocument.create({
+      id: docId,
+      orderId,
+      ref,
+      status: 'PROCESSING',
+      source: 'PROVIDER',
+      emissionRequestedAt: new Date(Date.now() - 5 * 60_000),
+      createdAt: new Date(Date.now() - 5 * 60_000),
+      updatedAt: new Date(),
+    });
+
+    // First cron settles to AUTHORIZED while Brevo fails: buyerNotifiedAt stays null, retryCount = 1.
+    await withBrevoCapture(
+      async () => {
+        const res = await cronReconcileGET(
+          new NextRequest('http://localhost/api/cron/nfe-reconcile', {
+            headers: { authorization: `Bearer ${CRON_SECRET}` },
+          }),
+        );
+        expect(res.status).toBe(200);
+      },
+      { failStatus: 500 },
+    );
+
+    const afterFail = await db.orm.public.FiscalDocument.where({ id: docId }).first();
+    expect(afterFail?.status).toBe('AUTHORIZED');
+    expect(afterFail?.buyerNotifiedAt).toBeNull();
+    expect(afterFail?.retryCount).toBe(1);
+
+    // Next cron retries the buyer e-mail; a third cron run is a no-op.
+    await withBrevoCapture(async (sent) => {
+      const r1 = await cronReconcileGET(
+        new NextRequest('http://localhost/api/cron/nfe-reconcile', {
+          headers: { authorization: `Bearer ${CRON_SECRET}` },
+        }),
+      );
+      const r2 = await cronReconcileGET(
+        new NextRequest('http://localhost/api/cron/nfe-reconcile', {
+          headers: { authorization: `Bearer ${CRON_SECRET}` },
+        }),
+      );
+      expect(r1.status).toBe(200);
+      expect(r2.status).toBe(200);
+      expect(sent).toHaveLength(1);
+      expect(sent[0].to).toEqual([{ email: buyer.email }]);
+    });
+
+    const afterSuccess = await db.orm.public.FiscalDocument.where({ id: docId }).first();
+    expect(afterSuccess?.buyerNotifiedAt).toBeTruthy();
   });
 
   it('never claims or sends an e-mail for unpaid or cancelled orders', async () => {
