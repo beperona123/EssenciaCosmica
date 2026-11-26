@@ -1,4 +1,4 @@
-import { ValidationError } from '@/lib/errors';
+import { ServiceUnavailableError, ValidationError } from '@/lib/errors';
 
 const mockInvalidateCatalog = jest.fn().mockResolvedValue(undefined);
 jest.mock('@/lib/cache/catalogCache', () => ({
@@ -1082,6 +1082,66 @@ describe('OrderService.createOrder', () => {
       expect(error).toMatchObject({ code: 'PRICE_CHANGED', statusCode: 409 });
       expect((error as { details?: { quote?: { total: number } } }).details?.quote?.total).toBe(120);
       expect(mockTx.orm.public.Order.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('SERIALIZABLE serialization failure retry (fix-create-order-serialization-retry)', () => {
+    const address = {
+      id: 'addr-1',
+      cep: '01001000',
+      street: 'Rua Direita',
+      number: '10',
+      complement: null,
+      district: 'Centro',
+      city: 'São Paulo',
+      state: 'SP',
+      ibge: '3550308',
+    };
+    const input = {
+      lines: [{ productId: 'prod-1', quantity: 1 }],
+      couponCodes: [],
+      address,
+      shippingServiceId: 1,
+      expectedTotal: 120,
+    };
+    const serializationErr = () =>
+      Object.assign(new Error('could not serialize access due to read/write dependencies among transactions'), {
+        name: 'SqlQueryError',
+        sqlState: '40001',
+      });
+
+    it('retries past repeated SQLSTATE 40001 serialization failures and completes on the third attempt', async () => {
+      (db.transaction as jest.Mock)
+        .mockRejectedValueOnce(serializationErr())
+        .mockRejectedValueOnce({ cause: serializationErr() })
+        .mockImplementationOnce(async (cb) => cb(mockTx));
+
+      const created = await OrderService.createOrder('user-1', input);
+
+      expect(created).toEqual({ id: expect.any(String), status: 'AWAITING_PAYMENT' });
+      expect(db.transaction).toHaveBeenCalledTimes(3);
+      expect(mockTx.orm.public.Order.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('surfaces ServiceUnavailableError (503) instead of raw 500 when 40001 retries are exhausted', async () => {
+      (db.transaction as jest.Mock).mockRejectedValue(serializationErr());
+
+      const err = await OrderService.createOrder('user-1', input).catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(ServiceUnavailableError);
+      expect(err).toMatchObject({
+        code: 'SERVICE_UNAVAILABLE',
+        statusCode: 503,
+      });
+      expect(db.transaction).toHaveBeenCalledTimes(3);
+      expect(mockInvalidateCatalog).not.toHaveBeenCalled();
+    });
+
+    it('does not retry non-serialization errors', async () => {
+      (db.transaction as jest.Mock).mockRejectedValueOnce(new Error('connection terminated'));
+
+      await expect(OrderService.createOrder('user-1', input)).rejects.toThrow('connection terminated');
+      expect(db.transaction).toHaveBeenCalledTimes(1);
     });
   });
 });

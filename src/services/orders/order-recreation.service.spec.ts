@@ -1,4 +1,4 @@
-import { ConflictError } from '@/lib/errors';
+import { ConflictError, ServiceUnavailableError } from '@/lib/errors';
 
 const mockTx = {
   execute: jest.fn(),
@@ -396,5 +396,29 @@ describe('OrderRecreationService.recreate', () => {
       'NFE_EMISSION_FAILED',
       expect.objectContaining({ orderId: 'order-1', fiscalDocumentId: 'fiscal-1' }),
     );
+  });
+
+  it('retries SQLSTATE 40001 serialization failures and completes on a subsequent attempt', async () => {
+    const err40001 = Object.assign(new Error('could not serialize access'), { sqlState: '40001' });
+    mockDb.transaction
+      .mockRejectedValueOnce(err40001)
+      .mockRejectedValueOnce(err40001)
+      .mockImplementationOnce((cb: (tx: typeof mockTx) => unknown) => cb(mockTx));
+
+    const result = await OrderRecreationService.recreate('order-1', { actorUserId: 'admin-1' });
+
+    expect(result.id).toEqual(expect.any(String));
+    expect(mockDb.transaction).toHaveBeenCalledTimes(3);
+  });
+
+  it('throws ServiceUnavailableError (503) when 40001 retries are exhausted', async () => {
+    const err40001 = Object.assign(new Error('could not serialize access'), { sqlState: '40001' });
+    mockDb.transaction.mockRejectedValue(err40001);
+
+    const err = await OrderRecreationService.recreate('order-1', { actorUserId: 'admin-1' }).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ServiceUnavailableError);
+    expect(err).toMatchObject({ code: 'SERVICE_UNAVAILABLE', statusCode: 503 });
+    expect(mockDb.transaction).toHaveBeenCalledTimes(3);
   });
 });
