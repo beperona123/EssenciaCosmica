@@ -175,6 +175,16 @@ describe('POST /api/admin/shipments/[id]/simulate-tracking', () => {
     expect(posted).toHaveLength(1);
   });
 
+  it('turns a truncated webhook body into a typed 502, not a raw SyntaxError', async () => {
+    fetchMock.mockImplementationOnce(async (url: string, init: RequestInit) => {
+      posted.push({ url, body: String(init.body), signature: null });
+      return { ok: false, status: 502, text: async () => '{"error":' };
+    });
+    const res = await POST(request, context);
+    expect(res.status).toBe(502);
+    expect(posted).toHaveLength(1);
+  });
+
   it('is idempotent: a repeated call sends byte-identical events, so the webhook dedupes them', async () => {
     await POST(request, context);
     await POST(request, context);

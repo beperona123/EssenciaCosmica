@@ -32,7 +32,12 @@ function wasIgnored(body: string): boolean {
 
 function safeJson(body: string): unknown {
   if (!body.trim().startsWith('{')) return null;
-  return JSON.parse(body) as unknown;
+  try {
+    return JSON.parse(body) as unknown;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
 }
 
 /**
