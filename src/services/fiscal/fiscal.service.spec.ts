@@ -622,9 +622,16 @@ describe('FiscalService', () => {
       ]);
       mockDb.orm.public.FiscalDocument.create.mockImplementation(async (data: Record<string, unknown>) => data);
       mockEmit.mockResolvedValue({ idBatch: 'batch-3' });
+      // The re-emission first asks about the old ref: the provider never issued it.
+      mockConsult.mockRejectedValue(
+        new ExternalServiceError('DadosJah.consult HTTP 400', {
+          provider: { provider: 'DadosJah', operation: 'consult', status: 400, body: 'Nenhuma NFe encontrada' },
+        }),
+      );
 
       const result = await FiscalService.emitForOrder('order-1');
 
+      expect(mockConsult).toHaveBeenCalledWith({ idExternal: 'pedido-order-1' });
       expect(result?.ref).toBe('pedido-order-1-r1');
       expect(mockEmit).toHaveBeenCalledTimes(1);
     });
@@ -775,8 +782,9 @@ describe('FiscalService', () => {
       expect(mockDb.orm.public.AdminTask.create).toHaveBeenCalledTimes(1);
     });
 
-    it('surfaces an actionable message when consult returns 400 Nenhuma NFe encontrada after an async batch failure', async () => {
-      const doc = trackedDoc();
+    it('surfaces an actionable message when consult returns 400 Nenhuma NFe encontrada past the stuck threshold', async () => {
+      const longAgo = new Date(Date.now() - 31 * 60_000).toISOString();
+      const doc = trackedDoc({ emissionRequestedAt: longAgo, createdAt: longAgo });
       trackWrites(doc);
       mockConsult.mockRejectedValue(
         new ExternalServiceError('DadosJah.consult HTTP 400', {
@@ -799,6 +807,27 @@ describe('FiscalService', () => {
       expect(doc.status).toBe('ERROR');
       expect(String(doc.sefazMessage)).toContain('Nenhuma NFe encontrada na nossa base de dados.');
       expect(String(doc.sefazMessage)).not.toBe('Bad Request');
+    });
+
+    it('keeps PROCESSING when consult finds no NF-e yet, inside the stuck threshold (emission may be in flight)', async () => {
+      const doc = trackedDoc();
+      trackWrites(doc);
+      mockConsult.mockRejectedValue(
+        new ExternalServiceError('DadosJah.consult HTTP 400', {
+          provider: {
+            provider: 'DadosJah',
+            operation: 'consult',
+            status: 400,
+            body: JSON.stringify({ statusCode: 400, message: ['Nenhuma NFe encontrada na nossa base de dados.'] }),
+          },
+        }),
+      );
+
+      const outcome = await FiscalService.reconcile('pedido-order-1');
+
+      expect(outcome).toBe('pending');
+      expect(doc.status).toBe('PROCESSING');
+      expect(mockDb.orm.public.AdminTask.create).not.toHaveBeenCalled();
     });
 
     it.each([

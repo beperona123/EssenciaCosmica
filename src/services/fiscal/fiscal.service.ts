@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { ConflictError, ExternalServiceError, InfrastructureError, NotFoundError, ValidationError } from '@/lib/errors';
 import { logError } from '@/lib/log';
+import { isUniqueViolation } from '@/lib/isUniqueViolation';
 import { getTier, isSandboxTier } from '@/lib/env';
 import { isNfeStuck } from './nfe-stuck';
 import { pickActiveFiscalDocument } from './pending-nfe';
@@ -164,6 +165,12 @@ function isDefinitiveProviderFailure(err: unknown): boolean {
   if (!(err instanceof ExternalServiceError)) return false;
   const status = err.provider?.status;
   return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
+/** The provider has no NF-e under this `ref` (yet): a 404, or Dados Jah's 400 "Nenhuma NFe encontrada". */
+function isNoNfeFound(err: ExternalServiceError): boolean {
+  const status = err.provider?.status;
+  return status === 404 || (status === 400 && (err.provider?.body ?? '').includes('Nenhuma NFe encontrada'));
 }
 
 function normalizeProviderMessage(value: unknown): string | null {
@@ -439,23 +446,30 @@ export class FiscalService {
       return null;
     }
 
+    // An `ERROR` may hide an NF-e the provider authorized after all (a lost answer): ask before issuing another.
+    if (active?.status === 'ERROR' && active.source !== 'MANUAL') {
+      await this.assertPreviousEmissionNotAuthorized(active);
+    }
+
     const ref = docs.length === 0 ? `pedido-${orderId}` : `pedido-${orderId}-r${docs.length}`;
 
-    const payload = await this.buildNfePayload(orderId);
-    const emitBlock = payload.emit as { CNPJ?: unknown };
-    const ideBlock = payload.ide as Record<string, unknown>;
-    ideBlock.nNF = await this.allocateNfeNumber(String(emitBlock.CNPJ ?? ''), Number(ideBlock.serie));
-
-    const fiscalDocument = (await db.orm.public.FiscalDocument.create({
-      id: crypto.randomUUID(),
-      orderId,
-      ref,
-      status: 'PROCESSING',
-      requestPayloadJson: toJson(payload),
-      emissionRequestedAt: new Date(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    })) as FiscalDocumentRecord;
+    // The row claims the reference before a number is allocated: of two simultaneous clicks, the second
+    // collides on the unique `ref` and no NF-e number is burnt.
+    let fiscalDocument: FiscalDocumentRecord;
+    try {
+      fiscalDocument = (await db.orm.public.FiscalDocument.create({
+        id: crypto.randomUUID(),
+        orderId,
+        ref,
+        status: 'PROCESSING',
+        emissionRequestedAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })) as FiscalDocumentRecord;
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ConflictError('A emissão da NF-e deste pedido já está em andamento.');
+      throw err;
+    }
 
     if (active) {
       await db.orm.public.FiscalDocument.where({ id: active.id }).update({
@@ -464,28 +478,93 @@ export class FiscalService {
       });
     }
 
+    let payload: Record<string, unknown>;
     try {
-      const result = await DadosJahService.emit({ async: false, NFe: [{ idExternal: ref, infNF: payload }] });
+      payload = await this.buildNfePayload(orderId);
+      const emitBlock = payload.emit as { CNPJ?: unknown };
+      const ideBlock = payload.ide as Record<string, unknown>;
+      ideBlock.nNF = await this.allocateNfeNumber(String(emitBlock.CNPJ ?? ''), Number(ideBlock.serie));
       await db.orm.public.FiscalDocument.where({ id: fiscalDocument.id }).update({
+        requestPayloadJson: toJson(payload),
+        updatedAt: new Date(),
+      });
+    } catch (err) {
+      // Nothing reached the provider: the attempt ended here.
+      await this.claimEmissionError(fiscalDocument, providerFailureMessage(err));
+      throw err;
+    }
+
+    let result: Awaited<ReturnType<typeof DadosJahService.emit>>;
+    try {
+      result = await DadosJahService.emit({ async: false, NFe: [{ idExternal: ref, infNF: payload }] });
+    } catch (err) {
+      if (isDefinitiveProviderFailure(err) || err instanceof InfrastructureError) {
+        await this.claimEmissionError(fiscalDocument, providerFailureMessage(err));
+      } else {
+        // A timeout, a 5xx or an unreadable answer: SEFAZ may have authorized it. The document stays
+        // open and the reconcile (cron or admin view) asks the provider by `ref`.
+        logError('fiscal.emit', `emission outcome unknown for ${ref}; left PROCESSING for reconcile`, err);
+        await db.orm.public.FiscalDocument.where({ id: fiscalDocument.id, status: 'PROCESSING' }).updateAll({
+          lastResponseJson: toJson({
+            transientFailure: {
+              status: err instanceof ExternalServiceError ? (err.provider?.status ?? null) : null,
+              message: err instanceof Error ? err.message : String(err),
+              at: new Date().toISOString(),
+            },
+          }),
+          updatedAt: new Date(),
+        });
+      }
+      throw err;
+    }
+
+    // The provider answered: from here on, a failure of ours never turns its verdict into `ERROR`. An
+    // unrecorded answer leaves the document `PROCESSING`, and the reconcile reads it again by `ref`.
+    try {
+      await db.orm.public.FiscalDocument.where({ id: fiscalDocument.id, status: 'PROCESSING' }).updateAll({
         lastResponseJson: toJson(result),
         updatedAt: new Date(),
       });
       const inlineNfe = result.NFe?.[0];
-      if (inlineNfe) {
-        await this.settleDocumentFromNfe(fiscalDocument, inlineNfe);
-        const settled = await db.orm.public.FiscalDocument.where({ id: fiscalDocument.id }).first();
-        return (settled as FiscalDocumentRecord | null) ?? fiscalDocument;
-      }
+      if (inlineNfe) await this.settleDocumentFromNfe(fiscalDocument, inlineNfe);
     } catch (err) {
-      await db.orm.public.FiscalDocument.where({ id: fiscalDocument.id }).update({
-        status: 'ERROR',
-        sefazMessage: providerFailureMessage(err),
-        updatedAt: new Date(),
-      });
+      logError('fiscal.emit', `provider answered for ${ref} but recording it failed; reconcile will settle it`, err);
+    }
+    const current = await db.orm.public.FiscalDocument.where({ id: fiscalDocument.id }).first();
+    return (current as FiscalDocumentRecord | null) ?? fiscalDocument;
+  }
+
+  /** Ends an emission attempt that never got a provider verdict worth waiting for; a claim, so a settled document is left alone. */
+  private static async claimEmissionError(doc: FiscalDocumentRecord, message: string): Promise<void> {
+    await db.orm.public.FiscalDocument.where({ id: doc.id, status: 'PROCESSING' }).updateAll({
+      status: 'ERROR',
+      sefazMessage: message,
+      updatedAt: new Date(),
+    });
+  }
+
+  /**
+   * Before a re-emission over an `ERROR` document, asks the provider about the old `ref`. Authorized there:
+   * settles the old document and refuses (one sale, one NF-e). Not found or rejected: the re-emission may
+   * go on. Anything uncertain (the provider unreachable, the NF-e still being processed) refuses for now.
+   */
+  private static async assertPreviousEmissionNotAuthorized(previous: FiscalDocumentRecord): Promise<void> {
+    let result: Awaited<ReturnType<typeof DadosJahService.consult>>;
+    try {
+      result = await DadosJahService.consult({ idExternal: previous.ref });
+    } catch (err) {
+      if (isDefinitiveProviderFailure(err)) return; // e.g. 400 "Nenhuma NFe encontrada": nothing was issued
       throw err;
     }
-
-    return fiscalDocument;
+    const nfe = result.NFe?.[0];
+    if (!nfe) return;
+    if (isAuthorized(nfe)) {
+      await this.settleDocumentFromNfe(previous, nfe);
+      throw new ConflictError('NF-e já autorizada para este pedido: a emissão anterior foi concluída pela SEFAZ.');
+    }
+    if (!nfe.cStat) {
+      throw new ConflictError('A NF-e anterior ainda está em processamento na Dados Jah. Tente novamente em alguns minutos.');
+    }
   }
 
   /**
@@ -519,7 +598,9 @@ export class FiscalService {
       // Only a provider failure carries a verdict; anything else (our own bug,
       // a database error) is not the provider's fault and surfaces to the caller.
       if (!(err instanceof ExternalServiceError)) throw err;
-      if (isDefinitiveProviderFailure(err)) {
+      // "No NF-e for this ref" while the emission may still be in flight (a sync emit takes as long as
+      // SEFAZ does) is not a verdict yet: only past the stuck threshold.
+      if (isDefinitiveProviderFailure(err) && !(isNoNfeFound(err) && !isNfeStuck(doc))) {
         const rawMessage = providerFailureMessage(err);
         const detailMessage = rawMessage.includes('Nenhuma NFe encontrada')
           ? `${rawMessage} — o lote assíncrono pode ter sido rejeitado na validação do payload (DTO/XSD) antes do envio à SEFAZ.`
@@ -573,8 +654,17 @@ export class FiscalService {
         updatedAt: new Date(),
       });
       if (claimed.length === 0) return 'noop';
-      await this.storeFiles(doc.ref, { ...doc, chave: nfe.chDfe ?? doc.chave }, nfe);
-      await this.notifyBuyerIfAuthorized(doc.id, doc.orderId);
+      // The NF-e is authorized whatever happens next: files and the buyer e-mail are best-effort.
+      try {
+        await this.storeFiles(doc.ref, { ...doc, chave: nfe.chDfe ?? doc.chave }, nfe);
+      } catch (err) {
+        logError('fiscal.settle', `storing the files of authorized ${doc.ref} failed`, err);
+      }
+      try {
+        await this.notifyBuyerIfAuthorized(doc.id, doc.orderId);
+      } catch (err) {
+        logError('fiscal.settle', `notifying the buyer of authorized ${doc.ref} failed`, err);
+      }
       return 'authorized';
     }
 
