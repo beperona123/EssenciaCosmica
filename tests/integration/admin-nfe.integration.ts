@@ -121,8 +121,20 @@ describe('POST /api/admin/orders/[id]/nfe (DB integration)', () => {
     const token = await adminToken();
     const orderId = await seedFiscalOrder();
     const oldDocId = await seedFiscalDocument(orderId, { status: 'AUTHORIZATION_ERROR', chave: null, authorizedAt: null });
+    // The re-emission guard asks about the old reference first (fix-nfe-authorized-error-flip): nothing there.
+    const originalConsult = DadosJahService.consult;
+    DadosJahService.consult = (async () => {
+      throw new ExternalServiceError('DadosJah.consult HTTP 400', {
+        provider: { provider: 'DadosJah', operation: 'consult', status: 400, body: 'Nenhuma NFe encontrada na nossa base de dados.' },
+      });
+    }) as typeof DadosJahService.consult;
 
-    const res = await post(token, orderId);
+    let res: Response;
+    try {
+      res = await post(token, orderId);
+    } finally {
+      DadosJahService.consult = originalConsult;
+    }
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data.ref).toBe(`pedido-${orderId}-r1`);

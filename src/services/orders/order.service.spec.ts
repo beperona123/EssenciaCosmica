@@ -436,6 +436,20 @@ describe('OrderService.advanceStatus', () => {
       }));
     });
 
+    it.each(['PROCESSING', 'AUTHORIZED'])(
+      'raises no task when the emission threw but the NF-e is %s afterwards (unknown outcome or found authorized)',
+      async (status) => {
+        itemsWithBatches('ACTIVE');
+        mockGetActiveDocument.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'fiscal-1', status });
+        mockEmitForOrder.mockRejectedValue(new Error('Falha ao contatar a Dados Jah.'));
+
+        const result = await OrderService.advanceStatus('order-1', 'SEPARATING', { actorUserId: 'admin-1' });
+
+        expect(result.changed).toBe(true);
+        expect(mockRaiseAdminTask).not.toHaveBeenCalled();
+      },
+    );
+
     it('does not emit on other admin transitions (e.g. SEPARATING → DELIVERED)', async () => {
       itemsWithBatches('ACTIVE');
       mockGetActiveDocument.mockResolvedValue({ id: 'fiscal-1', status: 'AUTHORIZED' });

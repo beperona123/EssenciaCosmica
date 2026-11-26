@@ -589,9 +589,12 @@ describe('FiscalService', () => {
       ]);
       mockDb.orm.public.FiscalDocument.create.mockImplementation(async (data: Record<string, unknown>) => data);
       mockEmit.mockResolvedValue({ idBatch: 'batch-2' });
+      // The old ref is asked first (fix-nfe-authorized-error-flip): the provider confirms the rejection.
+      mockConsult.mockResolvedValue({ NFe: [{ idExternal: 'pedido-order-1', cStat: '539', xMotivo: 'Rejeição: duplicidade' }] });
 
       const result = await FiscalService.emitForOrder('order-1');
 
+      expect(mockConsult).toHaveBeenCalledWith({ idExternal: 'pedido-order-1' });
       expect(result?.ref).toBe('pedido-order-1-r1');
       expect(existing.supersededById).toBe(result?.id);
     });

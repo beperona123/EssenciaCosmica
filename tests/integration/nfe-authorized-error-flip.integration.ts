@@ -6,7 +6,7 @@
  */
 import crypto from 'crypto';
 import { db } from '@/prisma/db';
-import { ConflictError, ExternalServiceError } from '@/lib/errors';
+import { ConflictError, ExternalServiceError, ValidationError } from '@/lib/errors';
 import { DadosJahService } from '@/services/fiscal/dados-jah.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { NFE_STUCK_AFTER_MINUTES } from '@/services/fiscal/nfe-stuck';
@@ -105,7 +105,7 @@ describe('fix-nfe-authorized-error-flip (DB integration)', () => {
     patch(DadosJahService, 'emit', (async (payload: Record<string, unknown>) => ({
       NFe: [authorizedNfe(refOf(payload))],
     })) as typeof DadosJahService.emit);
-    patch(FiscalService, 'notifyBuyerIfAuthorized', (async () => {
+    patch(FiscalService, 'notifyBuyerIfAuthorized', (async (): Promise<boolean> => {
       throw new Error('mailer down');
     }) as typeof FiscalService.notifyBuyerIfAuthorized);
 
@@ -227,6 +227,10 @@ describe('fix-nfe-authorized-error-flip (DB integration)', () => {
   it('two simultaneous re-emissions (double click) call the provider once and refuse the second', async () => {
     const orderId = await seedFiscalOrder();
     await seedDocument(orderId, { status: 'AUTHORIZATION_ERROR' });
+    // The re-emission guard asks about the old reference first: the provider has nothing under it.
+    patch(DadosJahService, 'consult', (async () => {
+      throw noNfeYet();
+    }) as typeof DadosJahService.consult);
     let emits = 0;
     patch(DadosJahService, 'emit', (async () => {
       emits += 1;
@@ -251,6 +255,7 @@ describe('fix-nfe-authorized-error-flip (DB integration)', () => {
     let notified = 0;
     patch(FiscalService, 'notifyBuyerIfAuthorized', (async () => {
       notified += 1;
+      return true;
     }) as typeof FiscalService.notifyBuyerIfAuthorized);
 
     const outcomes = await Promise.all([
@@ -262,5 +267,146 @@ describe('fix-nfe-authorized-error-flip (DB integration)', () => {
     expect(notified).toBe(1);
     const [doc] = await documents(orderId);
     expect(doc?.status).toBe('AUTHORIZED');
+  });
+
+  describe('code-review findings (high)', () => {
+    function blockEmit(): { count: () => number } {
+      let emits = 0;
+      patch(DadosJahService, 'emit', (async () => {
+        emits += 1;
+        return { idBatch: 'never' };
+      }) as typeof DadosJahService.emit);
+      return { count: () => emits };
+    }
+
+    it('re-emission is refused when the consult of the old reference fails with any 4xx other than "not found"', async () => {
+      const orderId = await seedFiscalOrder();
+      await seedDocument(orderId, { status: 'ERROR', requestPayloadJson: { sent: true } });
+      const emit = blockEmit();
+      patch(DadosJahService, 'consult', (async () => {
+        throw new ExternalServiceError('DadosJah.consult HTTP 401', {
+          provider: { provider: 'DadosJah', operation: 'consult', status: 401 },
+        });
+      }) as typeof DadosJahService.consult);
+
+      await expect(FiscalService.emitForOrder(orderId)).rejects.toBeInstanceOf(ExternalServiceError);
+
+      expect(emit.count()).toBe(0);
+      expect(await documents(orderId)).toHaveLength(1);
+    });
+
+    it('re-emission is refused when the provider returns an empty list for an old reference that reached the emit call', async () => {
+      const orderId = await seedFiscalOrder();
+      await seedDocument(orderId, { status: 'ERROR', requestPayloadJson: { sent: true } });
+      const emit = blockEmit();
+      patch(DadosJahService, 'consult', (async () => ({ NFe: [] })) as unknown as typeof DadosJahService.consult);
+
+      await expect(FiscalService.emitForOrder(orderId)).rejects.toBeInstanceOf(ConflictError);
+
+      expect(emit.count()).toBe(0);
+    });
+
+    it('re-emission after AUTHORIZATION_ERROR also asks first: authorized there means settle it and refuse', async () => {
+      const orderId = await seedFiscalOrder();
+      const oldId = await seedDocument(orderId, { status: 'AUTHORIZATION_ERROR' });
+      const emit = blockEmit();
+      // MOCK_DADOSJAH's consult reports every reference as authorized.
+
+      await expect(FiscalService.emitForOrder(orderId)).rejects.toBeInstanceOf(ConflictError);
+
+      expect(emit.count()).toBe(0);
+      const docs = await documents(orderId);
+      expect(docs).toHaveLength(1);
+      expect(docs[0]?.id).toBe(oldId);
+      expect(docs[0]?.status).toBe('AUTHORIZED');
+    });
+
+    it('settling the old reference as authorized resolves its open "NF-e não emitida" tasks', async () => {
+      const orderId = await seedFiscalOrder();
+      const oldId = await seedDocument(orderId, { status: 'ERROR' });
+      const taskId = crypto.randomUUID();
+      await db.orm.public.AdminTask.create({
+        id: taskId,
+        type: 'NFE_EMISSION_FAILED',
+        status: 'OPEN',
+        orderId,
+        fiscalDocumentId: oldId,
+        title: 'NF-e não pôde ser emitida',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      blockEmit();
+
+      await expect(FiscalService.emitForOrder(orderId)).rejects.toBeInstanceOf(ConflictError);
+
+      const [task] = await db.orm.public.AdminTask.where({ id: taskId }).all();
+      expect(task?.status).toBe('RESOLVED');
+    });
+
+    it('a consult answer without a SEFAZ status keeps the document PROCESSING inside the threshold', async () => {
+      const orderId = await seedFiscalOrder();
+      const recent = new Date(Date.now() - 2 * 60_000);
+      await seedDocument(orderId, { status: 'PROCESSING', emissionRequestedAt: recent, createdAt: recent });
+      patch(DadosJahService, 'consult', (async () => ({
+        NFe: [{ idExternal: `pedido-${orderId}` }],
+      })) as unknown as typeof DadosJahService.consult);
+
+      expect(await FiscalService.reconcile(`pedido-${orderId}`)).toBe('pending');
+      const [doc] = await documents(orderId);
+      expect(doc?.status).toBe('PROCESSING');
+    });
+
+    it('cStat 150 (authorized past the deadline) settles the document AUTHORIZED', async () => {
+      const orderId = await seedFiscalOrder();
+      const recent = new Date(Date.now() - 2 * 60_000);
+      await seedDocument(orderId, { status: 'PROCESSING', emissionRequestedAt: recent, createdAt: recent });
+      patch(DadosJahService, 'consult', (async () => ({
+        NFe: [{ ...authorizedNfe(`pedido-${orderId}`), cStat: '150', xMotivo: 'Autorizado o uso da NF-e, autorização fora de prazo' }],
+      })) as unknown as typeof DadosJahService.consult);
+      patch(FiscalService, 'notifyBuyerIfAuthorized', (async () => true) as typeof FiscalService.notifyBuyerIfAuthorized);
+
+      expect(await FiscalService.reconcile(`pedido-${orderId}`)).toBe('authorized');
+      const [doc] = await documents(orderId);
+      expect(doc?.status).toBe('AUTHORIZED');
+    });
+
+    it('a failed provider login ends the attempt in ERROR: nothing was sent', async () => {
+      const orderId = await seedFiscalOrder();
+      patch(DadosJahService, 'emit', (async () => {
+        throw new ExternalServiceError('Falha ao autenticar na Dados Jah.', {
+          provider: { provider: 'DadosJah', operation: 'login' },
+        });
+      }) as typeof DadosJahService.emit);
+
+      await expect(FiscalService.emitForOrder(orderId)).rejects.toBeInstanceOf(ExternalServiceError);
+
+      const [doc] = await documents(orderId);
+      expect(doc?.status).toBe('ERROR');
+    });
+
+    it('a failure while preparing the NF-e stores plain pt-BR, not the raw error', async () => {
+      const orderId = await seedFiscalOrder();
+      patch(FiscalService, 'buildNfePayload', (async () => {
+        throw new Error('Connection terminated unexpectedly at pg-pool');
+      }) as typeof FiscalService.buildNfePayload);
+
+      await expect(FiscalService.emitForOrder(orderId)).rejects.toThrow('Connection terminated');
+
+      const [doc] = await documents(orderId);
+      expect(doc?.status).toBe('ERROR');
+      expect(doc?.sefazMessage).toBe('Não foi possível preparar a NF-e. Tente novamente em alguns minutos.');
+    });
+
+    it('a data problem found while preparing the NF-e is shown as it is', async () => {
+      const orderId = await seedFiscalOrder();
+      patch(FiscalService, 'buildNfePayload', (async () => {
+        throw new ValidationError('Produto sem NCM cadastrado.');
+      }) as typeof FiscalService.buildNfePayload);
+
+      await expect(FiscalService.emitForOrder(orderId)).rejects.toBeInstanceOf(ValidationError);
+
+      const [doc] = await documents(orderId);
+      expect(doc?.sefazMessage).toBe('Produto sem NCM cadastrado.');
+    });
   });
 });
