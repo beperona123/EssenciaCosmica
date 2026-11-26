@@ -172,6 +172,38 @@ describe('redact', () => {
     expect(out).toContain('Key (cpf)=([REDACTED]) already exists.');
     expect(out).toContain('Key (email)=([REDACTED]) already exists.');
   });
+
+  it('masks valid e-mails, e-mails inside URLs, and JWTs while leaving near-misses intact', () => {
+    const cases: Array<[string, string]> = [
+      ['Contato: ana.silva+teste@exemplo.com.br!', 'Contato: [REDACTED]!'],
+      ['user_name-1@sub.domain.co', '[REDACTED]'],
+      ['mailto:suporte@essenciacosmica.com.br', 'mailto:[REDACTED]'],
+      [
+        'https://exemplo.com.br/callback?email=cliente@exemplo.com.br&next=/',
+        'https://exemplo.com.br/callback?email=[REDACTED]&next=/',
+      ],
+      ['https://user:pass@exemplo.com.br/path', 'https://user:[REDACTED]/path'],
+      [
+        'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHvdv_V_pWw_k-w',
+        'Bearer [REDACTED]',
+      ],
+      ['jwt: eyJabc.def_123.ghi-456;', 'jwt: [REDACTED];'],
+      // Near-misses must not be masked
+      ['user@localhost', 'user@localhost'],
+      ['@exemplo.com', '@exemplo.com'],
+      ['user@.com', 'user@.com'],
+      ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ', 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ'],
+      ['eyJ.abc.def', 'eyJ.abc.def'],
+      ['eyJabc..def', 'eyJabc..def'],
+      ['a.a.a.a.', 'a.a.a.a.'],
+      ['99999', '99999'],
+      ['eyJeyJeyJ', 'eyJeyJeyJ'],
+    ];
+
+    for (const [input, expected] of cases) {
+      expect(redact(input)).toBe(expected);
+    }
+  });
 });
 
 describe('serializeError', () => {
@@ -353,5 +385,28 @@ describe('redact hardening (fix-dispatch-error-capture)', () => {
   it('serializeError masks provider.cause', () => {
     const err = Object.assign(new Error('x'), { provider: { cause: new Error(PII) } });
     expectMasked(JSON.stringify(serializeError(err)));
+  });
+});
+
+describe('redact string cap (fix-redact-quadratic-regex 1.3, owner decision 2026-11-26)', () => {
+  it('keeps the first 4096 characters of a long string and says how many were cut', () => {
+    const out = redact('x'.repeat(10_000));
+    expect(out.startsWith('x'.repeat(4096))).toBe(true);
+    expect(out).toBe(`${'x'.repeat(4096)}…[cortado 5904 caracteres]`);
+  });
+
+  it('leaves a string of exactly 4096 characters untouched', () => {
+    expect(redact('y'.repeat(4096))).toBe('y'.repeat(4096));
+  });
+
+  it('masks before cutting, so an e-mail across the cut never leaks in part', () => {
+    const out = redact(`${'a '.repeat(2046)}joao.silva@example.com ${'b'.repeat(5000)}`);
+    expect(out).not.toContain('joao');
+    expect(out).toContain('…[cortado');
+  });
+
+  it('caps strings nested in objects too', () => {
+    const out = redact({ body: 'z'.repeat(5000) });
+    expect(out.body).toBe(`${'z'.repeat(4096)}…[cortado 904 caracteres]`);
   });
 });
