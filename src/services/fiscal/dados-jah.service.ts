@@ -41,7 +41,8 @@ const DEFAULT_TP_DANFE = '1';
  * Dados-Jah-specific value. `reconcile` (in `fiscal.service.ts`) treats
  * anything else, or an empty `chDfe`, as a rejection.
  */
-export const SEFAZ_AUTHORIZED_CSTAT = '100';
+export { SEFAZ_AUTHORIZED_CSTAT } from './sefazStatus';
+import { SEFAZ_AUTHORIZED_CSTAT } from './sefazStatus';
 
 function isMocked(): boolean {
   return isMockEnabled('MOCK_DADOSJAH');

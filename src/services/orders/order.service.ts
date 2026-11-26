@@ -910,6 +910,13 @@ export class OrderService {
       await FiscalService.emitForOrder(orderId);
     } catch (err) {
       logError('order.service', `NF-e emission on separation failed for order ${orderId}`, err);
+      // An unknown outcome left PROCESSING (the reconcile settles it) or an NF-e found authorized is not a
+      // failed emission: no operator task.
+      const after = await FiscalService.getActiveDocument(orderId).catch((readErr: unknown) => {
+        logError('order.service', `reading the NF-e after a failed emission for order ${orderId} failed`, readErr);
+        return null;
+      });
+      if (after?.status === 'PROCESSING' || after?.status === 'AUTHORIZED') return;
       await AdminTaskService.raise('NFE_EMISSION_FAILED', {
         orderId,
         title: 'Falha ao emitir NF-e na separação do pedido',

@@ -1,7 +1,7 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { ValidationError } from '@/lib/errors';
 import { err, ok, type Result } from '@/lib/result';
-import { SEFAZ_AUTHORIZED_CSTAT } from './dados-jah.service';
+import { SEFAZ_AUTHORIZED_CSTATS } from './sefazStatus';
 
 /** What an authorized NF-e XML (`nfeProc`) says about itself — every field read as text. */
 export interface ManualNfe {
@@ -90,7 +90,7 @@ export function parseAuthorizedNfe(xml: string): Result<ManualNfe, ValidationErr
 
   const infProt = child(child(proc, 'protNFe'), 'infProt');
   if (!infProt) return invalid('O XML não traz o protocolo de autorização da SEFAZ (protNFe).');
-  if (text(infProt, 'cStat') !== SEFAZ_AUTHORIZED_CSTAT) {
+  if (!SEFAZ_AUTHORIZED_CSTATS.includes(text(infProt, 'cStat') ?? '')) {
     return invalid(`O protocolo da SEFAZ não é de autorização (cStat ${text(infProt, 'cStat') ?? 'ausente'}).`);
   }
 
