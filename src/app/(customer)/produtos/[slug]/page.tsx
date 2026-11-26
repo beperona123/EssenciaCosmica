@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { ProductDetailPage } from '@/features/products/pages/ProductDetailPage';
 import { ProductNotFound } from '@/features/products/pages/ProductNotFound';
 import { publicAppUrl } from '@/lib/env';
+import { isPlausibleProductRef } from '@/lib/products/slug';
 import { getStorefrontProduct } from '@/services/products/storefront-product.service';
 
 type PageProps = { params: Promise<{ slug: string }> };
@@ -17,7 +18,7 @@ function canonicalFor(slug: string): Metadata['alternates'] {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const product = await getStorefrontProduct(slug);
+  const product = isPlausibleProductRef(slug) ? await getStorefrontProduct(slug) : null;
   if (!product) return { title: 'Produto não encontrado - Essência Cósmica' };
 
   const image = product.media.galleryImages[0] ?? product.media.cardImage;
@@ -36,7 +37,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function Page({ params }: PageProps) {
   const { slug } = await params;
-  const product = await getStorefrontProduct(slug);
+  const product = isPlausibleProductRef(slug) ? await getStorefrontProduct(slug) : null;
   // Not `notFound()`: it crashes React's streamed (PPR) render here. `src/proxy.ts` answers
   // 404 for unknown references before this renders, so this branch only serves the not-found UI.
   if (!product) return <ProductNotFound />;

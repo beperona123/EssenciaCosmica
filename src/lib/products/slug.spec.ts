@@ -1,4 +1,4 @@
-import { slugify, uniqueSlug, isUuidShaped, RESERVED_SLUGS } from './slug';
+import { slugify, uniqueSlug, isUuidShaped, isPlausibleProductRef, RESERVED_SLUGS } from './slug';
 
 describe('slugify', () => {
   it('lowercases, removes accents and joins words with single hyphens', () => {
@@ -41,5 +41,39 @@ describe('isUuidShaped', () => {
     expect(isUuidShaped('123e4567-e89b-12d3-a456-426614174000')).toBe(true);
     expect(isUuidShaped('desejo')).toBe(false);
     expect(isUuidShaped('123e4567-e89b-12d3-a456')).toBe(false);
+  });
+});
+
+describe('isPlausibleProductRef', () => {
+  it('accepts slugs, UUIDs, and legacy id shapes found in data/tests', () => {
+    expect(isPlausibleProductRef('oleo-desejo')).toBe(true);
+    expect(isPlausibleProductRef('desejo-2')).toBe(true);
+    expect(isPlausibleProductRef('123e4567-e89b-12d3-a456-426614174000')).toBe(true);
+    expect(isPlausibleProductRef('123E4567-E89B-12D3-A456-426614174000')).toBe(true);
+    expect(isPlausibleProductRef('prod_001_desejo')).toBe(true);
+    expect(isPlausibleProductRef('prod-1')).toBe(true);
+    expect(isPlausibleProductRef('p1')).toBe(true);
+    expect(isPlausibleProductRef('a'.repeat(200))).toBe(true);
+  });
+
+  it('refuses NUL bytes and other control characters', () => {
+    expect(isPlausibleProductRef('a\0b')).toBe(false);
+    expect(isPlausibleProductRef('\0')).toBe(false);
+    expect(isPlausibleProductRef('oleo-desejo\0')).toBe(false);
+    expect(isPlausibleProductRef('a\nb')).toBe(false);
+    expect(isPlausibleProductRef('a\rb')).toBe(false);
+    expect(isPlausibleProductRef('a\tb')).toBe(false);
+    expect(isPlausibleProductRef('a\x1bb')).toBe(false);
+    expect(isPlausibleProductRef('a\x1fb')).toBe(false);
+    expect(isPlausibleProductRef('a\x7fb')).toBe(false);
+  });
+
+  it('refuses empty, whitespace, non-ref characters, and over-long strings', () => {
+    expect(isPlausibleProductRef('')).toBe(false);
+    expect(isPlausibleProductRef(' ')).toBe(false);
+    expect(isPlausibleProductRef('oleo desejo')).toBe(false);
+    expect(isPlausibleProductRef('../etc/passwd')).toBe(false);
+    expect(isPlausibleProductRef('a%00b')).toBe(false);
+    expect(isPlausibleProductRef('a'.repeat(201))).toBe(false);
   });
 });
