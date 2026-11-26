@@ -3,6 +3,7 @@ import { test, expect } from './fixtures';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 import type { Page } from '@playwright/test';
+import { expectHydrated } from './hydration';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -80,14 +81,22 @@ test.describe('Admin Layout & Dashboard', () => {
   test('"Novo Produto" shows the loading state before the form', async ({ page }) => {
     const email = await createAdmin();
     await signIn(page, email);
-    await page.goto('/admin/products');
-    await stillAnimations(page);
-
+    // Slow the page itself, before the list page can prefetch it: Next 16 prefetches the whole
+    // `__PAGE__` segment of the link, and a cached page navigates with no loading state at all.
+    // The route tree and the loading segment still pass, so the boundary can render.
     await page.route('**/admin/products/new**', async (route) => {
-      if (route.request().headers()['next-router-prefetch'] !== '1') await new Promise((r) => setTimeout(r, 1500));
+      const headers = route.request().headers();
+      const isPrefetch = headers['next-router-prefetch'] === '1';
+      const isPageSegment = (headers['next-router-segment-prefetch'] ?? '').endsWith('__PAGE__');
+      if (!isPrefetch || isPageSegment) await new Promise((r) => setTimeout(r, 1500));
       await route.continue();
     });
-    await page.getByRole('link', { name: '+ Novo Produto' }).click();
+    await page.goto('/admin/products');
+    await stillAnimations(page);
+    // A click before hydration is a document navigation, which never renders the client loading state.
+    const newProduct = page.getByRole('link', { name: '+ Novo Produto' });
+    await expectHydrated(newProduct);
+    await newProduct.click();
     await expect(page.getByRole('status').filter({ hasText: 'Carregando…' })).toBeVisible();
     await expect(page).toHaveURL(/\/admin\/products\/new$/, { timeout: 15000 });
   });
