@@ -15,7 +15,7 @@ const mockTx = {
   },
 };
 const mockDb = {
-  transaction: jest.fn((cb: (tx: typeof mockTx) => unknown) => cb(mockTx)),
+  transaction: jest.fn(async (cb: (tx: typeof mockTx) => unknown) => cb(mockTx)),
   raw: { sql: jest.fn() },
   orm: {
     public: {
@@ -403,7 +403,7 @@ describe('OrderRecreationService.recreate', () => {
     mockDb.transaction
       .mockRejectedValueOnce(err40001)
       .mockRejectedValueOnce(err40001)
-      .mockImplementationOnce((cb: (tx: typeof mockTx) => unknown) => cb(mockTx));
+      .mockImplementationOnce(async (cb: (tx: typeof mockTx) => unknown) => cb(mockTx));
 
     const result = await OrderRecreationService.recreate('order-1', { actorUserId: 'admin-1' });
 
