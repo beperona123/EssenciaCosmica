@@ -97,6 +97,7 @@ jest.mock('@/services/address/cep.service', () => ({
 
 import { resolveSellableBatch } from './resolveBatch';
 import { PromotionService } from '@/services/promotions/promotion.service';
+import { FiscalService } from '@/services/fiscal/fiscal.service';
 import { OrderService } from './order.service';
 
 const mockResolve = resolveSellableBatch as jest.Mock;
@@ -1356,4 +1357,26 @@ describe('OrderService.listForUser and OrderService.getForUser (customer-view ma
     expect(order.promotions[0]).not.toHaveProperty('targetType');
     expect(order.shippingAddress).not.toHaveProperty('recipientName');
   });
+
+  it.each(['PAYMENT_APPROVED', 'SEPARATING'] as const)(
+    'getForUser exposes danfeUrl when %s already has an authorized NF-e before dispatch',
+    async (status) => {
+      const paidRow = { ...RAW_ROW_WITH_EXTRAS, status };
+      (mockDb.orm.public.Order.where as jest.Mock).mockImplementation(() => ({
+        include: () => ({
+          include: () => ({
+            include: () => ({
+              first: jest.fn().mockResolvedValue(paidRow),
+            }),
+          }),
+        }),
+        first: jest.fn().mockResolvedValue(paidRow),
+      }));
+      (FiscalService.authorizedDanfeUrl as jest.Mock).mockResolvedValueOnce('/api/orders/ord-1/danfe');
+
+      const result = await OrderService.getForUser('usr-1', 'ord-1');
+
+      expect(result.danfeUrl).toBe('/api/orders/ord-1/danfe');
+    },
+  );
 });

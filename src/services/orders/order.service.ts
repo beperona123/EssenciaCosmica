@@ -716,9 +716,9 @@ export class OrderService {
     const shipment = await db.orm.public.Shipment.where({ orderId: id, type: 'ORIGINAL' }).first();
     const statusHistory = await db.orm.public.OrderStatusHistory.where({ orderId: id }).all();
 
-    // The nota fiscal reaches the buyer with the shipment (nfe-at-dispatch):
-    // never exposed before SHIPPED; a lookup failure just omits the link.
-    const danfeUrl = owned.status === 'SHIPPED' || owned.status === 'DELIVERED'
+    // Expose the DANFE link for any paid order once the NF-e is authorized
+    // (fix-order-page-invoice-notice); a lookup failure just omits the link.
+    const danfeUrl = (PAID_ORDER_STATUSES as readonly string[]).includes(owned.status)
       ? await FiscalService.authorizedDanfeUrl(id).catch((err) => {
           logError('order.service', `authorizedDanfeUrl failed for order ${id}`, err);
           return null;
