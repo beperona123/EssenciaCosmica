@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { ExternalServiceError, InfrastructureError } from '@/lib/errors';
 import { getTier, isMockEnabled } from '@/lib/env';
@@ -140,6 +140,20 @@ export class S3Service {
       );
     } catch (cause) {
       throw new ExternalServiceError('Falha ao enviar mídia para o armazenamento S3.', { cause });
+    }
+  }
+
+  /** Removes one object from the private bucket. Used by the staging cleanup job only. */
+  static async deleteObject(key: string): Promise<void> {
+    const cfg = config();
+    if (isMocked()) {
+      mockObjects.delete(key);
+      return;
+    }
+    try {
+      await client(cfg).send(new DeleteObjectCommand({ Bucket: cfg.bucket, Key: key }));
+    } catch (cause) {
+      throw new ExternalServiceError('Falha ao remover arquivo do armazenamento S3.', { cause });
     }
   }
 

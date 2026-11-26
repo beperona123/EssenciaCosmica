@@ -78,8 +78,14 @@ test.describe('Checkout with an order awaiting payment (checkout-pending-order-m
     const { order } = await buyerWithPendingOrderAtCheckout(page, 'tabs');
 
     const tabA = await context.newPage();
+    // The Pix panel polls the order status, so a second tab left open long enough refreshes on its
+    // own. This test is about a tab that is still stale when the buyer clicks: hold tab A's timers
+    // until the confirm dialog is open, so the poll cannot land between tab B's cancel and the click.
+    await tabA.clock.install();
     await tabA.goto(`/perfil/pedidos/${order.id}`);
     await expect(tabA.getByRole('button', { name: 'Cancelar pedido' })).toBeVisible({ timeout: 15000 });
+    // A little ahead of the page clock (pauseAt cannot go back); the poll runs every 4 s.
+    await tabA.clock.pauseAt(new Date((await tabA.evaluate(() => Date.now())) + 500));
 
     // Tab B cancels first (the idempotent endpoint answers for both).
     const other = await page.request.post(`/api/orders/${order.id}/cancel`);
@@ -87,6 +93,7 @@ test.describe('Checkout with an order awaiting payment (checkout-pending-order-m
 
     await tabA.getByRole('button', { name: 'Cancelar pedido' }).click();
     await expect(tabA.getByRole('dialog', { name: 'Cancelar este pedido?' })).toBeVisible();
+    await tabA.clock.resume();
     await tabA.getByRole('button', { name: 'Sim, cancelar pedido' }).dblclick();
     await expect(tabA.getByRole('heading', { name: 'Pedido cancelado' })).toBeVisible({ timeout: 15000 });
     await expect(tabA.getByRole('button', { name: 'Comprar novamente' })).toBeVisible();

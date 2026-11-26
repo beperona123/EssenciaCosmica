@@ -277,3 +277,10 @@ describe('ProductNotFound', () => {
     expect(screen.getByRole('link', { name: /ver todos os produtos/i })).toHaveAttribute('href', '/produtos');
   });
 });
+
+describe('ProductDetailPage heading semantics (fix-heading-semantics)', () => {
+  it('renders the product name as an h1', async () => {
+    await renderLoaded(baseProduct({ name: 'Desejo' }));
+    expect(screen.getAllByRole('heading', { level: 1, name: 'Desejo' }).length).toBeGreaterThanOrEqual(1);
+  });
+});

@@ -192,10 +192,13 @@ async function openHeaderCart(page: Page) {
     expect(settled).toBe(true);
   }).toPass();
 
-  await trigger.click();
-
   const drawer = page.getByRole('dialog', { name: 'Meu carrinho' });
-  await expect(drawer).toBeVisible();
+  // The header is server-rendered already settled, so a click can land before React hydrates the
+  // trigger and do nothing. Click again only while the drawer is still closed (the trigger toggles).
+  await expect(async () => {
+    if (!(await drawer.isVisible())) await trigger.click();
+    await expect(drawer).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
   await expect(async () => {
     const settled = await drawer.evaluate((el) => {
       const transform = getComputedStyle(el).transform;

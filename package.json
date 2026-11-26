@@ -55,7 +55,8 @@
     "orq:status": "tsx scripts/orchestrator/cli.ts status",
     "orq:tick": "tsx scripts/orchestrator/cli.ts tick",
     "orq:start": "tsx scripts/orchestrator/cli.ts start",
-    "orq:stop": "tsx scripts/orchestrator/cli.ts stop-daemon"
+    "orq:stop": "tsx scripts/orchestrator/cli.ts stop-daemon",
+    "test:journey": "playwright test --config=playwright.journey.config.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1132.0",

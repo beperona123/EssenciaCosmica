@@ -182,7 +182,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                   <Typography variant="label" className="tracking-widest opacity-70 mb-1 !text-black">
                     {product.category}
                   </Typography>
-                  <Typography variant="h1" color="highlight-light-bg">
+                  <Typography as="h1" variant="h1" color="highlight-light-bg">
                     {product.name}
                   </Typography>
                   <Typography variant="body" className="text-sm font-medium opacity-80 mt-0 !text-black">
@@ -242,7 +242,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                   <Typography variant="label" className="tracking-widest opacity-70 mb-2 !text-black">
                     {product.category}
                   </Typography>
-                  <Typography variant="h1" color="highlight-light-bg" className="2xl:!text-6xl">
+                  <Typography as="h1" variant="h1" color="highlight-light-bg" className="2xl:!text-6xl">
                     {product.name}
                   </Typography>
                   <Typography variant="body" className="text-sm font-medium opacity-80 !text-black">
