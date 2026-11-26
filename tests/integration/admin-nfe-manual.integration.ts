@@ -383,7 +383,7 @@ describe('A MANUAL NF-e never goes through the provider (DB integration)', () =>
 });
 
 /** A second valid chave: same store/series, another número. */
-const OTHER_CHAVE = '35261011222333000181550010000000111123456781';
+const OTHER_CHAVE = '35261011222333000181550010000000111123456787';
 
 function replace(token: string, orderId: string, files: { xml?: string; danfe?: File } = {}) {
   const form = new FormData();

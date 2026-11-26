@@ -151,7 +151,7 @@ async function seedPaidOrder({
       ref: `manual-${orderId}`,
       status: 'AUTHORIZED',
       source: 'MANUAL',
-      chave: '3'.repeat(44),
+      chave: `${'3'.repeat(43)}6`, // valid check digit
       authorizedAt: new Date(),
       createdAt: new Date(),
       updatedAt: new Date(),

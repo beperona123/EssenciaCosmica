@@ -130,11 +130,30 @@ export function parseAuthorizedNfe(xml: string): Result<ManualNfe, ValidationErr
   });
 }
 
+/** What the admin reads when a manual NF-e's access key does not check out. Fixed: it never repeats the key or the XML. */
+export const INVALID_CHAVE_SENTENCE =
+  'A chave de acesso da NF-e não é válida (o dígito verificador não confere). Confira se o arquivo XML é o da nota certa.';
+
+/** Whether a 44-digit access key's last digit is the modulo-11 check digit of the first 43 (weights 2..9 from the right). */
+export function isValidChaveDv(chave: string): boolean {
+  if (!/^\d{44}$/.test(chave)) return false;
+  let weight = 2;
+  let sum = 0;
+  for (let i = 42; i >= 0; i -= 1) {
+    sum += Number(chave[i]) * weight;
+    weight = weight === 9 ? 2 : weight + 1;
+  }
+  const rest = sum % 11;
+  const dv = rest < 2 ? 0 : 11 - rest;
+  return dv === Number(chave[43]);
+}
+
 /** Whether an uploaded NF-e belongs to this store, this buyer and this order (D2). */
 export function checkManualNfe(nfe: ManualNfe, expected: ManualNfeExpectation): Result<ManualNfe, ValidationError> {
   if (digits(nfe.emitCnpj) !== digits(expected.storeCnpj)) {
     return invalid(`O CNPJ do emitente (${nfe.emitCnpj}) não é o da loja.`);
   }
+  if (!isValidChaveDv(nfe.chave)) return invalid(INVALID_CHAVE_SENTENCE);
   if (!nfe.destCpf && nfe.destCnpj) {
     return invalid(`O destinatário da NF-e é um CNPJ (${nfe.destCnpj}); este pedido é de uma pessoa física (CPF).`);
   }

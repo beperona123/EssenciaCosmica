@@ -7,6 +7,8 @@ import { NFE_PROC_CHAVE, nfeProcXml } from '../../../tests/nfeProcFixture';
 const fixture = (name: string) => fs.readFileSync(path.join(process.cwd(), 'tests/fixtures/nfe', name), 'utf8');
 
 const CHAVE = NFE_PROC_CHAVE;
+const INVALID_CHAVE_SENTENCE =
+  'A chave de acesso da NF-e não é válida (o dígito verificador não confere). Confira se o arquivo XML é o da nota certa.';
 const nfeProc = nfeProcXml;
 
 const EXPECTED = { storeCnpj: '11.222.333/0001-81', recipientCpf: '123.456.789-09', orderTotal: 115, isProductionTier: false };
@@ -83,6 +85,31 @@ describe('checkManualNfe', () => {
         'O valor total da NF-e (R$ 1.234,50) difere do total do pedido (R$ 115,00).',
       );
     }
+  });
+
+  // fix-manual-nfe-chave-check-digit: the 44th digit is the modulo-11 check digit of the first 43
+  // (weights 2..9 from the right, cycling). Valid chave = NFE_PROC_CHAVE (DV 0).
+  it('refuses a chave that differs from a valid one only in the 44th digit, with a fixed sentence that does not repeat it', () => {
+    const wrong = CHAVE.replace(/0$/, '1');
+    const result = checkManualNfe(parsed(nfeProc({ chave: wrong, idChave: wrong })), EXPECTED);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBeInstanceOf(ValidationError);
+      expect(result.error.message).toBe(INVALID_CHAVE_SENTENCE);
+      expect(result.error.message).not.toMatch(/\d{6}/);
+    }
+  });
+
+  // Weighted sum 462 = 42 * 11 -> remainder 0 -> 11 - 0 = 11 -> DV 0.
+  // Weighted sum 474 = 43 * 11 + 1 -> remainder 1 -> 11 - 1 = 10 -> DV 0.
+  it.each([
+    ['11 maps to 0 (remainder 0)', '3526101122233300018155001000000001112345678'],
+    ['10 maps to 0 (remainder 1)', '3526101122233300018155001000000005112345678'],
+  ])('accepts a chave whose computed check digit is %s', (_label, first43) => {
+    const valid = `${first43}0`;
+    expect(checkManualNfe(parsed(nfeProc({ chave: valid, idChave: valid })), EXPECTED).ok).toBe(true);
+    const wrong = `${first43}1`;
+    expect(checkManualNfe(parsed(nfeProc({ chave: wrong, idChave: wrong })), EXPECTED).ok).toBe(false);
   });
 
   it('rejects a homologação XML in production', () => {

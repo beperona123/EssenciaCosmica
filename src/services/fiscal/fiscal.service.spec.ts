@@ -936,7 +936,7 @@ describe('FiscalService', () => {
   });
 
   describe('attachManualNfe after a failed emission', () => {
-    const manualChave = '4'.repeat(44);
+    const manualChave = `${'4'.repeat(43)}8`; // valid check digit
     const manualXml = Buffer.from(
       `<nfeProc versao="4.00"><NFe><infNFe Id="NFe${manualChave}" versao="4.00"><ide><mod>55</mod><nNF>11</nNF><serie>1</serie><tpAmb>2</tpAmb></ide><emit><CNPJ>11222333000181</CNPJ></emit><dest><CPF>12345678909</CPF></dest><total><ICMSTot><vNF>95.00</vNF></ICMSTot></total></infNFe></NFe><protNFe versao="4.00"><infProt><cStat>100</cStat><nProt>135260000012346</nProt><chNFe>${manualChave}</chNFe></infProt></protNFe></nfeProc>`,
       'utf8',
@@ -994,6 +994,62 @@ describe('FiscalService', () => {
       expect(fiscalDocument.source).toBe('MANUAL');
       expect(writes.some((w) => w.status === 'ERROR')).toBe(true);
       expect(writes.some((w) => w.supersededById === fiscalDocument.id)).toBe(true);
+    });
+
+    // fix-manual-nfe-chave-check-digit: `manualChave` ends in its valid check digit (8); the same digits with a
+    // 4 as 44th digit are the wrong-digit chave.
+    describe('a chave whose check digit is wrong', () => {
+      const wrongChave = '4'.repeat(44);
+      const wrongXml = Buffer.from(manualXml.toString('utf8').split(manualChave).join(wrongChave), 'utf8');
+      const wrongPdf = Buffer.from(`%PDF-1.4\n%chave ${wrongChave}\n%%EOF`, 'utf8');
+      const SENTENCE =
+        'A chave de acesso da NF-e não é válida (o dígito verificador não confere). Confira se o arquivo XML é o da nota certa.';
+
+      it('is refused on attach with the fixed sentence, nothing is stored, and a second attempt is refused the same way', async () => {
+        attachSetup(failedDoc());
+
+        const first = await FiscalService.attachManualNfe('order-1', { xml: wrongXml, danfePdf: wrongPdf }).catch((e: unknown) => e);
+        const second = await FiscalService.attachManualNfe('order-1', { xml: wrongXml, danfePdf: wrongPdf }).catch((e: unknown) => e);
+
+        for (const err of [first, second]) {
+          expect(err).toBeInstanceOf(ValidationError);
+          expect((err as ValidationError).message).toBe(SENTENCE);
+        }
+        expect(mockDb.orm.public.FiscalDocument.create).not.toHaveBeenCalled();
+        expect(mockPutObject).not.toHaveBeenCalled();
+      });
+
+      it('is refused on replace with the fixed sentence and writes no document', async () => {
+        const existing = {
+          id: 'doc-old',
+          orderId: 'order-1',
+          ref: `manual-${manualChave}`,
+          status: 'AUTHORIZED',
+          source: 'MANUAL',
+          chave: manualChave,
+          supersededById: null,
+          createdAt: new Date().toISOString(),
+        };
+        attachSetup(existing);
+        mockDb.orm.public.Shipment.where.mockReturnValue(chain({ first: null }));
+
+        const err = await FiscalService.replaceManualNfe('order-1', { xml: wrongXml, danfePdf: wrongPdf }).catch((e: unknown) => e);
+
+        expect(err).toBeInstanceOf(ValidationError);
+        expect((err as ValidationError).message).toBe(SENTENCE);
+        expect(mockDb.orm.public.FiscalDocument.create).not.toHaveBeenCalled();
+        expect(mockPutObject).not.toHaveBeenCalled();
+      });
+
+      it('never repeats any part of the chave or of the XML beyond the fixed sentence', async () => {
+        attachSetup(failedDoc());
+
+        const err = await FiscalService.attachManualNfe('order-1', { xml: wrongXml, danfePdf: wrongPdf }).catch((e: unknown) => e);
+
+        const text = JSON.stringify({ message: (err as ValidationError).message, details: (err as ValidationError & { details?: unknown }).details });
+        expect(text).not.toMatch(/\d{6}/);
+        expect(text).not.toContain('135260000012346');
+      });
     });
 
     it('still refuses a recent PROCESSING document (the provider may yet authorize it)', async () => {
@@ -1144,7 +1200,7 @@ describe('FiscalService', () => {
   });
 
   describe('envelope encryption at rest (fiscal-docs-envelope-encryption)', () => {
-    const manualChave = '3'.repeat(44);
+    const manualChave = `${'3'.repeat(43)}6`; // valid check digit
     const manualXml = Buffer.from(
       `<nfeProc versao="4.00"><NFe><infNFe Id="NFe${manualChave}" versao="4.00"><ide><mod>55</mod><nNF>10</nNF><serie>1</serie><tpAmb>2</tpAmb></ide><emit><CNPJ>11222333000181</CNPJ></emit><dest><CPF>12345678909</CPF></dest><total><ICMSTot><vNF>95.00</vNF></ICMSTot></total></infNFe></NFe><protNFe versao="4.00"><infProt><cStat>100</cStat><nProt>135260000012345</nProt><chNFe>${manualChave}</chNFe></infProt></protNFe></nfeProc>`,
       'utf8',
@@ -1325,8 +1381,8 @@ describe('FiscalService', () => {
   });
 
   describe('buyer email on NF-e authorization (nfe-authorized-emails-buyer)', () => {
-    const manualChave = '5'.repeat(44);
-    const otherChave = '6'.repeat(44);
+    const manualChave = `${'5'.repeat(43)}0`; // valid check digit
+    const otherChave = `${'6'.repeat(43)}1`; // valid check digit
     const buildManualXml = (chave: string) =>
       Buffer.from(
         `<nfeProc versao="4.00"><NFe><infNFe Id="NFe${chave}" versao="4.00"><ide><mod>55</mod><nNF>11</nNF><serie>1</serie><tpAmb>2</tpAmb></ide><emit><CNPJ>11222333000181</CNPJ></emit><dest><CPF>12345678909</CPF></dest><total><ICMSTot><vNF>95.00</vNF></ICMSTot></total></infNFe></NFe><protNFe versao="4.00"><infProt><cStat>100</cStat><nProt>135260000012346</nProt><chNFe>${chave}</chNFe></infProt></protNFe></nfeProc>`,

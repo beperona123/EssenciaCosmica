@@ -12,6 +12,7 @@ import { SuperFreteService } from './superfrete.service';
 import type { SuperFreteCartAddress, SuperFreteCheckoutResult } from './superfrete.service';
 import { ShippingQuoteService } from './shipping-quote.service';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
+import { INVALID_CHAVE_SENTENCE, isValidChaveDv } from '@/services/fiscal/nfeXml';
 import { AdminTaskService } from '@/services/admin/admin-task.service';
 import { logError, logWarn } from '@/lib/log';
 import { recordHandledFailure } from '@/lib/handledFailure';
@@ -700,6 +701,22 @@ export class ShipmentService {
         });
         const { message, actionUrl } = dispatchResultMessage('PACKAGING_NOT_CONFIRMED');
         results.push({ shipmentId, ok: false, error: 'PACKAGING_NOT_CONFIRMED', message, actionUrl, taskId: task.id });
+        continue;
+      }
+
+      // A manual NF-e is checked again before any label is bought: a stored key with a wrong check digit would be
+      // refused by the carrier or the tax authority after the money is spent. Provider/test documents pass untouched.
+      if (fiscalDocument.source === 'MANUAL' && !isValidChaveDv(fiscalDocument.chave)) {
+        const detail = INVALID_CHAVE_SENTENCE;
+        const task = await AdminTaskService.raise('SHIPMENT_EXCEPTION', {
+          orderId: order.id as string,
+          shipmentId,
+          fiscalDocumentId: fiscalDocument.id,
+          title: 'NF-e manual com chave inválida — despacho bloqueado',
+          detail,
+        });
+        const { message, actionUrl } = dispatchResultMessage('SHIPMENT_EXCEPTION', { detail });
+        results.push({ shipmentId, ok: false, error: 'SHIPMENT_EXCEPTION', message, actionUrl, taskId: task.id });
         continue;
       }
 
