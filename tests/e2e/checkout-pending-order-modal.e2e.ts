@@ -84,7 +84,8 @@ test.describe('Checkout with an order awaiting payment (checkout-pending-order-m
     await tabA.clock.install();
     await tabA.goto(`/perfil/pedidos/${order.id}`);
     await expect(tabA.getByRole('button', { name: 'Cancelar pedido' })).toBeVisible({ timeout: 15000 });
-    await tabA.clock.pauseAt(new Date((await tabA.evaluate(() => Date.now())) + 1));
+    // A little ahead of the page clock (pauseAt cannot go back); the poll runs every 4 s.
+    await tabA.clock.pauseAt(new Date((await tabA.evaluate(() => Date.now())) + 500));
 
     // Tab B cancels first (the idempotent endpoint answers for both).
     const other = await page.request.post(`/api/orders/${order.id}/cancel`);
