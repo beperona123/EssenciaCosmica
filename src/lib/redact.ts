@@ -87,9 +87,17 @@ function projectError(error: Error, seen: WeakSet<object>, depth: number): unkno
   return out;
 }
 
+/** Longest string kept in a log line; same cap as the Sentry scrubber. Masking runs first, so a cut never exposes part of a secret. */
+const MAX_LOG_STRING = 4096;
+
+function capString(text: string): string {
+  if (text.length <= MAX_LOG_STRING) return text;
+  return `${text.slice(0, MAX_LOG_STRING)}…[cortado ${text.length - MAX_LOG_STRING} caracteres]`;
+}
+
 function redactNode(value: unknown, seen: WeakSet<object>, depth: number): unknown {
   if (typeof value === 'string') {
-    return redactString(value);
+    return capString(redactString(value));
   }
   if (value === null || typeof value !== 'object') {
     return value;

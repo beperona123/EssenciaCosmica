@@ -387,3 +387,26 @@ describe('redact hardening (fix-dispatch-error-capture)', () => {
     expectMasked(JSON.stringify(serializeError(err)));
   });
 });
+
+describe('redact string cap (fix-redact-quadratic-regex 1.3, owner decision 2026-11-26)', () => {
+  it('keeps the first 4096 characters of a long string and says how many were cut', () => {
+    const out = redact('x'.repeat(10_000));
+    expect(out.startsWith('x'.repeat(4096))).toBe(true);
+    expect(out).toBe(`${'x'.repeat(4096)}…[cortado 5904 caracteres]`);
+  });
+
+  it('leaves a string of exactly 4096 characters untouched', () => {
+    expect(redact('y'.repeat(4096))).toBe('y'.repeat(4096));
+  });
+
+  it('masks before cutting, so an e-mail across the cut never leaks in part', () => {
+    const out = redact(`${'a '.repeat(2046)}joao.silva@example.com ${'b'.repeat(5000)}`);
+    expect(out).not.toContain('joao');
+    expect(out).toContain('…[cortado');
+  });
+
+  it('caps strings nested in objects too', () => {
+    const out = redact({ body: 'z'.repeat(5000) });
+    expect(out.body).toBe(`${'z'.repeat(4096)}…[cortado 904 caracteres]`);
+  });
+});
