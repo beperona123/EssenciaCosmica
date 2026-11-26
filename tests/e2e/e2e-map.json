@@ -550,6 +550,14 @@
       "tests": [
         "tests/e2e/dev-tool-gating.e2e.ts"
       ]
+    },
+    "health": {
+      "paths": [
+        "src/app/api/health/**"
+      ],
+      "tests": [
+        "tests/e2e/e2e-server-keep-alive.e2e.ts"
+      ]
     }
   }
 }
