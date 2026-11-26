@@ -8,6 +8,7 @@ jest.mock('@aws-sdk/client-s3', () => ({
   S3Client: jest.fn().mockImplementation(() => ({ send: mockSend })),
   PutObjectCommand: jest.fn().mockImplementation((input) => ({ commandName: 'PutObjectCommand', input })),
   GetObjectCommand: jest.fn().mockImplementation((input) => ({ commandName: 'GetObjectCommand', input })),
+  DeleteObjectCommand: jest.fn().mockImplementation((input) => ({ commandName: 'DeleteObjectCommand', input })),
 }));
 
 jest.mock('@aws-sdk/s3-request-presigner', () => ({
@@ -178,6 +179,36 @@ describe('S3Service', () => {
     const [command] = mockSend.mock.calls[0];
     expect(command.commandName).toBe('GetObjectCommand');
     expect(command.input).toEqual({ Bucket: 'test-bucket', Key: 'nfe/abc.xml' });
+  });
+
+  describe('deleteObject (fix-staging-journey-real-providers D4: staging cleanup)', () => {
+    it('sends a delete for the bucket and key', async () => {
+      mockSend.mockResolvedValue({});
+      await S3Service.deleteObject('nfe/abc.xml');
+      expect(mockSend).toHaveBeenCalledTimes(1);
+      const [command] = mockSend.mock.calls[0];
+      expect(command.commandName).toBe('DeleteObjectCommand');
+      expect(command.input).toEqual({ Bucket: 'test-bucket', Key: 'nfe/abc.xml' });
+    });
+
+    it('wraps a failed delete in ExternalServiceError', async () => {
+      mockSend.mockRejectedValue(new Error('network down'));
+      await expect(S3Service.deleteObject('nfe/abc.xml')).rejects.toBeInstanceOf(ExternalServiceError);
+    });
+
+    it('removes the object from the in-memory store under MOCK_S3, with no network call', async () => {
+      process.env.MOCK_S3 = '1';
+      try {
+        await S3Service.putObject('nfe/gone.xml', Buffer.from('<a/>'), 'application/xml');
+        await S3Service.deleteObject('nfe/gone.xml');
+        const { metadata } = await S3Service.getObjectWithMetadata('nfe/gone.xml');
+        expect(metadata).toEqual({});
+        expect((await S3Service.getObject('nfe/gone.xml')).toString()).toBe('mock-object-body');
+        expect(mockSend).not.toHaveBeenCalled();
+      } finally {
+        delete process.env.MOCK_S3;
+      }
+    });
   });
 
   it('throws ExternalServiceError-like failure when the network call fails', async () => {
