@@ -31,6 +31,7 @@ let productId: string;
 let customerId: string;
 let customerName: string;
 let orderId: string;
+let packagingId: string;
 
 async function createAdmin(): Promise<string> {
   const email = `admin-mobile-e2e-${RUN}-${Math.floor(Math.random() * 1e4)}@test.com`;
@@ -91,6 +92,20 @@ test.beforeAll(async () => {
     updatedAt: new Date(),
   });
 
+  // An inactive packaging renders the green "Ativar" button on /admin/packaging,
+  // so the contrast audit always covers the success variant (fix-success-button-contrast).
+  packagingId = crypto.randomUUID();
+  await db.orm.public.PackagingOption.create({
+    id: packagingId,
+    name: `Caixa Inativa ${RUN}`,
+    innerHeightMm: 50,
+    innerWidthMm: 170,
+    innerLengthMm: 250,
+    maxWeightGrams: 1000,
+    isActive: false,
+    updatedAt: new Date(),
+  });
+
   customerId = crypto.randomUUID();
   customerName = `Cliente Mobile ${RUN}`;
   await db.orm.public.User.create({
@@ -136,6 +151,7 @@ test.afterAll(async () => {
   await executeRawUnsafe(`DELETE FROM "Order" WHERE id = '${orderId}';`);
   await executeRawUnsafe(`DELETE FROM "Product" WHERE id = '${productId}';`);
   await executeRawUnsafe(`DELETE FROM "User" WHERE id = '${customerId}';`);
+  await executeRawUnsafe(`DELETE FROM "PackagingOption" WHERE id = '${packagingId}';`);
 });
 
 test.describe('Admin on a phone (390x844)', () => {
