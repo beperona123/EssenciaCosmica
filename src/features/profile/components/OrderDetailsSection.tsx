@@ -43,7 +43,7 @@ export function OrderDetailsSection({ order, backHref = '/perfil/pedidos', onVie
           <Typography variant="label" className="opacity-70 mb-1">
             Data do pedido: {formatOrderDate(order.date)}
           </Typography>
-          <Typography variant="h2">
+          <Typography as="h2" variant="h2">
             Pedido {order.id}
           </Typography>
           <Typography variant="body" className={ORDER_STATUS_TEXT_COLOR[order.status]}>

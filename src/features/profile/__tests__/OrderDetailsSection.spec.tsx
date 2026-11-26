@@ -19,6 +19,11 @@ const baseOrder: OrderData = {
 };
 
 describe('OrderDetailsSection', () => {
+  it('renders the order id as an h2 heading', () => {
+    render(<OrderDetailsSection order={baseOrder} />);
+    expect(screen.getByRole('heading', { level: 2, name: `Pedido ${baseOrder.id}` })).toBeInTheDocument();
+  });
+
   it('lists each applied promotion by name with its own amount, no aggregate figure', () => {
     render(
       <OrderDetailsSection
