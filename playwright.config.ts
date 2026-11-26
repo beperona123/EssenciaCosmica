@@ -70,7 +70,14 @@ const webServerEnv = {
 // PLAYWRIGHT_SKIP_BUILD so the webServer only starts it. Locally the last build is reused
 // when its fingerprint (build inputs, .env files, build env, Node) still matches
 // (`scripts/lib/e2eBuildCache.ts`); E2E_FORCE_BUILD=1 always rebuilds.
-const startCommand = `PORT=${port} dotenv -e .env.test -- npm start`;
+//
+// `--keepAliveTimeout`: Playwright's `request`/`page.request` pool keep-alive sockets with no idle
+// timeout of their own, while Node closes an idle one after 6 s (5 s + 1 s buffer). When the server
+// is busy at that deadline (CPU throttled by other sessions), it closes a socket a request already
+// reached and the call fails with `read ECONNRESET` (fix-e2e-load-connection-resets). One hour
+// outlives any e2e run, so the server never closes a pooled socket mid-run.
+const E2E_KEEP_ALIVE_TIMEOUT_MS = 60 * 60 * 1000;
+const startCommand = `PORT=${port} dotenv -e .env.test -- npm start -- --keepAliveTimeout ${E2E_KEEP_ALIVE_TIMEOUT_MS}`;
 const webServerPlan = planWebServer();
 
 function planWebServer() {
