@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
-import { NotFoundError } from '@/lib/errors';
-import { db } from '@/prisma/db';
+import { ShipmentService } from '@/services/shipping/shipment.service';
 
 /**
  * Records that an admin reviewed (and, if needed, corrected) a shipment's
@@ -14,14 +13,7 @@ export const POST = apiHandler(async (req: NextRequest, context?: { params: Prom
   const { userId } = await requireAdmin(req);
   const { id } = await context!.params;
 
-  const shipment = await db.orm.public.Shipment.where({ id }).first();
-  if (!shipment) throw new NotFoundError('Envio não encontrado.');
-
-  const updated = await db.orm.public.Shipment.where({ id }).update({
-    packagingConfirmedAt: new Date(),
-    packagingConfirmedByUserId: userId,
-    updatedAt: new Date(),
-  });
+  const updated = await ShipmentService.confirmPackaging(id, userId);
 
   return NextResponse.json({ data: updated }, { status: 200 });
 });

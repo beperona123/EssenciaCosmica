@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { InfrastructureError, providerFailure, ValidationError } from '@/lib/errors';
 import { isSandboxTier, isMockEnabled } from '@/lib/env';
+import { logWarn } from '@/lib/log';
 import { parseProviderResponse } from '@/lib/providerContract';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
 import { CORREIOS_BOUNDS } from './correiosBounds';
@@ -341,8 +342,11 @@ async function readErrorBody(res: Response): Promise<string> {
 
 /**
  * SuperFrete answers an unknown order id with `400 {"errors":{"orders.0":["Pedido não
- * encontrado."]}}`, not 404 (manual-fulfilment D1, real-app QA). Parsed rather than
- * matched as text, so an escaped (`não`) or decomposed accent still counts.
+ * encontrado."]}}` (manual-fulfilment D1, real-app QA); a 404 is read the same way. Only that JSON
+ * body counts, as a message of `errors` or the top-level `message`, parsed rather than matched as
+ * text and compared without case or accents. Any other answer (an HTML page from a proxy, an empty
+ * body, another message) is an ordinary provider error: a caller that releases a label on "not found"
+ * must never do it on an outage (fix-superfrete-webhook-payload D18).
  */
 function isOrderNotFoundBody(body: string): boolean {
   let parsed: unknown;
@@ -351,11 +355,12 @@ function isOrderNotFoundBody(body: string): boolean {
   } catch {
     return false;
   }
-  const errors = (parsed as { errors?: unknown } | null)?.errors;
-  if (!errors || typeof errors !== 'object') return false;
-  return Object.values(errors as Record<string, unknown>)
-    .flat()
-    .some((msg) => typeof msg === 'string' && /pedido não encontrado/i.test(msg.normalize('NFC')));
+  if (!parsed || typeof parsed !== 'object') return false;
+  const { errors, message } = parsed as { errors?: unknown; message?: unknown };
+  const messages: unknown[] = [message];
+  if (errors && typeof errors === 'object') messages.push(...Object.values(errors as Record<string, unknown>).flat());
+  return messages.some((msg) => typeof msg === 'string'
+    && /^pedido nao encontrado\b/.test(msg.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()));
 }
 
 /** Shared request plumbing for the fulfilment methods below — see design D2. Not used by `calculate` (predates this). */
@@ -382,10 +387,10 @@ async function callApi(operation: string, method: 'GET' | 'POST', path: string, 
   }
 
   if (!res.ok) {
-    // An unknown id is SuperFrete saying it doesn't exist, not an outage: the
-    // recorded dispatch turns it into a validation error (manual-fulfilment D4).
+    // An unknown id is SuperFrete saying it doesn't exist, not an outage: the recorded dispatch turns it
+    // into a validation error (manual-fulfilment D4) and the poll may release an unpaid label (D18).
     const body = await readErrorBody(res);
-    const notFound = res.status === 404 || (operation === 'getOrderInfo' && isOrderNotFoundBody(body));
+    const notFound = operation === 'getOrderInfo' && isOrderNotFoundBody(body);
     throw await providerFailure(PROVIDER, operation, res, {
       message: 'Falha ao comunicar com a SuperFrete.',
       body,
@@ -515,13 +520,13 @@ export class SuperFreteService {
   static async checkout(orderIds: string[]): Promise<SuperFreteCheckoutResult[]> {
     if (isMocked()) {
       return toCheckoutResults({
-        purchase: { orders: orderIds.map((id) => ({ id, tracking: MOCKED_TRACKING_CODE, price: '12.50' })) },
-      });
+        purchase: { status: 'paid', orders: orderIds.map((id) => ({ id, tracking: MOCKED_TRACKING_CODE, price: '12.50' })) },
+      }, orderIds);
     }
 
     requireNonEmptyIds(orderIds, 'É necessário informar ao menos um pedido para o checkout.');
 
-    return toCheckoutResults(await callApi('checkout', 'POST', '/checkout', { orders: orderIds }));
+    return toCheckoutResults(await callApi('checkout', 'POST', '/checkout', { orders: orderIds }), orderIds);
   }
 
   /** Generates the shipping label PDF for already-purchased orders via `POST /tag/print` — see design D2/D3. */
@@ -536,8 +541,8 @@ export class SuperFreteService {
   /** Reads a single cart/posted order's current status via `GET /order/info/:id` — see design D2. */
   static async getOrderInfo(id: string): Promise<SuperFreteOrderInfo> {
     requireNonEmptyString(id, 'Identificador do pedido é obrigatório.');
-    if (isMocked()) return mapOrderInfo(parseProviderResponse(PROVIDER, orderInfoSchema, { id, status: 'posted', tracking: MOCKED_TRACKING_CODE }));
-
+    // What the sandbox answers seconds after a checkout: paid, not posted.
+    if (isMocked()) return mapOrderInfo(parseProviderResponse(PROVIDER, orderInfoSchema, { id, status: 'released', tracking: MOCKED_TRACKING_CODE }));
 
     const body = await callApi('getOrderInfo', 'GET', `/order/info/${encodeURIComponent(id)}`);
     return mapOrderInfo(parseProviderResponse(PROVIDER, orderInfoSchema, body));
@@ -562,7 +567,7 @@ export class SuperFreteService {
     requireNonEmptyString(id, 'Identificador do pedido é obrigatório.');
     requireNonEmptyString(description, 'Motivo do cancelamento é obrigatório.');
 
-    const body = await callApi('cancelOrder', 'POST', '/order/cancel', { order: { id }, description });
+    const body = await callApi('cancelOrder', 'POST', '/order/cancel', { order: { id, description } });
     return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, body) };
   }
 
@@ -607,9 +612,12 @@ function toCartResult(body: unknown): SuperFreteCartResult {
   return { orderId: cart.id, price: toNumberOrNull(cart.price) ?? 0, raw: cart };
 }
 
-function toCheckoutResults(body: unknown): SuperFreteCheckoutResult[] {
-  const orders = parseProviderResponse(PROVIDER, checkoutResponseSchema, body).purchase?.orders ?? [];
-  return orders.map((o) => ({
+function toCheckoutResults(body: unknown, orderIds: string[]): SuperFreteCheckoutResult[] {
+  const purchase = parseProviderResponse(PROVIDER, checkoutResponseSchema, body).purchase;
+  if (purchase?.status !== 'paid') {
+    logWarn('superfrete', `Checkout of ${orderIds.join(', ')} answered without a paid purchase (status: ${purchase?.status ?? 'none'})`);
+  }
+  return (purchase?.orders ?? []).map((o) => ({
     orderId: o.id,
     trackingCode: o.tracking ?? null,
     trackingUrl: o.tracking ? `https://superfrete.com/rastreio/${o.tracking}` : null,

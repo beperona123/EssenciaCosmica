@@ -220,6 +220,41 @@ describe('PATCH /api/admin/shipments/[id]/packages/[packageId] (DB integration)'
     expect(pkg?.lengthMm).toBe(200);
   });
 
+  it('refuses to change a package whose label was already sent to SuperFrete', async () => {
+    const token = await adminToken();
+    const { shipmentId, packageId } = await seedShipmentWithPackage({ superfreteOrderId: 'sf-linked', packagingConfirmedAt: new Date() });
+
+    const res = await patchPackage(token, shipmentId, packageId, { weightGrams: 900, heightMm: 120, widthMm: 120, lengthMm: 200 });
+
+    expect(res.status).toBe(409);
+    expect((await db.orm.public.ShipmentPackage.where({ id: packageId }).first())?.weightGrams).toBe(500);
+    expect((await db.orm.public.Shipment.where({ id: shipmentId }).first())?.packagingConfirmedAt).toBeTruthy();
+  });
+
+  it('refuses to change a package of a shipment that is no longer open, even with no label of its own', async () => {
+    const token = await adminToken();
+    const { shipmentId, packageId } = await seedShipmentWithPackage({ status: 'LABEL_PURCHASED', packagingConfirmedAt: new Date() });
+
+    const res = await patchPackage(token, shipmentId, packageId, { weightGrams: 900, heightMm: 120, widthMm: 120, lengthMm: 200 });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/embalagem/i);
+    expect((await db.orm.public.ShipmentPackage.where({ id: packageId }).first())?.weightGrams).toBe(500);
+    expect((await db.orm.public.Shipment.where({ id: shipmentId }).first())?.packagingConfirmedAt).toBeTruthy();
+  });
+
+  it('answers 404 for a package that does not belong to the shipment, changing nothing', async () => {
+    const token = await adminToken();
+    const { packageId } = await seedShipmentWithPackage();
+    const other = await seedShipmentWithPackage({ packagingConfirmedAt: new Date() });
+
+    const res = await patchPackage(token, other.shipmentId, packageId, { weightGrams: 900, heightMm: 120, widthMm: 120, lengthMm: 200 });
+
+    expect(res.status).toBe(404);
+    expect((await db.orm.public.ShipmentPackage.where({ id: packageId }).first())?.weightGrams).toBe(500);
+    expect((await db.orm.public.Shipment.where({ id: other.shipmentId }).first())?.packagingConfirmedAt).toBeTruthy();
+  });
+
   it('clears packagingConfirmedAt on the parent shipment when an already-confirmed package is edited', async () => {
     const token = await adminToken();
     const { shipmentId, packageId } = await seedShipmentWithPackage({
@@ -246,6 +281,29 @@ describe('POST /api/admin/shipments/[id]/confirm-packaging (DB integration)', ()
     const { shipmentId } = await seedShipmentWithPackage();
     const res = await confirmPackaging(null, shipmentId);
     expect(res.status).toBe(401);
+  });
+
+  it('refuses a shipment whose label was already sent to SuperFrete', async () => {
+    const token = await adminToken();
+    const { shipmentId } = await seedShipmentWithPackage({ superfreteOrderId: 'sf-linked' });
+
+    expect((await confirmPackaging(token, shipmentId)).status).toBe(409);
+    expect((await db.orm.public.Shipment.where({ id: shipmentId }).first())?.packagingConfirmedAt).toBeNull();
+  });
+
+  it('refuses a shipment that is no longer open, even with no label of its own', async () => {
+    const token = await adminToken();
+    const { shipmentId } = await seedShipmentWithPackage({ status: 'LABEL_PURCHASED' });
+
+    const res = await confirmPackaging(token, shipmentId);
+
+    expect(res.status).toBe(409);
+    expect((await db.orm.public.Shipment.where({ id: shipmentId }).first())?.packagingConfirmedAt).toBeNull();
+  });
+
+  it('answers 404 for a shipment that does not exist', async () => {
+    const token = await adminToken();
+    expect((await confirmPackaging(token, crypto.randomUUID())).status).toBe(404);
   });
 
   it('sets packagingConfirmedAt and packagingConfirmedByUserId', async () => {

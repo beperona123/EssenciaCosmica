@@ -401,13 +401,14 @@ function replace(token: string, orderId: string, files: { xml?: string; danfe?: 
   );
 }
 
-async function seedShipment(orderId: string, status: 'DRAFT' | 'LABEL_PURCHASED'): Promise<void> {
+async function seedShipment(orderId: string, status: 'DRAFT' | 'LABEL_PURCHASED', superfreteOrderId: string | null = null): Promise<void> {
   await db.orm.public.Shipment.create({
     id: crypto.randomUUID(),
     orderId,
     sequence: 1,
     type: 'ORIGINAL',
     status,
+    superfreteOrderId,
     provider: 'superfrete',
     toName: 'Maria Silva',
     toCep: '20040020',
@@ -504,6 +505,17 @@ describe('PUT /api/admin/orders/[id]/nfe/manual — Substituir NF-e (DB integrat
     const orderId = await seedPaidOrder();
     expect((await upload(token, orderId)).status).toBe(201);
     await seedShipment(orderId, 'LABEL_PURCHASED');
+
+    const res = await replace(token, orderId, { xml: nfeProcXml({ chave: OTHER_CHAVE }), danfe: pdf(OTHER_CHAVE) });
+    expect(res.status).toBe(409);
+    await expect(FiscalService.chaveForOrder(orderId)).resolves.toBe(NFE_PROC_CHAVE);
+  });
+
+  it('refuses while a paid label waits for confirmation', async () => {
+    const token = await adminToken();
+    const orderId = await seedPaidOrder();
+    expect((await upload(token, orderId)).status).toBe(201);
+    await seedShipment(orderId, 'DRAFT', `sf-${crypto.randomUUID()}`);
 
     const res = await replace(token, orderId, { xml: nfeProcXml({ chave: OTHER_CHAVE }), danfe: pdf(OTHER_CHAVE) });
     expect(res.status).toBe(409);

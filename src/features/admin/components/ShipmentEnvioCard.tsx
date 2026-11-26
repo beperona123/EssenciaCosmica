@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { apiErrorMessage } from '@/lib/httpError';
 import { Button } from '@/reusable/ui/button';
@@ -26,6 +26,8 @@ export interface ShipmentView {
   trackingUrl: string | null;
   labelUrl: string | null;
   packagingConfirmedAt: string | null;
+  /** The SuperFrete label this shipment is linked to, confirmed or not. */
+  superfreteOrderId?: string | null;
   packages: ShipmentPackageView[];
 }
 
@@ -47,6 +49,8 @@ interface ShipmentEnvioCardProps {
   /** Human-readable reason the shipment can't dispatch yet (e.g. a pending pre-sale item), if any. */
   blockedReason: string | null;
   onShipmentChange: (shipment: ShipmentView) => void;
+  /** Re-reads the order from the server, which also asks SuperFrete about a label still waiting. */
+  onReload: () => void | Promise<void>;
 }
 
 const SHIPMENT_STATUS_LABELS: Record<string, string> = {
@@ -66,7 +70,7 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = {
 
 const DISPATCHABLE_SHIPMENT_STATUSES = new Set(['DRAFT', 'QUOTE_LOCKED']);
 
-export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blockedReason, onShipmentChange }: ShipmentEnvioCardProps) {
+export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blockedReason, onShipmentChange, onReload }: ShipmentEnvioCardProps) {
   void orderId;
   const [options, setOptions] = useState<PackagingOption[]>([]);
   const [editingPackageId, setEditingPackageId] = useState<string | null>(null);
@@ -77,6 +81,10 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
   const [isConfirming, setIsConfirming] = useState(false);
   const [isDispatching, setIsDispatching] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [isChecking, setIsChecking] = useState(false);
+  const checkingRef = useRef(false);
+  const dispatchingRef = useRef(false);
+  const printingRef = useRef(false);
 
   const fetchOptions = () => {
     axios.get('/api/admin/packaging').then((res) => setOptions(res.data.data)).catch(() => {});
@@ -159,14 +167,35 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
     }
   };
 
+  /** "Verificar confirmação": one re-read at a time, however fast the admin clicks. */
+  const checkConfirmation = async () => {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
+    setIsChecking(true);
+    try {
+      await onReload();
+    } finally {
+      checkingRef.current = false;
+      setIsChecking(false);
+    }
+  };
+
+  /** One dispatch request at a time: two clicks in the same tick would leave an unpaid cart at SuperFrete. */
   const dispatch = async () => {
+    if (dispatchingRef.current) return;
+    dispatchingRef.current = true;
     setIsDispatching(true);
     try {
       const res = await axios.post('/api/admin/shipments/dispatch', { shipmentIds: [shipment.id] });
       const result = res.data.data?.[0];
       if (result?.ok) {
-        appToast.success('Envio despachado com sucesso.');
-        onShipmentChange({ ...shipment, status: 'LABEL_PURCHASED', trackingCode: result.trackingCode ?? shipment.trackingCode });
+        // Only SuperFrete's confirmation moves the status, so the card shows what the server has.
+        if (result.awaitingConfirmation) {
+          appToast.info('Etiqueta enviada à SuperFrete. Aguardando a confirmação da compra.');
+        } else {
+          appToast.success('Envio despachado com sucesso.');
+        }
+        onReload();
       } else {
         const errorContent = (
           <div className="flex flex-col gap-1">
@@ -190,21 +219,32 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
           </div>
         );
         appToast.error(errorContent);
+        // An unknown payment outcome keeps the label linked on the server, so the card must not stay stale.
+        onReload();
       }
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao despachar envio.'));
+      onReload();
     } finally {
+      dispatchingRef.current = false;
       setIsDispatching(false);
     }
   };
 
   const printLabel = async () => {
+    if (printingRef.current) return;
+    printingRef.current = true;
     setIsPrinting(true);
     try {
       const res = await axios.post(`/api/admin/shipments/${shipment.id}/print`);
       const result = res.data.data;
       if (result?.ok) {
-        onShipmentChange({ ...shipment, status: 'PRINTED', labelUrl: result.labelUrl ?? shipment.labelUrl });
+        // Only a bought label moves on to PRINTED: a shipment that is already PRINTED (or past it) keeps its status.
+        onShipmentChange({
+          ...shipment,
+          status: shipment.status === 'LABEL_PURCHASED' ? 'PRINTED' : shipment.status,
+          labelUrl: result.labelUrl ?? shipment.labelUrl,
+        });
         appToast.success('Etiqueta impressa com sucesso.');
       } else {
         const errorContent = (
@@ -226,11 +266,23 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao imprimir etiqueta.'));
     } finally {
+      printingRef.current = false;
       setIsPrinting(false);
+      // After every outcome: the click's snapshot may be older than the server (a webhook can move the
+      // shipment on meanwhile), and a refused or failed print may have changed the label's state there.
+      onReload();
     }
   };
 
   const packagingConfirmed = Boolean(shipment.packagingConfirmedAt);
+  const hasLabel = Boolean(shipment.superfreteOrderId);
+  const isOpen = DISPATCHABLE_SHIPMENT_STATUSES.has(shipment.status);
+  const awaitingConfirmation = isOpen && hasLabel;
+  /** SuperFrete may generate the label by itself (`order.generated`), so PRINTED with no file is still printable. */
+  const canPrint =
+    shipment.status === 'LABEL_PURCHASED' || (shipment.status === 'PRINTED' && hasLabel && !shipment.labelUrl);
+  /** The packages are editable, and confirmable, only until a label is bought for them. */
+  const canEditPackaging = isOpen && !hasLabel;
   const dispatchBlockedReason = !packagingConfirmed
     ? 'Confirme a embalagem antes de despachar.'
     : blockedReason;
@@ -242,7 +294,9 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
           Status:
         </Typography>
         <Typography as="span" variant="body" color="light-bg" className="text-sm font-medium text-umber">
-          {SHIPMENT_STATUS_LABELS[shipment.status] ?? shipment.status}
+          {awaitingConfirmation
+            ? 'Aguardando confirmação da SuperFrete'
+            : (SHIPMENT_STATUS_LABELS[shipment.status] ?? shipment.status)}
         </Typography>
       </div>
 
@@ -294,7 +348,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                     </Typography>
                   )}
                 </div>
-                {!isEditing && (
+                {!isEditing && canEditPackaging && (
                   <Button variant="outline" size="sm" onClick={() => startEdit(pkg)}>
                     <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
                       Editar
@@ -303,7 +357,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
                 )}
               </div>
 
-              {isEditing && (
+              {isEditing && canEditPackaging && (
                 <div className="space-y-3 bg-surface-container/20 p-3 rounded-md">
                   {!manualMode ? (
                     <div className="flex flex-col gap-1">
@@ -425,14 +479,21 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
       )}
 
       <div className="flex items-center gap-3 flex-wrap">
-        {!packagingConfirmed && (
+        {!packagingConfirmed && canEditPackaging && (
           <Button variant="outline" size="sm" disabled={isConfirming} onClick={confirmPackaging}>
             <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
               {isConfirming ? 'Confirmando...' : 'Confirmar embalagem'}
             </Typography>
           </Button>
         )}
-        {DISPATCHABLE_SHIPMENT_STATUSES.has(shipment.status) && (
+        {awaitingConfirmation && (
+          <Button variant="outline" size="sm" disabled={isChecking} onClick={checkConfirmation}>
+            <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
+              {isChecking ? 'Verificando...' : 'Verificar confirmação'}
+            </Typography>
+          </Button>
+        )}
+        {isOpen && !hasLabel && (
           <Button
             variant="default"
             size="sm"
@@ -449,7 +510,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
             </Typography>
           </Button>
         )}
-        {shipment.status === 'LABEL_PURCHASED' && (
+        {canPrint && (
           <Button variant="outline" size="sm" disabled={isPrinting} onClick={printLabel}>
             <Typography as="span" variant="label" color="light-bg" className="normal-case tracking-normal">
               {isPrinting ? 'Imprimindo...' : 'Imprimir etiqueta'}
@@ -458,7 +519,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
         )}
       </div>
 
-      {!packagingConfirmed && DISPATCHABLE_SHIPMENT_STATUSES.has(shipment.status) && (
+      {!packagingConfirmed && isOpen && !hasLabel && (
         <Typography as="span" variant="body" color="light-bg" className="text-sm text-warning">
           {dispatchBlockedReason}
         </Typography>

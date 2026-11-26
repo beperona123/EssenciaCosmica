@@ -148,26 +148,46 @@ export default function OrdersListPage() {
       const results: Array<{
         shipmentId: string;
         ok: boolean;
+        awaitingConfirmation?: boolean;
         error?: string;
         message?: string;
         actionUrl?: string;
         taskId?: string;
       }> = res.data.data;
       const okCount = results.filter((r) => r.ok).length;
+      // A label sent to SuperFrete but not yet confirmed is not a dispatched shipment.
+      const awaitingCount = results.filter((r) => r.ok && r.awaitingConfirmation).length;
+      const confirmedCount = okCount - awaitingCount;
       if (okCount === results.length) {
-        appToast.success(`${okCount} envio(s) despachado(s) com sucesso.`);
+        if (awaitingCount === 0) {
+          appToast.success(`${confirmedCount} envio(s) despachado(s) com sucesso.`);
+        } else if (confirmedCount === 0) {
+          appToast.info(`${awaitingCount} etiqueta(s) enviada(s) à SuperFrete. Aguardando a confirmação da compra.`);
+        } else {
+          appToast.info(
+            `${confirmedCount} envio(s) despachado(s). ${awaitingCount} etiqueta(s) enviada(s) à SuperFrete, aguardando a confirmação da compra.`,
+          );
+        }
       } else {
         const blocked = results.filter((r) => !r.ok);
         const orderMap = new Map(orders.map((o) => [o.shipmentId, o]));
         const shownBlocked = blocked.slice(0, 3);
         const remainingCount = blocked.length - shownBlocked.length;
 
+        const sent = [
+          ...(confirmedCount > 0 ? [`${confirmedCount} envio(s) despachado(s)`] : []),
+          ...(awaitingCount > 0 ? [`${awaitingCount} etiqueta(s) aguardando a confirmação da SuperFrete`] : []),
+        ];
+        const blockedHeading = okCount === 0
+          ? `${blocked.length} envio(s) bloqueado(s):`
+          : awaitingCount === 0
+            ? `${confirmedCount} de ${results.length} envio(s) despachado(s); os seguintes pedidos ficaram bloqueados:`
+            : `${sent.join(' e ')}; os seguintes pedidos ficaram bloqueados:`;
+
         const errorContent = (
           <div className="flex flex-col gap-1.5 text-sm">
             <Typography as="span" variant="body" color="light-bg">
-              {okCount > 0
-                ? `${okCount} de ${results.length} envio(s) despachado(s); os seguintes pedidos ficaram bloqueados:`
-                : `${blocked.length} envio(s) bloqueado(s):`}
+              {blockedHeading}
             </Typography>
             <ul className="space-y-1 text-xs">
               {shownBlocked.map((r) => {

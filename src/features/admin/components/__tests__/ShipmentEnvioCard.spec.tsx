@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import axios from 'axios';
 import { appToast } from '@/lib/toast';
 import { ShipmentEnvioCard, type ShipmentView } from '../ShipmentEnvioCard';
@@ -37,6 +37,7 @@ function shipment(overrides: Partial<ShipmentView> = {}): ShipmentView {
     trackingUrl: null,
     labelUrl: null,
     packagingConfirmedAt: null,
+    superfreteOrderId: null,
     packages: [
       {
         id: 'pkg-1',
@@ -69,7 +70,7 @@ describe('ShipmentEnvioCard', () => {
           ],
         })}
         blockedReason={null}
-        onShipmentChange={jest.fn()}
+        onShipmentChange={jest.fn()} onReload={jest.fn()}
       />,
     );
 
@@ -87,7 +88,7 @@ describe('ShipmentEnvioCard', () => {
         })}
         productNames={{ 'prod-12345678': 'Essência Lua Cheia' }}
         blockedReason={null}
-        onShipmentChange={jest.fn()}
+        onShipmentChange={jest.fn()} onReload={jest.fn()}
       />,
     );
 
@@ -105,7 +106,7 @@ describe('ShipmentEnvioCard', () => {
         orderId="order-1"
         shipment={shipment({ packagingConfirmedAt: '2026-01-01T00:00:00.000Z' })}
         blockedReason={null}
-        onShipmentChange={onShipmentChange}
+        onShipmentChange={onShipmentChange} onReload={jest.fn()}
       />,
     );
 
@@ -136,7 +137,7 @@ describe('ShipmentEnvioCard', () => {
     });
 
     render(
-      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} />,
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />,
     );
 
     await waitFor(() => expect(screen.getByText('Caixa P')).toBeInTheDocument());
@@ -159,7 +160,7 @@ describe('ShipmentEnvioCard', () => {
 
   it('stacks the manual dimension fields in one column on a phone', async () => {
     render(
-      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} />,
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />,
     );
 
     await waitFor(() => expect(screen.getByText('Caixa P')).toBeInTheDocument());
@@ -177,7 +178,7 @@ describe('ShipmentEnvioCard', () => {
         orderId="order-1"
         shipment={shipment({ packagingConfirmedAt: '2026-01-01T00:00:00.000Z' })}
         blockedReason={null}
-        onShipmentChange={jest.fn()}
+        onShipmentChange={jest.fn()} onReload={jest.fn()}
       />,
     );
 
@@ -188,7 +189,7 @@ describe('ShipmentEnvioCard', () => {
 
   it('shows "Confirmar embalagem" and blocks Despachar with a visible reason when unconfirmed', async () => {
     render(
-      <ShipmentEnvioCard orderId="order-1" shipment={shipment({ packagingConfirmedAt: null })} blockedReason={null} onShipmentChange={jest.fn()} />,
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment({ packagingConfirmedAt: null })} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />,
     );
 
     expect(screen.getByRole('button', { name: 'Confirmar embalagem' })).toBeInTheDocument();
@@ -197,9 +198,42 @@ describe('ShipmentEnvioCard', () => {
     await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
   });
 
+  it.each(['LABEL_PURCHASED', 'PRINTED', 'POSTED', 'CANCELLED'] as const)(
+    'offers neither "Editar" nor "Confirmar embalagem" once the shipment is %s, even with no label of its own',
+    async (status) => {
+      render(
+        <ShipmentEnvioCard
+          orderId="order-1"
+          shipment={shipment({ status, superfreteOrderId: null, packagingConfirmedAt: null })}
+          blockedReason={null}
+          onShipmentChange={jest.fn()} onReload={jest.fn()}
+        />,
+      );
+
+      expect(screen.queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Confirmar embalagem' })).not.toBeInTheDocument();
+      await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    },
+  );
+
+  it('offers "Editar" and "Confirmar embalagem" while the shipment is open with no label', async () => {
+    render(
+      <ShipmentEnvioCard
+        orderId="order-1"
+        shipment={shipment({ status: 'QUOTE_LOCKED', superfreteOrderId: null, packagingConfirmedAt: null })}
+        blockedReason={null}
+        onShipmentChange={jest.fn()} onReload={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar embalagem' })).toBeInTheDocument();
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+  });
+
   it('refetches the packaging option list each time the picker is opened, not only once on mount', async () => {
     render(
-      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} />,
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment()} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />,
     );
     await waitFor(() => expect(mockedAxios.get).toHaveBeenCalledTimes(1));
 
@@ -220,7 +254,7 @@ describe('ShipmentEnvioCard', () => {
     const onShipmentChange = jest.fn();
 
     render(
-      <ShipmentEnvioCard orderId="order-1" shipment={shipment({ packagingConfirmedAt: null })} blockedReason={null} onShipmentChange={onShipmentChange} />,
+      <ShipmentEnvioCard orderId="order-1" shipment={shipment({ packagingConfirmedAt: null })} blockedReason={null} onShipmentChange={onShipmentChange} onReload={jest.fn()} />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar embalagem' }));
@@ -253,7 +287,7 @@ describe('ShipmentEnvioCard', () => {
         orderId="order-1"
         shipment={shipment({ packagingConfirmedAt: '2026-01-01T00:00:00.000Z' })}
         blockedReason={null}
-        onShipmentChange={jest.fn()}
+        onShipmentChange={jest.fn()} onReload={jest.fn()}
       />,
     );
 
@@ -274,6 +308,135 @@ describe('ShipmentEnvioCard', () => {
     expect(taskLink).toHaveAttribute('href', '/admin/tarefas?id=task-123');
   });
 
+  describe('a label waiting for the SuperFrete confirmation', () => {
+    const confirmed = { packagingConfirmedAt: '2026-01-01T00:00:00.000Z' };
+    const awaiting = shipment({ ...confirmed, superfreteOrderId: 'sf-1' });
+
+    it('shows the waiting status and only lets the admin check it again', async () => {
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={awaiting} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      expect(screen.getByText('Aguardando confirmação da SuperFrete')).toBeInTheDocument();
+      for (const name of ['Despachar', 'Imprimir etiqueta', 'Editar', 'Confirmar embalagem']) {
+        expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Verificar confirmação' }));
+      expect(onReload).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    });
+
+    it('checks once and stays disabled while the order is being re-read', async () => {
+      let finish!: () => void;
+      const onReload = jest.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+      render(<ShipmentEnvioCard orderId="order-1" shipment={awaiting} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      const check = screen.getByRole('button', { name: 'Verificar confirmação' });
+      fireEvent.click(check);
+      fireEvent.click(check);
+
+      expect(onReload).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: /Verificando/ })).toBeDisabled();
+      finish();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Verificar confirmação' })).toBeEnabled());
+    });
+
+    it('dispatch never marks the label as bought: it re-reads the order', async () => {
+      mockedAxios.post.mockResolvedValueOnce({
+        data: { data: [{ shipmentId: 'shipment-1', ok: true, awaitingConfirmation: true, trackingCode: null }] },
+      });
+      const onShipmentChange = jest.fn();
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment(confirmed)} blockedReason={null} onShipmentChange={onShipmentChange} onReload={onReload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Despachar' }));
+
+      await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+      expect(onShipmentChange).not.toHaveBeenCalled();
+      expect(appToast.info).toHaveBeenCalledWith('Etiqueta enviada à SuperFrete. Aguardando a confirmação da compra.');
+      expect(appToast.success).not.toHaveBeenCalled();
+    });
+
+    it('re-reads the order when the dispatch is refused, because an unknown payment outcome keeps the label linked', async () => {
+      mockedAxios.post.mockResolvedValueOnce({
+        data: { data: [{ shipmentId: 'shipment-1', ok: false, message: 'Não foi possível confirmar o pagamento.' }] },
+      });
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment(confirmed)} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Despachar' }));
+
+      await waitFor(() => expect(appToast.error).toHaveBeenCalled());
+      expect(onReload).toHaveBeenCalledTimes(1);
+    });
+
+    it('re-reads the order when the dispatch request throws', async () => {
+      mockedAxios.post.mockRejectedValueOnce(new Error('timeout'));
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment(confirmed)} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Despachar' }));
+
+      await waitFor(() => expect(appToast.error).toHaveBeenCalled());
+      expect(onReload).toHaveBeenCalledTimes(1);
+    });
+
+    it('a double click on "Despachar" sends one request', async () => {
+      let resolve: (value: unknown) => void = () => undefined;
+      mockedAxios.post.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment(confirmed)} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />);
+
+      const button = screen.getByRole('button', { name: 'Despachar' });
+      fireEvent.click(button);
+      fireEvent.click(button);
+
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+      resolve({ data: { data: [{ shipmentId: 'shipment-1', ok: true, trackingCode: 'AA1' }] } });
+      await waitFor(() => expect(appToast.success).toHaveBeenCalled());
+    });
+
+    it('two clicks in the same tick on "Despachar" send one request (no re-render between them)', async () => {
+      let resolve: (value: unknown) => void = () => undefined;
+      mockedAxios.post.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment(confirmed)} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />);
+
+      const button = screen.getByRole('button', { name: 'Despachar' });
+      await act(async () => {
+        button.click();
+        button.click();
+      });
+
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        resolve({ data: { data: [{ shipmentId: 'shipment-1', ok: true, trackingCode: 'AA1' }] } });
+      });
+      await waitFor(() => expect(appToast.success).toHaveBeenCalled());
+    });
+
+    it('a dispatch the webhook already confirmed is reported as done', async () => {
+      mockedAxios.post.mockResolvedValueOnce({ data: { data: [{ shipmentId: 'shipment-1', ok: true, trackingCode: 'AA1' }] } });
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment(confirmed)} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Despachar' }));
+
+      await waitFor(() => expect(appToast.success).toHaveBeenCalledWith('Envio despachado com sucesso.'));
+      expect(onReload).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['Editar', shipment({ ...confirmed, status: 'LABEL_PURCHASED', superfreteOrderId: 'sf-1' })],
+      ['Despachar', shipment({ ...confirmed, status: 'LABEL_PURCHASED', superfreteOrderId: 'sf-1' })],
+      ['Verificar confirmação', shipment({ ...confirmed, status: 'LABEL_PURCHASED', superfreteOrderId: 'sf-1' })],
+    ])('a confirmed label unlocks printing and hides "%s"', async (name, view) => {
+      render(<ShipmentEnvioCard orderId="order-1" shipment={view} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />);
+
+      expect(screen.getByText('Etiqueta comprada')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Imprimir etiqueta' })).toBeEnabled();
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    });
+  });
+
   it('printLabel checks ok: on false shows result message as error, leaves status unchanged, and shows no success toast', async () => {
     mockedAxios.post.mockResolvedValueOnce({
       data: {
@@ -292,7 +455,7 @@ describe('ShipmentEnvioCard', () => {
         orderId="order-1"
         shipment={shipment({ status: 'LABEL_PURCHASED', labelUrl: null })}
         blockedReason={null}
-        onShipmentChange={onShipmentChange}
+        onShipmentChange={onShipmentChange} onReload={jest.fn()}
       />,
     );
 
@@ -328,7 +491,7 @@ describe('ShipmentEnvioCard', () => {
         orderId="order-1"
         shipment={shipment({ status: 'LABEL_PURCHASED', labelUrl: null })}
         blockedReason={null}
-        onShipmentChange={onShipmentChange}
+        onShipmentChange={onShipmentChange} onReload={jest.fn()}
       />,
     );
 
@@ -340,5 +503,78 @@ describe('ShipmentEnvioCard', () => {
     expect(onShipmentChange).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'PRINTED', labelUrl: 'https://superfrete.com/label.pdf' }),
     );
+  });
+  describe('printing a label SuperFrete generated by itself', () => {
+    const generated = { superfreteOrderId: 'sf-1', packagingConfirmedAt: '2026-01-01T00:00:00.000Z' };
+    const printed = { data: { data: { shipmentId: 'shipment-1', ok: true, labelUrl: 'https://superfrete.com/label.pdf' } } };
+
+    it('offers "Imprimir etiqueta" for a PRINTED shipment that has no label file yet', async () => {
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment({ ...generated, status: 'PRINTED', labelUrl: null })} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />);
+
+      expect(screen.getByRole('button', { name: 'Imprimir etiqueta' })).toBeEnabled();
+      await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    });
+
+    it.each([
+      ['PRINTED with a label file', { status: 'PRINTED', labelUrl: 'https://superfrete.com/label.pdf' }],
+      ['POSTED', { status: 'POSTED', labelUrl: null }],
+      ['DELIVERED', { status: 'DELIVERED', labelUrl: null }],
+    ])('does not offer "Imprimir etiqueta" for %s', async (_name, overrides) => {
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment({ ...generated, ...overrides })} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />);
+
+      expect(screen.queryByRole('button', { name: 'Imprimir etiqueta' })).not.toBeInTheDocument();
+      await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    });
+
+    it('printing a PRINTED shipment stores the label file and keeps the status', async () => {
+      mockedAxios.post.mockResolvedValueOnce(printed);
+      const onShipmentChange = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment({ ...generated, status: 'PRINTED', labelUrl: null })} blockedReason={null} onShipmentChange={onShipmentChange} onReload={jest.fn()} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Imprimir etiqueta' }));
+
+      await waitFor(() => expect(appToast.success).toHaveBeenCalledWith('Etiqueta impressa com sucesso.'));
+      expect(onShipmentChange).toHaveBeenCalledWith(expect.objectContaining({ status: 'PRINTED', labelUrl: 'https://superfrete.com/label.pdf' }));
+    });
+
+    it('re-reads the order after printing, so a status the server moved on meanwhile is not overwritten', async () => {
+      mockedAxios.post.mockResolvedValueOnce(printed);
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment({ ...generated, status: 'LABEL_PURCHASED' })} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Imprimir etiqueta' }));
+
+      await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+    });
+
+    it.each([
+      ['SuperFrete refuses the print', () => mockedAxios.post.mockResolvedValueOnce({ data: { data: { shipmentId: 'shipment-1', ok: false, error: 'PRINT_FAILED', message: 'Falha ao imprimir etiqueta na SuperFrete.' } } })],
+      ['the request throws', () => mockedAxios.post.mockRejectedValueOnce(new Error('network'))],
+    ])('re-reads the order exactly once when %s, because the label may have changed server-side', async (_outcome, arrange) => {
+      arrange();
+      const onReload = jest.fn();
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment({ ...generated, status: 'LABEL_PURCHASED' })} blockedReason={null} onShipmentChange={jest.fn()} onReload={onReload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Imprimir etiqueta' }));
+
+      await waitFor(() => expect(appToast.error).toHaveBeenCalled());
+      await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+    });
+
+    it('two clicks in the same tick on "Imprimir etiqueta" send one request', async () => {
+      let resolve: (value: unknown) => void = () => undefined;
+      mockedAxios.post.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+      render(<ShipmentEnvioCard orderId="order-1" shipment={shipment({ ...generated, status: 'PRINTED', labelUrl: null })} blockedReason={null} onShipmentChange={jest.fn()} onReload={jest.fn()} />);
+
+      const button = screen.getByRole('button', { name: 'Imprimir etiqueta' });
+      await act(async () => {
+        button.click();
+        button.click();
+      });
+
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+      await act(async () => { resolve(printed); });
+      await waitFor(() => expect(appToast.success).toHaveBeenCalled());
+    });
   });
 });

@@ -1,10 +1,17 @@
+import { jest } from '@jest/globals';
 import crypto from 'crypto';
 import { NextRequest } from 'next/server';
 import { db } from '@/prisma/db';
+import { POST as webhookPOST } from '@/app/api/webhooks/superfrete/route';
+import { buildSuperFreteWebhookEvent, signSuperFreteWebhookBody } from '@/services/shipping/devShipmentSimulator';
+import { ExternalServiceError } from '@/lib/errors';
+import { SuperFreteService } from '@/services/shipping/superfrete.service';
 import { AuthService } from '@/services/auth.service';
 import { hashPassword } from '@/lib/auth/password';
 import { POST as dispatchPOST } from '@/app/api/admin/shipments/dispatch/route';
 import { POST as printPOST } from '@/app/api/admin/shipments/[id]/print/route';
+import { PATCH as packagePATCH } from '@/app/api/admin/shipments/[id]/packages/[packageId]/route';
+import { POST as confirmPackagingPOST } from '@/app/api/admin/shipments/[id]/confirm-packaging/route';
 import { GET as ordersGET } from '@/app/api/admin/orders/route';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
 import { testCategoryId } from './fixtures/category';
@@ -279,12 +286,233 @@ describe('POST /api/admin/shipments/dispatch (DB integration)', () => {
     expect(body.data.every((r: { ok: boolean }) => r.ok)).toBe(true);
 
     const shipment1 = await db.orm.public.Shipment.where({ id: first.shipmentId }).first();
-    expect(shipment1?.status).toBe('LABEL_PURCHASED');
+    // Paid and linked, but only SuperFrete's confirmation moves the status.
+    expect(shipment1?.status).toBe('DRAFT');
+    expect(shipment1?.generatedAt).toBeNull();
     expect(shipment1?.trackingCode).toBeTruthy();
     expect(shipment1?.superfreteOrderId).toBeTruthy();
   });
 
-  it('is idempotent on replay — a second dispatch call for an already-purchased shipment is a no-op', async () => {
+  it.each([
+    ['order.released', 'LABEL_PURCHASED'],
+    ['order.generated', 'PRINTED'],
+    ['order.posted', 'POSTED'],
+  ])('keeps the status a %s webhook applied while the label was being bought', async (event, expected) => {
+    const originalSecret = process.env.SUPERFRETE_WEBHOOK_SECRET;
+    process.env.SUPERFRETE_WEBHOOK_SECRET = 'race-secret';
+    const token = await adminToken();
+    const { orderId, shipmentId } = await seedDispatchableOrder();
+    const realCheckout = SuperFreteService.checkout.bind(SuperFreteService);
+    const checkout = jest.spyOn(SuperFreteService, 'checkout').mockImplementation(async (ids) => {
+      const result = await realCheckout(ids);
+      const payload = buildSuperFreteWebhookEvent({ name: event, superfreteOrderId: ids[0], orderId });
+      const res = await webhookPOST(
+        new NextRequest('http://localhost/api/webhooks/superfrete', {
+          method: 'POST',
+          headers: { 'x-me-signature': signSuperFreteWebhookBody(payload) },
+          body: JSON.stringify(payload),
+        }),
+      );
+      expect(await res.json()).toEqual({ ok: true });
+      // Linked already: if the dispatch dies here, the paid label is not lost.
+      const linked = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+      expect(linked?.superfreteOrderId).toBe(ids[0]);
+      return result;
+    });
+
+    try {
+      const body = await (await dispatch(token, [shipmentId])).json();
+      expect(body.data).toEqual([expect.objectContaining({ shipmentId, ok: true })]);
+      const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+      expect(shipment?.status).toBe(expected);
+      expect(shipment?.trackingCode).toBeTruthy();
+      expect(shipment?.dispatchIdempotencyKey).toBeTruthy();
+    } finally {
+      checkout.mockRestore();
+      if (originalSecret === undefined) delete process.env.SUPERFRETE_WEBHOOK_SECRET;
+      else process.env.SUPERFRETE_WEBHOOK_SECRET = originalSecret;
+    }
+  });
+
+  it('pays once when the same shipment is dispatched twice at the same time', async () => {
+    const token = await adminToken();
+    const { shipmentId } = await seedDispatchableOrder();
+    const checkout = jest.spyOn(SuperFreteService, 'checkout');
+    try {
+      const responses = await Promise.all([dispatch(token, [shipmentId]), dispatch(token, [shipmentId])]);
+      for (const res of responses) {
+        expect((await res.json()).data).toEqual([expect.objectContaining({ shipmentId, ok: true, awaitingConfirmation: true })]);
+      }
+      expect(checkout).toHaveBeenCalledTimes(1);
+      const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+      expect(shipment?.superfreteOrderId).toBe(checkout.mock.calls[0]![0][0]);
+    } finally {
+      checkout.mockRestore();
+    }
+  });
+
+  describe('the packaging is edited while the dispatch is creating the cart', () => {
+    /** Holds `createCart` until `release()`, so the test decides what happens in the middle of the dispatch. */
+    function gatedCreateCart() {
+      let release!: () => void;
+      let reached!: () => void;
+      const reachedCart = new Promise<void>((resolve) => { reached = resolve; });
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      const real = SuperFreteService.createCart.bind(SuperFreteService);
+      const spy = jest.spyOn(SuperFreteService, 'createCart').mockImplementation(async (...args) => {
+        reached();
+        await gate;
+        return real(...args);
+      });
+      return { spy, reachedCart, release };
+    }
+
+    function patchPackage(token: string, shipmentId: string, packageId: string, body: unknown) {
+      return Promise.resolve(
+        packagePATCH(
+          new NextRequest(`http://localhost/api/admin/shipments/${shipmentId}/packages/${packageId}`, {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json', cookie: `adminAccessToken=${token}` },
+            body: JSON.stringify(body),
+          }),
+          { params: Promise.resolve({ id: shipmentId, packageId }) },
+        ),
+      );
+    }
+
+    function confirmPackaging(token: string, shipmentId: string) {
+      return Promise.resolve(
+        confirmPackagingPOST(
+          new NextRequest(`http://localhost/api/admin/shipments/${shipmentId}/confirm-packaging`, {
+            method: 'POST',
+            headers: { cookie: `adminAccessToken=${token}` },
+          }),
+          { params: Promise.resolve({ id: shipmentId }) },
+        ),
+      );
+    }
+
+    it('does not link or pay a label made from packages that changed meanwhile', async () => {
+      const token = await adminToken();
+      const { shipmentId } = await seedDispatchableOrder();
+      const pkg = await db.orm.public.ShipmentPackage.where({ shipmentId }).first();
+      const { spy, reachedCart, release } = gatedCreateCart();
+      const checkout = jest.spyOn(SuperFreteService, 'checkout');
+      try {
+        const dispatching = dispatch(token, [shipmentId]);
+        await reachedCart;
+        const patch = await patchPackage(token, shipmentId, pkg!.id, { weightGrams: 900, heightMm: 120, widthMm: 120, lengthMm: 200 });
+        expect(patch.status).toBe(200);
+        release();
+
+        const [result] = (await (await dispatching).json()).data;
+
+        expect(result).toMatchObject({ ok: false, error: 'PACKAGING_NOT_CONFIRMED' });
+        expect(result.message).toBe('Confirme a embalagem antes de despachar o envio.');
+        expect(checkout).not.toHaveBeenCalled();
+        const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+        expect(shipment?.superfreteOrderId).toBeNull();
+        expect(shipment?.packagingConfirmedAt).toBeNull();
+      } finally {
+        release();
+        spy.mockRestore();
+        checkout.mockRestore();
+      }
+    });
+
+    it('does not link or pay a label made from packages that were edited and confirmed again meanwhile', async () => {
+      const token = await adminToken();
+      const { shipmentId } = await seedDispatchableOrder();
+      const pkg = await db.orm.public.ShipmentPackage.where({ shipmentId }).first();
+      const { spy, reachedCart, release } = gatedCreateCart();
+      const checkout = jest.spyOn(SuperFreteService, 'checkout');
+      try {
+        const dispatching = dispatch(token, [shipmentId]);
+        await reachedCart;
+        expect((await patchPackage(token, shipmentId, pkg!.id, { weightGrams: 900, heightMm: 120, widthMm: 120, lengthMm: 200 })).status).toBe(200);
+        expect((await confirmPackaging(token, shipmentId)).status).toBe(200);
+        release();
+
+        expect((await (await dispatching).json()).data[0]).toMatchObject({ ok: false, error: 'PACKAGING_NOT_CONFIRMED' });
+        expect(checkout).not.toHaveBeenCalled();
+        expect((await db.orm.public.Shipment.where({ id: shipmentId }).first())?.superfreteOrderId).toBeNull();
+      } finally {
+        release();
+        spy.mockRestore();
+        checkout.mockRestore();
+      }
+    });
+
+    it('still buys the label when the packaging did not change', async () => {
+      const token = await adminToken();
+      const { shipmentId } = await seedDispatchableOrder();
+      const { spy, reachedCart, release } = gatedCreateCart();
+      try {
+        const dispatching = dispatch(token, [shipmentId]);
+        await reachedCart;
+        release();
+        expect((await (await dispatching).json()).data[0]).toMatchObject({ ok: true, awaitingConfirmation: true });
+      } finally {
+        release();
+        spy.mockRestore();
+      }
+    });
+  });
+
+  it('releases the reservation when SuperFrete refuses the payment, and a later dispatch buys the label', async () => {
+    const token = await adminToken();
+    const { shipmentId } = await seedDispatchableOrder();
+    const checkout = jest.spyOn(SuperFreteService, 'checkout').mockRejectedValueOnce(
+      new ExternalServiceError('recusado', { provider: { provider: 'SuperFrete', operation: 'checkout', status: 402 } }),
+    );
+    try {
+      expect((await (await dispatch(token, [shipmentId])).json()).data[0]).toMatchObject({ ok: false, error: 'SHIPMENT_EXCEPTION' });
+      const released = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+      expect(released?.superfreteOrderId).toBeNull();
+      expect(released?.status).toBe('DRAFT');
+      expect((await (await dispatch(token, [shipmentId])).json()).data[0]).toMatchObject({ ok: true, awaitingConfirmation: true });
+      expect(checkout).toHaveBeenCalledTimes(2);
+    } finally {
+      checkout.mockRestore();
+    }
+  });
+
+  it.each([
+    ['no answer', undefined],
+    ['a 500', 500],
+    ['a 408', 408],
+    ['a 409 (already bought)', 409],
+  ])('keeps the reservation and never pays again after %s from the checkout', async (_label, status) => {
+    const token = await adminToken();
+    const { shipmentId } = await seedDispatchableOrder();
+    const checkout = jest.spyOn(SuperFreteService, 'checkout').mockRejectedValueOnce(
+      new ExternalServiceError('falhou', { provider: { provider: 'SuperFrete', operation: 'checkout', status } }),
+    );
+    try {
+      expect((await (await dispatch(token, [shipmentId])).json()).data[0]).toMatchObject({ ok: false, error: 'SHIPMENT_EXCEPTION' });
+      expect((await db.orm.public.Shipment.where({ id: shipmentId }).first())?.superfreteOrderId).toBeTruthy();
+      expect((await (await dispatch(token, [shipmentId])).json()).data[0]).toMatchObject({ ok: true, awaitingConfirmation: true });
+      expect(checkout).toHaveBeenCalledTimes(1);
+    } finally {
+      checkout.mockRestore();
+    }
+  });
+
+  it('waits, without failing, when the checkout answers without a paid label', async () => {
+    const token = await adminToken();
+    const { shipmentId } = await seedDispatchableOrder();
+    const checkout = jest.spyOn(SuperFreteService, 'checkout').mockResolvedValueOnce([]);
+    try {
+      expect((await (await dispatch(token, [shipmentId])).json()).data[0]).toMatchObject({ ok: true, awaitingConfirmation: true });
+      const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+      expect(shipment?.status).toBe('DRAFT');
+      expect(shipment?.superfreteOrderId).toBeTruthy();
+    } finally {
+      checkout.mockRestore();
+    }
+  });
+
+  it('is idempotent on replay — a second dispatch call for a shipment waiting for confirmation is a no-op', async () => {
     const token = await adminToken();
     const { shipmentId } = await seedDispatchableOrder();
 
@@ -294,7 +522,7 @@ describe('POST /api/admin/shipments/dispatch (DB integration)', () => {
     const res2 = await dispatch(token, [shipmentId]);
     expect(res2.status).toBe(200);
     const body2 = await res2.json();
-    expect(body2.data).toEqual([{ shipmentId, ok: true }]);
+    expect(body2.data).toEqual([expect.objectContaining({ shipmentId, ok: true, awaitingConfirmation: true })]);
 
     const afterSecond = await db.orm.public.Shipment.where({ id: shipmentId }).first();
     expect(afterSecond?.superfreteOrderId).toBe(afterFirst?.superfreteOrderId);
@@ -356,6 +584,8 @@ describe('POST /api/admin/shipments/[id]/print (DB integration)', () => {
     const token = await adminToken();
     const { shipmentId } = await seedDispatchableOrder();
     await dispatch(token, [shipmentId]);
+    expect((await (await print(token, shipmentId)).json()).data).toMatchObject({ ok: false, error: 'NOT_PRINTABLE' }); // not confirmed yet
+    await db.orm.public.Shipment.where({ id: shipmentId }).update({ status: 'LABEL_PURCHASED' });
 
     const res = await print(token, shipmentId);
     if (res.status !== 200) console.log(await res.text());
@@ -364,6 +594,25 @@ describe('POST /api/admin/shipments/[id]/print (DB integration)', () => {
     const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
     expect(shipment?.status).toBe('PRINTED');
     expect(shipment?.labelUrl).toBeTruthy();
+  });
+
+  it.each(['PRINTED', 'POSTED'] as const)('keeps a %s a webhook wrote while the label was being printed, and stores the label URL', async (status) => {
+    const token = await adminToken();
+    const { shipmentId } = await seedDispatchableOrder();
+    await dispatch(token, [shipmentId]);
+    await db.orm.public.Shipment.where({ id: shipmentId }).update({ status: 'LABEL_PURCHASED' });
+    const printTag = jest.spyOn(SuperFreteService, 'printTag').mockImplementation(async () => {
+      await db.orm.public.Shipment.where({ id: shipmentId }).update({ status });
+      return { url: 'https://superfrete.test/label.pdf', raw: {} };
+    });
+
+    try {
+      expect((await (await print(token, shipmentId)).json()).data).toMatchObject({ ok: true, labelUrl: 'https://superfrete.test/label.pdf' });
+      const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
+      expect(shipment).toMatchObject({ status, labelUrl: 'https://superfrete.test/label.pdf' });
+    } finally {
+      printTag.mockRestore();
+    }
   });
 });
 

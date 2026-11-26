@@ -30,6 +30,7 @@ export const cartResponseSchema = z.looseObject({
 export const checkoutResponseSchema = z.looseObject({
   purchase: z
     .looseObject({
+      status: z.string().nullish(),
       orders: z
         .array(z.looseObject({ id: z.string().min(1), tracking: z.string().nullish(), price: money.nullish() }))
         .optional(),

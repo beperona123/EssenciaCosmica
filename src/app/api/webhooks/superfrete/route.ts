@@ -3,17 +3,23 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiHandler } from '@/lib/apiHandler';
 import { AuthenticationError, InfrastructureError } from '@/lib/errors';
-import { db } from '@/prisma/db';
+import { logWarn } from '@/lib/log';
 import { ShipmentService, buildShipmentEventDedupeKey } from '@/services/shipping/shipment.service';
 
+const tagSchema = z.object({ name: z.string().nullish(), value: z.string().nullish() });
+
+/**
+ * The envelope SuperFrete really sends (captured from the sandbox, 2026-11-24): the event name is in
+ * `event`, and `data.tags` is an index-keyed object whose `order_id` entry carries our order id in `value`.
+ */
 const webhookSchema = z.object({
-  name: z.string().min(1),
+  event: z.string().min(1),
   data: z.object({
     id: z.string().min(1),
     status: z.string().nullish(),
     tracking: z.string().nullish(),
     tracking_url: z.string().nullish(),
-    tags: z.array(z.object({ tag: z.string() })).optional(),
+    tags: z.union([z.array(tagSchema), z.record(z.string(), tagSchema)]).nullish(),
     created_at: z.string().nullish(),
     paid_at: z.string().nullish(),
     generated_at: z.string().nullish(),
@@ -31,6 +37,18 @@ function timingSafeEqualStrings(a: string, b: string): boolean {
   const bufB = Buffer.from(b);
   if (bufA.length !== bufB.length) return false;
   return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/** Our order id: the `value` of the `order_id` tag, as sent to `/cart` (`ShipmentService.buyLabel`). */
+function pickOrderId(data: WebhookData): string | null {
+  const tag = Object.values(data.tags ?? {}).find((t) => t.name === 'order_id' && t.value);
+  return tag?.value ?? null;
+}
+
+/** Acknowledges an event nothing can be done with; the log carries no payload values beyond the event name and the provider's order id. */
+function ignore(reason: string) {
+  logWarn('webhooks/superfrete', `Event ignored: ${reason}`);
+  return NextResponse.json({ ignored: true }, { status: 200 });
 }
 
 /** Best-effort event timestamp for the dedupe key / `occurredAt` — the field matching the event, falling back to `created_at`. */
@@ -52,8 +70,9 @@ function pickEventTimestamp(name: string, data: WebhookData): string | null {
  * SuperFrete webhook is verified and idempotent" and design D2. Fails closed
  * when `SUPERFRETE_WEBHOOK_SECRET` is unset; verifies `X-ME-Signature`
  * (HMAC-SHA256 of the exact raw body, hex, constant-time compared) before
- * ever parsing the body. An event for no known shipment, or a duplicate
- * `dedupeKey`, is acknowledged (`200`) without side effects.
+ * ever parsing the body. An event for no known shipment, an unparseable one
+ * (both logged) or a duplicate `dedupeKey` is acknowledged (`200`) without side
+ * effects.
  */
 export const POST = apiHandler(async (req: NextRequest) => {
   const secret = process.env.SUPERFRETE_WEBHOOK_SECRET;
@@ -70,25 +89,22 @@ export const POST = apiHandler(async (req: NextRequest) => {
   try {
     json = JSON.parse(raw);
   } catch {
-    return NextResponse.json({ ignored: true }, { status: 200 });
+    return ignore('body is not JSON');
   }
   const parsed = webhookSchema.safeParse(json);
   if (!parsed.success) {
-    return NextResponse.json({ ignored: true }, { status: 200 });
+    const fields = parsed.error.issues.map((issue) => issue.path.join('.')).join(', ');
+    return ignore(`unexpected payload, invalid fields: ${fields}`);
   }
-  const { name, data } = parsed.data;
+  const { event: name, data } = parsed.data;
 
-  let shipment = await db.orm.public.Shipment.where({ superfreteOrderId: data.id }).first();
+  const shipment = await ShipmentService.findForCarrierEvent({
+    name,
+    superfreteOrderId: data.id,
+    orderId: pickOrderId(data),
+  });
   if (!shipment) {
-    for (const t of data.tags ?? []) {
-      const order = await db.orm.public.Order.where({ id: t.tag }).first();
-      if (!order) continue;
-      shipment = await db.orm.public.Shipment.where({ orderId: order.id, type: 'ORIGINAL' }).first();
-      if (shipment) break;
-    }
-  }
-  if (!shipment) {
-    return NextResponse.json({ ignored: true }, { status: 200 });
+    return ignore(`no shipment for ${name} (SuperFrete order ${data.id})`);
   }
 
   const rawCode = data.status ?? null;
@@ -100,7 +116,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
     rawCode,
   });
 
-  const { id: eventId, duplicate } = await ShipmentService.appendEvent({
+  const { id: eventId, duplicate, applied } = await ShipmentService.appendEvent({
     shipmentId: shipment.id,
     source: 'WEBHOOK',
     superfreteEvent: name,
@@ -109,11 +125,14 @@ export const POST = apiHandler(async (req: NextRequest) => {
     occurredAt,
     dedupeKey,
   });
-  if (duplicate) {
+  // The code is saved even for an event already applied: a repeated status may be the first to carry it.
+  await ShipmentService.saveCarrierTracking(shipment.id, { name, data });
+  if (duplicate && applied) {
     return NextResponse.json({ duplicate: true }, { status: 200 });
   }
 
-  await ShipmentService.applyCarrierEvent(shipment.id, eventId, { name, data });
+  // A stored event never applied is the provider's retry of a delivery that crashed after the insert.
+  await ShipmentService.applyCarrierEvent(shipment.id, eventId, { name, data }, { retry: duplicate, source: 'WEBHOOK' });
 
   return NextResponse.json({ ok: true }, { status: 200 });
 });

@@ -125,6 +125,49 @@ describe('/admin/orders — bulk dispatch', () => {
     const taskLink = screen.getByRole('link', { name: 'Ver tarefa' });
     expect(taskLink).toHaveAttribute('href', '/admin/tarefas?id=task-sf-wallet');
   });
+
+  /** Opens the ready-to-dispatch list, selects both orders and clicks "Despachar selecionados". */
+  async function dispatchBoth() {
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    fireEvent.click(screen.getByLabelText(/Pronto para despachar/i));
+    await waitFor(() => expect(screen.getByLabelText('Selecionar pedido ord-1')).toBeInTheDocument());
+    fireEvent.click(screen.getByLabelText('Selecionar pedido ord-1'));
+    fireEvent.click(screen.getByLabelText('Selecionar pedido ord-2'));
+    fireEvent.click(screen.getByRole('button', { name: /Despachar selecionados \(2\)/ }));
+    await waitFor(() => expect(mockedAxios.post).toHaveBeenCalled());
+  }
+
+  it('counts confirmed and waiting labels separately when the whole batch went through', async () => {
+    mockedAxios.post.mockResolvedValueOnce({
+      data: { data: [{ shipmentId: 'ship-1', ok: true }, { shipmentId: 'ship-2', ok: true, awaitingConfirmation: true }] },
+    });
+
+    await dispatchBoth();
+
+    await waitFor(() => expect(appToast.info).toHaveBeenCalledWith(
+      '1 envio(s) despachado(s). 1 etiqueta(s) enviada(s) à SuperFrete, aguardando a confirmação da compra.',
+    ));
+    expect(appToast.success).not.toHaveBeenCalled();
+  });
+
+  it('does not count a waiting label as dispatched in the blocked-orders toast', async () => {
+    mockedAxios.post.mockResolvedValueOnce({
+      data: {
+        data: [
+          { shipmentId: 'ship-1', ok: true, awaitingConfirmation: true },
+          { shipmentId: 'ship-2', ok: false, error: 'WALLET_LOW_BALANCE', message: 'Saldo insuficiente na carteira SuperFrete.' },
+        ],
+      },
+    });
+
+    await dispatchBoth();
+
+    await waitFor(() => expect(appToast.error).toHaveBeenCalled());
+    render(<div>{(appToast.error as jest.Mock).mock.calls[0][0]}</div>);
+    expect(screen.getByText('1 etiqueta(s) aguardando a confirmação da SuperFrete; os seguintes pedidos ficaram bloqueados:')).toBeInTheDocument();
+    expect(screen.queryByText(/despachado\(s\)/)).not.toBeInTheDocument();
+  });
 });
 
 describe('/admin/orders — NF-e pendente filter', () => {
@@ -363,6 +406,19 @@ describe('/admin/orders: Pré-venda worklist', () => {
     await waitFor(() =>
       expect(mockedAxios.post).toHaveBeenCalledWith('/api/admin/shipments/dispatch', { shipmentIds: ['ship-ready'] }),
     );
+  });
+
+  it('a label still waiting for SuperFrete is not reported as dispatched', async () => {
+    mockedAxios.post.mockResolvedValue({ data: { data: [{ shipmentId: 'ship-ready', ok: true, awaitingConfirmation: true }] } });
+    render(<OrdersListPage />);
+    await waitFor(() => expect(mockedAxios.get).toHaveBeenCalled());
+    fireEvent.click(screen.getByLabelText(/Pré-venda/i));
+    await screen.findByText('ord-ready');
+    fireEvent.click(screen.getByLabelText('Selecionar pedido ord-ready'));
+    fireEvent.click(screen.getByRole('button', { name: /Despachar selecionados \(1\)/ }));
+
+    await waitFor(() => expect(appToast.info).toHaveBeenCalledWith('1 etiqueta(s) enviada(s) à SuperFrete. Aguardando a confirmação da compra.'));
+    expect(appToast.success).not.toHaveBeenCalled();
   });
 
   it('does not submit twice while a dispatch is pending', async () => {

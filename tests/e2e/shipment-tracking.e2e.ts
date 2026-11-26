@@ -273,7 +273,7 @@ test.describe('Shipment tracking webhooks', () => {
     // Simulate the carrier's "posted" webhook — a valid X-ME-Signature over
     // the exact raw body.
     const postedEvent = {
-      name: 'order.posted',
+      event: 'order.posted',
       data: { id: superfreteOrderId, status: 'posted', tracking: trackingCode, posted_at: new Date().toISOString() },
     };
     const { raw: postedRaw, signature: postedSignature } = signWebhook(postedEvent);
@@ -303,7 +303,7 @@ test.describe('Shipment tracking webhooks', () => {
 
     // Simulate the carrier's "delivered" webhook.
     const deliveredEvent = {
-      name: 'order.delivered',
+      event: 'order.delivered',
       data: { id: superfreteOrderId, status: 'delivered', tracking: trackingCode, delivered_at: new Date().toISOString() },
     };
     const { raw: deliveredRaw, signature: deliveredSignature } = signWebhook(deliveredEvent);

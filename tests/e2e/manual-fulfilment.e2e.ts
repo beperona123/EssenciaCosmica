@@ -15,6 +15,11 @@ const SUPERFRETE_WEBHOOK_SECRET = process.env.SUPERFRETE_WEBHOOK_SECRET ?? 'test
 // One tagged run of seed data per spec file, so parallel e2e suites don't collide.
 const RUN = crypto.randomUUID().slice(0, 8);
 
+// With `fullyParallel` each test may run in its own worker, and every worker loads this module on its own:
+// the orders seeded here are this worker's, and `afterAll` removes only what hangs off them. Deleting by the
+// fixed chaves instead would remove the NF-e a sibling worker has just attached (dispatch then answers 409).
+const seededOrderIds: string[] = [];
+
 function signWebhook(body: unknown): { raw: string; signature: string } {
   const raw = JSON.stringify(body);
   const signature = crypto.createHmac('sha256', SUPERFRETE_WEBHOOK_SECRET).update(raw).digest('hex');
@@ -74,6 +79,7 @@ async function configureStore(page: Page): Promise<void> {
 /** An `AWAITING_PAYMENT` R$ 115,00 order for CPF 123.456.789-09 — what the fixture XML describes. */
 async function seedOrder(tag = 'a'): Promise<string> {
   const orderId = crypto.randomUUID();
+  seededOrderIds.push(orderId);
   const userId = crypto.randomUUID();
   await db.orm.public.User.create({
     id: userId,
@@ -171,10 +177,18 @@ async function seedOrder(tag = 'a'): Promise<string> {
 // A different valid-format chave for the failed-emission scenario, so the two tests never share one.
 const FAILED_FLOW_CHAVE = '35261011222333000181550010000000201123456781';
 
+/**
+ * A test's own fixed chave, freed before it attaches: the attach refuses a chave any document records, and a
+ * document left behind by an interrupted run would otherwise block it. Only that test's chave, never a sibling's.
+ */
+async function freeChave(chave: string): Promise<void> {
+  await db.orm.public.FiscalDocument.where({ ref: `manual-${chave}` }).delete().catch(() => {});
+}
+
 test.afterAll(async () => {
-  await db.orm.public.FiscalDocument.where({ ref: `manual-${NFE_PROC_CHAVE}` }).delete().catch(() => {});
-  await db.orm.public.FiscalDocument.where({ ref: `manual-${FAILED_FLOW_CHAVE}` }).delete().catch(() => {});
-  await db.orm.public.FiscalDocument.where({ ref: `failed-${RUN}` }).delete().catch(() => {});
+  for (const orderId of seededOrderIds) {
+    await db.orm.public.FiscalDocument.where({ orderId }).delete().catch(() => {});
+  }
   await db.orm.public.Product.where({ name: `Óleo Manual E2E ${RUN}` }).all().then(async (rows) => {
     for (const p of rows) await db.orm.public.Product.where({ id: p.id }).delete().catch(() => {});
   });
@@ -184,6 +198,7 @@ test.describe('Manual fulfilment', () => {
   test('attach an NF-e issued outside the system, record a SuperFrete-panel dispatch, and a signed order.delivered delivers it', async ({ page }) => {
     const orderId = await seedOrder();
     const superfreteOrderId = `sf-panel-${RUN}`;
+    await freeChave(NFE_PROC_CHAVE);
 
     await signInAdmin(page, await createAdmin());
     await configureStore(page);
@@ -231,7 +246,7 @@ test.describe('Manual fulfilment', () => {
 
     // 3. SuperFrete keeps tracking the panel label: a signed order.delivered delivers the order.
     const { raw, signature } = signWebhook({
-      name: 'order.delivered',
+      event: 'order.delivered',
       data: { id: superfreteOrderId, status: 'delivered', tracking: shipment?.trackingCode, delivered_at: new Date().toISOString() },
     });
     const delivered = await page.request.post('/api/webhooks/superfrete', {
@@ -244,6 +259,7 @@ test.describe('Manual fulfilment', () => {
 
   test('a failed provider emission shows the failure copy; the admin attaches a manual NF-e and the order dispatches', async ({ page }) => {
     const orderId = await seedOrder('failed');
+    await freeChave(FAILED_FLOW_CHAVE);
 
     await signInAdmin(page, await createAdmin());
     await configureStore(page);

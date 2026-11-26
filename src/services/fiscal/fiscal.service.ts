@@ -901,7 +901,12 @@ export class FiscalService {
     }
 
     const shipment = await db.orm.public.Shipment.where({ orderId, type: 'ORIGINAL' }).first();
-    const hasLabel = Boolean(shipment && !['DRAFT', 'QUOTE_LOCKED', 'CANCELLED'].includes(shipment.status));
+    // An open shipment with a SuperFrete order has a label, bought with this chave, waiting for confirmation.
+    const hasLabel = Boolean(
+      shipment
+      && shipment.status !== 'CANCELLED'
+      && (shipment.superfreteOrderId || !['DRAFT', 'QUOTE_LOCKED'].includes(shipment.status)),
+    );
     if (hasLabel) {
       throw new ConflictError('O pedido já foi despachado: a NF-e está na etiqueta e não pode mais ser substituída.');
     }

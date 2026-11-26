@@ -24,6 +24,7 @@ describe('isReadyToDispatch', () => {
     ['manual handling', { order: { status: 'SEPARATING', manualHandlingRequired: true } }],
     ['no shipment', { shipment: null }],
     ['non-draft shipment', { shipment: { status: 'LABEL_BOUGHT' } }],
+    ['draft waiting for its label to be confirmed', { shipment: { status: 'DRAFT', superfreteOrderId: 'sf-1' } }],
     ['unlocked quote', { quote: { lockedAt: null, isEstimated: false } }],
     ['estimated quote', { quote: { lockedAt: past, isEstimated: true } }],
     ['no NF-e', { fiscalDocuments: [] }],

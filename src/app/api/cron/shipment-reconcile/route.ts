@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiHandler } from '@/lib/apiHandler';
 import { requireCronAuth } from '@/lib/cronAuth';
 import { db } from '@/prisma/db';
-import { ShipmentService } from '@/services/shipping/shipment.service';
+import { OPEN_SHIPMENT_STATUSES, ShipmentService } from '@/services/shipping/shipment.service';
 
 /** Non-posted shipments (still moving through LABEL_PURCHASED/PRINTED) are swept if untouched this long. */
 const STALE_HOURS = 6;
 /** A posted-but-not-yet-delivered shipment gets a longer silence window — transit takes days, so polling every `STALE_HOURS` would be wasteful (see design "Risks — Reconcile hammering SuperFrete"). */
 const POSTED_SILENT_HOURS = 24;
+/** A label waiting for SuperFrete's confirmation: it comes in seconds, so silence this long means a lost webhook. */
+const AWAITING_CONFIRMATION_MINUTES = 2;
 const TERMINAL_SHIPMENT_STATUSES = new Set(['DELIVERED', 'CANCELLED', 'EXPIRED', 'RETURNED']);
 
 /**
@@ -22,6 +24,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
 
   const now = Date.now();
   const staleBefore = new Date(now - STALE_HOURS * 60 * 60 * 1000);
+  const awaitingBefore = new Date(now - AWAITING_CONFIRMATION_MINUTES * 60 * 1000);
   const postedSilentBefore = new Date(now - POSTED_SILENT_HOURS * 60 * 60 * 1000);
 
   const all = await db.orm.public.Shipment.all();
@@ -29,7 +32,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
     if (!s.superfreteOrderId || TERMINAL_SHIPMENT_STATUSES.has(s.status)) return false;
     const updatedAt = new Date(s.updatedAt);
     if (s.postedAt && !s.deliveredAt) return updatedAt < postedSilentBefore;
-    return updatedAt < staleBefore;
+    return updatedAt < (OPEN_SHIPMENT_STATUSES.has(s.status) ? awaitingBefore : staleBefore);
   });
 
   const orderIds = [...new Set(due.map((s) => s.orderId))];

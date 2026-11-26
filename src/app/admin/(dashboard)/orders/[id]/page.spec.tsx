@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import axios from 'axios';
 import { appToast } from '@/lib/toast';
 import OrderDetailPage from './page';
@@ -133,6 +133,121 @@ describe('/admin/orders/[id] — Nota Fiscal card', () => {
   });
 });
 
+describe('/admin/orders/[id] — re-reading a label waiting for SuperFrete', () => {
+  const waiting = {
+    id: 's1',
+    status: 'DRAFT',
+    superfreteOrderId: 'sf-1',
+    trackingCode: null,
+    trackingUrl: null,
+    labelUrl: null,
+    packagingConfirmedAt: '2026-01-01T00:00:00.000Z',
+    packages: [],
+  };
+  const detail = '/api/admin/orders/order-1';
+
+  beforeEach(() => {
+    mockedAxios.get.mockReset();
+    mockedAxios.patch.mockReset();
+    Object.values(mockedToast).forEach((fn) => fn.mockReset());
+  });
+
+  it('keeps the newer answer when an older read of the order arrives after it', async () => {
+    let reads = 0;
+    let answerOldRead!: () => void;
+    mockedAxios.get.mockImplementation((url: string) => {
+      if (url !== detail) return Promise.resolve({ data: { data: [] } });
+      reads += 1;
+      if (reads === 1) return Promise.resolve({ data: { data: order({ shipment: waiting }) } });
+      // The admin's click on "Verificar confirmação": slow, and it answers with the label still waiting.
+      if (reads === 2) return new Promise((resolve) => { answerOldRead = () => resolve({ data: { data: order({ shipment: waiting }) } }); });
+      return Promise.resolve({ data: { data: order({ status: 'SEPARATING', shipment: { ...waiting, status: 'LABEL_PURCHASED' } }) } });
+    });
+    mockedAxios.patch.mockResolvedValue({ data: { data: { status: 'SEPARATING' } } });
+
+    render(<OrderDetailPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Verificar confirmação' }));
+    await waitFor(() => expect(reads).toBe(2));
+
+    fireEvent.click(screen.getByRole('combobox'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Separando Pedido' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => expect(screen.queryByText('Aguardando confirmação da SuperFrete')).not.toBeInTheDocument());
+
+    await act(async () => { answerOldRead(); });
+
+    expect(screen.queryByText('Aguardando confirmação da SuperFrete')).not.toBeInTheDocument();
+  });
+
+  it('re-reads the order again when a local change discards a read still in flight, once and without looping', async () => {
+    const post = (axios as unknown as { post: jest.Mock }).post;
+    post.mockReset();
+    post.mockResolvedValue({ data: { data: { status: 'PROCESSING' } } });
+    let reads = 0;
+    let answerOldRead!: () => void;
+    mockedAxios.get.mockImplementation((url: string) => {
+      if (url !== detail) return Promise.resolve({ data: { data: [] } });
+      reads += 1;
+      if (reads === 1) return Promise.resolve({ data: { data: order({ shipment: waiting }) } });
+      // "Verificar confirmação": slow. Its answer is discarded once the admin emits the NF-e.
+      if (reads === 2) return new Promise((resolve) => { answerOldRead = () => resolve({ data: { data: order({ shipment: waiting }) } }); });
+      return Promise.resolve({ data: { data: order({ shipment: { ...waiting, status: 'LABEL_PURCHASED' } }) } });
+    });
+
+    render(<OrderDetailPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Verificar confirmação' }));
+    await waitFor(() => expect(reads).toBe(2));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir NF-e' }));
+
+    // The discarded read's data is not lost: the order is read again.
+    await waitFor(() => expect(reads).toBe(3));
+    await waitFor(() => expect(screen.queryByText('Aguardando confirmação da SuperFrete')).not.toBeInTheDocument());
+    await act(async () => { answerOldRead(); });
+    expect(reads).toBe(3);
+    expect(screen.queryByText('Aguardando confirmação da SuperFrete')).not.toBeInTheDocument();
+  });
+
+  it('does not re-read the order after a local change when no read was in flight', async () => {
+    const post = (axios as unknown as { post: jest.Mock }).post;
+    post.mockReset();
+    post.mockResolvedValue({ data: { data: { status: 'PROCESSING' } } });
+    let reads = 0;
+    mockedAxios.get.mockImplementation((url: string) => {
+      if (url !== detail) return Promise.resolve({ data: { data: [] } });
+      reads += 1;
+      return Promise.resolve({ data: { data: order() } });
+    });
+
+    render(<OrderDetailPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Emitir NF-e' }));
+    await waitFor(() => expect(mockedToast.success).toHaveBeenCalled());
+    await act(async () => {});
+
+    expect(reads).toBe(1);
+  });
+
+  it('tells the admin in plain Portuguese when the order cannot be re-read, and never shows the technical text', async () => {
+    let reads = 0;
+    mockedAxios.get.mockImplementation((url: string) => {
+      if (url !== detail) return Promise.resolve({ data: { data: [] } });
+      reads += 1;
+      if (reads === 1) return Promise.resolve({ data: { data: order({ shipment: waiting }) } });
+      return Promise.reject(Object.assign(new Error('connect ECONNREFUSED 10.0.0.4:5432'), {
+        response: { status: 500, data: { error: 'PrismaClientKnownRequestError: connect ECONNREFUSED' } },
+      }));
+    });
+
+    render(<OrderDetailPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Verificar confirmação' }));
+
+    await waitFor(() => expect(mockedToast.error).toHaveBeenCalledTimes(1));
+    expect(mockedToast.error).toHaveBeenCalledWith('Não foi possível atualizar o pedido. Tente de novo.');
+    expect(screen.getByText('Aguardando confirmação da SuperFrete')).toBeInTheDocument();
+  });
+});
+
 describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () => {
   const manualDoc = {
     status: 'AUTHORIZED',
@@ -233,6 +348,15 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
 
     expect(await screen.findByText('Dados Jah')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancelar NF-e' })).toBeInTheDocument();
+  });
+
+  it('lets the 44-digit access key wrap instead of overflowing its card on a phone', async () => {
+    mockedAxios.get.mockResolvedValue({ data: { data: order({ fiscalDocument: manualDoc }) } });
+
+    render(<OrderDetailPage />);
+
+    const key = await screen.findByText(manualDoc.chave);
+    expect(key).toHaveClass('break-all');
   });
 
   it('offers the attach option after an emission error too', async () => {
@@ -413,6 +537,7 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
 
     it.each([
       ['the shipment already has a label', order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: { ...draftShipment, status: 'LABEL_PURCHASED' } })],
+      ['the label waits for the SuperFrete confirmation', order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: { ...draftShipment, superfreteOrderId: 'sf-1' } })],
       ['the order is SHIPPED', order({ status: 'SHIPPED', fiscalDocument: manualDoc, shipment: { ...draftShipment, status: 'POSTED' } })],
       ['the order is unpaid', order({ status: 'AWAITING_PAYMENT' })],
       ['there is no shipment draft at all (the server would refuse it)', order({ status: 'SEPARATING', fiscalDocument: manualDoc, shipment: null })],
@@ -480,6 +605,7 @@ describe('/admin/orders/[id] — NF-e emitida por fora (manual-fulfilment)', () 
 
     it.each([
       ['the shipment already has a label', order({ fiscalDocument: manualDoc, shipment: { id: 's1', status: 'LABEL_PURCHASED', packages: [] } })],
+      ['the label waits for the SuperFrete confirmation', order({ fiscalDocument: manualDoc, shipment: { id: 's1', status: 'DRAFT', superfreteOrderId: 'sf-1', packages: [] } })],
       ['the order is SHIPPED', order({ status: 'SHIPPED', fiscalDocument: manualDoc })],
       ['the NF-e came from Dados Jah', order({ fiscalDocument: { ...manualDoc, source: 'PROVIDER' } })],
       ['the order was cancelled', order({ status: 'CANCELLED', fiscalDocument: manualDoc })],
