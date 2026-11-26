@@ -622,3 +622,51 @@ describe('POST /api/orders — malformed JSON body (fix-api-malformed-json-400)'
   });
 });
 
+describe('POST /api/orders — concurrent SERIALIZABLE checkouts on one batch (fix-create-order-serialization-retry)', () => {
+  it('completes or returns a typed retryable/business response for 6 concurrent buyers, never HTTP 500', async () => {
+    const buyers = await Promise.all(Array.from({ length: 6 }, () => customer()));
+    const { productId, batchId } = await seedProduct(10);
+
+    const payloads = await Promise.all(
+      buyers.map(async (b) => ({
+        token: b.token,
+        body: await withConfirmedTotal(b.token, {
+          addressId: b.addressId,
+          couponCodes: [],
+          lines: [{ productId, quantity: 1 }],
+          shippingServiceId: 0,
+        }),
+      })),
+    );
+
+    const responses = await Promise.all(
+      payloads.map(({ token, body }) =>
+        orderPOST(
+          new NextRequest('http://localhost/api/orders', {
+            method: 'POST',
+            headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          }),
+        ),
+      ),
+    );
+
+    const bodies = await Promise.all(
+      responses.map(async (res) => ({ status: res.status, json: await res.json() })),
+    );
+
+    for (const { status, json } of bodies) {
+      expect(status).not.toBe(500);
+      expect([201, 409, 503]).toContain(status);
+      if (status === 503) {
+        expect(json.code).toBe('SERVICE_UNAVAILABLE');
+      }
+    }
+
+    const createdCount = bodies.filter((b) => b.status === 201).length;
+    expect(createdCount).toBeGreaterThanOrEqual(1);
+    const batch = await db.orm.public.Batch.where({ id: batchId }).first();
+    expect(batch?.availableQuantity).toBe(10 - createdCount);
+  });
+});
+

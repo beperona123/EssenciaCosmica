@@ -284,10 +284,10 @@ describe('GET /api/orders/[id] (DB integration)', () => {
     expect(res.status).toBe(404);
   });
 
-  describe('danfeUrl — the nota fiscal reaches the buyer with the shipment (nfe-at-dispatch)', () => {
+  describe('danfeUrl — available once NF-e is authorized for a paid order (fix-order-page-invoice-notice)', () => {
     const DANFE = 'https://provider.example.com/danfe.pdf';
 
-    async function orderWithAuthorizedNfe(userId: string, status: 'SEPARATING' | 'SHIPPED'): Promise<string> {
+    async function orderWithAuthorizedNfe(userId: string, status: 'AWAITING_PAYMENT' | 'SEPARATING' | 'SHIPPED'): Promise<string> {
       const id = await seedOrder(userId);
       await db.orm.public.Order.where({ id }).update({ status, updatedAt: new Date() });
       await db.orm.public.FiscalDocument.create({
@@ -304,9 +304,17 @@ describe('GET /api/orders/[id] (DB integration)', () => {
       return id;
     }
 
-    it('is withheld before the order ships, even with an authorized NF-e', async () => {
+    it('exposes danfeUrl before dispatch once the paid order has an authorized NF-e', async () => {
       const { userId, token } = await customer();
       const id = await orderWithAuthorizedNfe(userId, 'SEPARATING');
+
+      const body = await (await detail(token, id)).json();
+      expect(body.data.danfeUrl).toBe(DANFE);
+    });
+
+    it('still withholds danfeUrl when the order is not paid', async () => {
+      const { userId, token } = await customer();
+      const id = await orderWithAuthorizedNfe(userId, 'AWAITING_PAYMENT');
 
       const body = await (await detail(token, id)).json();
       expect(body.data.danfeUrl).toBeNull();

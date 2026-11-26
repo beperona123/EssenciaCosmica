@@ -1155,8 +1155,10 @@ export class FiscalService {
     } catch (err) {
       logError('fiscal.notifyBuyer', `failed to send NF-e email for order ${orderId} (doc ${fiscalDocumentId})`, err);
       try {
+        const currentDoc = await db.orm.public.FiscalDocument.where({ id: fiscalDocumentId }).first();
         await db.orm.public.FiscalDocument.where({ id: fiscalDocumentId }).update({
           buyerNotifiedAt: null,
+          retryCount: (currentDoc?.retryCount ?? 0) + 1,
           updatedAt: new Date(),
         });
       } catch (clearErr) {

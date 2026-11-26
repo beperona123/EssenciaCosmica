@@ -21,8 +21,12 @@ jest.mock('@/prisma/db', () => ({
 }));
 
 const mockReconcile = jest.fn();
+const mockNotifyBuyerIfAuthorized = jest.fn();
 jest.mock('@/services/fiscal/fiscal.service', () => ({
-  FiscalService: { reconcile: (...args: unknown[]) => mockReconcile(...args) },
+  FiscalService: {
+    reconcile: (...args: unknown[]) => mockReconcile(...args),
+    notifyBuyerIfAuthorized: (...args: unknown[]) => mockNotifyBuyerIfAuthorized(...args),
+  },
 }));
 
 import { NextRequest } from 'next/server';
@@ -41,10 +45,17 @@ const staleDoc = (ref: string) => ({
   createdAt: new Date(Date.now() - 10 * 60_000).toISOString(),
 });
 
-/** `FiscalDocument.where({ status }).all()` answers per status: PENDING first, PROCESSING second. */
-function seedDocs(processing: Array<ReturnType<typeof staleDoc>>) {
+/** `FiscalDocument.where({ status }).all()` answers per status. */
+function seedDocs(
+  processing: Array<ReturnType<typeof staleDoc>>,
+  authorized: Array<Record<string, unknown>> = [],
+) {
   mockWhere.mockImplementation((query: { status: string }) => ({
-    all: async () => (query.status === 'PROCESSING' ? processing : []),
+    all: async () => {
+      if (query.status === 'PROCESSING') return processing;
+      if (query.status === 'AUTHORIZED') return authorized;
+      return [];
+    },
   }));
 }
 
@@ -102,5 +113,74 @@ describe('GET /api/cron/nfe-reconcile', () => {
 
     await expect(GET(makeRequest('wrong'))).resolves.toMatchObject({ status: 401 });
     expect(mockReconcile).not.toHaveBeenCalled();
+  });
+
+  describe('buyer email retry for unnotified AUTHORIZED documents (fix-nfe-buyer-email-retry)', () => {
+    const recentAuthorizedDoc = (overrides: Record<string, unknown> = {}) => ({
+      id: 'doc-auth-1',
+      orderId: 'order-1',
+      ref: 'pedido-order-1',
+      status: 'AUTHORIZED',
+      supersededById: null,
+      buyerNotifiedAt: null,
+      retryCount: 1,
+      authorizedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+      createdAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+      ...overrides,
+    });
+
+    it('retries active recent AUTHORIZED documents with buyerNotifiedAt = null', async () => {
+      seedDocs([], [
+        recentAuthorizedDoc({ id: 'doc-eligible', orderId: 'order-eligible', retryCount: 1 }),
+        recentAuthorizedDoc({ id: 'doc-already-sent', orderId: 'order-2', buyerNotifiedAt: new Date().toISOString() }),
+        recentAuthorizedDoc({ id: 'doc-superseded', orderId: 'order-3', supersededById: 'doc-newer' }),
+        recentAuthorizedDoc({
+          id: 'doc-too-old',
+          orderId: 'order-4',
+          authorizedAt: new Date(Date.now() - 25 * 60 * 60_000).toISOString(),
+        }),
+        recentAuthorizedDoc({
+          id: 'doc-manual-recent-attach-old-dhRecbto',
+          orderId: 'order-manual-recent',
+          source: 'MANUAL',
+          authorizedAt: new Date(Date.now() - 45 * 24 * 60 * 60_000).toISOString(),
+          createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+        }),
+        recentAuthorizedDoc({
+          id: 'doc-manual-old-attach',
+          orderId: 'order-manual-old',
+          source: 'MANUAL',
+          authorizedAt: new Date(Date.now() - 45 * 24 * 60 * 60_000).toISOString(),
+          createdAt: new Date(Date.now() - 25 * 60 * 60_000).toISOString(),
+        }),
+        recentAuthorizedDoc({ id: 'doc-max-retries', orderId: 'order-5', retryCount: 5 }),
+      ]);
+      mockNotifyBuyerIfAuthorized.mockResolvedValue(true);
+
+      const res = await GET(makeRequest('test-cron-secret'));
+
+      expect(res.status).toBe(200);
+      expect(mockNotifyBuyerIfAuthorized).toHaveBeenCalledTimes(2);
+      expect(mockNotifyBuyerIfAuthorized).toHaveBeenCalledWith('doc-eligible', 'order-eligible');
+      expect(mockNotifyBuyerIfAuthorized).toHaveBeenCalledWith(
+        'doc-manual-recent-attach-old-dhRecbto',
+        'order-manual-recent',
+      );
+    });
+
+    it('isolates an unexpected error during buyer email retry so remaining documents still retry', async () => {
+      seedDocs([], [
+        recentAuthorizedDoc({ id: 'doc-a', orderId: 'order-a' }),
+        recentAuthorizedDoc({ id: 'doc-b', orderId: 'order-b' }),
+      ]);
+      mockNotifyBuyerIfAuthorized
+        .mockRejectedValueOnce(new Error('unexpected failure'))
+        .mockResolvedValueOnce(true);
+
+      const res = await GET(makeRequest('test-cron-secret'));
+
+      expect(res.status).toBe(200);
+      expect(mockNotifyBuyerIfAuthorized).toHaveBeenCalledTimes(2);
+    });
   });
 });

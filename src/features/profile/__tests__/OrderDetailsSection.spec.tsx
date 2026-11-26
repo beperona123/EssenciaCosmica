@@ -132,14 +132,24 @@ describe('OrderDetailsSection', () => {
   });
 
   describe('nota fiscal', () => {
-    const PRE_SHIPPING_NOTE = 'A nota fiscal será enviada junto com o envio do pedido.';
+    const PENDING_NFE_NOTICE = 'A nota fiscal será enviada por e-mail assim que for emitida.';
     const DANFE = 'https://files.example.com/nfe/danfe.pdf';
 
     it.each(['PAYMENT_APPROVED', 'SEPARATING'] as const)(
-      'a paid order not yet shipped (%s) says the nota fiscal comes with the shipment, with no DANFE link',
+      'a paid order not yet shipped (%s) with an authorized NF-e links to its DANFE and hides the pending notice',
       (status) => {
         render(<OrderDetailsSection order={{ ...baseOrder, status, danfeUrl: DANFE }} />);
-        expect(screen.getByText(PRE_SHIPPING_NOTE)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Ver nota fiscal' })).toHaveAttribute('href', DANFE);
+        expect(screen.queryByText(PENDING_NFE_NOTICE)).not.toBeInTheDocument();
+        expect(screen.queryByText('A nota fiscal será enviada junto com o envio do pedido.')).not.toBeInTheDocument();
+      },
+    );
+
+    it.each(['PAYMENT_APPROVED', 'SEPARATING'] as const)(
+      'a paid order not yet shipped (%s) without an authorized NF-e says the nota fiscal will arrive by e-mail once issued',
+      (status) => {
+        render(<OrderDetailsSection order={{ ...baseOrder, status, danfeUrl: null }} />);
+        expect(screen.getByText(PENDING_NFE_NOTICE)).toBeInTheDocument();
         expect(screen.queryByRole('link', { name: 'Ver nota fiscal' })).not.toBeInTheDocument();
       },
     );
@@ -147,18 +157,18 @@ describe('OrderDetailsSection', () => {
     it.each(['SHIPPED', 'DELIVERED'] as const)('a %s order links to its DANFE', (status) => {
       render(<OrderDetailsSection order={{ ...baseOrder, status, danfeUrl: DANFE }} />);
       expect(screen.getByRole('link', { name: 'Ver nota fiscal' })).toHaveAttribute('href', DANFE);
-      expect(screen.queryByText(PRE_SHIPPING_NOTE)).not.toBeInTheDocument();
+      expect(screen.queryByText(PENDING_NFE_NOTICE)).not.toBeInTheDocument();
     });
 
     it('a shipped order without an authorized nota fiscal shows neither the note nor a link', () => {
       render(<OrderDetailsSection order={{ ...baseOrder, status: 'SHIPPED', danfeUrl: null }} />);
-      expect(screen.queryByText(PRE_SHIPPING_NOTE)).not.toBeInTheDocument();
+      expect(screen.queryByText(PENDING_NFE_NOTICE)).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Ver nota fiscal' })).not.toBeInTheDocument();
     });
 
     it('an unpaid order mentions no nota fiscal', () => {
       render(<OrderDetailsSection order={{ ...baseOrder, status: 'AWAITING_PAYMENT' }} />);
-      expect(screen.queryByText(PRE_SHIPPING_NOTE)).not.toBeInTheDocument();
+      expect(screen.queryByText(PENDING_NFE_NOTICE)).not.toBeInTheDocument();
     });
   });
 });

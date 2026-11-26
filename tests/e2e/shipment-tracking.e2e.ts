@@ -297,9 +297,9 @@ test.describe('Shipment tracking webhooks', () => {
     await page.getByRole('link', { name: 'Detalhes' }).click();
     await expect(page.getByText(trackingCode)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Rastrear pedido' })).toBeVisible();
-    // The nota fiscal travels with the shipment: linked once SHIPPED.
+    // Once an authorized NF-e exists, the DANFE link replaces the pending-email notice.
     await expect(page.getByRole('link', { name: 'Ver nota fiscal' })).toHaveAttribute('href', /.+/);
-    await expect(page.getByText('A nota fiscal será enviada junto com o envio do pedido.')).toBeHidden();
+    await expect(page.getByText('A nota fiscal será enviada por e-mail assim que for emitida.')).toBeHidden();
 
     // Simulate the carrier's "delivered" webhook.
     const deliveredEvent = {

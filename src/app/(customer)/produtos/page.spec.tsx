@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { Suspense } from 'react';
 const listStorefrontProducts = jest.fn();
 jest.mock('@/services/products/storefront-product.service', () => ({
   listStorefrontProducts: (...a: unknown[]) => listStorefrontProducts(...a),
@@ -9,10 +10,27 @@ jest.mock('@/features/products/pages/ProductsPage', () => ({ ProductsPage: () =>
 
 import Page from './page';
 
+async function renderContent() {
+  const shell = Page();
+  const Content = shell.props.children.type;
+  return Content(shell.props.children.props);
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+});
+
 describe('/produtos server page', () => {
-  it('passes the cached catalog to the page as props', async () => {
+  it('streams connection() and runtime catalog read inside a <Suspense> boundary', () => {
+    const el = Page();
+    expect(el.type).toBe(Suspense);
+    expect(connection).not.toHaveBeenCalled();
+    expect(listStorefrontProducts).not.toHaveBeenCalled();
+  });
+
+  it('passes the cached catalog to the page as props inside Suspense', async () => {
     listStorefrontProducts.mockResolvedValue([{ id: 'p1', name: 'Desejo' }]);
-    const el = await Page();
+    const el = await renderContent();
     expect(connection).toHaveBeenCalled();
     expect(el.props.products).toEqual([{ id: 'p1', name: 'Desejo' }]);
   });

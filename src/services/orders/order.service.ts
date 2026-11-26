@@ -21,6 +21,7 @@ import { PromotionService } from '@/services/promotions/promotion.service';
 import { toOrderPromotionInputs } from '@/services/promotions/mapping';
 import { countingRedemptionsPlan, type CountingRedemptionRow } from '@/services/promotions/counting-redemptions';
 import { resolveSellableBatch, selectSellablePrice } from './resolveBatch';
+import { withSerializationRetry } from './serializationRetry';
 import { hasConflictingSellableBatch, resolveStatusAfterSale } from '@/services/batches/batch-status.service';
 import { SELLABLE_BATCH_STATUSES } from '@/lib/constants/batch-status';
 import { ReservationService } from '@/services/cart/reservation.service';
@@ -174,29 +175,6 @@ function toCustomerOrderDetail(
   };
 }
 
-const SERIALIZATION_FAILURE_SQLSTATE = '40001';
-
-/**
- * Detects a Postgres serialization-failure error surfaced through the ORM.
- * A conflict raised mid-transaction (e.g. from `tx.query`) carries `sqlState`
- * on the error itself; one raised at COMMIT time (`RUNTIME.TRANSACTION_
- * COMMIT_FAILED`, more likely the more a transaction reads/writes — see
- * `checkout-shipping-quote`, which added several statements here) instead
- * carries it a level or two down its `cause` chain, as either `sqlState` or
- * the raw driver's `code`. Walk the chain rather than assume a fixed depth.
- */
-function isSerializationFailure(err: unknown): boolean {
-  let current: unknown = err;
-  for (let depth = 0; depth < 5 && current != null; depth++) {
-    const rec = current as { sqlState?: unknown; code?: unknown; cause?: unknown };
-    if (rec.sqlState === SERIALIZATION_FAILURE_SQLSTATE || rec.code === SERIALIZATION_FAILURE_SQLSTATE) {
-      return true;
-    }
-    current = rec.cause;
-  }
-  return false;
-}
-
 export class OrderService {
   /**
    * Price a cart server-side: resolve each line's sellable batch, select its
@@ -314,8 +292,8 @@ export class OrderService {
    * carries a usage limit, the initial `OrderStatusHistory` row, and
    * `Batch.availableQuantity` decrements. Stock and usage limits are
    * re-checked under `SELECT ... FOR UPDATE` locks inside the transaction —
-   * `priceCart`'s result is advisory only. Retries once on a serialization
-   * failure before surfacing it.
+   * `priceCart`'s result is advisory only. Retries a bounded number of times
+   * with jittered backoff on serialization failure before surfacing 503.
    *
    * When `cartToken` is given, that cart's stock holds are released once the
    * order commits (see `cart-stock-reservation`): the units are now decremented
@@ -396,7 +374,7 @@ export class OrderService {
       // fix-one-pending-order-and-buyer-cancel D1: one order awaiting payment per
       // account. The buyer row is locked first (lock order: user, batches,
       // promotions), so two tabs submitting at once queue here; the loser then
-      // sees the winner's order (or, under SERIALIZABLE, is retried once).
+      // sees the winner's order (or, under SERIALIZABLE, is retried with backoff).
       const lockUser = db.raw.sql`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`
         .returnsRow({ id: 'pg/text@1' })
         .build();
@@ -586,15 +564,7 @@ export class OrderService {
 
     let created: CreatedOrder;
     try {
-      try {
-        created = await attempt();
-      } catch (err) {
-        if (isSerializationFailure(err)) {
-          created = await attempt();
-        } else {
-          throw err;
-        }
-      }
+      created = await withSerializationRetry(() => attempt());
     } catch (err) {
       if (err instanceof PriceChangedError && !(err.details && err.details.quote)) {
         throw new PriceChangedError(this.toClientQuote(await this.priceCart(priceInput)));
@@ -746,9 +716,9 @@ export class OrderService {
     const shipment = await db.orm.public.Shipment.where({ orderId: id, type: 'ORIGINAL' }).first();
     const statusHistory = await db.orm.public.OrderStatusHistory.where({ orderId: id }).all();
 
-    // The nota fiscal reaches the buyer with the shipment (nfe-at-dispatch):
-    // never exposed before SHIPPED; a lookup failure just omits the link.
-    const danfeUrl = owned.status === 'SHIPPED' || owned.status === 'DELIVERED'
+    // Expose the DANFE link for any paid order once the NF-e is authorized
+    // (fix-order-page-invoice-notice); a lookup failure just omits the link.
+    const danfeUrl = (PAID_ORDER_STATUSES as readonly string[]).includes(owned.status)
       ? await FiscalService.authorizedDanfeUrl(id).catch((err) => {
           logError('order.service', `authorizedDanfeUrl failed for order ${id}`, err);
           return null;

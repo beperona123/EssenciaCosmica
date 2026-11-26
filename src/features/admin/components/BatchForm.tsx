@@ -33,6 +33,55 @@ export const batchSchema = z.object({
 
 export type BatchFormValues = z.infer<typeof batchSchema>;
 
+const SAO_PAULO_TIMEZONE = 'America/Sao_Paulo';
+
+function formatSaoPauloParts(date: Date): { year: string; month: string; day: string; hour: string; minute: string; second: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: SAO_PAULO_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const pick = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '00';
+  return {
+    year: pick('year'),
+    month: pick('month'),
+    day: pick('day'),
+    hour: pick('hour'),
+    minute: pick('minute'),
+    second: pick('second'),
+  };
+}
+
+/** Converts a stored UTC instant (ISO string) into a `datetime-local` value in `America/Sao_Paulo`. */
+export function toSaoPauloDatetimeLocal(value?: string | null): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const p = formatSaoPauloParts(date);
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+/** Converts a `datetime-local` wall-clock string in `America/Sao_Paulo` back to a UTC ISO string. */
+export function fromSaoPauloDatetimeLocal(value?: string | null): string {
+  if (!value) return '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value.trim());
+  if (!match) {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? value : parsed.toISOString();
+  }
+  const [, y, m, d, hh, mm, ss = '00'] = match;
+  const utcGuess = Date.UTC(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), Number(ss));
+  const sp = formatSaoPauloParts(new Date(utcGuess));
+  const spAsUtc = Date.UTC(Number(sp.year), Number(sp.month) - 1, Number(sp.day), Number(sp.hour), Number(sp.minute), Number(sp.second));
+  const offsetMs = spAsUtc - utcGuess;
+  return new Date(utcGuess - offsetMs).toISOString();
+}
+
 const STATUS_OPTIONS = [
   { value: 'DRAFT', label: 'Rascunho' },
   { value: 'PRE_SALE', label: 'Pré-venda' },
@@ -70,9 +119,7 @@ export function BatchForm({
       availableQuantity: initialData?.availableQuantity ?? 1,
       preSalePrice: initialData?.preSalePrice ?? '',
       regularPrice: initialData?.regularPrice ?? 0,
-      launchDate: initialData?.launchDate
-        ? new Date(initialData.launchDate).toISOString().slice(0, 16)
-        : '',
+      launchDate: toSaoPauloDatetimeLocal(initialData?.launchDate),
       status: initialData?.status ?? 'DRAFT',
     },
   });
@@ -80,9 +127,16 @@ export function BatchForm({
   const currentStatus = useWatch({ control: form.control, name: 'status' }) ?? initialData?.status ?? 'DRAFT';
   const isPreSale = currentStatus === 'PRE_SALE';
 
+  const handleValidSubmit = (data: BatchFormValues) => {
+    onSubmit({
+      ...data,
+      launchDate: data.launchDate ? fromSaoPauloDatetimeLocal(data.launchDate) : '',
+    });
+  };
+
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5 max-w-2xl">
+      <form onSubmit={form.handleSubmit(handleValidSubmit)} className="space-y-5 max-w-2xl">
 
         {/* Produto */}
         <FormField
