@@ -602,3 +602,23 @@ describe('POST /api/orders — five units per product (fix-cart-reservation-hoar
   });
 });
 
+describe('POST /api/orders — malformed JSON body (fix-api-malformed-json-400)', () => {
+  it('returns 400 VALIDATION_ERROR with pt-BR copy when the request body is not valid JSON', async () => {
+    const { token } = await customer();
+
+    const res = await orderPOST(
+      new NextRequest('http://localhost/api/orders', {
+        method: 'POST',
+        headers: { cookie: `accessToken=${token}`, 'content-type': 'application/json' },
+        body: '{invalid-json',
+      }),
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'Corpo da requisição inválido.',
+      code: 'VALIDATION_ERROR',
+    });
+  });
+});
+
