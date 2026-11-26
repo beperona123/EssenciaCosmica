@@ -213,6 +213,27 @@ describe('GET /api/products/[ref] (DB integration)', () => {
     expect(res.status).toBe(404);
   });
 
+  it('returns 404 NOT_FOUND (never 500) without querying the database for a NUL-byte ref', async () => {
+    const productOrm = db.orm.public.Product;
+    const originalWhere = productOrm.where;
+    let whereCalls = 0;
+    productOrm.where = ((...args: Parameters<typeof originalWhere>) => {
+      whereCalls += 1;
+      return originalWhere.apply(productOrm, args);
+    }) as typeof originalWhere;
+    try {
+      const res = await productGET(new NextRequest('http://localhost/api/products/a%00b'), {
+        params: Promise.resolve({ ref: 'a\0b' }),
+      });
+      expect(res.status).toBe(404);
+      const body = await res.json();
+      expect(body).toEqual({ error: 'Produto não encontrado.', code: 'NOT_FOUND' });
+      expect(whereCalls).toBe(0);
+    } finally {
+      productOrm.where = originalWhere;
+    }
+  });
+
   it('applies the same price/state rules as the list', async () => {
     const productId = await seedProduct();
     await seedBatch(productId, { status: 'PRE_SALE', preSalePrice: '45.00', regularPrice: '90.00' });

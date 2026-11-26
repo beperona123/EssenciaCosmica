@@ -41,6 +41,12 @@ describe('/produtos/[slug] server page', () => {
     const el = await Page(params('nope'));
     expect(el.type).toBe(ProductNotFound);
   });
+
+  it('renders the not-found state without querying or caching when the slug contains a NUL byte', async () => {
+    const el = await Page(params('a\0b'));
+    expect(el.type).toBe(ProductNotFound);
+    expect(getStorefrontProduct).not.toHaveBeenCalled();
+  });
 });
 
 describe('/produtos/[slug] generateMetadata', () => {
@@ -84,5 +90,11 @@ describe('/produtos/[slug] generateMetadata', () => {
     getStorefrontProduct.mockResolvedValue(null);
     const md = await generateMetadata(params('nope'));
     expect(md.title).toContain('Produto não encontrado');
+  });
+
+  it('returns generic metadata without querying or caching when the slug contains a NUL byte', async () => {
+    const md = await generateMetadata(params('a\0b'));
+    expect(md.title).toContain('Produto não encontrado');
+    expect(getStorefrontProduct).not.toHaveBeenCalled();
   });
 });

@@ -2,10 +2,20 @@
 export const RESERVED_SLUGS: readonly string[] = ['nao-encontrado'];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PLAUSIBLE_PRODUCT_REF = /^[a-zA-Z0-9_-]{1,200}$/;
 
 /** Whether `value` has the shape of a UUID (a legacy product id in a URL). */
 export function isUuidShaped(value: string): boolean {
   return UUID.test(value);
+}
+
+/**
+ * Whether `value` can be a product slug (`[a-z0-9-]+`), UUID, or legacy id (`[a-zA-Z0-9_-]+`).
+ * Rejects NUL bytes, control characters, whitespace, path syntax, and overlong strings before
+ * they reach Postgres (`22021` UTF8 0x00 error) or create junk Next `'use cache'` tags/entries.
+ */
+export function isPlausibleProductRef(value: string): boolean {
+  return PLAUSIBLE_PRODUCT_REF.test(value);
 }
 
 /**
