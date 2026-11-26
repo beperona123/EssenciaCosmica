@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
+import { connection } from 'next/server';
 import { ProductDetailPage } from '@/features/products/pages/ProductDetailPage';
 import { ProductNotFound } from '@/features/products/pages/ProductNotFound';
 import { publicAppUrl } from '@/lib/env';
@@ -35,11 +37,20 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function Page({ params }: PageProps) {
+async function ProductPageContent({ params }: PageProps) {
+  await connection();
   const { slug } = await params;
   const product = isPlausibleProductRef(slug) ? await getStorefrontProduct(slug) : null;
   // Not `notFound()`: it crashes React's streamed (PPR) render here. `src/proxy.ts` answers
   // 404 for unknown references before this renders, so this branch only serves the not-found UI.
   if (!product) return <ProductNotFound />;
   return <ProductDetailPage product={product} />;
+}
+
+export default function Page({ params }: PageProps) {
+  return (
+    <Suspense fallback={<main className="min-h-screen" aria-busy="true" />}>
+      <ProductPageContent params={params} />
+    </Suspense>
+  );
 }

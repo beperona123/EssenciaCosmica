@@ -1,10 +1,13 @@
 /** @jest-environment node */
+import { Suspense } from 'react';
 const getStorefrontProduct = jest.fn();
 const listStorefrontProducts = jest.fn();
 jest.mock('@/services/products/storefront-product.service', () => ({
   getStorefrontProduct: (...a: unknown[]) => getStorefrontProduct(...a),
   listStorefrontProducts: (...a: unknown[]) => listStorefrontProducts(...a),
 }));
+const connection = jest.fn().mockResolvedValue(undefined);
+jest.mock('next/server', () => ({ connection: () => connection() }));
 const publicAppUrl = jest.fn();
 jest.mock('@/lib/env', () => ({ publicAppUrl: () => publicAppUrl() }));
 jest.mock('@/features/products/pages/ProductNotFound', () => ({ ProductNotFound: () => null }));
@@ -23,27 +26,42 @@ const detail = (over: Record<string, unknown> = {}) => ({
 });
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
 
+async function renderContent(slug: string) {
+  const shell = Page(params(slug));
+  const Content = shell.props.children.type;
+  return Content(shell.props.children.props);
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   publicAppUrl.mockReturnValue('https://essenciacosmica.example');
 });
 
 describe('/produtos/[slug] server page', () => {
-  it('renders the product read from the cached catalog', async () => {
+  it('streams params and runtime data access inside a <Suspense> boundary', () => {
+    const reqParams = params('desejo');
+    const el = Page(reqParams);
+    expect(el.type).toBe(Suspense);
+    expect(el.props.children.props.params).toBe(reqParams.params);
+    expect(getStorefrontProduct).not.toHaveBeenCalled();
+  });
+
+  it('renders the product read from the cached catalog inside Suspense', async () => {
     getStorefrontProduct.mockResolvedValue(detail());
-    const el = await Page(params('desejo'));
+    const el = await renderContent('desejo');
+    expect(connection).toHaveBeenCalled();
     expect(getStorefrontProduct).toHaveBeenCalledWith('desejo');
     expect(el.props.product.name).toBe('Desejo');
   });
 
   it('renders the not-found state for an unknown slug (the proxy sets the 404 status)', async () => {
     getStorefrontProduct.mockResolvedValue(null);
-    const el = await Page(params('nope'));
+    const el = await renderContent('nope');
     expect(el.type).toBe(ProductNotFound);
   });
 
   it('renders the not-found state without querying or caching when the slug contains a NUL byte', async () => {
-    const el = await Page(params('a\0b'));
+    const el = await renderContent('a\0b');
     expect(el.type).toBe(ProductNotFound);
     expect(getStorefrontProduct).not.toHaveBeenCalled();
   });
