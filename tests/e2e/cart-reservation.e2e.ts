@@ -6,6 +6,7 @@ import { db } from '../../src/prisma/db';
 import { testCategoryId } from './category-fixture';
 import { VALID_CPF } from './buyer-fixtures';
 import { gotoUntilConverged } from './cache-convergence';
+import { expectHydrated } from './hydration';
 
 const RUN = crypto.randomUUID().slice(0, 8);
 const PRODUCT_NAME = `Reserva E2E ${RUN}`;
@@ -51,6 +52,8 @@ async function gotoProduct(page: Page, productId: string): Promise<void> {
   await gotoUntilConverged(page, `/produtos/${productId}`, (opts) =>
     expect(page.getByRole('button', { name: /Adicionar ao carrinho|Comprar agora/ }).first()).toBeVisible(opts),
   );
+  // Server-rendered buttons do nothing until React hydrates them: a click before that is lost.
+  await expectHydrated(page.getByRole('button', { name: /Adicionar ao carrinho|Comprar agora/ }).first());
 }
 
 /**
