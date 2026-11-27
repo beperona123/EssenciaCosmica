@@ -22,7 +22,7 @@ async function settle(page: Page, landmark: ReturnType<Page['getByText']>) {
   await expect
     .poll(() => page.evaluate(() => {
       // The header fades in on its own timer (home: after the hero reveal), outside <main>.
-      const roots = [document.querySelector('main'), ...document.querySelectorAll('header')];
+      const roots = [document.querySelector('main'), ...[...document.querySelectorAll('header')].filter((h) => h.checkVisibility())];
       return Math.min(...roots.map((root) => {
         let opacity = 1;
         for (let el: Element | null = root; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
