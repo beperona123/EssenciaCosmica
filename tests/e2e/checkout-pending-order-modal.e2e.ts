@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
+import { expectHydrated } from './hydration';
 import type { Page } from '@playwright/test';
 import { registerCustomer, seedAddress, seedProduct, seedShippingRule, placeOrder } from './buyer-fixtures';
 
@@ -30,6 +31,8 @@ async function buyerWithPendingOrderAtCheckout(page: Page, tag: string) {
   const order = await placeOrderRetrying(page, addressId, pendingProduct);
 
   await page.goto(`/produtos/${nextProduct}`);
+  // Server-rendered: a click before hydration is lost (see fix-e2e-cart-reservation-flake).
+  await expectHydrated(page.getByRole('button', { name: 'Comprar agora' }));
   await page.getByRole('button', { name: 'Comprar agora' }).click();
   await expect(page).toHaveURL(/\/carrinho$/);
   await expect(page.getByRole('button', { name: 'Realizar Pagamento' })).toBeEnabled({ timeout: 15000 });

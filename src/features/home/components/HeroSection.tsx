@@ -66,7 +66,7 @@ export function HeroSection({ featured = null }: { featured?: FeaturedProduct | 
         {/* Product Image: full width, stuck to bottom, smaller than screen height (e.g., 85vh) */}
         <div className="hidden md:block relative w-full h-[95svh]">
           <Image
-            src="/images/ref_frame_final.png"
+            src="/images/hero_desejo_desktop.webp"
             alt="Essência Cósmica Desejo"
             fill
             sizes="100vw"
@@ -84,7 +84,7 @@ export function HeroSection({ featured = null }: { featured?: FeaturedProduct | 
         {/* Mobile Background Image */}
         <div className="block md:hidden relative w-full h-[95svh]">
           <Image
-            src="/images/ref_frame_final_mobile.png"
+            src="/images/hero_desejo_mobile.webp"
             alt="Essência Cósmica Desejo"
             fill
             sizes="100vw"

@@ -3,6 +3,7 @@ import { test, expect } from './fixtures';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 import type { Page } from '@playwright/test';
+import { expectHydrated } from './hydration';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -80,14 +81,27 @@ test.describe('Admin Layout & Dashboard', () => {
   test('"Novo Produto" shows the loading state before the form', async ({ page }) => {
     const email = await createAdmin();
     await signIn(page, email);
+    // Hold the page itself until after the click: Next 16 prefetches the link's whole `__PAGE__`
+    // segment (or the full route), and a cached page navigates with no loading state at all.
+    // Only the route tree passes freely, so the loading boundary can still render.
+    let releasePrefetch!: () => void;
+    const clicked = new Promise<void>((resolve) => { releasePrefetch = resolve; });
+    await page.route('**/admin/products/new**', async (route) => {
+      const headers = route.request().headers();
+      if (headers['next-router-prefetch'] === '1') {
+        if (headers['next-router-segment-prefetch'] !== '/_tree') await clicked;
+      } else {
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      await route.continue().catch(() => {});
+    });
     await page.goto('/admin/products');
     await stillAnimations(page);
-
-    await page.route('**/admin/products/new**', async (route) => {
-      if (route.request().headers()['next-router-prefetch'] !== '1') await new Promise((r) => setTimeout(r, 1500));
-      await route.continue();
-    });
-    await page.getByRole('link', { name: '+ Novo Produto' }).click();
+    // A click before hydration is a document navigation, which never renders the client loading state.
+    const newProduct = page.getByRole('link', { name: '+ Novo Produto' });
+    await expectHydrated(newProduct);
+    await newProduct.click();
+    releasePrefetch();
     await expect(page.getByRole('status').filter({ hasText: 'Carregando…' })).toBeVisible();
     await expect(page).toHaveURL(/\/admin\/products\/new$/, { timeout: 15000 });
   });

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
+import { expectHydrated } from './hydration';
 import { db } from '../../src/prisma/db';
 import { registerCustomer, seedProduct, seedShippingRule } from './buyer-fixtures';
 
@@ -30,6 +31,8 @@ test.describe('Checkout coupon feedback (checkout-coupon-feedback)', () => {
     await seedMinimumCoupon(code);
 
     await page.goto(`/produtos/${productId}`);
+    // Server-rendered: a click before hydration is lost (see fix-e2e-cart-reservation-flake).
+    await expectHydrated(page.getByRole('button', { name: 'Comprar agora' }));
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
     await expect(page.getByRole('button', { name: 'Realizar Pagamento' })).toBeEnabled({ timeout: 15000 });

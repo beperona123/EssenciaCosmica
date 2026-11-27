@@ -21,10 +21,13 @@ async function settle(page: Page, landmark: ReturnType<Page['getByText']>) {
   await expect(landmark).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => {
-      const main = document.querySelector('main');
-      let opacity = 1;
-      for (let el: Element | null = main; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
-      return opacity;
+      // The header fades in on its own timer (home: after the hero reveal), outside <main>.
+      const roots = [document.querySelector('main'), ...[...document.querySelectorAll('header')].filter((h) => h.checkVisibility())];
+      return Math.min(...roots.map((root) => {
+        let opacity = 1;
+        for (let el: Element | null = root; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
+        return opacity;
+      }));
     }))
     .toBe(1);
   // …and for every finite entrance animation (framer-motion runs on WAAPI) to finish, so axe

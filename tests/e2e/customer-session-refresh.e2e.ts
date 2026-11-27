@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { test, expect, CONSENT_COOKIE } from './fixtures';
 import { gotoUntilConverged } from './cache-convergence';
+import { expectHydrated } from './hydration';
 import {
   registerCustomer,
   seedAddress,
@@ -60,6 +61,8 @@ test.describe('Customer session API refresh on access token expiry', () => {
     await gotoUntilConverged(page, `/produtos/${productId}`, (opts) =>
       expect(page.getByRole('button', { name: 'Comprar agora' })).toBeVisible(opts),
     );
+    // Server-rendered: a click before hydration is lost.
+    await expectHydrated(page.getByRole('button', { name: 'Comprar agora' }));
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
 
@@ -100,6 +103,8 @@ test.describe('Customer session revoked (both cookies gone) with a pending order
     await gotoUntilConverged(page, `/produtos/${productId}`, (opts) =>
       expect(page.getByRole('button', { name: 'Comprar agora' })).toBeVisible(opts),
     );
+    // Server-rendered: a click before hydration is lost.
+    await expectHydrated(page.getByRole('button', { name: 'Comprar agora' }));
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
     const payButton = page.getByRole('button', { name: 'Realizar Pagamento' });
