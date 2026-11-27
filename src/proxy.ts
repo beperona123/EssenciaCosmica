@@ -17,6 +17,7 @@ import { isNeverCachePageRoute, setNeverCacheHeaders } from '@/lib/cache/never-c
 import type { SessionRealm } from '@/lib/auth/jwt';
 import { isUuidShaped } from '@/lib/products/slug';
 import { logError } from '@/lib/log';
+import { resolveMediaRewriteDestination } from '@/lib/mediaRewrites';
 import { isStoreLaunched } from '@/services/config/store-config.service';
 
 const HEALTH_PREFIX = '/api/health';
@@ -43,6 +44,40 @@ const NOT_FOUND_RENDER_HEADER = 'x-product-not-found-render';
 const CLIENT_IP_HEADERS = ['x-forwarded-for', 'cf-connecting-ip'];
 const ORIGIN_VERIFY_HEADER = 'x-origin-verify';
 const API_PREFIX = '/api';
+const INTERNAL_IMAGE_PREFIXES = ['/images/', '/illustrations/', '/brand/', '/tarot/'] as const;
+/**
+ * Next.js `next-server` injects only these four socket/server forwarding headers when dispatching an
+ * internal `MockedRequest` (`headers: {}`) through `proxy.ts`. Every external HTTP/Cloudflare/Railway
+ * request carries additional headers (`host`, `x-railway-request-id`, `cf-connecting-ip`, `user-agent`,
+ * `accept`, `cookie`, `x-origin-verify`, or `x-forwarded-proto: https`).
+ */
+const INTERNAL_IMAGE_ALLOWED_HEADERS = new Set([
+  'x-forwarded-for',
+  'x-forwarded-host',
+  'x-forwarded-port',
+  'x-forwarded-proto',
+]);
+
+/**
+ * Next.js Image Optimizer fetches `public/` assets through an in-process `MockedRequest`
+ * (`method: 'GET'`, initial `headers: {}`, enriched by `next-server` with at most internal HTTP
+ * forwarding headers). Allow only those exact subrequests before Edge Origin Lock and admin/dev-tool
+ * IP gating; any external or proxy-forwarded request carries client/ingress headers (`host`,
+ * `x-railway-request-id`, `cf-connecting-ip`, `user-agent`, `accept`, `x-forwarded-proto: https`)
+ * and stays behind `Edge Origin Lock` (`403`).
+ */
+function isInternalImageSubrequest(request: NextRequest): boolean {
+  if (request.method !== 'GET') return false;
+  const { pathname } = request.nextUrl;
+  if (!INTERNAL_IMAGE_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return false;
+  if (!STATIC_FILE.test(pathname) || pathname.includes('..') || pathname.includes('\\')) return false;
+  const proto = request.headers.get('x-forwarded-proto');
+  if (proto !== null && proto !== 'http') return false;
+  for (const key of request.headers.keys()) {
+    if (!INTERNAL_IMAGE_ALLOWED_HEADERS.has(key.toLowerCase())) return false;
+  }
+  return true;
+}
 
 /**
  * The proxy's own fetches go back through the public URL, so in staging/production they hit
@@ -217,6 +252,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  if (isInternalImageSubrequest(request)) {
+    return NextResponse.next();
+  }
+
   const isCronRoute = pathname === CRON_PREFIX || pathname.startsWith(`${CRON_PREFIX}/`);
   const tier = process.env.APP_ENV?.trim();
   const isEdgeLockedTier = tier === 'staging' || tier === 'production';
@@ -266,6 +305,13 @@ export async function proxy(request: NextRequest) {
   // already gets, so no response reveals whether the admin area exists.
   if (requiresAdmin && !isAllowedAdminIp(getClientIp(request))) {
     return new NextResponse('Not Found', { status: 404 });
+  }
+
+  if (pathname.startsWith('/media/')) {
+    const mediaDestination = resolveMediaRewriteDestination(pathname, process.env);
+    if (mediaDestination) {
+      return NextResponse.rewrite(new URL(mediaDestination));
+    }
   }
 
   if (!requiresAdmin && !isProtectedRoute && STATIC_FILE.test(pathname)) {

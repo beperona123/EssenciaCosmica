@@ -54,6 +54,12 @@ jest.mock('next/server', () => {
       if (status) r.status = status;
       return r;
     }
+    static rewrite(url: URL | string) {
+      const r = new MockNextResponse();
+      r.kind = 'rewrite';
+      r.url = String(url);
+      return r;
+    }
   }
   return { NextResponse: MockNextResponse };
 });
@@ -102,6 +108,23 @@ function makeRequest(
   const cookieHeader = Object.entries(cookies).map(([name, value]) => `${name}=${value}`).join('; ');
   if (cookieHeader) headers.set('cookie', cookieHeader);
   return {
+    method: 'GET',
+    nextUrl: { pathname, search, searchParams },
+    url: `https://example.com${path}`,
+    cookies: new RequestCookies(headers),
+    headers,
+  } as unknown as Parameters<typeof proxy>[0];
+}
+
+function makeInternalImageRequest(
+  path: string,
+  extraHeaders?: Record<string, string>,
+  method: string = 'GET',
+) {
+  const { pathname, search, searchParams } = new URL(path, 'https://example.com');
+  const headers = new Headers(extraHeaders);
+  return {
+    method,
     nextUrl: { pathname, search, searchParams },
     url: `https://example.com${path}`,
     cookies: new RequestCookies(headers),
@@ -1118,6 +1141,123 @@ describe('proxy route gating', () => {
 
       expect(res.kind).toBe('response');
       expect(res.status).toBe(403);
+    });
+  });
+
+  describe('internal Next.js image optimizer subrequests & runtime /media/* rewrite', () => {
+    const ORIGINAL_MEDIA_ORIGIN = process.env.MEDIA_ORIGIN_URL;
+    const HASH_MEDIA_PATH = `/media/${'a'.repeat(64)}.webp`;
+
+    afterEach(() => {
+      if (ORIGINAL_MEDIA_ORIGIN === undefined) delete process.env.MEDIA_ORIGIN_URL;
+      else process.env.MEDIA_ORIGIN_URL = ORIGINAL_MEDIA_ORIGIN;
+    });
+
+    it.each([
+      '/images/hero_desejo_desktop.webp',
+      '/illustrations/snakes_v1.png',
+      '/brand/icon-192.png',
+      '/tarot/tarot_background.png',
+    ])(
+      'allows internal GET MockedRequest (empty or next-server local forwarding headers) for %s without X-Origin-Verify or admin IP in production',
+      async (path) => {
+        process.env.APP_ENV = 'production';
+        delete process.env.ADMIN_IP_ALLOWLIST;
+        isStoreLaunched.mockResolvedValue(false);
+        isRemotePreviewEnabled.mockReturnValue(true);
+
+        const bareRes = (await proxy(makeInternalImageRequest(path))) as unknown as { kind: string };
+        expect(bareRes.kind).toBe('next');
+
+        const nextServerRes = (await proxy(
+          makeInternalImageRequest(path, {
+            'x-forwarded-for': '127.0.0.1',
+            'x-forwarded-host': '127.0.0.1:3000',
+            'x-forwarded-port': '3000',
+            'x-forwarded-proto': 'http',
+          }),
+        )) as unknown as { kind: string };
+        expect(nextServerRes.kind).toBe('next');
+      },
+    );
+
+    it.each([
+      ['host', 'lojaessenciacosmica.com.br'],
+      ['x-forwarded-proto', 'https'],
+      ['cf-connecting-ip', '203.0.113.10'],
+      ['x-railway-request-id', 'req-123'],
+      ['user-agent', 'curl/8.0'],
+      ['accept', 'image/webp,*/*'],
+      ['cookie', 'session=abc'],
+      ['x-origin-verify', 'wrong-secret'],
+    ])(
+      'still refuses /images/hero_desejo_desktop.webp with 403 when %s header is present without valid X-Origin-Verify',
+      async (headerName, headerValue) => {
+        process.env.APP_ENV = 'production';
+        const res = (await proxy(
+          makeInternalImageRequest('/images/hero_desejo_desktop.webp', { [headerName]: headerValue }),
+        )) as unknown as { status: number };
+        expect(res.status).toBe(403);
+      },
+    );
+
+    it('refuses external Railway/Cloudflare requests with x-forwarded-for + host/x-railway-request-id when X-Origin-Verify is absent', async () => {
+      process.env.APP_ENV = 'production';
+      const res = (await proxy(
+        makeInternalImageRequest('/images/hero_desejo_desktop.webp', {
+          host: 'app-prod.up.railway.app',
+          'x-forwarded-for': '203.0.113.10',
+          'x-forwarded-proto': 'https',
+          'x-railway-request-id': 'req-rail-123',
+        }),
+      )) as unknown as { status: number };
+      expect(res.status).toBe(403);
+    });
+
+    it('still refuses non-GET headerless requests to /images/* with 403', async () => {
+      process.env.APP_ENV = 'production';
+      const res = (await proxy(
+        makeInternalImageRequest('/images/hero_desejo_desktop.webp', undefined, 'POST'),
+      )) as unknown as { status: number };
+      expect(res.status).toBe(403);
+    });
+
+    it('never bypasses Edge Origin Lock for /tarot/config or non-public-image routes even without headers', async () => {
+      process.env.APP_ENV = 'production';
+      for (const path of ['/tarot/config', '/api/orders', '/admin', '/produtos', HASH_MEDIA_PATH]) {
+        const res = (await proxy(makeInternalImageRequest(path))) as unknown as { status: number };
+        expect(res.status).toBe(403);
+      }
+    });
+
+    it.each(['staging', 'production'] as const)(
+      'rewrites verified %s /media/<sha256>.<ext> requests to runtime MEDIA_ORIGIN_URL',
+      async (tier) => {
+        process.env.APP_ENV = tier;
+        process.env.MEDIA_ORIGIN_URL = 'https://media.lojaessenciacosmica.com.br';
+
+        const res = (await proxy(makeRequest(HASH_MEDIA_PATH))) as unknown as { kind: string; url?: string };
+        expect(res.kind).toBe('rewrite');
+        expect(res.url).toBe(`https://media.lojaessenciacosmica.com.br${HASH_MEDIA_PATH}`);
+      },
+    );
+
+    it('keeps /media/* behind Edge Origin Lock when X-Origin-Verify is missing', async () => {
+      process.env.APP_ENV = 'production';
+      process.env.MEDIA_ORIGIN_URL = 'https://media.lojaessenciacosmica.com.br';
+
+      const res = (await proxy(
+        makeRequest(HASH_MEDIA_PATH, {}, DISALLOWED_IP, { 'x-origin-verify': null }),
+      )) as unknown as { status: number };
+      expect(res.status).toBe(403);
+    });
+
+    it('falls through to NextResponse.next when MEDIA_ORIGIN_URL is unset in production', async () => {
+      process.env.APP_ENV = 'production';
+      delete process.env.MEDIA_ORIGIN_URL;
+
+      const res = (await proxy(makeRequest(HASH_MEDIA_PATH))) as unknown as { kind: string };
+      expect(res.kind).toBe('next');
     });
   });
 });
