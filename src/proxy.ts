@@ -245,6 +245,29 @@ async function renderProductNotFound(request: NextRequest): Promise<NextResponse
   }
 }
 
+// The media origin (R2 custom domain) sits behind Cloudflare too and rejects
+// requests carrying edge headers such as CF-Connecting-IP (error 1000 -> 403).
+// Next deletes every inbound header not listed here before proxying, so only
+// content negotiation and cache validators reach the bucket; cookies and the
+// origin-verify secret never leave the app.
+const MEDIA_REWRITE_HEADER_ALLOWLIST = [
+  'accept',
+  'accept-encoding',
+  'if-none-match',
+  'if-modified-since',
+  'range',
+  'user-agent',
+] as const;
+
+function buildMediaRewriteHeaders(incoming: Headers): Headers {
+  const headers = new Headers();
+  for (const name of MEDIA_REWRITE_HEADER_ALLOWLIST) {
+    const value = incoming.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  return headers;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -310,7 +333,9 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith('/media/')) {
     const mediaDestination = resolveMediaRewriteDestination(pathname, process.env);
     if (mediaDestination) {
-      return NextResponse.rewrite(new URL(mediaDestination));
+      return NextResponse.rewrite(new URL(mediaDestination), {
+        request: { headers: buildMediaRewriteHeaders(request.headers) },
+      });
     }
   }
 
