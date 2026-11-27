@@ -1,4 +1,4 @@
-import { mediaRewrites } from './mediaRewrites';
+import { mediaRewrites, resolveMediaOrigin, resolveMediaRewriteDestination } from './mediaRewrites';
 
 /**
  * The app never serves `/media/*` directly. When `MEDIA_ORIGIN_URL` (the R2 custom domain)
@@ -70,4 +70,47 @@ describe('mediaRewrites', () => {
       expect(mediaRewrites(source)).toEqual([]);
     },
   );
+});
+
+describe('resolveMediaOrigin & resolveMediaRewriteDestination', () => {
+  const HASH_JPG = `/media/${'a'.repeat(64)}.jpg`;
+
+  it('resolves MEDIA_ORIGIN_URL without trailing slashes across tiers', () => {
+    expect(
+      resolveMediaOrigin({
+        APP_ENV: 'production',
+        MEDIA_ORIGIN_URL: 'https://media.lojaessenciacosmica.com.br///',
+      }),
+    ).toBe('https://media.lojaessenciacosmica.com.br');
+  });
+
+  it('falls back to the local S3 bucket origin only in dev', () => {
+    expect(resolveMediaOrigin(DEV)).toBe('http://localhost:9000/essencia-media-dev');
+    expect(resolveMediaOrigin({ ...DEV, APP_ENV: 'staging' })).toBeNull();
+    expect(resolveMediaOrigin({ ...DEV, APP_ENV: 'production' })).toBeNull();
+  });
+
+  it('computes runtime rewrite destination for /media/<sha256>.<ext> when MEDIA_ORIGIN_URL is set', () => {
+    expect(
+      resolveMediaRewriteDestination(HASH_JPG, {
+        APP_ENV: 'production',
+        MEDIA_ORIGIN_URL: 'https://media.lojaessenciacosmica.com.br/',
+      }),
+    ).toBe(`https://media.lojaessenciacosmica.com.br${HASH_JPG}`);
+  });
+
+  it('computes dev bucket destination without dropping the bucket path segment', () => {
+    expect(resolveMediaRewriteDestination(HASH_JPG, DEV)).toBe(
+      `http://localhost:9000/essencia-media-dev${HASH_JPG}`,
+    );
+  });
+
+  it('returns null for non-media, empty, or traversal paths, or when no media origin is configured', () => {
+    const prodEnv = { APP_ENV: 'production', MEDIA_ORIGIN_URL: 'https://media.lojaessenciacosmica.com.br' };
+    expect(resolveMediaRewriteDestination('/images/hero_desejo_desktop.webp', prodEnv)).toBeNull();
+    expect(resolveMediaRewriteDestination('/media', prodEnv)).toBeNull();
+    expect(resolveMediaRewriteDestination('/media/', prodEnv)).toBeNull();
+    expect(resolveMediaRewriteDestination('/media/../secret.jpg', prodEnv)).toBeNull();
+    expect(resolveMediaRewriteDestination(HASH_JPG, { APP_ENV: 'production' })).toBeNull();
+  });
 });
