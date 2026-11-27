@@ -54,10 +54,11 @@ jest.mock('next/server', () => {
       if (status) r.status = status;
       return r;
     }
-    static rewrite(url: URL | string) {
+    static rewrite(url: URL | string, init?: { request?: { headers?: Headers } }) {
       const r = new MockNextResponse();
       r.kind = 'rewrite';
       r.url = String(url);
+      r.init = init;
       return r;
     }
   }
@@ -1241,6 +1242,24 @@ describe('proxy route gating', () => {
         expect(res.url).toBe(`https://media.lojaessenciacosmica.com.br${HASH_MEDIA_PATH}`);
       },
     );
+
+    it('forwards only content-negotiation and cache headers to the media origin', async () => {
+      process.env.APP_ENV = 'production';
+      process.env.MEDIA_ORIGIN_URL = 'https://media.lojaessenciacosmica.com.br';
+
+      const res = (await proxy(
+        makeRequest(HASH_MEDIA_PATH, { session: 'secret' }, ALLOWED_IP, {
+          accept: 'image/avif,image/webp',
+          'if-none-match': '"etag"',
+          'cdn-loop': 'cloudflare',
+          'cf-ray': 'abc',
+        }),
+      )) as unknown as NextRes;
+
+      const forwarded = res.init?.request?.headers;
+      expect(forwarded).toBeDefined();
+      expect([...forwarded!.keys()].sort()).toEqual(['accept', 'if-none-match']);
+    });
 
     it('keeps /media/* behind Edge Origin Lock when X-Origin-Verify is missing', async () => {
       process.env.APP_ENV = 'production';
