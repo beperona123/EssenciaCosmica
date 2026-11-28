@@ -112,7 +112,7 @@ describe('PublicHeader menu state and drawer texture', () => {
 
   it('preloads the drawer paper texture', () => {
     render(<PublicHeader />);
-    expect(document.head.querySelector('link[rel="preload"][href="/images/cloth_tile_texture.png"]')).not.toBeNull();
+    expect(document.head.querySelector('link[rel="preload"][href="/images/cloth_tile_texture.webp"]')).not.toBeNull();
   });
 });
 

@@ -13,11 +13,11 @@ import { useCartStore } from '@/store/useCartStore';
 import { preload } from 'react-dom';
 
 // M-05: the cart drawer's paper; fetched with the page so its first open is never black.
-const DRAWER_TEXTURE_SRC = '/images/cloth_tile_texture.png';
+const DRAWER_TEXTURE_SRC = '/images/cloth_tile_texture.webp';
 
 function HeaderBackground() {
   return (
-    // The torn edge of tile_top.png sits at 11-14% of the image height. Drawn at the window height it
+    // The torn edge of tile_top.webp sits at 11-14% of the image height. Drawn at the window height it
     // sank lower on tall screens; `--header-paper-h` (globals.css) fixes it per device, and the cart
     // panel starts below the matching `--header-edge-bottom`.
     <div
@@ -27,7 +27,7 @@ function HeaderBackground() {
       <div
         className="w-full h-full"
         style={{
-          backgroundImage: "url('/images/tile_top.png')",
+          backgroundImage: "url('/images/tile_top.webp')",
           backgroundRepeat: "repeat-x",
           backgroundPosition: "top center",
           backgroundSize: "auto 100%"

@@ -1,10 +1,10 @@
 import type React from 'react';
 
-export const BOTTOM_PAPER_SRC = '/images/tile_bottom.png';
+export const BOTTOM_PAPER_SRC = '/images/tile_bottom.webp';
 
 /**
  * `storefront-header-seams-and-menus` C1: the bottom torn paper drawn with the
- * header paper's geometry (tile_top.png at `auto var(--header-paper-h)`, top
+ * header paper's geometry (tile_top.webp at `auto var(--header-paper-h)`, top
  * center), so both tears meet at every viewport. The second layer continues
  * with the tile's solid part (source row 300 placed at the paper height) on
  * taller viewports. No background colour: above the tear the tile is

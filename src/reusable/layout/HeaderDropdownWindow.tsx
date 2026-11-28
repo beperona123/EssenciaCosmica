@@ -77,7 +77,7 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter, with
                   <div
                     className="absolute inset-0 z-0 pointer-events-none"
                     style={{
-                      backgroundImage: "url('/images/cloth_tile_texture.png')",
+                      backgroundImage: "url('/images/cloth_tile_texture.webp')",
                       backgroundRepeat: "repeat",
                       backgroundSize: "600px"
                     }}

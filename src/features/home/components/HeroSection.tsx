@@ -17,7 +17,7 @@ export function HeroSection({ featured = null }: { featured?: FeaturedProduct | 
   const [isBottomPaperRemoved, setIsBottomPaperRemoved] = useState(false);
   const [isWebGLReady, setIsWebGLReady] = useState(false);
 
-  const bottomCanvas = useHeroTexture("/images/tile_bottom.png");
+  const bottomCanvas = useHeroTexture("/images/tile_bottom.webp");
 
   useEffect(() => {
     // Force scroll to top on page reload

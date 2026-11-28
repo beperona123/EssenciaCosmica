@@ -209,7 +209,7 @@ export function RoughDrawer({ isOpen, onClose, placement, label, onOverlayEnter,
             >
               <div
                 className="absolute inset-0"
-                style={{ backgroundImage: "url('/images/cloth_tile_texture.png')", backgroundRepeat: 'repeat', backgroundSize: '600px' }}
+                style={{ backgroundImage: "url('/images/cloth_tile_texture.webp')", backgroundRepeat: 'repeat', backgroundSize: '600px' }}
               />
               <div className="absolute inset-0 bg-surface-container/80 mix-blend-multiply" />
             </div>

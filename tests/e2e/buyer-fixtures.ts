@@ -75,7 +75,7 @@ export async function seedProduct(name: string): Promise<string> {
     await db.orm.public.ProductMedia.create({
       id: crypto.randomUUID(),
       productId,
-      url: '/images/tile_bottom.png',
+      url: '/images/tile_bottom.webp',
       mediaType,
       displayOrder,
     });

@@ -194,7 +194,7 @@ export function FoundersSection() {
           style={{ transformOrigin: "center" }}
         />
       </div>
-      <div className="bg-cover bg-center w-full h-full opacity-20  absolute inset-0 z-2" style={{ backgroundImage: "url('/images/grungy_texture.jpg')" }}></div>
+      <div className="bg-cover bg-center w-full h-full opacity-20  absolute inset-0 z-2" style={{ backgroundImage: "url('/images/grungy_texture.webp')" }}></div>
       <div className="mx-auto flex flex-col items-center relative z-10 lg:max-w-6xl  w-full">
         <div className="flex flex-col justify-center items-center text-center mb-12">
           <Typography variant="h1" as="h1" color="light-bg" className="lg:mb-12 mb-6">

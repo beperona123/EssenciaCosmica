@@ -118,7 +118,7 @@ describe('POST /api/admin/store/launch', () => {
       ...Array.from({ length: 6 }, (_, i): ['CAROUSEL_PHOTO', number] => ['CAROUSEL_PHOTO', i]),
     ];
     for (const [mediaType, displayOrder] of mediaRows) {
-      await db.orm.public.ProductMedia.create({ id: crypto.randomUUID(), productId: prodId, url: '/images/tile_bottom.png', mediaType, displayOrder });
+      await db.orm.public.ProductMedia.create({ id: crypto.randomUUID(), productId: prodId, url: '/images/tile_bottom.webp', mediaType, displayOrder });
     }
     await db.orm.public.Batch.create({
       id: crypto.randomUUID(),

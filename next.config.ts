@@ -58,6 +58,9 @@ const nextConfig: NextConfig = {
   // the visitor's cookies, so the passcode gate (src/proxy.ts) answers it with the
   // /remote-preview redirect and every optimized image breaks. Serve them as-is instead.
   images: {
+    // Optimized variants are keyed by source URL + width + quality; product media URLs are unique per
+    // upload, so a week of browser/edge caching is safe (the default 4 h refetched every image daily).
+    minimumCacheTTL: 604800,
     get unoptimized() {
       return process.env.REMOTE_PREVIEW_MODE === '1';
     },
