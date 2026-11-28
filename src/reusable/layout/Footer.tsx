@@ -26,7 +26,7 @@ export async function Footer() {
 
         {/* Left Side: Logo & Copyright */}
         <div className="flex flex-col items-center md:items-start">
-          <Image src="/brand/logo_essencia_cosmica_horizontal.svg" alt="Essência Cósmica" width={180} height={50} className="mb-4 opacity-80" style={{ width: "180px", height: "auto" }} />
+          <Image src="/brand/logo_essencia_cosmica_horizontal.svg" alt="Essência Cósmica" width={180} height={56} className="mb-4 opacity-80" />
           <Typography variant="body" className="text-center md:text-left opacity-80 text-sm text-[color:var(--color-text-on-image-light)]">
             {legalText}
           </Typography>
