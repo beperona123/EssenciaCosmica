@@ -16,6 +16,7 @@ const eslintConfig = defineConfig([
     // Playwright's own Next.js build output for e2e (NEXT_DIST_DIR in
     // playwright.config.ts), gitignored, minified bundles — not source.
     ".next-e2e/**",
+    ".next-perf/**",
     // Playwright's HTML/trace report output (`npm run test:e2e` / `npm run
     // report`), gitignored, minified trace-viewer bundles — not source.
     "playwright-report/**",

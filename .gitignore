@@ -16,6 +16,7 @@
 # next.js
 /.next/
 /.next-e2e/
+/.next-perf/
 /out/
 
 # production
@@ -71,3 +72,7 @@ dist/
 
 # Real NF-e samples (CNPJ, access keys): local only
 docs/fiscal/nfe-samples/
+
+# Front-end benchmark: keep only the per-round summaries (raw Lighthouse reports are MBs each)
+perf-results/**/*.json
+!perf-results/**/summary.json
