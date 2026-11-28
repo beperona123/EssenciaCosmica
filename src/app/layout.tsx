@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Bodoni_Moda, Cormorant_Garamond, EB_Garamond, Cinzel } from "next/font/google";
 import "./globals.css";
+import { siteMetadata } from "@/lib/seo/site";
 
 const bodoniModa = Bodoni_Moda({
   variable: "--font-bodoni-moda",
@@ -27,10 +28,7 @@ const cinzel = Cinzel({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "Essência Cósmica",
-  description: "Ritualistic symbolic commerce & Tarot-based experiences",
-};
+export const metadata: Metadata = siteMetadata();
 
 import { DesignSystemProvider } from "@/reusable/providers/DesignSystemProvider";
 import { Toaster } from "@/reusable/ui/sonner";
@@ -49,7 +47,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
+      lang="pt-BR"
       className={`${bodoniModa.variable} ${cormorantGaramond.variable} ${ebGaramond.variable} ${cinzel.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">

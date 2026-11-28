@@ -1,4 +1,5 @@
 import manifest from './manifest';
+import { SITE_DESCRIPTION } from '@/lib/seo/site';
 
 describe('manifest', () => {
   it('returns web app manifest with pt-BR name, description and brand icons', () => {
@@ -6,7 +7,7 @@ describe('manifest', () => {
 
     expect(result.name).toBe('Essência Cósmica');
     expect(result.short_name).toBe('Essência Cósmica');
-    expect(result.description).toBe('Comércio ritualístico e simbólico & experiências com Tarot');
+    expect(result.description).toBe(SITE_DESCRIPTION);
     expect(result.start_url).toBe('/');
     expect(result.display).toBe('standalone');
     expect(result.icons).toEqual(
