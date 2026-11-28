@@ -51,7 +51,13 @@ describe('/produtos/[slug] server page', () => {
     const el = await renderContent('desejo');
     expect(connection).toHaveBeenCalled();
     expect(getStorefrontProduct).toHaveBeenCalledWith('desejo');
-    expect(el.props.product.name).toBe('Desejo');
+    const [ld, pageEl] = el.props.children;
+    expect(pageEl.props.product.name).toBe('Desejo');
+    expect(ld.props.type).toBe('application/ld+json');
+    expect(JSON.parse(ld.props.dangerouslySetInnerHTML.__html)).toMatchObject({
+      '@type': 'Product',
+      url: 'https://essenciacosmica.example/produtos/desejo',
+    });
   });
 
   it('renders the not-found state for an unknown slug (the proxy sets the 404 status)', async () => {

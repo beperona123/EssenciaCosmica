@@ -6,6 +6,8 @@ import { ProductNotFound } from '@/features/products/pages/ProductNotFound';
 import { publicAppUrl } from '@/lib/env';
 import { isPlausibleProductRef } from '@/lib/products/slug';
 import { getStorefrontProduct } from '@/services/products/storefront-product.service';
+import { buildProductJsonLd, serializeJsonLd } from '@/features/products/lib/productJsonLd';
+import { SITE_OPEN_GRAPH } from '@/lib/seo/site';
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -30,6 +32,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description: product.description,
     ...(alternates ? { alternates } : {}),
     openGraph: {
+      ...SITE_OPEN_GRAPH,
       title: `${product.name} - Essência Cósmica`,
       description: product.description,
       ...(image ? { images: [{ url: image }] } : {}),
@@ -44,7 +47,14 @@ async function ProductPageContent({ params }: PageProps) {
   // Not `notFound()`: it crashes React's streamed (PPR) render here. `src/proxy.ts` answers
   // 404 for unknown references before this renders, so this branch only serves the not-found UI.
   if (!product) return <ProductNotFound />;
-  return <ProductDetailPage product={product} />;
+  const canonical = canonicalFor(product.slug)?.canonical;
+  const jsonLd = buildProductJsonLd(product, typeof canonical === 'string' ? canonical : undefined);
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
+      <ProductDetailPage product={product} />
+    </>
+  );
 }
 
 export default function Page({ params }: PageProps) {

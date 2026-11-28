@@ -1,10 +1,11 @@
 import type { MetadataRoute } from 'next';
+import { SITE_DESCRIPTION } from '@/lib/seo/site';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'Essência Cósmica',
     short_name: 'Essência Cósmica',
-    description: 'Comércio ritualístico e simbólico & experiências com Tarot',
+    description: SITE_DESCRIPTION,
     start_url: '/',
     display: 'standalone',
     background_color: '#0D0B18',
