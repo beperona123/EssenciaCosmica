@@ -1,177 +1,156 @@
 # Essência Cósmica
 
-A Brazilian mobile-first, ritualistic/mystical premium e-commerce store, plus a legacy
-Three.js/R3F tarot experience being separated from the main product. Built on Next.js 16
-(App Router), React 19, TypeScript, Prisma 8 ("Prisma Next", contract-first), PostgreSQL,
-and Redis.
+![Essência Cósmica: blend de óleos essenciais Desejo](public/images/hero_desejo_desktop.webp)
 
-- **Day-to-day development reference (admin access, store config, fiscal/shipping
-  integrations, resource limits):** [`DEVENVIRONMENT.md`](DEVENVIRONMENT.md).
-- **Stack, architecture, commands, conventions (the file Claude Code reads):**
-  [`AGENTS.md`](AGENTS.md).
-- **Known incidents, root causes, and host/Docker troubleshooting:**
-  [`INCIDENTS.md`](INCIDENTS.md).
-- **Product requirements / business context:** [`docs/product/PROJECT.md`](docs/product/PROJECT.md),
-  [`docs/requirements/BACK_AUTH_REQUIREMENTS.md`](docs/requirements/BACK_AUTH_REQUIREMENTS.md),
-  [`docs/requirements/FRONT_ADMIN_REQUIREMENTS.md`](docs/requirements/FRONT_ADMIN_REQUIREMENTS.md) — original SRS
-  documents; see each one's status banner for how it relates to the current implementation.
-- **Current architecture:** [`docs/architecture/BACK_ARCHITECTURE.md`](docs/architecture/BACK_ARCHITECTURE.md),
-  [`docs/architecture/FRONT_ARCHITECTURE.md`](docs/architecture/FRONT_ARCHITECTURE.md).
-- **Capabilities:** `openspec list --specs` (shipped), `openspec list` (in-flight),
-  [`openspec/project.md`](openspec/project.md) (planned; see [`openspec/WORKFLOW.md`](openspec/WORKFLOW.md) for how
-  to run a change end-to-end).
+Loja virtual brasileira, mobile-first, com uma proposta ritualística e mística. O primeiro produto é um
+só: o **Blend de Óleos Essenciais Desejo** (10 ml), vendido em lotes pequenos. Cada compra
+passa por Pix, etiqueta de frete, nota fiscal e e-mails, e quase tudo é automático. A fundadora opera a
+loja sozinha, por um painel admin.
 
-## Getting started (Dev Container setup)
+**No ar** em [lojaessenciacosmica.com.br](https://lojaessenciacosmica.com.br) desde 27/11/2026. O estado
+ao vivo e o que ainda está aberto ficam no banner de [`docs/board/MVP-BOARD.md`](docs/board/MVP-BOARD.md).
 
-This project runs in a Docker-based Dev Container — the same environment for every
-developer, regardless of host OS.
+## O que o cliente faz
 
-### Prerequisites
+- **Conhece o produto:**
+  - home com hero animado;
+  - página do produto com carrossel, ingredientes e guia do ritual;
+  - transições suaves entre as páginas.
+- **Compra:**
+  - carrinho que reserva o estoque por alguns minutos;
+  - frete cotado pelo CEP;
+  - cupons de desconto;
+  - o valor final é sempre calculado no servidor.
+- **Paga com Pix:**
+  - QR Code e código copia-e-cola;
+  - o pagamento é confirmado sozinho por webhook verificado;
+  - um Pix não pago expira em 15 minutos.
+- **Acompanha o pedido:**
+  - conta com e-mail e senha ou Google;
+  - perfil com endereços e histórico;
+  - código de rastreio e status da entrega;
+  - e-mails em cada etapa: confirmado, enviado, entregue, cancelado.
+- **Lê a parte legal:** termos, privacidade, trocas e envio, e consentimento de cookies.
 
-- Docker Desktop (Windows/Mac) or Docker Engine (Linux), running.
-- **On Windows only:** a Linux distribution installed under WSL2 (e.g. Ubuntu) — not
-  automatic on a fresh machine. From PowerShell: `wsl --install -d Ubuntu`, then open it
-  once to create your Linux user. Enable Docker Desktop's WSL2 integration for that
-  distro (Settings → Resources → WSL Integration), and run the commands below from
-  inside it (rather than PowerShell/cmd) — Docker Desktop's WSL2 backend needs a distro
-  to integrate with, and it's the simplest place to run `docker compose` from. If
-  `docker ps` fails with a permissions error, run `sudo usermod -aG docker $USER`, then
-  fully restart the WSL2 session (`wsl --shutdown` from PowerShell, then reopen the
-  distro's terminal).
-- `git`.
-- A GitHub account with access to this repository, and either an SSH key added to that
-  account or the [GitHub CLI](https://cli.github.com/) (`gh`).
-- Visual Studio Code with the Dev Containers extension, **or** Antigravity.
+## O que a fundadora faz no admin
 
-### Step 1. Get the project files and start the container
+- **Painel:** o que precisa de ação, os pedidos recentes e os indicadores por período.
+- **Pedidos e envio:**
+  - um rascunho de envio nasce quando o pagamento é aprovado;
+  - antes de comprar a etiqueta na SuperFrete, o sistema revisa a embalagem e checa os pré-requisitos;
+  - as etiquetas podem ser impressas em lote;
+  - o rastreio é atualizado por webhook, com uma reconciliação periódica de reserva.
+- **Nota fiscal (NF-e):**
+  - emissão via Dados Jah, com autorização por polling;
+  - o XML e o DANFE são guardados no R2;
+  - também dá para reemitir, cancelar ou anexar uma nota feita fora do sistema.
+- **Catálogo:**
+  - produtos, categorias e mídia otimizada;
+  - lotes com data de lançamento, pré-venda e "esgotado" automático;
+  - promoções, embalagens e frete por estado.
+- **Operação:**
+  - tarefas que os fluxos abrem quando algo falha, em vez de falhar em silêncio;
+  - clientes e configuração da loja;
+  - acesso com MFA e lista de IPs permitidos.
 
-From a terminal (on Windows: your WSL2 distro's terminal):
+## Arquitetura
 
-```bash
-git clone https://github.com/beperona123/EssenciaCosmica.git essencia-cosmica
-cd essencia-cosmica
-docker compose up -d --build
+```mermaid
+flowchart TB
+  user(["Cliente e admin · celular"])
+
+  subgraph cf["Cloudflare"]
+    direction LR
+    edge["Borda<br/>DNS · WAF · cache"]
+    r2[("R2<br/>mídia · NF-e · backups")]
+  end
+
+  subgraph rw["Railway"]
+    direction LR
+    subgraph prod["Produção"]
+      direction LR
+      cron["Cron"]
+      app["Next.js 16<br/>2 réplicas"]
+      pg[("Postgres")]
+      rd[("Redis")]
+    end
+    stg["Staging<br/>sob demanda"]
+  end
+
+  subgraph ext["APIs externas"]
+    direction LR
+    pay["AbacatePay · SuperFrete<br/>Pix e frete"]
+    fisc["Dados Jah · Brevo<br/>NF-e e e-mail"]
+    misc["Google · Sentry<br/>login e erros"]
+  end
+
+  user -->|HTTPS| edge
+  edge -->|/media| r2
+  edge -->|páginas e API| app
+  cron -->|rotinas| app
+  app --> pg
+  app --> rd
+  app <-->|HTTPS e webhooks| ext
+
+  classDef cfn fill:#fff3e0,stroke:#e65100,color:#111
+  classDef rwn fill:#ede7f6,stroke:#4527a0,color:#111
+  classDef extn fill:#f5f5f5,stroke:#616161,color:#111
+  class edge,r2 cfn
+  class app,pg,rd,cron,stg rwn
+  class pay,fisc,misc extn
+  style cf fill:#fff8f0,stroke:#e65100,color:#111
+  style rw fill:#f6f3fc,stroke:#4527a0,color:#111
+  style prod fill:#ffffff,stroke:#4527a0,color:#111
+  style ext fill:#fafafa,stroke:#616161,color:#111
 ```
 
-This checkout is just the bootstrap config (`docker-compose.yml`, `Dockerfile`,
-`entrypoint.sh`, `fix-permissions.sh`, etc.) needed to start the container — not the full source tree, which
-lives in a Docker-managed volume and gets cloned separately in Step 3. The first build
-takes a few minutes; watch its progress with:
+- **Um app só.** O Next.js serve as páginas e também a API (Route Handlers e Server Actions). A lógica de
+  negócio fica em `src/services/`. As duas réplicas não guardam estado: cache, limites de requisição e a
+  reserva do carrinho moram no Redis.
+- **Borda.** O Cloudflare faz DNS, TLS e WAF e entrega a mídia do R2 em `/media`. O app só aceita tráfego
+  que chega pela borda (edge lock). O staging fica atrás do Cloudflare Access.
+- **Dados.** O Postgres guarda pedidos, estoque e o histórico de status. O schema é contract-first
+  (Prisma 8, "Prisma Next"). Respostas com dados pessoais saem como `private, no-store`.
+- **Rotinas.** O cron chama `/api/cron/*` para lançar lotes, reconciliar NF-e e reconciliar o rastreio. O
+  backup do banco vai para o R2.
+- **Pagamentos e frete.** Os webhooks da AbacatePay e da SuperFrete são verificados e idempotentes, e
+  aceitam eventos duplicados ou fora de ordem.
 
-```bash
-docker compose logs -f devenv
+Detalhes, provedores e custos: [`docs/architecture/SYSTEM_ARCHITECTURE.md`](docs/architecture/SYSTEM_ARCHITECTURE.md)
+e [`docs/PRODUCTION_PLATFORM.md`](docs/PRODUCTION_PLATFORM.md).
+
+## Como uma mudança chega à produção
+
+```text
+PR (gate local: lint, tipos, testes) -> main -> Staging Gate (jornada real no staging) -> branch production -> deploy
 ```
 
-### Step 2. Attach your IDE
+- **Staging.** Liga só para o gate e para QA, e volta a zero réplicas depois. Roda uma compra de ponta a
+  ponta com os sandboxes reais (Pix, SuperFrete, e-mail).
+- **Production.** A branch `production` só avança por um Staging Gate verde. O Railway publica a partir
+  dela.
+- **Especificação.** Cada comportamento nasce como uma change do [OpenSpec](openspec/WORKFLOW.md) e
+  vira spec em `openspec/specs/`.
 
-- **VS Code**: Command Palette (`Ctrl+Shift+P`) → **Dev Containers: Attach to Running
-  Container...** → select `devenv-container`.
-- **Antigravity**: Command Palette (`Ctrl+Shift+P`) → **Dev Containers: Attach to
-  Running Container...** → select `devenv-container`. Antigravity is built on the
-  same VS Code shell, so this command lives in the same place; if it's missing from
-  the palette, confirm the Dev Containers extension is enabled.
+## Stack
 
-Either way, this opens a **new** editor window connected to the container — keep
-using that window from here on, not the one you had open locally.
+| Camada | Tecnologia |
+|---|---|
+| App | Next.js 16 (App Router), React 19, TypeScript estrito |
+| UI | Tailwind v4, shadcn/ui, design system próprio |
+| Dados | PostgreSQL, Prisma 8 (contract-first), Redis (`ioredis`) |
+| Validação e auth | Zod v4, JWT HS256 (`jose`), `bcrypt`, Google OAuth, MFA no admin |
+| Infra | Railway (app, Postgres, Redis, cron), Cloudflare (borda, R2, Access) |
+| Integrações | AbacatePay (Pix), SuperFrete (frete e etiqueta), Dados Jah (NF-e), Brevo (e-mail) |
+| Qualidade | Jest, Playwright, Sentry, UptimeRobot |
 
-The container runs as the `node` user by default (set in the `Dockerfile`), so an
-attached window's terminals — and anything you launch from them, including Claude
-Code — run as `node`, the owner of the source tree. "Attach to Running Container"
-ignores `devcontainer.json`'s `remoteUser`, so this has to come from the image
-itself. Confirm with `whoami` in a new terminal; it should print `node`. See
-`DEVENVIRONMENT.md`'s "Container user" section for why this matters.
+A pasta `src/services/tarot/` e as rotas `/tarot` são uma experiência antiga em Three.js/R3F, que está
+sendo separada do produto.
 
-### Step 3. Clone the source code into the container
+## Para quem vai trabalhar no código
 
-Open a terminal inside the container — either your IDE's integrated terminal in the
-window from Step 2, or:
-
-```bash
-docker compose exec -u node devenv bash
-```
-
-Then, from inside that container shell, **`cd` into the app directory first**:
-
-```bash
-cd /home/node/app
-```
-
-`node_modules`, `.next`, and `.next-e2e` are each their own Docker-managed volume
-mounted inside `/home/node/app`, so this directory is never literally empty — a plain
-`git clone <url> .` will fail here with `fatal: destination path '.' already exists
-and is not an empty directory`. Use `init` + `fetch` + `checkout` instead, which
-works fine alongside those existing (gitignored) subdirectories:
-
-```bash
-git init
-git remote add origin https://github.com/beperona123/EssenciaCosmica.git
-git fetch origin main
-git checkout main
-```
-
-If this is a fresh container and Git asks you to authenticate, set that up the same
-way you would on any new machine — add an SSH key to your GitHub account, or run
-`gh auth login`. This is a one-time step per container.
-
-**Alternative for VS Code users:** skip Steps 1 and 3 with **Dev Containers: Clone
-Repository in Named Container Volume** from the Command Palette, pointed at this
-repo's URL — it clones straight into the container using your existing VS Code
-GitHub auth. **Confirmed unsupported in Antigravity** (2026-09-20) — the command
-doesn't appear in its Command Palette. Antigravity users always need the full
-Steps 1 and 3 above.
-
-### Step 4. Set up your local environment files
-
-`.env` and `.env.test` hold your local secrets/config (API keys, `JWT_SECRET`,
-`ADMIN_IP_ALLOWLIST`, third-party credentials). They're gitignored and never
-committed, so the `git checkout` in Step 3 does not bring them. `DATABASE_URL` and
-`REDIS_URL` don't need to be in here — those are already set in `docker-compose.yml`'s
-`environment:` block.
-
-**Standard path (every new developer):** from a terminal inside the container,
-`.env.example` is a real, committed file describing every variable:
-
-```bash
-cp .env.example .env
-cp .env.example .env.test
-```
-
-Then edit the values directly — your IDE is already attached to the container from
-Step 2, so editing `.env` there is just normal file editing, the same as any other
-file in the repo. Fill in real credentials by creating them on each provider's own
-dashboard (AbacatePay, Brevo, AWS IAM, Google Cloud Console, SuperFrete), or leave the
-matching `MOCK_*=1` toggle for anything you don't have access to yet — most
-third-party integrations support running mocked for local dev. Set
-`JWT_SECRET`/`CRON_SECRET` to any long random string, and
-`ADMIN_IP_ALLOWLIST="127.0.0.1,::1"` for local dev.
-
-**If you already have real `.env`/`.env.test` files from a previous local setup:**
-copy-paste (or drag-and-drop) them from your host file explorer directly into the
-project root in your IDE's file explorer — it writes straight into the container,
-same as creating any other file there. From a terminal instead, `docker cp` does the
-same thing, run from your host/WSL2 terminal, not from inside the container:
-
-```bash
-docker cp /path/to/your/old/.env devenv-container:/home/node/app/.env
-docker cp /path/to/your/old/.env.test devenv-container:/home/node/app/.env.test
-```
-
-### Step 5. Install dependencies and start developing
-
-From a terminal inside the container:
-
-```bash
-npm install
-npm run db:migrate   # bring your dev database (mydb) to the code's schema
-npm run dev
-```
-
-`npm run dev` checks the database schema first and refuses to start if migrations are
-pending, listing them. After pulling a PR that changed the schema, run
-`npm run db:migrate` again.
-
-Open [http://localhost:3000](http://localhost:3000). Everything is ready! You can now
-begin developing the magic of Essência Cósmica. 🔮
-
-For admin access, store/fiscal/shipping configuration, and other day-to-day
-development topics, see [`DEVENVIRONMENT.md`](DEVENVIRONMENT.md).
+- Setup do Dev Container: [`docs/SETUP.md`](docs/SETUP.md)
+- Comandos, admin local, integrações fiscais e limites de recursos: [`DEVENVIRONMENT.md`](DEVENVIRONMENT.md)
+- Regras para agentes (Claude Code e Antigravity): [`AGENTS.md`](AGENTS.md)
+- Incidentes de ambiente: [`INCIDENTS.md`](INCIDENTS.md)
+- Contexto de negócio: [`docs/product/PROJECT.md`](docs/product/PROJECT.md) (o layout descrito ali está desatualizado)
