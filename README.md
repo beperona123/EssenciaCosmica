@@ -55,7 +55,7 @@ ao vivo e o que ainda está aberto ficam no banner de [`docs/board/MVP-BOARD.md`
 
 ## Arquitetura
 
-<p align="center"><img src="docs/architecture/architecture.svg" alt="Arquitetura: o celular chega à borda da Cloudflare, que serve a mídia do R2 e leva páginas e API ao app Next.js na Railway (Postgres, Redis, Cron e staging); o app fala com AbacatePay, SuperFrete, Dados Jah, Brevo, Google e Sentry" width="100%"></p>
+<p align="center"><img src="docs/architecture/architecture.svg" alt="Arquitetura: o navegador (celular ou computador) chega à borda da Cloudflare, que serve a mídia do R2 e leva páginas e API ao app Next.js na Railway (Postgres, Redis, Cron e staging); o app fala com AbacatePay, SuperFrete, Dados Jah, Brevo, Google e Sentry" width="100%"></p>
 
 - **Um app só.** O Next.js serve as páginas e também a API (Route Handlers e Server Actions). A lógica de
   negócio fica em `src/services/`. As duas réplicas não guardam estado: cache, limites de requisição e a
