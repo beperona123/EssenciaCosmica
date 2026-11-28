@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/reusable/ui/button';
 import { Checkbox } from '@/reusable/ui/checkbox';
 import { saveConsentAction } from '@/actions/consent/save-consent.action';
@@ -8,41 +8,56 @@ import { safeReadCookie, safeWriteCookie } from '@/lib/safeStorage';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { isAdminPath } from '@/reusable/layout/HideOnAdminRoute';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
+import { CONSENT_COOKIE_KEY, CURRENT_POLICY_VERSION, needsConsentBanner } from '../consentCookie';
 
-const CURRENT_POLICY_VERSION = '1.0';
-const CONSENT_COOKIE_KEY = 'essenciacosmica_consent';
+function extractCookieValue(cookieHeader: string, key: string): string | undefined {
+  const prefix = `${key}=`;
+  for (const entry of cookieHeader.split(';')) {
+    const trimmed = entry.trim();
+    if (trimmed.startsWith(prefix)) {
+      return trimmed.slice(prefix.length);
+    }
+  }
+  return undefined;
+}
 
-export function CookieConsentBanner() {
+function hasCurrentConsentInDocumentCookie(): boolean {
+  const cookieResult = safeReadCookie();
+  if (!cookieResult.ok) return false;
+  const rawValue = extractCookieValue(cookieResult.value, CONSENT_COOKIE_KEY);
+  return !needsConsentBanner(rawValue);
+}
+
+/** `initialOpen` comes from the server (`CookieConsentGate`), so the banner is in the first paint. */
+export function CookieConsentBanner({ initialOpen }: { initialOpen: boolean }) {
   const pathname = usePathname();
-  const [mounted, setMounted] = useState(false);
-  const [isOpen, setIsOpen] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
 
-  useEffect(() => {
-    // Reading document.cookie is client-only; this mount flag avoids an
-    // SSR/hydration mismatch, same approved pattern as elsewhere in the app.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMounted(true);
-
-    // Check for existing consent
-    const cookieResult = safeReadCookie();
-    const cookies = cookieResult.ok ? cookieResult.value.split(';') : [];
-    const consentCookie = cookies.find((c) => c.trim().startsWith(`${CONSENT_COOKIE_KEY}=`));
-    
-    if (!consentCookie) {
-      setTimeout(() => setIsOpen(true), 1000);
-    } else {
-      try {
-        const parsed = JSON.parse(decodeURIComponent(consentCookie.split('=')[1]));
-        if (parsed.policyVersion !== CURRENT_POLICY_VERSION) {
-          setIsOpen(true);
-        }
-      } catch {
-        setIsOpen(true);
-      }
-    }
-  }, []);
+  const subscribeConsent = useCallback(
+    (onStoreChange: () => void) => {
+      if (!initialOpen) return () => {};
+      window.addEventListener('focus', onStoreChange);
+      document.addEventListener('visibilitychange', onStoreChange);
+      return () => {
+        window.removeEventListener('focus', onStoreChange);
+        document.removeEventListener('visibilitychange', onStoreChange);
+      };
+    },
+    [initialOpen],
+  );
+  const getClientConsentSnapshot = useCallback(
+    () => (initialOpen ? hasCurrentConsentInDocumentCookie() : true),
+    [initialOpen],
+  );
+  const getServerConsentSnapshot = useCallback(() => !initialOpen, [initialOpen]);
+  const hasSavedConsent = useSyncExternalStore(
+    subscribeConsent,
+    getClientConsentSnapshot,
+    getServerConsentSnapshot,
+  );
+  const isOpen = initialOpen && !dismissed && !hasSavedConsent;
 
   const handleSave = async (acceptAll: boolean) => {
     const categories = {
@@ -66,17 +81,17 @@ export function CookieConsentBanner() {
     }
 
     await saveConsentAction(categories);
-    setIsOpen(false);
+    setDismissed(true);
   };
 
   // The admin is not the storefront: no cookie banner over its pages or login.
-  if (!mounted || isAdminPath(pathname)) return null;
+  if (isAdminPath(pathname)) return null;
 
   return (
     <AnimatePresence>
       {isOpen && (
-        <motion.div
-          initial={{ y: "100%" }}
+        <m.div
+          initial={false}
           animate={{ y: 0 }}
           exit={{ y: "100%" }}
           transition={{ type: "spring", stiffness: 200, damping: 25 }}
@@ -136,7 +151,7 @@ export function CookieConsentBanner() {
               </Button>
             </div>
           </div>
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );

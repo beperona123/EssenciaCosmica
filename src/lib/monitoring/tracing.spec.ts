@@ -1,5 +1,6 @@
 import type { StreamedSpanJSON } from '@sentry/core';
-import { buildTracingOptions, MAX_PROD_TRACE_SAMPLE_RATE } from './tracing';
+import type { Client, Span } from '@sentry/core';
+import { buildTracingOptions, MAX_PROD_TRACE_SAMPLE_RATE, scrubSpanLifecycle } from './tracing';
 
 describe('buildTracingOptions (error-monitoring performance sampling)', () => {
   it('disables tracing (0) outside production even when parent is sampled or route is storefront', () => {
@@ -109,5 +110,16 @@ describe('buildTracingOptions (error-monitoring performance sampling)', () => {
       'http.route': '/pedido/[id]',
       'url.path': '/pedido/123',
     });
+  });
+});
+
+describe('scrubSpanLifecycle', () => {
+  it('strips the query string from live span names with the loaded SDK span reader', () => {
+    const handlers: Record<string, (span: Span) => void> = {};
+    const client = { on: (hook: string, cb: (span: Span) => void) => { handlers[hook] = cb; } } as unknown as Client;
+    const span = { name: 'GET /checkout?cpf=123', updateName: jest.fn() };
+    scrubSpanLifecycle(client, (s) => ({ name: (s as unknown as typeof span).name }));
+    handlers.spanStart(span as unknown as Span);
+    expect(span.updateName).toHaveBeenCalledWith('GET /checkout');
   });
 });

@@ -4,7 +4,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { db } from '@/prisma/db';
-import { orderStatusSchema } from '@/lib/constants/order-status';
+import { orderStatusSchema } from '@/lib/constants/order-status.schema';
 
 import { OrderService } from '@/services/orders/order.service';
 import { PaymentExpiryService } from '@/services/payments/payment-expiry.service';

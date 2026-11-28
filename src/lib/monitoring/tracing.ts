@@ -1,12 +1,11 @@
-import {
-  spanToJSON,
-  type Client,
-  type ClientOptions,
-  type Span,
-  type StreamedSpanJSON,
-  type TracesSamplerSamplingContext,
+import type {
+  Client,
+  ClientOptions,
+  Span,
+  StreamedSpanJSON,
+  TracesSamplerSamplingContext,
 } from '@sentry/core';
-import type { AppTier } from '../env';
+import type { AppTier } from '../tiers';
 import { redact } from '../redact';
 
 /** Production cap from `error-monitoring` ("Request performance is sampled": <= 20%). */
@@ -84,11 +83,16 @@ export function buildTracingOptions(tier: AppTier | undefined): TracingOptions {
 /**
  * Scrubs live span names on `spanStart` and `spanEnd` so the Dynamic Sampling Context (`trace.transaction`
  * envelope header) cannot leak URL query strings or PII before `beforeSendSpan` runs.
+ * `readSpan` is the loaded SDK's `spanToJSON`: taking it as an argument keeps this module free of
+ * value imports from `@sentry/*`, so the SDK stays out of the root browser bundle.
  */
-export function scrubSpanLifecycle(client: Client | undefined): void {
+export function scrubSpanLifecycle(
+  client: Client | undefined,
+  readSpan: (span: Span) => { name?: string },
+): void {
   if (!client || typeof client.on !== 'function') return;
   const scrub = (span: Span) => {
-    const raw = spanToJSON(span).name;
+    const raw = readSpan(span).name;
     if (!raw) return;
     const clean = redact(stripQueryAndHash(raw));
     if (clean !== raw) span.updateName(clean);

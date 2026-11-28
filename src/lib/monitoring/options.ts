@@ -1,5 +1,5 @@
 import type { Breadcrumb, ErrorEvent, init } from '@sentry/nextjs';
-import { APP_TIERS, type AppTier } from '../env';
+import { APP_TIERS, type AppTier } from '../tiers';
 import { scrubBreadcrumb, scrubEvent } from './scrub';
 
 /**

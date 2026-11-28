@@ -60,6 +60,8 @@ const nextConfig: NextConfig = {
   images: {
     // Optimized variants are keyed by source URL + width + quality; product media URLs are unique per
     // upload, so a week of browser/edge caching is safe (the default 4 h refetched every image daily).
+    // Unversioned static `/images/*` optimized through `/_next/image` are also cached for 7 days, so
+    // replacing a static image asset requires changing its filename.
     minimumCacheTTL: 604800,
     get unoptimized() {
       return process.env.REMOTE_PREVIEW_MODE === '1';
@@ -112,6 +114,12 @@ const sentryConfig = withSentryConfig(nextConfig, {
     disable: !process.env.SENTRY_AUTH_TOKEN,
   },
   silent: !process.env.CI,
+  bundleSizeOptimizations: {
+    excludeDebugStatements: true,
+    excludeReplayIframe: true,
+    excludeReplayShadowDom: true,
+    excludeReplayWorker: true,
+  },
 });
 
 // `withSentryConfig` spreads `nextConfig` (`{ ...incomingUserNextConfigObject }`), which

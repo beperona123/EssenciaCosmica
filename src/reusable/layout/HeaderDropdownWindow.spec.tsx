@@ -21,9 +21,11 @@ jest.mock('framer-motion', () => {
   const Div = ({
     initial: _i, animate: _a, exit: _e, transition: _t, drag: _d, dragListener: _dl, dragControls: _dctl, dragConstraints: _dc, dragElastic: _de, onDragEnd: _ode, ...props
   }: React.ComponentPropsWithoutRef<'div'> & Record<string, unknown>) => <div {...props} />;
+  const motionProxy = new Proxy({}, { get: () => Div });
   return {
     AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    motion: new Proxy({}, { get: () => Div }),
+    motion: motionProxy,
+    m: motionProxy,
     useReducedMotion: () => false,
     useDragControls: () => ({ start: jest.fn() }),
   };

@@ -1,4 +1,5 @@
-import * as Sentry from '@sentry/nextjs';
+import type * as SentryNamespace from '@sentry/nextjs';
+import { onAfterLoad } from '@/lib/afterLoad';
 import { buildMonitoringOptions } from '@/lib/monitoring/options';
 import {
   BROWSER_CHECK_REQUEST_EVENT,
@@ -8,7 +9,85 @@ import {
 } from '@/lib/browserCheck';
 import { buildTracingOptions, scrubSpanLifecycle } from '@/lib/monitoring/tracing';
 
-export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+let loadedSentry: typeof SentryNamespace | null = null;
+let sentryLoadPromise: Promise<typeof SentryNamespace> | null = null;
+
+async function loadSentry(): Promise<typeof SentryNamespace> {
+  if (loadedSentry !== null) return loadedSentry;
+  sentryLoadPromise ??= import('@sentry/nextjs')
+    .then((mod) => {
+      loadedSentry = mod;
+      return mod;
+    })
+    .catch((err: unknown) => {
+      sentryLoadPromise = null;
+      throw err;
+    });
+  return sentryLoadPromise;
+}
+
+/** Most errors kept before the SDK is ready; a crash loop must not grow the buffer without bound. */
+const EARLY_ERROR_LIMIT = 20;
+
+export interface EarlyErrorCapture {
+  /** Hands every kept error to `capture`, once, and stops listening. */
+  flush(capture: (error: unknown) => void): void;
+  /** Drops what was kept and stops listening (monitoring is off). */
+  stop(): void;
+}
+
+/**
+ * The SDK loads only after the page load, so uncaught errors and rejections from hydration and the
+ * first seconds are kept here and sent right after `Sentry.init` (which installs its own handlers).
+ */
+export function startEarlyErrorCapture(target: EventTarget): EarlyErrorCapture {
+  let kept: unknown[] = [];
+  const keep = (error: unknown) => {
+    if (kept.length < EARLY_ERROR_LIMIT) kept.push(error);
+  };
+  const onError = (event: Event) => keep((event as ErrorEvent).error ?? (event as ErrorEvent).message);
+  const onRejection = (event: Event) => keep((event as PromiseRejectionEvent).reason);
+  target.addEventListener('error', onError);
+  target.addEventListener('unhandledrejection', onRejection);
+
+  const stop = () => {
+    target.removeEventListener('error', onError);
+    target.removeEventListener('unhandledrejection', onRejection);
+    kept = [];
+  };
+  return {
+    flush(capture) {
+      const errors = kept;
+      stop();
+      errors.forEach(capture);
+    },
+    stop,
+  };
+}
+
+const isBrowserRuntime = typeof window !== 'undefined' && process.env.NODE_ENV !== 'test';
+const earlyErrors: EarlyErrorCapture | null = isBrowserRuntime ? startEarlyErrorCapture(window) : null;
+let monitoringStart: Promise<boolean> | null = null;
+
+/** Starts monitoring once (deduplicated) and replays the errors kept before the SDK was ready. */
+export function startClientMonitoring(capture: EarlyErrorCapture | null = earlyErrors): Promise<boolean> {
+  monitoringStart ??= initClientMonitoring().then((started) => {
+    if (started && loadedSentry) {
+      const Sentry = loadedSentry;
+      capture?.flush((error) => Sentry.captureException(error));
+    } else {
+      capture?.stop();
+    }
+    return started;
+  });
+  return monitoringStart;
+}
+
+export const onRouterTransitionStart = (
+  ...args: Parameters<typeof SentryNamespace.captureRouterTransitionStart>
+): void => {
+  loadedSentry?.captureRouterTransitionStart(...args);
+};
 
 type RuntimeMonitoringConfig = {
   enabled?: boolean;
@@ -19,10 +98,10 @@ type RuntimeMonitoringConfig = {
 
 /**
  * Bootstraps browser error reporting from `/api/monitoring/config` (`error-monitoring` Decision 1A)
- * so build artifacts stay tier-agnostic and dev/test never initialize the SDK.
+ * so build artifacts stay tier-agnostic and dev/test never initialize or download the SDK.
  */
 export async function initClientMonitoring(): Promise<boolean> {
-  if (Sentry.getClient() !== undefined) return false;
+  if (loadedSentry?.getClient() !== undefined) return false;
 
   try {
     const res = await fetch('/api/monitoring/config', { cache: 'no-store' });
@@ -34,6 +113,9 @@ export async function initClientMonitoring(): Promise<boolean> {
       SENTRY_DSN: config.dsn ?? undefined,
     });
     if (!config.enabled || !options.enabled || !options.dsn) return false;
+
+    const Sentry = await loadSentry();
+    if (Sentry.getClient() !== undefined) return false;
 
     const tracing = buildTracingOptions(options.environment);
     Sentry.init({
@@ -48,7 +130,7 @@ export async function initClientMonitoring(): Promise<boolean> {
       ignoreSpans: tracing.ignoreSpans,
       beforeSendSpan: tracing.beforeSendSpan,
     });
-    scrubSpanLifecycle(Sentry.getClient());
+    scrubSpanLifecycle(Sentry.getClient(), Sentry.spanToJSON);
     return true;
   } catch {
     return false;
@@ -60,26 +142,39 @@ export async function initClientMonitoring(): Promise<boolean> {
  * tagged exception and replies with the request id it was asked under. Returns the disposer.
  */
 export function registerBrowserCheckHandler(): () => void {
+  let disposed = false;
   const onRequest = (event: Event) => {
     const requestId = (event as CustomEvent<Partial<BrowserCheckRequestDetail> | null>).detail?.requestId;
     if (typeof requestId !== 'string' || requestId === '') return;
-    let result: BrowserCheckResultDetail;
-    try {
-      const reported = Sentry.getClient() !== undefined;
-      const eventId = Sentry.captureException(new Error('Sentry browser verification check'), {
-        tags: { check: 'true', surface: 'admin-check' },
-      });
-      result = { requestId, reported, eventId: eventId ?? null, failed: false };
-    } catch {
-      result = { requestId, reported: false, eventId: null, failed: true };
-    }
-    window.dispatchEvent(new CustomEvent<BrowserCheckResultDetail>(BROWSER_CHECK_RESULT_EVENT, { detail: result }));
+    void (async () => {
+      let result: BrowserCheckResultDetail;
+      try {
+        // An init already under way (config fetch, SDK download) decides whether this check reports.
+        if (monitoringStart) await monitoringStart;
+        const Sentry = await loadSentry();
+        if (disposed) return;
+        const reported = Sentry.getClient() !== undefined;
+        const eventId = Sentry.captureException(new Error('Sentry browser verification check'), {
+          tags: { check: 'true', surface: 'admin-check' },
+        });
+        result = { requestId, reported, eventId: eventId ?? null, failed: false };
+      } catch {
+        if (disposed) return;
+        result = { requestId, reported: false, eventId: null, failed: true };
+      }
+      window.dispatchEvent(new CustomEvent<BrowserCheckResultDetail>(BROWSER_CHECK_RESULT_EVENT, { detail: result }));
+    })();
   };
   window.addEventListener(BROWSER_CHECK_REQUEST_EVENT, onRequest);
-  return () => window.removeEventListener(BROWSER_CHECK_REQUEST_EVENT, onRequest);
+  return () => {
+    disposed = true;
+    window.removeEventListener(BROWSER_CHECK_REQUEST_EVENT, onRequest);
+  };
 }
 
-if (typeof window !== 'undefined' && process.env.NODE_ENV !== 'test') {
+if (isBrowserRuntime) {
   registerBrowserCheckHandler();
-  void initClientMonitoring();
+  onAfterLoad(() => {
+    void startClientMonitoring();
+  });
 }
