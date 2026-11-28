@@ -177,7 +177,7 @@ describe('redact', () => {
     const cases: Array<[string, string]> = [
       ['Contato: ana.silva+teste@exemplo.com.br!', 'Contato: [REDACTED]!'],
       ['user_name-1@sub.domain.co', '[REDACTED]'],
-      ['mailto:suporte@essenciacosmica.com.br', 'mailto:[REDACTED]'],
+      ['mailto:suporte@lojaessenciacosmica.com.br', 'mailto:[REDACTED]'],
       [
         'https://exemplo.com.br/callback?email=cliente@exemplo.com.br&next=/',
         'https://exemplo.com.br/callback?email=[REDACTED]&next=/',
