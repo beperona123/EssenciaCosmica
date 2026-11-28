@@ -15,10 +15,16 @@ const PageCurlOverlay = dynamic(
   { ssr: false },
 );
 
+/** How long after the reveal the curl may still take to become ready before the paper just goes. */
+const CURL_READY_GRACE_MS = 4000;
+
 export function HeroSection({ cta }: { cta?: ReactNode }) {
   const [isRevealed, setIsRevealed] = useState(false);
   const [isBottomPaperRemoved, setIsBottomPaperRemoved] = useState(false);
   const [isWebGLReady, setIsWebGLReady] = useState(false);
+  const [isCurlUnavailable, setIsCurlUnavailable] = useState(false);
+  // Without the curl the paper goes at the reveal (see the fallback effect below).
+  const isPaperGone = isBottomPaperRemoved || (isRevealed && isCurlUnavailable);
 
   const bottomCanvas = useHeroTexture("/images/tile_bottom.webp");
 
@@ -38,7 +44,7 @@ export function HeroSection({ cta }: { cta?: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!isBottomPaperRemoved) {
+    if (!isPaperGone) {
       document.body.style.position = 'fixed';
       document.body.style.top = '0px';
       document.body.style.width = '100%';
@@ -55,7 +61,16 @@ export function HeroSection({ cta }: { cta?: ReactNode }) {
       document.body.style.width = '';
       document.body.style.overflowY = '';
     };
-  }, [isBottomPaperRemoved]);
+  }, [isPaperGone]);
+
+  // Without the curl (no WebGL, or its chunk or texture never arrives) the paper would cover the
+  // hero and lock the page forever: drop it at the reveal when the effect says it cannot run, and
+  // in any case once the effect is still not ready a while after the reveal.
+  useEffect(() => {
+    if (!isRevealed || isWebGLReady || isPaperGone) return;
+    const fallbackTimer = setTimeout(() => setIsBottomPaperRemoved(true), CURL_READY_GRACE_MS);
+    return () => clearTimeout(fallbackTimer);
+  }, [isRevealed, isWebGLReady, isPaperGone]);
 
   const handleRevealComplete = () => {
     // Step 2: Unmount Bottom Paper when animation completes
@@ -107,7 +122,7 @@ export function HeroSection({ cta }: { cta?: ReactNode }) {
       <PublicHeader navItems={[{ label: 'Produtos', href: '/produtos' }]} animateIntro={true} isRevealed={isRevealed} />
 
       {/* 2.5 Static Fallback Image while WebGL loads (z-[31]) */}
-      {!isWebGLReady && !isBottomPaperRemoved && (
+      {!isWebGLReady && !isPaperGone && (
         // C1: the same torn-paper geometry as the WebGL canvas and the header,
         // so the hand-off from this fallback never shifts the tear or the logo.
         <div
@@ -120,11 +135,12 @@ export function HeroSection({ cta }: { cta?: ReactNode }) {
       )}
 
       {/* 3. Bottom Paper Overlay Layer (z-30) */}
-      {!isBottomPaperRemoved && (
+      {!isPaperGone && (
         <PageCurlOverlay
           isRevealed={isRevealed && isWebGLReady}
           onComplete={handleRevealComplete}
           onLoaded={() => setIsWebGLReady(true)}
+          onUnavailable={() => setIsCurlUnavailable(true)}
           curlDuration={1.5}
           canvas={bottomCanvas}
         />
