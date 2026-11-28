@@ -55,54 +55,7 @@ ao vivo e o que ainda está aberto ficam no banner de [`docs/board/MVP-BOARD.md`
 
 ## Arquitetura
 
-```mermaid
-flowchart TB
-  user(["Cliente e admin · celular"])
-
-  subgraph cf["Cloudflare"]
-    direction LR
-    edge["Borda<br/>DNS · WAF · cache"]
-    r2[("R2<br/>mídia · NF-e · backups")]
-  end
-
-  subgraph rw["Railway"]
-    direction LR
-    subgraph prod["Produção"]
-      direction LR
-      cron["Cron"]
-      app["Next.js 16<br/>2 réplicas"]
-      pg[("Postgres")]
-      rd[("Redis")]
-    end
-    stg["Staging<br/>sob demanda"]
-  end
-
-  subgraph ext["APIs externas"]
-    direction LR
-    pay["AbacatePay · SuperFrete<br/>Pix e frete"]
-    fisc["Dados Jah · Brevo<br/>NF-e e e-mail"]
-    misc["Google · Sentry<br/>login e erros"]
-  end
-
-  user -->|HTTPS| edge
-  edge -->|/media| r2
-  edge -->|páginas e API| app
-  cron -->|rotinas| app
-  app --> pg
-  app --> rd
-  app <-->|HTTPS e webhooks| ext
-
-  classDef cfn fill:#fff3e0,stroke:#e65100,color:#111
-  classDef rwn fill:#ede7f6,stroke:#4527a0,color:#111
-  classDef extn fill:#f5f5f5,stroke:#616161,color:#111
-  class edge,r2 cfn
-  class app,pg,rd,cron,stg rwn
-  class pay,fisc,misc extn
-  style cf fill:#fff8f0,stroke:#e65100,color:#111
-  style rw fill:#f6f3fc,stroke:#4527a0,color:#111
-  style prod fill:#ffffff,stroke:#4527a0,color:#111
-  style ext fill:#fafafa,stroke:#616161,color:#111
-```
+<p align="center"><img src="docs/architecture/architecture.svg" alt="Arquitetura: o celular chega à borda da Cloudflare, que serve a mídia do R2 e leva páginas e API ao app Next.js na Railway (Postgres, Redis, Cron e staging); o app fala com AbacatePay, SuperFrete, Dados Jah, Brevo, Google e Sentry" width="100%"></p>
 
 - **Um app só.** O Next.js serve as páginas e também a API (Route Handlers e Server Actions). A lógica de
   negócio fica em `src/services/`. As duas réplicas não guardam estado: cache, limites de requisição e a
