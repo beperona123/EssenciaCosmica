@@ -1,4 +1,3 @@
-import { z } from 'zod';
 
 // Display order of the buyer's timeline: separation happens after payment (B-09).
 export const ORDER_LIFECYCLE_STATUSES = [
@@ -34,8 +33,6 @@ export const TERMINAL_ORDER_STATUSES: readonly OrderStatus[] = [
   'REPLACED',
 ];
 
-export const orderStatusSchema = z.enum(ORDER_STATUSES);
-
 export const INITIAL_ORDER_STATUS: OrderStatus = 'AWAITING_PAYMENT';
 
 export const ADMIN_SETTABLE_ORDER_STATUSES = [
@@ -46,8 +43,6 @@ export const ADMIN_SETTABLE_ORDER_STATUSES = [
 ] as const satisfies readonly OrderStatus[];
 
 export type AdminSettableOrderStatus = (typeof ADMIN_SETTABLE_ORDER_STATUSES)[number];
-
-export const adminSettableOrderStatusSchema = z.enum(ADMIN_SETTABLE_ORDER_STATUSES);
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   AWAITING_PAYMENT: 'Aguardando Pagamento',

@@ -110,9 +110,25 @@ describe('PublicHeader menu state and drawer texture', () => {
     expect(cart).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('preloads the drawer paper texture', () => {
-    render(<PublicHeader />);
-    expect(document.head.querySelector('link[rel="preload"][href="/images/cloth_tile_texture.png"]')).not.toBeNull();
+  it('fetches the drawer paper texture once the page has loaded, not alongside the first screen', () => {
+    const fetched: string[] = [];
+    const srcSetter = jest
+      .spyOn(HTMLImageElement.prototype, 'src', 'set')
+      .mockImplementation((value: string) => {
+        fetched.push(value);
+      });
+    try {
+      jest.useFakeTimers();
+      render(<PublicHeader />);
+      expect(document.head.querySelector('link[rel="preload"][href="/images/cloth_tile_texture.webp"]')).toBeNull();
+      act(() => {
+        jest.runOnlyPendingTimers();
+      });
+      expect(fetched).toContain('/images/cloth_tile_texture.webp');
+    } finally {
+      jest.useRealTimers();
+      srcSetter.mockRestore();
+    }
   });
 });
 

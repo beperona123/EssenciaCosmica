@@ -1,17 +1,16 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Bodoni_Moda, Cormorant_Garamond, EB_Garamond, Cinzel } from 'next/font/google';
+import { Cinzel_Decorative, Geist } from 'next/font/google';
 import './globals.css';
 import { DEFAULT_DESIGN_CONFIG } from '@/reusable/providers/DesignSystemProvider';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 
-// Same fonts as layout.tsx: this file replaces the root layout while it is shown.
-const bodoniModa = Bodoni_Moda({ variable: '--font-bodoni-moda', subsets: ['latin'], display: 'swap' });
-const cormorantGaramond = Cormorant_Garamond({ variable: '--font-cormorant-garamond', subsets: ['latin'], display: 'swap' });
-const ebGaramond = EB_Garamond({ variable: '--font-eb-garamond', subsets: ['latin'], display: 'swap' });
-const cinzel = Cinzel({ variable: '--font-cinzel', subsets: ['latin'], display: 'swap' });
+// Same fonts and options as layout.tsx (this file replaces the root layout while it is shown), so
+// next/font emits the same files and no extra font is preloaded on every page.
+const cinzelDecorative = Cinzel_Decorative({ variable: '--font-cinzel-decorative', weight: ['400', '700'], subsets: ['latin'], display: 'swap' });
+const geist = Geist({ variable: '--font-geist', subsets: ['latin'], display: 'swap' });
 
 const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
@@ -22,9 +21,9 @@ const kebab = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase(
  */
 const TOKENS_CSS = `:root {
 ${Object.entries(DEFAULT_DESIGN_CONFIG.colors).map(([name, value]) => `  --color-${kebab(name)}: ${value};`).join('\n')}
-  --font-headline: var(--font-cinzel), serif;
-  --font-body: var(--font-eb-garamond), serif;
-  --font-label: var(--font-eb-garamond), serif;
+  --font-headline: var(--font-cinzel-decorative), serif;
+  --font-body: var(--font-geist), sans-serif;
+  --font-label: var(--font-geist), sans-serif;
   --radius: ${DEFAULT_DESIGN_CONFIG.spacing.radius};
   --page-margin: ${DEFAULT_DESIGN_CONFIG.spacing.pageMargin};
   --button-gradient: ${DEFAULT_DESIGN_CONFIG.components.buttonGradient};
@@ -47,7 +46,7 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
   return (
     <html
       lang="pt-BR"
-      className={`${bodoniModa.variable} ${cormorantGaramond.variable} ${ebGaramond.variable} ${cinzel.variable} h-full antialiased`}
+      className={`${cinzelDecorative.variable} ${geist.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col items-center justify-center gap-6 px-[var(--page-margin)] text-center">
         <title>Algo deu errado | Essência Cósmica</title>

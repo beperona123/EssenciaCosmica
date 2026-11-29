@@ -1,29 +1,38 @@
-import { connection } from "next/server";
+import { Suspense } from "react";
 import { FoundersSection } from "@/features/home/components/FoundersSection";
 import { HeroSection } from "@/features/home/components/HeroSection";
+import { HeroCtaPlaceholder, HeroFeaturedCta } from "@/features/home/components/HeroFeaturedCta";
 import { DifferentialsSection } from "@/features/home/components/DifferentialsSection";
 import { FaqSection } from "@/features/home/components/FaqSection";
-import { HOME_FEATURED } from "@/features/home/featuredProducts";
-import { getFeaturedProduct } from "@/services/products/featured-product.service";
 
-// home-featured-product-hero: the hero's product is resolved per request from
-// the cached catalog (tag CATALOG), so its link and remaining units are live.
-export default async function Home() {
-  // Render per request, like /produtos: a build-time prerender would freeze the hero's product and
-  // units and ignore catalog invalidations (the e2e showed a deleted product's link surviving).
-  await connection();
-  const featured = await getFeaturedProduct(HOME_FEATURED);
+// The page itself waits for nothing, so with cacheComponents it is part of the prerendered static
+// shell and the hero paints with the HTML. Only the hero CTA (home-featured-product-hero: the
+// featured product's link and remaining units) is resolved per request, in its own boundary, so a
+// deleted or sold-out product is never frozen into the build.
+export default function Home() {
   return (
     <main className="flex flex-col min-h-screen w-full overflow-hidden">
-      <HeroSection featured={featured} />
+      <HeroSection
+        cta={
+          <Suspense fallback={<HeroCtaPlaceholder />}>
+            <HeroFeaturedCta />
+          </Suspense>
+        }
+      />
 
-      {/* 2. Interactive Wheel Section */}
-      <DifferentialsSection />
+      {/* Below the fold, in its own boundary: React streams a completed boundary larger than its
+          inline budget (~12.8 KB with the shell) as a hidden segment revealed later by script, and
+          the root layout's boundary holds the whole page. Keeping these sections apart keeps the
+          hero inside that budget, so it paints with the HTML; they are revealed right after. */}
+      <Suspense fallback={null}>
+        {/* 2. Interactive Wheel Section */}
+        <DifferentialsSection />
 
-      {/* 3. Founders Section */}
-      <FoundersSection />
+        {/* 3. Founders Section */}
+        <FoundersSection />
 
-      <FaqSection />
+        <FaqSection />
+      </Suspense>
     </main>
   );
 }

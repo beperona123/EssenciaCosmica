@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { Typography } from '@/reusable/ui/typography';
@@ -61,7 +61,7 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter, with
           />
 
           {/* Floating Menu */}
-          <motion.div
+          <m.div
             className="fixed left-1/2 -translate-x-1/2 top-[15vh] lg:absolute mx-0 flex flex-col w-[90%] lg:w-fit lg:min-w-[300px] min-h-[400px] lg:top-[60px] lg:h-auto lg:right-0 lg:left-auto lg:translate-x-0 z-30 cursor-default"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -77,7 +77,7 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter, with
                   <div
                     className="absolute inset-0 z-0 pointer-events-none"
                     style={{
-                      backgroundImage: "url('/images/cloth_tile_texture.png')",
+                      backgroundImage: "url('/images/cloth_tile_texture.webp')",
                       backgroundRepeat: "repeat",
                       backgroundSize: "600px"
                     }}
@@ -165,7 +165,7 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter, with
                 )}
               </div>
             </RoughCard>
-          </motion.div>
+          </m.div>
         </>
       )}
     </AnimatePresence>

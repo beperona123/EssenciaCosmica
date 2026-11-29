@@ -98,7 +98,7 @@ export function initServerMonitoring(
       debug: false,
       ...overrides,
     });
-    scrubSpanLifecycle(Sentry.getClient());
+    scrubSpanLifecycle(Sentry.getClient(), Sentry.spanToJSON);
   } catch (error) {
     // The message of an SDK failure can quote the DSN, so only the class is logged.
     const name = error instanceof Error ? error.name : 'Error';

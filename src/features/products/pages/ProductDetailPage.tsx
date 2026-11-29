@@ -167,7 +167,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                   <div
                     className="absolute inset-0 z-0 pointer-events-none opacity-50 "
                     style={{
-                      backgroundImage: "url('/images/cloth_tile_texture.png')",
+                      backgroundImage: "url('/images/cloth_tile_texture.webp')",
                       backgroundRepeat: "repeat",
                       backgroundSize: "600px"
                     }}
@@ -420,7 +420,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                 <div
                   className="absolute inset-0 z-0 pointer-events-none opacity-50 "
                   style={{
-                    backgroundImage: "url('/images/cloth_tile_texture.png')",
+                    backgroundImage: "url('/images/cloth_tile_texture.webp')",
                     backgroundRepeat: "repeat",
                     backgroundSize: "600px"
                   }}

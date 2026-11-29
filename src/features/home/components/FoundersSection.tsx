@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { useAfterLoad } from "@/hooks/useAfterLoad";
 import Image from "next/image";
 import { motion, useMotionValue, useTransform, animate } from "framer-motion";
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown } from "lucide-react";
@@ -27,17 +28,18 @@ const founders = {
   }
 };
 
-const FounderContent = ({ founder, reverse, reverseMobile, lightBG }: { founder: typeof founders.juliana, reverse?: boolean, reverseMobile?: boolean, lightBG?: boolean }) => (
+// `showPhoto` waits for the page load: the photos sit below the hero and must not compete with it.
+const FounderContent = ({ founder, reverse, reverseMobile, lightBG, showPhoto }: { founder: typeof founders.juliana, reverse?: boolean, reverseMobile?: boolean, lightBG?: boolean, showPhoto: boolean }) => (
   <div className={`grid grid-cols-1 auto-rows-fr md:flex w-full h-full ${reverse ? 'md:flex-row-reverse' : 'md:flex-row'}`}>
     {/* Image Side */}
     <div className={`w-full md:w-1/2 relative ${reverseMobile ? 'order-last md:order-none' : ''}`}>
-      <Image
+      {showPhoto && <Image
         src={founder.image}
         alt={founder.name}
         fill
         sizes="(max-width: 768px) 100vw, 50vw"
         className="object-cover object-[center_25%] md:object-top"
-      />
+      />}
     </div>
 
     {/* Text Side */}
@@ -58,6 +60,7 @@ const FounderContent = ({ founder, reverse, reverseMobile, lightBG }: { founder:
 
 export function FoundersSection() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const afterLoad = useAfterLoad();
   // Where the divider sits, as a share (0..1) of the container along its axis. A ratio, not
   // pixels: nothing to measure at mount, so late-loading photos, rotation and scrolling cannot
   // leave the handle off-centre.
@@ -194,7 +197,8 @@ export function FoundersSection() {
           style={{ transformOrigin: "center" }}
         />
       </div>
-      <div className="bg-cover bg-center w-full h-full opacity-20  absolute inset-0 z-2" style={{ backgroundImage: "url('/images/grungy_texture.jpg')" }}></div>
+      {/* Decorative grain below the fold: fetched after load so it never competes with the hero. */}
+      <div className="bg-cover bg-center w-full h-full opacity-20  absolute inset-0 z-2" style={afterLoad ? { backgroundImage: "url('/images/grungy_texture.webp')" } : undefined}></div>
       <div className="mx-auto flex flex-col items-center relative z-10 lg:max-w-6xl  w-full">
         <div className="flex flex-col justify-center items-center text-center mb-12">
           <Typography variant="h1" as="h1" color="light-bg" className="lg:mb-12 mb-6">
@@ -217,7 +221,7 @@ export function FoundersSection() {
             className="absolute inset-0 w-full h-full z-10"
             style={{ clipPath: isMobile ? clipPathJulianaY : clipPathJulianaX }}
           >
-            <FounderContent founder={founders.juliana} reverseMobile={false} lightBG={false} />
+            <FounderContent founder={founders.juliana} reverseMobile={false} lightBG={false} showPhoto={afterLoad} />
           </motion.div>
 
           {/* Bernardo (Bottom Layer) */}
@@ -225,7 +229,7 @@ export function FoundersSection() {
             className="relative w-full h-full z-10"
             style={{ clipPath: isMobile ? clipPathBernardoY : clipPathBernardoX }}
           >
-            <FounderContent founder={founders.bernardo} reverse={true} reverseMobile={true} lightBG={true} />
+            <FounderContent founder={founders.bernardo} reverse={true} reverseMobile={true} lightBG={true} showPhoto={afterLoad} />
           </motion.div>
 
           {/* Divider & Handle: only the handle takes the pointer, the rest never reacts to it. */}

@@ -8,16 +8,17 @@ import { LogoIcon } from '@/reusable/brand/LogoIcon';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { HeaderDropdownWindow, MenuType } from '@/reusable/layout/HeaderDropdownWindow';
 import { Typography } from '@/reusable/ui/typography';
-import { motion, AnimatePresence } from "framer-motion";
+import { m, AnimatePresence } from "framer-motion";
 import { useCartStore } from '@/store/useCartStore';
-import { preload } from 'react-dom';
+import { onAfterLoad } from '@/hooks/useAfterLoad';
 
-// M-05: the cart drawer's paper; fetched with the page so its first open is never black.
-const DRAWER_TEXTURE_SRC = '/images/cloth_tile_texture.png';
+// M-05: the cart drawer's paper; fetched right after the page loads (not competing with the
+// first screen), so its first open is still never black.
+const DRAWER_TEXTURE_SRC = '/images/cloth_tile_texture.webp';
 
 function HeaderBackground() {
   return (
-    // The torn edge of tile_top.png sits at 11-14% of the image height. Drawn at the window height it
+    // The torn edge of tile_top.webp sits at 11-14% of the image height. Drawn at the window height it
     // sank lower on tall screens; `--header-paper-h` (globals.css) fixes it per device, and the cart
     // panel starts below the matching `--header-edge-bottom`.
     <div
@@ -27,7 +28,7 @@ function HeaderBackground() {
       <div
         className="w-full h-full"
         style={{
-          backgroundImage: "url('/images/tile_top.png')",
+          backgroundImage: "url('/images/tile_top.webp')",
           backgroundRepeat: "repeat-x",
           backgroundPosition: "top center",
           backgroundSize: "auto 100%"
@@ -48,7 +49,13 @@ interface PublicHeaderProps {
 }
 
 export function PublicHeader({ navItems = [], centerContent, animateIntro = false, isRevealed = true }: PublicHeaderProps & { animateIntro?: boolean, isRevealed?: boolean }) {
-  preload(DRAWER_TEXTURE_SRC, { as: 'image' });
+  useEffect(
+    () =>
+      onAfterLoad(() => {
+        new window.Image().src = DRAWER_TEXTURE_SRC;
+      }),
+    [],
+  );
   const { isAuthenticated, user } = useAuth();
   const { items, isCartDrawerOpen, openCartDrawer, closeCartDrawer } = useCartStore();
   const totalQuantity = items.reduce((acc, item) => acc + item.quantity, 0);
@@ -101,7 +108,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
     <>
       <HeaderBackground />
 
-      <motion.header
+      <m.header
         initial={animateIntro ? { opacity: 0, y: -20 } : false}
         animate={isHidden ? { opacity: 0, y: -20 } : { opacity: 1, y: 0 }}
         transition={{ duration: 0.8, delay: isHidden ? 0 : (animateIntro ? 0.6 : 0), ease: "easeOut" }}
@@ -161,7 +168,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                   }
                 }}
               >
-                <motion.div
+                <m.div
                   key={totalQuantity}
                   initial={totalQuantity > 0 ? { scale: 1.2 } : { scale: 1 }}
                   animate={{ scale: 1 }}
@@ -172,17 +179,17 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                   
                   <AnimatePresence>
                     {totalQuantity > 0 && (
-                      <motion.div
+                      <m.div
                         initial={{ opacity: 0, scale: 0 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0 }}
                         className="absolute -top-2 -right-2 bg-primary text-white text-[10px] md:text-xs font-bold w-5 h-5 md:w-6 md:h-6 flex items-center justify-center rounded-full shadow-md"
                       >
                         {totalQuantity}
-                      </motion.div>
+                      </m.div>
                     )}
                   </AnimatePresence>
-                </motion.div>
+                </m.div>
               </button>
               <HeaderDropdownWindow
                 activeMenu={activeMenu === 'cart' ? 'cart' : 'none'}
@@ -224,7 +231,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
             </div>
           </div>
         </div>
-      </motion.header>
+      </m.header>
     </>
   );
 }

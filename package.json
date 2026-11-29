@@ -10,6 +10,8 @@
     "dev:remote": "tsx scripts/dev-remote.ts",
     "dev:webhooks": "tsx scripts/dev-webhooks.ts",
     "qa:dev": "tsx scripts/qa-dev.ts",
+    "perf:bench": "node scripts/perf/lighthouse-bench.mjs",
+    "perf:compare": "node scripts/perf/compare.mjs",
     "build": "NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=2560\" next build",
     "start": "next start",
     "lint": "eslint",

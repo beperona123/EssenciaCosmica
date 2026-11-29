@@ -6,6 +6,7 @@ import {
   safeRemoveStorageItem,
   safeSetStorageItem,
 } from "@/lib/safeStorage";
+import { fontFamilyValue, googleFontUrl } from "./designFonts";
 
 export type DesignConfig = {
   colors: {
@@ -240,19 +241,10 @@ export function DesignSystemProvider({
     }
   };
 
-  const buildGoogleFontUrl = (fontNames: string[]) => {
-    const uniqueFonts = Array.from(new Set(fontNames)).filter(Boolean);
-    if (uniqueFonts.length === 0) return null;
-    const families = uniqueFonts
-      .map((font) => `family=${font.replace(/ /g, "+")}:wght@300;400;500;700`)
-      .join("&");
-    return `https://fonts.googleapis.com/css2?${families}&display=swap`;
-  };
-
   // What the page renders: the config with blank fields (cleared in the
   // editor) back on their defaults. Fonts and CSS variables both read it.
   const css = useMemo(() => mergeDesignConfig(config), [config]);
-  const fontUrl = buildGoogleFontUrl([
+  const fontUrl = googleFontUrl([
     css.typography.headlineFont,
     css.typography.bodyFont,
     css.typography.labelFont,
@@ -298,9 +290,9 @@ export function DesignSystemProvider({
           --color-warning-on-surface: ${css.colors.warningOnSurface};
           --color-info-on-surface: ${css.colors.infoOnSurface};
           
-          --font-headline: "${css.typography.headlineFont}", serif;
-          --font-body: "${css.typography.bodyFont}", sans-serif;
-          --font-label: "${css.typography.labelFont}", sans-serif;
+          --font-headline: ${fontFamilyValue(css.typography.headlineFont, "serif")};
+          --font-body: ${fontFamilyValue(css.typography.bodyFont, "sans-serif")};
+          --font-label: ${fontFamilyValue(css.typography.labelFont, "sans-serif")};
           
           --radius: ${css.spacing.radius};
           --page-margin: ${css.spacing.pageMargin};

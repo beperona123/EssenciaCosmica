@@ -5,10 +5,8 @@ jest.mock('./globals.css', () => ({}));
 jest.mock('next/font/google', () => {
   const font = (name: string) => () => ({ variable: `var-${name}`, className: name });
   return {
-    Bodoni_Moda: font('bodoni-moda'),
-    Cormorant_Garamond: font('cormorant-garamond'),
-    EB_Garamond: font('eb-garamond'),
-    Cinzel: font('cinzel'),
+    Cinzel_Decorative: font('cinzel-decorative'),
+    Geist: font('geist'),
   };
 });
 
@@ -132,10 +130,10 @@ describe('global-error', () => {
     expect(paragraph.className).toContain('text-balance');
   });
 
-  it('loads the same four fonts the layout loads', () => {
+  it('loads the same fonts the layout loads', () => {
     renderPage();
     const cls = document.documentElement.className;
-    for (const name of ['bodoni-moda', 'cormorant-garamond', 'eb-garamond', 'cinzel']) {
+    for (const name of ['cinzel-decorative', 'geist']) {
       expect(cls).toContain(`var-${name}`);
     }
   });

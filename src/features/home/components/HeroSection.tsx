@@ -1,23 +1,32 @@
 "use client";
 
-import Image from "next/image";
-import { motion } from "framer-motion";
-import { useState, useEffect } from "react";
-import { PageCurlOverlay } from "@/reusable/effects/PageCurlEffect";
+import { HeroPhoto } from "./HeroPhoto";
+import { m } from "framer-motion";
+import { useState, useEffect, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { Typography } from "@/reusable/ui/typography";
-import { HeroProductCta } from './HeroProductCta';
-import type { FeaturedProduct } from '@/services/products/featured-product.service';
 import { useHeroTexture } from "@/hooks/useHeroTexture";
 import { BOTTOM_PAPER_STYLE } from '@/reusable/layout/bottomPaperStyle';
 import { LogoIcon } from '@/reusable/brand/LogoIcon';
 import { PublicHeader } from "@/reusable/layout/PublicHeader";
 
-export function HeroSection({ featured = null }: { featured?: FeaturedProduct | null }) {
+const PageCurlOverlay = dynamic(
+  () => import("@/reusable/effects/PageCurlEffect").then((mod) => mod.PageCurlOverlay),
+  { ssr: false },
+);
+
+/** How long after the reveal the curl may still take to become ready before the paper just goes. */
+const CURL_READY_GRACE_MS = 4000;
+
+export function HeroSection({ cta }: { cta?: ReactNode }) {
   const [isRevealed, setIsRevealed] = useState(false);
   const [isBottomPaperRemoved, setIsBottomPaperRemoved] = useState(false);
   const [isWebGLReady, setIsWebGLReady] = useState(false);
+  const [isCurlUnavailable, setIsCurlUnavailable] = useState(false);
+  // Without the curl the paper goes at the reveal (see the fallback effect below).
+  const isPaperGone = isBottomPaperRemoved || (isRevealed && isCurlUnavailable);
 
-  const bottomCanvas = useHeroTexture("/images/tile_bottom.png");
+  const bottomCanvas = useHeroTexture("/images/tile_bottom.webp");
 
   useEffect(() => {
     // Force scroll to top on page reload
@@ -35,7 +44,7 @@ export function HeroSection({ featured = null }: { featured?: FeaturedProduct | 
   }, []);
 
   useEffect(() => {
-    if (!isBottomPaperRemoved) {
+    if (!isPaperGone) {
       document.body.style.position = 'fixed';
       document.body.style.top = '0px';
       document.body.style.width = '100%';
@@ -52,7 +61,16 @@ export function HeroSection({ featured = null }: { featured?: FeaturedProduct | 
       document.body.style.width = '';
       document.body.style.overflowY = '';
     };
-  }, [isBottomPaperRemoved]);
+  }, [isPaperGone]);
+
+  // Without the curl (no WebGL, or its chunk or texture never arrives) the paper would cover the
+  // hero and lock the page forever: drop it at the reveal when the effect says it cannot run, and
+  // in any case once the effect is still not ready a while after the reveal.
+  useEffect(() => {
+    if (!isRevealed || isWebGLReady || isPaperGone) return;
+    const fallbackTimer = setTimeout(() => setIsBottomPaperRemoved(true), CURL_READY_GRACE_MS);
+    return () => clearTimeout(fallbackTimer);
+  }, [isRevealed, isWebGLReady, isPaperGone]);
 
   const handleRevealComplete = () => {
     // Step 2: Unmount Bottom Paper when animation completes
@@ -63,49 +81,31 @@ export function HeroSection({ featured = null }: { featured?: FeaturedProduct | 
     <section className="relative h-svh w-full flex items-center justify-center overflow-hidden bg-surface">
       {/* 1. Background Layer (z-10) */}
       <div className="absolute inset-0 z-10 flex flex-col justify-end">
-        {/* Product Image: full width, stuck to bottom, smaller than screen height (e.g., 85vh) */}
-        <div className="hidden md:block relative w-full h-[95svh]">
-          <Image
-            src="/images/hero_desejo_desktop.webp"
-            alt="Essência Cósmica Desejo"
-            fill
-            sizes="100vw"
-            className="object-cover object-bottom"
-            priority
-          />
-          <motion.div
-            className="absolute inset-0 bg-gradient-to-r from-[#000000]/60 via-[#000000]/30 to-transparent"
+        {/* Product Image: full width, stuck to bottom; one art-directed photo (mobile or desktop) */}
+        <div className="relative w-full h-[95svh]">
+          <HeroPhoto />
+          <m.div
+            className="hidden md:block absolute inset-0 bg-gradient-to-r from-void-black/60 via-void-black/30 to-transparent"
             initial={{ opacity: 0, x: -1000 }}
             animate={isRevealed ? { opacity: 1, x: 0 } : { opacity: 0, x: -1000 }}
             transition={{ duration: 1, delay: 0.5, ease: "easeOut" }}>
-          </motion.div>
-        </div>
-
-        {/* Mobile Background Image */}
-        <div className="block md:hidden relative w-full h-[95svh]">
-          <Image
-            src="/images/hero_desejo_mobile.webp"
-            alt="Essência Cósmica Desejo"
-            fill
-            sizes="100vw"
-            className="object-cover object-bottom"
-            priority
-          />
-          <motion.div
-            className="absolute inset-0 bg-gradient-to-r from-[#000000]/60 via-[#000000]/30 to-transparent"
+          </m.div>
+          <m.div
+            className="block md:hidden absolute inset-0 bg-gradient-to-r from-void-black/60 via-void-black/30 to-transparent"
             initial={{ opacity: 0, x: -300 }}
             animate={isRevealed ? { opacity: 1, x: 0 } : { opacity: 0, x: -300 }}
             transition={{ duration: 1, delay: 0.5, ease: "easeOut" }}>
-          </motion.div>
+          </m.div>
         </div>
       </div>
 
       {/* Hero Copy (z-10, aligned to LEFT on top of product image) */}
       <div className="absolute inset-0 z-10 flex items-center justify-start px-page-margin">
-        <motion.div
+        <m.div
           className="max-w-[80%] pt-[20vh] md:pt-[20vh] text-left justify-start md:max-w-[65%]"
-          initial={{ opacity: 0, x: -50 }}
-          animate={isRevealed ? { opacity: 1, x: 0 } : { opacity: 0, x: -50 }}
+          // Visible in the server HTML (first paint / LCP); the reveal only slides it in.
+          initial={{ x: -50 }}
+          animate={isRevealed ? { x: 0 } : { x: -50 }}
           transition={{ duration: 1, delay: 0.5, ease: "easeOut" }}
         >
           <Typography variant="hero" as="h1" color="dark-bg">
@@ -114,15 +114,15 @@ export function HeroSection({ featured = null }: { featured?: FeaturedProduct | 
           <Typography variant="subhero" as="p" color="dark-bg">
             <span className="font-bold">Baunilha, Rosa, Lavanda e Sândalo:</span> Essências ardentes do universo prontas para um ritual diário de ativação da energia de atração.
           </Typography>
-          <HeroProductCta featured={featured} />
-        </motion.div>
+          {cta}
+        </m.div>
       </div>
 
       {/* 2. Navbar Layer */}
       <PublicHeader navItems={[{ label: 'Produtos', href: '/produtos' }]} animateIntro={true} isRevealed={isRevealed} />
 
       {/* 2.5 Static Fallback Image while WebGL loads (z-[31]) */}
-      {!isWebGLReady && !isBottomPaperRemoved && (
+      {!isWebGLReady && !isPaperGone && (
         // C1: the same torn-paper geometry as the WebGL canvas and the header,
         // so the hand-off from this fallback never shifts the tear or the logo.
         <div
@@ -135,11 +135,12 @@ export function HeroSection({ featured = null }: { featured?: FeaturedProduct | 
       )}
 
       {/* 3. Bottom Paper Overlay Layer (z-30) */}
-      {!isBottomPaperRemoved && (
+      {!isPaperGone && (
         <PageCurlOverlay
           isRevealed={isRevealed && isWebGLReady}
           onComplete={handleRevealComplete}
           onLoaded={() => setIsWebGLReady(true)}
+          onUnavailable={() => setIsCurlUnavailable(true)}
           curlDuration={1.5}
           canvas={bottomCanvas}
         />
