@@ -274,8 +274,8 @@ export async function sendNfeAuthorizedEmail(orderId: string): Promise<void> {
   const id = String(order.id ?? '');
   const displayId = escapeHtml(formatOrderId(id));
   const encodedId = encodeURIComponent(id);
-  const danfeLink = `${publicAppUrl()}/api/orders/${encodedId}/danfe`;
-  const xmlLink = `${publicAppUrl()}/api/orders/${encodedId}/xml`;
+  const danfeLink = `${publicAppUrl()}/perfil/pedidos/${encodedId}/nota-fiscal?arquivo=danfe`;
+  const xmlLink = `${publicAppUrl()}/perfil/pedidos/${encodedId}/nota-fiscal?arquivo=xml`;
   const orderLink = orderDetailUrl(id, 'buyer');
 
   const contentHtml = `
