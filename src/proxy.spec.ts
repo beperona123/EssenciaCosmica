@@ -775,6 +775,15 @@ describe('proxy route gating', () => {
       expect(res.kind).toBe('next');
     });
 
+    it('/admin from an IPv6 inside a CIDR allowlist entry reaches the session logic; one outside gets 404', async () => {
+      process.env.ADMIN_IP_ALLOWLIST = '2804:1b3::/32';
+      asAdmin();
+      const inside = (await proxy(makeRequest('/admin', { adminAccessToken: 't' }, '2804:1b3:aa:bb::7'))) as unknown as { kind: string };
+      const outside = (await proxy(makeRequest('/admin', { adminAccessToken: 't' }, '2804:1b4::7'))) as unknown as { status: number };
+      expect(inside.kind).toBe('next');
+      expect(outside.status).toBe(404);
+    });
+
     it('denies every admin/dev-tool route when ADMIN_IP_ALLOWLIST is unset, regardless of session', async () => {
       delete process.env.ADMIN_IP_ALLOWLIST;
       asAdmin();

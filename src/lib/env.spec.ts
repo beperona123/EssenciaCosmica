@@ -165,6 +165,22 @@ describe('parseEnv — per-tier required settings', () => {
     expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'staging', CRON_SECRET: 'short' }))).toContain('CRON_SECRET');
     expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', REMOTE_PREVIEW_MODE: '1' }))).toContain('REMOTE_PREVIEW_MODE');
     expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', ADMIN_IP_ALLOWLIST: '127.0.0.1, ::1' }))).toContain('ADMIN_IP_ALLOWLIST');
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', ADMIN_IP_ALLOWLIST: '127.0.0.0/8, ::1/128' }))).toContain('ADMIN_IP_ALLOWLIST');
+  });
+});
+
+describe('parseEnv — ADMIN_IP_ALLOWLIST CIDR entries (admin-allowlist-cidr)', () => {
+  it.each(['2804:1b3::/12', '10.0.0.0/4', '2804:1b3::/abc', 'not-an-ip/24'])(
+    'production refuses a CIDR entry the allowlist would silently skip (%s)',
+    (entry) => {
+      expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', ADMIN_IP_ALLOWLIST: `203.0.113.7, ${entry}` }))).toContain(
+        'ADMIN_IP_ALLOWLIST',
+      );
+    },
+  );
+
+  it('production accepts well-formed CIDR entries', () => {
+    expect(() => parseEnv({ ...FULL, APP_ENV: 'production', ADMIN_IP_ALLOWLIST: '2804:1b3::/32, 203.0.113.0/24' })).not.toThrow();
   });
 });
 
