@@ -227,7 +227,7 @@ async function seedDispatchableOrder(
     shipmentId,
     sequence: 1,
     weightGrams: 500,
-    // Within the Correios minimums (24 × 16 × 4 cm, `CORREIOS_BOUNDS`), like every box the
+    // Within the Correios minimums (15 × 10 × 1 cm, `CORREIOS_BOUNDS`), like every box the
     // packer can pick: the mocked createCart now validates its input like the real one.
     heightMm: 200,
     widthMm: 200,

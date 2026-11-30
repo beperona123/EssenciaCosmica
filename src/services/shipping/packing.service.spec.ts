@@ -1,5 +1,6 @@
 import { solve } from './packing.service';
 import type { Box, PackConfig, PackItem, PackOverride } from './packing.service';
+import { CORREIOS_BOUNDS } from './correiosBounds';
 
 // A box shape whose declared dims already satisfy the Correios bounds used
 // below (length 200mm/20cm >= 24cm? NO — see BOX_DIMS_OK below for the real
@@ -270,5 +271,44 @@ describe('toCorreiosBounds', () => {
     const { toCorreiosBounds } = await import('./packing.service');
     const result = toCorreiosBounds([251, 180, 41], 1500);
     expect(result).toEqual({ lengthCm: 26, widthCm: 18, heightCm: 5, weightKg: 1.5 });
+  });
+});
+
+// fix-carrier-min-dimensions: the real constant, not the local copy above, so a
+// wrong minimum in `CORREIOS_BOUNDS` fails here.
+describe('PackingService.solve — real CORREIOS_BOUNDS with the production box', () => {
+  // Inner 30 × 110 × 160 mm, max 300 g, empty 80 g (production catalog, 2026-11-30).
+  const prodBox = box({ id: 'prod-box', innerDimsMmDesc: [160, 110, 30], maxWeightGrams: 300, emptyWeightGrams: 80 });
+  // Desejo: 87 × 15 × 15 mm, 65 g.
+  const desejo = (n: number) =>
+    Array.from({ length: n }, () => item({ productId: 'desejo', dimsMmDesc: [87, 15, 15], weightGrams: 65 }));
+  const realConfig = () => config({ correios: CORREIOS_BOUNDS });
+
+  it('packs one Desejo into one package in the 16 × 11 × 3 cm box', () => {
+    const result = solve(desejo(1), [prodBox], [], realConfig());
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected ok');
+    expect(result.packages).toHaveLength(1);
+    expect(result.packages[0].packagingOptionId).toBe('prod-box');
+  });
+
+  it('packs three Desejos into one package', () => {
+    const result = solve(desejo(3), [prodBox], [], realConfig());
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected ok');
+    expect(result.packages).toHaveLength(1);
+  });
+
+  it('does not put four Desejos in one box: 80 g + 4 × 65 g exceeds the 300 g box limit', () => {
+    const result = solve(desejo(4), [prodBox], [], realConfig());
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected ok');
+    expect(result.packages.length).toBeGreaterThan(1);
+  });
+
+  it('still rejects a box below the PAC/SEDEX minimum (14 × 10 × 1 cm)', () => {
+    const tiny = box({ id: 'tiny', innerDimsMmDesc: [140, 100, 10], maxWeightGrams: 1000 });
+    const result = solve([item({ dimsMmDesc: [50, 20, 5], weightGrams: 50 })], [tiny], [], realConfig());
+    expect(result.ok).toBe(false);
   });
 });
