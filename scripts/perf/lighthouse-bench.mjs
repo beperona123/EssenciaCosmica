@@ -4,7 +4,7 @@
 // with scripts/perf/compare.mjs.
 //
 // Usage: node scripts/perf/lighthouse-bench.mjs --base https://host --label prod-round0 [--runs 5]
-//        [--routes /,/produtos,/produtos/desejo] [--lighthouse <path to lighthouse bin>]
+//        [--routes /,/produtos,/produtos/desejo] [--lighthouse <path to lighthouse bin>] [--out <dir>]
 // Uses CHROME_PATH, else Playwright's Chromium. DISPLAY is dropped: headless Chromium hangs with it (INCIDENTS.md).
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -28,7 +28,7 @@ if (!process.env.CHROME_PATH) {
     // Lighthouse then looks for a system Chrome itself.
   }
 }
-const outDir = join('perf-results', `${new Date().toISOString().slice(0, 10)}-${label}`);
+const outDir = args.out ?? join('perf-results', `${new Date().toISOString().slice(0, 10)}-${label}`);
 mkdirSync(outDir, { recursive: true });
 
 const env = { ...process.env };
@@ -88,14 +88,19 @@ for (const route of routes) {
       console.error(`FAIL ${route} run ${i}: ${String(r.stderr).slice(0, 300)}`);
       continue;
     }
-    samples.push(extract(JSON.parse(readFileSync(file, 'utf8'))));
+    const lhr = JSON.parse(readFileSync(file, 'utf8'));
+    if (lhr.categories.performance?.score == null) {
+      console.error(`FAIL ${route} run ${i}: no performance score`);
+      continue;
+    }
+    samples.push(extract(lhr));
     console.log(`${route} run ${i}/${runs} ok`);
   }
   const med = {};
   for (const key of Object.keys(samples[0] ?? {})) {
     med[key] = typeof samples[0][key] === 'number' ? median(samples.map((s) => s[key])) : samples[0][key];
   }
-  summary.routes[route] = { ok: samples.length, median: med };
+  summary.routes[route] = { ok: samples.length, scores: samples.map((s) => s.performance), median: med };
 }
 writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2));
 console.log(`summary: ${join(outDir, 'summary.json')}`);

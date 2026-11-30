@@ -32,6 +32,8 @@ export function suiteClass(command, args) {
   const base = String(command).split('/').pop();
   if (base === 'playwright') return 'e2e';
   const all = [base, ...args.map(String)];
+  // The gate's home performance budget: a production build plus Chromium, sized like e2e.
+  if (all.some((arg) => arg.endsWith('perf/home-budget.ts'))) return 'e2e';
   if (!all.some((arg) => arg === 'jest' || arg.endsWith('/jest') || arg.endsWith('/.bin/jest'))) return null;
   return all.some((arg) => arg.includes('jest.integration.config')) ? 'integration' : 'unit';
 }
