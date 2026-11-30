@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { InfrastructureError } from './errors';
 import { APP_TIERS, type AppTier } from './tiers';
+import { isValidAllowlistCidr } from './adminIpAllowlist';
 
 export { APP_TIERS, type AppTier };
 
@@ -251,6 +252,11 @@ function validatePublicTierContract(tier: 'staging' | 'production', source: EnvS
         ip === '127.0.0.1' || ip === '::1' || /^127(\.\d{1,3}){3}\/(?:[89]|[12]\d|3[0-2])$/.test(ip) || ip === '::1/128';
       if (ips.length > 0 && ips.every(isLoopback)) {
         problems.push('ADMIN_IP_ALLOWLIST: apenas loopback não permitido em produção');
+      }
+      // A malformed or too-wide range would be skipped at runtime, locking the owner out with no clue why.
+      const badRanges = ips.filter((ip) => ip.includes('/') && !isValidAllowlistCidr(ip));
+      if (badRanges.length > 0) {
+        problems.push(`ADMIN_IP_ALLOWLIST: faixa inválida ou larga demais (${badRanges.join(', ')})`);
       }
     }
   }

@@ -125,6 +125,11 @@ function inRange(ip: ParsedIp, range: CidrRange): boolean {
   return (ip.bytes[fullBytes] & mask) === (range.bytes[fullBytes] & mask);
 }
 
+/** True when a `/` entry is a CIDR range the allowlist will honor; boot validation uses it (env.ts). */
+export function isValidAllowlistCidr(entry: string): boolean {
+  return parseCidr(entry.trim()) !== null;
+}
+
 export function isAllowedAdminIp(ip: string): boolean {
   const raw = process.env.ADMIN_IP_ALLOWLIST;
   if (!raw) return false;
