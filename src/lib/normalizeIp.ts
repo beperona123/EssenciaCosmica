@@ -26,9 +26,10 @@
  *    canonical (RFC 5952) shortened form, so e.g. `"2001:DB8::1"` and
  *    `"2001:0db8:0000::0001"` compare equal
  *
- * Not a general-purpose IP library: no *configurable* CIDR/range matching, no
- * multi-hop `x-forwarded-for` list parsing (both remain non-goals — see
- * design.md). The 127.0.0.0/8 collapsing above isn't an exception to that: no
+ * Not a general-purpose IP library: no multi-hop `x-forwarded-for` list parsing
+ * (a non-goal — see design.md). Configurable CIDR matching lives in
+ * `isAllowedAdminIp` (`adminIpAllowlist.ts`), which does not use this function
+ * for range entries. The 127.0.0.0/8 collapsing above isn't an exception to that: no
  * range is configurable or arbitrary — it's one fixed, RFC-defined block,
  * collapsed because every address in it means exactly the same thing (this
  * machine), not because we're matching a range for security purposes.

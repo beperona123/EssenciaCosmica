@@ -165,6 +165,7 @@ describe('parseEnv — per-tier required settings', () => {
     expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'staging', CRON_SECRET: 'short' }))).toContain('CRON_SECRET');
     expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', REMOTE_PREVIEW_MODE: '1' }))).toContain('REMOTE_PREVIEW_MODE');
     expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', ADMIN_IP_ALLOWLIST: '127.0.0.1, ::1' }))).toContain('ADMIN_IP_ALLOWLIST');
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'production', ADMIN_IP_ALLOWLIST: '127.0.0.0/8, ::1/128' }))).toContain('ADMIN_IP_ALLOWLIST');
   });
 });
 

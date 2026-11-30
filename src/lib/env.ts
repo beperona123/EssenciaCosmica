@@ -247,7 +247,9 @@ function validatePublicTierContract(tier: 'staging' | 'production', source: EnvS
     const allowlist = blankAsUnset(source.ADMIN_IP_ALLOWLIST);
     if (typeof allowlist === 'string') {
       const ips = allowlist.split(',').map((ip) => ip.trim()).filter(Boolean);
-      if (ips.length > 0 && ips.every((ip) => ip === '127.0.0.1' || ip === '::1')) {
+      const isLoopback = (ip: string) =>
+        ip === '127.0.0.1' || ip === '::1' || /^127(\.\d{1,3}){3}\/(?:[89]|[12]\d|3[0-2])$/.test(ip) || ip === '::1/128';
+      if (ips.length > 0 && ips.every(isLoopback)) {
         problems.push('ADMIN_IP_ALLOWLIST: apenas loopback não permitido em produção');
       }
     }
