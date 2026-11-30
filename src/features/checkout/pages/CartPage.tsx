@@ -46,9 +46,9 @@ export function CartPage() {
   // With `cacheComponents`, Next keeps this route alive in a hidden <Activity>,
   // where effects (and so the modal's exit animation) never run: a closing
   // modal would stay mounted and come back, stale, when the buyer returns to
-  // /carrinho. It goes as soon as the overlay covers the page (the modal sits
-  // above it otherwise), and stays gone until a new order opens it.
-  const isPixModalMounted = !hasLeftForOrder && !(isClosingPix && transition?.showOverlay);
+  // /carrinho. It goes once the rising curtain has covered the page (before that, the
+  // emptied cart would show under it), and stays gone until a new order opens it.
+  const isPixModalMounted = !hasLeftForOrder && !(isClosingPix && transition?.isCurtainCovered);
 
   const navigateTo = (href: string) =>
     transition ? transition.navigate(href) : Promise.resolve(router.push(href));

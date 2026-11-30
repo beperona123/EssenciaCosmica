@@ -10,8 +10,9 @@ const push = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 const navigate = jest.fn().mockResolvedValue(undefined);
 let mockShowOverlay = false;
+let mockCurtainCovered = false;
 jest.mock('@/reusable/providers/TransitionProvider', () => ({
-  useOptionalTransition: () => ({ navigate, showOverlay: mockShowOverlay, pendingHref: null }),
+  useOptionalTransition: () => ({ navigate, showOverlay: mockShowOverlay, isCurtainCovered: mockCurtainCovered, pendingHref: null }),
   useTransitionReady: jest.fn(),
 }));
 jest.mock('@/store/useCartStore');
@@ -85,6 +86,7 @@ beforeEach(() => {
   pixProps.length = 0;
   pixMounted = false;
   mockShowOverlay = false;
+  mockCurtainCovered = false;
   mockPendingModal.order = null;
   mockPendingModal.isCancelling = false;
   mockPendingModal.openFromConflict.mockReturnValue(false);
@@ -176,7 +178,7 @@ describe('CartPage — Pix modal wiring', () => {
     await waitFor(() => expect(pixMounted).toBe(false));
   });
 
-  it('unmounts the Pix modal as soon as the transition overlay covers a pay-later close', async () => {
+  it('unmounts the Pix modal on a pay-later close only once the rising curtain covers the page', async () => {
     navigate.mockImplementation(() => new Promise<void>(() => {}));
     reservations('reserved');
     const { rerender } = render(<CartPage />);
@@ -188,7 +190,31 @@ describe('CartPage — Pix modal wiring', () => {
     });
     expect(pixMounted).toBe(true);
 
+    // Rising, not yet covering: the emptied cart would show if the modal left now.
     mockShowOverlay = true;
+    rerender(<CartPage />);
+    expect(pixMounted).toBe(true);
+
+    mockCurtainCovered = true;
+    rerender(<CartPage />);
+    expect(pixMounted).toBe(false);
+  });
+
+  it('a confirmed payment keeps the Pix modal up while the curtain rises, then unmounts it once covered', async () => {
+    navigate.mockImplementation(() => new Promise<void>(() => {}));
+    reservations('reserved');
+    const { rerender } = render(<CartPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'place' }));
+    await waitFor(() => expect(pixMounted).toBe(true));
+
+    act(() => {
+      (pixProps.at(-1)!.onConfirmed as (id: string) => void)('order-1');
+    });
+    mockShowOverlay = true;
+    rerender(<CartPage />);
+    expect(pixMounted).toBe(true);
+
+    mockCurtainCovered = true;
     rerender(<CartPage />);
     expect(pixMounted).toBe(false);
   });
