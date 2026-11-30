@@ -177,12 +177,8 @@ function isDefinitiveProviderFailure(err: unknown): boolean {
 function isDefinitiveEmitRefusal(err: unknown): boolean {
   if (!isDefinitiveProviderFailure(err) || !(err instanceof ExternalServiceError)) return false;
   if (err.provider?.status === 404) return false;
-  try {
-    const parsed: unknown = JSON.parse(err.provider?.body ?? '');
-    return typeof parsed === 'object' && parsed !== null;
-  } catch {
-    return false;
-  }
+  // The stored body is cut at MAX_PROVIDER_BODY_CHARS, so a long JSON refusal no longer parses: look at its shape.
+  return /^[{[]/.test((err.provider?.body ?? '').trimStart());
 }
 
 /** The provider has no NF-e under this `ref` (yet): a 404, or Dados Jah's 400 "Nenhuma NFe encontrada". */
