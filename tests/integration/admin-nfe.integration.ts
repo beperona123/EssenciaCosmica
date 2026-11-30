@@ -162,7 +162,9 @@ describe('POST /api/admin/orders/[id]/nfe (DB integration)', () => {
     const originalError = console.error;
     console.error = () => {};
     DadosJahService.emit = (async () => {
-      throw new ExternalServiceError('Falha ao contatar a Dados Jah. SECRET_PROVIDER_BODY');
+      throw new ExternalServiceError('Falha ao contatar a Dados Jah. SECRET_PROVIDER_BODY', {
+        provider: { provider: 'DadosJah', operation: 'emit', status: 422, body: '{"message":"SECRET_PROVIDER_BODY"}' },
+      });
     }) as typeof originalEmit;
     try {
       const res = await post(token, orderId);
