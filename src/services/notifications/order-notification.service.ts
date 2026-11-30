@@ -182,7 +182,7 @@ export async function sendOrderConfirmedEmail(orderId: string): Promise<void> {
     <p>${cardLink(link, 'Ver detalhes do pedido')}</p>
   `;
 
-  await sendEmail(user.email as string, `Pedido ${formatOrderId(id)} confirmado 🌙`, 'Pedido confirmado', contentHtml);
+  await sendEmail(user.email as string, `Pedido ${formatOrderId(id)} confirmado 🌙`, 'Pedido confirmado', contentHtml, 'Recebemos seu pagamento e já estamos preparando seu pedido.');
 }
 
 /** Sends the buyer a cancellation email — see spec "Cancelled email". */
@@ -201,7 +201,7 @@ export async function sendCancelledEmail(orderId: string, reason: string): Promi
     <p>${cardLink(link, 'Ver detalhes do pedido')}</p>
   `;
 
-  await sendEmail(user.email as string, `Pedido ${formatOrderId(id)} cancelado`, 'Pedido cancelado', contentHtml);
+  await sendEmail(user.email as string, `Pedido ${formatOrderId(id)} cancelado`, 'Pedido cancelado', contentHtml, 'Veja o motivo e o que acontece com o seu pagamento.');
 }
 
 /** Whether the order's active fiscal document is `AUTHORIZED`. */
@@ -241,7 +241,7 @@ export async function sendShippedEmail(orderId: string): Promise<void> {
     <p>${cardLink(link, 'Acompanhar entrega')}</p>
   `;
 
-  await sendEmail(user.email as string, `Pedido ${formatOrderId(id)} está a caminho 🌿`, 'Pedido enviado', contentHtml);
+  await sendEmail(user.email as string, `Pedido ${formatOrderId(id)} está a caminho 🌿`, 'Pedido enviado', contentHtml, 'Acompanhe a entrega pelo código de rastreio.');
 }
 
 /** Sends the buyer a plain delivery confirmation. */
@@ -260,7 +260,7 @@ export async function sendDeliveredEmail(orderId: string): Promise<void> {
     <p>${cardLink(link, 'Ver detalhes do pedido')}</p>
   `;
 
-  await sendEmail(user.email as string, `Pedido ${formatOrderId(id)} chegou ✨`, 'Pedido entregue', contentHtml);
+  await sendEmail(user.email as string, `Pedido ${formatOrderId(id)} chegou ✨`, 'Pedido entregue', contentHtml, 'Esperamos que sua essência traga boas energias.');
 }
 
 /**
@@ -285,7 +285,7 @@ export async function sendNfeAuthorizedEmail(orderId: string): Promise<void> {
     <p>${cardLink(orderLink, 'Ver detalhes do pedido')}</p>
   `;
 
-  await sendEmail(user.email as string, `Nota fiscal do pedido ${formatOrderId(id)} disponível ✨`, 'Nota fiscal disponível', contentHtml);
+  await sendEmail(user.email as string, `Nota fiscal do pedido ${formatOrderId(id)} disponível ✨`, 'Nota fiscal disponível', contentHtml, 'O DANFE e o XML já estão disponíveis para baixar.');
 }
 
 /**
@@ -310,7 +310,7 @@ export async function sendAdminOrderConfirmedEmail(orderId: string): Promise<voi
     <p>${cardLink(link, 'Ver pedido no admin')}</p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pagamento confirmado no pedido ${formatOrderId(id)}`, 'Pagamento confirmado', contentHtml);
+  await sendEmail(config.adminNotificationEmail, `Pagamento confirmado no pedido ${formatOrderId(id)}`, 'Pagamento confirmado', contentHtml, 'Um novo pedido está pronto para separação.');
 }
 
 /**
@@ -337,7 +337,7 @@ export async function sendAdminPaymentOnCancelledOrderEmail(orderId: string): Pr
     <p>${cardLink(link, 'Ver pedido no admin')}</p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pagamento em pedido cancelado ${formatOrderId(id)}`, 'Pagamento em pedido cancelado', contentHtml);
+  await sendEmail(config.adminNotificationEmail, `Pagamento em pedido cancelado ${formatOrderId(id)}`, 'Pagamento em pedido cancelado', contentHtml, 'O pedido estava cancelado: confira se é preciso estornar.');
 }
 
 /** Sends the store admin a shipped notification — skips silently when `StoreConfig.adminNotificationEmail` is unset. */
@@ -357,7 +357,7 @@ export async function sendAdminOrderShippedEmail(orderId: string): Promise<void>
     <p>${cardLink(link, 'Ver pedido no admin')}</p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pedido ${formatOrderId(id)} enviado`, 'Pedido enviado', contentHtml);
+  await sendEmail(config.adminNotificationEmail, `Pedido ${formatOrderId(id)} enviado`, 'Pedido enviado', contentHtml, 'A etiqueta foi paga e o pedido saiu para entrega.');
 }
 
 /** Sends the store admin a delivered notification (the parcel arrived at its destination) — skips silently when `StoreConfig.adminNotificationEmail` is unset. */
@@ -375,16 +375,20 @@ export async function sendAdminOrderDeliveredEmail(orderId: string): Promise<voi
     <p>${cardLink(link, 'Ver pedido no admin')}</p>
   `;
 
-  await sendEmail(config.adminNotificationEmail, `Pedido ${formatOrderId(id)} entregue`, 'Pedido entregue', contentHtml);
+  await sendEmail(config.adminNotificationEmail, `Pedido ${formatOrderId(id)} entregue`, 'Pedido entregue', contentHtml, 'O pedido chegou ao destino.');
 }
 
 /** Every order email goes through the shared transactional sender (images, footer, transport). */
-async function sendEmail(to: string, subject: string, title: string, contentHtml: string): Promise<void> {
+/**
+ * `previewText` is the inbox snippet: one sentence that adds to the subject, never the heading again
+ * (fix-email-preview-repeats-title).
+ */
+async function sendEmail(to: string, subject: string, title: string, contentHtml: string, previewText: string): Promise<void> {
   await sendTransactionalEmail({
     to,
     subject,
     template: 'generic',
-    vars: { title, previewText: title, content: contentHtml },
+    vars: { title, previewText, content: contentHtml },
     raw: ['content'],
   });
 }

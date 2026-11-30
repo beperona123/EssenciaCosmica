@@ -639,6 +639,31 @@ describe('OrderNotificationService', () => {
     });
   });
 
+  // fix-email-preview-repeats-title: the hidden preview repeated the heading, so the inbox snippet read
+  // "Pedido confirmado Pedido confirmado …".
+  describe('inbox preview adds to the title instead of repeating it', () => {
+    beforeEach(() => {
+      mockDb.orm.public.Shipment.where.mockReturnValue(ormChain({ trackingCode: 'SF1' }));
+      mockDb.orm.public.FiscalDocument.where.mockReturnValue({ all: jest.fn().mockResolvedValue([]) });
+      mockDb.orm.public.Order.where.mockReturnValue(ormChain(orderFixture({ id: 'order-1' })));
+    });
+
+    it.each([
+      ['confirmed', () => sendOrderConfirmedEmail('order-1')],
+      ['cancelled', () => sendCancelledEmail('order-1', 'Pagamento recusado.')],
+      ['shipped', () => sendShippedEmail('order-1')],
+      ['delivered', () => sendDeliveredEmail('order-1')],
+      ['nfe-authorized', () => sendNfeAuthorizedEmail('order-1')],
+    ])('%s: the preview text is present and differs from the heading', async (_label, send) => {
+      await send();
+      const html: string = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body).htmlContent;
+      const preview = /<div style="display:none[^>]*>([^<]*)/.exec(html)?.[1]?.trim() ?? '';
+      const heading = /<title>([^<]*)<\/title>/.exec(html)?.[1]?.trim() ?? '';
+      expect(preview.length).toBeGreaterThan(0);
+      expect(preview.startsWith(heading)).toBe(false);
+    });
+  });
+
   describe('link colour contrast on the purple card (U-19)', () => {
     function wcagLuminance(hex: string): number {
       const [r, g, b] = [1, 3, 5]
