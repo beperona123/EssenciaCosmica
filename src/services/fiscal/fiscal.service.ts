@@ -253,6 +253,8 @@ async function resolveEmissionFailureTasks(fiscalDocumentId: string): Promise<vo
   }
 }
 
+const FILES_MISSING_TASK_TITLE = 'Arquivos da NF-e ainda não guardados';
+
 async function raiseAdminTask(input: {
   orderId?: string;
   fiscalDocumentId?: string;
@@ -796,45 +798,59 @@ export class FiscalService {
     let hasDanfe = Boolean(doc.danfeS3Key);
     const patch: Record<string, unknown> = { updatedAt: new Date() };
 
+    // Each step has its own try: a failed XML recovery must not skip the DANFE one (or the reverse).
+    let nfe: DadosJahNfeConsultResult | undefined;
     try {
-      const nfe =
+      nfe =
         inlineNfe && (inlineNfe.xml || inlineNfe.pdf || inlineNfe.xmlLink)
           ? inlineNfe
           : (await DadosJahService.consult({ idExternal: ref })).NFe?.[0];
-
-      if (!hasXml) {
+    } catch (err) {
+      logError('fiscal.storeFiles', `consulting ${ref} failed`, err);
+    }
+    if (!hasXml) {
+      try {
         const xml = nfe?.xml || (await DadosJahService.xml({ idExternal: ref })).NFe?.[0]?.xml;
         if (xml) {
           await this.putEncryptedFile(xmlKey, decodeXmlContent(xml), 'application/xml');
           patch.xmlS3Key = xmlKey;
           hasXml = true;
         }
+      } catch (err) {
+        logError('fiscal.storeFiles', `storing the XML of ${ref} failed`, err);
       }
-      if (!hasDanfe) {
+    }
+    if (!hasDanfe) {
+      try {
         const pdf = nfe?.pdf || (await DadosJahService.danfe({ idExternal: ref })).NFe?.[0]?.pdf;
         if (pdf) {
           await this.putEncryptedFile(danfeKey, Buffer.from(pdf, 'base64'), 'application/pdf');
           patch.danfeS3Key = danfeKey;
           hasDanfe = true;
         }
+      } catch (err) {
+        logError('fiscal.storeFiles', `storing the DANFE of ${ref} failed`, err);
       }
-      if (nfe?.xmlLink) patch.xmlUrl = nfe.xmlLink;
-    } catch (err) {
-      logError('fiscal.storeFiles', `storing the files of ${ref} failed`, err);
     }
+    if (nfe?.xmlLink) patch.xmlUrl = nfe.xmlLink;
 
     // Whatever was stored before a failure is kept.
     if (Object.keys(patch).length > 1) {
       await db.orm.public.FiscalDocument.where({ id: doc.id }).update(patch);
     }
     const complete = hasXml && hasDanfe;
+    if (complete && Object.keys(patch).length > 1) {
+      // A retry finished the job: the earlier "files not stored" task no longer needs the admin.
+      await db.orm.public.AdminTask.where({ fiscalDocumentId: doc.id, status: 'OPEN', title: FILES_MISSING_TASK_TITLE })
+        .updateAll({ status: 'RESOLVED', resolvedAt: new Date(), updatedAt: new Date() });
+    }
     if (!complete && options.raiseTask !== false) {
       await raiseAdminTask({
         orderId: doc.orderId,
         fiscalDocumentId: doc.id,
-        title: 'Arquivos da NF-e ainda não guardados',
+        title: FILES_MISSING_TASK_TITLE,
         detail:
-          'A nota está autorizada, mas o XML ou o DANFE ainda não foram baixados. O sistema tenta de novo sozinho; o e-mail ao cliente sai quando os dois estiverem guardados.',
+          'A nota está autorizada, mas o XML ou o DANFE ainda não foram baixados. O sistema tenta de novo sozinho por até 7 dias; o e-mail ao cliente sai quando os dois estiverem guardados. Se continuar aberta depois disso, baixe o DANFE no painel da Dados Jah e envie ao cliente.',
       });
     }
     return complete;

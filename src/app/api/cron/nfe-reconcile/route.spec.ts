@@ -197,6 +197,25 @@ describe('GET /api/cron/nfe-reconcile', () => {
       expect(calls.indexOf('store:doc-no-danfe')).toBeLessThan(calls.indexOf('notify:doc-no-danfe'));
     });
 
+    // Code review: files stored after the 24 h e-mail window must still reach the buyer, who would otherwise never
+    // get the NF-e e-mail. The file retry has its own, longer window and e-mails right after completing.
+    it('keeps fetching missing files past the e-mail window and e-mails the buyer once they are stored', async () => {
+      const daysAgo = (d: number) => new Date(Date.now() - d * 24 * 60 * 60_000).toISOString();
+      seedDocs([], [
+        recentAuthorizedDoc({ id: 'doc-3d', orderId: 'order-3d', authorizedAt: daysAgo(3), xmlS3Key: 'x', danfeS3Key: null }),
+        recentAuthorizedDoc({ id: 'doc-8d', orderId: 'order-8d', authorizedAt: daysAgo(8), xmlS3Key: 'x', danfeS3Key: null }),
+      ]);
+      mockStoreFiles.mockResolvedValue(true);
+      mockNotifyBuyerIfAuthorized.mockResolvedValue(true);
+
+      await GET(makeRequest('test-cron-secret'));
+
+      expect(mockStoreFiles).toHaveBeenCalledTimes(1);
+      expect(mockStoreFiles).toHaveBeenCalledWith('pedido-order-1', expect.objectContaining({ id: 'doc-3d' }), undefined, { raiseTask: false });
+      expect(mockNotifyBuyerIfAuthorized).toHaveBeenCalledTimes(1);
+      expect(mockNotifyBuyerIfAuthorized).toHaveBeenCalledWith('doc-3d', 'order-3d');
+    });
+
     it('isolates an unexpected error during buyer email retry so remaining documents still retry', async () => {
       seedDocs([], [
         recentAuthorizedDoc({ id: 'doc-a', orderId: 'order-a' }),

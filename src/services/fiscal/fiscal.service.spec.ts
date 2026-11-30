@@ -813,6 +813,31 @@ describe('FiscalService', () => {
         expect(mockDb.orm.public.AdminTask.create).toHaveBeenCalled();
       });
 
+      it('a failed XML recovery does not stop the DANFE recovery', async () => {
+        doc.status = 'AUTHORIZED';
+        doc.chave = 'chave-1';
+        mockConsult.mockResolvedValue({ NFe: [authorizedNfe({ xml: '', pdf: '' })] });
+        mockXmlFile.mockRejectedValue(new ExternalServiceError('DadosJah.xml HTTP 404'));
+        mockDanfe.mockResolvedValue({ NFe: [authorizedNfe({ pdf: Buffer.from('%PDF%').toString('base64') })] });
+
+        await expect(FiscalService.storeFiles('pedido-order-1')).resolves.toBe(false);
+        expect(doc.danfeS3Key).toBe('nfe/chave-1.pdf');
+      });
+
+      it('closes the open "files not stored" task once a later retry stores both files', async () => {
+        doc.status = 'AUTHORIZED';
+        doc.chave = 'chave-1';
+        doc.xmlS3Key = 'nfe/chave-1.xml';
+        const closed: Array<Record<string, unknown>> = [];
+        const taskWhere = jest.fn(() => ({ updateAll: async (patch: Record<string, unknown>) => { closed.push(patch); return []; } }));
+        mockDb.orm.public.AdminTask.where = taskWhere;
+        mockConsult.mockResolvedValue({ NFe: [authorizedNfe({ pdf: Buffer.from('%PDF%').toString('base64') })] });
+
+        await expect(FiscalService.storeFiles('pedido-order-1', undefined, undefined, { raiseTask: false })).resolves.toBe(true);
+        expect(taskWhere).toHaveBeenCalledWith(expect.objectContaining({ fiscalDocumentId: doc.id, status: 'OPEN' }));
+        expect(closed[0]).toMatchObject({ status: 'RESOLVED' });
+      });
+
       it('storeFiles reports whether both files are stored', async () => {
         doc.status = 'AUTHORIZED';
         doc.chave = 'chave-1';
