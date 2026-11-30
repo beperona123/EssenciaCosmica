@@ -168,6 +168,23 @@ function isDefinitiveProviderFailure(err: unknown): boolean {
   return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 
+/**
+ * A refusal of the emit POST itself: a definitive failure whose body is the provider's own JSON answer.
+ * A 404 (the emit route always exists, so it is a gateway or routing page) or a non-JSON body (HTML, empty)
+ * carries no verdict: on 2026-11-30 an HTML 404 came back while SEFAZ authorized the NF-e
+ * (fix-nfe-emit-html-404-ambiguous). Those stay open for the reconcile.
+ */
+function isDefinitiveEmitRefusal(err: unknown): boolean {
+  if (!isDefinitiveProviderFailure(err) || !(err instanceof ExternalServiceError)) return false;
+  if (err.provider?.status === 404) return false;
+  try {
+    const parsed: unknown = JSON.parse(err.provider?.body ?? '');
+    return typeof parsed === 'object' && parsed !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** The provider has no NF-e under this `ref` (yet): a 404, or Dados Jah's 400 "Nenhuma NFe encontrada". */
 function isNoNfeFound(err: unknown): boolean {
   if (!(err instanceof ExternalServiceError)) return false;
@@ -532,7 +549,7 @@ export class FiscalService {
     } catch (err) {
       // Definitive refusal, missing credentials, or a failed login (`ensureToken` runs before the POST):
       // the NF-e was not issued.
-      if (isDefinitiveProviderFailure(err) || err instanceof InfrastructureError || isLoginFailure(err)) {
+      if (isDefinitiveEmitRefusal(err) || err instanceof InfrastructureError || isLoginFailure(err)) {
         await this.claimEmissionError(fiscalDocument, providerFailureMessage(err));
       } else {
         // A timeout, a 5xx or an unreadable answer: SEFAZ may have authorized it. The document stays
@@ -548,6 +565,10 @@ export class FiscalService {
           }),
           updatedAt: new Date(),
         });
+        // Its own code: the admin is told the NF-e is being confirmed, never to emit it again.
+        if (err instanceof ExternalServiceError) {
+          throw new ExternalServiceError(err.message, { code: 'NFE_EMISSION_PENDING', provider: err.provider, cause: err });
+        }
       }
       throw err;
     }
