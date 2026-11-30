@@ -405,8 +405,11 @@ describe('OrderNotificationService', () => {
       expect(body.subject).toContain('#order-1');
       expect(body.htmlContent).toContain('Feliz encontro, Cliente.');
       expect(body.htmlContent).toContain('#order-1');
-      expect(body.htmlContent).toContain('/api/orders/order-1/danfe');
-      expect(body.htmlContent).toContain('/api/orders/order-1/xml');
+      // fix-nfe-email-links-expired-session: links go through the proxy (silent refresh or login with return),
+      // never straight to /api, where an expired session answered "Autenticação necessária".
+      expect(body.htmlContent).toContain('/perfil/pedidos/order-1/nota-fiscal?arquivo=danfe');
+      expect(body.htmlContent).toContain('/perfil/pedidos/order-1/nota-fiscal?arquivo=xml');
+      expect(body.htmlContent).not.toContain('/api/orders/');
       expect(body.htmlContent).toContain('/perfil/pedidos/order-1');
       expect(body.htmlContent).not.toContain('nfe/');
       expect(body.htmlContent).not.toMatch(/\{\{\w+\}\}/);

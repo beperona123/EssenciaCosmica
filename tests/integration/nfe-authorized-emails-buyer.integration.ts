@@ -327,8 +327,8 @@ describe('Buyer e-mail on NF-e authorization (DB + Redis integration)', () => {
 
     expect(sentOnAttach[0].to).toEqual([{ email: buyer.email }]);
     expect(sentOnAttach[0].subject).toContain(`#${orderId}`);
-    expect(sentOnAttach[0].htmlContent).toContain(`/api/orders/${orderId}/danfe`);
-    expect(sentOnAttach[0].htmlContent).toContain(`/api/orders/${orderId}/xml`);
+    expect(sentOnAttach[0].htmlContent).toContain(`/perfil/pedidos/${orderId}/nota-fiscal?arquivo=danfe`);
+    expect(sentOnAttach[0].htmlContent).toContain(`/perfil/pedidos/${orderId}/nota-fiscal?arquivo=xml`);
     expect(sentOnAttach[0].htmlContent).toContain(`/perfil/pedidos/${orderId}`);
 
     const docs = await db.orm.public.FiscalDocument.where({ orderId, status: 'AUTHORIZED' }).all();
