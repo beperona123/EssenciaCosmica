@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import '@/lib/httpClient';
 import Link from 'next/link';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { RoughCard } from '@/reusable/ui/RoughCard';

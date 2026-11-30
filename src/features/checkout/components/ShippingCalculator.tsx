@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { CepInput } from '@/reusable/ui/form-inputs/CepInput';

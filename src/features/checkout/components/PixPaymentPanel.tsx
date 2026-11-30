@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { apiErrorMessage } from '@/lib/httpError';
 import { cn } from '@/lib/utils';
 import { Typography } from '@/reusable/ui/typography';

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import axios from 'axios';
+import '@/lib/httpClient';
 import Link from 'next/link';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { usePathname, useRouter } from 'next/navigation';

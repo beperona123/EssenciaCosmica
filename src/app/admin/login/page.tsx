@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { apiErrorMessage, hasErrorResponse } from '@/lib/httpError';
 import { Typography } from '@/reusable/ui/typography';
 import { Input } from '@/reusable/ui/input';

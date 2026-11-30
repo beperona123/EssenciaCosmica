@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { usePathname, useRouter } from 'next/navigation';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { Typography } from '@/reusable/ui/typography';

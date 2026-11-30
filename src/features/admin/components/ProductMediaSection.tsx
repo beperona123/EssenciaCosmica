@@ -2,6 +2,7 @@
 import { mediaCompleteness, MIN_CAROUSEL_PHOTOS } from '@/lib/products/sellability';
 import { useId, useRef, useState } from 'react';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { apiErrorMessage } from '@/lib/httpError';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';

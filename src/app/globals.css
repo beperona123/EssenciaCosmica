@@ -110,3 +110,48 @@ body {
     --header-edge-bottom: 129px;
   }
 }
+
+/* Paper tiles. storefront-header-seams-and-menus C1: tile_bottom uses the header paper's geometry so
+   both tears meet; its second layer continues with the tile's solid part (source row 300 at the paper
+   height) on tall viewports. No background colour: above the tear the tile is transparent. */
+.paper-top {
+  background-image: url('/images/tile_top.webp');
+  background-repeat: repeat-x;
+  background-position: top center;
+  background-size: auto 100%;
+}
+.paper-bottom {
+  background-image: url('/images/tile_bottom.webp'), url('/images/tile_bottom.webp');
+  background-repeat: repeat-x, repeat-x;
+  background-position: center top, center calc(var(--header-paper-h) * 1140 / 1440);
+  background-size: auto var(--header-paper-h), auto var(--header-paper-h);
+}
+/* perf-home-paper-avif: AVIF only where image-set() chooses by type. A plain two-declaration fallback
+   does not survive the build (Lightning CSS merges it away), so the AVIF lives behind @supports, with
+   the same test as bottomPaperSrc() in bottomPaperStyle.ts, which preloads the curtain's file. */
+@supports (background-image: image-set(url('/images/tile_bottom.avif') type('image/avif'))) {
+  .paper-top {
+    background-image: image-set(url('/images/tile_top.avif') type('image/avif'), url('/images/tile_top.webp') type('image/webp'));
+  }
+  .paper-bottom {
+    background-image:
+      image-set(url('/images/tile_bottom.avif') type('image/avif'), url('/images/tile_bottom.webp') type('image/webp')),
+      image-set(url('/images/tile_bottom.avif') type('image/avif'), url('/images/tile_bottom.webp') type('image/webp'));
+  }
+}
+
+/* storefront-home-css-intro: the home header bar fades in as the paper tear ends (PublicHeader animateIntro). */
+.header-intro {
+  animation: header-intro-in 0.5s ease-out 0.68s both;
+}
+@keyframes header-intro-in {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .header-intro {
+    animation: none;
+  }
+}

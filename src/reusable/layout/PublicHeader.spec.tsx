@@ -1,9 +1,11 @@
 import '@testing-library/jest-dom';
 import React from 'react';
+import { renderToString } from 'react-dom/server';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PublicHeader } from './PublicHeader';
 import { useCartStore } from '@/store/useCartStore';
+import { DeferredCartDrawer } from '@/features/checkout/components/DeferredCartDrawer';
 
 jest.mock('@/features/auth/providers/AuthProvider', () => ({
   useAuth: () => ({ isAuthenticated: false, user: null }),
@@ -20,6 +22,23 @@ jest.mock('./HeaderDropdownWindow', () => ({
     <div data-testid="mock-dropdown" data-active-menu={activeMenu} />
   ),
 }));
+
+// perf-home-startup-js: the cart drawer's code loads after the page load; touching or pointing at
+// the cart icon starts it early, so the first open does not wait for the download.
+describe('PublicHeader warms the deferred cart', () => {
+  it('starts loading the cart drawer when the cart icon is touched, pointed at or focused', () => {
+    const preload = jest.spyOn(DeferredCartDrawer, 'preload').mockResolvedValue(undefined);
+    render(<PublicHeader />);
+    const cartButton = screen.getAllByRole('button', { name: 'Abrir carrinho' })[0];
+
+    fireEvent.pointerEnter(cartButton);
+    fireEvent.pointerDown(cartButton);
+    fireEvent.focus(cartButton);
+
+    expect(preload).toHaveBeenCalledTimes(3);
+    preload.mockRestore();
+  });
+});
 
 describe('PublicHeader cart drawer sync', () => {
   beforeEach(() => {
@@ -147,11 +166,22 @@ describe('PublicHeader paper', () => {
     expect(paper).not.toHaveClass('h-[100vh]');
   });
 
+  // storefront-home-css-intro: the home's header intro is CSS, so the server HTML never hides it
+  // until the app hydrates.
+  it('server-renders the intro header without a hidden start state', () => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToString(<PublicHeader animateIntro />);
+    const header = host.querySelector('header');
+    expect(header).not.toBeNull();
+    expect(header!.getAttribute('style') ?? '').not.toMatch(/opacity:\s*0/);
+  });
+
   it('keeps the header visible when the transition overlay is active', () => {
     mockShowOverlay = true;
     render(<PublicHeader animateIntro={false} />);
     const header = document.querySelector('header');
     expect(header).not.toBeNull();
-    expect(header).toHaveStyle({ opacity: '1' });
+    expect(header).not.toHaveStyle({ opacity: '0' });
+    expect(header).not.toHaveClass('header-intro');
   });
 });

@@ -71,6 +71,22 @@ describe('instrumentation-client', () => {
     });
   });
 
+  it('leaves the monitoring options and tracing (redaction route list) out of the first load', async () => {
+    await jest.isolateModulesAsync(async () => {
+      const notAtStartup = () => {
+        throw new Error('loaded at startup');
+      };
+      jest.doMock('@/lib/monitoring/options', notAtStartup);
+      jest.doMock('@/lib/monitoring/tracing', notAtStartup);
+      try {
+        await expect(import('./instrumentation-client')).resolves.toBeDefined();
+      } finally {
+        jest.dontMock('@/lib/monitoring/options');
+        jest.dontMock('@/lib/monitoring/tracing');
+      }
+    });
+  });
+
   it('does not load @sentry/nextjs when monitoring is disabled and keeps onRouterTransitionStart a safe no-op', async () => {
     installFetchMock({ enabled: false, tier: null, dsn: null, tunnelPath: null });
 

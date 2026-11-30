@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { useCartStore } from '@/store/useCartStore';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { appToast } from '@/lib/toast';

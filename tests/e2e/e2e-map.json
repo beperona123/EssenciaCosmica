@@ -34,7 +34,6 @@
     "src/reusable/**",
     "src/hooks/**",
     "src/types/**",
-    "src/utils/**",
     "src/config/**",
     "scripts/**",
     "public/**",

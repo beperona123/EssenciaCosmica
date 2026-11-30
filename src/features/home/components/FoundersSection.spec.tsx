@@ -1,4 +1,5 @@
 import { act, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { FoundersSection } from "./FoundersSection";
 
 // Mock resize observer; tests trigger it by hand to emulate a layout change.
@@ -11,6 +12,10 @@ global.ResizeObserver = class ResizeObserver {
   unobserve() {}
   disconnect() {}
 } as unknown as typeof ResizeObserver;
+
+// The page's load event, flipped by hand (fix-home-snakes-early-fetch).
+let mockAfterLoad = false;
+jest.mock("@/hooks/useAfterLoad", () => ({ useAfterLoad: () => mockAfterLoad }));
 
 jest.mock("framer-motion", () => {
   const actual = jest.requireActual("framer-motion");
@@ -120,6 +125,44 @@ describe("FoundersSection (storefront-mobile-layout-fixes, M-10)", () => {
       pointer("pointerDown", handle, { clientY: 300 });
       pointer("pointerMove", handle, { clientY: 150 });
       await waitFor(() => expect(screen.getByTestId("founders-divider").style.top).toBe("25%"));
+    });
+  });
+
+  // home-hero "Below-the-fold decoration waits for the page load": `loading="lazy"` on a
+  // display:none image did not stop Chrome from fetching 539 KB with the hero on phones.
+  describe("snakes illustration", () => {
+    const snakes = () => document.querySelector('img[src*="snakes_v1"]');
+
+    afterEach(() => {
+      mockAfterLoad = false;
+    });
+
+    it("is not in the server HTML", () => {
+      global.innerWidth = 1280;
+      const host = document.createElement("div");
+      host.innerHTML = renderToString(<FoundersSection />);
+      expect(host.querySelector('img[src*="snakes_v1"]')).toBeNull();
+    });
+
+    it("is not requested before the page has loaded", () => {
+      global.innerWidth = 1280;
+      render(<FoundersSection />);
+      expect(snakes()).toBeNull();
+    });
+
+    it("is never requested on a phone, even after load", () => {
+      global.innerWidth = 390;
+      mockAfterLoad = true;
+      render(<FoundersSection />);
+      expect(snakes()).toBeNull();
+    });
+
+    it("appears after load on wider screens, sized to the screen", () => {
+      global.innerWidth = 1280;
+      mockAfterLoad = true;
+      render(<FoundersSection />);
+      expect(snakes()).not.toBeNull();
+      expect(snakes()!.getAttribute("sizes")).toBeTruthy();
     });
   });
 });

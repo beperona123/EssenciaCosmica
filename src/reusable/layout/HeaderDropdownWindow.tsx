@@ -8,7 +8,7 @@ import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { RoughCard } from '@/reusable/ui/RoughCard';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
-import { CartDrawer } from '@/features/checkout/components/CartDrawer';
+import { DeferredCartDrawer as CartDrawer } from '@/features/checkout/components/DeferredCartDrawer';
 
 export type MenuType = 'none' | 'auth' | 'cart';
 

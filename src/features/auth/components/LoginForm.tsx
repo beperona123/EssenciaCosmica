@@ -20,6 +20,7 @@ import { PasswordInput } from '@/reusable/ui/form-inputs/PasswordInput';
 import { Button } from '@/reusable/ui/button';
 import { loginSchema } from '@/schemas/auth.schema';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { Typography } from '@/reusable/ui/typography';
 
 interface LoginFormProps {
