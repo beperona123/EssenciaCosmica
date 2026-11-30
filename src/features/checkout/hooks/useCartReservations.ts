@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo } from 'react';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { create } from 'zustand';
 import { errorStatus } from '@/lib/httpError';
 import { useCartStore } from '@/store/useCartStore';

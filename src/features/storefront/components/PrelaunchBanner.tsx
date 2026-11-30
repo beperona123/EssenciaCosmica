@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { Typography } from '@/reusable/ui/typography';
 
 /**

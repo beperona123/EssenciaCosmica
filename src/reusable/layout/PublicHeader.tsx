@@ -11,6 +11,12 @@ import { Typography } from '@/reusable/ui/typography';
 import { m, AnimatePresence } from "framer-motion";
 import { useCartStore } from '@/store/useCartStore';
 import { onAfterLoad } from '@/hooks/useAfterLoad';
+import { DeferredCartDrawer } from '@/features/checkout/components/DeferredCartDrawer';
+
+/** perf-home-startup-js: the cart drawer's code is fetched after the page load; a touch on the icon starts it now. */
+const warmCart = () => {
+  void DeferredCartDrawer.preload();
+};
 
 // M-05: the cart drawer's paper; fetched right after the page loads (not competing with the
 // first screen), so its first open is still never black.
@@ -25,15 +31,7 @@ function HeaderBackground() {
       data-testid="header-paper"
       className="fixed top-0 left-0 w-full h-[var(--header-paper-h)] z-20 pointer-events-none overflow-hidden lg:translate-x-[0px]"
     >
-      <div
-        className="w-full h-full"
-        style={{
-          backgroundImage: "url('/images/tile_top.webp')",
-          backgroundRepeat: "repeat-x",
-          backgroundPosition: "top center",
-          backgroundSize: "auto 100%"
-        }}
-      />
+      <div className="w-full h-full paper-top" />
     </div>
   );
 }
@@ -48,7 +46,7 @@ interface PublicHeaderProps {
   centerContent?: React.ReactNode;
 }
 
-export function PublicHeader({ navItems = [], centerContent, animateIntro = false, isRevealed = true }: PublicHeaderProps & { animateIntro?: boolean, isRevealed?: boolean }) {
+export function PublicHeader({ navItems = [], centerContent, animateIntro = false }: PublicHeaderProps & { animateIntro?: boolean }) {
   useEffect(
     () =>
       onAfterLoad(() => {
@@ -60,7 +58,6 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
   const { items, isCartDrawerOpen, openCartDrawer, closeCartDrawer } = useCartStore();
   const totalQuantity = items.reduce((acc, item) => acc + item.quantity, 0);
   const [activeMenu, setActiveMenu] = useState<MenuType>('none');
-  const isHidden = animateIntro && !isRevealed;
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -108,11 +105,10 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
     <>
       <HeaderBackground />
 
-      <m.header
-        initial={animateIntro ? { opacity: 0, y: -20 } : false}
-        animate={isHidden ? { opacity: 0, y: -20 } : { opacity: 1, y: 0 }}
-        transition={{ duration: 0.8, delay: isHidden ? 0 : (animateIntro ? 0.6 : 0), ease: "easeOut" }}
-        className="fixed top-0 left-0 w-full flex justify-between items-center px-page-margin py-4 z-[60]"
+      {/* storefront-home-css-intro: the home's intro fades the bar in with CSS (globals.css), timed
+          to the paper tear, so it never waits for hydration. */}
+      <header
+        className={`fixed top-0 left-0 w-full flex justify-between items-center px-page-margin py-4 z-[60]${animateIntro ? ' header-intro' : ''}`}
       >
         {/* Left: Logo */}
         <div className="flex justify-start items-center relative z-50">
@@ -159,6 +155,9 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                 data-testid="header-cart-trigger"
                 aria-label="Abrir carrinho"
                 aria-expanded={activeMenu === 'cart'}
+                onPointerEnter={warmCart}
+                onPointerDown={warmCart}
+                onFocus={warmCart}
                 className={`relative z-50 text-[color:var(--color-text-on-image-dark)] transition-colors cursor-pointer ${activeMenu === 'cart' ? 'drop-shadow-[0_0_12px_var(--color-surface)]' : 'hover:drop-shadow-[0_0_12px_var(--color-surface)] drop-shadow-sm/60 md:drop-shadow-md/60'}`}
                 onClick={() => {
                   if (activeMenu === 'cart') {
@@ -231,7 +230,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
             </div>
           </div>
         </div>
-      </m.header>
+      </header>
     </>
   );
 }

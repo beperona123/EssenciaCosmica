@@ -3,7 +3,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { apiErrorMessage } from '@/lib/httpError';
-import '@/lib/httpClient';
 
 interface User {
   id: string;
@@ -122,7 +121,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const generation = ++sessionGenerationRef.current;
     setIsLoading(true);
     try {
-      const { default: axios } = await import('axios');
+      const { httpClient: axios } = await import('@/lib/httpClient');
       await axios.post('/api/auth/login', { email, password: pass });
       const payload = await readSession();
       // Dropped if a logout (or another login) happened while this was in flight.
@@ -139,7 +138,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const logout = async () => {
     sessionGenerationRef.current += 1;
     try {
-      const { default: axios } = await import('axios');
+      const { httpClient: axios } = await import('@/lib/httpClient');
       await axios.post('/api/auth/logout');
     } catch {}
     // Again once the cookies are gone: a read started while the POST was in

@@ -1,13 +1,11 @@
 import type * as SentryNamespace from '@sentry/nextjs';
 import { onAfterLoad } from '@/lib/afterLoad';
-import { buildMonitoringOptions } from '@/lib/monitoring/options';
 import {
   BROWSER_CHECK_REQUEST_EVENT,
   BROWSER_CHECK_RESULT_EVENT,
   type BrowserCheckRequestDetail,
   type BrowserCheckResultDetail,
 } from '@/lib/browserCheck';
-import { buildTracingOptions, scrubSpanLifecycle } from '@/lib/monitoring/tracing';
 
 let loadedSentry: typeof SentryNamespace | null = null;
 let sentryLoadPromise: Promise<typeof SentryNamespace> | null = null;
@@ -108,11 +106,18 @@ export async function initClientMonitoring(): Promise<boolean> {
     if (!res.ok) return false;
 
     const config = (await res.json()) as RuntimeMonitoringConfig;
+    if (!config.enabled) return false;
+    // perf-home-startup-js: the options and tracing (with the redaction route list) load only here, not
+    // in the first-load bundle.
+    const [{ buildMonitoringOptions }, { buildTracingOptions, scrubSpanLifecycle }] = await Promise.all([
+      import('@/lib/monitoring/options'),
+      import('@/lib/monitoring/tracing'),
+    ]);
     const options = buildMonitoringOptions({
       APP_ENV: config.tier ?? undefined,
       SENTRY_DSN: config.dsn ?? undefined,
     });
-    if (!config.enabled || !options.enabled || !options.dsn) return false;
+    if (!options.enabled || !options.dsn) return false;
 
     const Sentry = await loadSentry();
     if (Sentry.getClient() !== undefined) return false;

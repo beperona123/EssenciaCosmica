@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { AdminTable } from '@/features/admin/components/AdminTable';
 import { AdminListCard } from '@/features/admin/components/AdminListCard';

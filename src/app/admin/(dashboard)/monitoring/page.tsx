@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { Activity, Globe, ServerCrash } from 'lucide-react';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { Card } from '@/reusable/ui/card';

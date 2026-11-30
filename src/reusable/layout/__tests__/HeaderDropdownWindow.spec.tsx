@@ -3,6 +3,11 @@ import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { HeaderDropdownWindow } from '../HeaderDropdownWindow';
 import { useCartStore } from '@/store/useCartStore';
+import { DeferredCartDrawer } from '@/features/checkout/components/DeferredCartDrawer';
+
+// perf-home-startup-js: the cart drawer's code loads after the page load; load it once up front so
+// every test sees the open cart as soon as it renders.
+beforeAll(() => DeferredCartDrawer.preload());
 
 // Mocks
 jest.mock('@/store/useCartStore', () => ({

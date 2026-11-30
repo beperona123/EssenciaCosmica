@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { apiErrorMessage } from '@/lib/httpError';
 import { AdminPageHeader } from '@/features/admin/components/AdminPageHeader';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';

@@ -1,5 +1,6 @@
 'use client';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { apiErrorMessage } from '@/lib/httpError';
 
 export interface AdminProduct {

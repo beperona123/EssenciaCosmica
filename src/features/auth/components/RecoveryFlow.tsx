@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import React, { useState } from 'react';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { apiErrorCode, apiErrorMessage, hasErrorResponse } from '@/lib/httpError';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useForm, useWatch } from 'react-hook-form';

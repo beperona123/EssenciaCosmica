@@ -2,6 +2,7 @@
 
 import React from 'react';
 import axios from 'axios';
+import '@/lib/httpClient';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CheckCircle2, SearchX, XCircle } from 'lucide-react';

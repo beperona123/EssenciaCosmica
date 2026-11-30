@@ -1,4 +1,5 @@
 import axios from 'axios';
+import '@/lib/httpClient';
 
 export interface PixCharge {
   brCode: string;

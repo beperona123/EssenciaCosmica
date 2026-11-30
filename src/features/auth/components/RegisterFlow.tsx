@@ -24,6 +24,7 @@ import { useRegisterStore } from '@/store/useRegisterStore';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { baseRegisterSchema } from '@/schemas/auth.schema';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { apiErrorCode, apiErrorMessage, errorStatus } from '@/lib/httpError';
 import {
   Form,

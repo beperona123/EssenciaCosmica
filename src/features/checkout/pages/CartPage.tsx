@@ -1,6 +1,7 @@
 "use client";
 
 import axios from 'axios';
+import '@/lib/httpClient';
 import React, { useState } from 'react';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';

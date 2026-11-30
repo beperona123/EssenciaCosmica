@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { useAfterLoad } from "@/hooks/useAfterLoad";
+import { useBreakpoint } from "@/hooks/useBreakpoint";
 import Image from "next/image";
 import { motion, useMotionValue, useTransform, animate } from "framer-motion";
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown } from "lucide-react";
@@ -61,6 +62,7 @@ const FounderContent = ({ founder, reverse, reverseMobile, lightBG, showPhoto }:
 export function FoundersSection() {
   const containerRef = useRef<HTMLDivElement>(null);
   const afterLoad = useAfterLoad();
+  const breakpoint = useBreakpoint();
   // Where the divider sits, as a share (0..1) of the container along its axis. A ratio, not
   // pixels: nothing to measure at mount, so late-loading photos, rotation and scrolling cannot
   // leave the handle off-centre.
@@ -188,14 +190,19 @@ export function FoundersSection() {
         className="absolute top-0 bottom-0 left-0 right-0 z-3"
         style={{ overflow: "hidden" }}
       >
-        <Image
-          src={"/illustrations/snakes_v1.png"}
-          alt="Snakes"
-          width={1645}
-          height={1667}
-          className="hidden min-[640px]:block max-w-none absolute w-[150vw] lg:w-[100vw] h-auto left-1/2 translate-x-[-50%] top-[55vw] min-[768px]:top-[25vw] min-[1024px]:top-[35vw] min-[1500px]:top-[15vw]"
-          style={{ transformOrigin: "center" }}
-        />
+        {/* fix-home-snakes-early-fetch: `loading="lazy"` did not stop Chrome from fetching this
+            hidden image with the hero on phones, so it renders only after load and only where shown. */}
+        {afterLoad && breakpoint !== "mobile" && (
+          <Image
+            src={"/illustrations/snakes_v1.png"}
+            alt="Snakes"
+            width={1645}
+            height={1667}
+            sizes="(min-width: 1024px) 100vw, 150vw"
+            className="hidden min-[640px]:block max-w-none absolute w-[150vw] lg:w-[100vw] h-auto left-1/2 translate-x-[-50%] top-[55vw] min-[768px]:top-[25vw] min-[1024px]:top-[35vw] min-[1500px]:top-[15vw]"
+            style={{ transformOrigin: "center" }}
+          />
+        )}
       </div>
       {/* Decorative grain below the fold: fetched after load so it never competes with the hero. */}
       <div className="bg-cover bg-center w-full h-full opacity-20  absolute inset-0 z-2" style={afterLoad ? { backgroundImage: "url('/images/grungy_texture.webp')" } : undefined}></div>

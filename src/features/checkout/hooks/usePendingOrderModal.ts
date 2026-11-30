@@ -1,6 +1,7 @@
 "use client";
 
 import axios from 'axios';
+import '@/lib/httpClient';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { mapApiOrder } from '@/features/profile/data/mapApiOrder';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';

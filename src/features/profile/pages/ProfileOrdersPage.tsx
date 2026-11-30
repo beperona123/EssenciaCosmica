@@ -2,6 +2,7 @@
 
 import React from 'react';
 import axios from 'axios';
+import '@/lib/httpClient';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { OrdersSection } from '../components/OrdersSection';
 import { mapApiOrder, ApiOrder } from '../data/mapApiOrder';
