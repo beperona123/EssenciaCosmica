@@ -70,9 +70,11 @@ async function main(): Promise<number> {
   const origin = `http://localhost:${port}`; // as the e2e webServer: 127.0.0.1 with -H answers 500
   // Without the `npm_*` config the gate's `npm exec` exports: inherited by the nested npx/next, it
   // made every request of this build answer 500 (`headers.hasOwnProperty is not a function`).
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const key of Object.keys(env)) if (/^npm_/i.test(key)) delete env[key];
-  Object.assign(env, TEST_TIER_MOCKS, { NEXT_DIST_DIR: DIST_DIR, PORT: String(port) });
+  // The bench's nested `npx lighthouse` needs the same cleanup: an inherited `npm_config_call`
+  // (from the gate's `npm exec -c`) makes that npx refuse with EUSAGE.
+  const cleanEnv: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of Object.keys(cleanEnv)) if (/^npm_/i.test(key)) delete cleanEnv[key];
+  const env: NodeJS.ProcessEnv = { ...cleanEnv, ...TEST_TIER_MOCKS, NEXT_DIST_DIR: DIST_DIR, PORT: String(port) };
   // `-o`: `.env.test` overrides the inherited env (the devenv exports DATABASE_URL=mydb, which must
   // never win), the same wrapper as the test scripts and the e2e webServer.
   // `.env.test` must therefore not set NEXT_DIST_DIR, PORT or the mocks (today it sets none of them).
@@ -110,7 +112,7 @@ async function main(): Promise<number> {
     const bench = spawnSync(
       process.execPath,
       ['scripts/perf/lighthouse-bench.mjs', '--base', origin, '--label', 'gate-home', '--runs', String(HOME_PERF_RUNS), '--routes', '/', '--out', outDir],
-      { stdio: 'inherit' },
+      { env: cleanEnv, stdio: 'inherit' },
     );
     let scores: number[] = [];
     try {

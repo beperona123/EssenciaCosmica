@@ -50,6 +50,6 @@ export function judgeHomePerf(scores: readonly number[]): HomePerfVerdict {
   };
 }
 
-/** The gate step (through the test-session gate: heavy slot and memory wait, e2e class): label in the summary and verdict.json (`--rerun-failed` keys on it), npm args. */
+/** The gate step (through the test-session gate: heavy slot and memory wait, e2e class): label in the summary and verdict.json (`--rerun-failed` keys on it), npm args. `exec -c` runs a shell with the system node and the local bins; `exec -- node` would fetch the registry package "node". */
 export const HOME_PERF_STEP_LABEL = 'Home performance budget';
-export const HOME_PERF_STEP_ARGS: readonly string[] = ['exec', '--', 'node', 'scripts/test-session-gate.mjs', 'tsx', 'scripts/perf/home-budget.ts'];
+export const HOME_PERF_STEP_ARGS: readonly string[] = ['exec', '-c', 'node scripts/test-session-gate.mjs tsx scripts/perf/home-budget.ts'];
