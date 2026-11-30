@@ -47,6 +47,8 @@
     "superfrete:register-webhook": "tsx scripts/register-superfrete-webhook.ts",
     "superfrete:simulate-tracking": "tsx scripts/superfrete-simulate-tracking.ts",
     "staging:bootstrap": "tsx scripts/staging-bootstrap.ts",
+    "staging:up": "tsx scripts/staging-scale.ts up",
+    "staging:down": "tsx scripts/staging-scale.ts down",
     "brevo:live-check": "tsx scripts/brevo-live-check.ts",
     "google-oauth:live-check": "tsx scripts/google-oauth-live-check.ts",
     "cep:live-check": "tsx scripts/cep-live-check.ts",
