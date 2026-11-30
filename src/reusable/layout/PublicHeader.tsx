@@ -108,7 +108,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
       {/* storefront-home-css-intro: the home's intro fades the bar in with CSS (globals.css), timed
           to the paper tear, so it never waits for hydration. */}
       <header
-        className={`fixed top-0 left-0 w-full flex justify-between items-center px-page-margin py-4 z-[60]${animateIntro ? ' header-intro' : ''}`}
+        className={`fixed top-0 left-0 w-full flex justify-between items-center px-page-margin py-4 z-[60] ${animateIntro ? 'header-intro' : ''}`}
       >
         {/* Left: Logo */}
         <div className="flex justify-start items-center relative z-50">

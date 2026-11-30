@@ -85,3 +85,39 @@ test("the hero CTA opens the featured product and its remaining units match the 
     ).toBeVisible({ timeout: 5000 });
   }).toPass({ timeout: 60000 });
 });
+
+/**
+ * fix-header-hidden-railway-css: the home header's controls sit above the hero. In production the
+ * header lost its `z-[60]` (Tailwind did not extract a class glued to `${` in a template literal) and
+ * the hero copy (z-10) covered the logo, cart and account button: present and "visible", but not on top.
+ * So the check is the element a tap at each control's centre actually reaches.
+ */
+for (const viewport of [
+  { name: "mobile", width: 390, height: 844 },
+  { name: "desktop", width: 1280, height: 800 },
+]) {
+  test(`the home header controls are on top of the hero (${viewport.name})`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto("/");
+    const header = page.locator("header");
+    const controls = [
+      header.getByRole("link", { name: "Essência Cósmica - Página inicial" }),
+      header.getByTestId("header-cart-trigger"),
+      header.getByTestId("profile-menu-trigger"),
+      ...(viewport.width >= 768 ? [header.getByRole("link", { name: "Produtos" })] : []),
+    ];
+    for (const control of controls) {
+      await expect(control).toBeVisible();
+      // The intro fades the bar in; once it has settled, a tap at the centre must reach the control.
+      await expect
+        .poll(() =>
+          control.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return hit !== null && el.contains(hit);
+          }),
+        )
+        .toBe(true);
+    }
+  });
+}

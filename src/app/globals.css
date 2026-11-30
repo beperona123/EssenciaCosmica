@@ -1,5 +1,20 @@
 @import "tailwindcss";
 
+/* fix-header-hidden-railway-css: scan only what the Railway build ships (.dockerignore). Local docs,
+   specs and agent files mention class names, so a class missing from the app code still came out of a
+   local build (the gate) and vanished in production. Keep this list in step with .dockerignore. */
+@source not "../../docs";
+@source not "../../openspec";
+@source not "../../tests";
+@source not "../../Refs";
+@source not "../../.agents";
+@source not "../../.claude";
+@source not "../../**/*.md";
+@source not "../**/*.spec.ts";
+@source not "../**/*.spec.tsx";
+@source not "../**/*.test.ts";
+@source not "../**/*.test.tsx";
+
 @plugin "tailwindcss-animate";
 
 @theme {
