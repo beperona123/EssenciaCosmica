@@ -458,6 +458,63 @@ describe('FiscalService', () => {
       expect(updates.at(-1)?.sefazMessage).toContain('O campo tpNF deve conter apenas números.');
     });
 
+    // fix-nfe-emit-html-404-ambiguous: on 2026-11-30 the emit POST got an HTML 404 page after 15 s, yet SEFAZ
+    // authorized the NF-e. A 4xx that is not the provider's own JSON answer carries no verdict.
+    it.each([
+      ['an HTML 404 page', 404, '<!DOCTYPE html><html><body>Not Found</body></html>'],
+      ['an empty 404', 404, ''],
+      ['a JSON 404 (route answer, not a refusal)', 404, JSON.stringify({ statusCode: 404, message: 'Cannot POST /v1/nfe' })],
+    ])('leaves the document PROCESSING for the reconcile on %s', async (_label, status, body) => {
+      const updates: Array<Record<string, unknown>> = [];
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) => ('orderId' in q ? chain({ all: [] }) : undefined),
+        (q) =>
+          'id' in q
+            ? chain({
+                update: async (patch: Record<string, unknown>) => {
+                  updates.push(patch);
+                  return patch;
+                },
+              })
+            : undefined,
+      ]);
+      mockDb.orm.public.FiscalDocument.create.mockImplementation(async (data: Record<string, unknown>) => data);
+      mockEmit.mockRejectedValue(
+        new ExternalServiceError(`DadosJah.emit HTTP ${status}`, { provider: { provider: 'DadosJah', operation: 'emit', status, body } }),
+      );
+
+      // A distinct code, so the admin is told the NF-e is being confirmed, not to try again.
+      await expect(FiscalService.emitForOrder('order-1')).rejects.toMatchObject({ code: 'NFE_EMISSION_PENDING' });
+      expect(updates.some((u) => u.status === 'ERROR')).toBe(false);
+      expect(updates.some((u) => 'lastResponseJson' in u)).toBe(true);
+    });
+
+    it('a JSON refusal longer than the stored body limit still fails the document (not pending)', async () => {
+      const updates: Array<Record<string, unknown>> = [];
+      mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+        (q) => ('orderId' in q ? chain({ all: [] }) : undefined),
+        (q) =>
+          'id' in q
+            ? chain({
+                update: async (patch: Record<string, unknown>) => {
+                  updates.push(patch);
+                  return patch;
+                },
+              })
+            : undefined,
+      ]);
+      mockDb.orm.public.FiscalDocument.create.mockImplementation(async (data: Record<string, unknown>) => data);
+      const message = Array.from({ length: 80 }, (_, i) => `O campo item${i} contém um valor inválido para a SEFAZ.`);
+      mockEmit.mockRejectedValue(
+        new ExternalServiceError('DadosJah.emit HTTP 400', {
+          provider: { provider: 'DadosJah', operation: 'emit', status: 400, body: JSON.stringify({ statusCode: 400, message }) },
+        }),
+      );
+
+      await expect(FiscalService.emitForOrder('order-1')).rejects.not.toMatchObject({ code: 'NFE_EMISSION_PENDING' });
+      expect(updates.some((u) => u.status === 'ERROR')).toBe(true);
+    });
+
     it('does not allocate an NF-e number when payload validation fails before emission', async () => {
       mockDb.orm.public.Order.where.mockReturnValue(
         chain({ first: orderFixture({ shippingAddress: { ...orderFixture().shippingAddress, recipientCpf: '' } }) }),

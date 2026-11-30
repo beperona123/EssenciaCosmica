@@ -63,9 +63,14 @@ function refOf(payload: Record<string, unknown>): string {
   return String((payload.NFe as Array<{ idExternal: string }>)[0]!.idExternal);
 }
 
-function providerError(status: number | undefined, message = 'Falha ao contatar a Dados Jah.') {
+function providerError(status: number | undefined, message = 'Falha ao contatar a Dados Jah.', body?: string) {
   return new ExternalServiceError(message, {
-    provider: { provider: 'DadosJah', operation: 'emit', ...(status === undefined ? {} : { status }) },
+    provider: {
+      provider: 'DadosJah',
+      operation: 'emit',
+      ...(status === undefined ? {} : { status }),
+      ...(body === undefined ? {} : { body }),
+    },
   });
 }
 
@@ -144,7 +149,7 @@ describe('fix-nfe-authorized-error-flip (DB integration)', () => {
   it('ends in ERROR when the provider refuses the emission outright (4xx)', async () => {
     const orderId = await seedFiscalOrder();
     patch(DadosJahService, 'emit', (async () => {
-      throw providerError(422, 'Saldo insuficiente');
+      throw providerError(422, 'Saldo insuficiente', JSON.stringify({ message: 'Saldo insuficiente' }));
     }) as typeof DadosJahService.emit);
 
     await expect(FiscalService.emitForOrder(orderId)).rejects.toBeInstanceOf(ExternalServiceError);
