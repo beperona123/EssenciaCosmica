@@ -221,6 +221,33 @@ export class DadosJahService {
     return parseProviderResponse('Dados Jah', dadosJahConsultResponseSchema, raw);
   }
 
+  /**
+   * Recovers the DANFE (`NFe[].pdf`, base64) of an issued NF-e by `idExternal`. The consult answer sometimes
+   * carries an empty `pdf` (2026-11-30); this endpoint answers in the same `data.NFe[]` shape.
+   */
+  static async danfe(params: { idExternal: string }): Promise<DadosJahConsultResponse> {
+    let raw: unknown;
+    if (isMocked()) {
+      raw = mockConsultResult(params.idExternal);
+    } else {
+      const qs = new URLSearchParams({ idExternal: params.idExternal, tpDanfe: DEFAULT_TP_DANFE }).toString();
+      raw = await request('danfe', `/nfe/danfe?${qs}`, { method: 'GET' });
+    }
+    return parseProviderResponse('Dados Jah', dadosJahConsultResponseSchema, raw);
+  }
+
+  /** Recovers the XML (`NFe[].xml`) of an issued NF-e by `idExternal`, same shape as `danfe`. */
+  static async xml(params: { idExternal: string }): Promise<DadosJahConsultResponse> {
+    let raw: unknown;
+    if (isMocked()) {
+      raw = mockConsultResult(params.idExternal);
+    } else {
+      const qs = new URLSearchParams({ idExternal: params.idExternal }).toString();
+      raw = await request('xml', `/nfe/xml?${qs}`, { method: 'GET' });
+    }
+    return parseProviderResponse('Dados Jah', dadosJahConsultResponseSchema, raw);
+  }
+
   static async cancel(payload: Record<string, unknown>): Promise<DadosJahCancelResult> {
     const raw = isMocked()
       ? { ok: true }

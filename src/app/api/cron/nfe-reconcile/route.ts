@@ -8,6 +8,8 @@ import { FiscalService } from '@/services/fiscal/fiscal.service';
 const STALE_MINUTES = 2;
 const RECONCILE_CONCURRENCY = 5;
 const BUYER_EMAIL_RETRY_WINDOW_HOURS = 24;
+/** Missing NF-e files are fetched for longer than the e-mail retry, so a late DANFE still reaches the buyer. */
+const MISSING_FILES_RETRY_WINDOW_DAYS = 7;
 const MAX_BUYER_EMAIL_RETRIES = 5;
 
 interface SweepCounts {
@@ -101,6 +103,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const nowMs = Date.now();
   const staleBeforeMs = nowMs - STALE_MINUTES * 60_000;
   const emailRetryAfterMs = nowMs - BUYER_EMAIL_RETRY_WINDOW_HOURS * 60 * 60_000;
+  const filesRetryAfterMs = nowMs - MISSING_FILES_RETRY_WINDOW_DAYS * 24 * 60 * 60_000;
 
   const [pending, processing, authorized] = await Promise.all([
     db.orm.public.FiscalDocument.where({ status: 'PENDING' }).all(),
@@ -123,7 +126,30 @@ export const GET = apiHandler(async (req: NextRequest) => {
     return new Date(anchor).getTime() >= emailRetryAfterMs;
   });
 
+  // Provider NF-e authorized recently but missing a stored file (fix-nfe-danfe-before-buyer-email): fetched
+  // again here, before the e-mail retry, whose claim needs both keys. No repeated AdminTask. Its window is longer
+  // than the e-mail one: a document past that window is e-mailed right after its files are complete.
+  const missingFiles = authorized.filter((doc) => {
+    if (doc.supersededById != null || doc.source === 'MANUAL') return false;
+    if (doc.xmlS3Key && doc.danfeS3Key) return false;
+    return new Date(doc.authorizedAt ?? doc.createdAt).getTime() >= filesRetryAfterMs;
+  });
+  const inEmailRetry = new Set(unnotified.map((doc) => doc.id));
+
   const counts = await reconcileAll(stale.map((doc) => doc.ref));
+  let filesStored = 0;
+  await runBounded(missingFiles, RECONCILE_CONCURRENCY, async (doc) => {
+    try {
+      if (!(await FiscalService.storeFiles(doc.ref, doc, undefined, { raiseTask: false }))) return;
+      filesStored++;
+      // The e-mail retry below covers the recent ones; the atomic claim sends one e-mail at most.
+      if (doc.buyerNotifiedAt == null && !inEmailRetry.has(doc.id)) {
+        await FiscalService.notifyBuyerIfAuthorized(doc.id, doc.orderId);
+      }
+    } catch (err) {
+      logError('cron/nfe-reconcile', `storing files failed for ${doc.id}`, err);
+    }
+  });
   const emailCounts = await retryBuyerEmails(unnotified);
 
   return NextResponse.json(
@@ -131,6 +157,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
       data: {
         checked: stale.length,
         ...counts,
+        ...(missingFiles.length > 0 ? { filesStored } : {}),
         ...(emailCounts.checked > 0 ? { emailRetried: emailCounts.sent, emailFailed: emailCounts.failed } : {}),
       },
     },
