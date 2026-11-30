@@ -16,11 +16,12 @@ export const HOME_PERF_MIN_OK_RUNS = Math.floor(HOME_PERF_RUNS / 2) + 1;
 /**
  * What reaches the home or the first load: the home route, the root layout and what it imports
  * (auth, consent, storefront, checkout features, every reusable provider/UI), the proxy, shared
- * client code, styles, images and build config. `src/lib/**` is taken whole: which of its files
+ * client code and the server code the home renders (actions, product/config services, schemas),
+ * styles, images, build config and the lockfile. `src/lib/**` is taken whole: which of its files
  * are imported client-side is not knowable from a path, so it errs on running the budget.
  */
 const HOME_PATTERN =
-  /^(?:src\/app\/\(customer\)\/.*|src\/app\/layout\.tsx|src\/app\/globals\.css|src\/features\/(?:home|discovery|auth|consent|storefront|checkout)\/.*|src\/reusable\/.*|src\/(?:hooks|store|lib)\/.*|src\/instrumentation-client\.ts|src\/proxy\.ts|public\/images\/.*|next\.config\.ts|postcss\.config\.[cm]?[jt]s)$/;
+  /^(?:src\/app\/\(customer\)\/.*|src\/app\/layout\.tsx|src\/app\/globals\.css|src\/features\/(?:home|discovery|auth|consent|storefront|checkout)\/.*|src\/reusable\/.*|src\/(?:hooks|store|lib|actions|schemas|config)\/.*|src\/services\/(?:products|config)\/.*|src\/app\/manifest\.ts|src\/instrumentation-client\.ts|src\/proxy\.ts|public\/images\/.*|next\.config\.ts|postcss\.config\.[cm]?[jt]s|package-lock\.json)$/;
 
 const SPEC_PATTERN = /\.(?:spec|test)\.[jt]sx?$/;
 

@@ -47,9 +47,9 @@ function freePort(): Promise<number> {
   });
 }
 
-async function waitReady(url: string): Promise<boolean> {
+async function waitReady(url: string, exited: () => boolean): Promise<boolean> {
   const deadline = Date.now() + READY_TIMEOUT_MS;
-  while (Date.now() < deadline) {
+  while (Date.now() < deadline && !exited()) {
     // node:http, not fetch: undici's request makes this Next build answer 500 (headers.hasOwnProperty).
     const status = await new Promise<number>((resolve) => {
       const req = http.get(url, (res) => {
@@ -57,6 +57,7 @@ async function waitReady(url: string): Promise<boolean> {
         resolve(res.statusCode ?? 0);
       });
       req.on('error', () => resolve(0)); // not listening yet
+      req.setTimeout(10_000, () => req.destroy());
     });
     if (status > 0 && status < 500) return true;
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -74,6 +75,7 @@ async function main(): Promise<number> {
   Object.assign(env, TEST_TIER_MOCKS, { NEXT_DIST_DIR: DIST_DIR, PORT: String(port) });
   // `-o`: `.env.test` overrides the inherited env (the devenv exports DATABASE_URL=mydb, which must
   // never win), the same wrapper as the test scripts and the e2e webServer.
+  // `.env.test` must therefore not set NEXT_DIST_DIR, PORT or the mocks (today it sets none of them).
   const withTestEnv = ['dotenv', '-e', '.env.test', '-o', '--'];
 
   console.log(`[home-perf] building into ${DIST_DIR}/ (.env.test: DB and Redis of this worktree)`);
@@ -100,8 +102,8 @@ async function main(): Promise<number> {
   process.on('SIGINT', () => (stop(), process.exit(130)));
   process.on('SIGTERM', () => (stop(), process.exit(143)));
   try {
-    if (!(await waitReady(`${origin}/`))) {
-      console.error(`[home-perf] server not ready on ${origin} after ${READY_TIMEOUT_MS / 1000}s`);
+    if (!(await waitReady(`${origin}/`, () => server.exitCode !== null))) {
+      console.error(`[home-perf] server not ready on ${origin} (exit ${server.exitCode ?? 'none'}, timeout ${READY_TIMEOUT_MS / 1000}s)`);
       return 1;
     }
     const outDir = path.join(os.tmpdir(), 'pr-gate', `home-perf-${Date.now()}`);
