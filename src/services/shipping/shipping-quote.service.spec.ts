@@ -122,6 +122,31 @@ describe('ShippingQuoteService.quoteForCart', () => {
     expect(call.serviceIds).toEqual([1, 2]);
   });
 
+  // fix-carrier-min-dimensions: the production box (inner 30 × 110 × 160 mm) holding one Desejo went to the
+  // flat rule because the 24 × 16 × 4 cm minimum dropped it. Earlier tests only used a box far above the minimum.
+  it('quotes the production box with one Desejo at the carrier, not the flat rule', async () => {
+    mockProductsAll.mockResolvedValue([{ id: 'desejo', weightGrams: 65, heightMm: 15, widthMm: 15, lengthMm: 87 }]);
+    mockBoxesAll.mockResolvedValue([
+      { id: 'prod-box', innerHeightMm: 30, innerWidthMm: 110, innerLengthMm: 160, maxWeightGrams: 300, emptyWeightGrams: 80 },
+    ]);
+    mockCalculate.mockResolvedValue([
+      { serviceId: 1, name: 'PAC', carrier: 'Correios', price: 19.9, deliveryDays: 5, deliveryRangeMin: 4, deliveryRangeMax: 6 },
+    ]);
+
+    const result = await ShippingQuoteService.quoteForCart({
+      toCep: '20040020',
+      toState: 'RJ',
+      lines: [{ productId: 'desejo', quantity: 1 }],
+      declaredValue: 150,
+    });
+
+    expect(result.estimated).toBe(false);
+    expect(mockCalculate).toHaveBeenCalledTimes(1);
+    expect(mockCalculate.mock.calls[0][0].package).toEqual(
+      expect.objectContaining({ lengthCm: 16, widthCm: 11, heightCm: 3 }),
+    );
+  });
+
   it('falls back to the flat rate when a line product has no dimensions, without calling the carrier', async () => {
     mockProductsAll.mockResolvedValue([{ id: 'p1', weightGrams: null, heightMm: null, widthMm: null, lengthMm: null }]);
 

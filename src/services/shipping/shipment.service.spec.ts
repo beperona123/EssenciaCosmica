@@ -300,6 +300,20 @@ describe('ShipmentService', () => {
       expect(mockCheckout).not.toHaveBeenCalled();
     });
 
+    // fix-carrier-min-dimensions: orders packed before the fix carry a 0 × 0 × 0 package (flat-rule quote).
+    it('refuses a package with no dimensions before SuperFrete, telling the admin to choose the box', async () => {
+      mockDb.orm.public.ShipmentPackage.where.mockReturnValue({
+        all: jest.fn().mockResolvedValue([{ ...PACKAGE_ROW, heightMm: 0, widthMm: 0, lengthMm: 0, weightGrams: 0 }]),
+      });
+      mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': ormChain(shipmentFixture()) }, 'id');
+      mockDb.orm.public.Order.where = byKey({ 'order-1': ormChain(orderFixture()) }, 'id');
+
+      const results = await ShipmentService.dispatch(['shipment-1'], { actorUserId: 'admin-1' });
+
+      expect(mockCreateCart).not.toHaveBeenCalled();
+      expect(results[0]).toEqual(expect.objectContaining({ ok: false, message: expect.stringMatching(/caixa/i) }));
+    });
+
     it('happy path: reserves the shipment, pays once and waits for confirmation, writing no status', async () => {
       const shipmentChain = ormChain(shipmentFixture());
       mockDb.orm.public.Shipment.where = byKey({ 'shipment-1': shipmentChain }, 'id');

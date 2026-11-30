@@ -259,6 +259,43 @@ describe('SuperFreteService', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  // fix-carrier-min-dimensions: PAC/SEDEX minimum is 15 × 10 × 1 cm (SuperFrete). The old constant
+  // used the Mini Envios maximum (24 × 16 × 4) as the minimum and refused the real 16 × 11 × 3 box.
+  describe('PAC/SEDEX minimum dimensions', () => {
+    const okFetch = () =>
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => [
+          { id: 1, name: 'PAC', price: '19.90', company: { name: 'Correios' }, delivery_time: 5, delivery_range: { min: 4, max: 6 }, error: null },
+        ],
+      });
+    const quote = (dims: { lengthCm: number; widthCm: number; heightCm: number }) =>
+      SuperFreteService.calculate({ fromCep: '01310100', toCep: '20040020', serviceIds: [1], package: { ...dims, weightKg: 0.3 } });
+    const label = (dims: { lengthCm: number; widthCm: number; heightCm: number }) =>
+      SuperFreteService.createCart({ ...VALID_CART_INPUT, volumes: [{ ...VALID_VOLUME, ...dims, weightKg: 0.3 }] });
+
+    it('quotes a 16 × 11 × 3 cm package', async () => {
+      okFetch();
+      await expect(quote({ lengthCm: 16, widthCm: 11, heightCm: 3 })).resolves.toBeDefined();
+      expect(global.fetch).toHaveBeenCalled();
+    });
+
+    it('accepts a 16 × 11 × 3 cm label volume', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({ ok: true, json: async () => ({ id: 'cart-order-1', price: '19.90' }) });
+      await expect(label({ lengthCm: 16, widthCm: 11, heightCm: 3 })).resolves.toBeDefined();
+    });
+
+    it.each([
+      [14, 10, 1],
+      [15, 9, 1],
+      [15, 10, 0],
+    ])('refuses %i × %i × %i cm locally, for the quote and the label', async (lengthCm, widthCm, heightCm) => {
+      await expect(quote({ lengthCm, widthCm, heightCm })).rejects.toThrow(ValidationError);
+      await expect(label({ lengthCm, widthCm, heightCm })).rejects.toThrow(ValidationError);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
   describe('MOCK_SUPERFRETE', () => {
     const originalMock = process.env.MOCK_SUPERFRETE;
 

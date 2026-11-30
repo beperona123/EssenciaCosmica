@@ -849,6 +849,11 @@ export class ShipmentService {
       city: shipment.toCity as string,
       stateAbbr: shipment.toState as string,
     };
+    // A package packed before the box catalog fitted (flat-rule quote) has no dimensions: the admin must
+    // choose the box on the shipment first (fix-carrier-min-dimensions).
+    if (packages.some((pkg) => !pkg.lengthMm || !pkg.widthMm || !pkg.heightMm)) {
+      throw new ValidationError('Este envio está sem medidas de caixa. Escolha a caixa no envio antes de comprar a etiqueta.');
+    }
     const volumes = packages.map((pkg) => {
       const bounds = toCorreiosBounds([pkg.lengthMm, pkg.widthMm, pkg.heightMm], pkg.weightGrams);
       return { heightCm: bounds.heightCm, widthCm: bounds.widthCm, lengthCm: bounds.lengthCm, weightKg: bounds.weightKg };
