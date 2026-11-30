@@ -714,11 +714,14 @@ export class FiscalService {
       });
       if (claimed.length === 0) return 'noop';
       // The NF-e is authorized whatever happens next: files and the buyer e-mail are best-effort.
+      let filesStored = false;
       try {
-        await this.storeFiles(doc.ref, { ...doc, chave: nfe.chDfe ?? doc.chave }, nfe);
+        filesStored = await this.storeFiles(doc.ref, { ...doc, chave: nfe.chDfe ?? doc.chave }, nfe);
       } catch (err) {
         logError('fiscal.settle', `storing the files of authorized ${doc.ref} failed`, err);
       }
+      // The e-mail links to the stored files: without both, the cron stores them and sends it later.
+      if (!filesStored) return 'authorized';
       try {
         await this.notifyBuyerIfAuthorized(doc.id, doc.orderId);
       } catch (err) {
@@ -771,50 +774,70 @@ export class FiscalService {
   }
 
   /**
-   * Best-effort: fetches the authorized XML/DANFE and uploads both to S3,
-   * persisting the object keys. A failure raises an `AdminTask` but never
-   * un-authorizes the document — the Dados Jah URLs still work as a
-   * fallback (see the admin route's signed-URL-or-provider-URL mapping).
+   * Fetches the authorized XML and DANFE and uploads both (encrypted) to S3, persisting the object keys.
+   * A file missing from the answer is recovered from the provider's own XML/DANFE endpoint. Returns whether
+   * BOTH keys are stored: the buyer e-mail waits for that (fix-nfe-danfe-before-buyer-email). The provider's
+   * links expire, so they are no fallback for the buyer. A failure never un-authorizes the document; it
+   * raises an `AdminTask` unless `raiseTask` is false (the cron retry, so it does not repeat the task).
    */
   static async storeFiles(
     ref: string,
     knownDoc?: FiscalDocumentRecord,
     inlineNfe?: DadosJahNfeConsultResult,
-  ): Promise<void> {
+    options: { raiseTask?: boolean } = {},
+  ): Promise<boolean> {
     const doc =
       knownDoc ?? ((await db.orm.public.FiscalDocument.first({ ref })) as FiscalDocumentRecord | null);
-    if (!doc || !doc.chave) return;
+    if (!doc || !doc.chave) return false;
+
+    const xmlKey = `nfe/${doc.chave}.xml`;
+    const danfeKey = `nfe/${doc.chave}.pdf`;
+    let hasXml = Boolean(doc.xmlS3Key);
+    let hasDanfe = Boolean(doc.danfeS3Key);
+    const patch: Record<string, unknown> = { updatedAt: new Date() };
 
     try {
       const nfe =
         inlineNfe && (inlineNfe.xml || inlineNfe.pdf || inlineNfe.xmlLink)
           ? inlineNfe
           : (await DadosJahService.consult({ idExternal: ref })).NFe?.[0];
-      if (!nfe) return;
 
-      const xmlKey = `nfe/${doc.chave}.xml`;
-      const danfeKey = `nfe/${doc.chave}.pdf`;
-      const patch: Record<string, unknown> = { updatedAt: new Date() };
-
-      if (nfe.xml) {
-        await this.putEncryptedFile(xmlKey, decodeXmlContent(nfe.xml), 'application/xml');
-        patch.xmlS3Key = xmlKey;
+      if (!hasXml) {
+        const xml = nfe?.xml || (await DadosJahService.xml({ idExternal: ref })).NFe?.[0]?.xml;
+        if (xml) {
+          await this.putEncryptedFile(xmlKey, decodeXmlContent(xml), 'application/xml');
+          patch.xmlS3Key = xmlKey;
+          hasXml = true;
+        }
       }
-      if (nfe.pdf) {
-        await this.putEncryptedFile(danfeKey, Buffer.from(nfe.pdf, 'base64'), 'application/pdf');
-        patch.danfeS3Key = danfeKey;
+      if (!hasDanfe) {
+        const pdf = nfe?.pdf || (await DadosJahService.danfe({ idExternal: ref })).NFe?.[0]?.pdf;
+        if (pdf) {
+          await this.putEncryptedFile(danfeKey, Buffer.from(pdf, 'base64'), 'application/pdf');
+          patch.danfeS3Key = danfeKey;
+          hasDanfe = true;
+        }
       }
-      if (nfe.xmlLink) patch.xmlUrl = nfe.xmlLink;
-
-      await db.orm.public.FiscalDocument.where({ id: doc.id }).update(patch);
+      if (nfe?.xmlLink) patch.xmlUrl = nfe.xmlLink;
     } catch (err) {
+      logError('fiscal.storeFiles', `storing the files of ${ref} failed`, err);
+    }
+
+    // Whatever was stored before a failure is kept.
+    if (Object.keys(patch).length > 1) {
+      await db.orm.public.FiscalDocument.where({ id: doc.id }).update(patch);
+    }
+    const complete = hasXml && hasDanfe;
+    if (!complete && options.raiseTask !== false) {
       await raiseAdminTask({
         orderId: doc.orderId,
         fiscalDocumentId: doc.id,
-        title: 'Falha ao armazenar XML/DANFE da NF-e',
-        detail: err instanceof Error ? err.message : 'Falha ao enviar arquivos para o S3.',
+        title: 'Arquivos da NF-e ainda não guardados',
+        detail:
+          'A nota está autorizada, mas o XML ou o DANFE ainda não foram baixados. O sistema tenta de novo sozinho; o e-mail ao cliente sai quando os dois estiverem guardados.',
       });
     }
+    return complete;
   }
 
   /**
@@ -1157,6 +1180,8 @@ export class FiscalService {
       WHERE "id" = ${fiscalDocumentId}
         AND "status" = 'AUTHORIZED'
         AND "buyerNotifiedAt" IS NULL
+        AND "danfeS3Key" IS NOT NULL
+        AND "xmlS3Key" IS NOT NULL
       RETURNING "id"
     `
       .returnsRow({ id: 'pg/text@1' })

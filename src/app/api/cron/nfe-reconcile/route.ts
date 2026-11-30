@@ -123,7 +123,23 @@ export const GET = apiHandler(async (req: NextRequest) => {
     return new Date(anchor).getTime() >= emailRetryAfterMs;
   });
 
+  // Provider NF-e authorized recently but missing a stored file (fix-nfe-danfe-before-buyer-email): fetched
+  // again here, before the e-mail retry, whose claim needs both keys. No repeated AdminTask.
+  const missingFiles = authorized.filter((doc) => {
+    if (doc.supersededById != null || doc.source === 'MANUAL') return false;
+    if (doc.xmlS3Key && doc.danfeS3Key) return false;
+    return new Date(doc.authorizedAt ?? doc.createdAt).getTime() >= emailRetryAfterMs;
+  });
+
   const counts = await reconcileAll(stale.map((doc) => doc.ref));
+  let filesStored = 0;
+  await runBounded(missingFiles, RECONCILE_CONCURRENCY, async (doc) => {
+    try {
+      if (await FiscalService.storeFiles(doc.ref, doc, undefined, { raiseTask: false })) filesStored++;
+    } catch (err) {
+      logError('cron/nfe-reconcile', `storing files failed for ${doc.id}`, err);
+    }
+  });
   const emailCounts = await retryBuyerEmails(unnotified);
 
   return NextResponse.json(
@@ -131,6 +147,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
       data: {
         checked: stale.length,
         ...counts,
+        ...(missingFiles.length > 0 ? { filesStored } : {}),
         ...(emailCounts.checked > 0 ? { emailRetried: emailCounts.sent, emailFailed: emailCounts.failed } : {}),
       },
     },

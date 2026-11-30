@@ -22,10 +22,12 @@ jest.mock('@/prisma/db', () => ({
 
 const mockReconcile = jest.fn();
 const mockNotifyBuyerIfAuthorized = jest.fn();
+const mockStoreFiles = jest.fn();
 jest.mock('@/services/fiscal/fiscal.service', () => ({
   FiscalService: {
     reconcile: (...args: unknown[]) => mockReconcile(...args),
     notifyBuyerIfAuthorized: (...args: unknown[]) => mockNotifyBuyerIfAuthorized(...args),
+    storeFiles: (...args: unknown[]) => mockStoreFiles(...args),
   },
 }));
 
@@ -166,6 +168,33 @@ describe('GET /api/cron/nfe-reconcile', () => {
         'doc-manual-recent-attach-old-dhRecbto',
         'order-manual-recent',
       );
+    });
+
+    // fix-nfe-danfe-before-buyer-email: an AUTHORIZED provider NF-e missing a stored file gets it fetched again
+    // (without repeating the AdminTask) before the e-mail retry, which then finds both keys.
+    it('stores missing files of recent provider NF-e before retrying the e-mail, in that order', async () => {
+      const calls: string[] = [];
+      seedDocs([], [
+        recentAuthorizedDoc({ id: 'doc-no-danfe', orderId: 'order-a', xmlS3Key: 'nfe/a.xml', danfeS3Key: null }),
+        recentAuthorizedDoc({ id: 'doc-sent-no-danfe', orderId: 'order-b', buyerNotifiedAt: new Date().toISOString(), danfeS3Key: null, xmlS3Key: 'x' }),
+        recentAuthorizedDoc({ id: 'doc-complete', orderId: 'order-c', xmlS3Key: 'x', danfeS3Key: 'y', buyerNotifiedAt: new Date().toISOString() }),
+        recentAuthorizedDoc({ id: 'doc-manual', orderId: 'order-d', source: 'MANUAL', xmlS3Key: null, danfeS3Key: null }),
+        recentAuthorizedDoc({ id: 'doc-superseded', orderId: 'order-e', supersededById: 'z', danfeS3Key: null }),
+      ]);
+      mockStoreFiles.mockImplementation(async (ref: string, doc: { id: string }) => {
+        calls.push(`store:${doc.id}`);
+        return true;
+      });
+      mockNotifyBuyerIfAuthorized.mockImplementation(async (id: string) => {
+        calls.push(`notify:${id}`);
+        return true;
+      });
+
+      await GET(makeRequest('test-cron-secret'));
+
+      expect(mockStoreFiles).toHaveBeenCalledTimes(2);
+      expect(mockStoreFiles).toHaveBeenCalledWith('pedido-order-1', expect.objectContaining({ id: 'doc-no-danfe' }), undefined, { raiseTask: false });
+      expect(calls.indexOf('store:doc-no-danfe')).toBeLessThan(calls.indexOf('notify:doc-no-danfe'));
     });
 
     it('isolates an unexpected error during buyer email retry so remaining documents still retry', async () => {

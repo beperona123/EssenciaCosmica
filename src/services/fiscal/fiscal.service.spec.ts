@@ -33,11 +33,15 @@ jest.mock('@/services/config/store-config.service', () => ({
 
 const mockEmit = jest.fn();
 const mockConsult = jest.fn();
+const mockDanfe = jest.fn();
+const mockXmlFile = jest.fn();
 const mockCancel = jest.fn();
 jest.mock('@/services/fiscal/dados-jah.service', () => ({
   DadosJahService: {
     emit: (...args: unknown[]) => mockEmit(...args),
     consult: (...args: unknown[]) => mockConsult(...args),
+    danfe: (...args: unknown[]) => mockDanfe(...args),
+    xml: (...args: unknown[]) => mockXmlFile(...args),
     cancel: (...args: unknown[]) => mockCancel(...args),
   },
   SEFAZ_AUTHORIZED_CSTAT: '100',
@@ -759,6 +763,75 @@ describe('FiscalService', () => {
       expect(mockPutObject).toHaveBeenCalledTimes(2);
       expect(mockSendNfeAuthorizedEmail).toHaveBeenCalledTimes(1);
       expect(mockSendNfeAuthorizedEmail).toHaveBeenCalledWith('order-1');
+    });
+
+    // fix-nfe-danfe-before-buyer-email: on 2026-11-30 the consult answer had the XML but an empty `pdf`. The DANFE
+    // was never stored, yet the buyer got "nota fiscal disponível" with a link that could only 404.
+    describe('the buyer e-mail waits for both stored files', () => {
+      const authorizedNfe = (extra: Record<string, unknown>) => ({
+        idExternal: 'pedido-order-1',
+        cStat: '100',
+        xMotivo: 'Autorizado o uso da NF-e',
+        chDfe: 'chave-1',
+        nProt: 'prot-1',
+        nNF: '1',
+        serie: '1',
+        xml: Buffer.from('<xml/>').toString('base64'),
+        ...extra,
+      });
+      let doc: Record<string, unknown>;
+      beforeEach(() => {
+        doc = { id: 'doc-1', orderId: 'order-1', ref: 'pedido-order-1', status: 'PROCESSING', chave: null };
+        mockDb.orm.public.FiscalDocument.first.mockResolvedValue(doc);
+        mockDb.orm.public.FiscalDocument.where = makeWhereMock([
+          (q) => ('id' in q ? chain({ first: doc, update: async (patch: Record<string, unknown>) => Object.assign(doc, patch) }) : undefined),
+        ]);
+        mockPutObject.mockResolvedValue(undefined);
+      });
+
+      it('fetches a DANFE missing from the answer, stores it, then e-mails the buyer once', async () => {
+        mockConsult.mockResolvedValue({ NFe: [authorizedNfe({ pdf: '' })] });
+        mockDanfe.mockResolvedValue({ NFe: [authorizedNfe({ pdf: Buffer.from('%PDF%').toString('base64') })] });
+
+        await FiscalService.reconcile('pedido-order-1');
+
+        expect(mockDanfe).toHaveBeenCalledWith({ idExternal: 'pedido-order-1' });
+        expect(doc.danfeS3Key).toBe('nfe/chave-1.pdf');
+        expect(doc.xmlS3Key).toBe('nfe/chave-1.xml');
+        expect(mockSendNfeAuthorizedEmail).toHaveBeenCalledTimes(1);
+      });
+
+      it('sends no e-mail and raises an AdminTask when the DANFE cannot be fetched; the NF-e stays AUTHORIZED', async () => {
+        mockConsult.mockResolvedValue({ NFe: [authorizedNfe({ pdf: '' })] });
+        mockDanfe.mockRejectedValue(new ExternalServiceError('DadosJah.danfe HTTP 500'));
+
+        await FiscalService.reconcile('pedido-order-1');
+
+        expect(doc.status).toBe('AUTHORIZED');
+        expect(doc.danfeS3Key).toBeUndefined();
+        expect(mockSendNfeAuthorizedEmail).not.toHaveBeenCalled();
+        expect(mockDb.orm.public.AdminTask.create).toHaveBeenCalled();
+      });
+
+      it('storeFiles reports whether both files are stored', async () => {
+        doc.status = 'AUTHORIZED';
+        doc.chave = 'chave-1';
+        mockConsult.mockResolvedValue({ NFe: [authorizedNfe({ pdf: '' })] });
+        mockDanfe.mockResolvedValue({ NFe: [authorizedNfe({ pdf: '' })] });
+        await expect(FiscalService.storeFiles('pedido-order-1')).resolves.toBe(false);
+
+        mockDanfe.mockResolvedValue({ NFe: [authorizedNfe({ pdf: Buffer.from('%PDF%').toString('base64') })] });
+        await expect(FiscalService.storeFiles('pedido-order-1')).resolves.toBe(true);
+      });
+
+      it('the buyer e-mail claim itself requires both stored keys (settle and cron racing)', async () => {
+        await FiscalService.notifyBuyerIfAuthorized('doc-1', 'order-1');
+        const claimSql = (mockDb.raw.sql as jest.Mock).mock.calls
+          .map((call) => (call[0] as string[]).join('?'))
+          .find((text) => text.includes('buyerNotifiedAt'));
+        expect(claimSql).toContain('"danfeS3Key" IS NOT NULL');
+        expect(claimSql).toContain('"xmlS3Key" IS NOT NULL');
+      });
     });
 
     it('marks AUTHORIZATION_ERROR and raises an AdminTask on a rejection', async () => {
