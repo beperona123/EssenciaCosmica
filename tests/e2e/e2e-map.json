@@ -47,6 +47,7 @@
     "tests/journey/**",
     "playwright.journey.config.ts",
     "scripts/load-test/**",
+    "scripts/perf/**",
     "openspec/**",
     "src/lib/brandVoice/**",
     "docs/**",
