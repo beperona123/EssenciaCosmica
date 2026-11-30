@@ -13,7 +13,7 @@ import { normalizeIp } from '@/lib/normalizeIp';
  *  - exact IPs, compared after `normalizeIp` (so `::ffff:127.0.0.1` matches a
  *    plain `127.0.0.1` entry), or
  *  - CIDR ranges (`203.0.113.0/24`, `2804:1b3::/32`) for ISPs that rotate the
- *    whole address inside a prefix. Matched with pure BigInt bit math (no
+ *    whole address inside a prefix. Matched with pure byte/bit math (no
  *    `node:net`) because `proxy.ts` runs in the Edge runtime. IPv4-mapped
  *    IPv6 client IPs are matched as IPv4.
  *
@@ -23,7 +23,8 @@ import { normalizeIp } from '@/lib/normalizeIp';
  * it can only ever narrow access. Still no multi-hop `x-forwarded-for` parsing.
  */
 
-type ParsedIp = { bits: 32 | 128; value: bigint };
+/** Address as big-endian bytes (4 for IPv4, 16 for IPv6): the tsconfig target has no BigInt. */
+type ParsedIp = { bits: 32 | 128; bytes: number[] };
 
 const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const IPV6_GROUP_RE = /^[0-9a-f]{1,4}$/;
@@ -36,13 +37,9 @@ const MIN_IPV6_PREFIX = 16;
 function parseIPv4(addr: string): ParsedIp | null {
   const match = IPV4_RE.exec(addr);
   if (!match) return null;
-  let value = 0n;
-  for (const part of match.slice(1, 5)) {
-    const octet = Number(part);
-    if (octet > 255) return null;
-    value = (value << 8n) | BigInt(octet);
-  }
-  return { bits: 32, value };
+  const bytes = match.slice(1, 5).map(Number);
+  if (bytes.some((octet) => octet > 255)) return null;
+  return { bits: 32, bytes };
 }
 
 function parseIPv6(addr: string): ParsedIp | null {
@@ -52,8 +49,8 @@ function parseIPv6(addr: string): ParsedIp | null {
     const lastColon = text.lastIndexOf(':');
     const v4 = parseIPv4(text.slice(lastColon + 1));
     if (!v4) return null;
-    const hi = (v4.value >> 16n).toString(16);
-    const lo = (v4.value & 0xffffn).toString(16);
+    const hi = (v4.bytes[0] * 256 + v4.bytes[1]).toString(16);
+    const lo = (v4.bytes[2] * 256 + v4.bytes[3]).toString(16);
     text = `${text.slice(0, lastColon + 1)}${hi}:${lo}`;
   }
 
@@ -74,11 +71,14 @@ function parseIPv6(addr: string): ParsedIp | null {
     groups = head;
   }
 
-  let value = 0n;
-  for (const g of groups) value = (value << 16n) | BigInt(parseInt(g, 16));
+  const bytes = groups.flatMap((g) => {
+    const n = parseInt(g, 16);
+    return [n >> 8, n & 0xff];
+  });
   // `::ffff:a.b.c.d` is an IPv4 client reported through a dual-stack socket.
-  if (value >> 32n === 0xffffn) return { bits: 32, value: value & 0xffffffffn };
-  return { bits: 128, value };
+  const mapped = bytes.slice(0, 10).every((b) => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff;
+  if (mapped) return { bits: 32, bytes: bytes.slice(12) };
+  return { bits: 128, bytes };
 }
 
 function parseIp(input: string): ParsedIp | null {
@@ -115,8 +115,14 @@ function parseCidr(entry: string): CidrRange | null {
 
 function inRange(ip: ParsedIp, range: CidrRange): boolean {
   if (ip.bits !== range.bits) return false;
-  const shift = BigInt(range.bits - range.prefix);
-  return ip.value >> shift === range.value >> shift;
+  const fullBytes = Math.floor(range.prefix / 8);
+  for (let i = 0; i < fullBytes; i++) {
+    if (ip.bytes[i] !== range.bytes[i]) return false;
+  }
+  const rest = range.prefix % 8;
+  if (rest === 0) return true;
+  const mask = (0xff << (8 - rest)) & 0xff;
+  return (ip.bytes[fullBytes] & mask) === (range.bytes[fullBytes] & mask);
 }
 
 export function isAllowedAdminIp(ip: string): boolean {
