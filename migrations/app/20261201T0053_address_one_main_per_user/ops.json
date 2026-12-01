@@ -1,0 +1,41 @@
+[
+  {
+    "id": "index.Address.Address_userId_main_key_435b9db1",
+    "label": "Create index \"Address_userId_main_key_435b9db1\" on \"Address\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "Address_userId_main_key_435b9db1",
+        "table": "Address"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"Address_userId_main_key_435b9db1\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Address_userId_main_key_435b9db1\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"Address_userId_main_key_435b9db1\"",
+        "sql": "CREATE UNIQUE INDEX \"Address_userId_main_key_435b9db1\" ON \"public\".\"Address\" (\"userId\") WHERE ((\"isMain\"))",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"Address_userId_main_key_435b9db1\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"Address_userId_main_key_435b9db1\""
+        ]
+      }
+    ]
+  }
+]

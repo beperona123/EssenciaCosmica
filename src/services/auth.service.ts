@@ -190,8 +190,9 @@ export class AuthService {
 
     const codeHash = this.hashValue(code);
     if (storedHash === codeHash) {
-      // Delete OTP immediately upon successful verification so it cannot be reused
-      await redis.del(`otp:register:${emailHash}`);
+      // Consume the OTP atomically: only the request whose DEL removed it mints a token,
+      // so two concurrent correct submissions get one (fix-address-and-otp-races).
+      if ((await redis.del(`otp:register:${emailHash}`)) === 0) throw otpExpiredError();
 
       const registerToken = crypto.randomBytes(32).toString('hex');
       await redis.set(`register_token:${registerToken}`, email, 'EX', 1800); // 30 min
@@ -319,8 +320,9 @@ export class AuthService {
 
     const codeHash = this.hashValue(code);
     if (storedHash === codeHash) {
-      // Delete reset OTP immediately upon successful verification so it cannot be reused
-      await redis.del(`otp:reset:${emailHash}`);
+      // Consume the OTP atomically: only the request whose DEL removed it mints a token,
+      // so two concurrent correct submissions get one (fix-address-and-otp-races).
+      if ((await redis.del(`otp:reset:${emailHash}`)) === 0) throw otpExpiredError();
 
       const resetToken = crypto.randomBytes(32).toString('hex');
       await redis.set(`reset_token:${resetToken}`, email, 'EX', 1800); // 30 min
@@ -335,7 +337,9 @@ export class AuthService {
     if (!resetToken) {
       throw resetNotAuthorizedError();
     }
-    const email = await redis.get(`reset_token:${resetToken}`);
+    // One-shot: GETDEL reads and consumes in one step, so a token used twice at once
+    // resets the password once (fix-address-and-otp-races).
+    const email = await redis.getdel(`reset_token:${resetToken}`);
     if (!email) {
       throw resetNotAuthorizedError();
     }
@@ -352,8 +356,6 @@ export class AuthService {
       });
       await revokeAccessTokensIssuedBefore(user.id);
     }
-
-    await redis.del(`reset_token:${resetToken}`);
   }
 
   static async register(
@@ -373,7 +375,10 @@ export class AuthService {
     // Before the token is consumed, so a buyer who fixes the address can retry.
     const cepMatch = await AddressService.assertMatchesCep(address);
 
-    await redis.del(`register_token:${registerToken}`);
+    // Consume atomically: only the request whose DEL removed the token registers.
+    if ((await redis.del(`register_token:${registerToken}`)) === 0) {
+      throw registrationNotAuthorizedError();
+    }
 
     const existingUser = await db.orm.public.User.where({ email }).first();
     if (existingUser) {

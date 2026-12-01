@@ -14,18 +14,25 @@ const mockAddressWhere = jest.fn((..._args: unknown[]) => ({
   updateAndCount: mockAddressUpdateAndCount,
   aggregate: mockAddressAggregate,
 }));
-jest.mock('@/prisma/db', () => ({
-  db: {
-    orm: {
-      public: {
-        Address: {
-          where: (...args: unknown[]) => mockAddressWhere(...args),
-          create: (...args: unknown[]) => mockAddressCreate(...args),
-        },
+jest.mock('@/prisma/db', () => {
+  const orm = {
+    public: {
+      Address: {
+        where: (...args: unknown[]) => mockAddressWhere(...args),
+        create: (...args: unknown[]) => mockAddressCreate(...args),
       },
     },
-  },
-}));
+  };
+  return {
+    db: {
+      orm,
+      // Address writes run under a user-row lock (fix-address-and-otp-races): the
+      // transaction hands the same ORM mock to the callback; the lock query yields nothing.
+      transaction: (work: (tx: unknown) => unknown) => work({ orm, query: async function* () {} }),
+      raw: { sql: () => ({ returnsRow: () => ({ build: () => ({}) }) }) },
+    },
+  };
+});
 
 const mockLookup = jest.fn();
 jest.mock('@/services/address/cep.service', () => ({
