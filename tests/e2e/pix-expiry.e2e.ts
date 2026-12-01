@@ -74,6 +74,8 @@ async function seedProduct(): Promise<{ productId: string; batchId: string }> {
 }
 
 async function seedAddress(userId: string): Promise<string> {
+  // One main address per user (`Address_userId_main_key`): the new one takes over.
+  await db.orm.public.Address.where({ userId, isMain: true }).updateAndCount({ isMain: false });
   const address = await db.orm.public.Address.create({
     id: crypto.randomUUID(),
     userId,

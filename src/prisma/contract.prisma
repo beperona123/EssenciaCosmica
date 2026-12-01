@@ -40,6 +40,8 @@ namespace public {
     user       User    @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Address_userId_fkey", index: false)
     orderShippingAddresses OrderShippingAddress[]
 
+    // fix-address-and-otp-races: at most one main address per user.
+    @@index([userId], unique: true, where: "(\"isMain\")", name: "Address_userId_main_key")
     @@map("Address")
   }
 

@@ -17,6 +17,7 @@ jest.mock('@/lib/redis', () => ({
     expire: jest.fn(),
     set: jest.fn(),
     get: jest.fn(),
+    getdel: jest.fn(),
     del: jest.fn(),
     // Token `iat` and the revoked-before bar read Redis's clock (TIME).
     time: jest.fn(async () => [String(Math.floor(Date.now() / 1000)), '0']),
@@ -964,21 +965,21 @@ describe('AuthService', () => {
     });
 
     it('throws RESET_NOT_AUTHORIZED when token is not in redis', async () => {
-      (redis.get as jest.Mock).mockResolvedValue(null);
+      (redis.getdel as jest.Mock).mockResolvedValue(null);
       const error = await caught(AuthService.resetPassword('newPass', 'invalid-token'));
       expect(error).toBeInstanceOf(AuthorizationError);
       expect(error.code).toBe('RESET_NOT_AUTHORIZED');
       expect(error.userMessage).toMatch(PT_BR_COPY);
     });
 
-    it('updates the password and deletes the token on success', async () => {
-      (redis.get as jest.Mock).mockResolvedValue('user@test.com');
+    it('updates the password and consumes the token on success', async () => {
+      (redis.getdel as jest.Mock).mockResolvedValue('user@test.com');
       mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue({ id: 'u1' }) });
       mockedDb.orm.public.User.where.mockReturnValueOnce({ update: jest.fn().mockResolvedValue({}) });
       const deleteAndCount = jest.fn().mockResolvedValue(2);
       mockedDb.orm.public.Session.where.mockReturnValueOnce({ deleteAndCount });
       await AuthService.resetPassword('newPass', 'valid-token');
-      expect(redis.del).toHaveBeenCalledWith('reset_token:valid-token');
+      expect(redis.getdel).toHaveBeenCalledWith('reset_token:valid-token');
       // Every session of the account, not only the first row `.delete()` would take.
       expect(mockedDb.orm.public.Session.where).toHaveBeenCalledWith({ userId: 'u1' });
       expect(deleteAndCount).toHaveBeenCalled();

@@ -7,6 +7,9 @@ import { normalizePlace } from '@/lib/normalizePlace';
 import type { OwnedAddress } from '@/services/orders/orders.types';
 import { logError, logWarn } from '@/lib/log';
 import { stateName } from '@/lib/constants/brazilian-states';
+import { isUniqueViolation } from '@/lib/isUniqueViolation';
+
+type AddressTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export interface CreateAddressDTO {
   cep: string;
@@ -76,29 +79,55 @@ export class AddressService {
   }
 
   static async createAddress(userId: string, data: CreateAddressDTO) {
-    const { count: userAddresses } = await db.orm.public.Address.where({ userId })
-      .aggregate((a) => ({ count: a.count() }));
-    if (userAddresses >= 6) {
-      throw new ConflictError('Limite máximo de 6 endereços atingido');
-    }
-
+    // The network CEP lookup stays outside the transaction: never hold a row lock across it.
     const cepMatch = await AddressService.assertMatchesCep(data);
 
-    const isFirstAddress = userAddresses === 0;
-    const shouldBeMain = isFirstAddress || Boolean(data.isMain);
+    return AddressService.underUserLock(userId, async (tx) => {
+      const { count: userAddresses } = await tx.orm.public.Address.where({ userId })
+        .aggregate((a) => ({ count: a.count() }));
+      if (userAddresses >= 6) {
+        throw new ConflictError('Limite máximo de 6 endereços atingido');
+      }
 
-    if (shouldBeMain) {
-      // Remover o isMain de outros endereços
-      await db.orm.public.Address.where({ userId, isMain: true }).updateAndCount({ isMain: false });
-    }
+      const isFirstAddress = userAddresses === 0;
+      const shouldBeMain = isFirstAddress || Boolean(data.isMain);
 
-    return db.orm.public.Address.create({
-      id: crypto.randomUUID(),
-      ...data,
-      ibge: cepMatch?.ibge ?? null,
-      userId,
-      isMain: shouldBeMain,
+      if (shouldBeMain) {
+        // Remover o isMain de outros endereços
+        await tx.orm.public.Address.where({ userId, isMain: true }).updateAndCount({ isMain: false });
+      }
+
+      return tx.orm.public.Address.create({
+        id: crypto.randomUUID(),
+        ...data,
+        ibge: cepMatch?.ibge ?? null,
+        userId,
+        isMain: shouldBeMain,
+      });
     });
+  }
+
+  /**
+   * fix-address-and-otp-races: every read-decide-write on a user's addresses (the
+   * 6-address limit, the single main address) runs here, after locking the user
+   * row, so two concurrent requests queue instead of both passing the check. The
+   * partial unique index `Address_userId_main_key` backs the main-address rule.
+   */
+  private static async underUserLock<T>(userId: string, work: (tx: AddressTx) => Promise<T>): Promise<T> {
+    try {
+      return await db.transaction(async (tx) => {
+        const lockUser = db.raw.sql`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`
+          .returnsRow({ id: 'pg/text@1' })
+          .build();
+        for await (const _row of tx.query(lockUser)) { /* lock only */ }
+        return work(tx);
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictError('Este endereço foi alterado em outra aba. Atualize a página e tente de novo.');
+      }
+      throw error;
+    }
   }
 
   static async updateAddress(userId: string, addressId: string, data: Partial<CreateAddressDTO>) {
@@ -119,17 +148,21 @@ export class AddressService {
       resolvedIbge = cepMatch?.ibge ?? null;
     }
 
-    if (data.isMain && !address.isMain) {
-      await db.orm.public.Address.where({ userId, isMain: true }).updateAndCount({ isMain: false });
-    }
-
     // Only the fields actually sent change — an absent (undefined) field is left as is.
     const changes = Object.fromEntries(
       Object.entries({ ...data, ...(resolvedIbge !== undefined ? { ibge: resolvedIbge } : {}) }).filter(([, value]) => value !== undefined),
     ) as Partial<CreateAddressDTO> & { ibge?: string | null };
     // `update({})` issues no statement and resolves to null; keep returning the address.
     if (Object.keys(changes).length === 0) return address;
-    return db.orm.public.Address.where({ id: addressId }).update(changes);
+
+    return AddressService.underUserLock(userId, async (tx) => {
+      if (data.isMain) {
+        await tx.orm.public.Address.where({ userId, isMain: true }).updateAndCount({ isMain: false });
+      }
+      const updated = await tx.orm.public.Address.where({ id: addressId, userId }).update(changes);
+      if (!updated) throw new NotFoundError('Endereço não encontrado');
+      return updated;
+    });
   }
 
   static async deleteAddress(userId: string, addressId: string) {

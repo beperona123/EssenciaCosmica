@@ -5415,7 +5415,17 @@
                   }
                 }
               ],
-              "indexes": [],
+              "indexes": [
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "Address_userId_main_key_435b9db1",
+                  "prefix": "Address_userId_main_key",
+                  "unique": true,
+                  "where": "(\"isMain\")"
+                }
+              ],
               "primaryKey": {
                 "columns": [
                   "id"
@@ -9172,7 +9182,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "920f601fc6685514762f36bddf45b9cd082ff126d27b9e18770aebf81cfccaba"
+    "storageHash": "a628055a0ac43a68a0e1aa98cd7c483dd53c495e120483a60ec1645559d8be19"
   },
   "execution": {
     "executionHash": "de0293103cd64a24d27ca7a20696ad8fd088c992a81c58fe8e0579eb0d66ac59",
