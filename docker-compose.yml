@@ -91,6 +91,13 @@ services:
           cpus: "3.5"
           memory: 5632m
           pids: 4096
+    # Allow Chrome's unprivileged sandbox (used by T3 Code's preview_open and Playwright).
+    # seccomp=unconfined: lifts the syscall filter that blocks clone3/unshare (Chromium sandbox).
+    # apparmor=unconfined: disables the AppArmor profile that blocks Chrome on Ubuntu 23.10+,
+    # removing the need to run `t3 browser setup` on the host before previews work.
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
     logging:
       driver: "json-file"
       options:
