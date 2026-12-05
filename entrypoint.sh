@@ -262,6 +262,39 @@ start_memory_watchdog() {
 }
 start_memory_watchdog || true
 
+# T3 Code server (openspec devenv-t3code-serve, DEVENVIRONMENT.md "T3 Code"): lets the owner's T3 Code
+# desktop run agents in this container. Binds 0.0.0.0 inside the container because Docker's published
+# port (docker-compose.yml, host loopback only) reaches the container's interface, not its loopback.
+# Detached like the watchdog; skipped when t3 is missing, the port already answers (a restart that kept
+# the server alive, or one started by hand) or DEVENV_T3_AUTOSTART=0. Never fatal.
+# `t3 serve` prints a one-time pairing token, URL and QR on stdout at every start. A token in a log
+# file is a password at rest, so they are filtered out here; mint a fresh one with `t3 pair`.
+# The log is owner-only (umask 077) and reset once it passes 1 MiB.
+start_t3_server() {
+  local port=3773
+  local log=/home/node/.t3/server.log
+  if [ "${DEVENV_T3_AUTOSTART:-1}" = "0" ]; then
+    echo "T3 Code server not started: DEVENV_T3_AUTOSTART=0 (start it with: docker compose exec -d devenv t3 serve --host 0.0.0.0 --port $port)."
+    return 0
+  fi
+  command -v t3 >/dev/null 2>&1 || { echo "T3 Code server not started: t3 not installed in this image."; return 0; }
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+    echo "T3 Code server already answering on port $port."
+    return 0
+  fi
+  mkdir -p /home/node/.t3
+  if [ -f "$log" ] && [ "$(stat -c %s "$log" 2>/dev/null || echo 0)" -gt 1048576 ]; then
+    : >"$log"
+  fi
+  (
+    umask 077
+    setsid nohup t3 serve --host 0.0.0.0 --port "$port" /home/node/app < /dev/null 2>&1 \
+      | sed -u -E '/^(Token|Pairing URL|App link):/d; /(█|▀|▄)/d' >>"$log"
+  ) >/dev/null 2>&1 &
+  echo "T3 Code server starting on port $port (log: ~/.t3/server.log; first start downloads the runtime, ~490 MB). Pair with: t3 pair"
+}
+start_t3_server || true
+
 echo "Container ready."
 
 exec "$@"

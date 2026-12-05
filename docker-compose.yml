@@ -10,6 +10,11 @@ services:
       # s3-local (below) shares this container's network, so its ports are published here.
       - "9000:9000" # local S3 API (S3_ENDPOINT=http://localhost:9000)
       - "9001:9001" # local S3 web console
+      # T3 Code server (openspec devenv-t3code-serve), started by entrypoint.sh on 3773. Host loopback
+      # ONLY: a pairing token is its only lock, so it must never be reachable from the LAN. 3774 on the
+      # host so it cannot clash with the T3 Code desktop's own local server on 3773.
+      # Guarded by scripts/devenv-compose.spec.ts.
+      - "127.0.0.1:3774:3773"
     volumes:
       # Named volume, not a host bind mount (openspec/changes/
       # devcontainer-native-filesystem): the source tree lives entirely inside
@@ -35,6 +40,9 @@ services:
       # AWS CLI and Railway CLI sessions, kept across rebuilds. The CLIs themselves live in the image.
       - aws_config:/home/node/.aws
       - railway_config:/home/node/.railway
+      # T3 Code server state: paired sessions, threads, and the ~490 MB runtime it downloads on first
+      # start (openspec devenv-t3code-serve). Re-pairing is needed only after 30 days unused.
+      - t3_data:/home/node/.t3
       # Playwright's Chromium, matched to the pinned @playwright/test by
       # entrypoint.sh on each start — a volume so it survives rebuilds.
       - playwright_browsers:/ms-playwright
@@ -63,6 +71,9 @@ services:
       - GIT_REMOTE_URL=https://github.com/beperona123/EssenciaCosmica.git
       - PULSE_SERVER=unix:/mnt/wslg/PulseServer
       - CLAUDE_CONFIG_DIR=/home/node/.claude
+      # entrypoint.sh starts the T3 Code server (`t3 serve`) when this is 1; set 0 to start it only on
+      # demand (DEVENVIRONMENT.md, "T3 Code").
+      - DEVENV_T3_AUTOSTART=1
     depends_on:
       - db
       - redis
@@ -200,6 +211,7 @@ volumes:
   orq_data:
   aws_config:
   railway_config:
+  t3_data:
   playwright_browsers:
   next_cache:
   e2e_next_cache:
