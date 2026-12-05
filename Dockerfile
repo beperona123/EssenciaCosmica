@@ -54,11 +54,11 @@ RUN npm install -g @fission-ai/openspec@1.14.0
 RUN git config --system --add safe.directory '*'
 
 # Create node's home dirs with proper permissions. /home/node/.claude,
-# .aws, .gemini, .ao and .orq are named volumes (docker-compose.yml) —
+# .aws, .gemini, .ao, .orq and .t3 are named volumes (docker-compose.yml) —
 # creating them here, node-owned, means Docker initializes a fresh volume with
 # node ownership instead of root (Gemini/AO could not write otherwise).
 RUN mkdir -p /home/node/app /home/node/.claude /home/node/.aws /home/node/.railway \
-    /home/node/.gemini /home/node/.ao /home/node/.orq \
+    /home/node/.gemini /home/node/.ao /home/node/.orq /home/node/.t3 \
   && chown -R node:node /home/node
 
 # Fixes ownership of bind mounts and named volumes (which Docker creates
@@ -98,6 +98,16 @@ ENV NPM_CONFIG_PREFIX=/home/node/.npm-global
 # .gemini/bin: `agy` (Antigravity CLI) in gemini_data volume. .ao/bin & host daemon in ao_data volume.
 ENV PATH=/home/node/.ao/bin:/home/node/.ao/host/current/resources/daemon:/home/node/.gemini/bin:/home/node/.npm-global/bin:$PATH
 RUN npm install -g @anthropic-ai/claude-code @railway/cli@5.74.1 wrangler
+
+# --- T3 Code server (openspec devenv-t3code-serve) ---
+# Lets the owner's T3 Code desktop (Windows) run agents in this container: entrypoint.sh starts
+# `t3 serve`, docker-compose.yml publishes it on the host loopback only, and the desktop pairs
+# with `t3 pair` (docs/SETUP.md, "Conectar o T3 Code"). Pinned: T3 Code is alpha software and a
+# floating @latest could change `serve`/`pair` behavior on any rebuild (same reason as OpenSpec
+# above). 0.1.13 was `latest` on 2026-12-05; bump it deliberately, never to `latest`.
+# The npm package is only a launcher: on first start it downloads the matching runtime (~490 MB,
+# SHA256-checked, from GitHub Releases) into ~/.t3/runtime, which is the t3_data volume.
+RUN npm install -g t3@0.1.13
 
 WORKDIR /home/node/app
 
