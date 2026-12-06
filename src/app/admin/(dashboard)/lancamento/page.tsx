@@ -96,7 +96,7 @@ export default function AdminLaunchPage() {
   useEffect(() => {
     // Fetching data on mount is an approved effect use.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchReadiness();
+    void fetchReadiness();
   }, [fetchReadiness]);
 
   const handleLaunch = async () => {

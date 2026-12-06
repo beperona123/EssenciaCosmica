@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 import { testCategoryId } from './category-fixture';
+import { expectHydrated } from './hydration';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -230,12 +231,13 @@ test.describe('Manual fulfilment', () => {
     await expect(page.getByText('Autorizada')).toBeVisible();
 
     // 2. "Despachei por fora" with the label's SuperFrete order number.
+    // Client-side button: a click before hydration is lost, so wait for React before opening the form.
+    await expectHydrated(page.getByRole('button', { name: 'Despachei por fora' }));
     await page.getByRole('button', { name: 'Despachei por fora' }).click();
     await page.getByLabel('ID interno do pedido na SuperFrete').fill(superfreteOrderId);
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes(`/api/admin/orders/${orderId}/dispatch-external`) && r.status() === 200),
-      page.getByRole('button', { name: 'Registrar despacho' }).click(),
-    ]);
+    await page.getByRole('button', { name: 'Registrar despacho' }).click();
+    // The form shows this toast only after the dispatch-external request succeeded, and closes itself.
+    await expect(page.getByText('Despacho registrado. O comprador foi avisado por e-mail.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Despachei por fora' })).toBeHidden();
 
     const shipped = await db.orm.public.Order.where({ id: orderId }).first();

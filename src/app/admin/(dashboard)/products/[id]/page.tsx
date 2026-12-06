@@ -55,7 +55,7 @@ export default function EditProductPage() {
   useEffect(() => {
     // Fetching the product on mount / id change is an approved effect use.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
+    void load();
   }, [load]);
 
   const handleFormSubmit = (data: ProductFormValues) => {

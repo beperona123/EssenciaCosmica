@@ -51,6 +51,7 @@ test.describe('Cookie Consent Banner', () => {
     // "nothing appears". A first-time visitor's banner shows after 1 s, so 1.5 s after load
     // covers that timer and hydration; `load` alone would not prove hydration ran.
     await page.waitForLoadState('load');
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- intentional negative wait, see above
     await page.waitForTimeout(1500);
     await expect(bannerHeading).toBeHidden();
   });

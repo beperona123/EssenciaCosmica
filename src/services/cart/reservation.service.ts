@@ -64,6 +64,9 @@ local ttl = tonumber(ARGV[4])
 local avail = tonumber(ARGV[5])
 local userId = ARGV[6]
 local ceiling = tonumber(ARGV[7])
+-- Keys built here carry the client's ioredis keyPrefix too (only KEYS[] get it automatically):
+-- whatever precedes 'resv:batch:<batchId>' in KEYS[1]. Empty outside the integration workers.
+local prefix = string.sub(batchKey, 1, #batchKey - #('resv:batch:' .. batchId))
 
 local now = tonumber(redis.call('TIME')[1])
 local expiresAt = now + ttl
@@ -73,7 +76,7 @@ local sumOthers = 0
 for i = 1, #all, 2 do
   local field = all[i]
   local val = all[i + 1]
-  if redis.call('EXISTS', 'resv:hold:' .. batchId .. ':' .. field) == 1 then
+  if redis.call('EXISTS', prefix .. 'resv:hold:' .. batchId .. ':' .. field) == 1 then
     if field ~= cartToken then
       local qty = tonumber(string.match(val, '^(%d+)'))
       if qty then sumOthers = sumOthers + qty end
@@ -88,7 +91,7 @@ if atp < 0 then atp = 0 end
 
 local ownElsewhere = 0
 for i = 8, #ARGV do
-  local held = redis.call('GET', 'resv:hold:' .. ARGV[i] .. ':' .. cartToken)
+  local held = redis.call('GET', prefix .. 'resv:hold:' .. ARGV[i] .. ':' .. cartToken)
   if held then ownElsewhere = ownElsewhere + tonumber(held) end
 end
 local cap = ceiling - ownElsewhere
@@ -101,7 +104,7 @@ local limitReached = 0
 if requested > cap and cap <= atp then limitReached = 1 end
 
 if granted > 0 then
-  redis.call('SET', 'resv:hold:' .. batchId .. ':' .. cartToken, granted, 'EX', ttl)
+  redis.call('SET', prefix .. 'resv:hold:' .. batchId .. ':' .. cartToken, granted, 'EX', ttl)
   redis.call('HSET', batchKey, cartToken, granted .. ':' .. expiresAt .. ':' .. userId)
   redis.call('SADD', cartKey, batchId)
   redis.call('EXPIRE', cartKey, ttl)
@@ -123,11 +126,13 @@ local cartToken = ARGV[1]
 local ttl = tonumber(ARGV[2])
 local now = tonumber(redis.call('TIME')[1])
 local expiresAt = now + ttl
+-- The client's ioredis keyPrefix, as in GRANT_LUA (KEYS[1] is '<prefix>resv:cart:<cartToken>').
+local prefix = string.sub(cartKey, 1, #cartKey - #('resv:cart:' .. cartToken))
 
 local batchIds = redis.call('SMEMBERS', cartKey)
 for _, batchId in ipairs(batchIds) do
-  local holdKey = 'resv:hold:' .. batchId .. ':' .. cartToken
-  local batchKey = 'resv:batch:' .. batchId
+  local holdKey = prefix .. 'resv:hold:' .. batchId .. ':' .. cartToken
+  local batchKey = prefix .. 'resv:batch:' .. batchId
   if redis.call('EXISTS', holdKey) == 1 then
     redis.call('EXPIRE', holdKey, ttl)
     local val = redis.call('HGET', batchKey, cartToken)

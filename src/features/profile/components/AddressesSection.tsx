@@ -76,7 +76,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
     isOpen: boolean;
     title: string;
     message: string;
-    onConfirm?: () => void;
+    onConfirm?: () => void | Promise<unknown>;
     onCancel?: () => void;
     confirmText?: string;
     cancelText?: string;
@@ -135,10 +135,13 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
       cancelText: 'Cancelar',
       destructive: true,
       onCancel: () => setModalState(prev => ({ ...prev, isOpen: false })),
+      // The dialog stays open and busy until the delete resolves (FeedbackModal
+      // disables both buttons while this promise is pending).
       onConfirm: async () => {
-        setModalState(prev => ({ ...prev, isOpen: false }));
-        
-        if (!address.id) return;
+        if (!address.id) {
+          setModalState(prev => ({ ...prev, isOpen: false }));
+          return;
+        }
         const res = await deleteAddressAction(address.id);
         if ('error' in res) {
           setModalState({
@@ -179,9 +182,11 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       onCancel: () => setModalState(prev => ({ ...prev, isOpen: false })),
+      // Feedback only after the real mutation resolves: returning the promise
+      // keeps this dialog open with its buttons busy (FeedbackModal), so a slow
+      // save never leaves the buyer with nothing on screen, and a double click
+      // can't fire a second save.
       onConfirm: async () => {
-        setModalState(prev => ({ ...prev, isOpen: false }));
-        
         const res = (isEditing && editingAddress?.id)
           ? await updateAddressAction(editingAddress.id, toDTO(data))
           : await createAddressAction(toDTO(data));

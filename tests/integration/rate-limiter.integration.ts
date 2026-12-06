@@ -1,11 +1,12 @@
 import { RateLimiter } from '../../src/lib/rateLimiter';
 import { redis } from '../../src/lib/redis';
+import { workerRedisKeys } from './workerRedis';
 
 describe('Hybrid Rate Limiter Integration Tests', () => {
 
   beforeEach(async () => {
     // Clean up any test rate limit keys in Redis before each test
-    const keys = await redis.keys('rate_limit:test_*');
+    const keys = await workerRedisKeys('rate_limit:test_*');
     if (keys.length > 0) {
       await redis.del(...keys);
     }

@@ -1,6 +1,7 @@
 import { redis } from '@/lib/redis';
 import { db } from '@/prisma/db';
 import { installDnsLookupGuard, throwIfDisallowedDnsLookups } from './dnsGuard';
+import { clearWorkerRedis } from './workerRedis';
 
 installDnsLookupGuard({
   getCurrentTestName: () => expect.getState().currentTestName,
@@ -22,25 +23,52 @@ process.env.FISCAL_DOCS_ENCRYPTION_KEYS ??= 'v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 // `jose` is redirected to tests/integration/__mocks__/jose.ts via the config's
 // moduleNameMapper (a round-tripping test double).
 
+// The per-test cleanup: every table that the former `TRUNCATE "Session", "Address", "OrderItem",
+// "AdminTask", "Order", "Promotion", "User", "StoreConfig", "ShippingRule", "NfeSequence" CASCADE`
+// cleared, i.e. those ten plus the tables that reference them. Catalog tables (Category, Product,
+// Batch, media, packaging) stay, as before. `DELETE` instead of `TRUNCATE`: on near-empty tables
+// TRUNCATE pays ~560 ms per test to swap files, DELETE ~1 ms (test-integration-parallel-isolation
+// baseline.md). Children come before the parents they reference with NO ACTION / RESTRICT
+// (Order -> User, OrderShippingAddress -> Address, OrderPromotion -> Promotion, Order -> ShippingQuote);
+// a new table that blocks this order fails here loudly with a foreign-key error.
+// AdminTask's orderId/shipmentId/fiscalDocumentId are plain nullable columns, not FKs (by design, so
+// a task can outlive its linked entity), so it is listed on its own.
+function cleanupPlan() {
+  return db.raw.sql`DO $$ BEGIN
+    DELETE FROM "Order";
+    DELETE FROM "ShippingQuote";
+    DELETE FROM "FiscalDocument";
+    DELETE FROM "OrderItem";
+    DELETE FROM "OrderPromotion";
+    DELETE FROM "OrderShippingAddress";
+    DELETE FROM "OrderStatusHistory";
+    DELETE FROM "ShipmentEvent";
+    DELETE FROM "ShipmentPackage";
+    DELETE FROM "Shipment";
+    DELETE FROM "PromotionRedemption";
+    DELETE FROM "Promotion";
+    DELETE FROM "Address";
+    DELETE FROM "ConsentLog";
+    DELETE FROM "Session";
+    DELETE FROM "User";
+    DELETE FROM "AdminTask";
+    DELETE FROM "StoreConfig";
+    DELETE FROM "ShippingRule";
+    DELETE FROM "NfeSequence";
+  END $$`
+    .affectedCount()
+    .build();
+}
+
 beforeEach(async () => {
-  // Cleans all tables for total isolation between tests.
-  // OrderPromotion / PromotionRedemption / Shipment / ShipmentPackage /
-  // FiscalDocument are FK-cascaded from Order (or from Shipment, in turn
-  // cascaded from Order), so truncating Order with CASCADE clears them too.
-  // AdminTask is the one exception — its orderId/shipmentId/fiscalDocumentId
-  // are plain nullable columns, not FKs (by design, so a task can outlive
-  // its linked entity), so it never cascades and must be truncated directly.
-  // A previous test's fire-and-forget work (e.g. the cancellation email, which
-  // still reads the order) can hold row locks while this runs; Postgres then
-  // aborts one side with "deadlock detected". That is test-harness noise, so
-  // retry the truncate a few times instead of failing the next test.
+  // Each Jest worker has its own database (tests/integration/worker-env.ts), so this wipes only
+  // this worker's rows. A previous test's fire-and-forget work (e.g. the cancellation email, which
+  // still reads the order) can hold row locks while this runs; Postgres then aborts one side with
+  // "deadlock detected". That is test-harness noise, so retry a few times instead of failing the
+  // next test.
   for (let attempt = 1; ; attempt++) {
     try {
-      await db.runtime().execute(
-        db.raw.sql`TRUNCATE TABLE "Session", "Address", "OrderItem", "AdminTask", "Order", "Promotion", "User", "StoreConfig", "ShippingRule", "NfeSequence" CASCADE`
-          .affectedCount()
-          .build(),
-      );
+      await db.runtime().execute(cleanupPlan());
       break;
     } catch (err) {
       const cause = (err as { cause?: unknown }).cause;
@@ -50,8 +78,8 @@ beforeEach(async () => {
     }
   }
 
-  // Flush redis so OTP keys and Rate limits are reset
-  await redis.flushdb();
+  // OTP keys and rate limits reset; only this worker's key prefix, never FLUSHDB.
+  await clearWorkerRedis();
 }, 30000);
 
 afterEach(() => {

@@ -17,18 +17,47 @@ defaults:
     shell: bash
 
 jobs:
+  # The provider secrets live on Railway and are usually not Actions secrets, so this tiny job
+  # only reports whether they are set: `api-live-checks` then runs, or is skipped with a notice
+  # instead of failing the whole workflow (a job-level `if:` cannot read `secrets` itself).
+  live-checks-secrets:
+    name: Scheduled · Live API secrets present?
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.check.outputs.present }}
+    steps:
+      - id: check
+        env:
+          ABACATEPAY_API_KEY: ${{ secrets.ABACATEPAY_API_KEY }}
+          SUPERFRETE_TOKEN: ${{ secrets.SUPERFRETE_TOKEN }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+        run: |
+          if [ -n "$ABACATEPAY_API_KEY" ] && [ -n "$SUPERFRETE_TOKEN" ] && [ -n "$BREVO_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Live API checks skipped::ABACATEPAY_API_KEY, SUPERFRETE_TOKEN or BREVO_API_KEY is not an Actions secret (the provider credentials live on Railway); api-live-checks did not run."
+          fi
+
   # Recurring, non-blocking verification that AbacatePay/SuperFrete/Brevo/Google OAuth's real
   # sandbox (or real-send, for Brevo) APIs — plus Dados Jah's login — still behave the way this
   # codebase's mocked test suite assumes. See openspec/changes/api-live-checks.
   #
-  # Never `needs:` (or needed by) any other job, so a sandbox outage or transient Brevo delay
-  # can never block or delay anything else; it has no ordering dependency on the gate.
+  # Only `needs:` the secrets probe above, and nothing needs it, so a sandbox outage or
+  # transient Brevo delay can never block or delay anything else, and `ci-passed` ignores it.
   api-live-checks:
     name: Scheduled · Live external APIs
+    needs: live-checks-secrets
+    if: needs.live-checks-secrets.outputs.present == 'true'
     runs-on: ubuntu-latest
     container: node:22-bookworm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The checkout belongs to the runner user, not the container's root: without this git
+      # aborts with "detected dubious ownership" (scripts/lib/dockerContext.spec.ts, `[orq] main sync`).
+      - name: Trust the workspace for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       # The gate's node_modules cache (same container image), instead of a bare `npm ci`.
       - uses: ./.github/actions/install-deps
@@ -71,6 +100,11 @@ jobs:
     container: node:22-bookworm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The checkout belongs to the runner user, not the container's root: without this git
+      # aborts with "detected dubious ownership" (scripts/lib/dockerContext.spec.ts, `[orq] main sync`).
+      - name: Trust the workspace for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       # Also installs the pinned OpenSpec CLI that `spec:check` runs (a devDependency).
       - uses: ./.github/actions/install-deps
@@ -118,6 +152,11 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The checkout belongs to the runner user, not the container's root: without this git
+      # aborts with "detected dubious ownership" (scripts/lib/dockerContext.spec.ts, `[orq] main sync`).
+      - name: Trust the workspace for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - uses: ./.github/actions/provision-env-test
         with:

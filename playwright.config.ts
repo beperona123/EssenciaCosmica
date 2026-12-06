@@ -6,7 +6,8 @@ import dotenv from 'dotenv';
 import { collectBuildInputs, e2eBuildFingerprint, planE2eWebServer } from './scripts/lib/e2eBuildCache';
 import { e2eAppUrl } from './scripts/lib/e2eServerUrl';
 import { headlessBrowserEnv } from './scripts/lib/headlessBrowserEnv';
-import { E2E_STORE_LAUNCH_SPEC, E2E_TEST_DIR, E2E_TEST_IGNORE, E2E_TEST_MATCH } from './playwright.collection';
+import { playwrightRunPolicy } from './scripts/lib/retryPolicy';
+import { E2E_GLOBAL_STATE_TEST_MATCH, E2E_TEST_DIR, E2E_TEST_IGNORE, E2E_TEST_MATCH } from './playwright.collection';
 
 // Load test env for the runner and every worker (seeding needs DATABASE_URL etc.),
 // so `npx playwright test` works without an external `dotenv -e .env.test` wrapper.
@@ -16,6 +17,10 @@ dotenv.config({ path: fileURLToPath(new URL('.env.test', import.meta.url)), over
 // concurrent e2e runs in different worktrees don't fight over one port. Main checkout
 // and CI keep 3001.
 const port = process.env.E2E_PORT || '3001';
+// The fake R2-like media origin (tests/e2e/fake-media-origin.ts, openspec test-gate-image-delivery-smoke):
+// the app's `MEDIA_ORIGIN_URL`, so `/media/*` is rewritten to a real origin in the test tier too. Its port is
+// the app's plus 1000, which stays clear of the worktree E2E_PORT slots.
+const mediaOriginPort = String(Number(port) + 1000);
 
 // The webServer's own env (build and serve). AbacatePay stays mocked (no real network call,
 // see AbacatePayService) with a short PIX TTL, so `pix-payment-expiry`'s auto-cancel e2e
@@ -60,6 +65,9 @@ const webServerEnv = {
   FISCAL_DOCS_ENCRYPTION_KEYS: process.env.FISCAL_DOCS_ENCRYPTION_KEYS || 'v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
   // The media bucket name the upload route requires; MOCK_S3 keeps it off the network.
   S3_MEDIA_BUCKET: 'essencia-media-test',
+  // `/media/<sha>.<ext>` rewrites to this origin (src/proxy.ts) instead of being a no-op, so the image-delivery
+  // smoke exercises the rewrite and its header sanitization on a real request. Read by the build too.
+  MEDIA_ORIGIN_URL: `http://127.0.0.1:${mediaOriginPort}`,
   // Keeps this build/serve's `.next` output separate from `next dev`'s,
   // so the two can run concurrently in the same devcontainer without
   // clobbering each other's build cache.
@@ -120,6 +128,8 @@ if (process.env.TEST_WORKER_INDEX === undefined && !process.env.PLAYWRIGHT_SKIP_
   console.log(`[e2e] ${webServerPlan.reused ? 'reusing the last build' : 'building'}: ${webServerPlan.reason}`);
 }
 
+const runPolicy = playwrightRunPolicy(process.env);
+
 export default defineConfig({
   testDir: E2E_TEST_DIR,
   testMatch: E2E_TEST_MATCH,
@@ -130,10 +140,12 @@ export default defineConfig({
   },
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  // Default unchanged at 3; raise via PLAYWRIGHT_WORKERS once real headroom
-  // is confirmed (see DEVENVIRONMENT.md's WSL2 memory-ceiling section).
-  workers: process.env.PLAYWRIGHT_WORKERS ? Number(process.env.PLAYWRIGHT_WORKERS) : 3,
+  // One retry policy for local runs, the gate and CI (openspec test-gate-retry-policy): one retry in
+  // the same run, a test green only on the retry is flaky (CI fails on it, the gate names it), and 2
+  // workers unless PLAYWRIGHT_WORKERS says otherwise (DEVENVIRONMENT.md, WSL2 memory ceiling).
+  retries: runPolicy.retries,
+  failOnFlakyTests: runPolicy.failOnFlakyTests,
+  workers: runPolicy.workers,
   reporter: process.env.CI ? 'html' : [['list'], ['html', { open: 'never' }]],
   globalSetup: './tests/e2e/global-setup.ts',
   globalTeardown: './tests/e2e/global-teardown.ts',
@@ -149,24 +161,35 @@ export default defineConfig({
     {
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
-      testIgnore: [...E2E_TEST_IGNORE, E2E_STORE_LAUNCH_SPEC],
+      testIgnore: [...E2E_TEST_IGNORE, ...E2E_GLOBAL_STATE_TEST_MATCH],
     },
-    // admin-launch.e2e.ts un-launches the store, which sends every storefront
-    // spec browsing from a fake x-forwarded-for to /em-breve: it runs alone,
-    // after the rest, and leaves the store launched.
+    // Specs that write state every other spec reads (StoreConfig, ShippingRule, the launch flag;
+    // E2E_GLOBAL_STATE_SPECS) run alone, one worker, after the parallel project: "serial" mode only
+    // protects within one file. admin-launch un-launches the store, which sends every storefront
+    // spec browsing from a fake x-forwarded-for to /em-breve; it leaves the store launched.
     {
-      name: 'store-launch',
+      name: 'global-state',
       use: { ...devices['Desktop Chrome'] },
-      testMatch: E2E_STORE_LAUNCH_SPEC,
+      testMatch: E2E_GLOBAL_STATE_TEST_MATCH,
+      workers: 1,
       dependencies: ['chromium'],
     },
   ],
-  webServer: {
-    command: webServerPlan.command,
-    url: `http://localhost:${port}`,
-    reuseExistingServer: false,
-    timeout: process.env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS ? Number(process.env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS) : 180000,
-    // See `webServerEnv` above (mocked providers, test tier, separate dist dir).
-    env: webServerEnv,
-  },
+  webServer: [
+    {
+      command: webServerPlan.command,
+      url: `http://localhost:${port}`,
+      reuseExistingServer: false,
+      timeout: process.env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS ? Number(process.env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS) : 180000,
+      // See `webServerEnv` above (mocked providers, test tier, separate dist dir).
+      env: webServerEnv,
+    },
+    {
+      command: 'npx tsx tests/e2e/fake-media-origin-server.ts',
+      url: `http://127.0.0.1:${mediaOriginPort}/__health`,
+      reuseExistingServer: false,
+      timeout: 30000,
+      env: { FAKE_MEDIA_ORIGIN_PORT: mediaOriginPort },
+    },
+  ],
 });

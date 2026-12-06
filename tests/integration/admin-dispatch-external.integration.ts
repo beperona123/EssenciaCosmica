@@ -7,7 +7,7 @@ import { POST as dispatchExternalPOST } from '@/app/api/admin/orders/[id]/dispat
 import { PATCH as orderPATCH } from '@/app/api/admin/orders/[id]/route';
 import { SuperFreteService } from '@/services/shipping/superfrete.service';
 import { testCategoryId } from './fixtures/category';
-import { settle, waitUntil } from './fixtures/waitUntil';
+import { asLogged, settle, waitUntil } from './fixtures/waitUntil';
 
 const PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -21,10 +21,18 @@ afterAll(() => {
   delete process.env.MOCK_SUPERFRETE;
 });
 
-/** Lets the fire-and-forget shipped email (started by `advanceStatus`) settle before reading `console.warn`. */
-async function flushBestEffortSends(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 150));
+/**
+ * Lets the fire-and-forget shipped email (started by `advanceStatus`) land before `captureWarn` restores
+ * `console.warn`: waits (bounded) for its logged line, then settles briefly so a second one would still show.
+ */
+async function awaitShippedEmail(lines: string[], orderId: string): Promise<void> {
+  await waitUntil(() => lines.some((line) => line.includes(asLogged(`Pedido #${orderId} está a caminho`))), {
+    label: 'the shipped e-mail warning',
+  });
+  await settle();
 }
+
+type DispatchResponse = Awaited<ReturnType<typeof dispatchExternal>>;
 
 /** `jest` isn't an ambient global under this ESM integration config: patch `console.warn` and restore it. */
 async function captureWarn(fn: (lines: string[]) => Promise<void>): Promise<string[]> {
@@ -192,7 +200,7 @@ describe('POST /api/admin/orders/[id]/dispatch-external — "Despachei por fora"
     const { orderId, shipmentId } = await seedPaidOrder();
 
     let status = 0;
-    const shippedLine = `Pedido #${orderId} está a caminho`;
+    const shippedLine = asLogged(`Pedido #${orderId} está a caminho`);
     const warnings = await captureWarn(async (lines) => {
       status = (await dispatchExternal(token, orderId, { superfreteOrderId: MOCK_SUPERFRETE_ID })).status;
       // The shipped e-mail is fire-and-forget: wait (bounded) for it, then settle briefly so a second one would still show.
@@ -273,11 +281,14 @@ describe('POST /api/admin/orders/[id]/dispatch-external — "Despachei por fora"
     const token = await adminToken();
     const { orderId, shipmentId } = await seedPaidOrder();
 
-    const responses = await Promise.all([
-      dispatchExternal(token, orderId, { carrier: 'Correios', trackingCode: 'AA111111111BR' }),
-      dispatchExternal(token, orderId, { carrier: 'Correios', trackingCode: 'AA111111111BR' }),
-    ]);
-    await flushBestEffortSends();
+    let responses: DispatchResponse[] = [];
+    await captureWarn(async (lines) => {
+      responses = await Promise.all([
+        dispatchExternal(token, orderId, { carrier: 'Correios', trackingCode: 'AA111111111BR' }),
+        dispatchExternal(token, orderId, { carrier: 'Correios', trackingCode: 'AA111111111BR' }),
+      ]);
+      await awaitShippedEmail(lines, orderId);
+    });
 
     expect(responses.map((res) => res.status).sort()).toEqual([200, 409]);
     const shipment = await db.orm.public.Shipment.where({ id: shipmentId }).first();
@@ -308,11 +319,14 @@ describe('POST /api/admin/orders/[id]/dispatch-external — "Despachei por fora"
     }) as typeof original;
 
     try {
-      const responses = await Promise.all([
-        dispatchExternal(token, orderId, { superfreteOrderId: MOCK_SUPERFRETE_ID }),
-        dispatchExternal(token, orderId, { superfreteOrderId: MOCK_SUPERFRETE_ID }),
-      ]);
-      await flushBestEffortSends();
+      let responses: DispatchResponse[] = [];
+      await captureWarn(async (lines) => {
+        responses = await Promise.all([
+          dispatchExternal(token, orderId, { superfreteOrderId: MOCK_SUPERFRETE_ID }),
+          dispatchExternal(token, orderId, { superfreteOrderId: MOCK_SUPERFRETE_ID }),
+        ]);
+        await awaitShippedEmail(lines, orderId);
+      });
 
       expect(arrivals).toBe(2);
       expect(responses.map((res) => res.status).sort()).toEqual([200, 409]);

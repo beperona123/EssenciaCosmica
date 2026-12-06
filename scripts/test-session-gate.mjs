@@ -12,7 +12,7 @@
  * connection, so it is released however the process ends.
  *
  * When another session already holds a lock and PLAYWRIGHT_WORKERS isn't set, the
- * command gets PLAYWRIGHT_WORKERS=1 (e2e's default is 3; Jest ignores it).
+ * command gets PLAYWRIGHT_WORKERS=1 (e2e's default is 2, scripts/lib/retryPolicy.ts; Jest ignores it) and a 480s webServer timeout.
  *
  * Every test suite (unit, integration, e2e) first takes the machine-wide heavy slot, then waits
  * until the devenv cgroup has the memory its class needs, and exits 75 if it never does
@@ -27,6 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
 import { findForeignDevOrQaLock, installSignalForwarding, reapWorktreeStartServers, waitForForeignDevOrQaLock } from './lib/devServerProbe.mjs';
+import { runChromiumPreflight } from './lib/chromiumPreflight.cjs';
 import { readCgroupMemory } from './lib/memoryWatchdog.mjs';
 import {
   HEAVY_LOCK_NAMESPACE,
@@ -38,6 +39,7 @@ import {
   acquireSlotWithHeadroom,
   headroomVerdict,
   memoryNeedBytes,
+  resolveTestSessionEnv,
   suiteClass,
   waitForHeadroom,
 } from './lib/heavySlot.mjs';
@@ -207,12 +209,8 @@ if (isDirectExecution) {
     }
   }
   const contendedNow = !process.env.CI && readContendedModeFromLedger();
-  if (contendedNow) {
-    env.PLAYWRIGHT_WORKERS = '1';
-    if (!env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS) {
-      env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS = '480000';
-    }
-  }
+  // Caller overrides win here too (fix-webserver-timeout-under-contention).
+  if (contendedNow) Object.assign(env, resolveTestSessionEnv(env, { others: 0, contended: true }));
   // Playwright runs: stop any `next start` this worktree still has from a killed earlier run (it
   // would hold the e2e port and 0.5-1 GB) and anything this run leaves behind. Before the memory
   // check, so an orphan of this worktree does not count against the headroom.
@@ -285,16 +283,12 @@ if (isDirectExecution) {
       const { contended } = await acquire(client);
       writeGateStartSnapshot();
       const others = (await heldSlots(client, DEFAULT_MAX_SESSIONS)) - 1;
-      if ((others > 0 || contended) && !env.PLAYWRIGHT_WORKERS) {
-        env.PLAYWRIGHT_WORKERS = '1';
-      }
+      Object.assign(env, resolveTestSessionEnv(env, { others, contended }));
+      const timeoutS = Math.round(Number(env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS) / 1000);
       if (contended) {
-        if (!env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS) {
-          env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS = '480000';
-        }
-        console.log('[test-session-gate] Modo contended ativo (1 vaga, PLAYWRIGHT_WORKERS=1, timeout 480s).');
+        console.log(`[test-session-gate] Modo contended ativo (1 vaga, PLAYWRIGHT_WORKERS=${env.PLAYWRIGHT_WORKERS}, timeout ${timeoutS}s).`);
       } else if (others > 0) {
-        console.log(`[test-session-gate] ${others} outra(s) sessão(ões) testando; e2e com 1 worker.`);
+        console.log(`[test-session-gate] ${others} outra(s) sessão(ões) testando; e2e com ${env.PLAYWRIGHT_WORKERS} worker(s), timeout ${timeoutS}s.`);
       }
     } catch (err) {
       console.warn(`[test-session-gate] falha no Postgres (${err.message}); rodando sem limite de sessões.`);
@@ -303,6 +297,16 @@ if (isDirectExecution) {
     }
   }
   if (runsPlaywright && !reapedBefore) await reapLeftoverWebServers('antes do e2e');
+  // Local Playwright runs: check headless Chromium still fires frames, inside the slots so another
+  // worktree's build does not starve the launch (e2e-chromium-health-preflight; INCIDENTS.md 2026-11-13).
+  if (runsPlaywright && !process.env.CI && process.env.SKIP_CHROMIUM_PREFLIGHT !== '1') {
+    const preflight = await runChromiumPreflight();
+    if (!preflight.ok) {
+      console.error(preflight.message);
+      await client?.end().catch(() => {});
+      process.exit(1);
+    }
+  }
   const code = await run(env);
   if (runsPlaywright) await reapLeftoverWebServers('depois do e2e');
   await client?.end().catch(() => {});

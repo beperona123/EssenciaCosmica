@@ -44,7 +44,7 @@ export function PersonalInfoSection({ initialData, onSave, authProvider }: Perso
     isOpen: boolean;
     title: string;
     message: string;
-    onConfirm?: () => void;
+    onConfirm?: () => void | Promise<unknown>;
     onCancel?: () => void;
     confirmText?: string;
     cancelText?: string;
@@ -68,7 +68,7 @@ export function PersonalInfoSection({ initialData, onSave, authProvider }: Perso
       ? profileContext.loadProfile()
       : getProfileAction().then((res) => ('data' in res ? { ...EMPTY_PROFILE, ...res.data } : null));
 
-    fetchProfile.then((data) => {
+    void fetchProfile.then((data) => {
       if (active && data) {
         reset(data);
       }

@@ -110,7 +110,9 @@ async function seedOrder(opts: {
   history: Array<{ status: OrderStatus; at: Date }>;
   promotions?: SeedPromotion[];
 }): Promise<string> {
-  const id = crypto.randomUUID();
+  // The run tag trails the id so the admin list's id search (`q`) narrows to this spec's orders
+  // (the list is every order, newest first, 20 per page); the 8-char prefix stays unique per order.
+  const id = `${crypto.randomUUID()}-${RUN}`;
   const discount = (opts.promotions ?? []).reduce((sum, p) => sum + Number(p.appliedAmount), 0);
   await db.orm.public.Order.create({
     id,
@@ -249,6 +251,10 @@ test.describe('Admin Orders', () => {
     await stillAnimations(page);
 
     await expect(page.getByRole('heading', { name: /pedidos/i })).toBeVisible();
+
+    // Orders other specs create concurrently are newer than these (dated 2026-02) and fill the
+    // unfiltered page 1, so scope the list to this spec's own orders before counting.
+    await page.locator('#orders-search').fill(RUN);
 
     const rows = page.getByRole('row').filter({ hasText: customerName });
     await expect(rows).toHaveCount(4);

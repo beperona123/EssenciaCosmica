@@ -103,7 +103,7 @@ export default function NfeSearchPage() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => load(filters, page, limit), 300);
+    const t = setTimeout(() => { void load(filters, page, limit); }, 300);
     return () => clearTimeout(t);
   }, [filters, page, limit, load]);
 

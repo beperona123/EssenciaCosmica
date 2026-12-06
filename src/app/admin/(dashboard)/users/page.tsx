@@ -48,7 +48,7 @@ export default function UsersListPage() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => load(search, page, limit), 300);
+    const t = setTimeout(() => { void load(search, page, limit); }, 300);
     return () => clearTimeout(t);
   }, [search, page, limit, load]);
 

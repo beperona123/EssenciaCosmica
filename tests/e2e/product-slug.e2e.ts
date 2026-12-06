@@ -6,6 +6,7 @@ import { db } from "../../src/prisma/db";
 import { invalidateCatalogServerFree } from "../../src/lib/cache/catalogCache";
 import { testCategoryId } from "./category-fixture";
 import { VALID_CPF } from "./buyer-fixtures";
+import { gotoUntilConverged } from "./cache-convergence";
 
 /**
  * product-slugs: a product page is addressed by slug, the old id URL still
@@ -92,12 +93,12 @@ async function seedCart(page: Page, value: string): Promise<void> {
   );
 }
 
-test.beforeAll(async () => {
-  productId = crypto.randomUUID();
+/** Inserts a product straight into Postgres, the way the fixtures of this file do. */
+async function createProduct(id: string, slug: string, name: string): Promise<void> {
   await db.orm.public.Product.create({
-    id: productId,
-    slug: SLUG,
-    name: NAME,
+    id,
+    slug,
+    name,
     categoryId: await testCategoryId("Óleo"),
     tarotCard: "A Estrela",
     description: "Item de teste de slug",
@@ -115,6 +116,11 @@ test.beforeAll(async () => {
     stock: 10,
     updatedAt: new Date(),
   });
+}
+
+test.beforeAll(async () => {
+  productId = crypto.randomUUID();
+  await createProduct(productId, SLUG, NAME);
   batchId = crypto.randomUUID();
   await db.orm.public.Batch.create({
     id: batchId,
@@ -161,9 +167,29 @@ test.describe("Product slugs", () => {
   });
 
   test("Scenario: Catalog card - the card links to the slug URL", async ({ page }) => {
-    await page.goto("/produtos");
-    await expect(page.locator(`a[href="/produtos/${SLUG}"]`).first()).toBeVisible();
+    // The fixture writes out of process: revisit until the server's 3 s tag refresh shows the card.
+    await gotoUntilConverged(page, "/produtos", (opts) =>
+      expect(page.locator(`a[href="/produtos/${SLUG}"]`).first()).toBeVisible(opts),
+    );
     await expect(page.locator(`a[href="/produtos/${productId}"]`)).toHaveCount(0);
+  });
+
+  test("Scenario: Catalog card right after a write - a product inserted just after a catalog read still shows up", async ({ page }) => {
+    // fix-e2e-product-slug-catalog-card: the server re-reads tag invalidations at most every 3 s,
+    // so a catalog read just before the insert keeps the stale list for up to 3 s.
+    const lateId = crypto.randomUUID();
+    const lateSlug = `${SLUG}-late`;
+    expect((await page.request.get("/produtos")).status()).toBe(200);
+    await createProduct(lateId, lateSlug, `${NAME} late`);
+    try {
+      await invalidateCatalogServerFree(lateId);
+      await gotoUntilConverged(page, "/produtos", (opts) =>
+        expect(page.locator(`a[href="/produtos/${lateSlug}"]`).first()).toBeVisible(opts),
+      );
+    } finally {
+      await db.orm.public.Product.where({ id: lateId }).delete().catch(() => {});
+      await invalidateCatalogServerFree(lateId);
+    }
   });
 
   test("Scenario: Cart line - a line with a slug links to the slug URL", async ({ page }) => {

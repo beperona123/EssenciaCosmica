@@ -4,6 +4,7 @@ import type { APIResponse, Page } from '@playwright/test';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 import { testCategoryId } from './category-fixture';
+import { expectHydrated } from './hydration';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const BUYER_PASSWORD = 'StrongPassword123!';
@@ -217,17 +218,16 @@ test.describe('Order recreation', () => {
     await expect(page.getByText(/status atualizado com sucesso/i)).toBeVisible();
 
     // --- Admin recreates it ---
+    // Client-side button: a click before hydration is lost, so wait for React before opening the dialog.
+    await expectHydrated(page.getByRole('button', { name: 'Recriar pedido' }));
     await page.getByRole('button', { name: 'Recriar pedido' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText(/recriar este pedido/i);
-    const [response] = await Promise.all([
-      page.waitForResponse(
-        (r) => r.url().includes(`/api/admin/orders/${parentId}/recreate`) && r.request().method() === 'POST' && r.status() === 200,
-      ),
-      dialog.getByRole('button', { name: /confirmar/i }).click(),
-    ]);
-    const newOrderId = (await response.json()).data.id as string;
+    await dialog.getByRole('button', { name: /confirmar/i }).click();
 
+    // State, not the response: the page moves to the recreated order's URL once the recreate request succeeded.
+    await expect(page).toHaveURL(new RegExp(`/admin/orders/(?!${parentId}$)[^/]+$`));
+    const newOrderId = new URL(page.url()).pathname.split('/').pop() as string;
     await expect(page).toHaveURL(new RegExp(`/admin/orders/${newOrderId}$`));
     await expect(page.getByText('Pagamento Aprovado').first()).toBeVisible();
 

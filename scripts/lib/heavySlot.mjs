@@ -1,8 +1,9 @@
 /**
  * Heavy-step slot for `scripts/test-session-gate.mjs` (openspec orchestrator-gate-concurrency-guard,
  * fix-devenv-memory-freeze). Every test suite (unit, integration, e2e) takes one machine-wide heavy
- * slot (`GATE_HEAVY_SLOTS`, default 1), a second advisory-lock key space in the same Postgres, and
- * then waits until the devenv cgroup has the memory its class needs. Lint and typecheck are not
+ * slot (`GATE_HEAVY_SLOTS`, default 2 since test-gate-fast-pr-tier), a second advisory-lock key space in
+ * the same Postgres, and then waits until the devenv cgroup has the memory its class needs: that
+ * headroom check, not the slot count, is what keeps two e2e runs from sharing the cgroup. Lint and typecheck are not
  * suites and are not gated. `qa:dev start` try-locks the heavy slots until it has written the QA lock.
  */
 
@@ -59,8 +60,11 @@ export function isHeavyCommand(command, args) {
 export const LIGHT_UNIT_MAX_FILES = 5;
 
 const GIB = 1024 ** 3;
-/** Measured in openspec fix-devenv-memory-freeze design.md ("Measurements"). */
-const DEFAULT_NEED_GIB = { unit: 1.1, integration: 1.1, e2e: 3.1 };
+/**
+ * Measured in openspec fix-devenv-memory-freeze design.md ("Measurements"); integration re-measured
+ * with two workers in test-integration-parallel-isolation (peak +1.86 GiB of cgroup anon).
+ */
+const DEFAULT_NEED_GIB = { unit: 1.1, integration: 2, e2e: 3.1 };
 export const SAFETY_BYTES = 0.5 * GIB;
 /** PSI full avg10 at or above which swapped-out anon counts in full. */
 export const SWAP_PRESSURE_PSI = 1;
@@ -120,9 +124,12 @@ export async function waitForHeadroom({
 /** Heavy slots `qa:dev start` try-locks; `GATE_HEAVY_SLOTS` is capped to it so no suite hides above. */
 export const MAX_HEAVY_SLOTS = 16;
 
+/** Heavy slots when `GATE_HEAVY_SLOTS` is unset (test-gate-fast-pr-tier; 3 is a measured follow-up). */
+export const DEFAULT_HEAVY_SLOTS = 2;
+
 export function heavySlotCount(env = process.env) {
   const parsed = Number.parseInt(env.GATE_HEAVY_SLOTS ?? '', 10);
-  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, MAX_HEAVY_SLOTS) : 1;
+  return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, MAX_HEAVY_SLOTS) : DEFAULT_HEAVY_SLOTS;
 }
 
 /**
@@ -178,4 +185,21 @@ export async function acquireSlotWithHeadroom({ waitHeadroom, acquire, release, 
     if (headroomOk()) return { ok: true, slot };
     await release(slot);
   }
+}
+
+/** The e2e webServer timeout under contention: `next build` + `next start` exceeded 180s (2026-11-12/13). */
+export const CONTENDED_WEBSERVER_TIMEOUT_MS = '480000';
+
+/**
+ * The env a gated test session runs with (fix-webserver-timeout-under-contention). When other
+ * sessions hold slots or contended mode is on, Playwright gets 1 worker and a 480s webServer
+ * timeout; an explicit caller value always wins. Returns a new object.
+ */
+export function resolveTestSessionEnv(baseEnv, { others, contended }) {
+  const env = { ...baseEnv };
+  if (others > 0 || contended) {
+    if (!env.PLAYWRIGHT_WORKERS) env.PLAYWRIGHT_WORKERS = '1';
+    if (!env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS) env.PLAYWRIGHT_WEBSERVER_TIMEOUT_MS = CONTENDED_WEBSERVER_TIMEOUT_MS;
+  }
+  return env;
 }

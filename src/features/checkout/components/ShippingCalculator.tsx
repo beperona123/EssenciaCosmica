@@ -62,7 +62,7 @@ export function ShippingCalculator() {
               if (e.key === 'Enter') {
                 e.preventDefault();
                 if (!isLoading && cep.length === 8) {
-                  handleCalculate();
+                  void handleCalculate();
                 }
               }
             }}

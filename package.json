@@ -14,10 +14,10 @@
     "perf:compare": "node scripts/perf/compare.mjs",
     "build": "NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=2560\" next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "LINT_TYPED=1 NODE_OPTIONS=--max-old-space-size=3584 eslint",
     "typecheck": "rm -rf .next/types .next/dev/types .next-e2e/types .next-e2e/dev/types && NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=3072\" next typegen && NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=3072\" tsc --noEmit",
     "test:unit": "NODE_OPTIONS='--experimental-vm-modules --max-old-space-size=4096' dotenv -e .env.test -o -- node scripts/test-session-gate.mjs node scripts/run-tests-with-hang-guard.mjs jest --maxWorkers=1 --workerIdleMemoryLimit=768MB",
-    "test:integration": "NODE_OPTIONS=--experimental-vm-modules dotenv -e .env.test -o -- node scripts/test-session-gate.mjs node scripts/run-tests-with-hang-guard.mjs jest --config jest.integration.config.ts --maxWorkers=1 --workerIdleMemoryLimit=768MB",
+    "test:integration": "NODE_OPTIONS=--experimental-vm-modules dotenv -e .env.test -o -- node scripts/test-session-gate.mjs node scripts/run-tests-with-hang-guard.mjs jest --config jest.integration.config.ts --maxWorkers=2 --workerIdleMemoryLimit=768MB",
     "test:e2e": "node scripts/test-session-gate.mjs playwright test",
     "test": "npm run test:all",
     "test:all": "npm run test:unit && npm run test:integration && npm run test:e2e",
@@ -145,6 +145,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-playwright": "^2.12.2",
     "husky": "^9.1.7",
     "jest": "^30.4.2",
     "jest-environment-jsdom": "^30.4.1",
@@ -160,5 +161,8 @@
     "tsx": "^4.23.12",
     "typescript": "^5",
     "wait-on": "^9.1.0"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2"
   }
 }

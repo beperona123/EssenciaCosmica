@@ -129,6 +129,7 @@ test.describe('Customer session revoked (both cookies gone) with a pending order
     await expect(page).toHaveURL(/\/login\?/, { timeout: 15000 });
     // Intentional negative wait: the redirect must stay put across more than two Pix poll
     // intervals (4 s each); there is no state to wait for when the expected outcome is "nothing changes".
+    // eslint-disable-next-line playwright/no-wait-for-timeout -- intentional negative wait, see above
     await page.waitForTimeout(10000);
 
     const url = new URL(page.url());

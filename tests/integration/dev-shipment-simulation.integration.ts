@@ -109,7 +109,11 @@ describe('devShipmentSimulation (integration)', () => {
     expect(order?.postedAt).toBeTruthy();
 
     // Verify all 4 events were appended
-    const events = await db.orm.public.ShipmentEvent.where({ shipmentId }).all();
+    // Explicit order: without ORDER BY Postgres returns heap order, which stops matching insert
+    // order once the per-test DELETE leaves free space for the events' updated row versions.
+    const events = await db.orm.public.ShipmentEvent.where({ shipmentId })
+      .orderBy((e) => e.createdAt.asc())
+      .all();
     expect(events.length).toBe(4);
     const eventNames = events.map((e) => e.superfreteEvent);
     expect(eventNames).toEqual([

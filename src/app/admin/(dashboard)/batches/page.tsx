@@ -60,7 +60,7 @@ export default function BatchesListPage() {
   useEffect(() => {
     // Fetching data on page/limit change is an approved effect use.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    load(page, limit);
+    void load(page, limit);
   }, [page, limit, load]);
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -72,13 +72,13 @@ export default function BatchesListPage() {
       await axios.delete(`/api/admin/batches/${deleteTarget.id}`);
       appToast.success('Lote excluído com sucesso.');
       setDeleteTarget(null);
-      load(page, limit);
+      void load(page, limit);
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao excluir lote.'));
       // A refusal can mean the row's `hasOrders` was stale: reload so "Excluir" matches the server.
       if (errorStatus(err) === 409) {
         setDeleteTarget(null);
-        load(page, limit);
+        void load(page, limit);
       }
     } finally {
       setIsDeleting(false);

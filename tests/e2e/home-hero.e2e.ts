@@ -59,12 +59,17 @@ test("the hero CTA opens the featured product and its remaining units match the 
     // Seeded inside the retry: a parallel spec may have deleted the product between attempts.
     await seedAvailableProduct(`Desejo ${crypto.randomUUID().slice(0, 6)}`);
     await page.goto("/");
-    const cta = page.getByRole("link", { name: "Adquirir Desejo" });
+    // The closing section repeats "Adquirir Desejo" once the below-the-fold stream lands; the hero's comes first.
+    const cta = page.getByRole("link", { name: "Adquirir Desejo" }).first();
     await expect(cta).toBeVisible({ timeout: 5000 });
     const href = await cta.getAttribute("href");
     expect(href).toBe(`/produtos/${FEATURED_SLUG}`);
 
-    const stockText = await page.getByTestId("hero-stock").textContent();
+    // Streaming SSR parks the resolved CTA in a hidden `<div hidden id="S:…">` at the end of <body> until
+    // React swaps it in; under load both copies exist for a moment. Read the one placed in <main>.
+    const heroStock = page.getByRole("main").getByTestId("hero-stock").first();
+    await expect(heroStock).toBeVisible({ timeout: 5000 });
+    const stockText = await heroStock.textContent();
     const heroUnits = Number(stockText?.match(/(\d+) frasco/)?.[1]);
     expect(Number.isFinite(heroUnits)).toBe(true);
 

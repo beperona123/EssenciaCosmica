@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { db } from '../../src/prisma/db';
 import { executeRawUnsafe } from './raw-sql';
 import { hashPassword } from '../../src/lib/auth/password';
+import { expectHydrated } from './hydration';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -54,7 +55,9 @@ test.describe('Admin Categories', () => {
   test('is reachable from the sidebar under Catálogo', async ({ page }) => {
     await signIn(page, await createAdmin());
     await page.goto('/admin/products');
-    await page.getByRole('link', { name: 'Categorias' }).click();
+    const categoriasLink = page.getByRole('link', { name: 'Categorias' });
+    await expectHydrated(categoriasLink);
+    await categoriasLink.click();
     await expect(page).toHaveURL(/\/admin\/categories$/);
     await expect(page.getByRole('heading', { name: 'Categorias' })).toBeVisible();
   });
@@ -68,7 +71,9 @@ test.describe('Admin Categories', () => {
     await stillAnimations(page);
 
     // Create.
-    await page.locator('#admin-header-action').click();
+    const headerAction = page.locator('#admin-header-action');
+    await expectHydrated(headerAction);
+    await headerAction.click();
     const createDialog = page.getByRole('dialog');
     await expect(createDialog).toContainText(/nova categoria/i);
     await createDialog.getByLabel('Nome *').fill(name);

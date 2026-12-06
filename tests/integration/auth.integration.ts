@@ -18,7 +18,7 @@ describe('AuthService Integration (Database)', () => {
   });
 
   beforeEach(async () => {
-    // Teardown is handled by tests/integration/setup.ts (TRUNCATE + redis.flushdb)
+    // Teardown is handled by tests/integration/setup.ts (per-worker DELETE + Redis prefix cleanup)
   });
   
   it('should successfully register a user and create a session in PostgreSQL', async () => {

@@ -132,7 +132,7 @@ export default function OrdersListPage() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(() => load(search, statusFilter, page, limit, readyToDispatch, pendingNfe, presale), 300);
+    const t = setTimeout(() => { void load(search, statusFilter, page, limit, readyToDispatch, pendingNfe, presale); }, 300);
     return () => clearTimeout(t);
   }, [search, statusFilter, page, limit, readyToDispatch, pendingNfe, presale, load]);
 

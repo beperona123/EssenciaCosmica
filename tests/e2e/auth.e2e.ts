@@ -3,6 +3,7 @@ import { redis } from '../../src/lib/redis';
 import { db } from '../../src/prisma/db';
 import crypto from 'crypto';
 import { VALID_CPF } from './buyer-fixtures';
+import { expectHydrated } from './hydration';
 
 async function sessionForEmail(email: string) {
   const user = await db.orm.public.User.where({ email }).first();
@@ -621,7 +622,9 @@ test.describe('Authentication Flows', () => {
       await expect(page).toHaveURL(/\/perfil/);
 
       // Click the logout button in ProfileSidebar (or mobile one)
-      await page.getByRole('button', { name: /sair da conta/i }).first().click();
+      const sairDaConta = page.getByRole('button', { name: /sair da conta/i }).first();
+      await expectHydrated(sairDaConta);
+      await sairDaConta.click();
 
       const logoutModal = page.getByTestId('feedback-modal');
       await expect(logoutModal).toBeVisible();

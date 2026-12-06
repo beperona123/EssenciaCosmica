@@ -2,6 +2,7 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { redis } from '../../src/lib/redis';
 import { VALID_CPF } from './buyer-fixtures';
+import { expectHydrated } from './hydration';
 
 async function registerAndSignIn(page: Page, request: APIRequestContext, email: string) {
   const password = 'StrongPassword123!';
@@ -65,7 +66,9 @@ test.describe('Profile Page Access Control', () => {
     await registerAndSignIn(page, request, `profile-sec-${Date.now()}@test.com`);
 
     await page.goto('/perfil');
-    await page.getByRole('link', { name: 'Segurança' }).click();
+    const segurancaLink = page.getByRole('link', { name: 'Segurança' });
+    await expectHydrated(segurancaLink);
+    await segurancaLink.click();
     await expect(page.getByRole('heading', { name: 'Segurança' })).toBeVisible();
 
     // Wrong password: the server check keeps the buyer on step 1.

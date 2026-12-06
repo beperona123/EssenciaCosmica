@@ -20,6 +20,7 @@ export function waitForHeadroom(options: {
   maxWaitMs?: number;
 }): Promise<{ ok: boolean; waitedMs: number; reason?: string }>;
 export const MAX_HEAVY_SLOTS: number;
+export const DEFAULT_HEAVY_SLOTS: number;
 export function heavySlotCount(env?: Record<string, string | undefined>): number;
 export function acquireHeavySlotClear(options: {
   acquire: () => Promise<number>;
@@ -41,3 +42,8 @@ export function acquireSlotWithHeadroom(options: {
   release: (slot: number) => Promise<void>;
   headroomOk: () => boolean;
 }): Promise<{ ok: true; slot: number } | { ok: false; waitedMs: number; reason?: string }>;
+export const CONTENDED_WEBSERVER_TIMEOUT_MS: string;
+export function resolveTestSessionEnv(
+  baseEnv: Record<string, string | undefined>,
+  options: { others: number; contended: boolean },
+): Record<string, string | undefined>;

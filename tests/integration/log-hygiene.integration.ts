@@ -14,6 +14,7 @@ import { toActionError } from '@/lib/actionError';
 import { POST as registerPOST } from '@/app/api/auth/register/route';
 import { POST as registerOtpPOST } from '@/app/api/auth/register-otp/route';
 import { __setFailNextEmailSend, __clearSentEmails } from './__mocks__/email.service';
+import { clearWorkerRedis } from './workerRedis';
 
 const FIXTURE_EMAIL = 'ana@exemplo.com.br';
 
@@ -40,7 +41,7 @@ describe('log-hygiene integration', () => {
     await db.runtime().execute(db.sql.public.Address.delete().build());
     await db.runtime().execute(db.sql.public.Session.delete().build());
     await db.runtime().execute(db.sql.public.User.delete().build());
-    await redis.flushdb();
+    await clearWorkerRedis();
     __clearSentEmails();
   });
 

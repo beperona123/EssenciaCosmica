@@ -1,6 +1,7 @@
 import { redis } from '@/lib/redis';
 import { createRedisTagCacheHandler } from '@/lib/cache/cacheHandler';
 import { invalidateTagsServerFree } from '@/lib/cache/serverFreeInvalidate';
+import { workerRedisKeys } from '../workerRedis';
 import type { CacheEntry } from 'next/dist/server/lib/cache-handlers/types';
 
 function createEntry(options: {
@@ -65,7 +66,8 @@ describe('Cache Tag Coordination across Instances (Integration)', () => {
     expect(await streamToString(resA1!.value)).toBe('perfume-v1-replicaA');
     expect(await streamToString(resB1!.value)).toBe('perfume-v1-replicaB');
 
-    // Small delay so invalidation timestamp is strictly greater than entry timestamps
+    // Real sleep (time is the thing under test): the invalidation timestamp (`Date.now()`, ms) must be
+    // strictly greater than the entry timestamps, and nothing observable says when the clock ticked.
     await new Promise((resolve) => setTimeout(resolve, 15));
 
     // Replica A handles a sale and invalidates the tag
@@ -75,7 +77,7 @@ describe('Cache Tag Coordination across Instances (Integration)', () => {
     const resA2 = await replicaA.get('perfume-cosmico', []);
     expect(resA2).toBeUndefined();
 
-    // Wait past throttle window (50ms)
+    // Real sleep (time is the thing under test): wait past the 50 ms throttle window of the handler.
     await new Promise((resolve) => setTimeout(resolve, 70));
 
     // Replica B receives a request for that product and detects the invalidation timestamp in Redis
@@ -92,12 +94,13 @@ describe('Cache Tag Coordination across Instances (Integration)', () => {
     const cached = await replica.get('catalog-page', []);
     expect(cached).toBeDefined();
 
+    // Real sleep (time is the thing under test): tag timestamp must be strictly after the entry's.
     await new Promise((resolve) => setTimeout(resolve, 15));
 
     // Out-of-process script (e.g. seed:reset) invalidates the catalog tag
     await invalidateTagsServerFree([tag]);
 
-    // Wait past throttle window (50ms)
+    // Real sleep (time is the thing under test): wait past the 50 ms throttle window of the handler.
     await new Promise((resolve) => setTimeout(resolve, 70));
 
     const refreshed = await replica.get('catalog-page', []);
@@ -112,7 +115,7 @@ describe('Cache Tag Coordination across Instances (Integration)', () => {
     await replica.set('inspect-key', Promise.resolve(createEntry({ value: payload, tags: [tag] })));
     await replica.updateTags([tag]);
 
-    const redisKeys = await redis.keys('cache:tag:*');
+    const redisKeys = await workerRedisKeys('cache:tag:*');
     expect(redisKeys).toContain(`cache:tag:${tag}`);
 
     for (const key of redisKeys) {

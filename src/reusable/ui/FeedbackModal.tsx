@@ -79,7 +79,7 @@ export function FeedbackModal({
     const result = onConfirm();
     if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
       setIsConfirming(true);
-      Promise.resolve(result).finally(() => setIsConfirming(false));
+      void Promise.resolve(result).finally(() => setIsConfirming(false));
     }
   }, [isConfirming, onConfirm]);
 

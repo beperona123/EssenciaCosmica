@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { test, expect } from './fixtures';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
+import { expectHydrated } from './hydration';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -130,9 +131,10 @@ test.describe('Admin two-step (MFA) login', () => {
 
     await page.goto('/admin/categories');
     await expect(page.getByRole('table')).toBeVisible();
-    await page.waitForLoadState('networkidle').catch(() => undefined);
 
-    await page.getByRole('button', { name: '+ Nova Categoria' }).click();
+    const novaCategoria = page.getByRole('button', { name: '+ Nova Categoria' });
+    await expectHydrated(novaCategoria);
+    await novaCategoria.click();
     const categoryName = `Cat Refresh ${Date.now()}`;
     await page.getByPlaceholder('Ex: Óleos essenciais').fill(categoryName);
 

@@ -186,7 +186,7 @@ export function PixPaymentPanel({
   // buyer needing to do anything.
   useEffect(() => {
     if (!charge) return;
-    const interval = setInterval(async () => {
+    const poll = async () => {
       // The at-deadline read may already have settled the order.
       if (settledRef.current) {
         clearInterval(interval);
@@ -201,6 +201,10 @@ export function PixPaymentPanel({
       } catch {
         // transient — the next tick retries
       }
+    };
+    // `poll` catches its own errors, so the tick may drop its promise.
+    const interval = setInterval(() => {
+      void poll();
     }, POLL_INTERVAL_MS);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps

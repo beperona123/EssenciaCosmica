@@ -61,6 +61,13 @@ async function signIn(page: Page, email: string): Promise<void> {
   ]);
 }
 
+// The admin's own loading state is an `animate-pulse` skeleton (AdminTable, detail and config
+// pages); none left means the data landed and the layout is final. Replaces `networkidle`.
+async function waitForLoaded(page: Page): Promise<void> {
+  await expect(page.locator('main').filter({ visible: true }).first()).toBeVisible();
+  await expect(page.locator('.animate-pulse')).toHaveCount(0);
+}
+
 async function stillAnimations(page: Page): Promise<void> {
   await page.addStyleTag({
     content:
@@ -189,7 +196,7 @@ test.describe('Admin on a phone (390x844)', () => {
 
     for (const path of LIST_PATHS) {
       await page.goto(path);
-      await page.waitForLoadState('networkidle');
+      await waitForLoaded(page);
       await stillAnimations(page);
       // `main` scrolls on its own, so the document alone never shows a clipped list.
       const { page: pageOverflow, main, mainWidth } = await page.evaluate(() => {
@@ -292,7 +299,7 @@ test.describe('Admin audit on a phone (390x844)', () => {
 
     for (const path of AUDIT_PATHS()) {
       await page.goto(path);
-      await page.waitForLoadState('networkidle');
+      await waitForLoaded(page);
       await stillAnimations(page);
 
       const found = await measure(page);

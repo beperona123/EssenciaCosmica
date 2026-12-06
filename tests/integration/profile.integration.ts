@@ -3,6 +3,7 @@ import { db } from '@/prisma/db';
 import { AuthService } from '@/services/auth.service';
 import { redis } from '@/lib/redis';
 import { AuthorizationError } from '@/lib/errors';
+import { clearWorkerRedis } from './workerRedis';
 
 describe('ProfileService Integration', () => {
   const testEmail = 'profile@test.com';
@@ -12,7 +13,7 @@ describe('ProfileService Integration', () => {
     await db.runtime().execute(db.sql.public.Address.delete().build());
     await db.runtime().execute(db.sql.public.Session.delete().build());
     await db.runtime().execute(db.sql.public.User.delete().build());
-    await redis.flushdb();
+    await clearWorkerRedis();
 
     await redis.set(`register_token:mock-token`, testEmail, 'EX', 1800);
     

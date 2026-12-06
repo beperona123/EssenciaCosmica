@@ -21,6 +21,8 @@ const config = {
     "^next/headers$": "<rootDir>/tests/integration/__mocks__/next-headers.ts"
   },
   globalSetup: "<rootDir>/tests/integration/global-setup.ts",
+  // Points each worker at its own database clone and Redis key prefix before any module loads.
+  setupFiles: ["<rootDir>/tests/integration/worker-env.ts"],
   setupFilesAfterEnv: ["<rootDir>/tests/integration/setup.ts"],
   extensionsToTreatAsEsm: [".ts"],
 };

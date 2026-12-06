@@ -55,7 +55,7 @@ export default function CategoriesListPage() {
   useEffect(() => {
     // Fetching data on mount is an approved effect use.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
+    void load();
   }, [load]);
 
   const handleSave = async (data: CategoryFormValues) => {
@@ -70,7 +70,7 @@ export default function CategoriesListPage() {
         appToast.success('Categoria criada com sucesso.');
       }
       setEditor(null);
-      load();
+      void load();
     } catch (err: unknown) {
       appToast.error(err instanceof Error ? err.message : 'Erro ao salvar categoria.');
     } finally {
@@ -84,7 +84,7 @@ export default function CategoriesListPage() {
     try {
       await updateAdminCategory(toggleTarget.id, { isActive: !toggleTarget.isActive });
       appToast.success(`Categoria ${toggleTarget.isActive ? 'desativada' : 'ativada'} com sucesso.`);
-      load();
+      void load();
     } catch (err: unknown) {
       appToast.error(err instanceof Error ? err.message : 'Erro ao atualizar categoria.');
     } finally {

@@ -56,7 +56,7 @@ export default function ShippingPage() {
   useEffect(() => {
     // Fetching data on mount is an approved effect use.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
+    void load();
   }, [load]);
 
   const handlePriceChange = (id: string, value: string) => {
@@ -71,7 +71,7 @@ export default function ShippingPage() {
       await axios.patch(`/api/admin/shipping/${toggleTarget.id}`, { isActive: !toggleTarget.isActive });
       appToast.success(`${toggleTarget.state} ${toggleTarget.isActive ? 'desativado' : 'ativado'}.`);
       setToggleTarget(null);
-      load();
+      void load();
     } catch {
       appToast.error('Erro ao atualizar estado.');
     } finally {
@@ -90,7 +90,7 @@ export default function ShippingPage() {
       await axios.patch('/api/admin/shipping', { updates });
       appToast.success('Preços de frete salvos com sucesso.');
       setDirty(false);
-      load();
+      void load();
     } catch {
       appToast.error('Erro ao salvar fretes.');
     } finally {

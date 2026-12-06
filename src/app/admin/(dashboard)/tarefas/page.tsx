@@ -82,7 +82,7 @@ export default function AdminTasksPage() {
     // `load` resets isLoading/isError before fetching (see above) — kicking off
     // the fetch on filter/page change, not reacting to an external system.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    load(statusFilter, typeFilter, page, limit);
+    void load(statusFilter, typeFilter, page, limit);
   }, [statusFilter, typeFilter, page, limit, load]);
 
   const handleAction = async (id: string, status: 'RESOLVED' | 'DISMISSED') => {

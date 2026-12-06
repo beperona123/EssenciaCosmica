@@ -52,7 +52,7 @@ export default function PackagingListPage() {
   useEffect(() => {
     // Fetching data on mount is an approved effect use.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
+    void load();
   }, [load]);
 
   const handleToggleConfirm = async () => {
@@ -62,7 +62,7 @@ export default function PackagingListPage() {
       await axios.patch(`/api/admin/packaging/${toggleTarget.id}`, { isActive: !toggleTarget.isActive });
       appToast.success(`Embalagem ${toggleTarget.isActive ? 'desativada' : 'ativada'} com sucesso.`);
       setToggleTarget(null);
-      load();
+      void load();
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao atualizar embalagem.'));
     } finally {

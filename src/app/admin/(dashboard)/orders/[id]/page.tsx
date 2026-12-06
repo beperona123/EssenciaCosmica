@@ -289,7 +289,7 @@ export default function OrderDetailPage() {
       appToast.success('Status atualizado com sucesso.');
       // A status change can have side effects on the rest of the page (entering
       // SEPARATING requests the NF-e): reload the order so the cards show them.
-      reloadOrder();
+      void reloadOrder();
       setNewStatus('');
       setCancelReason('');
       setConfirmStatus(false);

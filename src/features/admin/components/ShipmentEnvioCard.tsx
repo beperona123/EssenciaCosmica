@@ -196,7 +196,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
         } else {
           appToast.success('Envio despachado com sucesso.');
         }
-        onReload();
+        void onReload();
       } else {
         const errorContent = (
           <div className="flex flex-col gap-1">
@@ -221,11 +221,11 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
         );
         appToast.error(errorContent);
         // An unknown payment outcome keeps the label linked on the server, so the card must not stay stale.
-        onReload();
+        void onReload();
       }
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao despachar envio.'));
-      onReload();
+      void onReload();
     } finally {
       dispatchingRef.current = false;
       setIsDispatching(false);
@@ -271,7 +271,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
       setIsPrinting(false);
       // After every outcome: the click's snapshot may be older than the server (a webhook can move the
       // shipment on meanwhile), and a refused or failed print may have changed the label's state there.
-      onReload();
+      void onReload();
     }
   };
 

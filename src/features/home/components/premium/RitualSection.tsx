@@ -67,7 +67,7 @@ export function RitualSection() {
               />
               <div className="ec-moon relative h-full w-full">
                 <AfterLoad>
-                <Image src="/illustrations/moon_v1.png" alt="" fill sizes="(max-width: 768px) 70vw, 35vw" className="object-contain" />
+                <Image src="/illustrations/moon_v1.webp" alt="" fill sizes="(max-width: 768px) 70vw, 35vw" className="object-contain" />
                 </AfterLoad>
               </div>
             </div>

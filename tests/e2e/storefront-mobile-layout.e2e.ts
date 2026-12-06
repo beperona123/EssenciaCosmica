@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
+import type { Page } from '@playwright/test';
 import { db } from '../../src/prisma/db';
 import { registerCustomer, seedProduct } from './buyer-fixtures';
 
@@ -10,6 +11,13 @@ const PHONES = [
 ];
 
 const SECTIONS = ['/perfil/dados', '/perfil/pedidos', '/perfil/seguranca', '/perfil/enderecos'];
+
+// The storefront's loading state is an `animate-pulse` skeleton; none left means the data
+// landed and the layout is final. Replaces `networkidle`.
+async function waitForLoaded(page: Page): Promise<void> {
+  await expect(page.locator('main').filter({ visible: true }).first()).toBeVisible();
+  await expect(page.locator('.animate-pulse')).toHaveCount(0);
+}
 
 async function seedShippedOrder(userId: string, productId: string): Promise<string> {
   const orderId = crypto.randomUUID();
@@ -41,7 +49,7 @@ test.describe('Storefront mobile layout (storefront-mobile-layout-fixes)', () =>
       const routes = [...SECTIONS, `/perfil/pedidos/${orderId}`];
       for (const route of routes) {
         await page.goto(route);
-        await page.waitForLoadState('networkidle');
+        await waitForLoaded(page);
         const { scrollWidth, clientWidth } = await page.evaluate(() => ({
           scrollWidth: document.documentElement.scrollWidth,
           clientWidth: document.documentElement.clientWidth,
@@ -63,7 +71,7 @@ test.describe('Storefront mobile layout (storefront-mobile-layout-fixes)', () =>
       await registerCustomer(page, `mobile-center-${phone.width}-${RUN}@test.com`, `Cliente Centro ${phone.width}`);
 
       await page.goto('/perfil/dados');
-      await page.waitForLoadState('networkidle');
+      await expect(page.locator('main input').first()).toBeVisible();
       const box = await page.locator('main input').first().boundingBox();
       expect(box).not.toBeNull();
       const left = box!.x;

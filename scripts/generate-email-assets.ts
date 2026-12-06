@@ -163,4 +163,4 @@ async function main(): Promise<void> {
   }
 }
 
-main();
+void main(); // a rejection still ends the process with a non-zero code (unhandled rejection)

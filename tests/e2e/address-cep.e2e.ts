@@ -3,6 +3,7 @@ import { test, expect } from './fixtures';
 import { redis } from '../../src/lib/redis';
 import { signInWithMockGoogle } from './google-oauth';
 import { VALID_CPF } from './buyer-fixtures';
+import { expectHydrated } from './hydration';
 
 /**
  * `address-cep-autofill` / `address-cep-suggest-not-lock` — the CEP suggests the address, a CEP that doesn't exist
@@ -97,15 +98,44 @@ test.describe('CEP autofill in the /perfil address book', () => {
     // Stale CEP data: the buyer knows better, and the server accepts the city.
     await page.getByLabel('Cidade', { exact: true }).fill('Osasco');
 
-    await page.getByRole('button', { name: 'Adicionar endereço' }).click();
+    const submit = page.getByRole('button', { name: 'Adicionar endereço' });
+    await expectHydrated(submit);
+    await submit.click();
     const modal = page.getByTestId('feedback-modal');
     await modal.getByRole('button', { name: 'Confirmar' }).click();
-    await expect(modal).toHaveAttribute('data-type', 'success');
+    await expect(modal).toHaveAttribute('data-type', 'success', { timeout: 15000 });
     await modal.getByRole('button', { name: 'OK' }).click();
     await expect(modal).toBeHidden();
 
     await expect(page.getByText('Avenida Paulista, 1000')).toBeVisible();
     await expect(page.getByText(/Osasco/).first()).toBeVisible();
+  });
+
+  test('a slow save (save request delayed 1.5 s) still ends on the success dialog', async ({ page, request }) => {
+    await registerAndSignIn(page, request, `cep-slow-${Date.now()}@test.com`);
+    await openNewAddress(page);
+
+    // Server actions are POSTs carrying a `next-action` header; hold only those.
+    await page.route('**/*', async (route) => {
+      const req = route.request();
+      if (req.method() !== 'POST' || !req.headers()['next-action']) return route.fallback();
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return route.continue();
+    });
+
+    await typeCep(page.getByLabel('CEP', { exact: true }), '01310100');
+    await expect(page.getByLabel('Cidade', { exact: true })).toHaveValue('São Paulo');
+    await page.getByLabel('Número', { exact: true }).fill('1000');
+
+    const submit = page.getByRole('button', { name: 'Adicionar endereço' });
+    await expectHydrated(submit);
+    await submit.click();
+    const modal = page.getByTestId('feedback-modal');
+    await modal.getByRole('button', { name: 'Confirmar' }).click();
+    await expect(modal).toHaveAttribute('data-type', 'success', { timeout: 15000 });
+    await modal.getByRole('button', { name: 'OK' }).click();
+
+    await expect(page.getByText('Avenida Paulista, 1000')).toBeVisible();
   });
 
   test('when the lookup is unavailable, the buyer fills everything by hand and picks the UF from the list', async ({ page, request }) => {
@@ -123,10 +153,12 @@ test.describe('CEP autofill in the /perfil address book', () => {
     await city.fill('Rio de Janeiro');
     await page.getByRole('combobox', { name: 'Estado' }).selectOption('RJ');
 
-    await page.getByRole('button', { name: 'Adicionar endereço' }).click();
+    const submit = page.getByRole('button', { name: 'Adicionar endereço' });
+    await expectHydrated(submit);
+    await submit.click();
     const modal = page.getByTestId('feedback-modal');
     await modal.getByRole('button', { name: 'Confirmar' }).click();
-    await expect(modal).toHaveAttribute('data-type', 'success');
+    await expect(modal).toHaveAttribute('data-type', 'success', { timeout: 15000 });
     await modal.getByRole('button', { name: 'OK' }).click();
 
     await expect(page.getByText('Rua da Alfândega, S/N')).toBeVisible();

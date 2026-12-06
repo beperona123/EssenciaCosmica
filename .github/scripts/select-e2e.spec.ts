@@ -33,8 +33,13 @@ function writeMap(contents: string): string {
 }
 const MAP = writeMap(JSON.stringify(FIXTURE_MAP));
 
-function select(files: string[], { event = 'pull_request', map = MAP, root = '.' } = {}) {
-  const result = spawnSync(process.execPath, [SCRIPT, '--map', map, '--root', root], {
+function select(files: string[], { event = 'pull_request', map = MAP, root = '.', prTier = false } = {}) {
+  const { stderr: _stderr, ...rest } = selectWithStderr(files, { event, map, root, prTier });
+  return rest;
+}
+
+function selectWithStderr(files: string[], { event = 'pull_request', map = MAP, root = '.', prTier = false } = {}) {
+  const result = spawnSync(process.execPath, [SCRIPT, '--map', map, '--root', root, ...(prTier ? ['--pr-tier'] : [])], {
     input: files.join('\n') + '\n',
     env: { ...process.env, EVENT_NAME: event },
     encoding: 'utf8',
@@ -45,7 +50,7 @@ function select(files: string[], { event = 'pull_request', map = MAP, root = '.'
       .filter((line) => line.includes('='))
       .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
   );
-  return { status: result.status, mode: out.e2e_mode, files: out.e2e_files, outputs: Object.keys(out) };
+  return { status: result.status, mode: out.e2e_mode, files: out.e2e_files, outputs: Object.keys(out), stderr: result.stderr };
 }
 
 describe('select-e2e', () => {
@@ -237,5 +242,66 @@ describe('select-e2e: the real map', () => {
 
   it('treats the map itself as selection data, not a global change', () => {
     expect(real('tests/e2e/e2e-map.json').mode).toBe('none');
+  });
+});
+
+describe('select-e2e --pr-tier (test-gate-fast-pr-tier)', () => {
+  const FALLBACK = ['tests/e2e/auth.e2e.ts', 'tests/e2e/orders.e2e.ts'];
+  const TIER_MAP = writeMap(JSON.stringify({ ...FIXTURE_MAP, prFallback: FALLBACK }));
+  const tier = (files: string[], map = TIER_MAP) => selectWithStderr(files, { map, prTier: true });
+
+  it('turns a full selection into the PR fallback list, never the whole suite', () => {
+    expect(tier(['src/lib/foo.ts'])).toMatchObject({ status: 0, mode: 'fallback', files: FALLBACK.join(' ') });
+  });
+
+  it('keeps the changed specs on top of the fallback list', () => {
+    expect(tier(['package-lock.json', 'tests/e2e/zeta.e2e.ts'])).toMatchObject({
+      mode: 'fallback',
+      files: [...FALLBACK, 'tests/e2e/zeta.e2e.ts'].join(' '),
+    });
+  });
+
+  it('runs a selection as today while it fits in the fallback size plus the changed specs', () => {
+    expect(tier(['src/services/shipping/quote.ts'])).toMatchObject({
+      mode: 'selected',
+      files: 'tests/e2e/admin-shipping.e2e.ts tests/e2e/orders.e2e.ts',
+    });
+  });
+
+  it('caps a selection larger than the fallback size plus the changed specs at the fallback list', () => {
+    expect(tier(['src/services/shipping/quote.ts', 'src/features/profile/Form.tsx'])).toMatchObject({
+      mode: 'fallback',
+      files: FALLBACK.join(' '),
+    });
+  });
+
+  it('leaves "none" alone', () => {
+    expect(tier(['openspec/x.md'])).toMatchObject({ mode: 'none', files: '' });
+  });
+
+  it.each([
+    ['missing', MAP],
+    ['empty', writeMap(JSON.stringify({ ...FIXTURE_MAP, prFallback: [] }))],
+  ])('fails loudly when prFallback is %s', (_label, map) => {
+    const result = tier(['src/lib/foo.ts'], map);
+    expect(result.status).not.toBe(0);
+    expect(result.mode).toBeUndefined();
+    expect(result.stderr).toMatch(/prFallback/);
+  });
+
+  it('the real map has a fallback list of existing specs: checkout/Pix, auth, admin orders, NF-e and dispatch', () => {
+    const REAL_MAP = path.resolve(__dirname, '../../tests/e2e/e2e-map.json');
+    const result = select(['next.config.ts'], { map: REAL_MAP, root: path.resolve(__dirname, '../..'), prTier: true });
+    expect(result.mode).toBe('fallback');
+    expect(result.files.split(' ')).toEqual(
+      expect.arrayContaining([
+        'tests/e2e/orders.e2e.ts',
+        'tests/e2e/pix-expiry.e2e.ts',
+        'tests/e2e/auth.e2e.ts',
+        'tests/e2e/admin-orders.e2e.ts',
+        'tests/e2e/nfe-emission.e2e.ts',
+        'tests/e2e/shipment-dispatch.e2e.ts',
+      ]),
+    );
   });
 });

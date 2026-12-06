@@ -1,5 +1,14 @@
 {
   "$comment": "Which e2e specs a PR runs (openspec e2e-affected-selection, ci-minutes-audit; read by .github/scripts/select-e2e.mjs). Per changed file: a changed spec runs itself; `ignore` adds nothing; `global` runs everything; `areas` add their tests; `derived` (shared code) is resolved through the import graph to the areas and specs that use it; anything else runs everything. `global` is only for truly global changes: dependencies, Next/Playwright config, the proxy, the database, the e2e harness, CI itself (not this map: it is selection data, validated by its unit guard), root layouts and the cross-cutting src/lib files (auth/session, guards, api handler, redis, errors, env). An area lists every flow that USES it, not just its own screen. Guarded by .github/scripts/e2e-map.spec.ts.",
+  "prFallback": [
+    "tests/e2e/admin-orders.e2e.ts",
+    "tests/e2e/auth.e2e.ts",
+    "tests/e2e/image-delivery.e2e.ts",
+    "tests/e2e/nfe-emission.e2e.ts",
+    "tests/e2e/orders.e2e.ts",
+    "tests/e2e/pix-expiry.e2e.ts",
+    "tests/e2e/shipment-dispatch.e2e.ts"
+  ],
   "global": [
     "src/lib/auth/**",
     "src/lib/authGuard.ts",
@@ -37,7 +46,8 @@
     "src/config/**",
     "scripts/**",
     "public/**",
-    "tests/*.ts"
+    "tests/*.ts",
+    "tests/support/**"
   ],
   "ignore": [
     "**/*.spec.ts",
@@ -129,6 +139,7 @@
     "scripts/agents-sync.ts",
     "scripts/lib/agentsCheck.ts",
     "scripts/lib/mainBranchGuard.*",
+    "scripts/lib/chromiumPreflight.*",
     "scripts/test-session-gate.mjs",
     "public/tarot/**",
     "public/test-mask.html",
@@ -526,7 +537,8 @@
         "tests/e2e/a11y.e2e.ts",
         "tests/e2e/catalog-data-cache.e2e.ts",
         "tests/e2e/catalog-browse-order.e2e.ts",
-        "tests/e2e/product-slug.e2e.ts"
+        "tests/e2e/product-slug.e2e.ts",
+        "tests/e2e/image-delivery.e2e.ts"
       ]
     },
     "legal-pages": {

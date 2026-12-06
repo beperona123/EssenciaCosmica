@@ -65,7 +65,7 @@ export default function PromotionsListPage() {
   useEffect(() => {
     // Fetching data on page/limit change is an approved effect use.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    load(page, limit);
+    void load(page, limit);
   }, [page, limit, load]);
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -77,7 +77,7 @@ export default function PromotionsListPage() {
       await axios.patch(`/api/admin/promotions/${toggleTarget.id}`, { isActive: !toggleTarget.isActive });
       appToast.success(`Promoção ${toggleTarget.isActive ? 'desativada' : 'ativada'}.`);
       setToggleTarget(null);
-      load(page, limit);
+      void load(page, limit);
     } catch {
       appToast.error('Erro ao alterar promoção.');
     } finally {
@@ -92,7 +92,7 @@ export default function PromotionsListPage() {
       await axios.delete(`/api/admin/promotions/${deleteTarget.id}`);
       appToast.success('Promoção excluída.');
       setDeleteTarget(null);
-      load(page, limit);
+      void load(page, limit);
     } catch (err: unknown) {
       appToast.error(apiErrorMessage(err, 'Erro ao excluir promoção.'));
     } finally {

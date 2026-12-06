@@ -5,6 +5,7 @@ import { executeRawUnsafe } from './raw-sql';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 import { testCategoryId } from './category-fixture';
+import { expectHydrated } from './hydration';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -101,7 +102,9 @@ test.describe('Admin Batches', () => {
     await page.goto('/admin/batches');
     await stillAnimations(page);
 
-    await page.locator('#admin-header-action').click();
+    const headerAction = page.locator('#admin-header-action');
+    await expectHydrated(headerAction);
+    await headerAction.click();
     await expect(page).toHaveURL(/\/admin\/batches\/new/);
 
     await page.locator('button[role="combobox"]').filter({ hasText: /selecione/i }).click();
@@ -124,7 +127,9 @@ test.describe('Admin Batches', () => {
     await expect(row).toBeVisible();
     await expect(row).toContainText('Rascunho');
 
-    await row.getByRole('button', { name: /editar/i }).click();
+    const editar = row.getByRole('button', { name: /editar/i });
+    await expectHydrated(editar);
+    await editar.click();
     await expect(page).toHaveURL(/\/admin\/batches\/[0-9a-f-]+$/);
 
     // DRAFT -> PRE_SALE -> ACTIVE -> SOLD_OUT, one publish click per step.

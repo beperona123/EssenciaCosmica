@@ -88,7 +88,9 @@ describe('Admin list endpoints order newest first (DB integration)', () => {
       description: 'x', price: 0, stock: 0, createdAt: NEWER, updatedAt: NEWER,
     });
 
-    const res = await productsGET(authedRequest('http://localhost/api/admin/products?limit=100', token));
+    // Catalog rows outlive the per-test cleanup, so filter to this run's two products: with the
+    // suite fast, more than 100 other products can be newer than OLDER (test-integration-parallel-isolation).
+    const res = await productsGET(authedRequest(`http://localhost/api/admin/products?limit=100&q=${RUN}`, token));
     const { data } = await res.json();
     const ids = (data as { id: string }[]).map((p) => p.id);
     expect(ids.indexOf(newer)).toBeLessThan(ids.indexOf(older));

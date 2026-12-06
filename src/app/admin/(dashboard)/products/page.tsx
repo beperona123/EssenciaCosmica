@@ -49,7 +49,7 @@ export default function ProductsListPage() {
   }, []);
 
   useEffect(() => {
-    const timeout = setTimeout(() => load(search, page, limit), 300);
+    const timeout = setTimeout(() => { void load(search, page, limit); }, 300);
     return () => clearTimeout(timeout);
   }, [search, page, limit, load]);
 
@@ -60,7 +60,7 @@ export default function ProductsListPage() {
       await deleteAdminProduct(confirmDelete.id);
       appToast.success(`Produto "${confirmDelete.name}" excluído com sucesso.`);
       setConfirmDelete(null);
-      load(search, page, limit);
+      void load(search, page, limit);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Erro ao excluir produto.';
       appToast.error(message);

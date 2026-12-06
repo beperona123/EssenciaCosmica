@@ -9,7 +9,7 @@ import { POST as webhookPOST } from '@/app/api/webhooks/payment-confirmation/rou
 import { PATCH as adminOrderPATCH } from '@/app/api/admin/orders/[id]/route';
 import { update as updateStoreConfig, __resetCacheForTests } from '@/services/config/store-config.service';
 import { testCategoryId } from './fixtures/category';
-import { settle, waitUntil } from './fixtures/waitUntil';
+import { asLogged, settle, waitUntil } from './fixtures/waitUntil';
 import { abacatePayWebhookEvent, abacatePayWebhookRequest } from '../abacatepayWebhookEvent';
 import { markMockChargePaid } from '@/services/payments/abacatepay.mock';
 
@@ -374,12 +374,12 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
       const res = await call(abacatePayWebhookEvent(orderId), SECRET);
       status = res.status;
       data = (await res.json()).data;
-      await waitForSends(logs.warn, [`Pedido #${orderId} confirmado`]);
+      await waitForSends(logs.warn, [asLogged(`Pedido #${orderId} confirmado`)]);
     });
 
     expect(status).toBe(200);
     expect(data?.status).toBe('PAYMENT_APPROVED');
-    expect(warn.some((msg) => msg.includes(`Pedido #${orderId} confirmado`))).toBe(true);
+    expect(warn.some((msg) => msg.includes(asLogged(`Pedido #${orderId} confirmado`)))).toBe(true);
     expect(warn.some((msg) => msg.includes('Pagamento confirmado'))).toBe(false);
     expect(error.some((msg) => msg.includes('sendOrderConfirmedEmail') || msg.includes('sendAdminOrderConfirmedEmail'))).toBe(false);
   });
@@ -395,12 +395,12 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
       const res = await call(abacatePayWebhookEvent(orderId), SECRET);
       status = res.status;
       data = (await res.json()).data;
-      await waitForSends(logs.warn, [`Pedido #${orderId} confirmado`, 'Pagamento confirmado']);
+      await waitForSends(logs.warn, [asLogged(`Pedido #${orderId} confirmado`), 'Pagamento confirmado']);
     });
 
     expect(status).toBe(200);
     expect(data?.status).toBe('PAYMENT_APPROVED');
-    expect(warn.some((msg) => msg.includes(`Pedido #${orderId} confirmado`))).toBe(true);
+    expect(warn.some((msg) => msg.includes(asLogged(`Pedido #${orderId} confirmado`)))).toBe(true);
     expect(warn.some((msg) => msg.includes('Pagamento confirmado'))).toBe(true);
     expect(error.some((msg) => msg.includes('sendOrderConfirmedEmail') || msg.includes('sendAdminOrderConfirmedEmail'))).toBe(false);
   });

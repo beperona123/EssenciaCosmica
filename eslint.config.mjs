@@ -2,6 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import jsxA11y from "eslint-plugin-jsx-a11y";
+import playwright from "eslint-plugin-playwright";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -85,6 +86,40 @@ const eslintConfig = defineConfig([
       "no-console": "error",
     },
   },
+  // `test-reliability` guards: Playwright rules that forbid time-based waits and
+  // un-awaited Playwright calls in e2e specs. Syntactic (no type information), so
+  // they also run in the lint-staged pre-commit hook.
+  {
+    files: ["tests/e2e/**/*.ts"],
+    plugins: { playwright },
+    rules: {
+      "playwright/no-wait-for-timeout": "error",
+      "playwright/no-networkidle": "error",
+      "playwright/missing-playwright-await": "error",
+    },
+  },
+  // Typed promise guards: an unobserved promise is a swallowed rejection (or a
+  // race in a test). These need type information, which is slow, so they are
+  // enabled only when LINT_TYPED=1 — set by `npm run lint` (the gate and
+  // pre-push), not by the lint-staged pre-commit hook or a bare `npx eslint`.
+  ...(process.env.LINT_TYPED === "1"
+    ? [
+        {
+          files: ["src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx,mts}", "tests/**/*.{ts,tsx}"],
+          languageOptions: {
+            parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+          },
+          rules: {
+            "@typescript-eslint/no-floating-promises": "error",
+            // JSX attributes are exempt: async event handlers (`onClick={async () => ...}`)
+            // are idiomatic React and handle their own errors; React ignores the
+            // returned promise by design. Every other void-return position is checked.
+            "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { attributes: false } }],
+          },
+        },
+      ]
+    : []),
 ]);
+
 
 export default eslintConfig;

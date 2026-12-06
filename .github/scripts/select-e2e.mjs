@@ -10,6 +10,11 @@
  * unless `selected`) as `key=value` lines. Without EVENT_NAME=pull_request it always prints
  * `full`.
  *
+ * `--pr-tier` (the local PR gate, openspec test-gate-fast-pr-tier): the PR never runs the whole
+ * suite. `full` becomes `fallback`, the map's `prFallback` list plus the changed specs, and a
+ * `selected` list longer than that is capped to it. The weekly CI run keeps the full suite.
+ * A missing or empty `prFallback` exits 1 instead of falling back to `full`.
+ *
  * Fail-safe by construction: anything but a pull request, any unreadable input, any
  * global file and any file the map doesn't know means `full`. Per changed file, the first
  * matching rule wins (design D3, reordered: a changed spec isn't caught by the global
@@ -170,6 +175,25 @@ export function selectE2e(changedFiles, map, root = '.') {
   return selected.size === 0 ? { mode: 'none', files: [] } : { mode: 'selected', files: [...selected].sort() };
 }
 
+/** The map's `prFallback` list; throws when it is missing, empty or not a list of strings. */
+export function prFallbackOf(map) {
+  const list = map.prFallback;
+  if (!Array.isArray(list) || list.length === 0 || !list.every((spec) => typeof spec === 'string' && spec !== '')) {
+    throw new Error('`prFallback` must list at least one spec (tests/e2e/e2e-map.json)');
+  }
+  return list;
+}
+
+/** The PR tier of a selection: never the whole suite (see `--pr-tier` above). */
+export function prTierSelection(selection, changedFiles, map) {
+  const fallback = prFallbackOf(map);
+  if (selection.mode === 'none') return selection;
+  const changedSpecs = changedFiles.filter((file) => E2E_SPEC.test(file));
+  const capped = { mode: 'fallback', files: [...new Set([...fallback, ...changedSpecs])].sort() };
+  if (selection.mode === 'full') return capped;
+  return selection.files.length > fallback.length + changedSpecs.length ? capped : selection;
+}
+
 /**
  * `--check <root>`: problems that would let the map rot (the guard spec runs this). Every
  * `tests/e2e/*.e2e.ts` must be named by an area, every named spec must exist, and every
@@ -184,6 +208,16 @@ function checkMap(root, map) {
     ...specs.filter((spec) => !named.has(spec)).map((spec) => `unmapped e2e spec (add it to an area): ${spec}`),
     ...[...named].filter((spec) => !fileSet.has(spec)).map((spec) => `area names a missing spec: ${spec}`),
   ];
+  // Required only by `--pr-tier`; when present, every spec it names must exist.
+  if (map.prFallback !== undefined) {
+    try {
+      for (const spec of prFallbackOf(map)) {
+        if (!fileSet.has(spec)) problems.push(`prFallback names a missing spec: ${spec}`);
+      }
+    } catch (err) {
+      problems.push(err instanceof Error ? err.message : String(err));
+    }
+  }
   const globs = [...map.global, ...(map.derived ?? []), ...Object.values(map.areas).flatMap((area) => area.paths)];
   for (const glob of globs) {
     const pattern = globToRegExp(glob);
@@ -207,12 +241,24 @@ function main() {
   }
   let selection = FULL;
   if (process.env.EVENT_NAME === 'pull_request') {
+    let changed = [];
+    let map = null;
     try {
-      const changed = readFileSync(0, 'utf8').split('\n').map((line) => line.trim()).filter(Boolean);
-      selection = selectE2e(changed, loadMap(mapPath), argValue('--root', '.'));
+      changed = readFileSync(0, 'utf8').split('\n').map((line) => line.trim()).filter(Boolean);
+      map = loadMap(mapPath);
+      selection = selectE2e(changed, map, argValue('--root', '.'));
     } catch (err) {
       console.error(`select-e2e: ${err instanceof Error ? err.message : err}; running the full suite`);
       selection = FULL;
+    }
+    if (process.argv.includes('--pr-tier')) {
+      try {
+        if (map === null) throw new Error(`cannot read ${mapPath}`);
+        selection = prTierSelection(selection, changed, map);
+      } catch (err) {
+        console.error(`select-e2e: ${err instanceof Error ? err.message : err}`);
+        process.exit(1);
+      }
     }
   }
   console.log(`e2e_mode=${selection.mode}`);

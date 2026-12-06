@@ -112,7 +112,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
     // Fetching data on mount is an approved effect use; `load` only ever
     // calls its own setters.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
+    void load();
   }, [load]);
 
   const selectedAddress = addresses.find((a) => a.id === selectedId) ?? null;

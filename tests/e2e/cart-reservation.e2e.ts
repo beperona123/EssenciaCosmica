@@ -204,13 +204,14 @@ async function openHeaderCart(page: Page) {
     if (!(await drawer.isVisible())) await trigger.click();
     await expect(drawer).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 15000 });
+  // Settled = no transform, or a pure translation under half a pixel: a spring that stops at its rest
+  // delta can leave a sub-pixel offset, which an exact identity match would wait on forever.
   await expect(async () => {
-    const settled = await drawer.evaluate((el) => {
-      const transform = getComputedStyle(el).transform;
-      return transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)';
-    });
-    expect(settled).toBe(true);
-  }).toPass();
+    const transform = await drawer.evaluate((el) => getComputedStyle(el).transform);
+    const m = /^matrix\(1, 0, 0, 1, (-?[\d.e-]+), (-?[\d.e-]+)\)$/.exec(transform);
+    const settled = transform === 'none' || (!!m && Math.abs(Number(m[1])) < 0.5 && Math.abs(Number(m[2])) < 0.5);
+    expect(settled, `drawer transform: ${transform}`).toBe(true);
+  }).toPass({ timeout: 15000 });
   return drawer;
 }
 

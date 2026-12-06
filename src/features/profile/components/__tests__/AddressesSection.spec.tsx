@@ -1,10 +1,10 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AddressesSection } from '../AddressesSection';
 import type { AddressData } from '../../schemas/profile.schema';
-import { getUserAddressesAction, deleteAddressAction } from '@/actions/addressActions';
+import { getUserAddressesAction, deleteAddressAction, updateAddressAction } from '@/actions/addressActions';
 
 const ADDRESSES: AddressData[] = [
   {
@@ -86,5 +86,51 @@ describe('AddressesSection', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(screen.getByRole('heading', { name: 'Endereços' })).toBeInTheDocument();
+  });
+
+  it('keeps the delete confirmation open and busy until the delete resolves, and a double click deletes once', async () => {
+    let resolveDelete: (value: { success: true }) => void = () => {};
+    (deleteAddressAction as jest.Mock).mockReturnValue(
+      new Promise((resolve) => {
+        resolveDelete = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    render(<AddressesSection initialAddresses={ADDRESSES} />);
+
+    await user.click(screen.getByRole('button', { name: 'Deletar endereço' }));
+    const confirm = screen.getByRole('button', { name: 'Deletar' });
+    await user.dblClick(confirm);
+
+    expect(screen.getByText('Deletar endereço?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    expect(deleteAddressAction as jest.Mock).toHaveBeenCalledTimes(1);
+
+    resolveDelete({ success: true });
+    await waitFor(() => expect(screen.getByText('Endereço deletado')).toBeInTheDocument());
+    expect(screen.queryByText('Deletar endereço?')).not.toBeInTheDocument();
+  });
+
+  it('keeps the save confirmation open and busy until the save resolves, and a double click saves once', async () => {
+    let resolveSave: (value: { success: true }) => void = () => {};
+    (updateAddressAction as jest.Mock).mockReturnValue(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    render(<AddressesSection initialAddresses={ADDRESSES} />);
+
+    await user.click(screen.getAllByRole('button', { name: /editar endereço/i })[0]);
+    await user.click(screen.getByRole('button', { name: 'Salvar endereço' }));
+    await user.dblClick(await screen.findByRole('button', { name: 'Confirmar' }));
+
+    expect(screen.getByText('Salvar endereço?')).toBeInTheDocument();
+    expect(within(screen.getByTestId('feedback-modal')).getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    expect(updateAddressAction as jest.Mock).toHaveBeenCalledTimes(1);
+
+    resolveSave({ success: true });
+    await waitFor(() => expect(screen.getByText('Sucesso')).toBeInTheDocument());
+    expect(screen.queryByText('Salvar endereço?')).not.toBeInTheDocument();
   });
 });

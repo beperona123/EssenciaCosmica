@@ -17,7 +17,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, pass: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   // Re-reads the current accessToken cookie's claims (userId/isProfileComplete/…)
   // into context. `user` is otherwise only ever set once on mount — a
   // server action that reissues the cookie (e.g. `completeProfileAction`)
@@ -110,7 +110,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     // A login started meanwhile owns `isLoading` from then on.
-    readSessionInBackground().then((isCurrent) => {
+    // Fire and forget: readSessionInBackground never rejects (it catches its own errors).
+    void readSessionInBackground().then((isCurrent) => {
       if (isCurrent) setIsLoading(false);
     });
   }, [readSessionInBackground]);

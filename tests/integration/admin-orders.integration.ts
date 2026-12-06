@@ -5,7 +5,7 @@ import { db } from '@/prisma/db';
 import { hashPassword } from '@/lib/auth/password';
 import { OrderStatus } from '@/lib/constants/order-status';
 import { testCategoryId } from './fixtures/category';
-import { waitUntil } from './fixtures/waitUntil';
+import { asLogged, waitUntil } from './fixtures/waitUntil';
 import {
   GET as orderDetailGET,
   PATCH as orderPATCH,
@@ -329,7 +329,7 @@ describe('Admin order cancellation cascades to shipment and NF-e (DB integration
       // The email send is a fire-and-forget `.catch()`-guarded call (never
       // awaited by cancelOrder) that still does a real DB round-trip to load
       // the order: wait (bounded) for its logged line instead of sleeping.
-      await waitUntil(() => warn.some((msg) => msg.includes(`Pedido #${orderId} cancelado`)), {
+      await waitUntil(() => warn.some((msg) => msg.includes(asLogged(`Pedido #${orderId} cancelado`))), {
         label: 'the cancellation e-mail warning',
       });
     } finally {
@@ -340,7 +340,7 @@ describe('Admin order cancellation cascades to shipment and NF-e (DB integration
     expect(status).toBe(200);
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     expect(order?.status).toBe('CANCELLED');
-    expect(warn.some((msg) => msg.includes(`Pedido #${orderId} cancelado`))).toBe(true);
+    expect(warn.some((msg) => msg.includes(asLogged(`Pedido #${orderId} cancelado`)))).toBe(true);
   });
 });
 

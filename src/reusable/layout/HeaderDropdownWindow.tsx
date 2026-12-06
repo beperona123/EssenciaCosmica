@@ -28,7 +28,7 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter, with
     title: string;
     message: string;
     type: 'success' | 'error' | 'info';
-    onConfirm?: () => void;
+    onConfirm?: () => void | Promise<unknown>;
     onCancel?: () => void;
   }>({ isOpen: false, title: '', message: '', type: 'info' });
 

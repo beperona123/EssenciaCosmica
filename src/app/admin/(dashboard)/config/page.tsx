@@ -62,7 +62,7 @@ export default function StoreConfigPage() {
   useEffect(() => {
     // Fetching data on mount is an approved effect use.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
+    void load();
   }, [load]);
 
   const handleSubmit = async (data: StoreConfigFormValues) => {
