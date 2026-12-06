@@ -1,14 +1,27 @@
-import Image from "next/image";
 import { AfterLoad } from "./AfterLoadGrain";
 import { Typography } from "@/reusable/ui/typography";
 import { ImageReveal, Reveal } from "./motion";
+import { FounderSwirlPhoto } from "./FounderSwirlPhoto";
 
-// The owner's copy from FoundersSection, unchanged; the role labels are new.
-const FOUNDERS = [
+type Uv = [number, number];
+
+/**
+ * The owner's copy from FoundersSection, unchanged; the role labels are new. `swirl` places the
+ * still zone of FounderSwirlPhoto, in image UV: Juliana's runs from the face down to the key
+ * pendant so the necklace stays sharp; Bernardo's is the face.
+ */
+const FOUNDERS: {
+  name: string;
+  role: string;
+  image: string;
+  swirl: { width: number; height: number; face: Uv; faceRadius: Uv };
+  text: string[];
+}[] = [
   {
     name: "Juliana Souza",
     role: "Intuição e ritual",
-    image: "/images/juliana_home.jpeg",
+    image: "/images/juliana_swirl.webp",
+    swirl: { width: 1116, height: 2000, face: [0.465, 0.53], faceRadius: [0.1, 0.21] },
     text: [
       "Eu sou a Ju. Sou umbandista, jogo tarô e tenho uma mediunidade muito aflorada desde nova.",
       "A espiritualidade faz parte de quem eu sou e da minha rotina, sempre guiada pelos meus protetores. Para mim, mexer com ervas, aromas e com os elementos da natureza é um ato sagrado.",
@@ -18,7 +31,8 @@ const FOUNDERS = [
   {
     name: "Bernardo Perona",
     role: "Design e tecnologia",
-    image: "/images/bernardo_home.jpeg",
+    image: "/images/bernardo_swirl.webp",
+    swirl: { width: 1116, height: 2000, face: [0.421, 0.296], faceRadius: [0.13, 0.155] },
     text: [
       "Eu sou o Bernardo. No meu dia a dia, eu trabalho como desenvolvedor de jogos, designer e programador, e sou completamente apaixonado por mitologia e rituais antigos.",
       "Mesmo sendo agnóstico, eu enxergo nos rituais uma ferramenta incrível de foco, intenção e presença para a nossa vida.",
@@ -58,15 +72,14 @@ export function FoundersEditorial() {
               key={founder.name}
               className={i === 0 ? "md:col-span-5" : "md:col-span-5 md:col-start-8 md:mt-48"}
             >
-              <ImageReveal className="group aspect-[4/5] w-full rounded-[var(--radius)] bg-surface-container">
+              <ImageReveal className="aspect-[4/5] w-full rounded-[var(--radius)] bg-surface-container">
                 <AfterLoad>
-                <Image
-                  src={founder.image}
-                  alt={founder.name}
-                  fill
-                  sizes="(max-width: 768px) 90vw, 40vw"
-                  className="object-cover object-[center_32%] transition-transform duration-700 ease-[var(--ease-out-strong)] group-hover:scale-[1.03]"
-                />
+                  <FounderSwirlPhoto
+                    src={founder.image}
+                    alt={founder.name}
+                    sizes="(max-width: 768px) 90vw, 40vw"
+                    {...founder.swirl}
+                  />
                 </AfterLoad>
               </ImageReveal>
               <Reveal className="mt-8">

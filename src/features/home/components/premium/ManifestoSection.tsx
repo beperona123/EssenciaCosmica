@@ -14,7 +14,7 @@ export function ManifestoSection() {
   const words = MANIFESTO.split(" ");
 
   return (
-    <section className="relative overflow-hidden bg-surface-container py-28 md:py-44">
+    <section className="relative overflow-hidden supports-[overflow:clip]:overflow-clip bg-surface-container py-28 md:py-44">
       <Grain />
       <div className="relative z-10 mx-auto grid max-w-[1600px] grid-cols-1 gap-10 px-page-margin md:grid-cols-12">
         <Reveal className="md:col-span-3">

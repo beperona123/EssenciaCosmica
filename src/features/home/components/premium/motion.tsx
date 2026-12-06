@@ -22,10 +22,16 @@ export function Reveal({ children, className, y = 18, delay }: { children: React
   );
 }
 
-/** Image reveal on scroll: the frame opens from the bottom while the picture settles from a slight zoom. */
+/**
+ * A framed image that settles as it scrolls in: the picture eases from a slight zoom to rest. The
+ * frame itself is whole from the first pixel (no clip-path opening), so the visitor always sees
+ * an image is there. `overflow-clip`, not `overflow-hidden`: a hidden box is a scroll container,
+ * and a `view()` timeline inside it would track that box (which never scrolls) instead of the page.
+ * `hidden` stays only as the fallback for browsers without `clip` (they lack view() timelines too).
+ */
 export function ImageReveal({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("ec-image-reveal relative overflow-hidden", className)}>
+    <div className={cn("ec-image-reveal relative overflow-hidden supports-[overflow:clip]:overflow-clip", className)}>
       <div className="ec-image-reveal-inner absolute inset-0">{children}</div>
     </div>
   );

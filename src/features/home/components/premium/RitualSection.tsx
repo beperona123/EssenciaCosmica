@@ -43,7 +43,7 @@ const STEPS = [
  */
 export function RitualSection() {
   return (
-    <section className="ec-ritual relative overflow-hidden bg-surface-container py-28 md:py-40">
+    <section className="ec-ritual relative overflow-hidden supports-[overflow:clip]:overflow-clip bg-surface-container py-28 md:py-40">
       <Grain />
       <div className="relative z-10 mx-auto max-w-[1600px] px-page-margin">
         <Reveal className="max-w-3xl">
