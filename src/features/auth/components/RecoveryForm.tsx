@@ -41,7 +41,7 @@ export function RecoveryForm() {
   if (isSuccess) {
     return (
       <div className="flex flex-col items-center justify-center text-center space-y-4">
-        <Typography variant="h3" as="h1">Verifique seu E-mail</Typography>
+        <Typography variant="h3" as="h1">Verifique seu e-mail</Typography>
         <Typography variant="body" className="text-gray-600">
           Se o e-mail estiver cadastrado, você receberá um link para redefinir sua senha.
         </Typography>

@@ -39,7 +39,7 @@ describe('AddressCard — the card is the edit control (profile-field-edit-state
     const onEdit = jest.fn();
     const onDelete = jest.fn();
     render(<AddressCard address={ADDRESS} onEdit={onEdit} onDelete={onDelete} />);
-    const remove = screen.getByRole('button', { name: 'Deletar endereço' });
+    const remove = screen.getByRole('button', { name: 'Excluir endereço' });
 
     fireEvent.click(remove);
     expect(onDelete).toHaveBeenCalledTimes(1);

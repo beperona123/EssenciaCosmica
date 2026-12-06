@@ -244,7 +244,7 @@ function CartDrawerContent({ onClose }: { onClose: () => void }) {
 
   const emptyMessage =
     lastOutcome?.kind === 'soldOut'
-      ? 'Que pena, os produtos do seu carrinho esgotaram no estoque'
+      ? 'Que pena! Os produtos do seu carrinho esgotaram no estoque'
       : 'Seu carrinho está vazio';
 
   return (

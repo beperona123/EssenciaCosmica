@@ -14,7 +14,7 @@ export function PendingOrderNotice() {
   return (
     <div className="flex flex-col items-center gap-1 text-center" data-testid="pending-order-notice">
       <Typography variant="body" color="light-bg" className="!text-sm font-medium">
-        Seu último pedido está te esperando
+        Seu último pedido está esperando por você
       </Typography>
       <Link href={`/perfil/pedidos/${pendingOrder.id}`} className="underline underline-offset-2">
         <Typography as="span" variant="body" color="light-bg" className="!text-sm">Pagar pedido</Typography>

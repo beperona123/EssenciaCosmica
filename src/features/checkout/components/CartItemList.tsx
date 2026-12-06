@@ -204,7 +204,7 @@ export function CartItemList({ quotedUnitPrices = {} }: CartItemListProps) {
               <Typography variant="label" color="light-bg" className="font-bold text-[10px] sm:text-xs lg:text-sm">Produto</Typography>
             </TableHead>
             <TableHead className="hidden md:table-cell p-1 lg:p-4">
-              <Typography variant="label" color="light-bg" className="font-bold text-[10px] sm:text-xs lg:text-sm">Preço uni.</Typography>
+              <Typography variant="label" color="light-bg" className="font-bold text-[10px] sm:text-xs lg:text-sm">Preço unit.</Typography>
             </TableHead>
             <TableHead className="p-1 lg:p-4 text-center w-[30%] md:w-auto">
               <Typography variant="label" color="light-bg" className="font-bold text-[10px] sm:text-xs lg:text-sm">Qtd</Typography>

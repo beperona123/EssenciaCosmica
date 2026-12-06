@@ -230,7 +230,7 @@ describe('<ReservationExpiryHost />', () => {
       reservations('idle', { kind: 'soldOut' });
       render(<ReservationExpiryHost />);
 
-      expect(screen.getByText('Que pena, os produtos esgotaram')).toBeInTheDocument();
+      expect(screen.getByText('Que pena! Os produtos esgotaram')).toBeInTheDocument();
       expect(
         screen.getByText('Todos os itens do seu carrinho foram reservados ou comprados por outras pessoas.'),
       ).toBeInTheDocument();

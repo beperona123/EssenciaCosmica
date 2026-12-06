@@ -60,23 +60,23 @@ describe('RecoveryFlow', () => {
     expect(screen.getByText('Verifique seu e-mail')).toBeInTheDocument();
   });
 
-  it('titles an expired code "Código Expirado" with the server copy', async () => {
+  it('titles an expired code "Código expirado" with the server copy', async () => {
     render(<RecoveryFlow />);
     await advanceToCodeStep();
 
     await submitCode({ response: { status: 401, data: { error: 'Seu código expirou. Solicite um novo.', code: 'OTP_EXPIRED' } } });
 
-    await waitFor(() => expect(screen.getByText('Código Expirado')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Código expirado')).toBeInTheDocument());
     expect(screen.getByText('Seu código expirou. Solicite um novo.')).toBeInTheDocument();
   });
 
-  it('titles a wrong code "Código Inválido"', async () => {
+  it('titles a wrong code "Código inválido"', async () => {
     render(<RecoveryFlow />);
     await advanceToCodeStep();
 
     await submitCode({ response: { status: 401, data: { error: 'Código incorreto. Confira e tente novamente.', code: 'OTP_INVALID' } } });
 
-    await waitFor(() => expect(screen.getByText('Código Inválido')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Código inválido')).toBeInTheDocument());
     expect(screen.getByText('Código incorreto. Confira e tente novamente.')).toBeInTheDocument();
   });
 });

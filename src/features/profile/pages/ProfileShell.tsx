@@ -204,7 +204,7 @@ export function ProfileShell({ children }: { children: React.ReactNode }) {
             onClose={() => setLogoutModalOpen(false)}
             title="Quer mesmo sair da sua conta?"
             message=""
-            confirmText="Sair da Conta"
+            confirmText="Sair da conta"
             cancelText="Cancelar"
             onConfirm={handleLogoutConfirm}
             onCancel={() => setLogoutModalOpen(false)}

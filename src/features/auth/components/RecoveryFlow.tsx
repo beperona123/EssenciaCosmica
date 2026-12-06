@@ -147,7 +147,7 @@ function CodeForm({ email, setResetToken, setCurrentStep, setModalState, closeMo
 
       setModalState({
         isOpen: true,
-        title: 'Código Confirmado',
+        title: 'Código confirmado',
         type: 'success',
         message: 'Você pode criar uma nova senha.',
         onConfirm: () => {
@@ -159,7 +159,7 @@ function CodeForm({ email, setResetToken, setCurrentStep, setModalState, closeMo
       if (hasErrorResponse(e)) {
         setModalState({
           isOpen: true,
-          title: apiErrorCode(e) === 'OTP_EXPIRED' ? 'Código Expirado' : 'Código Inválido',
+          title: apiErrorCode(e) === 'OTP_EXPIRED' ? 'Código expirado' : 'Código inválido',
           type: 'error',
           message: apiErrorMessage(e, 'O código informado está incorreto ou expirado.'),
           onConfirm: closeModal

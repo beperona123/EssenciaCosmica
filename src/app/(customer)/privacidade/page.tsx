@@ -55,7 +55,7 @@ export default function PrivacyPolicyPage() {
               <ul className="space-y-4 my-6 list-none pl-0">
                 <li className="flex gap-3">
                   <span className="text-secondaryContainer font-bold">→</span>
-                  <span><a href="https://superfrete.com" target="_blank" rel="noopener noreferrer" className="text-secondaryContainer font-semibold hover:underline">SuperFrete</a> e Transportadoras: recebem seu endereço para calcular frete e entregar a caixa.</span>
+                  <span><a href="https://superfrete.com" target="_blank" rel="noopener noreferrer" className="text-secondaryContainer font-semibold hover:underline">SuperFrete</a> e transportadoras: recebem seu endereço para calcular frete e entregar a caixa.</span>
                 </li>
                 <li className="flex gap-3">
                   <span className="text-secondaryContainer font-bold">→</span>

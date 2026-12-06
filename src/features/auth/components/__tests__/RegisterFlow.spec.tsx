@@ -69,9 +69,9 @@ describe('RegisterFlow OTP & Store Sync', () => {
     const okBtn = screen.getByRole('button', { name: 'OK' });
     fireEvent.click(okBtn);
 
-    // Now in step 1 (Insira o Código)
+    // Now in step 1 (Insira o código)
     await waitFor(() => {
-      expect(screen.getByText('Insira o Código')).toBeInTheDocument();
+      expect(screen.getByText('Insira o código')).toBeInTheDocument();
     });
 
     const digitInputs = document.querySelectorAll('input[autocomplete="one-time-code"]');
@@ -120,7 +120,7 @@ describe('RegisterFlow OTP & Store Sync', () => {
     fireEvent.click(screen.getByRole('button', { name: /cadastrar email/i }));
     await waitFor(() => expect(screen.getByText('Verifique seu e-mail')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
-    await waitFor(() => expect(screen.getByText('Insira o Código')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Insira o código')).toBeInTheDocument());
 
     mockedAxios.post.mockClear();
     mockedAxios.post.mockImplementation(() => new Promise(() => {})); // resend hangs
@@ -149,7 +149,7 @@ describe('RegisterFlow error copy', () => {
     fireEvent.click(screen.getByRole('button', { name: /cadastrar email/i }));
     await waitFor(() => expect(screen.getByText('Verifique seu e-mail')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
-    await waitFor(() => expect(screen.getByText('Insira o Código')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Insira o código')).toBeInTheDocument());
   }
 
   async function submitCode(rejection: unknown) {
@@ -159,13 +159,13 @@ describe('RegisterFlow error copy', () => {
     fireEvent.click(screen.getByRole('button', { name: /confirmar código/i }));
   }
 
-  it('shows the "Código Expirado" title and the server copy for OTP_EXPIRED', async () => {
+  it('shows the "Código expirado" title and the server copy for OTP_EXPIRED', async () => {
     render(<RegisterFlow />);
     await advanceToCodeStep();
 
     await submitCode({ response: { status: 401, data: { error: 'Seu código expirou. Solicite um novo.', code: 'OTP_EXPIRED' } } });
 
-    await waitFor(() => expect(screen.getByText('Código Expirado')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Código expirado')).toBeInTheDocument());
     expect(screen.getByText('Seu código expirou. Solicite um novo.')).toBeInTheDocument();
   });
 
@@ -175,7 +175,7 @@ describe('RegisterFlow error copy', () => {
 
     await submitCode({ response: { status: 401, data: { code: 'OTP_EXPIRED' } } });
 
-    await waitFor(() => expect(screen.getByText('Código Expirado')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Código expirado')).toBeInTheDocument());
     expect(screen.queryByText(/OTP_EXPIRED/)).not.toBeInTheDocument();
   });
 
@@ -226,16 +226,16 @@ describe('RegisterFlow terms acceptance and links (auth-terms-and-entry-fixes)',
     fireEvent.click(screen.getByRole('button', { name: /cadastrar email/i }));
     await waitFor(() => expect(screen.getByText('Verifique seu e-mail')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
-    await waitFor(() => expect(screen.getByText('Insira o Código')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Insira o código')).toBeInTheDocument());
 
     // Step 1 -> Step 2
     const digitInputs = document.querySelectorAll('input[autocomplete="one-time-code"]');
     fireEvent.change(digitInputs[0], { target: { value: '123456' } });
     mockedAxios.post.mockResolvedValueOnce({ data: { registerToken: 'reg-token-123' } });
     fireEvent.click(screen.getByRole('button', { name: /confirmar código/i }));
-    await waitFor(() => expect(screen.getByText('Código Confirmado')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Código confirmado')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
-    await waitFor(() => expect(screen.getByText('Insira suas Informações')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Insira suas informações')).toBeInTheDocument());
 
     // Step 2 -> Step 3
     fireEvent.click(screen.getByRole('button', { name: /continuar/i }));

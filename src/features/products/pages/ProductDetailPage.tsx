@@ -18,6 +18,12 @@ import { ProductLimitNotice } from '@/features/checkout/components/ProductLimitN
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { appToast as toast } from '@/lib/toast';
 
+/** Shows the volume as "<number> ml"; free text without a number is shown as is. */
+export function formatVolumeMl(volume: string): string {
+  const amount = volume.match(/\d+(?:[.,]\d+)?/);
+  return amount ? `${amount[0]} ml` : volume;
+}
+
 export function ProductDetailPage({ product }: { product: StorefrontProductDetail }) {
   const router = useRouter();
   const transition = useOptionalTransition();
@@ -366,11 +372,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                     </Typography>
                     <div className="flex flex-col gap-1 mb-4">
                       <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Volume</Typography>
-                      <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.volume}</Typography>
-                    </div>
-                    <div className="flex flex-col gap-1 mb-4">
-                      <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Peso líquido</Typography>
-                      <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.netWeight}</Typography>
+                      <Typography variant="body" className="text-base !text-black opacity-90 text-left">{formatVolumeMl(product.volume)}</Typography>
                     </div>
                     <div className="flex flex-col gap-1 mb-4">
                       <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Composição (PT)</Typography>
@@ -436,11 +438,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                 </Typography>
                 <div className="flex flex-col gap-1 mb-4">
                   <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Volume</Typography>
-                  <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.volume}</Typography>
-                </div>
-                <div className="flex flex-col gap-1 mb-4">
-                  <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Peso líquido</Typography>
-                  <Typography variant="body" className="text-base !text-black opacity-90 text-left">{product.netWeight}</Typography>
+                  <Typography variant="body" className="text-base !text-black opacity-90 text-left">{formatVolumeMl(product.volume)}</Typography>
                 </div>
                 <div className="flex flex-col gap-1 mb-4">
                   <Typography variant="label" className="block font-medium uppercase !text-black opacity-70 text-left">Composição (PT)</Typography>

@@ -12,11 +12,11 @@ const faqData = [
   },
   {
     question: "Como funciona a pré-venda?",
-    answer: "Como todas as nossas criações são produzidas de forma totalmente artesanal e precisam passar pelo tempo certo de fabricação e energização na lua, não trabalhamos com grandes estoques a pronta entrega. A pré-venda serve para você garantir o seu produto do próximo lote com antecedência. Assim que o lote é finalizado e consagrado, seu pedido é separado e despachado."
+    answer: "Como todas as nossas criações são produzidas de forma totalmente artesanal e precisam passar pelo tempo certo de fabricação e energização na lua, não trabalhamos com grandes estoques à pronta entrega. A pré-venda serve para você garantir o seu produto do próximo lote com antecedência. Assim que o lote é finalizado e consagrado, seu pedido é separado e despachado."
   },
   {
     question: "Como posso acompanhar o status do meu pedido e saber quando ele será enviado?",
-    answer: "Você pode acompanhar todas as etapas diretamente no seu perfil aqui no site, acessando o menu Pedidos. Assim que a sua encomenda for enviada, você receberá um e-mail confirmando o despacho junto com o link de rastreamento. Se precisar de qualquer suporte durante o caminho, nossa equipe também está disponível para te ajudar pelo nosso e-mail ou pelo WhatsApp oficial."
+    answer: "Você pode acompanhar todas as etapas diretamente no seu perfil aqui no site, acessando o menu Pedidos. Assim que a sua encomenda for enviada, você receberá um e-mail confirmando o despacho junto com o link de rastreamento. Se precisar de qualquer suporte durante o caminho, nossa equipe também está disponível para ajudar você pelo nosso e-mail ou pelo WhatsApp oficial."
   },
   {
     question: "Como funciona a devolução de embalagens com desconto?",

@@ -55,7 +55,7 @@ jest.mock('@/lib/toast', () => ({
   appToast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m), productLimit: () => toastProductLimit() },
 }));
 
-import { ProductDetailPage } from './ProductDetailPage';
+import { ProductDetailPage, formatVolumeMl } from './ProductDetailPage';
 import { ProductNotFound } from './ProductNotFound';
 
 const baseProduct = (over: Partial<StorefrontProductDetail> = {}): StorefrontProductDetail => ({
@@ -282,5 +282,20 @@ describe('ProductDetailPage heading semantics (fix-heading-semantics)', () => {
   it('renders the product name as an h1', async () => {
     await renderLoaded(baseProduct({ name: 'Desejo' }));
     expect(screen.getAllByRole('heading', { level: 1, name: 'Desejo' }).length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('ProductDetailPage content section', () => {
+  it('shows the volume as "<number> ml" and no net weight', () => {
+    render(<ProductDetailPage product={baseProduct({ volume: '10ml', netWeight: '9g' })} />);
+    expect(screen.getAllByText('10 ml').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Peso líquido')).not.toBeInTheDocument();
+    expect(screen.queryByText('9g')).not.toBeInTheDocument();
+  });
+
+  it('formats a bare number and keeps text without a number as is', () => {
+    expect(formatVolumeMl('30')).toBe('30 ml');
+    expect(formatVolumeMl('7,5 ml')).toBe('7,5 ml');
+    expect(formatVolumeMl('sob consulta')).toBe('sob consulta');
   });
 });

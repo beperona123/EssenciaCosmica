@@ -363,7 +363,7 @@ describe('OrderSummary — reservation ring and pay gating', () => {
     await waitFor(() => expect(screen.getByText('R$ 110,00')).toBeInTheDocument());
 
     expect(screen.getByRole('button', { name: 'Realizar Pagamento' })).toBeEnabled();
-    expect(screen.getByText('Seu último pedido está te esperando')).toBeInTheDocument();
+    expect(screen.getByText('Seu último pedido está esperando por você')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Pagar pedido' })).toHaveAttribute('href', '/perfil/pedidos/ord-9');
     expect(screen.queryByText('Você tem um pedido aguardando pagamento')).not.toBeInTheDocument();
   });

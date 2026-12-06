@@ -93,7 +93,7 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter, with
                       <>
                         <div className='flex flex-col justify-center items-center w-full gap-4'>
                           <Typography variant='body' color="dark-bg">
-                            Já possúi uma conta?
+                            Já possui uma conta?
                           </Typography>
                           <Link href="/login" onClick={onClose} className="flex flex-col justify-center items-center w-full">
                             <Button variant="headerDropdown" size="header">

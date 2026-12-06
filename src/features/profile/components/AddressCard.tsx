@@ -72,7 +72,7 @@ export function AddressCard({ address, onEdit, onDelete }: AddressCardProps) {
             type="button"
             onClick={onDelete}
             className="relative z-10 w-12 h-12 rounded-full bg-red-100 flex items-center justify-center transition-colors hover:bg-red-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
-            aria-label="Deletar endereço"
+            aria-label="Excluir endereço"
           >
             <Trash2 aria-hidden="true" className="w-5 h-5 text-red-600" />
           </button>

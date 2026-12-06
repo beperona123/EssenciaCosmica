@@ -116,7 +116,7 @@ describe('HeaderDropdownWindow mini-cart countdown', () => {
       lastOutcome: { kind: 'soldOut' },
     });
     render(<HeaderDropdownWindow activeMenu="cart" onClose={jest.fn()} />);
-    expect(screen.getByText('Que pena, os produtos do seu carrinho esgotaram no estoque')).toBeInTheDocument();
+    expect(screen.getByText('Que pena! Os produtos do seu carrinho esgotaram no estoque')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /confira nossos produtos|ver produtos|explorar produtos/i })).toBeInTheDocument();
   });
 

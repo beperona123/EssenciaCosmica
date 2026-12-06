@@ -58,7 +58,7 @@ describe('AddressesSection', () => {
 
     await waitFor(() => expect(screen.getByText('Rua Secundária, 2')).toBeInTheDocument());
 
-    await user.click(screen.getByRole('button', { name: 'Deletar endereço' }));
+    await user.click(screen.getByRole('button', { name: 'Excluir endereço' }));
     await user.click(screen.getByRole('button', { name: 'Deletar' }));
 
     expect(deleteAddressAction as jest.Mock).toHaveBeenCalledWith('srv-42');
@@ -69,9 +69,9 @@ describe('AddressesSection', () => {
     render(<AddressesSection initialAddresses={ADDRESSES} />);
 
     // The non-main address exposes a delete button (AddressCard).
-    await user.click(screen.getByRole('button', { name: 'Deletar endereço' }));
+    await user.click(screen.getByRole('button', { name: 'Excluir endereço' }));
 
-    expect(screen.getByText('Deletar endereço?')).toBeInTheDocument();
+    expect(screen.getByText('Excluir endereço?')).toBeInTheDocument();
     expect(screen.getByText('Esta ação não pode ser desfeita.')).toBeInTheDocument();
     // The confirm button carries the destructive treatment.
     expect(screen.getByRole('button', { name: 'Deletar' }).className).toMatch(/bg-error/);
@@ -98,17 +98,17 @@ describe('AddressesSection', () => {
     const user = userEvent.setup();
     render(<AddressesSection initialAddresses={ADDRESSES} />);
 
-    await user.click(screen.getByRole('button', { name: 'Deletar endereço' }));
+    await user.click(screen.getByRole('button', { name: 'Excluir endereço' }));
     const confirm = screen.getByRole('button', { name: 'Deletar' });
     await user.dblClick(confirm);
 
-    expect(screen.getByText('Deletar endereço?')).toBeInTheDocument();
+    expect(screen.getByText('Excluir endereço?')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
     expect(deleteAddressAction as jest.Mock).toHaveBeenCalledTimes(1);
 
     resolveDelete({ success: true });
-    await waitFor(() => expect(screen.getByText('Endereço deletado')).toBeInTheDocument());
-    expect(screen.queryByText('Deletar endereço?')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Endereço excluído')).toBeInTheDocument());
+    expect(screen.queryByText('Excluir endereço?')).not.toBeInTheDocument();
   });
 
   it('keeps the save confirmation open and busy until the save resolves, and a double click saves once', async () => {

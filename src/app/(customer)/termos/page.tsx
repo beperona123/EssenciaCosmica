@@ -60,7 +60,7 @@ export default function TermsPage() {
               <ul className="space-y-4 my-6 list-none pl-0">
                 <li className="flex gap-3">
                   <span className="text-secondaryContainer font-bold">→</span>
-                  <span><strong className="text-umber font-semibold">Velas:</strong> Podem causar incêndios se usadas perto de tecidos, materiais inflamáveis, correntes de ar ou sem supervisão. Mantenha longe de crianças e animais e sempre queime em superfícies seguras termorresistentes.</span>
+                  <span><strong className="text-umber font-semibold">Velas:</strong> Podem causar incêndios se usadas perto de tecidos, materiais inflamáveis, correntes de ar ou sem supervisão. Mantenha longe de crianças e animais e sempre queime em superfícies seguras e termorresistentes.</span>
                 </li>
                 <li className="flex gap-3">
                   <span className="text-secondaryContainer font-bold">→</span>
@@ -84,7 +84,7 @@ export default function TermsPage() {
                 O preço que vale é sempre aquele que aparece na hora que você vai finalizar o pagamento (o Sumário do Contrato no checkout). Lá você vai ver tudo de forma transparente: o valor do produto, o custo do frete e o prazo de entrega.
               </p>
               <p className="mb-4">
-                Se por algum bug de sistema duas pessoas comprarem a última unidade de um produto ao mesmo exato momento, faremos o cancelamento da cobrança e devolveremos o seu dinheiro imediatamente.
+                Se por algum bug de sistema duas pessoas comprarem a última unidade de um produto exatamente no mesmo momento, faremos o cancelamento da cobrança e devolveremos o seu dinheiro imediatamente.
               </p>
             </div>
           </section>

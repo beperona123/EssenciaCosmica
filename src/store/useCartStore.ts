@@ -17,7 +17,7 @@ export interface CartItem {
  * The last order placed from this cart that still awaits payment
  * (cart-stock-reservation "Placing an order moves its lines out of the cart").
  * Its lines left the cart when it was placed; this only drives the
- * "Seu último pedido está te esperando" notice. `expiresAt` is the Pix
+ * "Seu último pedido está esperando por você" notice. `expiresAt` is the Pix
  * deadline, known once the charge is issued; `lines` is what was ordered.
  */
 export interface PendingOrder {

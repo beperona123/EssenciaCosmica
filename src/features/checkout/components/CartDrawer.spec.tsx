@@ -184,7 +184,7 @@ describe('CartDrawer empty states', () => {
       secondsLeft: null, hasHolds: false, status: 'idle', lastOutcome: { kind: 'soldOut' },
     });
     render(<CartDrawer isOpen onClose={jest.fn()} />);
-    expect(screen.getByText('Que pena, os produtos do seu carrinho esgotaram no estoque')).toBeInTheDocument();
+    expect(screen.getByText('Que pena! Os produtos do seu carrinho esgotaram no estoque')).toBeInTheDocument();
   });
 
   // product-media-required-to-sell C4: a line without an image shows the brand

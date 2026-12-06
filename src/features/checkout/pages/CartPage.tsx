@@ -129,7 +129,7 @@ export function CartPage() {
         {isEmpty ? (
           <div className="flex flex-col w-full h-full items-center justify-center py-12 gap-6 px-page-margin border-t border-outline">
             <Typography variant="h4" color="light-bg" className="font-headline">
-              Você não tem nenhum produto no carrinho, confira nossa lista de produtos.
+              Você não tem nenhum produto no carrinho. Confira nossa lista de produtos.
             </Typography>
             <Link href="/">
               <Button size="lg">Voltar aos produtos</Button>

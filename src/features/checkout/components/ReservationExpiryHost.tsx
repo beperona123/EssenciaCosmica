@@ -217,7 +217,7 @@ export function ReservationExpiryHost() {
       <FeedbackModal
         isOpen={isCheckoutRoute && lastOutcome?.kind === 'soldOut'}
         onClose={dismissOutcome}
-        title="Que pena, os produtos esgotaram"
+        title="Que pena! Os produtos esgotaram"
         message="Todos os itens do seu carrinho foram reservados ou comprados por outras pessoas."
         onConfirm={() => {
           dismissOutcome();

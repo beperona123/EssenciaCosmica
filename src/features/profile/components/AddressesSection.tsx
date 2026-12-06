@@ -129,8 +129,8 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
   const handleDeleteClick = (address: AddressData) => {
     setModalState({
       isOpen: true,
-      title: 'Deletar endereço?',
-      message: 'Tem certeza que deseja deletar este endereço?',
+      title: 'Excluir endereço?',
+      message: 'Tem certeza que deseja excluir este endereço?',
       confirmText: 'Deletar',
       cancelText: 'Cancelar',
       destructive: true,
@@ -159,7 +159,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
         await load();
         setModalState({
           isOpen: true,
-          title: 'Endereço deletado',
+          title: 'Endereço excluído',
           message: 'Endereço removido com sucesso.',
           type: 'success',
           confirmText: 'OK',

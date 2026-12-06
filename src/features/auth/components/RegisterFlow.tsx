@@ -221,7 +221,7 @@ function CodeForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
     } catch (error) {
       setModalState({
         isOpen: true,
-        title: apiErrorCode(error) === 'OTP_EXPIRED' ? 'Código Expirado' : 'Código Inválido',
+        title: apiErrorCode(error) === 'OTP_EXPIRED' ? 'Código expirado' : 'Código inválido',
         type: 'error',
         message: apiErrorMessage(error, 'Erro ao verificar'),
         onConfirm: closeModal
@@ -232,7 +232,7 @@ function CodeForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
     setModalState({
       isOpen: true,
       type: 'success',
-      title: 'Código Confirmado',
+      title: 'Código confirmado',
       message: 'Prossiga com a criação da sua conta.',
       onConfirm: () => {
         closeModal();
@@ -244,7 +244,7 @@ function CodeForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
-        <Typography variant="h1" color="dark-bg" as="h1" className="mb-4 lg:mb-12 text-center">Insira o Código</Typography>
+        <Typography variant="h1" color="dark-bg" as="h1" className="mb-4 lg:mb-12 text-center">Insira o código</Typography>
         <div className='w-full flex flex-col gap-2 md:gap-3'>
 
 
@@ -328,7 +328,7 @@ function DataForm({ setCurrentStep }: StepProps) {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 w-full">
-        <Typography variant="h1" color="dark-bg" as="h1" className="mb-4 lg:mb-12 text-center">Insira suas Informações </Typography>
+        <Typography variant="h1" color="dark-bg" as="h1" className="mb-4 lg:mb-12 text-center">Insira suas informações </Typography>
 
         <ProfileDetailsFields
           cepAutofill={cepAutofill}
@@ -402,7 +402,7 @@ function PasswordForm({ setModalState, closeModal }: StepProps) {
       setModalState({
         isOpen: true,
         type: 'error',
-        title: 'Erro no Cadastro',
+        title: 'Erro no cadastro',
         message: apiErrorMessage(error, 'Erro interno'),
         // Full reload on purpose: drops the registration flow's client state before the login form.
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination
