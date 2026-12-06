@@ -291,7 +291,7 @@ test.describe('Cart stock reservation', () => {
     await expect(async () => {
       const edge = await headerEdgeBottom(page);
       const panel = await drawer.boundingBox();
-      expect(edge).toBe(129);
+      expect(edge).toBe(100);
       expect(panel!.y).toBeGreaterThanOrEqual(edge + 40 - 1);
       expect(panel!.x + panel!.width).toBeGreaterThanOrEqual(1439);
       expect(panel!.y + panel!.height).toBeGreaterThanOrEqual(899);
@@ -334,9 +334,9 @@ test.describe('Cart stock reservation', () => {
   // The header paper has the same height on every screen of a device class (a 1180px-tall tablet used
   // to get a 169px torn edge), so the panel always leaves the same visible gap below it.
   for (const [name, viewport, edge, gap] of [
-    ['desktop', { width: 1440, height: 900 }, 129, 40],
-    ['desktop, short window', { width: 1440, height: 700 }, 129, 40],
-    ['tablet', { width: 820, height: 1180 }, 129, 32],
+    ['desktop', { width: 1440, height: 900 }, 100, 40],
+    ['desktop, short window', { width: 1440, height: 700 }, 100, 40],
+    ['tablet', { width: 820, height: 1180 }, 92, 32],
     ['mobile', { width: 390, height: 844 }, 121, 32],
     ['mobile, tall window', { width: 390, height: 1000 }, 121, 32],
   ] as const) {
@@ -598,7 +598,7 @@ test.describe('Cart stock reservation', () => {
       const dialog = page.getByTestId('feedback-modal');
       await dialog.getByRole('button', { name: 'Reservar novamente' }).click();
 
-      await expect(dialog.getByText('Que pena, os produtos esgotaram')).toBeVisible();
+      await expect(dialog.getByText('Que pena! Os produtos esgotaram')).toBeVisible();
       expect((await persistedCart(page)).items).toEqual([]);
       await dialog.getByRole('button', { name: 'Voltar para a loja' }).click();
       await expect(page).toHaveURL(/\/$/);
@@ -634,7 +634,7 @@ test.describe('Cart stock reservation', () => {
     await page.goBack();
     await expect(page).toHaveURL(/\/carrinho$/);
     const notice = page.getByTestId('pending-order-notice').first();
-    await expect(notice).toContainText('Seu último pedido está te esperando');
+    await expect(notice).toContainText('Seu último pedido está esperando por você');
     await expect(notice.getByRole('link', { name: 'Pagar pedido' })).toHaveAttribute('href', `/perfil/pedidos/${firstOrderId}`);
     await expect(page.getByText(EXPIRED_TITLE)).toHaveCount(0);
 

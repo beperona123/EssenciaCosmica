@@ -105,7 +105,7 @@ async function seedPaidSale(
 async function listedNames(page: Page): Promise<string[]> {
   const headings = page
     .locator('a[href^="/produtos/"]')
-    .filter({ hasText: RUN });
+    .filter({ hasText: RUN, visible: true });
   await expect(headings.first()).toBeVisible();
   return (await headings.allTextContents()).map((t) => t.trim());
 }
@@ -178,11 +178,9 @@ test.describe("Catalog browse order and search", () => {
     const input = tabA.getByPlaceholder(/Pesquisar produtos/i);
     await input.fill(`oleo ${RUN}`);
     await input.press("Enter");
-    expect(await listedNames(tabA)).toEqual([
-      names.beta,
-      names.alfa,
-      names.gama,
-    ]);
+    await expect
+      .poll(() => listedNames(tabA))
+      .toEqual([names.beta, names.alfa, names.gama]);
     await input.fill(`ALFA ${RUN}`);
     await input.press("Enter");
     await expect.poll(() => listedNames(tabA)).toEqual([names.alfa]);
@@ -197,11 +195,9 @@ test.describe("Catalog browse order and search", () => {
     const { id: orderId } = await placeOrder(page, addressId, alfa, 5);
     const unpaid = await tabB.goto("/produtos");
     expect(unpaid?.status()).toBe(200);
-    expect(await listedNames(tabB)).toEqual([
-      names.beta,
-      names.alfa,
-      names.gama,
-    ]); // awaiting payment does not count
+    await expect
+      .poll(() => listedNames(tabB))
+      .toEqual([names.beta, names.alfa, names.gama]); // awaiting payment does not count
 
     // The PIX charge the buyer would have generated at checkout; the mock marks it paid, then the signed webhook arrives.
     await db.orm.public.Order.where({ id: orderId }).update({

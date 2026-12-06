@@ -30,20 +30,20 @@ export function HeroRitual({ cta }: { cta: ReactNode }) {
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-surface-container via-surface-container/40 to-transparent" />
 
       <div
-        className="ec-parallax-copy relative z-10 mx-auto flex h-full w-full max-w-[1600px] flex-col justify-between px-page-margin pb-10 pt-[calc(var(--header-edge-bottom)+2.5rem)] md:justify-end md:gap-12 md:pb-20"
+        className="ec-parallax-copy relative z-10 mx-auto flex h-full w-full max-w-[1600px] flex-col justify-between px-page-margin pb-10 pt-[calc(var(--header-edge-bottom)+2.5rem)] md:justify-end-safe md:gap-[clamp(1.5rem,4.5svh,3rem)] md:pt-[calc(var(--header-edge-bottom)+clamp(1.5rem,4svh,2.5rem))] md:pb-[clamp(2rem,6svh,5rem)]"
       >
-        <div className="max-w-[52rem]">
+        <div className="max-w-[52rem] md:max-w-[58rem]">
           <Typography variant="eyebrow" color="dark-bg" className="ec-fade mb-5 opacity-80 md:mb-7" style={d(200)}>
             Desejo<span className="hidden md:inline"> · Blend de óleos essenciais</span>
           </Typography>
-          <Typography variant="display" as="h1" color="dark-bg">
+          <Typography variant="display" as="h1" color="dark-bg" className="md:text-[clamp(2.75rem,min(6.2vw,11svh),5.75rem)]">
             <MaskLine delay={260}>Ative o</MaskLine>
             <MaskLine delay={360}>magnetismo que</MaskLine>
             <MaskLine delay={440}>
               existe em você.
             </MaskLine>
           </Typography>
-          <Typography variant="lede" color="dark-bg" className="ec-rise mt-6 max-w-[34ch] opacity-90 md:mt-8 md:max-w-[42ch]" style={d(620)}>
+          <Typography variant="lede" color="dark-bg" className="ec-rise mt-6 max-w-[34ch] opacity-90 md:mt-[clamp(1rem,3svh,2rem)] md:max-w-[42ch]" style={d(620)}>
             Baunilha, Rosa, Lavanda e Sândalo: essências ardentes do universo para um ritual diário de ativação da
             energia de atração.
           </Typography>

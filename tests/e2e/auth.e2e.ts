@@ -109,7 +109,7 @@ test.describe('Authentication Flows', () => {
       
       const successModal2 = page.getByTestId('feedback-modal');
       await expect(successModal2).toHaveAttribute('data-type', 'success');
-      await expect(successModal2).toContainText('Código Confirmado');
+      await expect(successModal2).toContainText('Código confirmado');
       await page.getByRole('button', { name: /ok/i }).click();
       await expect(successModal2).toBeHidden();
       

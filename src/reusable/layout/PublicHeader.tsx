@@ -108,7 +108,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
       {/* storefront-home-css-intro: the home's intro fades the bar in with CSS (globals.css), timed
           to the paper tear, so it never waits for hydration. */}
       <header
-        className={`fixed top-0 left-0 w-full flex justify-between items-center px-page-margin py-4 z-[60] ${animateIntro ? 'header-intro' : ''}`}
+        className={`fixed top-0 left-0 w-full flex justify-between items-center px-page-margin py-4 md:py-3 z-[60] ${animateIntro ? 'header-intro' : ''}`}
       >
         {/* Left: Logo */}
         <div className="flex justify-start items-center relative z-50">
@@ -116,7 +116,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
             {/* Mobile Logo Icon */}
             <LogoIcon className="block md:hidden w-16 h-16 text-[color:var(--color-logo-color)] hover:drop-shadow-[0_0_12px_var(--color-surface)] transition-colors duration-300 drop-shadow-sm/60" />
             {/* Desktop Vertical Logo */}
-            <LogoHorizontal className="hidden md:block w-32 h-auto lg:w-64 text-[color:var(--color-logo-color)] hover:drop-shadow-[0_0_12px_var(--color-surface)] transition-colors duration-300 cursor-pointer drop-shadow-md/60" />
+            <LogoHorizontal className="hidden md:block w-32 h-auto lg:w-48 text-[color:var(--color-logo-color)] hover:drop-shadow-[0_0_12px_var(--color-surface)] transition-colors duration-300 cursor-pointer drop-shadow-md/60" />
           </Link>
         </div>
 
@@ -174,7 +174,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                   transition={{ type: "spring", stiffness: 300, damping: 15 }}
                   className="relative flex items-center justify-center"
                 >
-                  <ShoppingCart className="w-8 h-8 md:w-6 md:h-6 lg:w-8 lg:h-8" />
+                  <ShoppingCart className="w-8 h-8 md:w-6 md:h-6 lg:w-7 lg:h-7" />
                   
                   <AnimatePresence>
                     {totalQuantity > 0 && (
@@ -216,7 +216,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
                 aria-expanded={activeMenu === 'auth'}
                 aria-label={isAuthenticated && user ? user.firstName : 'Minha conta'}
               >
-                <User className="w-8 h-8 md:w-6 md:h-6 lg:w-8 lg:h-8" />
+                <User className="w-8 h-8 md:w-6 md:h-6 lg:w-7 lg:h-7" />
                 <Typography variant="headerLabel" color="inherit" className="hidden md:block">
                   {isAuthenticated && user ? user.firstName : ''}
                 </Typography>

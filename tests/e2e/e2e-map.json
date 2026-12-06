@@ -534,6 +534,7 @@
         "tests/e2e/page-transition.e2e.ts",
         "tests/e2e/paper-seams.e2e.ts",
         "tests/e2e/home-hero.e2e.ts",
+        "tests/e2e/home-hero-layout.e2e.ts",
         "tests/e2e/a11y.e2e.ts",
         "tests/e2e/catalog-data-cache.e2e.ts",
         "tests/e2e/catalog-browse-order.e2e.ts",

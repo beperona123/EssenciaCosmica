@@ -130,6 +130,21 @@ body {
     --header-edge-bottom: 129px;
   }
 }
+/* Desktop bar: a single row of logo, nav and icons needs ~75px, so the paper ends just below it
+   instead of taking ~130px of a laptop screen. The tear starts
+   at 156/1440 of the paper height, below the logo. */
+@media (min-width: 768px) {
+  :root {
+    --header-paper-h: 640px;
+    --header-edge-bottom: 92px;
+  }
+}
+@media (min-width: 1024px) {
+  :root {
+    --header-paper-h: 700px;
+    --header-edge-bottom: 100px;
+  }
+}
 
 /* Paper tiles. storefront-header-seams-and-menus C1: tile_bottom uses the header paper's geometry so
    both tears meet; its second layer continues with the tile's solid part (source row 300 at the paper
