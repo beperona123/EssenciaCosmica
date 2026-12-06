@@ -1,13 +1,15 @@
 name: CI (weekly & manual)
 
-# GitHub CI is a safety net, not the merge gate (openspec ci-minutes-audit): every PR must
-# pass `npm run pr:gate` locally and quote its summary in the PR body. This workflow runs
-# the full gate weekly and on demand ("Run workflow"). No `pull_request` / `push` triggers.
+# The weekly health check of `main`, not the merge gate (openspec ci-minutes-audit): every PR
+# must pass `npm run pr:gate` locally and quote its summary in the PR body. This workflow runs
+# the full gate weekly and on demand ("Run workflow") in a neutral environment: the test env
+# is the committed fake-value `.env.ci`, so it needs no secret and never touches staging
+# credentials (fix-ci-env-test-stale-storage-vars). The live provider API checks run in the
+# staging gate (`staging-gate.yml`). No `pull_request` / `push` triggers.
 on:
   schedule:
     # Weekly, Mondays 06:00 UTC (~03:00 America/Sao_Paulo): the full gate (OpenSpec, lint,
-    # types, migrations on an empty DB, unit, integration, build, the FULL e2e suite) and
-    # the live external API checks.
+    # types, migrations on an empty DB, unit, integration, build, the FULL e2e suite).
     - cron: '0 6 * * 1'
   workflow_dispatch: {}
 
@@ -17,73 +19,6 @@ defaults:
     shell: bash
 
 jobs:
-  # The provider secrets live on Railway and are usually not Actions secrets, so this tiny job
-  # only reports whether they are set: `api-live-checks` then runs, or is skipped with a notice
-  # instead of failing the whole workflow (a job-level `if:` cannot read `secrets` itself).
-  live-checks-secrets:
-    name: Scheduled · Live API secrets present?
-    runs-on: ubuntu-latest
-    outputs:
-      present: ${{ steps.check.outputs.present }}
-    steps:
-      - id: check
-        env:
-          ABACATEPAY_API_KEY: ${{ secrets.ABACATEPAY_API_KEY }}
-          SUPERFRETE_TOKEN: ${{ secrets.SUPERFRETE_TOKEN }}
-          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
-        run: |
-          if [ -n "$ABACATEPAY_API_KEY" ] && [ -n "$SUPERFRETE_TOKEN" ] && [ -n "$BREVO_API_KEY" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Live API checks skipped::ABACATEPAY_API_KEY, SUPERFRETE_TOKEN or BREVO_API_KEY is not an Actions secret (the provider credentials live on Railway); api-live-checks did not run."
-          fi
-
-  # Recurring, non-blocking verification that AbacatePay/SuperFrete/Brevo/Google OAuth's real
-  # sandbox (or real-send, for Brevo) APIs — plus Dados Jah's login — still behave the way this
-  # codebase's mocked test suite assumes. See openspec/changes/api-live-checks.
-  #
-  # Only `needs:` the secrets probe above, and nothing needs it, so a sandbox outage or
-  # transient Brevo delay can never block or delay anything else, and `ci-passed` ignores it.
-  api-live-checks:
-    name: Scheduled · Live external APIs
-    needs: live-checks-secrets
-    if: needs.live-checks-secrets.outputs.present == 'true'
-    runs-on: ubuntu-latest
-    container: node:22-bookworm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The checkout belongs to the runner user, not the container's root: without this git
-      # aborts with "detected dubious ownership" (scripts/lib/dockerContext.spec.ts, `[orq] main sync`).
-      - name: Trust the workspace for git
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      # The gate's node_modules cache (same container image), instead of a bare `npm ci`.
-      - uses: ./.github/actions/install-deps
-
-      - name: Run live checks
-        run: npm run live-check:all
-        env:
-          # A sandbox tier: provider hosts (e.g. SuperFrete's) are derived from it (environment-tiers).
-          APP_ENV: staging
-          ABACATEPAY_API_KEY: ${{ secrets.ABACATEPAY_API_KEY }}
-          SUPERFRETE_TOKEN: ${{ secrets.SUPERFRETE_TOKEN }}
-          SUPERFRETE_API_BASE: ${{ secrets.SUPERFRETE_API_BASE }}
-          # StoreConfig's User-Agent identity fields, as env fallbacks — this job runs with no
-          # database connection at all, so StoreConfig resolves from these alone
-          # (environment-tiers design D7).
-          SUPERFRETE_PLATFORM_NAME: ${{ secrets.SUPERFRETE_PLATFORM_NAME }}
-          SUPERFRETE_CONTACT_EMAIL: ${{ secrets.SUPERFRETE_CONTACT_EMAIL }}
-          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
-          BREVO_LIVE_CHECK_EMAIL: ${{ secrets.BREVO_LIVE_CHECK_EMAIL }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
-          DADOSJAH_EMAIL: ${{ secrets.DADOSJAH_EMAIL }}
-          DADOSJAH_PASSWORD: ${{ secrets.DADOSJAH_PASSWORD }}
-          DADOSJAH_API_BASE: ${{ secrets.DADOSJAH_API_BASE }}
-
   # ─── The full gate ─────────────────────────────────────────────────────────────────────
   # Two runners plus the verdict, because every runner repeats its setup and each job is
   # billed rounded up to the whole minute. Kept as jobs (not one script) so the future deploy
@@ -158,9 +93,10 @@ jobs:
       - name: Trust the workspace for git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - uses: ./.github/actions/provision-env-test
-        with:
-          env-test-file: ${{ secrets.ENV_TEST_FILE }}
+      # The committed fake-value test env (no secret). `.env.test` is gitignored, and
+      # `dotenv -e .env.test` silently loads nothing when it is absent.
+      - name: Write .env.test from .env.ci
+        run: cp .env.ci .env.test
 
       - uses: ./.github/actions/install-deps
 
