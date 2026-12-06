@@ -10,6 +10,7 @@ const config = {
   ],
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
+    "^.+\\.css$": "<rootDir>/src/__mocks__/emptyModule.js",
   },
   setupFiles: ["<rootDir>/jest.setup.ts"],
 };

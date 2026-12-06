@@ -21,19 +21,18 @@ describe('HeroSection paper intro', () => {
     document.body.style.position = '';
   });
 
-  it('server-renders the intact sheet as two interlocking halves, each with the logo', () => {
+  it('server-renders the intact sheet as one piece carrying the whole logo', () => {
     const host = document.createElement('div');
     host.innerHTML = renderToString(<HeroSection />);
 
     const intro = host.querySelector('[data-testid="hero-intro"]');
     expect(intro).not.toBeNull();
-    const halves = intro!.querySelectorAll('[data-testid="hero-intro-half"]');
-    expect(halves).toHaveLength(2);
-    halves.forEach((half) => {
-      // The same bottom paper class as the page curtain (bottomPaperStyle.ts), so both tears meet.
-      expect(half.querySelector(`.hero-intro-paper.${BOTTOM_PAPER_CLASS}`)).not.toBeNull();
-      expect(half.querySelector('.hero-intro-logo')).not.toBeNull();
-    });
+    const sheets = intro!.querySelectorAll('[data-testid="hero-intro-sheet"]');
+    // One sheet, so the brand mark is never split by the intro.
+    expect(sheets).toHaveLength(1);
+    // The same bottom paper class as the page curtain (bottomPaperStyle.ts), so both tears meet.
+    expect(sheets[0].querySelector(`.hero-intro-paper.${BOTTOM_PAPER_CLASS}`)).not.toBeNull();
+    expect(sheets[0].querySelectorAll('.hero-intro-logo')).toHaveLength(1);
   });
 
   // React inlines the page's root boundary only while it fits its 12,800-byte chunk budget; past

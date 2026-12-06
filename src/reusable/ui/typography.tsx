@@ -25,7 +25,19 @@ const typographyVariants = cva(
         sidebarMenuLink: "text-sm",
         profileSectionTitle: "font-headline text-2xl lg:text-3xl font-medium tracking-wide",
         amount: "font-body font-medium text-2xl lg:text-3xl tabular-nums",
-        timer: "font-body text-sm lg:text-base tabular-nums"
+        timer: "font-body text-sm lg:text-base tabular-nums",
+        // Home premium: an editorial scale.
+        display: "font-headline font-normal text-[clamp(2.35rem,6.2vw,5.75rem)] leading-[0.98] tracking-[-0.02em]",
+        displaySm: "font-headline font-normal text-[clamp(1.9rem,3.8vw,3.4rem)] leading-[1.04] tracking-[-0.015em]",
+        statement: "font-[family-name:var(--font-cormorant-garamond)] font-normal text-[clamp(1.9rem,4.4vw,4.1rem)] leading-[1.08] tracking-[-0.01em]",
+        editorial: "font-[family-name:var(--font-cormorant-garamond)] italic font-normal tracking-normal",
+        eyebrow: "font-label text-[0.68rem] md:text-xs uppercase tracking-[0.28em]",
+        lede: "font-body font-light text-base md:text-lg leading-relaxed max-w-[42ch]",
+        prose: "font-body font-light text-[0.95rem] md:text-base leading-[1.75] max-w-[58ch]",
+        numeral: "font-[family-name:var(--font-cormorant-garamond)] italic text-xl md:text-2xl tabular-nums",
+        noteName: "font-headline text-2xl md:text-3xl lg:text-4xl tracking-[-0.01em]",
+        stepTitle: "font-headline text-xl md:text-2xl lg:text-[1.75rem] leading-snug tracking-[-0.01em]",
+        question: "font-body font-normal text-base md:text-lg lg:text-xl leading-snug"
       },
       color: {
         default: "text-on-surface",
@@ -33,6 +45,10 @@ const typographyVariants = cva(
         "dark-bg": "text-[color:var(--color-text-on-image-dark)]",
         "highlight-light-bg": "text-[color:var(--color-secondary-container)]",
         inherit: "text-inherit",
+        muted: "text-on-surface/65",
+        "muted-light-bg": "text-[color:var(--color-text-on-image-light)]/65",
+        accent: "text-tertiary-container",
+        "accent-light-bg": "text-secondary-container",
       }
     },
     defaultVariants: {

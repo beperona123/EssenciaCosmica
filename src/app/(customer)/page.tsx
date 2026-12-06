@@ -1,37 +1,45 @@
 import { Suspense } from "react";
-import { FoundersSection } from "@/features/home/components/FoundersSection";
-import { HeroSection } from "@/features/home/components/HeroSection";
-import { HeroCtaPlaceholder, HeroFeaturedCta } from "@/features/home/components/HeroFeaturedCta";
-import { DifferentialsSection } from "@/features/home/components/DifferentialsSection";
-import { FaqSection } from "@/features/home/components/FaqSection";
+import { getImageProps } from "next/image";
+import { HeroRitual } from "@/features/home/components/premium/HeroRitual";
+import { HeroRitualCta, HeroRitualCtaPlaceholder, HomeBelowFold } from "@/features/home/components/premium/HomeFeatured";
 
 // The page itself waits for nothing, so with cacheComponents it is part of the prerendered static
-// shell and the hero paints with the HTML. Only the hero CTA (home-featured-product-hero: the
-// featured product's link and remaining units) is resolved per request, in its own boundary, so a
-// deleted or sold-out product is never frozen into the build.
+// shell and the hero paints with the HTML. Only what reads the featured product (link, remaining
+// units, batch state) is resolved per request, in its own boundaries, so a deleted or sold-out
+// product is never frozen into the build. Keeping the sections below the fold in a separate
+// boundary also keeps the hero inside React's inline chunk budget (~12.8 KB).
 export default function Home() {
+  // Preload the mobile LCP image: tells the browser to fetch it immediately (before parsing the
+  // body), reducing the resource load delay sub-phase of LCP. React 19 hoists <link> to <head>.
+  const { props: { srcSet: mobileHeroSrcSet } } = getImageProps({
+    src: "/images/hero_desejo_mobile.webp",
+    alt: "",
+    fill: true,
+    sizes: "100vw",
+  });
+
   return (
-    <main className="flex flex-col min-h-screen w-full overflow-hidden">
-      <HeroSection
+    <main className="flex min-h-screen w-full flex-col overflow-x-clip">
+      {/* Preload the paper-intro tile (LCP element on the home page): discovered late via CSS
+          background-image, so without this preload the browser only requests it after the
+          stylesheet is parsed — adding ~1.7 s to the simulated LCP on slow 4G. */}
+      <link rel="preload" as="image" href="/images/tile_bottom.avif" type="image/avif" fetchPriority="high" />
+      <link
+        rel="preload"
+        as="image"
+        imageSrcSet={mobileHeroSrcSet}
+        imageSizes="100vw"
+        fetchPriority="high"
+      />
+      <HeroRitual
         cta={
-          <Suspense fallback={<HeroCtaPlaceholder />}>
-            <HeroFeaturedCta />
+          <Suspense fallback={<HeroRitualCtaPlaceholder />}>
+            <HeroRitualCta />
           </Suspense>
         }
       />
-
-      {/* Below the fold, in its own boundary: React streams a completed boundary larger than its
-          inline budget (~12.8 KB with the shell) as a hidden segment revealed later by script, and
-          the root layout's boundary holds the whole page. Keeping these sections apart keeps the
-          hero inside that budget, so it paints with the HTML; they are revealed right after. */}
       <Suspense fallback={null}>
-        {/* 2. Interactive Wheel Section */}
-        <DifferentialsSection />
-
-        {/* 3. Founders Section */}
-        <FoundersSection />
-
-        <FaqSection />
+        <HomeBelowFold />
       </Suspense>
     </main>
   );

@@ -91,6 +91,17 @@ const nextConfig: NextConfig = {
   // media bucket; in dev only, the same path proxies to the local S3 store
   // (product-media-cdn D3). The app itself never serves /media.
   rewrites: async () => mediaRewrites(process.env),
+  // Static public/ assets are unversioned, so we cannot set immutable, but a 1-year TTL is safe:
+  // the content is replaced via filename change. Cloudflare respects the origin's Cache-Control
+  // when it is longer than the browser TTL, so this also sets the CDN TTL.
+  async headers() {
+    const YEAR = 'public, max-age=31536000';
+    return [
+      { source: '/images/:path*', headers: [{ key: 'Cache-Control', value: YEAR }] },
+      { source: '/illustrations/:path*', headers: [{ key: 'Cache-Control', value: YEAR }] },
+      { source: '/brand/:path*', headers: [{ key: 'Cache-Control', value: YEAR }] },
+    ];
+  },
   cacheLife: {
     storefront: {
       stale: 300, // 5 minutes

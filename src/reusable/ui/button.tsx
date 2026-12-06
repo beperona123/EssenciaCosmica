@@ -28,7 +28,11 @@ const buttonVariants = cva(
         disabled: "bg-surface-container font-light text-on-surface !cursor-default",
         integration: "text-black w-full bg-gray-200 transition-colors flex items-center justify-center gap-3 tracking-wide hover:bg-white",
         headerDropdown: "transition-colors font-thin bg-gray-200 duration-600 tex-black hover:text-secondary-container hover:bg-white",
-        subtleHighlight: "bg-secondary-container/70 hover:bg-secondary-container text-white cursor-pointer"
+        subtleHighlight: "bg-secondary-container/70 hover:bg-secondary-container text-white cursor-pointer",
+        // Home premium: quiet, tactile CTA. Press = scale(0.97) via `ec-press`.
+        ritual: "ec-press group bg-on-surface text-surface-container font-label uppercase tracking-[0.22em] hover:bg-pure-white",
+        ritualDark: "ec-press group bg-surface-container text-on-surface font-label uppercase tracking-[0.22em] hover:bg-umber",
+        ritualGhost: "ec-press group border border-current text-current font-label uppercase tracking-[0.22em] hover:bg-on-surface hover:text-surface-container"
       },
       size: {
         default: "h-10 px-4 py-2",
@@ -39,7 +43,8 @@ const buttonVariants = cva(
         modal: "max-w-sm w-full text-md py-6",
         main: "px-4 py-4 md:px-10 md:py-10 text-xl lg:text-3xl",
         header: "text-sm lg:text-lg max-w-[80%] sm:max-w-[60%] lg:max-w-[80%] w-full h-12 px-4",
-        integration: "w-full px-4 py-3"
+        integration: "w-full px-4 py-3",
+        ritual: "h-14 pl-7 pr-5 text-[0.72rem] md:text-xs gap-4"
       },
     },
     defaultVariants: {

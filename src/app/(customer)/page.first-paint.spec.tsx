@@ -1,12 +1,11 @@
 import React from 'react';
 
-jest.mock('@/features/home/components/HeroSection', () => ({ HeroSection: () => null }));
-jest.mock('@/features/home/components/DifferentialsSection', () => ({ DifferentialsSection: () => null }));
-jest.mock('@/features/home/components/FoundersSection', () => ({ FoundersSection: () => null }));
-jest.mock('@/features/home/components/FaqSection', () => ({ FaqSection: () => null }));
-jest.mock('@/features/home/components/HeroFeaturedCta', () => ({
-  HeroFeaturedCta: () => null,
-  HeroCtaPlaceholder: () => null,
+// Premium home components (replace the old HeroSection-based home).
+jest.mock('@/features/home/components/premium/HeroRitual', () => ({ HeroRitual: () => null }));
+jest.mock('@/features/home/components/premium/HomeFeatured', () => ({
+  HeroRitualCta: () => null,
+  HeroRitualCtaPlaceholder: () => null,
+  HomeBelowFold: () => null,
 }));
 
 jest.mock('next/server', () => ({ connection: async () => undefined }));

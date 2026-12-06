@@ -60,6 +60,11 @@
   --radius: var(--radius);
   --spacing-page-margin: var(--page-margin);
 
+  /* Motion curves (emilkowalski/skills: the built-in CSS easings are too weak) */
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
   /* Accordion Animations */
   --animate-accordion-down: accordion-down 0.5s ease-out;
   --animate-accordion-up: accordion-up 0.5s ease-out;
@@ -169,4 +174,68 @@ body {
   .header-intro {
     animation: none;
   }
+}
+/* ---------------------------------------------------------------------------
+   Home premium: one-shot entrance keyframes.
+   CSS, not JS: the hero plays while the page is still loading, and compositor
+   animations of transform/opacity stay smooth when the main thread is busy.
+   Each element sets its own --d (delay); fill-mode `both` keeps delayed items
+   hidden until their turn instead of flashing their final state.
+   --------------------------------------------------------------------------- */
+@keyframes ec-rise {
+  from { opacity: 0; transform: translateY(var(--rise, 12px)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ec-line {
+  from { transform: translateY(108%); }
+  to { transform: translateY(0); }
+}
+@keyframes ec-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ec-settle {
+  from { opacity: 0; transform: scale(1.08); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes ec-scroll-cue {
+  0% { transform: scaleY(0); transform-origin: top; }
+  45% { transform: scaleY(1); transform-origin: top; }
+  55% { transform: scaleY(1); transform-origin: bottom; }
+  100% { transform: scaleY(0); transform-origin: bottom; }
+}
+@keyframes ec-accordion-open {
+  from { height: 0; opacity: 0; }
+  to { height: var(--radix-accordion-content-height); opacity: 1; }
+}
+@keyframes ec-accordion-close {
+  from { height: var(--radix-accordion-content-height); opacity: 1; }
+  to { height: 0; opacity: 0; }
+}
+
+.ec-rise { animation: ec-rise 700ms var(--ease-out-strong) var(--d, 0ms) both; }
+.ec-line { display: block; animation: ec-line 900ms var(--ease-out-strong) var(--d, 0ms) both; }
+.ec-fade { animation: ec-fade 900ms ease var(--d, 0ms) both; }
+.ec-settle { animation: ec-settle 1800ms var(--ease-out-strong) var(--d, 0ms) both; }
+.ec-scroll-cue { animation: ec-scroll-cue 2.4s var(--ease-in-out-strong) 2s infinite both; }
+
+.ec-accordion[data-state="open"] { animation: ec-accordion-open 320ms var(--ease-out-strong); }
+.ec-accordion[data-state="closed"] { animation: ec-accordion-close 220ms var(--ease-out-strong); }
+
+/* Pressable: instant feedback, never `transition: all`. */
+.ec-press { transition: transform 160ms var(--ease-out-strong), background-color 200ms ease, color 200ms ease; }
+.ec-press:active { transform: scale(0.97); }
+
+/* Reduced motion: fewer and gentler, not zero. Keep the fades, drop the travel. */
+@media (prefers-reduced-motion: reduce) {
+  .ec-rise, .ec-settle { animation-name: ec-fade; animation-duration: 400ms; }
+  .ec-line { animation: none; }
+  .ec-scroll-cue { animation: none; transform: scaleY(1); }
+  .ec-accordion[data-state="open"], .ec-accordion[data-state="closed"] { animation-duration: 1ms; }
+}
+
+/* TransitionProvider's outgoing snapshot is a fresh clone, and a fresh node restarts its CSS
+   animations: without this, every entrance would replay while the user leaves the page. */
+.transition-snapshot * {
+  animation: none !important;
 }
