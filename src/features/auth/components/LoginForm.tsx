@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -48,6 +48,21 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
     },
   });
 
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    const el = formRef.current;
+    if (!el) return;
+    const emailEl = el.elements.namedItem('email') as HTMLInputElement | null;
+    const passwordEl = el.elements.namedItem('password') as HTMLInputElement | null;
+    if (emailEl?.value && !form.getValues('email')) {
+      form.setValue('email', emailEl.value);
+    }
+    if (passwordEl?.value && !form.getValues('password')) {
+      form.setValue('password', passwordEl.value);
+    }
+  }, [form]);
+
   const isLoading = form.formState.isSubmitting;
 
   const onSubmit = async (values: z.infer<typeof loginSchema>) => {
@@ -85,7 +100,7 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
   return (
     <>
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
+        <form ref={formRef} onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
           <FormField
             control={form.control}
             name="email"
