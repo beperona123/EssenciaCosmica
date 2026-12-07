@@ -12,6 +12,7 @@ import {
   type PresaleSummary,
 } from '@/services/orders/dispatchReadiness';
 import { classifyPendingNfeState, type PendingNfeState } from '@/services/fiscal/pending-nfe';
+import { adminOrdersQuerySchema, parseAdminListQuery } from '@/features/admin/schemas/listQuery.schema';
 
 function groupByOrder<T extends { orderId: string }>(rows: readonly T[]): Map<string, T[]> {
   const map = new Map<string, T[]>();
@@ -27,13 +28,10 @@ export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
 
   const { searchParams } = new URL(req.url);
-  const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10));
-  const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') ?? '20', 10)));
-  const status = searchParams.get('status');
-  const q = searchParams.get('q')?.trim() ?? '';
-  const readyToDispatch = searchParams.get('readyToDispatch') === '1';
-  const pendingNfe = searchParams.get('pendingNfe') === '1';
-  const presale = searchParams.get('presale') === '1';
+  const { page, limit, status, q, readyToDispatch, pendingNfe, presale } = parseAdminListQuery(
+    searchParams,
+    adminOrdersQuerySchema,
+  );
 
   const all = await db.orm.public.Order.orderBy((o) => o.createdAt.desc()).all();
 

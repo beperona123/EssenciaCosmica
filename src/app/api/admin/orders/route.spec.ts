@@ -297,4 +297,27 @@ describe('GET /api/admin/orders: pre-sale dispatch worklist', () => {
     await get('presale=1');
     expect(mockQueryCounts).toEqual(before);
   });
+
+  describe('query parameter validation', () => {
+    it('rejects non-numeric page with 400', async () => {
+      const res = await get('page=abc');
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects oversized limit (>100) with 400', async () => {
+      const res = await get('limit=101');
+      expect(res.status).toBe(400);
+    });
+
+    it('rejects unknown order status with 400', async () => {
+      const res = await get('status=NOT_A_REAL_STATUS');
+      expect(res.status).toBe(400);
+    });
+
+    it('applies default page=1 and limit=20 when omitted', async () => {
+      const res = await get('');
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ page: 1, limit: 20 });
+    });
+  });
 });

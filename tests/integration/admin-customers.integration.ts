@@ -109,12 +109,10 @@ describe('GET /api/admin/users — DB-level customer list', () => {
     expect(res.status).toBe(401);
   });
 
-  it('caps limit at 100', async () => {
+  it('rejects limit above 100 with 400 validation error', async () => {
     const token = await adminToken();
     const res = await usersGET(authedGET('http://localhost/api/admin/users?limit=200', token));
-    const body = await res.json();
-    expect(body.limit).toBe(100);
-    expect(body.data.length).toBeLessThanOrEqual(100);
+    expect(res.status).toBe(400);
   });
 
   it('lists only CUSTOMER role — an ADMIN never appears', async () => {

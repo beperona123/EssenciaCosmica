@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/adminGuard';
 import { db } from '@/prisma/db';
 import { or } from '@prisma/orm-postgres/orm-client';
 import { toPublicUser } from '@/features/admin/lib/publicUser';
+import { adminUsersQuerySchema, parseAdminListQuery } from '@/features/admin/schemas/listQuery.schema';
 
 /** Escape LIKE/ILIKE metacharacters so `q` matches as a literal substring. */
 function likePattern(q: string): string {
@@ -23,9 +24,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
 
   const { searchParams } = new URL(req.url);
-  const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10) || 1);
-  const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') ?? '20', 10) || 20));
-  const q = searchParams.get('q')?.trim() ?? '';
+  const { page, limit, q } = parseAdminListQuery(searchParams, adminUsersQuerySchema);
   const offset = (page - 1) * limit;
 
   let query = db.orm.public.User
