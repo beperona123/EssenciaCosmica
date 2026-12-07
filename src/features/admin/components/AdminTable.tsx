@@ -1,6 +1,7 @@
 import React, { useSyncExternalStore } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/reusable/ui/table';
 import { Typography } from '@/reusable/ui/typography';
+import { Skeleton } from '@/reusable/skeleton/Skeleton';
 
 const MOBILE_QUERY = '(max-width: 767px)';
 
@@ -39,11 +40,15 @@ interface AdminTableProps<T> {
 function SkeletonRow({ colCount }: { colCount: number }) {
   return (
     <TableRow>
-      {Array.from({ length: colCount }).map((_, i) => (
-        <TableCell key={i}>
-          <div className="h-4 w-full rounded bg-surface-container/20 animate-pulse" />
-        </TableCell>
-      ))}
+      {Array.from({ length: colCount }).map((_, i) => {
+        const widthClass =
+          i === 0 ? 'w-3/4' : i === colCount - 1 ? 'w-20' : i % 2 === 1 ? 'w-2/3' : 'w-1/2';
+        return (
+          <TableCell key={i}>
+            <Skeleton className={`h-4 ${widthClass}`} />
+          </TableCell>
+        );
+      })}
     </TableRow>
   );
 }
@@ -66,9 +71,17 @@ export function AdminTable<T>({
       <div>
         {isLoading ? (
           Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="space-y-2 border-b border-outline p-4 last:border-b-0" aria-hidden="true">
-              <div className="h-4 w-2/3 rounded bg-surface-container/20 animate-pulse" />
-              <div className="h-4 w-full rounded bg-surface-container/20 animate-pulse" />
+            <div key={i} className="space-y-3 border-b border-outline p-4 last:border-b-0" aria-hidden="true">
+              <div className="flex items-center justify-between gap-2">
+                <Skeleton className="h-5 w-1/2" />
+                <Skeleton className="h-6 w-20 rounded-full" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Skeleton className="h-3.5 w-3/4" />
+                <Skeleton className="h-3.5 w-2/3" />
+                <Skeleton className="h-3.5 w-2/3" />
+                <Skeleton className="h-3.5 w-1/2" />
+              </div>
             </div>
           ))
         ) : isError ? (

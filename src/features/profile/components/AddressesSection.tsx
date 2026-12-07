@@ -11,6 +11,7 @@ import { AddressForm } from './AddressForm';
 import { useEditingGuard } from '@/reusable/ui/EditableSection';
 import { getUserAddressesAction, createAddressAction, updateAddressAction, deleteAddressAction } from '@/actions/addressActions';
 import type { CreateAddressDTO } from '@/services/address.service';
+import { ProfileAddressesSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 
 interface AddressRow {
   id: string;
@@ -65,6 +66,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
   const searchParams = useSearchParams();
   const origin = searchParams.get('origin');
   const [addresses, setAddresses] = useState<AddressData[]>(initialAddresses ?? []);
+  const [isLoading, setIsLoading] = useState(!initialAddresses);
   const [viewState, setViewState] = useState<ViewState>('list');
   const guard = useEditingGuard();
   const [editingAddress, setEditingAddress] = useState<AddressData | null>(null);
@@ -91,11 +93,16 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
   useEffect(() => {
     if (initialAddresses) return;
     let active = true;
-    void getUserAddressesAction().then((res) => {
-      if (!active) return;
-      const rows = ((res as { data?: AddressRow[] }).data ?? []).map(fromRow);
-      setAddresses(rows);
-    });
+    void getUserAddressesAction()
+      .then((res) => {
+        if (!active) return;
+        const rows = ((res as { data?: AddressRow[] }).data ?? []).map(fromRow);
+        setAddresses(rows);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -225,6 +232,10 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
       },
     });
   };
+
+  if (isLoading) {
+    return <ProfileAddressesSkeleton />;
+  }
 
   return (
     <div className="w-full flex flex-col">

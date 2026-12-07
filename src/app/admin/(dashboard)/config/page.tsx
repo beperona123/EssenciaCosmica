@@ -8,6 +8,7 @@ import { StoreConfigForm, StoreConfigFormValues } from '@/features/admin/compone
 import { RoughCard } from '@/reusable/ui/RoughCard';
 import { Typography } from '@/reusable/ui/typography';
 import { appToast } from '@/lib/toast';
+import { AdminStoreConfigSkeleton } from '@/reusable/skeleton/AdminSkeletons';
 
 interface StoreConfig {
   cnpj: string;
@@ -93,7 +94,7 @@ export default function StoreConfigPage() {
     }
   };
 
-  if (isLoading) return <div className="h-64 rounded-lg border border-umber bg-surface-container/20 animate-pulse" />;
+  if (isLoading) return <AdminStoreConfigSkeleton />;
   if (isError || !config) {
     return (
       <RoughCard className="p-8 text-center">

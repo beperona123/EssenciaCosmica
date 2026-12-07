@@ -8,6 +8,7 @@ const SUPPORT_WHATSAPP = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '5511999999
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { ListPagination } from '@/reusable/ui/ListPagination';
+import { ProfileOrdersSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 
 interface OrdersSectionProps {
   orders: OrderData[];
@@ -44,11 +45,7 @@ export function OrdersSection({
   };
 
   if (isLoading) {
-    return (
-      <div className="w-full flex flex-col items-center justify-center py-12">
-        <Typography variant="body" color="light-bg">Carregando pedidos...</Typography>
-      </div>
-    );
+    return <ProfileOrdersSkeleton label="Carregando pedidos..." />;
   }
 
   if (orders.length === 0) {

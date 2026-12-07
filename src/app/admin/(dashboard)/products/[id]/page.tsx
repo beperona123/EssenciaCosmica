@@ -12,6 +12,8 @@ import { RoughCard } from '@/reusable/ui/RoughCard';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { appToast } from '@/lib/toast';
+import { AdminProductEditSkeleton } from '@/reusable/skeleton/AdminSkeletons';
+import { Skeleton } from '@/reusable/skeleton/Skeleton';
 import {
   AdminProductDetail,
   fetchAdminProduct,
@@ -81,12 +83,7 @@ export default function EditProductPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <AdminPageHeader title="Carregando..." backHref="/admin/products" />
-        <div className="h-64 rounded-lg bg-surface-container animate-pulse" />
-      </div>
-    );
+    return <AdminProductEditSkeleton />;
   }
 
   if (isError || !product) {
@@ -120,7 +117,18 @@ export default function EditProductPage() {
       {/* Product Form */}
       <RoughCard className="p-4 md:p-8">
         <Typography variant="h3" color="light-bg" className="mb-6 text-umber">Informações do Produto</Typography>
-        <ActiveCategoryGuard>
+        <ActiveCategoryGuard
+          fallback={
+            <div className="space-y-4" aria-hidden="true">
+              {[0, 1, 2, 3].map((idx) => (
+                <div key={idx} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+              ))}
+            </div>
+          }
+        >
           {(categories) => (
             <ProductForm
               categories={withCurrentCategory(categories, product.category)}

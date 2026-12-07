@@ -22,6 +22,7 @@ import { CancelOrderDialog } from '../components/CancelOrderDialog';
 import { PROFILE_PATHS } from '../components/ProfileSidebar';
 import { mapApiOrder, ApiOrder } from '../data/mapApiOrder';
 import { OrderData } from '../schemas/orders.schema';
+import { ProfileOrderDetailSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 
 type LoadState =
   | { kind: 'loading' }
@@ -146,11 +147,7 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
     });
 
   if (state.kind === 'loading') {
-    return (
-      <Typography variant="body" color="light-bg" className="w-full text-center py-12">
-        Carregando pedido...
-      </Typography>
-    );
+    return <ProfileOrderDetailSkeleton label="Carregando pedido..." />;
   }
 
   if (state.kind === 'error') {

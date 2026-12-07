@@ -16,7 +16,7 @@ const SECTIONS = ['/perfil/dados', '/perfil/pedidos', '/perfil/seguranca', '/per
 // landed and the layout is final. Replaces `networkidle`.
 async function waitForLoaded(page: Page): Promise<void> {
   await expect(page.locator('main').filter({ visible: true }).first()).toBeVisible();
-  await expect(page.locator('.animate-pulse')).toHaveCount(0);
+  await expect(page.locator('.animate-pulse, .ec-skeleton')).toHaveCount(0);
 }
 
 async function seedShippedOrder(userId: string, productId: string): Promise<string> {

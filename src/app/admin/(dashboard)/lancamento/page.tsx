@@ -11,6 +11,7 @@ import { Button } from '@/reusable/ui/button';
 import { appToast } from '@/lib/toast';
 import { apiErrorMessage } from '@/lib/httpError';
 import { CheckCircle2, AlertCircle, Rocket, ArrowRight } from 'lucide-react';
+import { AdminLaunchSkeleton } from '@/reusable/skeleton/AdminSkeletons';
 
 interface LaunchChecklist {
   config: boolean;
@@ -123,16 +124,7 @@ export default function AdminLaunchPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <AdminPageHeader title="Lançamento da Loja" />
-        <RoughCard className="p-6">
-          <Typography variant="body" color="light-bg" className="text-umber">
-            Carregando checklist de lançamento...
-          </Typography>
-        </RoughCard>
-      </div>
-    );
+    return <AdminLaunchSkeleton />;
   }
 
   if (isError || !data) {

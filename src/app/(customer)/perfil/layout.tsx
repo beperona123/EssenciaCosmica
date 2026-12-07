@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { Metadata } from 'next';
 import { ProfileShell } from '@/features/profile/pages/ProfileShell';
+import { ProfileShellSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 
 export const metadata: Metadata = {
   title: 'Meu Perfil | Essência Cósmica',
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 export default function ProfileLayout({ children }: { children: React.ReactNode }) {
   return (
     // The shell reads the URL's query (for returnTo), which needs a Suspense boundary.
-    <Suspense>
+    <Suspense fallback={<ProfileShellSkeleton />}>
       <ProfileShell>{children}</ProfileShell>
     </Suspense>
   );

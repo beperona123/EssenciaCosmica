@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import '@/lib/httpClient';
 import Link from 'next/link';
@@ -21,6 +21,10 @@ import { Button } from '@/reusable/ui/button';
 import { Card } from '@/reusable/ui/card';
 import { DateRangePicker, type DateRange$ } from '@/reusable/ui/date-range-picker';
 import { StatusBadge } from '@/features/admin/components/StatusBadge';
+import {
+  AdminDashboardActionSkeleton,
+  AdminDashboardPerfSkeleton,
+} from '@/reusable/skeleton/AdminSkeletons';
 
 interface ActionRequired {
   ordersToShip: number;
@@ -371,17 +375,6 @@ export default function AdminDashboard() {
     [fetchDashboard],
   );
 
-  const skeleton = useMemo(
-    () => (
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-24 rounded-lg border border-umber bg-surface-container/20 animate-pulse" />
-        ))}
-      </div>
-    ),
-    [],
-  );
-
   return (
     <div className="space-y-10">
       <div>
@@ -398,7 +391,7 @@ export default function AdminDashboard() {
         <SectionTitle>Ação necessária</SectionTitle>
 
         {loadingAction ? (
-          skeleton
+          <AdminDashboardActionSkeleton />
         ) : actionError || !action ? (
           <ErrorState
             message="Não foi possível carregar as informações do painel."
@@ -522,11 +515,7 @@ export default function AdminDashboard() {
             onRetry={() => onRangeChange(range)}
           />
         ) : loadingPerf || !perf ? (
-          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="h-20 rounded-lg border border-umber bg-surface-container/20 animate-pulse" />
-            ))}
-          </div>
+          <AdminDashboardPerfSkeleton />
         ) : (
           <>
             <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">

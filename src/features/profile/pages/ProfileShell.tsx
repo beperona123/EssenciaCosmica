@@ -11,6 +11,7 @@ import { EditingGuardProvider, useEditingGuard } from '@/reusable/ui/EditableSec
 import { withReturnTo } from '@/lib/auth/returnTo';
 import { PersonalInfoData } from '../schemas/profile.schema';
 import { getProfileAction } from '@/actions/profileActions';
+import { ProfileShellSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 
 export interface ProfileContextValue {
   profile: PersonalInfoData | null;
@@ -151,13 +152,7 @@ export function ProfileShell({ children }: { children: React.ReactNode }) {
   };
 
   if (isLoading || !isAuthenticated) {
-    return (
-      <main className="flex flex-col min-h-screen">
-        <div className="flex-1 flex items-center justify-center">
-          <Typography variant="body" color="dark-bg">Carregando...</Typography>
-        </div>
-      </main>
-    );
+    return <ProfileShellSkeleton />;
   }
 
   return (

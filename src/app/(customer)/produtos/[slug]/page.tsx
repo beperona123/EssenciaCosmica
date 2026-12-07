@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { ProductDetailPage } from '@/features/products/pages/ProductDetailPage';
 import { ProductNotFound } from '@/features/products/pages/ProductNotFound';
+import { ProductDetailSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 import { publicAppUrl } from '@/lib/env';
 import { isPlausibleProductRef } from '@/lib/products/slug';
 import { getStorefrontProduct } from '@/services/products/storefront-product.service';
@@ -59,7 +60,7 @@ async function ProductPageContent({ params }: PageProps) {
 
 export default function Page({ params }: PageProps) {
   return (
-    <Suspense fallback={<main className="min-h-screen" aria-busy="true" />}>
+    <Suspense fallback={<ProductDetailSkeleton />}>
       <ProductPageContent params={params} />
     </Suspense>
   );

@@ -1,5 +1,5 @@
-import { AdminDetailSkeleton } from '@/reusable/skeleton/AdminSkeletons';
+import { AdminOrderDetailSkeleton } from '@/reusable/skeleton/AdminSkeletons';
 
 export default function AdminOrderDetailLoading() {
-  return <AdminDetailSkeleton label="Carregando pedido" />;
+  return <AdminOrderDetailSkeleton label="Carregando pedido" />;
 }

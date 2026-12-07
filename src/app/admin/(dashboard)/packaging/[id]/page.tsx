@@ -11,6 +11,7 @@ import { PackagingOverridesSection } from '@/features/admin/components/Packaging
 import { RoughCard } from '@/reusable/ui/RoughCard';
 import { Typography } from '@/reusable/ui/typography';
 import { appToast } from '@/lib/toast';
+import { AdminPackagingEditSkeleton } from '@/reusable/skeleton/AdminSkeletons';
 
 interface Product {
   id: string;
@@ -85,7 +86,7 @@ export default function EditPackagingPage() {
     }
   };
 
-  if (isLoading) return <div className="h-64 rounded-lg border border-umber bg-surface-container/20 animate-pulse" />;
+  if (isLoading) return <AdminPackagingEditSkeleton />;
   if (isError || !option) {
     return (
       <RoughCard className="p-8 text-center">

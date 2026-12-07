@@ -12,6 +12,7 @@ import { RoughCard } from '@/reusable/ui/RoughCard';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { appToast } from '@/lib/toast';
+import { AdminBatchEditSkeleton } from '@/reusable/skeleton/AdminSkeletons';
 
 interface Batch {
   id: string;
@@ -105,7 +106,7 @@ export default function EditBatchPage() {
     }
   };
 
-  if (isLoading) return <div className="h-64 rounded-lg border border-umber bg-surface-container/20 animate-pulse" />;
+  if (isLoading) return <AdminBatchEditSkeleton />;
   if (isError || !batch) {
     return (
       <RoughCard className="p-8 text-center">
