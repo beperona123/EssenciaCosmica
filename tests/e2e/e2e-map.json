@@ -42,8 +42,6 @@
     "src/lib/**",
     "src/reusable/**",
     "src/hooks/**",
-    "src/types/**",
-    "src/config/**",
     "scripts/**",
     "public/**",
     "tests/*.ts",
@@ -292,7 +290,6 @@
         "src/app/api/admin/config/**",
         "src/app/api/admin/store/**",
         "src/services/config/**",
-        "src/features/config/**",
         "src/features/admin/components/StoreConfigForm.tsx"
       ],
       "tests": [
@@ -514,7 +511,6 @@
       "paths": [
         "src/features/products/**",
         "src/features/home/**",
-        "src/features/discovery/**",
         "src/app/(customer)/page.tsx",
         "src/app/(customer)/produtos/**"
       ],
@@ -562,6 +558,14 @@
       ],
       "tests": [
         "tests/e2e/e2e-server-keep-alive.e2e.ts"
+      ]
+    },
+    "security-headers": {
+      "paths": [
+        "src/lib/securityHeaders.ts"
+      ],
+      "tests": [
+        "tests/e2e/security-headers.e2e.ts"
       ]
     }
   }

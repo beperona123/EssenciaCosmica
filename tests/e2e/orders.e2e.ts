@@ -153,8 +153,18 @@ test.describe('Order page — links, login and other accounts', () => {
     await expect(page).toHaveURL(/\/login\?returnTo=/);
     expect(new URL(page.url()).searchParams.get('returnTo')).toBe(`/perfil/pedidos/${orderId}`);
 
-    await page.getByPlaceholder('joao@yahoo.com').fill(email);
-    await page.getByPlaceholder('Sua senha').fill(BUYER_PASSWORD);
+    const emailInput = page.getByPlaceholder('joao@yahoo.com');
+    const passwordInput = page.getByPlaceholder('Sua senha');
+    await expect(async () => {
+      await emailInput.click();
+      await emailInput.fill('');
+      await emailInput.pressSequentially(email);
+      await passwordInput.click();
+      await passwordInput.fill('');
+      await passwordInput.pressSequentially(BUYER_PASSWORD);
+      await expect(emailInput).toHaveValue(email);
+      await expect(passwordInput).toHaveValue(BUYER_PASSWORD);
+    }).toPass();
     await page.getByRole('button', { name: 'Entrar' }).click();
     await page.getByTestId('feedback-modal').getByRole('button', { name: 'OK' }).click();
 

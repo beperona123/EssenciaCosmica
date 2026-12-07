@@ -61,11 +61,17 @@ async function signInCustomer(page: Page, request: import('@playwright/test').AP
   expect(res.ok()).toBeTruthy();
 
   await page.goto('/login');
+  const emailInput = page.locator('input[name="email"]');
+  const passwordInput = page.locator('input[name="password"]');
   await expect(async () => {
-    await page.locator('input[name="email"]').fill(email);
-    await page.fill('input[name="password"]', PASSWORD);
-    await expect(page.locator('input[name="email"]')).toHaveValue(email);
-    await expect(page.locator('input[name="password"]')).toHaveValue(PASSWORD);
+    await emailInput.click();
+    await emailInput.fill('');
+    await emailInput.pressSequentially(email);
+    await passwordInput.click();
+    await passwordInput.fill('');
+    await passwordInput.pressSequentially(PASSWORD);
+    await expect(emailInput).toHaveValue(email);
+    await expect(passwordInput).toHaveValue(PASSWORD);
   }).toPass();
   await page.getByRole('button', { name: /entrar/i }).click();
   await expect(page.getByTestId('feedback-modal')).toHaveAttribute('data-type', 'success');
