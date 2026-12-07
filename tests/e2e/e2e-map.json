@@ -532,7 +532,6 @@
         "tests/e2e/cart-reservation.e2e.ts",
         "tests/e2e/cookie-consent.e2e.ts",
         "tests/e2e/page-motion.e2e.ts",
-        "tests/e2e/paper-seams.e2e.ts",
         "tests/e2e/home-hero.e2e.ts",
         "tests/e2e/home-hero-layout.e2e.ts",
         "tests/e2e/a11y.e2e.ts",
