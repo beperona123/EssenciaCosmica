@@ -8,7 +8,7 @@ import { hashPassword } from '../../src/lib/auth/password';
 import { VALID_CPF } from './buyer-fixtures';
 
 /**
- * `harden-storefront-frontend` — `/tarot`, `/tarotconfig` and `/design-editor`
+ * `harden-storefront-frontend` — `/design-editor`
  * are developer tools: a non-admin (signed in or not) gets a 404, an admin gets
  * through. Same treatment `/admin` already has.
  */
@@ -17,7 +17,7 @@ const RUN = crypto.randomUUID().slice(0, 8);
 // No `-`: the /api/auth/register password policy only allows `@$!%*?&` specials.
 const PASSWORD = 'StrongPass123!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
-const DEV_ROUTES = ['/tarot', '/tarotconfig', '/design-editor'];
+const DEV_ROUTES = ['/design-editor'];
 
 async function signInAdmin(page: Page): Promise<void> {
   const email = `devtool-admin-${RUN}-${crypto.randomUUID().slice(0, 8)}@test.com`;

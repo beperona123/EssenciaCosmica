@@ -133,7 +133,7 @@ describe('select-e2e: derived (shared) files', () => {
     JSON.stringify({
       global: ['src/lib/errors.ts', 'src/app/layout.tsx', 'tests/e2e/*.ts'],
       derived: ['src/lib/**', 'src/reusable/**', 'public/**'],
-      ignore: ['**/*.spec.ts', 'src/app/tarot/**'],
+      ignore: ['**/*.spec.ts', 'src/app/design-editor/**'],
       areas: {
         shipping: { paths: ['src/services/shipping/**'], tests: ['tests/e2e/admin-shipping.e2e.ts'] },
         profile: { paths: ['src/features/profile/**'], tests: ['tests/e2e/profile.e2e.ts'] },
@@ -194,7 +194,7 @@ describe('select-e2e: derived (shared) files', () => {
       derive('src/lib/cep.ts', {
         'src/lib/cep.ts': '',
         'src/lib/cep.spec.ts': "import { cep } from './cep';",
-        'src/app/tarot/page.tsx': "import { cep } from '@/lib/cep';",
+        'src/app/design-editor/page.tsx': "import { cep } from '@/lib/cep';",
       }).mode,
     ).toBe('none');
   });

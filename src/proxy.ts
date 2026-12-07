@@ -29,8 +29,7 @@ const PROTECTED_ROUTES = ['/perfil', '/carrinho', '/completar-perfil']; // Adjus
 const ADMIN_ROUTES = ['/admin'];
 // Developer / operator-only tooling. Not part of the storefront: reachable only
 // with a valid ADMIN session, and a non-admin gets a 404 (never a login prompt).
-// `/tarot` also covers `/tarot/config`.
-const DEV_TOOL_ROUTES = ['/tarot', '/tarotconfig', '/design-editor'];
+const DEV_TOOL_ROUTES = ['/design-editor'];
 // Pages only a signed-out visitor needs. A valid session is sent home instead
 // (`google-login-session-handoff` D2) — never prompted to sign out first.
 const GUEST_ONLY_ROUTES = ['/login', '/cadastro'];
@@ -44,7 +43,7 @@ const NOT_FOUND_RENDER_HEADER = 'x-product-not-found-render';
 const CLIENT_IP_HEADERS = ['x-forwarded-for', 'cf-connecting-ip'];
 const ORIGIN_VERIFY_HEADER = 'x-origin-verify';
 const API_PREFIX = '/api';
-const INTERNAL_IMAGE_PREFIXES = ['/images/', '/illustrations/', '/brand/', '/tarot/'] as const;
+const INTERNAL_IMAGE_PREFIXES = ['/images/', '/illustrations/', '/brand/'] as const;
 /**
  * Next.js `next-server` injects only these four socket/server forwarding headers when dispatching an
  * internal `MockedRequest` (`headers: {}`) through `proxy.ts`. Every external HTTP/Cloudflare/Railway

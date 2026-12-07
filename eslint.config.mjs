@@ -34,17 +34,6 @@ const eslintConfig = defineConfig([
     ".claude/skills/**",
     ".cursor/skills/**",
     ".devin/skills/**",
-    // Legacy Three.js/R3F tarot experience being separated from the main product
-    // (see CLAUDE.md "Legacy") — not gated by the lint-quality-gate cleanup for now.
-    "src/app/tarot/**",
-    "src/app/tarotconfig/**",
-    "src/app/api/tarot/**",
-    "src/services/tarot/**",
-    "src/features/discovery/**",
-    "src/features/config/TarotConfigClient.tsx",
-    "src/hooks/useTarotConfig.ts",
-    "src/types/tarotconfigs.d.ts",
-    "src/reusable/three/**",
   ]),
   // `storefront-accessibility` "Storefront code is linted for accessibility":
   // jsx-a11y's recommended rules, as errors, on storefront and shared UI code.
@@ -63,6 +52,18 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-unused-vars": [
         "warn",
         { varsIgnorePattern: "^_", argsIgnorePattern: "^_", ignoreRestSiblings: true },
+      ],
+      // Legacy 3D tarot lives on `archive/tarot`; guard against Three.js/R3F returning to `main`.
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            { name: "three", message: "Three.js was extracted to archive/tarot and must not be imported on main." },
+          ],
+          patterns: [
+            { group: ["@react-three/*"], message: "React Three Fiber was extracted to archive/tarot and must not be imported on main." },
+          ],
+        },
       ],
     },
   },
