@@ -1,6 +1,39 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import React from 'react';
 import { render } from '@testing-library/react';
 import { PageSkeletonShell, Skeleton, SkeletonText } from './Skeleton';
+import {
+  CartPageSkeleton,
+  ProductDetailSkeleton,
+  ProductsPageSkeleton,
+  ProfileAddressesSkeleton,
+  ProfileDataSkeleton,
+  ProfileOrderDetailSkeleton,
+  ProfileOrdersSkeleton,
+  ProfileShellSkeleton,
+} from './CustomerSkeletons';
+import {
+  AdminBatchEditSkeleton,
+  AdminFormPageSkeleton,
+  AdminLaunchSkeleton,
+  AdminOrderDetailSkeleton,
+  AdminPackagingEditSkeleton,
+  AdminProductEditSkeleton,
+  AdminProductsListSkeleton,
+  AdminStoreConfigSkeleton,
+  AdminUserDetailSkeleton,
+} from './AdminSkeletons';
+
+function walkDir(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkDir(full));
+    else out.push(full);
+  }
+  return out;
+}
 
 describe('Skeleton primitives', () => {
   it('renders an aria-hidden shimmer block using semantic classes', () => {
@@ -32,6 +65,57 @@ describe('Skeleton primitives', () => {
       </PageSkeletonShell>,
     );
     const status = getByRole('status', { name: 'Carregando catálogo' });
+    expect(status.getAttribute('aria-busy')).toBe('true');
+    expect(status.hasAttribute('data-route-skeleton')).toBe(true);
+  });
+});
+
+describe('Route loading.tsx isolation guard', () => {
+  it('never places loading.tsx in a route folder that has descendant page routes', () => {
+    const appDir = path.join(process.cwd(), 'src', 'app');
+    const allFiles = walkDir(appDir);
+    const loadingFiles = allFiles.filter((f) => path.basename(f) === 'loading.tsx');
+
+    const leaking: string[] = [];
+    for (const loadingFile of loadingFiles) {
+      const folder = path.dirname(loadingFile);
+      const hasDescendantPage = allFiles.some(
+        (f) =>
+          path.basename(f) === 'page.tsx' &&
+          f.startsWith(folder + path.sep) &&
+          path.dirname(f) !== folder,
+      );
+      if (hasDescendantPage) {
+        leaking.push(path.relative(process.cwd(), loadingFile));
+      }
+    }
+
+    expect(leaking).toEqual([]);
+  });
+});
+
+describe('Page skeletons smoke render', () => {
+  it.each([
+    ['ProductsPageSkeleton', ProductsPageSkeleton],
+    ['ProductDetailSkeleton', ProductDetailSkeleton],
+    ['CartPageSkeleton', CartPageSkeleton],
+    ['ProfileShellSkeleton', ProfileShellSkeleton],
+    ['ProfileDataSkeleton', ProfileDataSkeleton],
+    ['ProfileAddressesSkeleton', ProfileAddressesSkeleton],
+    ['ProfileOrdersSkeleton', ProfileOrdersSkeleton],
+    ['ProfileOrderDetailSkeleton', ProfileOrderDetailSkeleton],
+    ['AdminProductsListSkeleton', AdminProductsListSkeleton],
+    ['AdminOrderDetailSkeleton', AdminOrderDetailSkeleton],
+    ['AdminProductEditSkeleton', AdminProductEditSkeleton],
+    ['AdminFormPageSkeleton', AdminFormPageSkeleton],
+    ['AdminUserDetailSkeleton', AdminUserDetailSkeleton],
+    ['AdminBatchEditSkeleton', AdminBatchEditSkeleton],
+    ['AdminPackagingEditSkeleton', AdminPackagingEditSkeleton],
+    ['AdminStoreConfigSkeleton', AdminStoreConfigSkeleton],
+    ['AdminLaunchSkeleton', AdminLaunchSkeleton],
+  ])('%s renders an accessible route skeleton landmark', (_name, Component) => {
+    const { getByRole } = render(<Component />);
+    const status = getByRole('status');
     expect(status.getAttribute('aria-busy')).toBe('true');
     expect(status.hasAttribute('data-route-skeleton')).toBe(true);
   });
