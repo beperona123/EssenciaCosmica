@@ -520,7 +520,7 @@ describe('proxy route gating', () => {
 
     it('static files never trigger a refresh', async () => {
       global.fetch = jest.fn() as unknown as typeof fetch;
-      const res = (await proxy(makeRequest('/images/ref_frame_final_mobile.png', { refreshToken: 'r' }))) as unknown as NextRes;
+      const res = (await proxy(makeRequest('/images/hero_desejo_desktop.webp', { refreshToken: 'r' }))) as unknown as NextRes;
       expect(res.kind).toBe('next');
       expect(global.fetch).not.toHaveBeenCalled();
     });

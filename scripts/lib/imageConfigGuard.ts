@@ -13,7 +13,7 @@ export const PER_FILE_BUDGET_BYTES = 500 * 1024;
  * Ceiling for everything under `public/` (outside `tarot/`). Set just above the measured total at
  * implementation time (2026-12-06, see PR body); lower it whenever the allowlist below shrinks.
  */
-export const PUBLIC_TOTAL_CEILING_BYTES = 27_500_000;
+export const PUBLIC_TOTAL_CEILING_BYTES = 12_000_000;
 
 const REASON_SHRINK = 'oversized at 2026-12-06; re-encode needs Visual: check QA. Follow-up: public-image-weight-shrink.';
 /**
@@ -21,16 +21,9 @@ const REASON_SHRINK = 'oversized at 2026-12-06; re-encode needs Visual: check QA
  * longer exists or is back under budget, and new oversized files are not added here, they fail.
  */
 export const OVERSIZED_ALLOWLIST: Record<string, string> = {
-  'images/ref_frame_final_mobile.png': `design reference frame, only named in proxy.spec; ${REASON_SHRINK}`,
   'illustrations/snakes_v1.png': `used by FoundersSection; ${REASON_SHRINK}`,
   'images/bernardo_home.jpeg': `used by FoundersSection; ${REASON_SHRINK}`,
   'images/juliana_home.jpeg': `used by FoundersSection; ${REASON_SHRINK}`,
-  'images/main_background_with_logo.png': `no reference in src; delete or ${REASON_SHRINK}`,
-  'images/bottom_paper_v2.png': `no reference in src; delete or ${REASON_SHRINK}`,
-  'images/main_bottom_v2.png': `no reference in src; delete or ${REASON_SHRINK}`,
-  'images/ref_frame_final.png': `design reference frame, only named in proxy.spec; ${REASON_SHRINK}`,
-  'images/top_paper_v2.png': `no reference in src; delete or ${REASON_SHRINK}`,
-  'images/top_paper_v3.png': `no reference in src; delete or ${REASON_SHRINK}`,
 };
 
 /**
