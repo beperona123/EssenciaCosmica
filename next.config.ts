@@ -80,6 +80,7 @@ const nextConfig: NextConfig = {
     // Next 16.4 removed `turbopackMemoryLimit`. Turbopack (Rust) now bounds its own native memory
     // by evicting it after a snapshot when the system is under pressure (dev sessions).
     turbopackMemoryEviction: 'auto',
+    viewTransition: true,
   },
   // Next.js 16 Cache Components ('use cache', cacheTag, cacheLife).
   // Request-time fill for dynamic data, tag-based invalidation, and React Activity.
