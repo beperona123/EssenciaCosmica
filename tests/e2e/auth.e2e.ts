@@ -225,8 +225,13 @@ test.describe('Authentication Flows', () => {
       await emailInput.clear();
       // Unique per run: login is limited to 5 attempts per e-mail per 15 min, so a fixed address
       // turns into 429 on the 6th run inside that window (repeat runs, back-to-back gates).
-      await emailInput.fill(`wrong-${crypto.randomUUID().slice(0, 8)}@test.com`);
-      await page.fill('input[name="password"]', 'WrongPassword123!');
+      const wrongEmail = `wrong-${crypto.randomUUID().slice(0, 8)}@test.com`;
+      await expect(async () => {
+        await emailInput.fill(wrongEmail);
+        await page.fill('input[name="password"]', 'WrongPassword123!');
+        await expect(emailInput).toHaveValue(wrongEmail);
+        await expect(page.locator('input[name="password"]')).toHaveValue('WrongPassword123!');
+      }).toPass();
       
       const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/login') && res.request().method() === 'POST');
       await page.getByRole('button', { name: /entrar/i }).click();
