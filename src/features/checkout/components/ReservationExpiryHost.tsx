@@ -6,7 +6,6 @@ import '@/lib/httpClient';
 import { usePathname, useRouter } from 'next/navigation';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { Typography } from '@/reusable/ui/typography';
-import { useOptionalTransition } from '@/reusable/providers/TransitionProvider';
 import { useCartStore, type PendingOrder } from '@/store/useCartStore';
 import { useCartReservations, type ReserveAgainChange } from '../hooks/useCartReservations';
 import { useIsPixScreenOpen } from '../hooks/usePixScreen';
@@ -55,7 +54,6 @@ function changeLine(change: ReserveAgainChange): string {
  */
 export function ReservationExpiryHost() {
   const router = useRouter();
-  const transition = useOptionalTransition();
   const pathname = usePathname();
   const isCheckoutRoute = pathname === '/carrinho' || (pathname ? pathname.startsWith('/carrinho') : false);
   const { status, ttlSeconds, reserveAgain, lastOutcome, dismissOutcome, refresh, expiryReason } = useCartReservations();
@@ -221,11 +219,7 @@ export function ReservationExpiryHost() {
         message="Todos os itens do seu carrinho foram reservados ou comprados por outras pessoas."
         onConfirm={() => {
           dismissOutcome();
-          if (transition) {
-            void transition.navigate('/');
-          } else {
-            router.push('/');
-          }
+          router.push('/');
         }}
         confirmText="Voltar para a loja"
         type="info"

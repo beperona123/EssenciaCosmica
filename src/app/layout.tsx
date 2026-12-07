@@ -27,10 +27,9 @@ import { Toaster } from "@/reusable/ui/sonner";
 import { Footer } from "@/reusable/layout/Footer";
 import { HideOnAdminRoute } from "@/reusable/layout/HideOnAdminRoute";
 import { AuthProvider } from "@/features/auth/providers/AuthProvider";
-import { TransitionProvider } from "@/reusable/providers/TransitionProvider";
-import { PageTransitionOverlay } from "@/reusable/layout/PageTransitionOverlay";
 import { RemotePreviewDebugConsole } from "@/reusable/providers/RemotePreviewDebugConsole";
-import { CookieConsentGate } from "@/features/consent/components/CookieConsentGate";
+import { CookieConsentBanner } from "@/features/consent/components/CookieConsentBanner";
+import { CONSENT_PREPAINT_SCRIPT } from "@/features/consent/consentCookie";
 
 export default function RootLayout({
   children,
@@ -41,32 +40,32 @@ export default function RootLayout({
     <html
       lang="pt-BR"
       className={`${cinzelDecorative.variable} ${geist.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: CONSENT_PREPAINT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">
         <MotionProvider>
           <DesignSystemProvider>
             <Suspense fallback={null}>
               <AuthProvider>
-                <TransitionProvider>
-                  <PageTransitionOverlay />
-                  <div className="flex flex-col min-h-screen">
-                    {children}
-                    {/* The footer reads the store config per request, so it sits in its own boundary
-                        instead of turning the whole page above it into a streamed hole. */}
-                    <Suspense fallback={null}>
-                      <HideOnAdminRoute>
-                        <Footer />
-                      </HideOnAdminRoute>
-                    </Suspense>
-                  </div>
-                </TransitionProvider>
+                <div className="flex flex-col min-h-screen">
+                  {children}
+                  {/* The footer reads the store config per request, so it sits in its own boundary
+                      instead of turning the whole page above it into a streamed hole. */}
+                  <Suspense fallback={null}>
+                    <HideOnAdminRoute>
+                      <Footer />
+                    </HideOnAdminRoute>
+                  </Suspense>
+                </div>
               </AuthProvider>
             </Suspense>
           </DesignSystemProvider>
-          {/* Reads the request cookies and the URL: without this boundary dynamic routes cannot be prerendered. */}
-          <Suspense fallback={null}>
-            <CookieConsentGate />
-          </Suspense>
+          {/* Rendered in the static shell so first-time visitors paint it with FCP (no Suspense reveal delay);
+              the pre-paint script in <head> hides it before paint when valid consent exists. */}
+          <CookieConsentBanner />
           <Toaster />
           <RemotePreviewDebugConsole enabled={process.env.REMOTE_PREVIEW_MODE === '1'} />
         </MotionProvider>

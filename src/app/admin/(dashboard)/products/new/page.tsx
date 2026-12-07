@@ -8,6 +8,7 @@ import { ActiveCategoryGuard } from '@/features/admin/components/ActiveCategoryG
 import { RoughCard } from '@/reusable/ui/RoughCard';
 import { appToast } from '@/lib/toast';
 import { createAdminProduct } from '@/features/admin/hooks/useAdminProducts';
+import { Skeleton } from '@/reusable/skeleton/Skeleton';
 
 export default function NewProductPage() {
   const router = useRouter();
@@ -46,7 +47,24 @@ export default function NewProductPage() {
       />
 
       <RoughCard className="p-4 md:p-8">
-        <ActiveCategoryGuard>
+        <ActiveCategoryGuard
+          fallback={
+            <div className="space-y-5" aria-hidden="true">
+              {[0, 1, 2, 3].map((idx) => (
+                <div key={idx} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-28" />
+                    <Skeleton className="h-10 w-full" />
+                  </div>
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-10 w-full" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          }
+        >
           {(categories) => (
             <ProductForm
               key={formKey}

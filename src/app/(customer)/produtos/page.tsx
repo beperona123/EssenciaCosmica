@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { ProductsPage } from '@/features/products/pages/ProductsPage';
+import { ProductsPageSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 import { listStorefrontProducts } from '@/services/products/storefront-product.service';
 
 export const metadata = {
@@ -18,7 +19,7 @@ async function ProductsPageContent() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<main className="min-h-screen" aria-busy="true" />}>
+    <Suspense fallback={<ProductsPageSkeleton />}>
       <ProductsPageContent />
     </Suspense>
   );

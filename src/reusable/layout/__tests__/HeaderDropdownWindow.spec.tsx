@@ -22,10 +22,6 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn() }),
 }));
 
-jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>
-}));
-
 describe('HeaderDropdownWindow Layout Tests', () => {
   it('should wrap a long product name inside the fixed-width cart panel instead of widening it', () => {
     // Configura o mock do carrinho com um nome longo

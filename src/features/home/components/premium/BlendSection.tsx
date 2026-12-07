@@ -3,7 +3,7 @@ import { AfterLoad } from "./AfterLoadGrain";
 import { ArrowRight } from "lucide-react";
 import { Typography } from "@/reusable/ui/typography";
 import { buttonVariants } from "@/reusable/ui/button";
-import { TransitionLink as Link } from "@/reusable/ui/TransitionLink";
+import Link from "next/link";
 import { ImageReveal, Reveal } from "./motion";
 
 // DRAFT COPY (experiment): one sensory line per note, for the owner to rewrite.

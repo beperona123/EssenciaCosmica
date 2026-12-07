@@ -3,7 +3,6 @@
 import axios from 'axios';
 import '@/lib/httpClient';
 import React, { useState } from 'react';
-import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { CartItemList } from '../components/CartItemList';
@@ -24,34 +23,28 @@ import { useOrderQuote } from '../hooks/useOrderQuote';
 import { quotedUnitPrices } from '../lib/priceChanges';
 import { useCartStore, type PendingOrder } from '@/store/useCartStore';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
-import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
-import { useOptionalTransition, useTransitionReady } from '@/reusable/providers/TransitionProvider';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 export function CartPage() {
   const { items, setIsCheckoutFlow, setPendingOrder, clearPendingOrder, resolvePendingOrder } = useCartStore();
   const { isAuthenticated } = useAuth();
-  const { status: reservationStatus, refresh } = useCartReservations();
+  const { refresh } = useCartReservations();
   const quote = useOrderQuote(isAuthenticated);
   const router = useRouter();
-  const transition = useOptionalTransition();
   const [pixOrderId, setPixOrderId] = useState<string | null>(null);
   const [isClosingPix, setIsClosingPix] = useState(false);
   // True once the buyer left for the order page with the Pix modal open.
   const [hasLeftForOrder, setHasLeftForOrder] = useState(false);
 
-  useTransitionReady(reservationStatus !== 'loading');
-
   // Leaving for the order page unmounts the Pix modal instead of closing it.
   // With `cacheComponents`, Next keeps this route alive in a hidden <Activity>,
   // where effects (and so the modal's exit animation) never run: a closing
   // modal would stay mounted and come back, stale, when the buyer returns to
-  // /carrinho. It goes once the rising curtain has covered the page (before that, the
-  // emptied cart would show under it), and stays gone until a new order opens it.
-  const isPixModalMounted = !hasLeftForOrder && !(isClosingPix && transition?.isCurtainCovered);
+  // /carrinho.
+  const isPixModalMounted = !hasLeftForOrder;
 
-  const navigateTo = (href: string) =>
-    transition ? transition.navigate(href) : Promise.resolve(router.push(href));
+  const navigateTo = (href: string) => Promise.resolve(router.push(href));
 
   const isEmpty = items.length === 0;
 
@@ -120,8 +113,6 @@ export function CartPage() {
 
   return (
     <main className="min-h-screen relative">
-      <PublicHeader />
-
       <div className="w-full pt-[20vh] pb-3 lg:pb-12 flex flex-col items-center justify-center gap-8">
         <Typography variant="h1" color="light-bg">
           Meu Carrinho

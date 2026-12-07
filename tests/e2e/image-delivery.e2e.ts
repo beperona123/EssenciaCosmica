@@ -124,27 +124,49 @@ async function newStorefrontContext(browser: Browser, profile: ViewportProfile, 
   return context;
 }
 
+/** Waits for one browser idle tick (`onAfterLoad` mounts below-the-fold images on `requestIdleCallback`). */
+async function waitForAfterLoadMount(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(() => requestAnimationFrame(() => resolve()), { timeout: 2500 });
+        } else {
+          setTimeout(resolve, 250);
+        }
+      }),
+  );
+}
+
 /** Scrolls to the bottom in viewport steps, letting every `<img>` that came into view settle, so `loading="lazy"` images load. */
 async function scrollThroughPage(page: Page): Promise<void> {
-  const step = Math.floor(page.viewportSize()!.height * 0.8);
-  for (let index = 0; index < SCROLL_STEP_LIMIT; index += 1) {
-    await page.evaluate((top) => window.scrollTo(0, top), index * step);
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          Array.from(document.querySelectorAll('img'))
-            .filter((img) => {
-              const box = img.getBoundingClientRect();
-              const own = new URL(img.currentSrc || img.getAttribute('src') || '', document.baseURI).origin === window.location.origin;
-              return own && img.getClientRects().length > 0 && box.bottom > 0 && box.top < window.innerHeight;
-            })
-            .every((img) => img.complete),
-        ),
-      )
-      .toBe(true);
-    const atEnd = await page.evaluate(() => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2);
-    if (atEnd) return;
-  }
+  await waitForAfterLoadMount(page);
+  const pass = async (): Promise<number> => {
+    const step = Math.floor(page.viewportSize()!.height * 0.8);
+    for (let index = 0; index < SCROLL_STEP_LIMIT; index += 1) {
+      await page.evaluate((top) => window.scrollTo(0, top), index * step);
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            Array.from(document.querySelectorAll('img'))
+              .filter((img) => {
+                const box = img.getBoundingClientRect();
+                const own = new URL(img.currentSrc || img.getAttribute('src') || '', document.baseURI).origin === window.location.origin;
+                return own && img.getClientRects().length > 0 && box.bottom > 0 && box.top < window.innerHeight;
+              })
+              .every((img) => img.complete),
+          ),
+        )
+        .toBe(true);
+      const atEnd = await page.evaluate(() => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2);
+      if (atEnd) break;
+    }
+    return page.evaluate(() => document.querySelectorAll('img').length);
+  };
+  const before = await page.evaluate(() => document.querySelectorAll('img').length);
+  const after = await pass();
+  // If `AfterLoad` mounted additional below-the-fold images mid-scroll, sweep once more so they load too.
+  if (after > before) await pass();
 }
 
 /** Every `<img>` the layout renders (not only the ones on screen), as the checks see it. */
@@ -160,6 +182,8 @@ function readImages(page: Page) {
     };
     return Array.from(document.querySelectorAll('img')).filter(own).map((img) => ({
       src: img.currentSrc || img.getAttribute('src') || '',
+      // The actual candidate Chrome selected from `srcset` (empty when a lazy image never started fetching).
+      currentSrc: img.currentSrc || '',
       alt: img.alt || '',
       // `display: none` images (the other breakpoint's art) never load and are not a defect; neither is a
       // lazy image the browser never had a reason to fetch (it never came near the viewport, e.g. a closed menu).
@@ -189,7 +213,11 @@ async function expectImagesDelivered(page: Page, watch: ImageWatch, label: strin
     )
     .toBe('');
   // Budget from the width the image is drawn at: a cover-cropped photo needs more than its box width.
-  const drawn = (await readImages(page)).map((img) => ({ ...img, cssWidth: renderedImageWidth(img) }));
+  // Check only rendered images that actually selected a `currentSrc`; an unloaded lazy image's `src`
+  // attribute is always Next's largest fallback (`w=3840`), not a width Chrome requested.
+  const drawn = (await readImages(page))
+    .filter((img) => img.visible && img.currentSrc !== '')
+    .map((img) => ({ ...img, src: img.currentSrc, cssWidth: renderedImageWidth(img) }));
   const oversized = findOversizedImages(drawn);
   expect(
     oversized.map((img) => `${img.src} asks w=${img.requestedWidth}, its box needs at most ${img.budget}`),

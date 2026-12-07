@@ -7,7 +7,7 @@ import { productHref } from "@/features/products/lib/productHref";
 import { heroStockCopy } from "@/features/home/components/HeroProductCta";
 import { Typography } from "@/reusable/ui/typography";
 import { buttonVariants } from "@/reusable/ui/button";
-import { TransitionLink as Link } from "@/reusable/ui/TransitionLink";
+import Link from "next/link";
 import { ManifestoSection } from "./ManifestoSection";
 import { BlendSection } from "./BlendSection";
 import { RitualSection } from "./RitualSection";

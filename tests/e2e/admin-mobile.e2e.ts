@@ -65,7 +65,7 @@ async function signIn(page: Page, email: string): Promise<void> {
 // pages); none left means the data landed and the layout is final. Replaces `networkidle`.
 async function waitForLoaded(page: Page): Promise<void> {
   await expect(page.locator('main').filter({ visible: true }).first()).toBeVisible();
-  await expect(page.locator('.animate-pulse')).toHaveCount(0);
+  await expect(page.locator('.animate-pulse, .ec-skeleton')).toHaveCount(0);
 }
 
 async function stillAnimations(page: Page): Promise<void> {

@@ -17,12 +17,12 @@ import { rebuyOrder } from '@/features/checkout/lib/rebuyOrder';
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
-import { useOptionalTransition, useTransitionReady } from '@/reusable/providers/TransitionProvider';
 import { OrderDetailsSection } from '../components/OrderDetailsSection';
 import { CancelOrderDialog } from '../components/CancelOrderDialog';
 import { PROFILE_PATHS } from '../components/ProfileSidebar';
 import { mapApiOrder, ApiOrder } from '../data/mapApiOrder';
 import { OrderData } from '../schemas/orders.schema';
+import { ProfileOrderDetailSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 
 type LoadState =
   | { kind: 'loading' }
@@ -61,20 +61,14 @@ function PaymentOutcome({
  */
 export function ProfileOrderPage({ orderId }: { orderId: string }) {
   const router = useRouter();
-  const transition = useOptionalTransition();
   const { logout } = useAuth();
   const [state, setState] = React.useState<LoadState>({ kind: 'loading' });
-  useTransitionReady(state.kind !== 'loading');
 
   const navigateTo = React.useCallback(
     (href: string) => {
-      if (transition) {
-        void transition.navigate(href);
-      } else {
-        router.push(href);
-      }
+      router.push(href);
     },
-    [transition, router],
+    [router],
   );
   // A failed charge request shows a retry; each retry mounts a fresh panel.
   const [chargeFailed, setChargeFailed] = React.useState(false);
@@ -153,11 +147,7 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
     });
 
   if (state.kind === 'loading') {
-    return (
-      <Typography variant="body" color="light-bg" className="w-full text-center py-12">
-        Carregando pedido...
-      </Typography>
-    );
+    return <ProfileOrderDetailSkeleton label="Carregando pedido..." />;
   }
 
   if (state.kind === 'error') {

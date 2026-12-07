@@ -10,6 +10,7 @@ import { PromotionForm, PromotionFormValues } from '@/features/admin/components/
 import { RoughCard } from '@/reusable/ui/RoughCard';
 import { Typography } from '@/reusable/ui/typography';
 import { appToast } from '@/lib/toast';
+import { AdminFormPageSkeleton } from '@/reusable/skeleton/AdminSkeletons';
 
 interface Promotion {
   id: string;
@@ -80,7 +81,7 @@ export default function EditPromotionPage() {
     }
   };
 
-  if (isLoading) return <div className="h-64 rounded-lg border border-umber bg-surface-container/20 animate-pulse" />;
+  if (isLoading) return <AdminFormPageSkeleton label="Carregando promoção" />;
   if (!promotion) {
     return (
       <RoughCard className="p-8 text-center">

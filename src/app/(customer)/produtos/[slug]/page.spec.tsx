@@ -15,6 +15,7 @@ jest.mock('@/features/products/pages/ProductDetailPage', () => ({ ProductDetailP
 
 import Page, { generateMetadata } from './page';
 import { ProductNotFound } from '@/features/products/pages/ProductNotFound';
+import { ProductDetailSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 
 const detail = (over: Record<string, unknown> = {}) => ({
   id: 'p1',
@@ -42,6 +43,7 @@ describe('/produtos/[slug] server page', () => {
     const reqParams = params('desejo');
     const el = Page(reqParams);
     expect(el.type).toBe(Suspense);
+    expect(el.props.fallback.type).toBe(ProductDetailSkeleton);
     expect(el.props.children.props.params).toBe(reqParams.params);
     expect(getStorefrontProduct).not.toHaveBeenCalled();
   });

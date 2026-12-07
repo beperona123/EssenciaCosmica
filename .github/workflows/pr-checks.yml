@@ -1,9 +1,11 @@
 name: PR checks
 
 # The visible, advisory second check on every pull request (openspec ci-green-and-pr-checks):
-# lint, typecheck and unit tests. It is NOT the merge gate: `npm run pr:gate` still is (it also
-# runs migrations on an empty DB, integration, build and the selected e2e specs; see the
-# pr-workflow skill, step 6). The full gate runs weekly and by hand in ci-cd.yml.
+# lint, typecheck and unit tests, in ONE job so each push bills one runner instead of four
+# (fix-ci-env-test-stale-storage-vars; revisit if the repo goes public). It is NOT the merge
+# gate: `npm run pr:gate` still is (it also runs migrations on an empty DB, integration, build
+# and the selected e2e specs; see the pr-workflow skill, step 6). The full gate runs weekly and
+# by hand in ci-cd.yml.
 on:
   pull_request:
     # Docs-only and OpenSpec-only changes have nothing to lint, typecheck or unit test.
@@ -26,11 +28,10 @@ defaults:
     shell: bash
 
 jobs:
-  # Installs once and saves the node_modules cache; the three checks below restore it.
-  install:
-    name: Install
+  pr-checks:
+    name: PR checks
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     container: node:22-bookworm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,69 +39,21 @@ jobs:
       - name: Trust the workspace for git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
+      # The committed fake-value test env (no secret). `.env.test` is gitignored, and
+      # `dotenv -e .env.test` silently loads nothing when it is absent.
+      - name: Write .env.test from .env.ci
+        run: cp .env.ci .env.test
+
+      # On a cache miss this runs `npm ci` and saves node_modules for the next run.
       - uses: ./.github/actions/install-deps
         with:
           save: 'true'
 
-  lint:
-    name: Lint
-    needs: install
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    container: node:22-bookworm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Trust the workspace for git
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      - uses: ./.github/actions/provision-env-test
-        with:
-          env-test-file: ${{ secrets.ENV_TEST_FILE }}
-
-      - uses: ./.github/actions/install-deps
-
       - name: Lint
         run: npm run lint -- --max-warnings 0
 
-  typecheck:
-    name: Typecheck
-    needs: install
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    container: node:22-bookworm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Trust the workspace for git
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      - uses: ./.github/actions/provision-env-test
-        with:
-          env-test-file: ${{ secrets.ENV_TEST_FILE }}
-
-      - uses: ./.github/actions/install-deps
-
       - name: Typecheck
         run: npm run typecheck
-
-  unit:
-    name: Unit tests
-    needs: install
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    container: node:22-bookworm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Trust the workspace for git
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      - uses: ./.github/actions/provision-env-test
-        with:
-          env-test-file: ${{ secrets.ENV_TEST_FILE }}
-
-      - uses: ./.github/actions/install-deps
 
       - name: Unit tests
         run: npm run test:unit

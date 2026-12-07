@@ -25,6 +25,7 @@ import { ExternalDispatchForm } from '@/features/admin/components/ExternalDispat
 import { Input } from '@/reusable/ui/input';
 import { CorrectedAddressFields, EMPTY_CORRECTED_ADDRESS, type CorrectedAddressForm } from '@/features/admin/components/CorrectedAddressFields';
 import { isUf } from '@/lib/constants/brazilian-states';
+import { AdminOrderDetailSkeleton } from '@/reusable/skeleton/AdminSkeletons';
 
 interface OrderItem {
   id: string;
@@ -365,7 +366,7 @@ export default function OrderDetailPage() {
     }
   };
 
-  if (isLoading) return <div className="h-64 rounded-lg border border-umber bg-surface-container/20 animate-pulse" />;
+  if (isLoading) return <AdminOrderDetailSkeleton />;
   if (!order) {
     return (
       <Card className="border-umber bg-surface p-8 text-center">

@@ -5,11 +5,6 @@ import type { StorefrontProduct } from '../hooks/useProducts';
 
 jest.mock('@/reusable/layout/PublicHeader', () => ({ PublicHeader: () => null }));
 jest.mock('@/reusable/layout/Footer', () => ({ Footer: () => null }));
-jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ href, children }: { href: string; children: React.ReactNode }) => (
-    <a href={href}>{children}</a>
-  ),
-}));
 jest.mock('framer-motion', () => {
   const Div = (props: React.ComponentPropsWithoutRef<'div'>) => <div {...props} />;
   // Test-only mock standing in for framer-motion's `motion.img`, not real UI —

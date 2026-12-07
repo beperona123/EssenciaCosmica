@@ -9,11 +9,6 @@ jest.mock('@/store/useCartStore');
 jest.mock('@/features/checkout/hooks/useCartReservations');
 const mockToastLimit = jest.fn();
 jest.mock('@/lib/toast', () => ({ appToast: { productLimit: () => mockToastLimit() } }));
-jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ children, href, onClick }: { children: React.ReactNode; href: string; onClick?: () => void }) => (
-    <a href={href} onClick={(e) => { e.preventDefault(); onClick?.(); }}>{children}</a>
-  ),
-}));
 jest.mock('framer-motion', () => {
   const Div = ({
     initial: _i, animate: _a, exit: _e, transition: _t, drag: _d, dragListener: _dl, dragControls: _dctl, dragConstraints: _dc, dragElastic: _de, onDragEnd: _ode, ...props

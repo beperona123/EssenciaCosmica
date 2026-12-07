@@ -9,6 +9,7 @@ import type { CategoryOption } from '@/features/admin/components/ProductForm';
 
 interface ActiveCategoryGuardProps {
   children: (categories: CategoryOption[]) => React.ReactNode;
+  fallback?: React.ReactNode;
 }
 
 type GuardState =
@@ -24,7 +25,7 @@ type GuardState =
  * create/edit form, which would have no valid category to offer, is not shown.
  * Otherwise it hands the active categories to its children (the form's select).
  */
-export function ActiveCategoryGuard({ children }: ActiveCategoryGuardProps) {
+export function ActiveCategoryGuard({ children, fallback }: ActiveCategoryGuardProps) {
   const router = useRouter();
   const [state, setState] = useState<GuardState>({ status: 'loading' });
 
@@ -45,6 +46,7 @@ export function ActiveCategoryGuard({ children }: ActiveCategoryGuardProps) {
   }, [load]);
 
   if (state.status === 'loading') {
+    if (fallback) return <>{fallback}</>;
     return (
       <Typography variant="body" color="light-bg" className="text-umber/75">
         Carregando categorias...

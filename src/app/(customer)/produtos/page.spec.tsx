@@ -9,6 +9,7 @@ jest.mock('next/server', () => ({ connection: () => connection() }));
 jest.mock('@/features/products/pages/ProductsPage', () => ({ ProductsPage: () => null }));
 
 import Page from './page';
+import { ProductsPageSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 
 async function renderContent() {
   const shell = Page();
@@ -24,6 +25,7 @@ describe('/produtos server page', () => {
   it('streams connection() and runtime catalog read inside a <Suspense> boundary', () => {
     const el = Page();
     expect(el.type).toBe(Suspense);
+    expect(el.props.fallback.type).toBe(ProductsPageSkeleton);
     expect(connection).not.toHaveBeenCalled();
     expect(listStorefrontProducts).not.toHaveBeenCalled();
   });

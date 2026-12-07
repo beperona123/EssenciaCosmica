@@ -8,20 +8,9 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
 }));
 
-const navigate = jest.fn().mockResolvedValue(undefined);
-jest.mock('@/reusable/providers/TransitionProvider', () => ({
-  useOptionalTransition: () => ({ navigate, showOverlay: false, pendingHref: null }),
-  useTransitionReady: jest.fn(),
-}));
-
 jest.mock('@/reusable/layout/PublicHeader', () => ({ PublicHeader: () => null }));
 jest.mock('@/reusable/ui/RoughCard', () => ({
   RoughCard: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
-jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ href, children }: { href: string; children: React.ReactNode }) => (
-    <a href={href}>{children}</a>
-  ),
 }));
 jest.mock('framer-motion', () => {
   const Div = (props: React.ComponentPropsWithoutRef<'div'>) => <div {...props} />;
@@ -134,7 +123,7 @@ describe('ProductDetailPage per-product limit (cart-product-limit-feedback)', ()
 
     fireEvent.click(screen.getAllByRole('button', { name: /comprar agora/i })[0]);
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/carrinho'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/carrinho', { transitionTypes: ['forward'] }));
     expect(reserve).toHaveBeenCalledWith({ productId: 'prod-1', quantity: 5 });
     expect(addItem).not.toHaveBeenCalled();
     expect(toastProductLimit).not.toHaveBeenCalled();
@@ -195,36 +184,34 @@ describe('ProductDetailPage add-to-cart reservation', () => {
     expect(updateQuantity).not.toHaveBeenCalled();
   });
 
-  it('routes to the cart through TransitionProvider after "Comprar agora" when something is reserved', async () => {
+  it('routes to the cart with forward transition type after "Comprar agora" when something is reserved', async () => {
     reserve.mockResolvedValue({ batchId: 'b1', granted: 1, requested: 1, expiresAt: 'x', shortfall: 0 });
     await renderLoaded(baseProduct());
 
     fireEvent.click(screen.getAllByRole('button', { name: /comprar agora/i })[0]);
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/carrinho'));
-    expect(push).not.toHaveBeenCalled();
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/carrinho', { transitionTypes: ['forward'] }));
   });
 
-  it('keeps "Comprar agora" in pending state until cart navigation settles, and double-click makes one reservation', async () => {
-    let resolveNav!: () => void;
-    navigate.mockImplementation(() => new Promise<void>((r) => { resolveNav = r; }));
-    reserve.mockResolvedValue({ batchId: 'b1', granted: 1, requested: 1, expiresAt: 'x', shortfall: 0 });
+  it('keeps "Comprar agora" in pending state while reserving, and double-click makes one reservation', async () => {
+    let resolveReserve!: (v: unknown) => void;
+    reserve.mockImplementation(() => new Promise((r) => { resolveReserve = r; }));
     await renderLoaded(baseProduct());
 
     const buyButtons = screen.getAllByRole('button', { name: /comprar agora/i });
     fireEvent.click(buyButtons[0]);
     fireEvent.click(buyButtons[0]);
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/carrinho'));
     expect(reserve).toHaveBeenCalledTimes(1);
     expect(buyButtons[0]).toBeDisabled();
     expect(buyButtons[0]).toHaveAttribute('aria-busy', 'true');
 
     fireEvent.click(buyButtons[0]);
     expect(reserve).toHaveBeenCalledTimes(1);
-    expect(navigate).toHaveBeenCalledTimes(1);
 
-    resolveNav();
+    resolveReserve({ batchId: 'b1', granted: 1, requested: 1, expiresAt: 'x', shortfall: 0 });
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/carrinho', { transitionTypes: ['forward'] }));
+    expect(push).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(buyButtons[0]).not.toBeDisabled());
   });
 

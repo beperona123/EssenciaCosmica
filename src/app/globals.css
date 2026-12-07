@@ -249,8 +249,162 @@ body {
   .ec-accordion[data-state="open"], .ec-accordion[data-state="closed"] { animation-duration: 1ms; }
 }
 
-/* TransitionProvider's outgoing snapshot is a fresh clone, and a fresh node restarts its CSS
-   animations: without this, every entrance would replay while the user leaves the page. */
-.transition-snapshot * {
-  animation: none !important;
+/* Returning visitors and /admin routes set this attribute in <head> before first paint,
+   so the static-shell cookie banner never flashes before hydration. */
+html[data-consent-hidden="1"] [data-cookie-consent-banner] {
+  display: none !important;
+}
+
+/* --- Native View Transitions & Route Skeletons (page-view-transitions-and-skeletons) --- */
+::view-transition {
+  pointer-events: none;
+}
+
+/* Keep the site header, its torn-paper backdrop, and cookie banner anchored above page crossfades/slides without flickering. */
+.ec-header-paper {
+  view-transition-name: ec-header-paper;
+}
+::view-transition-group(ec-header-paper) {
+  z-index: 95;
+  animation: none;
+}
+::view-transition-old(ec-header-paper) {
+  display: none;
+}
+::view-transition-new(ec-header-paper) {
+  animation: none;
+}
+.ec-site-header {
+  view-transition-name: ec-site-header;
+}
+::view-transition-group(ec-site-header) {
+  z-index: 100;
+  animation: none;
+}
+::view-transition-old(ec-site-header) {
+  display: none;
+}
+::view-transition-new(ec-site-header) {
+  animation: none;
+}
+.ec-cookie-banner {
+  view-transition-name: ec-cookie-banner;
+}
+::view-transition-group(ec-cookie-banner) {
+  z-index: 110;
+  animation: none;
+}
+::view-transition-old(ec-cookie-banner) {
+  display: none;
+}
+::view-transition-new(ec-cookie-banner) {
+  animation: none;
+}
+
+@keyframes ec-vt-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ec-vt-exit {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes ec-vt-slide-forward-in {
+  from { opacity: 0; transform: translateX(18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes ec-vt-slide-forward-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(-12px); }
+}
+@keyframes ec-vt-slide-back-in {
+  from { opacity: 0; transform: translateX(-18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes ec-vt-slide-back-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(12px); }
+}
+@keyframes ec-vt-morph-blur {
+  0%, 100% { filter: blur(0px); }
+  50% { filter: blur(3px); }
+}
+@keyframes ec-vt-skeleton-exit {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(8px); }
+}
+
+::view-transition-old(.ec-vt-page) {
+  animation: ec-vt-exit 200ms var(--ease-out-strong) both;
+}
+::view-transition-new(.ec-vt-page) {
+  animation: ec-vt-enter 320ms var(--ease-out-strong) both;
+}
+::view-transition-old(.ec-vt-forward) {
+  animation: ec-vt-slide-forward-out 200ms var(--ease-out-strong) both;
+}
+::view-transition-new(.ec-vt-forward) {
+  animation: ec-vt-slide-forward-in 320ms var(--ease-out-strong) both;
+}
+::view-transition-old(.ec-vt-back) {
+  animation: ec-vt-slide-back-out 200ms var(--ease-out-strong) both;
+}
+::view-transition-new(.ec-vt-back) {
+  animation: ec-vt-slide-back-in 320ms var(--ease-out-strong) both;
+}
+::view-transition-group(.ec-vt-morph) {
+  animation-duration: 360ms;
+  animation-timing-function: var(--ease-out-strong);
+}
+::view-transition-image-pair(.ec-vt-morph) {
+  animation: ec-vt-morph-blur 360ms var(--ease-out-strong) both;
+}
+::view-transition-old(.ec-vt-skeleton) {
+  animation: ec-vt-skeleton-exit 200ms var(--ease-out-strong) both;
+}
+
+@keyframes ec-skeleton-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.ec-skeleton {
+  background-size: 200% 100%;
+  animation: ec-skeleton-shimmer 1.4s linear infinite;
+}
+.ec-skeleton-light {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-umber) 15%, transparent) 25%,
+    color-mix(in srgb, var(--color-umber) 26%, transparent) 50%,
+    color-mix(in srgb, var(--color-umber) 15%, transparent) 75%
+  );
+}
+.ec-skeleton-dark {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-on-surface) 14%, transparent) 25%,
+    color-mix(in srgb, var(--color-on-surface) 24%, transparent) 50%,
+    color-mix(in srgb, var(--color-on-surface) 14%, transparent) 75%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(.ec-vt-page),
+  ::view-transition-new(.ec-vt-page),
+  ::view-transition-old(.ec-vt-forward),
+  ::view-transition-new(.ec-vt-forward),
+  ::view-transition-old(.ec-vt-back),
+  ::view-transition-new(.ec-vt-back),
+  ::view-transition-old(.ec-vt-skeleton),
+  ::view-transition-new(.ec-vt-skeleton) {
+    animation-name: ec-fade !important;
+    animation-duration: 150ms !important;
+  }
+  ::view-transition-image-pair(.ec-vt-morph) {
+    animation: none !important;
+  }
+  .ec-skeleton {
+    animation: none !important;
+  }
 }

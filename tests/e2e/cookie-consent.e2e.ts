@@ -26,8 +26,8 @@ test.describe('Cookie Consent Banner', () => {
     const bannerHeading = page.getByRole('heading', { name: /nós valorizamos sua privacidade/i });
     await expect(bannerHeading).toBeVisible({ timeout: 5000 });
 
-    // Click "Aceitar Todos"
-    const acceptAllBtn = page.getByRole('button', { name: /aceitar todos/i });
+    // Click "Aceitar tudo"
+    const acceptAllBtn = page.getByRole('button', { name: /aceitar tudo/i });
     await expect(acceptAllBtn).toBeVisible();
     await acceptAllBtn.click();
 
@@ -56,19 +56,22 @@ test.describe('Cookie Consent Banner', () => {
     await expect(bannerHeading).toBeHidden();
   });
 
-  test('should save preferences when clicking Salvar', async ({ page, context }) => {
+  test('should save preferences when customizing and clicking Salvar preferências', async ({ page, context }) => {
     await context.clearCookies();
     await page.goto('/');
 
     const bannerHeading = page.getByRole('heading', { name: /nós valorizamos sua privacidade/i });
     await expect(bannerHeading).toBeVisible({ timeout: 5000 });
 
-    // Uncheck analytics if it was checked, or check it. It starts unchecked.
+    // Layer 2 checkboxes start collapsed until "Personalizar" is clicked
+    const customizeBtn = page.getByRole('button', { name: /personalizar/i });
+    await customizeBtn.click();
+
     const analyticsCheckbox = page.locator('button[id="analytics-strip"]');
     await expect(analyticsCheckbox).toBeVisible();
     
     // Default is unchecked, we leave it unchecked and save
-    const saveBtn = page.getByRole('button', { name: /salvar/i, exact: true });
+    const saveBtn = page.getByRole('button', { name: /salvar preferências/i, exact: true });
     await saveBtn.click();
 
     await expect(bannerHeading).toBeHidden();
@@ -115,7 +118,7 @@ test.describe('Cookie Consent Banner', () => {
     await expect(bannerHeading).toBeVisible({ timeout: 5000 });
 
     // Click Accept All
-    const acceptAllBtn = page.getByRole('button', { name: /aceitar todos/i });
+    const acceptAllBtn = page.getByRole('button', { name: /aceitar tudo/i });
     await expect(acceptAllBtn).toBeVisible();
     await acceptAllBtn.click();
 

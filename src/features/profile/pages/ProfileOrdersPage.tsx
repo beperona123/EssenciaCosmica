@@ -10,7 +10,6 @@ import { OrderData } from '../schemas/orders.schema';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { DEFAULT_LIMIT_OPTIONS } from '@/reusable/ui/ListPagination';
-import { useTransitionReady } from '@/reusable/providers/TransitionProvider';
 
 const DEFAULT_LIMIT = 20;
 
@@ -58,8 +57,6 @@ export function ProfileOrdersPage() {
   const [shownQuery, setShownQuery] = React.useState('');
   // Only the latest request may update the list (a slower, older one is dropped).
   const latestRequest = React.useRef(0);
-
-  useTransitionReady(hasLoaded || hasError);
 
   const goTo = React.useCallback((nextPage: number, nextLimit: number) => {
     const query = listQueryFor(nextPage, nextLimit);

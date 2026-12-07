@@ -73,7 +73,7 @@ test("the hero CTA opens the featured product and its remaining units match the 
     const heroUnits = Number(stockText?.match(/(\d+) frasco/)?.[1]);
     expect(Number.isFinite(heroUnits)).toBe(true);
 
-    // The link is a client TransitionLink: a click before hydration does nothing, so click until it navigates.
+    // Click until the client link navigates cleanly.
     await expect(async () => {
       await cta.click({ force: true });
       await expect(page).toHaveURL(new RegExp(`${href}$`), { timeout: 3000 });

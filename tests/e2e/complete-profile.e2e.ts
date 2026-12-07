@@ -36,8 +36,16 @@ test.describe('Complete Profile Flow', () => {
     await page.goto('/login');
     const emailInput = page.locator('input[name="email"]');
     await expect(emailInput).toBeVisible();
-    await emailInput.fill(email);
-    await page.fill('input[name="password"]', password);
+    await expect(async () => {
+      await emailInput.click();
+      await emailInput.fill('');
+      await emailInput.pressSequentially(email);
+      await page.locator('input[name="password"]').click();
+      await page.locator('input[name="password"]').fill('');
+      await page.locator('input[name="password"]').pressSequentially(password);
+      await expect(emailInput).toHaveValue(email);
+      await expect(page.locator('input[name="password"]')).toHaveValue(password);
+    }).toPass();
     await page.getByRole('button', { name: /entrar/i }).click();
 
     const successModal = page.getByTestId('feedback-modal');
@@ -179,8 +187,16 @@ test.describe('Complete Profile Flow', () => {
     );
 
     await page.goto('/login');
-    await page.fill('input[name="email"]', email);
-    await page.fill('input[name="password"]', password);
+    await expect(async () => {
+      await page.locator('input[name="email"]').click();
+      await page.locator('input[name="email"]').fill('');
+      await page.locator('input[name="email"]').pressSequentially(email);
+      await page.locator('input[name="password"]').click();
+      await page.locator('input[name="password"]').fill('');
+      await page.locator('input[name="password"]').pressSequentially(password);
+      await expect(page.locator('input[name="email"]')).toHaveValue(email);
+      await expect(page.locator('input[name="password"]')).toHaveValue(password);
+    }).toPass();
     await page.getByRole('button', { name: /entrar/i }).click();
 
     const successModal = page.getByTestId('feedback-modal');

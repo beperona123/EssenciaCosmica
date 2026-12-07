@@ -10,6 +10,7 @@ import { Card } from '@/reusable/ui/card';
 import { CustomerAddress } from '@/features/admin/components/CustomerAddress';
 import { Typography } from '@/reusable/ui/typography';
 import { formatCpf } from '@/lib/cpf';
+import { AdminUserDetailSkeleton } from '@/reusable/skeleton/AdminSkeletons';
 
 interface Address {
   id: string;
@@ -70,7 +71,7 @@ export default function UserDetailPage() {
       .finally(() => setIsLoading(false));
   }, [id]);
 
-  if (isLoading) return <div className="h-64 rounded-lg border border-umber bg-surface-container/20 animate-pulse" />;
+  if (isLoading) return <AdminUserDetailSkeleton />;
   if (!user) {
     return (
       <Card className="border-umber bg-surface p-8 text-center">

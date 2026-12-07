@@ -11,9 +11,6 @@ import { appToast } from '@/lib/toast';
 
 jest.mock('@/store/useCartStore');
 jest.mock('../../hooks/useCartReservations');
-jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
-}));
 
 const RESERVED = { status: 'reserved', secondsLeft: 600, ttlSeconds: 900, reserveAgain: jest.fn() };
 

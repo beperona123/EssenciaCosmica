@@ -6,6 +6,7 @@ import { AdminTable } from '@/features/admin/components/AdminTable';
 import { AdminListCard } from '@/features/admin/components/AdminListCard';
 import { ConfirmDialog } from '@/features/admin/components/ConfirmDialog';
 import { ActiveCategoryGuard } from '@/features/admin/components/ActiveCategoryGuard';
+import { AdminProductsListSkeleton } from '@/reusable/skeleton/AdminSkeletons';
 import { Button } from '@/reusable/ui/button';
 import { Input } from '@/reusable/ui/input';
 import { ListPagination } from '@/reusable/ui/ListPagination';
@@ -72,7 +73,7 @@ export default function ProductsListPage() {
   const totalPages = Math.max(1, Math.ceil(total / limit));
 
   return (
-    <ActiveCategoryGuard>
+    <ActiveCategoryGuard fallback={<AdminProductsListSkeleton />}>
       {() => (
         <div className="space-y-6">
           <AdminPageHeader

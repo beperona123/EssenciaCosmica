@@ -13,7 +13,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { HOME_PERF_RUNS, judgeHomePerf } from '../lib/prGateHomePerf';
+import { HOME_PERF_RUNS, type HomePerfRunSample, judgeHomePerf } from '../lib/prGateHomePerf';
 
 const DIST_DIR = '.next-perf';
 const READY_TIMEOUT_MS = 120_000;
@@ -115,16 +115,18 @@ async function main(): Promise<number> {
       { env: cleanEnv, stdio: 'inherit' },
     );
     let scores: number[] = [];
+    let samples: HomePerfRunSample[] = [];
     try {
       const summary = JSON.parse(readFileSync(path.join(outDir, 'summary.json'), 'utf8')) as {
-        routes: Record<string, { scores?: number[] }>;
+        routes: Record<string, { scores?: number[]; runs?: HomePerfRunSample[] }>;
       };
       scores = summary.routes['/']?.scores ?? [];
+      samples = summary.routes['/']?.runs ?? [];
     } catch {
       console.error(`[home-perf] no bench summary (bench exit ${bench.status})`);
     }
     rmSync(outDir, { recursive: true, force: true });
-    const verdict = judgeHomePerf(scores);
+    const verdict = judgeHomePerf(scores, samples);
     console.log(`Home perf: ${verdict.counts}`);
     console.log(verdict.ok ? '[home-perf] within budget' : '[home-perf] BELOW BUDGET');
     return verdict.ok ? 0 : 1;

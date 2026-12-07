@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Typography } from '@/reusable/ui/typography';
-import { useOptionalTransition, useTransitionReady } from '@/reusable/providers/TransitionProvider';
 import { Plus, ArrowLeft } from 'lucide-react';
 import { AddressData } from '../schemas/profile.schema';
 import { AddressCard } from './AddressCard';
@@ -12,6 +11,7 @@ import { AddressForm } from './AddressForm';
 import { useEditingGuard } from '@/reusable/ui/EditableSection';
 import { getUserAddressesAction, createAddressAction, updateAddressAction, deleteAddressAction } from '@/actions/addressActions';
 import type { CreateAddressDTO } from '@/services/address.service';
+import { ProfileAddressesSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 
 interface AddressRow {
   id: string;
@@ -63,12 +63,10 @@ type ViewState = 'list' | 'add' | 'edit';
 
 export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
   const router = useRouter();
-  const transition = useOptionalTransition();
   const searchParams = useSearchParams();
   const origin = searchParams.get('origin');
   const [addresses, setAddresses] = useState<AddressData[]>(initialAddresses ?? []);
   const [isLoading, setIsLoading] = useState(!initialAddresses);
-  useTransitionReady(!isLoading);
   const [viewState, setViewState] = useState<ViewState>('list');
   const guard = useEditingGuard();
   const [editingAddress, setEditingAddress] = useState<AddressData | null>(null);
@@ -87,19 +85,28 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
   const [initialFormData, setInitialFormData] = useState<Partial<AddressData>>({});
 
   const load = useCallback(async () => {
-    try {
-      const res = await getUserAddressesAction();
-      const rows = ((res as { data?: AddressRow[] }).data ?? []).map(fromRow);
-      setAddresses(rows);
-    } finally {
-      setIsLoading(false);
-    }
+    const res = await getUserAddressesAction();
+    const rows = ((res as { data?: AddressRow[] }).data ?? []).map(fromRow);
+    setAddresses(rows);
   }, []);
 
   useEffect(() => {
     if (initialAddresses) return;
-    void load();
-  }, [initialAddresses, load]);
+    let active = true;
+    void getUserAddressesAction()
+      .then((res) => {
+        if (!active) return;
+        const rows = ((res as { data?: AddressRow[] }).data ?? []).map(fromRow);
+        setAddresses(rows);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialAddresses]);
 
   const handleAddClick = () => {
     setInitialFormData({
@@ -217,11 +224,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
             setModalState(prev => ({ ...prev, isOpen: false }));
             handleBack();
             if (origin === 'cart') {
-              if (transition) {
-                void transition.navigate('/carrinho');
-              } else {
-                router.push('/carrinho');
-              }
+              router.push('/carrinho');
             }
           },
           onCancel: undefined,
@@ -229,6 +232,10 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
       },
     });
   };
+
+  if (isLoading) {
+    return <ProfileAddressesSkeleton />;
+  }
 
   return (
     <div className="w-full flex flex-col">

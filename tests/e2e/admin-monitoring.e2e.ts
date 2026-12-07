@@ -52,8 +52,16 @@ test.describe('Admin monitoring page', () => {
 
     const customerEmail = await createUser('CUSTOMER');
     await page.goto('/login');
-    await page.locator('input[name="email"]').fill(customerEmail);
-    await page.locator('input[name="password"]').fill(PASSWORD);
+    await expect(async () => {
+      await page.locator('input[name="email"]').click();
+      await page.locator('input[name="email"]').fill('');
+      await page.locator('input[name="email"]').pressSequentially(customerEmail);
+      await page.locator('input[name="password"]').click();
+      await page.locator('input[name="password"]').fill('');
+      await page.locator('input[name="password"]').pressSequentially(PASSWORD);
+      await expect(page.locator('input[name="email"]')).toHaveValue(customerEmail);
+      await expect(page.locator('input[name="password"]')).toHaveValue(PASSWORD);
+    }).toPass();
     await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/auth/login') && r.status() === 200),
       page.getByRole('button', { name: /entrar/i }).click(),

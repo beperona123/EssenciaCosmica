@@ -16,7 +16,7 @@ process.env.MOCK_CEP_LOOKUP = '1';
 // that test-tier runs never make a real network call (see `fix-integration-real-s3-call`).
 process.env.MOCK_S3 = '1';
 
-// Deterministic test-tier keyring when `.env.test` (e.g. CI ENV_TEST_FILE)
+// Deterministic test-tier keyring when `.env.test` (CI's `.env.ci` copy included)
 // doesn't define one; real staging/production fail closed at boot if unset.
 process.env.FISCAL_DOCS_ENCRYPTION_KEYS ??= 'v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 

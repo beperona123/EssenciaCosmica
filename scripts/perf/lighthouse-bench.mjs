@@ -7,7 +7,7 @@
 //        [--routes /,/produtos,/produtos/desejo] [--lighthouse <path to lighthouse bin>] [--out <dir>]
 // Uses CHROME_PATH, else Playwright's Chromium. DISPLAY is dropped: headless Chromium hangs with it (INCIDENTS.md).
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const args = Object.fromEntries(
@@ -23,7 +23,12 @@ const routes = (args.routes ?? '/,/produtos,/produtos/desejo').split(',');
 const [lhCmd, ...lhPrefix] = args.lighthouse ? [args.lighthouse] : ['npx', '-y', 'lighthouse@13.6.0'];
 if (!process.env.CHROME_PATH) {
   try {
-    process.env.CHROME_PATH = (await import('playwright-core')).chromium.executablePath();
+    const full = (await import('playwright-core')).chromium.executablePath();
+    const shell = full.replace(
+      /chromium(-\d+)\/chrome-linux64\/chrome$/,
+      'chromium_headless_shell$1/chrome-headless-shell-linux64/chrome-headless-shell',
+    );
+    process.env.CHROME_PATH = existsSync(shell) ? shell : full;
   } catch {
     // Lighthouse then looks for a system Chrome itself.
   }
@@ -100,7 +105,12 @@ for (const route of routes) {
   for (const key of Object.keys(samples[0] ?? {})) {
     med[key] = typeof samples[0][key] === 'number' ? median(samples.map((s) => s[key])) : samples[0][key];
   }
-  summary.routes[route] = { ok: samples.length, scores: samples.map((s) => s.performance), median: med };
+  summary.routes[route] = {
+    ok: samples.length,
+    scores: samples.map((s) => s.performance),
+    runs: samples.map(({ performance, fcpMs, lcpMs, lcpElement }) => ({ performance, fcpMs, lcpMs, lcpElement })),
+    median: med,
+  };
 }
 writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2));
 console.log(`summary: ${join(outDir, 'summary.json')}`);

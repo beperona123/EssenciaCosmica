@@ -184,7 +184,7 @@
         "tests/e2e/dev-tool-gating.e2e.ts",
         "tests/e2e/nfe-emission.e2e.ts",
         "tests/e2e/order-recreation.e2e.ts",
-        "tests/e2e/page-transition.e2e.ts",
+        "tests/e2e/page-motion.e2e.ts",
         "tests/e2e/shipment-dispatch.e2e.ts",
         "tests/e2e/shipment-packaging-review.e2e.ts",
         "tests/e2e/shipment-tracking.e2e.ts",
@@ -206,7 +206,7 @@
       "paths": [
         "src/app/admin/(dashboard)/lancamento/**",
         "src/app/api/admin/store/launch/**",
-        "src/app/(customer)/em-breve/**"
+        "src/app/em-breve/**"
       ],
       "tests": [
         "tests/e2e/admin-launch.e2e.ts"
@@ -223,7 +223,7 @@
       "tests": [
         "tests/e2e/admin-layout.e2e.ts",
         "tests/e2e/admin-tasks.e2e.ts",
-        "tests/e2e/page-transition.e2e.ts"
+        "tests/e2e/page-motion.e2e.ts"
       ]
     },
     "batches": {
@@ -531,8 +531,7 @@
         "tests/e2e/catalog-server-rendering.e2e.ts",
         "tests/e2e/cart-reservation.e2e.ts",
         "tests/e2e/cookie-consent.e2e.ts",
-        "tests/e2e/page-transition.e2e.ts",
-        "tests/e2e/paper-seams.e2e.ts",
+        "tests/e2e/page-motion.e2e.ts",
         "tests/e2e/home-hero.e2e.ts",
         "tests/e2e/home-hero-layout.e2e.ts",
         "tests/e2e/a11y.e2e.ts",

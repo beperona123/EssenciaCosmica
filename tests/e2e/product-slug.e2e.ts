@@ -207,7 +207,7 @@ test.describe("Product slugs", () => {
     await page.goto("/carrinho");
     const legacy = page.locator(`a[href="/produtos/${productId}"]`).first();
     await expect(legacy).toBeVisible();
-    // The link is a client TransitionLink: a click before hydration does nothing, so click until it navigates.
+    // Click until the client link navigates cleanly.
     await expect(async () => {
       await legacy.click({ force: true });
       await expect(page).toHaveURL(new RegExp(`/produtos/${SLUG}$`), { timeout: 3000 });

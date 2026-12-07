@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { m, AnimatePresence } from 'framer-motion';
-import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
+import Link from 'next/link';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
@@ -95,11 +95,11 @@ export function HeaderDropdownWindow({ activeMenu, onClose, onOverlayEnter, with
                           <Typography variant='body' color="dark-bg">
                             Já possui uma conta?
                           </Typography>
-                          <Link href="/login" onClick={onClose} className="flex flex-col justify-center items-center w-full">
+                          <a href="/login" onClick={onClose} className="flex flex-col justify-center items-center w-full">
                             <Button variant="headerDropdown" size="header">
                               Login
                             </Button>
-                          </Link>
+                          </a>
                         </div>
                         <div className="flex items-center w-full gap-4 py-2">
                           <div className="flex-1 h-px bg-white" />

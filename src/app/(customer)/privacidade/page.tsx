@@ -1,6 +1,5 @@
 import React from 'react';
 import { Metadata } from 'next';
-import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { CONTACT_EMAIL } from '@/lib/constants/contact';
 
 export const metadata: Metadata = {
@@ -11,7 +10,6 @@ export const metadata: Metadata = {
 export default function PrivacyPolicyPage() {
   return (
     <>
-      <PublicHeader animateIntro={false} />
       <main className="min-h-screen bg-surface selection:bg-primary selection:text-on-primary">
         <article className="max-w-3xl mx-auto px-6 pt-32 pb-24 sm:pt-40 sm:pb-32 lg:px-8">
           <header className="mb-16 border-b border-outline pb-8">
@@ -88,7 +86,7 @@ export default function PrivacyPolicyPage() {
                 </li>
                 <li className="flex gap-3">
                   <span className="text-secondaryContainer font-bold">→</span>
-                  <span><strong className="text-umber font-semibold">Cookies Analíticos e de Marketing:</strong> Ajudam a gente a entender as visitas e melhorar anúncios. Eles começam <strong className="text-umber font-semibold">desligados</strong> e só funcionam se você clicar em &ldquo;Aceitar Todos&rdquo; no nosso aviso na página inicial. Você também pode mudar de ideia a qualquer momento!</span>
+                  <span><strong className="text-umber font-semibold">Cookies Analíticos e de Marketing:</strong> Ajudam a gente a entender as visitas e melhorar anúncios. Eles começam <strong className="text-umber font-semibold">desligados</strong> e só funcionam se você clicar em &ldquo;Aceitar tudo&rdquo; (ou ativar Análise em &ldquo;Personalizar&rdquo;) no nosso aviso na página inicial. Você também pode mudar de ideia a qualquer momento!</span>
                 </li>
               </ul>
             </div>

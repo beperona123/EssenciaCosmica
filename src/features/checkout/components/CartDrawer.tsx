@@ -4,7 +4,7 @@ import React from 'react';
 import Image from 'next/image';
 import { ProductImagePlaceholder } from '@/reusable/ui/ProductImagePlaceholder';
 import { Lock, RefreshCw, X } from 'lucide-react';
-import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
+import Link from 'next/link';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { RoughDrawer, type RoughPaperOptions } from '@/reusable/ui/RoughDrawer';

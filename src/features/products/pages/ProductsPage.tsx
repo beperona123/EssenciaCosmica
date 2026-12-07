@@ -1,15 +1,14 @@
 "use client";
 
 import React, { useState, useMemo } from 'react';
-import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
-import { useTransitionReady } from '@/reusable/providers/TransitionProvider';
 import type { StorefrontProduct } from '../hooks/useProducts';
 import { SearchBar } from '../components/SearchBar';
 import { ProductsSidebar } from '../components/ProductsSidebar';
 import { ProductCard } from '../components/ProductCard';
 import { searchProducts } from '../lib/catalogSearch';
+import { ProductsCardsSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 
 export interface ProductsPageProps {
   products: StorefrontProduct[];
@@ -21,8 +20,6 @@ export interface ProductsPageProps {
 export function ProductsPage({ products, isLoading = false, hasError = false, onRetry }: ProductsPageProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-
-  useTransitionReady(!isLoading);
 
   const categories = useMemo(() => {
     const cats = new Set(products.map(p => p.category));
@@ -48,10 +45,6 @@ export function ProductsPage({ products, isLoading = false, hasError = false, on
 
   return (
     <main className="min-h-screen flex flex-col">
-      <PublicHeader
-        animateIntro={false}
-      />
-
       <div className="flex-1 flex flex-col w-full">
         {/* Top Header Section */}
         <div className="w-full pt-[20vh] pb-12 flex flex-col items-center justify-center gap-8 px-6">
@@ -72,8 +65,9 @@ export function ProductsPage({ products, isLoading = false, hasError = false, on
           {/* Main Content */}
           <div className="flex-1 px-6 md:px-12 py-12 flex flex-col gap-10">
             {isLoading ? (
-              <div role="status" aria-live="polite" className="flex-1 flex flex-col items-center justify-center py-20">
-                <Typography variant="h3" color="light-bg">Carregando produtos...</Typography>
+              <div role="status" aria-busy="true" aria-live="polite" className="w-full">
+                <span className="sr-only">Carregando produtos...</span>
+                <ProductsCardsSkeleton />
               </div>
             ) : hasError ? (
               <div className="flex-1 flex flex-col items-center justify-center py-20 gap-4">

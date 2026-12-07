@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useRef, useState, useSyncExternalStore } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { apiErrorMessage } from '@/lib/httpError';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
-import { TransitionLink } from '@/reusable/ui/TransitionLink';
+import Link from 'next/link';
 import {
   Form,
   FormControl,
@@ -48,6 +48,13 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
     },
   });
 
+  const isHydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const formRef = useRef<HTMLFormElement>(null);
+
   const isLoading = form.formState.isSubmitting;
 
   const onSubmit = async (values: z.infer<typeof loginSchema>) => {
@@ -85,7 +92,7 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
   return (
     <>
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
+        <form ref={formRef} onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 w-full">
           <FormField
             control={form.control}
             name="email"
@@ -93,7 +100,7 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
               <FormItem>
                 <FormLabel >E-mail</FormLabel>
                 <FormControl>
-                  <Input placeholder="joao@yahoo.com" disabled={isLoading} {...field} />
+                  <Input placeholder="joao@yahoo.com" disabled={isLoading || !isHydrated} {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -107,7 +114,7 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
                 <FormItem>
                   <FormLabel>Senha</FormLabel>
                   <FormControl>
-                    <PasswordInput placeholder="Sua senha" disabled={isLoading} {...field} />
+                    <PasswordInput placeholder="Sua senha" disabled={isLoading || !isHydrated} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -115,11 +122,11 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
             />
 
             <div className="flex justify-end w-full pb-2">
-              <TransitionLink href="/recuperar-senha" className="text-md text-white hover:underline font-label tracking-wide">
+              <Link href="/recuperar-senha" className="text-md text-white hover:underline font-label tracking-wide">
                 <Typography variant="subtleLink">
                   Esqueci minha senha
                 </Typography>
-              </TransitionLink>
+              </Link>
             </div>
           </div>
 

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from 'react';
-import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
+import Link from 'next/link';
 import { ShoppingCart, User } from 'lucide-react';
 import { LogoHorizontal } from '@/reusable/brand/LogoHorizontal';
 import { LogoIcon } from '@/reusable/brand/LogoIcon';
@@ -29,7 +29,7 @@ function HeaderBackground() {
     // panel starts below the matching `--header-edge-bottom`.
     <div
       data-testid="header-paper"
-      className="fixed top-0 left-0 w-full h-[var(--header-paper-h)] z-20 pointer-events-none overflow-hidden lg:translate-x-[0px]"
+      className="ec-header-paper fixed top-0 left-0 w-full h-[var(--header-paper-h)] z-[55] pointer-events-none overflow-hidden lg:translate-x-[0px]"
     >
       <div className="w-full h-full paper-top" />
     </div>
@@ -108,7 +108,7 @@ export function PublicHeader({ navItems = [], centerContent, animateIntro = fals
       {/* storefront-home-css-intro: the home's intro fades the bar in with CSS (globals.css), timed
           to the paper tear, so it never waits for hydration. */}
       <header
-        className={`fixed top-0 left-0 w-full flex justify-between items-center px-page-margin py-4 md:py-3 z-[60] ${animateIntro ? 'header-intro' : ''}`}
+        className={`ec-site-header fixed top-0 left-0 w-full flex justify-between items-center px-page-margin py-4 md:py-3 z-[60] ${animateIntro ? 'header-intro' : ''}`}
       >
         {/* Left: Logo */}
         <div className="flex justify-start items-center relative z-50">

@@ -24,6 +24,7 @@ import {
 } from '@/reusable/ui/form';
 import { getProfileAction, updatePersonalDataAction } from '@/actions/profileActions';
 import { useProfileContext } from '../pages/ProfileShell';
+import { ProfileDataSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 
 const EMPTY_PROFILE: PersonalInfoData = { firstName: '', lastName: '', cpf: '', phone: '', email: '' };
 
@@ -39,6 +40,7 @@ interface PersonalInfoSectionProps {
 export function PersonalInfoSection({ initialData, onSave, authProvider }: PersonalInfoSectionProps) {
   const [isEditing, setIsEditing] = useState(false);
   const profileContext = useProfileContext();
+  const [isLoadingLocal, setIsLoadingLocal] = useState(!initialData && !profileContext?.profile);
 
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
@@ -68,11 +70,16 @@ export function PersonalInfoSection({ initialData, onSave, authProvider }: Perso
       ? profileContext.loadProfile()
       : getProfileAction().then((res) => ('data' in res ? { ...EMPTY_PROFILE, ...res.data } : null));
 
-    void fetchProfile.then((data) => {
-      if (active && data) {
-        reset(data);
-      }
-    });
+    void fetchProfile
+      .then((data) => {
+        if (active && data) {
+          reset(data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoadingLocal(false);
+      });
     return () => { active = false; };
   }, [initialData, reset, profileContext]);
 
@@ -121,6 +128,10 @@ export function PersonalInfoSection({ initialData, onSave, authProvider }: Perso
         }),
     });
   };
+
+  if (isLoadingLocal && !initialData && !profileContext?.profile) {
+    return <ProfileDataSkeleton />;
+  }
 
   return (
     <div className="w-full flex flex-col gap-6 lg:max-w-6xl">

@@ -6,8 +6,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { useRouter } from 'next/navigation';
 
-import { PublicHeader } from '@/reusable/layout/PublicHeader';
-import { useOptionalTransition } from '@/reusable/providers/TransitionProvider';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { Form } from '@/reusable/ui/form';
@@ -31,7 +29,6 @@ import { useCartStore } from '@/store/useCartStore';
  */
 export default function CompleteProfilePage() {
   const router = useRouter();
-  const transition = useOptionalTransition();
   const { refreshUser } = useAuth();
   const isCheckoutFlow = useCartStore((s) => s.isCheckoutFlow);
   // Synchronous guard: two clicks in the same tick submit once.
@@ -82,17 +79,11 @@ export default function CompleteProfilePage() {
     await refreshUser();
     appToast.success('Cadastro completo.');
     const destination = postSaveDestination(new URLSearchParams(window.location.search).get('returnTo'), isCheckoutFlow);
-    if (transition) {
-      await transition.navigate(destination);
-    } else {
-      router.push(destination);
-    }
+    router.push(destination);
   }));
 
   return (
-    <>
-      <PublicHeader animateIntro={false} />
-      <AuthLayout>
+    <AuthLayout>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="w-full max-w-2xl flex flex-col gap-8">
             <div className="flex flex-col items-center gap-3 text-center">
@@ -114,6 +105,5 @@ export default function CompleteProfilePage() {
           </form>
         </Form>
       </AuthLayout>
-    </>
   );
 }

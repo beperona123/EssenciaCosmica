@@ -1,7 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { HeroPhoto } from "@/features/home/components/HeroPhoto";
 import { Typography } from "@/reusable/ui/typography";
-import { PublicHeader } from "@/reusable/layout/PublicHeader";
 import { MaskLine, d } from "./motion";
 import { HeroPaperIntro } from "@/features/home/components/HeroPaperIntro";
 
@@ -16,7 +15,6 @@ export function HeroRitual({ cta }: { cta: ReactNode }) {
   return (
     <section className="group/hero relative h-svh min-h-[620px] w-full overflow-hidden bg-surface-container">
       <HeroPaperIntro />
-      <PublicHeader navItems={[{ label: "Produtos", href: "/produtos" }]} animateIntro />
 
       {/* Stage: the product photograph. */}
       <div className="ec-parallax-media absolute inset-0">

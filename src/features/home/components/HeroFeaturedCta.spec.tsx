@@ -9,11 +9,6 @@ jest.mock('next/server', () => ({ connection: () => mockConnection() }));
 jest.mock('@/services/products/featured-product.service', () => ({
   getFeaturedProduct: (slugs: readonly string[]) => mockGetFeaturedProduct(slugs),
 }));
-jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ href, children, ...rest }: { href: string; children: React.ReactNode } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a href={href} {...rest}>{children}</a>
-  ),
-}));
 
 import { HeroFeaturedCta, HeroCtaPlaceholder } from './HeroFeaturedCta';
 

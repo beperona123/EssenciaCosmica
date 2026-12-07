@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
-import { PublicHeader } from '@/reusable/layout/PublicHeader';
-import { useOptionalTransition } from '@/reusable/providers/TransitionProvider';
+import { SafeViewTransition } from '@/reusable/motion/SafeViewTransition';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { RoughCard } from '@/reusable/ui/RoughCard';
@@ -24,9 +23,23 @@ export function formatVolumeMl(volume: string): string {
   return amount ? `${amount[0]} ml` : volume;
 }
 
+/** Tracks Tailwind's `lg` (1024px) breakpoint so only the visible gallery mounts a named ViewTransition. */
+function useIsDesktop(): boolean {
+  return useSyncExternalStore(
+    (onStoreChange) => {
+      if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
+      const mql = window.matchMedia('(min-width: 1024px)');
+      mql.addEventListener('change', onStoreChange);
+      return () => mql.removeEventListener('change', onStoreChange);
+    },
+    () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1024px)').matches : false),
+    () => false,
+  );
+}
+
 export function ProductDetailPage({ product }: { product: StorefrontProductDetail }) {
   const router = useRouter();
-  const transition = useOptionalTransition();
+  const isDesktop = useIsDesktop();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [lastInteractionTime, setLastInteractionTime] = useState<number>(0);
 
@@ -116,11 +129,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
       // At the limit nothing is added, but the hold on what the cart already has is refreshed before going on.
       const outcome = await reserveOneMore();
       if (outcome !== 'none') {
-        if (transition) {
-          await transition.navigate('/carrinho');
-        } else {
-          router.push('/carrinho');
-        }
+        router.push('/carrinho', { transitionTypes: ['forward'] });
       }
     });
 
@@ -141,9 +150,6 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
 
   return (
     <main className="min-h-screen flex flex-col">
-      {/* Minimalist Header */}
-      <PublicHeader animateIntro={false} />
-
       <div className="flex-1 flex flex-col pb-[10vh] pt-[23vh] px-page-margin gap-8">
 
         {/* Top Section: Gallery + Main Info */}
@@ -152,11 +158,20 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
           {/* Desktop Left Gallery (60%) - Hidden on Mobile */}
           <div className="hidden lg:block w-full lg:w-[60%]">
             <div className="grid grid-cols-2 grid-rows-3 gap-4 h-full">
-              {galleryImages.slice(0, 6).map((img, idx) => (
-                <div key={idx} className="relative w-full h-full bg-surface-container overflow-hidden rounded-xl shadow-md min-h-0">
-                  <Image src={img} alt={`${product.name} - imagem ${idx + 1}`} fill className="object-cover" unoptimized />
-                </div>
-              ))}
+              {galleryImages.slice(0, 6).map((img, idx) => {
+                const tile = (
+                  <div className="relative w-full h-full bg-surface-container overflow-hidden rounded-xl shadow-md min-h-0">
+                    <Image src={img} alt={`${product.name} - imagem ${idx + 1}`} fill className="object-cover" unoptimized />
+                  </div>
+                );
+                return idx === 0 && isDesktop ? (
+                  <SafeViewTransition key={idx} name={`product-${product.id}`} share="ec-vt-morph" default="none">
+                    {tile}
+                  </SafeViewTransition>
+                ) : (
+                  <React.Fragment key={idx}>{tile}</React.Fragment>
+                );
+              })}
             </div>
           </div>
 
@@ -204,17 +219,28 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                     <div className="relative w-full aspect-[4/5] mt-6 mb-2">
                       <div className="absolute inset-0 overflow-hidden rounded-xl">
                         <div className="absolute top-0 bottom-0 left-[-8px] right-[-8px] flex flex-nowrap">
-                          {galleryImages.map((img, idx) => (
-                            <div
-                              key={idx}
-                              className="w-full h-full flex-none px-2 transition-transform duration-500 ease-in-out"
-                              style={{ transform: `translateX(-${currentImageIndex * 100}%)` }}
-                            >
+                          {galleryImages.map((img, idx) => {
+                            const slide = (
                               <div className="w-full h-full rounded-xl overflow-hidden shadow-md bg-surface-container relative">
                                 <Image src={img} alt={`${product.name} - imagem ${idx + 1}`} fill className="object-cover pointer-events-none" unoptimized />
                               </div>
-                            </div>
-                          ))}
+                            );
+                            return (
+                              <div
+                                key={idx}
+                                className="w-full h-full flex-none px-2 transition-transform duration-500 ease-in-out"
+                                style={{ transform: `translateX(-${currentImageIndex * 100}%)` }}
+                              >
+                                {idx === 0 && !isDesktop ? (
+                                  <SafeViewTransition name={`product-${product.id}`} share="ec-vt-morph" default="none">
+                                    {slide}
+                                  </SafeViewTransition>
+                                ) : (
+                                  slide
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
 
