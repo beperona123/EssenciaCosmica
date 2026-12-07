@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState, useSyncExternalStore } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -48,20 +48,12 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
     },
   });
 
+  const isHydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const formRef = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    const el = formRef.current;
-    if (!el) return;
-    const emailEl = el.elements.namedItem('email') as HTMLInputElement | null;
-    const passwordEl = el.elements.namedItem('password') as HTMLInputElement | null;
-    if (emailEl?.value && !form.getValues('email')) {
-      form.setValue('email', emailEl.value);
-    }
-    if (passwordEl?.value && !form.getValues('password')) {
-      form.setValue('password', passwordEl.value);
-    }
-  }, [form]);
 
   const isLoading = form.formState.isSubmitting;
 
@@ -108,7 +100,7 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
               <FormItem>
                 <FormLabel >E-mail</FormLabel>
                 <FormControl>
-                  <Input placeholder="joao@yahoo.com" disabled={isLoading} {...field} />
+                  <Input placeholder="joao@yahoo.com" disabled={isLoading || !isHydrated} {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -122,7 +114,7 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
                 <FormItem>
                   <FormLabel>Senha</FormLabel>
                   <FormControl>
-                    <PasswordInput placeholder="Sua senha" disabled={isLoading} {...field} />
+                    <PasswordInput placeholder="Sua senha" disabled={isLoading || !isHydrated} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
