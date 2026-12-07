@@ -534,4 +534,112 @@ describe('apiHandler error disclosure', () => {
       expect(res.headers.get('Cache-Control')).toBeNull();
     });
   });
+
+  describe('api-request-origin (CSRF)', () => {
+    const originalAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+
+    beforeEach(() => {
+      process.env.NEXT_PUBLIC_APP_URL = 'https://lojaessenciacosmica.com.br';
+    });
+
+    afterEach(() => {
+      if (originalAppUrl === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+      else process.env.NEXT_PUBLIC_APP_URL = originalAppUrl;
+    });
+
+    function makeReq(method: string, path: string, headers: Record<string, string> = {}) {
+      const normalized = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
+      return {
+        method,
+        url: `https://lojaessenciacosmica.com.br${path}`,
+        headers: { get: (name: string) => normalized[name.toLowerCase()] ?? null },
+      } as unknown as Parameters<ReturnType<typeof apiHandler>>[0];
+    }
+
+    it.each(['POST', 'PUT', 'PATCH', 'DELETE'])('refuses %s from staging subdomain Origin with 403 ORIGIN_REFUSED', async (method) => {
+      const route = jest.fn(async () => (NextResponse.json({ ok: true }) as unknown) as NextResponse);
+      const handler = apiHandler(route);
+
+      const res = (await handler(makeReq(method, '/api/orders', { Origin: 'https://staging.lojaessenciacosmica.com.br' }))) as unknown as {
+        status: number;
+        body: Record<string, unknown>;
+      };
+
+      expect(res.status).toBe(403);
+      expect(res.body).toMatchObject({ code: 'ORIGIN_REFUSED' });
+      expect(route).not.toHaveBeenCalled();
+    });
+
+    it.each(['cross-site', 'same-site'])('refuses mutating request with Sec-Fetch-Site: %s', async (secFetchSite) => {
+      const route = jest.fn(async () => (NextResponse.json({ ok: true }) as unknown) as NextResponse);
+      const handler = apiHandler(route);
+
+      const res = (await handler(makeReq('POST', '/api/orders', { 'Sec-Fetch-Site': secFetchSite }))) as unknown as {
+        status: number;
+        body: Record<string, unknown>;
+      };
+
+      expect(res.status).toBe(403);
+      expect(res.body).toMatchObject({ code: 'ORIGIN_REFUSED' });
+      expect(route).not.toHaveBeenCalled();
+    });
+
+    it('allows mutating request from the store own origin and Sec-Fetch-Site: same-origin', async () => {
+      const route = jest.fn(async () => (NextResponse.json({ ok: true }) as unknown) as NextResponse);
+      const handler = apiHandler(route);
+
+      const res = (await handler(
+        makeReq('POST', '/api/orders', {
+          Origin: 'https://lojaessenciacosmica.com.br',
+          'Sec-Fetch-Site': 'same-origin',
+        }),
+      )) as unknown as { status: number };
+
+      expect(res.status).toBe(200);
+      expect(route).toHaveBeenCalledTimes(1);
+    });
+
+    it('allows server-to-server mutating request with neither Origin nor Sec-Fetch-Site', async () => {
+      const route = jest.fn(async () => (NextResponse.json({ ok: true }) as unknown) as NextResponse);
+      const handler = apiHandler(route);
+
+      const res = (await handler(makeReq('POST', '/api/orders'))) as unknown as { status: number };
+
+      expect(res.status).toBe(200);
+      expect(route).toHaveBeenCalledTimes(1);
+    });
+
+    it('allows GET requests even with a foreign Origin or cross-site Sec-Fetch-Site', async () => {
+      const route = jest.fn(async () => (NextResponse.json({ ok: true }) as unknown) as NextResponse);
+      const handler = apiHandler(route);
+
+      const res = (await handler(
+        makeReq('GET', '/api/products', {
+          Origin: 'https://evil.example',
+          'Sec-Fetch-Site': 'cross-site',
+        }),
+      )) as unknown as { status: number };
+
+      expect(res.status).toBe(200);
+      expect(route).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['/api/webhooks/payment-confirmation', '/api/cron/nfe-reconcile'])(
+      'exempts secret-authenticated route %s from Origin/Sec-Fetch-Site checks',
+      async (path) => {
+        const route = jest.fn(async () => (NextResponse.json({ ok: true }) as unknown) as NextResponse);
+        const handler = apiHandler(route);
+
+        const res = (await handler(
+          makeReq('POST', path, {
+            Origin: 'https://provider.example',
+            'Sec-Fetch-Site': 'cross-site',
+          }),
+        )) as unknown as { status: number };
+
+        expect(res.status).toBe(200);
+        expect(route).toHaveBeenCalledTimes(1);
+      },
+    );
+  });
 });

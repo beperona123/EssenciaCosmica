@@ -40,11 +40,6 @@ const JEST_SETUP_FILE = path.join(process.cwd(), 'jest.setup.ts');
  */
 const WATCHED_MODULES = ['src/lib/redis.ts', 'src/prisma/db.ts'];
 
-// Same exclusion as jest.config.ts's `testPathIgnorePatterns` for the unit
-// suite: tests/e2e and tests/integration live outside `src/` entirely (not
-// reached by this walk), so only the "tarot" substring match applies here.
-const EXCLUDED_PATH_SUBSTRING = 'tarot';
-
 function walk(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
   const out: string[] = [];
@@ -57,9 +52,7 @@ function walk(dir: string): string[] {
 }
 
 const allSourceFiles = walk(SRC_ROOT);
-const specFiles = allSourceFiles.filter(
-  (f) => /\.spec\.tsx?$/.test(f) && !f.includes(EXCLUDED_PATH_SUBSTRING),
-);
+const specFiles = allSourceFiles.filter((f) => /\.spec\.tsx?$/.test(f));
 const watchedModuleAbsPaths = new Set(WATCHED_MODULES.map((m) => path.join(process.cwd(), m)));
 
 /** Resolves an import/require specifier to an absolute file path, or `null` for a node_modules (bare) specifier or one that can't be found on disk. */

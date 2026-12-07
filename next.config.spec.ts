@@ -98,4 +98,21 @@ describe('next.config', () => {
     const experimental = nextConfig.experimental as Record<string, unknown> | undefined;
     expect(experimental?.turbopackMemoryEviction).toBe('auto');
   });
+
+  describe('security baseline headers (fix-security-baseline-headers)', () => {
+    it('disables X-Powered-By via poweredByHeader: false', () => {
+      expect(nextConfig.poweredByHeader).toBe(false);
+    });
+
+    it('applies the four baseline security headers to /:path*', async () => {
+      const rules = (await nextConfig.headers?.()) ?? [];
+      const catchAll = rules.find((r) => r.source === '/:path*');
+      expect(catchAll).toBeDefined();
+      const map = Object.fromEntries((catchAll?.headers ?? []).map((h) => [h.key, h.value]));
+      expect(map['X-Content-Type-Options']).toBe('nosniff');
+      expect(map['Referrer-Policy']).toBe('strict-origin-when-cross-origin');
+      expect(map['X-Frame-Options']).toBe('DENY');
+      expect(map['Permissions-Policy']).toContain('camera=()');
+    });
+  });
 });

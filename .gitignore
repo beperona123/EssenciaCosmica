@@ -77,3 +77,7 @@ docs/fiscal/nfe-samples/
 # Front-end benchmark: keep only the per-round summaries (raw Lighthouse reports are MBs each)
 perf-results/**/*.json
 !perf-results/**/summary.json
+
+# Local debug and performance captures (untracked in repo-remove-legacy-assets)
+debug-screenshots/
+perf-results/

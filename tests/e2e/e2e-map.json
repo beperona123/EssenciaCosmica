@@ -42,8 +42,6 @@
     "src/lib/**",
     "src/reusable/**",
     "src/hooks/**",
-    "src/types/**",
-    "src/config/**",
     "scripts/**",
     "public/**",
     "tests/*.ts",
@@ -71,15 +69,9 @@
     "jest.config.ts",
     "jest.setup.ts",
     "eslint.config.mjs",
-    "src/services/tarot/**",
-    "src/app/tarot/**",
-    "src/app/tarotconfig/**",
-    "src/app/api/tarot/**",
     ".cursor/**",
     ".devin/**",
     ".vscode/**",
-    "Refs/**",
-    "debug-screenshots/**",
     "jest.integration.config.ts",
     "init-test-db.sql",
     "entrypoint.sh",
@@ -141,8 +133,6 @@
     "scripts/lib/mainBranchGuard.*",
     "scripts/lib/chromiumPreflight.*",
     "scripts/test-session-gate.mjs",
-    "public/tarot/**",
-    "public/test-mask.html",
     "public/images/email-*",
     "scripts/generate-email-*.ts",
     "scripts/lib/substituteDesignTokens.ts",
@@ -300,7 +290,6 @@
         "src/app/api/admin/config/**",
         "src/app/api/admin/store/**",
         "src/services/config/**",
-        "src/features/config/**",
         "src/features/admin/components/StoreConfigForm.tsx"
       ],
       "tests": [
@@ -522,7 +511,6 @@
       "paths": [
         "src/features/products/**",
         "src/features/home/**",
-        "src/features/discovery/**",
         "src/app/(customer)/page.tsx",
         "src/app/(customer)/produtos/**"
       ],
@@ -570,6 +558,14 @@
       ],
       "tests": [
         "tests/e2e/e2e-server-keep-alive.e2e.ts"
+      ]
+    },
+    "security-headers": {
+      "paths": [
+        "src/lib/securityHeaders.ts"
+      ],
+      "tests": [
+        "tests/e2e/security-headers.e2e.ts"
       ]
     }
   }

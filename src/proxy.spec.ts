@@ -3,11 +3,10 @@
  * route-class gating.
  *
  * - `/completar-perfil` joins the protected routes (unauth → /login).
- * - `/tarot`, `/tarot/config`, `/tarotconfig`, `/design-editor` require an ADMIN
+ * - `/design-editor` requires an ADMIN
  *   session; a non-admin (or unauthenticated) request gets a 404, never a login
- *   prompt — they are developer tools, not storefront routes.
- * - The admin/dev-tool branch (`/admin*`, `/tarot*`, `/tarotconfig*`,
- *   `/design-editor*`) additionally requires the request's IP to be present in
+ *   prompt — it is a developer tool, not a storefront route.
+ * - The admin/dev-tool branch (`/admin*`, `/design-editor*`) additionally requires the request's IP to be present in
  *   `ADMIN_IP_ALLOWLIST`, checked before any cookie/token logic runs and in
  *   every environment (no dev/test bypass). Non-admin protected routes
  *   (`/perfil`, `/carrinho`, `/completar-perfil`) are unaffected by this check.
@@ -521,7 +520,7 @@ describe('proxy route gating', () => {
 
     it('static files never trigger a refresh', async () => {
       global.fetch = jest.fn() as unknown as typeof fetch;
-      const res = (await proxy(makeRequest('/images/ref_frame_final_mobile.png', { refreshToken: 'r' }))) as unknown as NextRes;
+      const res = (await proxy(makeRequest('/images/hero_desejo_desktop.webp', { refreshToken: 'r' }))) as unknown as NextRes;
       expect(res.kind).toBe('next');
       expect(global.fetch).not.toHaveBeenCalled();
     });
@@ -713,7 +712,7 @@ describe('proxy route gating', () => {
   });
 
   describe('developer-only tool routes', () => {
-    it.each(['/tarot', '/tarot/config', '/tarotconfig', '/design-editor'])(
+    it.each(['/design-editor'])(
       '%s without a session → 404 (no login prompt)',
       async (path) => {
         const res = (await proxy(makeRequest(path))) as unknown as { status: number; kind: string };
@@ -722,7 +721,7 @@ describe('proxy route gating', () => {
       },
     );
 
-    it.each(['/tarot', '/tarotconfig', '/tarot/config', '/design-editor'])(
+    it.each(['/design-editor'])(
       '%s with a customer session → 404',
       async (path) => {
         asCustomer();
@@ -731,7 +730,7 @@ describe('proxy route gating', () => {
       },
     );
 
-    it.each(['/tarot', '/tarotconfig', '/design-editor'])(
+    it.each(['/design-editor'])(
       '%s with an admin session → allowed',
       async (path) => {
         asAdmin();
@@ -742,7 +741,7 @@ describe('proxy route gating', () => {
   });
 
   describe('admin IP allowlist', () => {
-    it.each(['/admin', '/admin/login', '/tarot', '/design-editor'])(
+    it.each(['/admin', '/admin/login', '/design-editor'])(
       '%s from a disallowed IP → 404, even with no cookies at all',
       async (path) => {
         const res = (await proxy(makeRequest(path, {}, DISALLOWED_IP))) as unknown as { status: number; kind: string };
@@ -752,7 +751,7 @@ describe('proxy route gating', () => {
       },
     );
 
-    it.each(['/admin', '/admin/login', '/tarot', '/design-editor'])(
+    it.each(['/admin', '/admin/login', '/design-editor'])(
       '%s from a disallowed IP → 404 even with a valid admin session',
       async (path) => {
         asAdmin();
@@ -808,7 +807,7 @@ describe('proxy route gating', () => {
       expect(verifyRemotePreviewToken).not.toHaveBeenCalled();
     });
 
-    it.each(['/produtos', '/admin', '/tarot'])(
+    it.each(['/produtos', '/admin', '/design-editor'])(
       '%s redirects to /remote-preview when enabled with no valid cookie',
       async (path) => {
         isRemotePreviewEnabled.mockReturnValue(true);
@@ -1167,7 +1166,6 @@ describe('proxy route gating', () => {
       '/images/hero_desejo_desktop.webp',
       '/illustrations/snakes_v1.png',
       '/brand/icon-192.png',
-      '/tarot/tarot_background.png',
     ])(
       'allows internal GET MockedRequest (empty or next-server local forwarding headers) for %s without X-Origin-Verify or admin IP in production',
       async (path) => {
@@ -1232,9 +1230,9 @@ describe('proxy route gating', () => {
       expect(res.status).toBe(403);
     });
 
-    it('never bypasses Edge Origin Lock for /tarot/config or non-public-image routes even without headers', async () => {
+    it('never bypasses Edge Origin Lock for non-public-image routes even without headers', async () => {
       process.env.APP_ENV = 'production';
-      for (const path of ['/tarot/config', '/api/orders', '/admin', '/produtos', HASH_MEDIA_PATH]) {
+      for (const path of ['/api/orders', '/admin', '/produtos', HASH_MEDIA_PATH]) {
         const res = (await proxy(makeInternalImageRequest(path))) as unknown as { status: number };
         expect(res.status).toBe(403);
       }

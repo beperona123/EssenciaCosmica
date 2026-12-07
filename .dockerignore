@@ -28,7 +28,7 @@ unit_results.txt
 artifacts
 docs
 openspec
-Refs
+perf-results
 debug-screenshots
 tests
 *.md

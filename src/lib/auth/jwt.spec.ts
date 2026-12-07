@@ -14,6 +14,9 @@ jest.mock('@/lib/redis', () => ({
 }));
 
 import { signAccessToken, verifyAccessToken, revokeAccessTokensIssuedBefore, JwtPayload } from './jwt';
+import { InfrastructureError } from '@/lib/errors';
+
+const TEST_JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-with-at-least-32-chars';
 
 const basePayload: JwtPayload = {
   userId: '123',
@@ -53,9 +56,7 @@ describe('JWT Utilities', () => {
 
     it('verifyAccessToken(token, { audience: "storefront" }) rejects a token with no aud', async () => {
       const { SignJWT } = await import('jose');
-      const secret = new TextEncoder().encode(
-        process.env.JWT_SECRET || 'super-secret-default-key-for-dev',
-      );
+      const secret = new TextEncoder().encode(TEST_JWT_SECRET);
       const tokenWithoutAud = await new SignJWT({ ...basePayload })
         .setProtectedHeader({ alg: 'HS256' })
         .setJti(crypto.randomUUID())
@@ -115,9 +116,7 @@ describe('JWT Utilities', () => {
   it('returns null for an expired token', async () => {
     // Build a token with an already-past expiration time
     const { SignJWT } = await import('jose');
-    const secret = new TextEncoder().encode(
-      process.env.JWT_SECRET || 'super-secret-default-key-for-dev',
-    );
+    const secret = new TextEncoder().encode(TEST_JWT_SECRET);
     const expired = await new SignJWT({ ...basePayload })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt(Math.floor(Date.now() / 1000) - 120)
@@ -247,6 +246,37 @@ describe('JWT Utilities', () => {
       now += 1;
       await revokeAccessTokensIssuedBefore('123');
       expect(await verifyAccessToken(before, { audience: 'storefront', checkBlocklist: false })).toMatchObject(basePayload);
+    });
+  });
+
+  describe('JWT_SECRET configuration requirement', () => {
+    const originalSecret = process.env.JWT_SECRET;
+
+    afterEach(() => {
+      if (originalSecret === undefined) delete process.env.JWT_SECRET;
+      else process.env.JWT_SECRET = originalSecret;
+    });
+
+    it('throws InfrastructureError naming JWT_SECRET on signAccessToken when unset', async () => {
+      delete process.env.JWT_SECRET;
+      await expect(signAccessToken(basePayload)).rejects.toThrow(InfrastructureError);
+      await expect(signAccessToken(basePayload)).rejects.toThrow(/JWT_SECRET/);
+    });
+
+    it('throws InfrastructureError naming JWT_SECRET on signAccessToken when shorter than 32 chars', async () => {
+      process.env.JWT_SECRET = 'too-short-secret';
+      await expect(signAccessToken(basePayload)).rejects.toThrow(InfrastructureError);
+      await expect(signAccessToken(basePayload)).rejects.toThrow(/JWT_SECRET/);
+    });
+
+    it('throws InfrastructureError naming JWT_SECRET on verifyAccessToken when unset or too short', async () => {
+      const token = await signAccessToken(basePayload);
+      delete process.env.JWT_SECRET;
+      await expect(verifyAccessToken(token, { audience: 'storefront' })).rejects.toThrow(InfrastructureError);
+      await expect(verifyAccessToken(token, { audience: 'storefront' })).rejects.toThrow(/JWT_SECRET/);
+
+      process.env.JWT_SECRET = 'short';
+      await expect(verifyAccessToken(token, { audience: 'storefront' })).rejects.toThrow(InfrastructureError);
     });
   });
 });

@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { redis } from '@/lib/redis';
 import { logError } from '@/lib/log';
+import { InfrastructureError } from '@/lib/errors';
 
 export type SessionRealm = 'admin' | 'storefront';
 
@@ -13,8 +14,17 @@ export interface JwtPayload {
   aud?: string;
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-default-key-for-dev';
-const encodedSecret = new TextEncoder().encode(JWT_SECRET);
+const MIN_JWT_SECRET_LENGTH = 32;
+
+function getJwtSecret(): Uint8Array {
+  const secret = process.env.JWT_SECRET?.trim();
+  if (!secret || secret.length < MIN_JWT_SECRET_LENGTH) {
+    throw new InfrastructureError(
+      `JWT_SECRET must be set and at least ${MIN_JWT_SECRET_LENGTH} characters long`,
+    );
+  }
+  return new TextEncoder().encode(secret);
+}
 
 /** Access tokens live 15 minutes; a revocation only has to outlive them. */
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
@@ -43,6 +53,7 @@ export async function signAccessToken(
   payload: JwtPayload,
   realm: SessionRealm = 'storefront',
 ): Promise<string> {
+  const encodedSecret = getJwtSecret();
   // `exp` from the same instant as `iat`: the revoked-before bar's TTL then
   // outlives every token it refuses, whatever the signing replica's clock says.
   const issuedAt = await nowInSeconds();
@@ -102,6 +113,7 @@ export async function verifyAccessToken(
   token: string,
   { audience, checkBlocklist = true }: VerifyAccessTokenOptions,
 ): Promise<JwtPayload | null> {
+  const encodedSecret = getJwtSecret();
   try {
     const { payload } = await jwtVerify(token, encodedSecret, { audience });
     if (checkBlocklist) {
