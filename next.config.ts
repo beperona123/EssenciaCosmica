@@ -3,6 +3,7 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 import fs from "node:fs";
 import path from "node:path";
 import { mediaRewrites } from "./src/lib/mediaRewrites";
+import { buildBaselineSecurityHeaders } from "./src/lib/securityHeaders";
 
 function findWorkspaceRoot(start: string): string {
   let curr = start;
@@ -40,6 +41,8 @@ function ngrokDevHost(raw: string | undefined): string[] {
 }
 
 const nextConfig: NextConfig = {
+  // Suppress Next.js `X-Powered-By` header (`security-headers`, SEC-A13).
+  poweredByHeader: false,
   // Standalone output traces the runtime closure into `.next/standalone` for
   // minimal production container images (`Dockerfile.prod`).
   output: 'standalone',
@@ -97,6 +100,7 @@ const nextConfig: NextConfig = {
   async headers() {
     const YEAR = 'public, max-age=31536000';
     return [
+      { source: '/:path*', headers: buildBaselineSecurityHeaders() },
       { source: '/images/:path*', headers: [{ key: 'Cache-Control', value: YEAR }] },
       { source: '/illustrations/:path*', headers: [{ key: 'Cache-Control', value: YEAR }] },
       { source: '/brand/:path*', headers: [{ key: 'Cache-Control', value: YEAR }] },
