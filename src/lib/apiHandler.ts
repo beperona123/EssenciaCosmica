@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { AuthenticationError, logServerError, toClientError, ValidationError } from './errors';
+import { AuthenticationError, AuthorizationError, logServerError, toClientError, ValidationError } from './errors';
 import { logWarnSafe } from './log';
 import { createLogThrottle } from './logThrottle';
 import { reportError } from './monitoring/reportError';
@@ -69,6 +69,42 @@ function pathOf(req: NextRequest): string {
 /** Routes that take a secret from a caller we do not control: a refused call there must not be silent. */
 const SECRET_GUARDED_PREFIXES = ['/api/webhooks/', '/api/cron/'];
 
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function expectedAppOrigin(): string | null {
+  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Refuses cross-origin and same-site-subdomain mutating API calls (`api-request-origin`, SEC-A15).
+ * Requests without `Origin` or `Sec-Fetch-Site` (server-to-server) pass; webhook and cron routes are exempt.
+ */
+function assertAllowedOrigin(req: NextRequest, pathname: string): void {
+  const method = req.method?.toUpperCase() ?? '';
+  if (!MUTATING_METHODS.has(method)) return;
+  if (SECRET_GUARDED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return;
+
+  const origin = req.headers?.get?.('origin')?.trim() ?? '';
+  const secFetchSite = req.headers?.get?.('sec-fetch-site')?.trim().toLowerCase() ?? '';
+  if (!origin && !secFetchSite) return;
+
+  if (secFetchSite === 'cross-site' || secFetchSite === 'same-site') {
+    throw new AuthorizationError('Origem da requisição recusada.', 'ORIGIN_REFUSED');
+  }
+  if (origin) {
+    const allowed = expectedAppOrigin();
+    if (!allowed || origin.toLowerCase() !== allowed) {
+      throw new AuthorizationError('Origem da requisição recusada.', 'ORIGIN_REFUSED');
+    }
+  }
+}
+
 const REFUSED_CALL_WINDOW_MS = 60_000;
 const REFUSED_CALL_MAX_KEYS = 100;
 
@@ -110,7 +146,8 @@ export function apiHandler<C = { params: Promise<Record<string, string | string[
     const pathname = pathOf(req);
     const shouldNeverCache = isNeverCacheApiRoute(pathname);
     try {
-      // Before the route reads anything: an oversized JSON body never reaches `req.json()`.
+      // Before the route reads anything: reject cross-origin mutating requests and oversized bodies.
+      assertAllowedOrigin(req, pathname);
       await assertBodyWithinCap(req);
       const res = await handler(withJsonBodyGuard(req), context as C);
       if (shouldNeverCache && res) {
