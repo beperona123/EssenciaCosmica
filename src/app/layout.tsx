@@ -30,7 +30,8 @@ import { AuthProvider } from "@/features/auth/providers/AuthProvider";
 import { TransitionProvider } from "@/reusable/providers/TransitionProvider";
 import { PageTransitionOverlay } from "@/reusable/layout/PageTransitionOverlay";
 import { RemotePreviewDebugConsole } from "@/reusable/providers/RemotePreviewDebugConsole";
-import { CookieConsentGate } from "@/features/consent/components/CookieConsentGate";
+import { CookieConsentBanner } from "@/features/consent/components/CookieConsentBanner";
+import { CONSENT_PREPAINT_SCRIPT } from "@/features/consent/consentCookie";
 
 export default function RootLayout({
   children,
@@ -42,6 +43,9 @@ export default function RootLayout({
       lang="pt-BR"
       className={`${cinzelDecorative.variable} ${geist.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: CONSENT_PREPAINT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">
         <MotionProvider>
           <DesignSystemProvider>
@@ -63,10 +67,9 @@ export default function RootLayout({
               </AuthProvider>
             </Suspense>
           </DesignSystemProvider>
-          {/* Reads the request cookies and the URL: without this boundary dynamic routes cannot be prerendered. */}
-          <Suspense fallback={null}>
-            <CookieConsentGate />
-          </Suspense>
+          {/* Rendered in the static shell so first-time visitors paint it with FCP (no Suspense reveal delay);
+              the pre-paint script in <head> hides it before paint when valid consent exists. */}
+          <CookieConsentBanner />
           <Toaster />
           <RemotePreviewDebugConsole enabled={process.env.REMOTE_PREVIEW_MODE === '1'} />
         </MotionProvider>

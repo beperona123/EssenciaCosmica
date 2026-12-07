@@ -254,3 +254,9 @@ body {
 .transition-snapshot * {
   animation: none !important;
 }
+
+/* Returning visitors and /admin routes set this attribute in <head> before first paint,
+   so the static-shell cookie banner never flashes before hydration. */
+html[data-consent-hidden="1"] [data-cookie-consent-banner] {
+  display: none !important;
+}

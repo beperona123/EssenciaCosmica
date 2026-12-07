@@ -88,7 +88,7 @@ export default function PrivacyPolicyPage() {
                 </li>
                 <li className="flex gap-3">
                   <span className="text-secondaryContainer font-bold">→</span>
-                  <span><strong className="text-umber font-semibold">Cookies Analíticos e de Marketing:</strong> Ajudam a gente a entender as visitas e melhorar anúncios. Eles começam <strong className="text-umber font-semibold">desligados</strong> e só funcionam se você clicar em &ldquo;Aceitar Todos&rdquo; no nosso aviso na página inicial. Você também pode mudar de ideia a qualquer momento!</span>
+                  <span><strong className="text-umber font-semibold">Cookies Analíticos e de Marketing:</strong> Ajudam a gente a entender as visitas e melhorar anúncios. Eles começam <strong className="text-umber font-semibold">desligados</strong> e só funcionam se você clicar em &ldquo;Aceitar tudo&rdquo; (ou ativar Análise em &ldquo;Personalizar&rdquo;) no nosso aviso na página inicial. Você também pode mudar de ideia a qualquer momento!</span>
                 </li>
               </ul>
             </div>

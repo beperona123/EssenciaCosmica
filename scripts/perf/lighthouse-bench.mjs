@@ -100,7 +100,12 @@ for (const route of routes) {
   for (const key of Object.keys(samples[0] ?? {})) {
     med[key] = typeof samples[0][key] === 'number' ? median(samples.map((s) => s[key])) : samples[0][key];
   }
-  summary.routes[route] = { ok: samples.length, scores: samples.map((s) => s.performance), median: med };
+  summary.routes[route] = {
+    ok: samples.length,
+    scores: samples.map((s) => s.performance),
+    runs: samples.map(({ performance, fcpMs, lcpMs, lcpElement }) => ({ performance, fcpMs, lcpMs, lcpElement })),
+    median: med,
+  };
 }
 writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 2));
 console.log(`summary: ${join(outDir, 'summary.json')}`);

@@ -1,6 +1,14 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react';
-import { CONSENT_COOKIE_KEY, CURRENT_POLICY_VERSION } from '../consentCookie';
+import { saveConsentAction } from '@/actions/consent/save-consent.action';
+import {
+  CONSENT_BANNER_ATTR,
+  CONSENT_COOKIE_KEY,
+  CONSENT_HIDDEN_ATTR,
+  CURRENT_POLICY_VERSION,
+} from '../consentCookie';
 import { CookieConsentBanner } from './CookieConsentBanner';
 
 let mockPathname = '/';
@@ -37,7 +45,75 @@ describe('CookieConsentBanner', () => {
   beforeEach(() => {
     mockPathname = '/';
     resetCookieMock();
+    document.documentElement.removeAttribute(CONSENT_HIDDEN_ATTR);
     jest.clearAllMocks();
+  });
+
+  it('renders in the static shell by default (no initialOpen prop needed) with data-cookie-consent-banner', () => {
+    const { getByRole } = render(<CookieConsentBanner />);
+    const banner = getByRole('region', { name: 'Aviso de cookies' });
+    expect(banner.hasAttribute(CONSENT_BANNER_ATTR)).toBe(true);
+  });
+
+  it('RootLayout renders CookieConsentBanner directly in the static shell without a Suspense boundary', () => {
+    const layoutSource = fs.readFileSync(path.join(process.cwd(), 'src/app/layout.tsx'), 'utf8');
+    expect(layoutSource).not.toContain('CookieConsentGate');
+    expect(layoutSource).toContain('CONSENT_PREPAINT_SCRIPT');
+    expect(layoutSource).toContain('<CookieConsentBanner');
+  });
+
+  it('presents equal-weight "Apenas essenciais" and "Aceitar tudo" buttons with "Personalizar" collapsed by default', () => {
+    const { getByRole, queryByRole } = render(<CookieConsentBanner />);
+    const acceptAll = getByRole('button', { name: 'Aceitar tudo' });
+    const essentialOnly = getByRole('button', { name: 'Apenas essenciais' });
+    const customize = getByRole('button', { name: 'Personalizar' });
+
+    // Equal visual weight: identical button styling classes.
+    expect(acceptAll.className).toBe(essentialOnly.className);
+    expect(customize.getAttribute('aria-expanded')).toBe('false');
+    // Layer 2 checkboxes are hidden until the user asks to customize.
+    expect(queryByRole('checkbox')).toBeNull();
+  });
+
+  it('saves analytics=true and hides immediately when clicking "Aceitar tudo"', async () => {
+    const { getByRole, queryByRole } = render(<CookieConsentBanner />);
+    fireEvent.click(getByRole('button', { name: 'Aceitar tudo' }));
+
+    await waitFor(() => {
+      expect(queryByRole('region', { name: 'Aviso de cookies' })).toBeNull();
+    });
+    expect(saveConsentAction).toHaveBeenCalledWith({ analytics: true });
+    expect(document.documentElement.getAttribute(CONSENT_HIDDEN_ATTR)).toBe('1');
+    expect(cookieStore).toContain(`${CONSENT_COOKIE_KEY}=`);
+  });
+
+  it('saves analytics=false and hides immediately when clicking "Apenas essenciais"', async () => {
+    const { getByRole, queryByRole } = render(<CookieConsentBanner />);
+    fireEvent.click(getByRole('button', { name: 'Apenas essenciais' }));
+
+    await waitFor(() => {
+      expect(queryByRole('region', { name: 'Aviso de cookies' })).toBeNull();
+    });
+    expect(saveConsentAction).toHaveBeenCalledWith({ analytics: false });
+    expect(document.documentElement.getAttribute(CONSENT_HIDDEN_ATTR)).toBe('1');
+  });
+
+  it('reveals category toggles when clicking "Personalizar" and saves chosen preferences', async () => {
+    const { getByRole, queryByRole } = render(<CookieConsentBanner />);
+    const customize = getByRole('button', { name: 'Personalizar' });
+    fireEvent.click(customize);
+    expect(customize.getAttribute('aria-expanded')).toBe('true');
+
+    const analyticsToggle = getByRole('checkbox', { name: /análise/i });
+    expect(analyticsToggle.getAttribute('data-state')).toBe('unchecked');
+    fireEvent.click(analyticsToggle);
+    expect(analyticsToggle.getAttribute('data-state')).toBe('checked');
+
+    fireEvent.click(getByRole('button', { name: 'Salvar preferências' }));
+    await waitFor(() => {
+      expect(queryByRole('region', { name: 'Aviso de cookies' })).toBeNull();
+    });
+    expect(saveConsentAction).toHaveBeenCalledWith({ analytics: true });
   });
 
   it('is open in the first render when the server says the visitor still has to choose', () => {
@@ -138,7 +214,7 @@ describe('CookieConsentBanner', () => {
     const { findByRole, getByRole, queryByRole } = render(<CookieConsentBanner initialOpen />);
     await findByRole('region', { name: 'Aviso de cookies' }, { timeout: 3000 });
 
-    fireEvent.click(getByRole('button', { name: 'Aceitar Todos' }));
+    fireEvent.click(getByRole('button', { name: 'Aceitar tudo' }));
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     process.off('unhandledRejection', unhandledRejection);
