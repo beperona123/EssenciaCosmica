@@ -7,7 +7,6 @@ import type { z } from 'zod';
 import { useRouter } from 'next/navigation';
 
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
-import { useOptionalTransition } from '@/reusable/providers/TransitionProvider';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { Form } from '@/reusable/ui/form';
@@ -31,7 +30,6 @@ import { useCartStore } from '@/store/useCartStore';
  */
 export default function CompleteProfilePage() {
   const router = useRouter();
-  const transition = useOptionalTransition();
   const { refreshUser } = useAuth();
   const isCheckoutFlow = useCartStore((s) => s.isCheckoutFlow);
   // Synchronous guard: two clicks in the same tick submit once.
@@ -82,11 +80,7 @@ export default function CompleteProfilePage() {
     await refreshUser();
     appToast.success('Cadastro completo.');
     const destination = postSaveDestination(new URLSearchParams(window.location.search).get('returnTo'), isCheckoutFlow);
-    if (transition) {
-      await transition.navigate(destination);
-    } else {
-      router.push(destination);
-    }
+    router.push(destination);
   }));
 
   return (

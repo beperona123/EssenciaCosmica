@@ -11,12 +11,6 @@ jest.mock('@/features/auth/providers/AuthProvider', () => ({
   useAuth: () => ({ isAuthenticated: false, user: null }),
 }));
 
-let mockShowOverlay = false;
-jest.mock('@/reusable/providers/TransitionProvider', () => ({
-  useTransition: () => ({ showOverlay: mockShowOverlay }),
-  useOptionalTransition: () => ({ showOverlay: mockShowOverlay, pendingHref: null }),
-}));
-
 jest.mock('./HeaderDropdownWindow', () => ({
   HeaderDropdownWindow: ({ activeMenu }: { activeMenu: string }) => (
     <div data-testid="mock-dropdown" data-active-menu={activeMenu} />
@@ -152,10 +146,6 @@ describe('PublicHeader menu state and drawer texture', () => {
 });
 
 describe('PublicHeader paper', () => {
-  beforeEach(() => {
-    mockShowOverlay = false;
-  });
-
   it('draws the torn header paper at a fixed height per device, not at the window height', () => {
     render(<PublicHeader />);
     const paper = screen.getByTestId('header-paper');
@@ -176,11 +166,11 @@ describe('PublicHeader paper', () => {
     expect(header!.getAttribute('style') ?? '').not.toMatch(/opacity:\s*0/);
   });
 
-  it('keeps the header visible when the transition overlay is active', () => {
-    mockShowOverlay = true;
+  it('anchors the header outside page View Transitions with ec-site-header', () => {
     render(<PublicHeader animateIntro={false} />);
     const header = document.querySelector('header');
     expect(header).not.toBeNull();
+    expect(header).toHaveClass('ec-site-header');
     expect(header).not.toHaveStyle({ opacity: '0' });
     expect(header).not.toHaveClass('header-intro');
   });

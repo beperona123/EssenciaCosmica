@@ -1,5 +1,5 @@
 import React from 'react';
-import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
+import Link from 'next/link';
 import { buttonVariants } from '@/reusable/ui/button';
 import { Typography } from '@/reusable/ui/typography';
 import { productHref } from '@/features/products/lib/productHref';

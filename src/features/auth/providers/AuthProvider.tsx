@@ -84,9 +84,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [applySession]);
 
   // `session-state-consistency` D6: the proxy silently refreshes an expired
-  // session on any navigation, so a signed-out provider re-reads it. One read
-  // in flight at a time, shared by both triggers (the pathname change below and
-  // `TransitionProvider`'s settle).
+  // session on any navigation, so a signed-out provider re-reads it on pathname change.
   // Keyed by generation: a read made stale by a login/logout is never reused.
   const syncInFlightRef = useRef<{ generation: number; promise: Promise<void> } | null>(null);
   const syncSession = useCallback(() => {

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { m, AnimatePresence } from 'framer-motion';
-import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
+import Link from 'next/link';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';

@@ -1,12 +1,16 @@
 import React, { type ComponentType, type ReactNode } from 'react';
 
+export type SafeViewTransitionClass =
+  | string
+  | Record<'default' | (string & {}), string>;
+
 export interface SafeViewTransitionProps {
   name?: string;
-  default?: string;
-  enter?: string | Record<string, string>;
-  exit?: string | Record<string, string>;
-  share?: string | Record<string, string>;
-  update?: string | Record<string, string>;
+  default?: SafeViewTransitionClass;
+  enter?: SafeViewTransitionClass;
+  exit?: SafeViewTransitionClass;
+  share?: SafeViewTransitionClass;
+  update?: SafeViewTransitionClass;
   children: ReactNode;
 }
 

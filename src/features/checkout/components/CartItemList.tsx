@@ -11,7 +11,7 @@ import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import Image from 'next/image';
 import { ProductImagePlaceholder } from '@/reusable/ui/ProductImagePlaceholder';
 import { productHref } from '@/features/products/lib/productHref';
-import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
+import Link from 'next/link';
 import {
   Table,
   TableBody,

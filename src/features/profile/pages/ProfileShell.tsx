@@ -7,7 +7,6 @@ import { ProfileSidebar } from '../components/ProfileSidebar';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
-import { useOptionalTransition, useTransitionReady } from '@/reusable/providers/TransitionProvider';
 import { useAuth } from '@/features/auth/providers/AuthProvider';
 import { EditingGuardProvider, useEditingGuard } from '@/reusable/ui/EditableSection';
 import { withReturnTo } from '@/lib/auth/returnTo';
@@ -57,21 +56,15 @@ function GuardedLogoutButton({ onLogoutClick }: { onLogoutClick: () => void }) {
  */
 export function ProfileShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const transition = useOptionalTransition();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { user, logout, isAuthenticated, isLoading, refreshUser } = useAuth();
-  useTransitionReady(!isLoading);
 
   const navigateTo = React.useCallback(
     (href: string) => {
-      if (transition) {
-        void transition.navigate(href);
-      } else {
-        router.push(href);
-      }
+      router.push(href);
     },
-    [transition, router],
+    [router],
   );
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [profile, setProfile] = useState<PersonalInfoData | null>(null);

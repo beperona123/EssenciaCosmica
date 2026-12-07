@@ -1,7 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { Typography } from "@/reusable/ui/typography";
 import { buttonVariants } from "@/reusable/ui/button";
-import { TransitionLink as Link } from "@/reusable/ui/TransitionLink";
+import Link from "next/link";
 import { Grain, Reveal } from "./motion";
 import { closingTitle } from "./closingTitle";
 import type { SaleState } from "@/services/products/storefront-product.service";

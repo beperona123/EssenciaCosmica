@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { apiErrorMessage } from '@/lib/httpError';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
-import { TransitionLink } from '@/reusable/ui/TransitionLink';
+import Link from 'next/link';
 import {
   Form,
   FormControl,
@@ -115,11 +115,11 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
             />
 
             <div className="flex justify-end w-full pb-2">
-              <TransitionLink href="/recuperar-senha" className="text-md text-white hover:underline font-label tracking-wide">
+              <Link href="/recuperar-senha" className="text-md text-white hover:underline font-label tracking-wide">
                 <Typography variant="subtleLink">
                   Esqueci minha senha
                 </Typography>
-              </TransitionLink>
+              </Link>
             </div>
           </div>
 

@@ -4,7 +4,6 @@ import React, { useState, useMemo } from 'react';
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
-import { useTransitionReady } from '@/reusable/providers/TransitionProvider';
 import type { StorefrontProduct } from '../hooks/useProducts';
 import { SearchBar } from '../components/SearchBar';
 import { ProductsSidebar } from '../components/ProductsSidebar';
@@ -21,8 +20,6 @@ export interface ProductsPageProps {
 export function ProductsPage({ products, isLoading = false, hasError = false, onRetry }: ProductsPageProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-
-  useTransitionReady(!isLoading);
 
   const categories = useMemo(() => {
     const cats = new Set(products.map(p => p.category));

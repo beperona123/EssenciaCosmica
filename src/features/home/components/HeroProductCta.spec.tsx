@@ -2,12 +2,6 @@ import '@testing-library/jest-dom';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
-jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ href, children, ...rest }: { href: string; children: React.ReactNode } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a href={href} {...rest}>{children}</a>
-  ),
-}));
-
 import { HeroProductCta, heroStockCopy } from './HeroProductCta';
 import type { FeaturedProduct } from '@/services/products/featured-product.service';
 

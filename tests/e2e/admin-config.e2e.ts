@@ -99,9 +99,8 @@ test.describe('Admin Store Config', () => {
 
     // Clicking a real <a target="_blank"> opens a genuine new-tab navigation
     // to that exact URL — the regression this guards against is the icon
-    // going through TransitionLink instead (intercepts the click and routes
-    // it via Next's client-side router.push, which is wrong for a full
-    // external URL and would silently not open WhatsApp at all). Intercept
+    // going through Next's client-side Link/router.push instead, which is wrong
+    // for a full external URL and would silently not open WhatsApp at all. Intercept
     // and abort the request rather than letting it hit wa.me's real server
     // (which itself redirects to api.whatsapp.com) — asserting on that live
     // redirect target would be flaky and network-dependent.

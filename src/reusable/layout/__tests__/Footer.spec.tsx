@@ -18,15 +18,12 @@ jest.mock('@/services/config/store-config.service', () => ({
 
 import { getFresh as mockGet } from '@/services/config/store-config.service';
 
-// Mock TransitionLink to avoid needing TransitionProvider in tests. Keeps a
-// distinguishing marker so tests can assert an element did NOT go through
-// TransitionLink — real TransitionLink intercepts the click and routes it
-// through Next's client-side router.push, which is wrong for a full external
-// URL (see the WhatsApp/Instagram/TikTok icon tests below).
-jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ children, href }: { children: React.ReactNode, href: string }) => (
-    <a href={href} data-testid="transition-link-mock">{children}</a>
-  )
+// Mock next/link with a marker so tests can assert external links stay plain <a> elements.
+jest.mock('next/link', () => ({
+  __esModule: true,
+  default: ({ children, href }: { children: React.ReactNode, href: string }) => (
+    <a href={href} data-testid="next-link-mock">{children}</a>
+  ),
 }));
 
 // Provide a fake Router so Next/Link doesn't crash
@@ -120,7 +117,7 @@ describe('Footer', () => {
     expect(hrefs.some(h => h?.includes('tiktok'))).toBe(false);
   });
 
-  it('renders external social/contact links as plain anchors, not TransitionLink', async () => {
+  it('renders external social/contact links as plain anchors, not next/link', async () => {
     (mockGet as jest.Mock).mockResolvedValue({
       razaoSocial: 'Minha Loja',
       cnpj: '12345678000190',
@@ -137,10 +134,8 @@ describe('Footer', () => {
     const tiktok = screen.getByRole('link', { name: /tiktok/i });
     const email = screen.getByRole('link', { name: /e-?mail/i });
 
-    // TransitionLink calls preventDefault + router.push(href) on click, which
-    // is wrong for a full external URL — these must be plain <a> elements.
     for (const link of [whatsapp, instagram, tiktok, email]) {
-      expect(link).not.toHaveAttribute('data-testid', 'transition-link-mock');
+      expect(link).not.toHaveAttribute('data-testid', 'next-link-mock');
     }
     expect(whatsapp).toHaveAttribute('target', '_blank');
     expect(instagram).toHaveAttribute('target', '_blank');

@@ -1,7 +1,7 @@
 import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
-import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
+import Link from 'next/link';
 
 /** Not-found state for `/produtos/[slug]` with an unknown reference. */
 export function ProductNotFound() {

@@ -3,17 +3,6 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ProductCard } from '../ProductCard';
 import type { StorefrontProduct } from '../../hooks/useProducts';
-
-let mockPendingHref: string | null = null;
-jest.mock('@/reusable/providers/TransitionProvider', () => ({
-  useOptionalTransition: () => ({ navigate: jest.fn(), showOverlay: false, pendingHref: mockPendingHref }),
-}));
-
-jest.mock('@/reusable/ui/TransitionLink', () => ({
-  TransitionLink: ({ href, children, ...rest }: { href: string; children: React.ReactNode } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-    <a href={href} {...rest}>{children}</a>
-  ),
-}));
 jest.mock('framer-motion', () => {
   // Test-only mock standing in for framer-motion's `motion.img` / `motion.div`, not real UI —
   // `next/image` optimization doesn't apply here.
@@ -75,15 +64,11 @@ describe('ProductCard', () => {
     expect(screen.getByText('Baunilha • Rosa')).toBeInTheDocument();
   });
 
-  // storefront-links-and-cards U-12: the CTA is the link itself (no <button>
-  // inside <a>), and it still shows pending feedback while its href navigates.
-  it('shows immediate pending feedback on the CTA link when its href is navigating', () => {
-    mockPendingHref = '/produtos/desejo';
+  // storefront-links-and-cards U-12: the CTA is the link itself (no <button> inside <a>).
+  it('renders the CTA as a direct link to the product page', () => {
     render(<ProductCard product={baseProduct} />);
     const cta = screen.getByRole('link', { name: /conhecer o produto/i });
     expect(cta).toHaveAttribute('href', '/produtos/desejo');
-    expect(cta).toHaveAttribute('aria-busy', 'true');
-    mockPendingHref = null;
   });
 
   it('shows the brand placeholder when the product has no card image (C4)', () => {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Typography } from '@/reusable/ui/typography';
-import { TransitionLink as Link } from '@/reusable/ui/TransitionLink';
+import Link from 'next/link';
 import { useCartStore } from '@/store/useCartStore';
 
 /**

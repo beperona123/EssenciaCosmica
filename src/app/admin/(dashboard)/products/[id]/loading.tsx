@@ -1,5 +1,5 @@
-import { AdminLoading } from '@/features/admin/components/AdminLoading';
+import { AdminDetailSkeleton } from '@/reusable/skeleton/AdminSkeletons';
 
-export default function Loading() {
-  return <AdminLoading />;
+export default function AdminProductDetailLoading() {
+  return <AdminDetailSkeleton label="Carregando produto" />;
 }

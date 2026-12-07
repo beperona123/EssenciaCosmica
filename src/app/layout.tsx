@@ -27,8 +27,6 @@ import { Toaster } from "@/reusable/ui/sonner";
 import { Footer } from "@/reusable/layout/Footer";
 import { HideOnAdminRoute } from "@/reusable/layout/HideOnAdminRoute";
 import { AuthProvider } from "@/features/auth/providers/AuthProvider";
-import { TransitionProvider } from "@/reusable/providers/TransitionProvider";
-import { PageTransitionOverlay } from "@/reusable/layout/PageTransitionOverlay";
 import { RemotePreviewDebugConsole } from "@/reusable/providers/RemotePreviewDebugConsole";
 import { CookieConsentBanner } from "@/features/consent/components/CookieConsentBanner";
 import { CONSENT_PREPAINT_SCRIPT } from "@/features/consent/consentCookie";
@@ -51,19 +49,16 @@ export default function RootLayout({
           <DesignSystemProvider>
             <Suspense fallback={null}>
               <AuthProvider>
-                <TransitionProvider>
-                  <PageTransitionOverlay />
-                  <div className="flex flex-col min-h-screen">
-                    {children}
-                    {/* The footer reads the store config per request, so it sits in its own boundary
-                        instead of turning the whole page above it into a streamed hole. */}
-                    <Suspense fallback={null}>
-                      <HideOnAdminRoute>
-                        <Footer />
-                      </HideOnAdminRoute>
-                    </Suspense>
-                  </div>
-                </TransitionProvider>
+                <div className="flex flex-col min-h-screen">
+                  {children}
+                  {/* The footer reads the store config per request, so it sits in its own boundary
+                      instead of turning the whole page above it into a streamed hole. */}
+                  <Suspense fallback={null}>
+                    <HideOnAdminRoute>
+                      <Footer />
+                    </HideOnAdminRoute>
+                  </Suspense>
+                </div>
               </AuthProvider>
             </Suspense>
           </DesignSystemProvider>
