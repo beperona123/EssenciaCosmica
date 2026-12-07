@@ -41,7 +41,7 @@ function hasCurrentConsentInDocumentCookie(): boolean {
  * identical surface, border, contrast, sizing, and typography so neither option nudges the visitor.
  */
 const EQUAL_CHOICE_BUTTON_CLASS =
-  'flex-1 sm:flex-none rounded-full px-5 h-10 text-xs uppercase tracking-[0.14em] font-semibold border border-umber/35 bg-surface-container text-umber hover:bg-umber hover:text-surface transition-colors';
+  'flex-1 sm:flex-none rounded-full px-4 sm:px-5 min-h-10 py-2 text-[11px] sm:text-xs uppercase tracking-[0.12em] font-semibold border border-umber bg-umber text-surface hover:bg-primary hover:border-primary hover:text-on-primary transition-colors whitespace-nowrap';
 
 /**
  * Rendered directly in the static shell (`RootLayout`) so first-time visitors paint it with FCP.
@@ -181,7 +181,7 @@ export function CookieConsentBanner({ initialOpen = true }: { initialOpen?: bool
                   aria-expanded={isCustomizing}
                   aria-controls="cookie-consent-preferences"
                   onClick={() => setIsCustomizing((open) => !open)}
-                  className="h-10 px-3 text-xs uppercase tracking-[0.14em] font-semibold text-umber/80 hover:text-umber hover:bg-surface-container rounded-full"
+                  className="h-10 px-3 text-xs uppercase tracking-[0.14em] font-semibold text-umber hover:text-umber hover:bg-umber/10 rounded-full"
                 >
                   Personalizar
                   <ChevronDown
@@ -195,24 +195,24 @@ export function CookieConsentBanner({ initialOpen = true }: { initialOpen?: bool
             {isCustomizing && (
               <div
                 id="cookie-consent-preferences"
-                className="border-t border-outline/60 pt-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4"
+                className="border-t border-umber/15 pt-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
                   <label
                     htmlFor="essential-strip"
-                    className="flex items-start gap-3 rounded-[var(--radius)] border border-outline/60 bg-surface-container/60 px-3.5 py-2.5 opacity-80 cursor-not-allowed"
+                    className="flex items-start gap-3 rounded-[var(--radius)] border border-umber/20 bg-umber/[0.04] px-3.5 py-2.5 cursor-not-allowed"
                   >
                     <Checkbox
                       id="essential-strip"
                       checked={true}
                       disabled
-                      className="mt-0.5 data-[state=checked]:bg-primary data-[state=checked]:text-on-primary border-outline"
+                      className="mt-0.5 data-[state=checked]:bg-umber data-[state=checked]:text-surface border-umber/40"
                     />
                     <span className="space-y-0.5">
                       <span className="block text-sm font-headline font-semibold text-umber">
                         Essenciais (sempre ativos)
                       </span>
-                      <span className="block text-xs font-body text-umber/75">
+                      <span className="block text-xs font-body text-umber/80">
                         Necessários para carrinho, login e finalização de compras.
                       </span>
                     </span>
@@ -220,19 +220,19 @@ export function CookieConsentBanner({ initialOpen = true }: { initialOpen?: bool
 
                   <label
                     htmlFor="analytics-strip"
-                    className="flex items-start gap-3 rounded-[var(--radius)] border border-outline/60 bg-surface-container/60 px-3.5 py-2.5 cursor-pointer hover:border-umber/40 transition-colors"
+                    className="flex items-start gap-3 rounded-[var(--radius)] border border-umber/25 bg-surface px-3.5 py-2.5 cursor-pointer hover:border-umber/50 transition-colors"
                   >
                     <Checkbox
                       id="analytics-strip"
                       checked={analyticsEnabled}
                       onCheckedChange={(checked) => setAnalyticsEnabled(checked === true)}
-                      className="mt-0.5 data-[state=checked]:bg-primary data-[state=checked]:text-on-primary border-outline"
+                      className="mt-0.5 data-[state=checked]:bg-primary data-[state=checked]:text-on-primary border-umber/50"
                     />
                     <span className="space-y-0.5">
                       <span className="block text-sm font-headline font-semibold text-umber">
                         Análise (opcional)
                       </span>
-                      <span className="block text-xs font-body text-umber/75">
+                      <span className="block text-xs font-body text-umber/80">
                         Ajudam a entender como a loja é usada para melhorar sua experiência.
                       </span>
                     </span>
