@@ -260,7 +260,20 @@ html[data-consent-hidden="1"] [data-cookie-consent-banner] {
   pointer-events: none;
 }
 
-/* Keep the site header and cookie banner anchored above page crossfades/slides without flickering. */
+/* Keep the site header, its torn-paper backdrop, and cookie banner anchored above page crossfades/slides without flickering. */
+.ec-header-paper {
+  view-transition-name: ec-header-paper;
+}
+::view-transition-group(ec-header-paper) {
+  z-index: 95;
+  animation: none;
+}
+::view-transition-old(ec-header-paper) {
+  display: none;
+}
+::view-transition-new(ec-header-paper) {
+  animation: none;
+}
 .ec-site-header {
   view-transition-name: ec-site-header;
 }

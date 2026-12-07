@@ -29,7 +29,7 @@ function HeaderBackground() {
     // panel starts below the matching `--header-edge-bottom`.
     <div
       data-testid="header-paper"
-      className="fixed top-0 left-0 w-full h-[var(--header-paper-h)] z-20 pointer-events-none overflow-hidden lg:translate-x-[0px]"
+      className="ec-header-paper fixed top-0 left-0 w-full h-[var(--header-paper-h)] z-[55] pointer-events-none overflow-hidden lg:translate-x-[0px]"
     >
       <div className="w-full h-full paper-top" />
     </div>

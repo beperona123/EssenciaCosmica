@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { SafeViewTransition } from '@/reusable/motion/SafeViewTransition';
 import { Typography } from '@/reusable/ui/typography';
@@ -23,8 +23,23 @@ export function formatVolumeMl(volume: string): string {
   return amount ? `${amount[0]} ml` : volume;
 }
 
+/** Tracks Tailwind's `lg` (1024px) breakpoint so only the visible gallery mounts a named ViewTransition. */
+function useIsDesktop(): boolean {
+  return useSyncExternalStore(
+    (onStoreChange) => {
+      if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
+      const mql = window.matchMedia('(min-width: 1024px)');
+      mql.addEventListener('change', onStoreChange);
+      return () => mql.removeEventListener('change', onStoreChange);
+    },
+    () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1024px)').matches : false),
+    () => false,
+  );
+}
+
 export function ProductDetailPage({ product }: { product: StorefrontProductDetail }) {
   const router = useRouter();
+  const isDesktop = useIsDesktop();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [lastInteractionTime, setLastInteractionTime] = useState<number>(0);
 
@@ -149,7 +164,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                     <Image src={img} alt={`${product.name} - imagem ${idx + 1}`} fill className="object-cover" unoptimized />
                   </div>
                 );
-                return idx === 0 ? (
+                return idx === 0 && isDesktop ? (
                   <SafeViewTransition key={idx} name={`product-${product.id}`} share="ec-vt-morph" default="none">
                     {tile}
                   </SafeViewTransition>
@@ -216,7 +231,7 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                                 className="w-full h-full flex-none px-2 transition-transform duration-500 ease-in-out"
                                 style={{ transform: `translateX(-${currentImageIndex * 100}%)` }}
                               >
-                                {idx === 0 ? (
+                                {idx === 0 && !isDesktop ? (
                                   <SafeViewTransition name={`product-${product.id}`} share="ec-vt-morph" default="none">
                                     {slide}
                                   </SafeViewTransition>

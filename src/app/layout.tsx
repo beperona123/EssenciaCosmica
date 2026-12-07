@@ -40,6 +40,7 @@ export default function RootLayout({
     <html
       lang="pt-BR"
       className={`${cinzelDecorative.variable} ${geist.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: CONSENT_PREPAINT_SCRIPT }} />

@@ -10,8 +10,8 @@ export default function ProductDetailLoading() {
           className="flex-1 flex flex-col pb-[10vh] pt-[23vh] px-page-margin gap-8"
         >
           <div className="flex flex-col lg:flex-row gap-8 items-stretch">
-            <div className="hidden lg:grid lg:w-[60%] grid-cols-2 grid-rows-3 gap-4 min-h-[540px]">
-              {[0, 1, 2, 3].map((idx) => (
+            <div className="hidden lg:grid lg:w-[60%] grid-cols-2 grid-rows-3 gap-4 min-h-[600px]">
+              {[0, 1, 2, 3, 4, 5].map((idx) => (
                 <Skeleton key={idx} className="w-full h-full rounded-xl" />
               ))}
             </div>
