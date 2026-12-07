@@ -260,7 +260,7 @@ html[data-consent-hidden="1"] [data-cookie-consent-banner] {
   pointer-events: none;
 }
 
-/* Keep the site header anchored above page crossfades/slides without flickering. */
+/* Keep the site header and cookie banner anchored above page crossfades/slides without flickering. */
 .ec-site-header {
   view-transition-name: ec-site-header;
 }
@@ -272,6 +272,19 @@ html[data-consent-hidden="1"] [data-cookie-consent-banner] {
   display: none;
 }
 ::view-transition-new(ec-site-header) {
+  animation: none;
+}
+.ec-cookie-banner {
+  view-transition-name: ec-cookie-banner;
+}
+::view-transition-group(ec-cookie-banner) {
+  z-index: 110;
+  animation: none;
+}
+::view-transition-old(ec-cookie-banner) {
+  display: none;
+}
+::view-transition-new(ec-cookie-banner) {
   animation: none;
 }
 
@@ -349,17 +362,17 @@ html[data-consent-hidden="1"] [data-cookie-consent-banner] {
 .ec-skeleton-light {
   background-image: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--color-umber) 7%, transparent) 25%,
-    color-mix(in srgb, var(--color-umber) 14%, transparent) 50%,
-    color-mix(in srgb, var(--color-umber) 7%, transparent) 75%
+    color-mix(in srgb, var(--color-umber) 15%, transparent) 25%,
+    color-mix(in srgb, var(--color-umber) 26%, transparent) 50%,
+    color-mix(in srgb, var(--color-umber) 15%, transparent) 75%
   );
 }
 .ec-skeleton-dark {
   background-image: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--color-on-surface) 8%, transparent) 25%,
-    color-mix(in srgb, var(--color-on-surface) 16%, transparent) 50%,
-    color-mix(in srgb, var(--color-on-surface) 8%, transparent) 75%
+    color-mix(in srgb, var(--color-on-surface) 14%, transparent) 25%,
+    color-mix(in srgb, var(--color-on-surface) 24%, transparent) 50%,
+    color-mix(in srgb, var(--color-on-surface) 14%, transparent) 75%
   );
 }
 

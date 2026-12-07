@@ -125,7 +125,7 @@ export function CookieConsentBanner({ initialOpen = true }: { initialOpen?: bool
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed bottom-0 left-0 w-full z-[1000000000] bg-surface border-t border-outline shadow-[0_-12px_36px_rgba(0,0,0,0.14)] px-4 py-4 md:px-6 md:py-5"
+          className="ec-cookie-banner fixed bottom-0 left-0 w-full z-[1000000000] bg-surface border-t border-outline shadow-[0_-12px_36px_rgba(0,0,0,0.14)] px-4 py-3 md:px-6 md:py-4"
           role="region"
           aria-label="Aviso de cookies"
         >
