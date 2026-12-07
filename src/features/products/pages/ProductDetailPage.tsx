@@ -204,25 +204,28 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
                     <div className="relative w-full aspect-[4/5] mt-6 mb-2">
                       <div className="absolute inset-0 overflow-hidden rounded-xl">
                         <div className="absolute top-0 bottom-0 left-[-8px] right-[-8px] flex flex-nowrap">
-                          {galleryImages.map((img, idx) => (
-                            <div
-                              key={idx}
-                              className="w-full h-full flex-none px-2 transition-transform duration-500 ease-in-out"
-                              style={{ transform: `translateX(-${currentImageIndex * 100}%)` }}
-                            >
-                              {idx === 0 ? (
-                                <SafeViewTransition name={`product-${product.id}`} share="ec-vt-morph" default="none">
-                                  <div className="w-full h-full rounded-xl overflow-hidden shadow-md bg-surface-container relative">
-                                    <Image src={img} alt={`${product.name} - imagem ${idx + 1}`} fill className="object-cover pointer-events-none" unoptimized />
-                                  </div>
-                                </SafeViewTransition>
-                              ) : (
-                                <div className="w-full h-full rounded-xl overflow-hidden shadow-md bg-surface-container relative">
-                                  <Image src={img} alt={`${product.name} - imagem ${idx + 1}`} fill className="object-cover pointer-events-none" unoptimized />
-                                </div>
-                              )}
-                            </div>
-                          ))}
+                          {galleryImages.map((img, idx) => {
+                            const slide = (
+                              <div className="w-full h-full rounded-xl overflow-hidden shadow-md bg-surface-container relative">
+                                <Image src={img} alt={`${product.name} - imagem ${idx + 1}`} fill className="object-cover pointer-events-none" unoptimized />
+                              </div>
+                            );
+                            return (
+                              <div
+                                key={idx}
+                                className="w-full h-full flex-none px-2 transition-transform duration-500 ease-in-out"
+                                style={{ transform: `translateX(-${currentImageIndex * 100}%)` }}
+                              >
+                                {idx === 0 ? (
+                                  <SafeViewTransition name={`product-${product.id}`} share="ec-vt-morph" default="none">
+                                    {slide}
+                                  </SafeViewTransition>
+                                ) : (
+                                  slide
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
 

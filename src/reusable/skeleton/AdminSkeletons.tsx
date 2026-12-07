@@ -1,7 +1,7 @@
 import { SafeViewTransition } from '@/reusable/motion/SafeViewTransition';
 import { PageSkeletonShell, Skeleton, SkeletonText } from './Skeleton';
 
-export function AdminListSkeleton({ label = 'Carregando listagem' }: { label?: string }) {
+export function AdminListSkeleton({ label = 'Carregando…' }: { label?: string }) {
   return (
     <SafeViewTransition exit="ec-vt-skeleton" default="none">
       <PageSkeletonShell label={label} className="w-full flex flex-col gap-6 p-6">
@@ -23,7 +23,7 @@ export function AdminListSkeleton({ label = 'Carregando listagem' }: { label?: s
   );
 }
 
-export function AdminDetailSkeleton({ label = 'Carregando detalhes' }: { label?: string }) {
+export function AdminDetailSkeleton({ label = 'Carregando…' }: { label?: string }) {
   return (
     <SafeViewTransition exit="ec-vt-skeleton" default="none">
       <PageSkeletonShell label={label} className="w-full flex flex-col gap-6 p-6">

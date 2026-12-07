@@ -78,6 +78,12 @@ const AUDITED = [
   // store-fiscal-and-carrier-config
   'src/app/admin/(dashboard)/config/page.tsx',
   'src/features/admin/components/StoreConfigForm.tsx',
+  // page-view-transitions-and-skeletons
+  'src/app/admin/template.tsx',
+  'src/app/admin/(dashboard)/orders/loading.tsx',
+  'src/app/admin/(dashboard)/products/loading.tsx',
+  'src/app/admin/(dashboard)/promotions/loading.tsx',
+  'src/app/admin/(dashboard)/users/loading.tsx',
   // superfrete-shipment-dispatch
   'src/app/admin/(dashboard)/tarefas/page.tsx',
   'src/features/admin/components/ShipmentEnvioCard.tsx',
