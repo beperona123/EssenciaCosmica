@@ -2,7 +2,6 @@
 
 import React, { useCallback, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
 import { m, AnimatePresence } from 'framer-motion';
 import { Button } from '@/reusable/ui/button';
@@ -49,7 +48,6 @@ const EQUAL_CHOICE_BUTTON_CLASS =
  * Returning visitors and `/admin` routes are hidden before first paint by `CONSENT_PREPAINT_SCRIPT`.
  */
 export function CookieConsentBanner({ initialOpen = true }: { initialOpen?: boolean }) {
-  const pathname = usePathname();
   const [dismissed, setDismissed] = useState(false);
   const [isCustomizing, setIsCustomizing] = useState(false);
   const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
@@ -59,16 +57,24 @@ export function CookieConsentBanner({ initialOpen = true }: { initialOpen?: bool
     (onStoreChange: () => void) => {
       if (!initialOpen) return () => {};
       window.addEventListener('focus', onStoreChange);
+      window.addEventListener('popstate', onStoreChange);
       document.addEventListener('visibilitychange', onStoreChange);
       return () => {
         window.removeEventListener('focus', onStoreChange);
+        window.removeEventListener('popstate', onStoreChange);
         document.removeEventListener('visibilitychange', onStoreChange);
       };
     },
     [initialOpen],
   );
+  // Read `window.location.pathname` on the client instead of `usePathname()` so the banner
+  // stays inside the static shell under Next 16 `cacheComponents` (no dynamic hook bailout).
+  // `/admin` initial loads are also hidden before first paint by `CONSENT_PREPAINT_SCRIPT`.
   const getClientConsentSnapshot = useCallback(
-    () => (initialOpen ? hasCurrentConsentInDocumentCookie() : true),
+    () =>
+      !initialOpen ||
+      isAdminPath(window.location.pathname) ||
+      hasCurrentConsentInDocumentCookie(),
     [initialOpen],
   );
   const getServerConsentSnapshot = useCallback(() => !initialOpen, [initialOpen]);
@@ -107,9 +113,6 @@ export function CookieConsentBanner({ initialOpen = true }: { initialOpen?: bool
       setIsSaving(false);
     }
   };
-
-  // The admin is not the storefront: no cookie banner over its pages or login.
-  if (isAdminPath(pathname)) return null;
 
   const bannerDataAttr = { [CONSENT_BANNER_ATTR]: '' };
 

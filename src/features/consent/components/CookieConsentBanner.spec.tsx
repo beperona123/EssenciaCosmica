@@ -44,6 +44,7 @@ resetCookieMock();
 describe('CookieConsentBanner', () => {
   beforeEach(() => {
     mockPathname = '/';
+    window.history.pushState({}, '', '/');
     resetCookieMock();
     document.documentElement.removeAttribute(CONSENT_HIDDEN_ATTR);
     jest.clearAllMocks();
@@ -228,6 +229,7 @@ describe('CookieConsentBanner', () => {
     'does not render under %s even when no consent cookie is present',
     async (adminPath) => {
       mockPathname = adminPath;
+      window.history.pushState({}, '', adminPath);
       const { queryByRole } = render(<CookieConsentBanner initialOpen />);
       await new Promise((resolve) => setTimeout(resolve, 1200));
       expect(queryByRole('region', { name: 'Aviso de cookies' })).toBeNull();
