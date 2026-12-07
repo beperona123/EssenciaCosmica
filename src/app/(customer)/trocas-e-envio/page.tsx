@@ -1,6 +1,5 @@
 import React from 'react';
 import { Metadata } from 'next';
-import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { CONTACT_EMAIL } from '@/lib/constants/contact';
 
 export const metadata: Metadata = {
@@ -11,7 +10,6 @@ export const metadata: Metadata = {
 export default function ReturnsPolicyPage() {
   return (
     <>
-      <PublicHeader animateIntro={false} />
       <main className="min-h-screen bg-surface selection:bg-primary selection:text-on-primary">
         <article className="max-w-3xl mx-auto px-6 pt-32 pb-24 sm:pt-40 sm:pb-32 lg:px-8">
           <header className="mb-16 border-b border-outline pb-8">

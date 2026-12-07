@@ -2,7 +2,6 @@
 
 import React, { useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { ProfileSidebar } from '../components/ProfileSidebar';
 import { FeedbackModal } from '@/reusable/ui/FeedbackModal';
 import { Typography } from '@/reusable/ui/typography';
@@ -154,7 +153,6 @@ export function ProfileShell({ children }: { children: React.ReactNode }) {
   if (isLoading || !isAuthenticated) {
     return (
       <main className="flex flex-col min-h-screen">
-        <PublicHeader animateIntro={false} />
         <div className="flex-1 flex items-center justify-center">
           <Typography variant="body" color="dark-bg">Carregando...</Typography>
         </div>
@@ -166,8 +164,6 @@ export function ProfileShell({ children }: { children: React.ReactNode }) {
     <EditingGuardProvider>
       <ProfileContext.Provider value={contextValue}>
         <main className="flex flex-col">
-          <PublicHeader animateIntro={false} />
-
           <div className="flex-1 flex flex-col w-full">
             <div className="w-full pt-[20vh] pb-3 lg:pb-12 flex flex-col items-center justify-center gap-8 px-6">
               <Typography variant="h1" className="tracking-widest">

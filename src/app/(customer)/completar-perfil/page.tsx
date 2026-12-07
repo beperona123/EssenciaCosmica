@@ -6,7 +6,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { useRouter } from 'next/navigation';
 
-import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { Form } from '@/reusable/ui/form';
@@ -84,9 +83,7 @@ export default function CompleteProfilePage() {
   }));
 
   return (
-    <>
-      <PublicHeader animateIntro={false} />
-      <AuthLayout>
+    <AuthLayout>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="w-full max-w-2xl flex flex-col gap-8">
             <div className="flex flex-col items-center gap-3 text-center">
@@ -108,6 +105,5 @@ export default function CompleteProfilePage() {
           </form>
         </Form>
       </AuthLayout>
-    </>
   );
 }

@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { SafeViewTransition } from '@/reusable/motion/SafeViewTransition';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
@@ -136,9 +135,6 @@ export function ProductDetailPage({ product }: { product: StorefrontProductDetai
 
   return (
     <main className="min-h-screen flex flex-col">
-      {/* Minimalist Header */}
-      <PublicHeader animateIntro={false} />
-
       <div className="flex-1 flex flex-col pb-[10vh] pt-[23vh] px-page-margin gap-8">
 
         {/* Top Section: Gallery + Main Info */}

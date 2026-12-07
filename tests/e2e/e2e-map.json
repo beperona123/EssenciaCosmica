@@ -206,7 +206,7 @@
       "paths": [
         "src/app/admin/(dashboard)/lancamento/**",
         "src/app/api/admin/store/launch/**",
-        "src/app/(customer)/em-breve/**"
+        "src/app/em-breve/**"
       ],
       "tests": [
         "tests/e2e/admin-launch.e2e.ts"

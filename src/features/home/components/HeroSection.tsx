@@ -4,7 +4,6 @@ import { HeroPhoto } from "./HeroPhoto";
 import { HeroPaperIntro } from "./HeroPaperIntro";
 import { useEffect, type ReactNode } from "react";
 import { Typography } from "@/reusable/ui/typography";
-import { PublicHeader } from "@/reusable/layout/PublicHeader";
 
 export function HeroSection({ cta }: { cta?: ReactNode }) {
   useEffect(() => {
@@ -40,10 +39,7 @@ export function HeroSection({ cta }: { cta?: ReactNode }) {
         </div>
       </div>
 
-      {/* 2. Navbar Layer */}
-      <PublicHeader navItems={[{ label: 'Produtos', href: '/produtos' }]} animateIntro={true} />
-
-      {/* 3. The bottom paper (z-[31], over the header paper): tears down the middle on CSS alone. */}
+      {/* 2. The bottom paper (z-[31], over the header paper): tears down the middle on CSS alone. */}
       <HeroPaperIntro />
     </section>
   );

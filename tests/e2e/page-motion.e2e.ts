@@ -83,8 +83,10 @@ test.describe('Page View Transitions & Skeletons (page-view-transitions-and-skel
     );
     await expectHydrated(page.locator('header.ec-site-header'));
 
-    // Site header stays outside page crossfades via view-transition-name.
+    // Site header stays outside page crossfades via view-transition-name and
+    // persists across customer navigations (mounted once in (customer)/layout.tsx).
     const headerVtName = await page.locator('header.ec-site-header').evaluate((el) => {
+      (window as unknown as { __ecHeaderNode?: Element }).__ecHeaderNode = el;
       return window.getComputedStyle(el).getPropertyValue('view-transition-name').trim();
     });
     expect(headerVtName).toBe('ec-site-header');
@@ -100,10 +102,21 @@ test.describe('Page View Transitions & Skeletons (page-view-transitions-and-skel
     await expect(page.getByRole('heading', { name: productName }).and(page.locator(':visible')).first()).toBeVisible();
     await expect(page.locator('[data-testid="page-transition-overlay"]')).toHaveCount(0);
 
+    // The exact same <header> DOM node stayed mounted across the route change.
+    const headerPersistedForward = await page.evaluate(
+      () => (window as unknown as { __ecHeaderNode?: Element }).__ecHeaderNode === document.querySelector('header.ec-site-header'),
+    );
+    expect(headerPersistedForward).toBe(true);
+
     // Back: product detail -> catalog
     await page.goBack();
     await expect(page).toHaveURL(/\/produtos$/, { timeout: 10000 });
     await expect(page.getByPlaceholder(/Pesquisar produtos/i)).toBeVisible();
+
+    const headerPersistedBack = await page.evaluate(
+      () => (window as unknown as { __ecHeaderNode?: Element }).__ecHeaderNode === document.querySelector('header.ec-site-header'),
+    );
+    expect(headerPersistedBack).toBe(true);
 
     // Forward again via browser history
     await page.goForward();

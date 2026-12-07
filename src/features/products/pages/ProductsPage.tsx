@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useMemo } from 'react';
-import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import type { StorefrontProduct } from '../hooks/useProducts';
@@ -45,10 +44,6 @@ export function ProductsPage({ products, isLoading = false, hasError = false, on
 
   return (
     <main className="min-h-screen flex flex-col">
-      <PublicHeader
-        animateIntro={false}
-      />
-
       <div className="flex-1 flex flex-col w-full">
         {/* Top Header Section */}
         <div className="w-full pt-[20vh] pb-12 flex flex-col items-center justify-center gap-8 px-6">

@@ -3,7 +3,6 @@
 import axios from 'axios';
 import '@/lib/httpClient';
 import React, { useState } from 'react';
-import { PublicHeader } from '@/reusable/layout/PublicHeader';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
 import { CartItemList } from '../components/CartItemList';
@@ -114,8 +113,6 @@ export function CartPage() {
 
   return (
     <main className="min-h-screen relative">
-      <PublicHeader />
-
       <div className="w-full pt-[20vh] pb-3 lg:pb-12 flex flex-col items-center justify-center gap-8">
         <Typography variant="h1" color="light-bg">
           Meu Carrinho
