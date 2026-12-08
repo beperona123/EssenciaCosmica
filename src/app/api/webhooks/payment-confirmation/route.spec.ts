@@ -31,6 +31,17 @@ jest.mock('@/services/orders/fulfilmentOrchestrator', () => ({
   FulfilmentOrchestrator: { onPaymentApproved: (...args: unknown[]) => mockOnPaymentApproved(...args) },
 }));
 
+const mockWebhookClaim = jest.fn();
+const mockWebhookRelease = jest.fn();
+const mockWebhookMarkProcessed = jest.fn();
+jest.mock('@/services/payments/webhook-event.service', () => ({
+  WebhookEventService: {
+    claim: (...args: unknown[]) => mockWebhookClaim(...args),
+    release: (...args: unknown[]) => mockWebhookRelease(...args),
+    markProcessed: (...args: unknown[]) => mockWebhookMarkProcessed(...args),
+  },
+}));
+
 import type { NextRequest } from 'next/server';
 import { POST } from './route';
 import { resetRefusedCallThrottleForTests } from '@/lib/apiHandler';
@@ -96,6 +107,9 @@ describe('POST /api/webhooks/payment-confirmation — reason-only log lines', ()
     errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     mockConfirmFromWebhook.mockReset();
     mockOnPaymentApproved.mockReset();
+    mockWebhookClaim.mockReset().mockResolvedValue({ status: 'claimed', id: 'claim-1', retried: false });
+    mockWebhookRelease.mockReset().mockResolvedValue(undefined);
+    mockWebhookMarkProcessed.mockReset().mockResolvedValue(undefined);
     resetRefusedCallThrottleForTests();
   });
 
