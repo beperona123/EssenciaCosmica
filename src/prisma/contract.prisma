@@ -111,6 +111,7 @@ namespace public {
     cancelledAt         TimestampString(3)?
     postedAt            TimestampString(3)?
     pixChargeId         String?
+    pixIdempotencyKey   String?
     pixBrCode           String?
     pixBrCodeBase64     String?
     paymentExpiresAt    TimestampString(3)?
@@ -581,6 +582,36 @@ namespace public {
     @@map("OrderStatusHistory")
   }
 
+  model PaymentWebhookEvent {
+    id          String              @id @default(uuid())
+    provider    String
+    eventId     String
+    eventType   String
+    orderId     String?
+    receivedAt  TimestampString(3)  @default(now())
+    processedAt TimestampString(3)?
+
+    @@map("PaymentWebhookEvent")
+    @@index([provider, eventId], unique: true)
+  }
+
+  model IdempotencyKey {
+    id             String                        @id @default(uuid())
+    userId         String
+    scope          String
+    key            String
+    requestHash    String
+    state          pg.enum(IdempotencyKeyState)  @default("IN_PROGRESS")
+    responseStatus Int?
+    responseBody   Json?
+    createdAt      TimestampString(3)            @default(now())
+    expiresAt      TimestampString(3)
+
+    @@map("IdempotencyKey")
+    @@index([userId, scope, key], unique: true)
+    @@index([expiresAt])
+  }
+
   native_enum Role {
     CUSTOMER = "CUSTOMER"
     ADMIN = "ADMIN"
@@ -697,6 +728,11 @@ namespace public {
     POLL = "POLL"
     MANUAL = "MANUAL"
     SYSTEM = "SYSTEM"
+  }
+
+  native_enum IdempotencyKeyState {
+    IN_PROGRESS = "IN_PROGRESS"
+    COMPLETED = "COMPLETED"
   }
 }
 

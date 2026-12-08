@@ -34,7 +34,11 @@ describe('requestPixCharge', () => {
     const call2 = requestPixCharge('order-1');
 
     expect(mockPost).toHaveBeenCalledTimes(1);
-    expect(mockPost).toHaveBeenCalledWith('/api/orders/order-1/pix');
+    expect(mockPost).toHaveBeenCalledWith(
+      '/api/orders/order-1/pix',
+      undefined,
+      expect.objectContaining({ headers: { 'Idempotency-Key': expect.any(String) } }),
+    );
 
     resolveFirst({ data: { data: CHARGE_1 } });
 
@@ -78,8 +82,19 @@ describe('requestPixCharge', () => {
     const call2 = requestPixCharge('order-b');
 
     expect(mockPost).toHaveBeenCalledTimes(2);
-    expect(mockPost).toHaveBeenCalledWith('/api/orders/order-a/pix');
-    expect(mockPost).toHaveBeenCalledWith('/api/orders/order-b/pix');
+    expect(mockPost).toHaveBeenCalledWith(
+      '/api/orders/order-a/pix',
+      undefined,
+      expect.objectContaining({ headers: { 'Idempotency-Key': expect.any(String) } }),
+    );
+    expect(mockPost).toHaveBeenCalledWith(
+      '/api/orders/order-b/pix',
+      undefined,
+      expect.objectContaining({ headers: { 'Idempotency-Key': expect.any(String) } }),
+    );
+    const keyA = mockPost.mock.calls[0][2].headers['Idempotency-Key'];
+    const keyB = mockPost.mock.calls[1][2].headers['Idempotency-Key'];
+    expect(keyA).not.toBe(keyB);
 
     resolve1({ data: { data: CHARGE_1 } });
     resolve2({ data: { data: CHARGE_2 } });

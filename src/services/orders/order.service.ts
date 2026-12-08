@@ -474,6 +474,7 @@ export class OrderService {
         shipping: pricing.shipping.toFixed(2),
         discount: pricing.discount.toFixed(2),
         total: pricing.total.toFixed(2),
+        pixIdempotencyKey: crypto.randomUUID(),
         updatedAt: new Date(),
       });
 

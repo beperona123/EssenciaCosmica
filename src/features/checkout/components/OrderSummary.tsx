@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import axios from 'axios';
 import '@/lib/httpClient';
 import { apiErrorCode, apiErrorMessage } from '@/lib/httpError';
@@ -14,6 +14,7 @@ import { useCartReservations } from '../hooks/useCartReservations';
 import type { OrderQuoteState, Quote } from '../hooks/useOrderQuote';
 import { couponRejectionMessage } from '../lib/couponNotice';
 import { formatFreight, formatPrice } from '../lib/freight';
+import { createAttemptKeyStore } from '../lib/idempotencyKey';
 import { priceChanges, quotedUnitPrices } from '../lib/priceChanges';
 import { PendingOrderNotice } from './PendingOrderNotice';
 import { PriceChangeNotice } from './PriceChangeNotice';
@@ -49,6 +50,7 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, onPen
 
   const [coupon, setCoupon] = useState('');
   const { pending: isPlacing, run: runPlace } = useAsyncGuard();
+  const attemptKeyRef = useRef(createAttemptKeyStore());
 
   const isUnreserved = status === 'unreserved' || status === 'unavailable';
   // B-03 / U-10: payment needs a server quote with a chosen service; until it
@@ -76,7 +78,7 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, onPen
     // Single-fire: a second click while the request is in flight is a no-op.
     await runPlace(async () => {
       try {
-        const res = await axios.post('/api/orders', {
+        const payload = {
           addressId: selectedAddressId,
           couponCodes,
           lines,
@@ -84,7 +86,12 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, onPen
           // The total the buyer is looking at: the server places the order
           // only at this price.
           expectedTotal: quote.total,
+        };
+        const idempotencyKey = attemptKeyRef.current.getKey(JSON.stringify(payload));
+        const res = await axios.post('/api/orders', payload, {
+          headers: { 'Idempotency-Key': idempotencyKey },
         });
+        attemptKeyRef.current.reset();
         onOrderPlaced(res.data.data.id, lines);
       } catch (err: unknown) {
         const refreshed = apiErrorCode(err) === 'PRICE_CHANGED' ? priceChangedQuote(err) : null;

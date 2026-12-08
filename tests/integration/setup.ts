@@ -55,6 +55,8 @@ function cleanupPlan() {
     DELETE FROM "StoreConfig";
     DELETE FROM "ShippingRule";
     DELETE FROM "NfeSequence";
+    DELETE FROM "PaymentWebhookEvent";
+    DELETE FROM "IdempotencyKey";
   END $$`
     .affectedCount()
     .build();

@@ -4,6 +4,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAuth } from '@/lib/authGuard';
 import { ValidationError } from '@/lib/errors';
 import { getClientIp } from '@/lib/getClientIp';
+import { withIdempotency } from '@/lib/idempotency';
 import { OrderService } from '@/services/orders/order.service';
 import { assertCheckoutInputBounds } from '@/services/orders/checkoutInputBounds';
 import { enforceOrderRateLimit } from '@/services/orders/orderRateLimit';
@@ -79,20 +80,31 @@ export const POST = apiHandler(async (req: NextRequest) => {
   const parsed = createOrderSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
-  const address = await OrderService.getOwnedAddress(userId, parsed.data.addressId);
+  // Exclude `cpf` from the request hash (`request-idempotency`: no hash derived from PII).
+  const fingerprint = {
+    addressId: parsed.data.addressId,
+    couponCodes: parsed.data.couponCodes,
+    lines: parsed.data.lines,
+    shippingServiceId: parsed.data.shippingServiceId,
+    expectedTotal: parsed.data.expectedTotal,
+  };
 
-  const order = await OrderService.createOrder(
-    userId,
-    {
-      lines: parsed.data.lines,
-      couponCodes: parsed.data.couponCodes,
-      address,
-      shippingServiceId: parsed.data.shippingServiceId,
-      expectedTotal: parsed.data.expectedTotal,
-      cpf: parsed.data.cpf,
-    },
-    req.cookies.get(CART_TOKEN_COOKIE)?.value,
-  );
+  return withIdempotency(req, userId, 'POST /api/orders', fingerprint, async () => {
+    const address = await OrderService.getOwnedAddress(userId, parsed.data.addressId);
 
-  return NextResponse.json({ data: order }, { status: 201 });
+    const order = await OrderService.createOrder(
+      userId,
+      {
+        lines: parsed.data.lines,
+        couponCodes: parsed.data.couponCodes,
+        address,
+        shippingServiceId: parsed.data.shippingServiceId,
+        expectedTotal: parsed.data.expectedTotal,
+        cpf: parsed.data.cpf,
+      },
+      req.cookies.get(CART_TOKEN_COOKIE)?.value,
+    );
+
+    return NextResponse.json({ data: order }, { status: 201 });
+  });
 });

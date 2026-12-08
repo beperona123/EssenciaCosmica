@@ -37,9 +37,9 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'a628055a0ac43a68a0e1aa98cd7c483dd53c495e120483a60ec1645559d8be19'>;
+  StorageHashBase<'053fce94f125ef6a864032455a65f10df11d7b56a32ca090e640d6981c09a683'>;
 export type ExecutionHash =
-  ExecutionHashBase<'de0293103cd64a24d27ca7a20696ad8fd088c992a81c58fe8e0579eb0d66ac59'>;
+  ExecutionHashBase<'07a909fe62ff674b3ab610a2f9b9ccb49beeea12f1fb2e5c28a914ab3ef9ebe0'>;
 export type ProfileHash =
   ProfileHashBase<'3916f444a8a17ad749191acf9e08dad97d1a327b88c2f1d45d12f240296aa8b2'>;
 
@@ -352,6 +352,18 @@ export type FieldOutputTypes = {
       readonly createdAt: TimestampString<3>;
       readonly updatedAt: TimestampString<3>;
     };
+    readonly IdempotencyKey: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly userId: CodecTypes['pg/text@1']['output'];
+      readonly scope: CodecTypes['pg/text@1']['output'];
+      readonly key: CodecTypes['pg/text@1']['output'];
+      readonly requestHash: CodecTypes['pg/text@1']['output'];
+      readonly state: 'IN_PROGRESS' | 'COMPLETED';
+      readonly responseStatus: CodecTypes['pg/int4@1']['output'] | null;
+      readonly responseBody: CodecTypes['pg/json@1']['output'] | null;
+      readonly createdAt: TimestampString<3>;
+      readonly expiresAt: TimestampString<3>;
+    };
     readonly NfeSequence: {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly cnpj: CodecTypes['pg/text@1']['output'];
@@ -378,6 +390,7 @@ export type FieldOutputTypes = {
       readonly cancelledAt: TimestampString<3> | null;
       readonly postedAt: TimestampString<3> | null;
       readonly pixChargeId: CodecTypes['pg/text@1']['output'] | null;
+      readonly pixIdempotencyKey: CodecTypes['pg/text@1']['output'] | null;
       readonly pixBrCode: CodecTypes['pg/text@1']['output'] | null;
       readonly pixBrCodeBase64: CodecTypes['pg/text@1']['output'] | null;
       readonly paymentExpiresAt: TimestampString<3> | null;
@@ -462,6 +475,15 @@ export type FieldOutputTypes = {
       readonly productId: CodecTypes['pg/text@1']['output'];
       readonly fits: CodecTypes['pg/bool@1']['output'];
       readonly maxQuantity: CodecTypes['pg/int4@1']['output'] | null;
+    };
+    readonly PaymentWebhookEvent: {
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly provider: CodecTypes['pg/text@1']['output'];
+      readonly eventId: CodecTypes['pg/text@1']['output'];
+      readonly eventType: CodecTypes['pg/text@1']['output'];
+      readonly orderId: CodecTypes['pg/text@1']['output'] | null;
+      readonly receivedAt: TimestampString<3>;
+      readonly processedAt: TimestampString<3> | null;
     };
     readonly Product: {
       readonly id: CodecTypes['pg/text@1']['output'];
@@ -828,6 +850,18 @@ export type FieldInputTypes = {
       readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
+    readonly IdempotencyKey: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly userId: CodecTypes['pg/text@1']['input'];
+      readonly scope: CodecTypes['pg/text@1']['input'];
+      readonly key: CodecTypes['pg/text@1']['input'];
+      readonly requestHash: CodecTypes['pg/text@1']['input'];
+      readonly state: 'IN_PROGRESS' | 'COMPLETED';
+      readonly responseStatus: CodecTypes['pg/int4@1']['input'] | null;
+      readonly responseBody: CodecTypes['pg/json@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly expiresAt: CodecTypes['pg/timestamp-string@1']['input'];
+    };
     readonly NfeSequence: {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly cnpj: CodecTypes['pg/text@1']['input'];
@@ -854,6 +888,7 @@ export type FieldInputTypes = {
       readonly cancelledAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly postedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly pixChargeId: CodecTypes['pg/text@1']['input'] | null;
+      readonly pixIdempotencyKey: CodecTypes['pg/text@1']['input'] | null;
       readonly pixBrCode: CodecTypes['pg/text@1']['input'] | null;
       readonly pixBrCodeBase64: CodecTypes['pg/text@1']['input'] | null;
       readonly paymentExpiresAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
@@ -938,6 +973,15 @@ export type FieldInputTypes = {
       readonly productId: CodecTypes['pg/text@1']['input'];
       readonly fits: CodecTypes['pg/bool@1']['input'];
       readonly maxQuantity: CodecTypes['pg/int4@1']['input'] | null;
+    };
+    readonly PaymentWebhookEvent: {
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly provider: CodecTypes['pg/text@1']['input'];
+      readonly eventId: CodecTypes['pg/text@1']['input'];
+      readonly eventType: CodecTypes['pg/text@1']['input'];
+      readonly orderId: CodecTypes['pg/text@1']['input'] | null;
+      readonly receivedAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly processedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
     };
     readonly Product: {
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -1304,6 +1348,18 @@ export type StorageColumnTypes = {
       readonly xmlS3Key: CodecTypes['pg/text@1']['output'] | null;
       readonly xmlUrl: CodecTypes['pg/text@1']['output'] | null;
     };
+    readonly IdempotencyKey: {
+      readonly createdAt: TimestampString<3>;
+      readonly expiresAt: TimestampString<3>;
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly key: CodecTypes['pg/text@1']['output'];
+      readonly requestHash: CodecTypes['pg/text@1']['output'];
+      readonly responseBody: CodecTypes['pg/json@1']['output'] | null;
+      readonly responseStatus: CodecTypes['pg/int4@1']['output'] | null;
+      readonly scope: CodecTypes['pg/text@1']['output'];
+      readonly state: 'IN_PROGRESS' | 'COMPLETED';
+      readonly userId: CodecTypes['pg/text@1']['output'];
+    };
     readonly NfeSequence: {
       readonly cnpj: CodecTypes['pg/text@1']['output'];
       readonly id: CodecTypes['pg/text@1']['output'];
@@ -1324,6 +1380,7 @@ export type StorageColumnTypes = {
       readonly pixBrCode: CodecTypes['pg/text@1']['output'] | null;
       readonly pixBrCodeBase64: CodecTypes['pg/text@1']['output'] | null;
       readonly pixChargeId: CodecTypes['pg/text@1']['output'] | null;
+      readonly pixIdempotencyKey: CodecTypes['pg/text@1']['output'] | null;
       readonly postedAt: TimestampString<3> | null;
       readonly recreatedFromOrderId: CodecTypes['pg/text@1']['output'] | null;
       readonly replacedByOrderId: CodecTypes['pg/text@1']['output'] | null;
@@ -1414,6 +1471,15 @@ export type StorageColumnTypes = {
       readonly maxQuantity: CodecTypes['pg/int4@1']['output'] | null;
       readonly packagingOptionId: CodecTypes['pg/text@1']['output'];
       readonly productId: CodecTypes['pg/text@1']['output'];
+    };
+    readonly PaymentWebhookEvent: {
+      readonly eventId: CodecTypes['pg/text@1']['output'];
+      readonly eventType: CodecTypes['pg/text@1']['output'];
+      readonly id: CodecTypes['pg/text@1']['output'];
+      readonly orderId: CodecTypes['pg/text@1']['output'] | null;
+      readonly processedAt: TimestampString<3> | null;
+      readonly provider: CodecTypes['pg/text@1']['output'];
+      readonly receivedAt: TimestampString<3>;
     };
     readonly Product: {
       readonly aromaNotesJson: CodecTypes['pg/json@1']['output'];
@@ -1780,6 +1846,18 @@ export type StorageColumnInputTypes = {
       readonly xmlS3Key: CodecTypes['pg/text@1']['input'] | null;
       readonly xmlUrl: CodecTypes['pg/text@1']['input'] | null;
     };
+    readonly IdempotencyKey: {
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly expiresAt: CodecTypes['pg/timestamp-string@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly key: CodecTypes['pg/text@1']['input'];
+      readonly requestHash: CodecTypes['pg/text@1']['input'];
+      readonly responseBody: CodecTypes['pg/json@1']['input'] | null;
+      readonly responseStatus: CodecTypes['pg/int4@1']['input'] | null;
+      readonly scope: CodecTypes['pg/text@1']['input'];
+      readonly state: 'IN_PROGRESS' | 'COMPLETED';
+      readonly userId: CodecTypes['pg/text@1']['input'];
+    };
     readonly NfeSequence: {
       readonly cnpj: CodecTypes['pg/text@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
@@ -1800,6 +1878,7 @@ export type StorageColumnInputTypes = {
       readonly pixBrCode: CodecTypes['pg/text@1']['input'] | null;
       readonly pixBrCodeBase64: CodecTypes['pg/text@1']['input'] | null;
       readonly pixChargeId: CodecTypes['pg/text@1']['input'] | null;
+      readonly pixIdempotencyKey: CodecTypes['pg/text@1']['input'] | null;
       readonly postedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
       readonly recreatedFromOrderId: CodecTypes['pg/text@1']['input'] | null;
       readonly replacedByOrderId: CodecTypes['pg/text@1']['input'] | null;
@@ -1890,6 +1969,15 @@ export type StorageColumnInputTypes = {
       readonly maxQuantity: CodecTypes['pg/int4@1']['input'] | null;
       readonly packagingOptionId: CodecTypes['pg/text@1']['input'];
       readonly productId: CodecTypes['pg/text@1']['input'];
+    };
+    readonly PaymentWebhookEvent: {
+      readonly eventId: CodecTypes['pg/text@1']['input'];
+      readonly eventType: CodecTypes['pg/text@1']['input'];
+      readonly id: CodecTypes['pg/text@1']['input'];
+      readonly orderId: CodecTypes['pg/text@1']['input'] | null;
+      readonly processedAt: CodecTypes['pg/timestamp-string@1']['input'] | null;
+      readonly provider: CodecTypes['pg/text@1']['input'];
+      readonly receivedAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly Product: {
       readonly aromaNotesJson: CodecTypes['pg/json@1']['input'];
@@ -2750,6 +2838,85 @@ type ContractBase = Omit<
                 },
               ];
             };
+            readonly IdempotencyKey: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly userId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly scope: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly key: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly requestHash: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly state: {
+                  readonly nativeType: 'IdempotencyKeyState';
+                  readonly codecId: 'pg/enum@1';
+                  readonly nullable: false;
+                  readonly default: {
+                    readonly kind: 'literal';
+                    readonly value: DefaultLiteralValue<'pg/enum@1', 'IN_PROGRESS'>;
+                  };
+                  readonly typeParams: { readonly typeName: 'IdempotencyKeyState' };
+                };
+                readonly responseStatus: {
+                  readonly nativeType: 'int4';
+                  readonly codecId: 'pg/int4@1';
+                  readonly nullable: true;
+                };
+                readonly responseBody: {
+                  readonly nativeType: 'json';
+                  readonly codecId: 'pg/json@1';
+                  readonly nullable: true;
+                };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly expiresAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'IdempotencyKey_userId_scope_key_idx_f10bb9cb';
+                  readonly prefix: 'IdempotencyKey_userId_scope_key_idx';
+                  readonly columns: readonly ['userId', 'scope', 'key'];
+                  readonly unique: true;
+                },
+                {
+                  readonly name: 'IdempotencyKey_expiresAt_idx_6b6b8c10';
+                  readonly prefix: 'IdempotencyKey_expiresAt_idx';
+                  readonly columns: readonly ['expiresAt'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [];
+            };
             readonly NfeSequence: {
               columns: {
                 readonly id: {
@@ -2856,6 +3023,11 @@ type ContractBase = Omit<
                   readonly typeParams: { readonly precision: 3 };
                 };
                 readonly pixChargeId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly pixIdempotencyKey: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
@@ -3535,6 +3707,59 @@ type ContractBase = Omit<
                   };
                 },
               ];
+            };
+            readonly PaymentWebhookEvent: {
+              columns: {
+                readonly id: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly provider: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly eventId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly eventType: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                };
+                readonly orderId: {
+                  readonly nativeType: 'text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: true;
+                };
+                readonly receivedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
+                readonly processedAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'PaymentWebhookEvent_provider_eventId_idx_ad77d0b8';
+                  readonly prefix: 'PaymentWebhookEvent_provider_eventId_idx';
+                  readonly columns: readonly ['provider', 'eventId'];
+                  readonly unique: true;
+                },
+              ];
+              foreignKeys: readonly [];
             };
             readonly Product: {
               columns: {
@@ -5101,6 +5326,10 @@ type ContractBase = Omit<
               readonly kind: 'valueSet';
               readonly values: readonly ['PROVIDER', 'MANUAL'];
             };
+            readonly IdempotencyKeyState: {
+              readonly kind: 'valueSet';
+              readonly values: readonly ['IN_PROGRESS', 'COMPLETED'];
+            };
             readonly MediaType: {
               readonly kind: 'valueSet';
               readonly values: readonly ['CATALOG_PHOTO', 'CATALOG_GIF', 'CAROUSEL_PHOTO'];
@@ -5247,6 +5476,14 @@ type ContractBase = Omit<
     readonly OrderStatusHistory: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'OrderStatusHistory';
+    };
+    readonly PaymentWebhookEvent: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'PaymentWebhookEvent';
+    };
+    readonly IdempotencyKey: {
+      readonly namespace: 'public' & NamespaceId;
+      readonly model: 'IdempotencyKey';
     };
   };
   readonly domain: {
@@ -5858,6 +6095,79 @@ type ContractBase = Omit<
               };
             };
           };
+          readonly IdempotencyKey: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly scope: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly key: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly requestHash: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly state: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/enum@1';
+                  readonly typeParams: { readonly typeName: 'IdempotencyKeyState' };
+                };
+              };
+              readonly responseStatus: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/int4@1' };
+              };
+              readonly responseBody: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/json@1' };
+              };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly expiresAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'IdempotencyKey';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly userId: { readonly column: 'userId' };
+                readonly scope: { readonly column: 'scope' };
+                readonly key: { readonly column: 'key' };
+                readonly requestHash: { readonly column: 'requestHash' };
+                readonly state: { readonly column: 'state' };
+                readonly responseStatus: { readonly column: 'responseStatus' };
+                readonly responseBody: { readonly column: 'responseBody' };
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly expiresAt: { readonly column: 'expiresAt' };
+              };
+            };
+          };
           readonly NfeSequence: {
             readonly fields: {
               readonly id: {
@@ -5969,6 +6279,10 @@ type ContractBase = Omit<
                 };
               };
               readonly pixChargeId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly pixIdempotencyKey: {
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
@@ -6197,6 +6511,7 @@ type ContractBase = Omit<
                 readonly cancelledAt: { readonly column: 'cancelledAt' };
                 readonly postedAt: { readonly column: 'postedAt' };
                 readonly pixChargeId: { readonly column: 'pixChargeId' };
+                readonly pixIdempotencyKey: { readonly column: 'pixIdempotencyKey' };
                 readonly pixBrCode: { readonly column: 'pixBrCode' };
                 readonly pixBrCodeBase64: { readonly column: 'pixBrCodeBase64' };
                 readonly paymentExpiresAt: { readonly column: 'paymentExpiresAt' };
@@ -6715,6 +7030,60 @@ type ContractBase = Omit<
                 readonly productId: { readonly column: 'productId' };
                 readonly fits: { readonly column: 'fits' };
                 readonly maxQuantity: { readonly column: 'maxQuantity' };
+              };
+            };
+          };
+          readonly PaymentWebhookEvent: {
+            readonly fields: {
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly provider: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly eventId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly eventType: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly orderId: {
+                readonly nullable: true;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly receivedAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly processedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+            };
+            readonly relations: Record<string, never>;
+            readonly storage: {
+              readonly table: 'PaymentWebhookEvent';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly id: { readonly column: 'id' };
+                readonly provider: { readonly column: 'provider' };
+                readonly eventId: { readonly column: 'eventId' };
+                readonly eventType: { readonly column: 'eventType' };
+                readonly orderId: { readonly column: 'orderId' };
+                readonly receivedAt: { readonly column: 'receivedAt' };
+                readonly processedAt: { readonly column: 'processedAt' };
               };
             };
           };
@@ -8413,6 +8782,14 @@ type ContractBase = Omit<
         {
           readonly ref: {
             readonly namespace: 'public';
+            readonly table: 'IdempotencyKey';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
             readonly table: 'NfeSequence';
             readonly column: 'id';
           };
@@ -8454,6 +8831,14 @@ type ContractBase = Omit<
           readonly ref: {
             readonly namespace: 'public';
             readonly table: 'PackagingOptionProduct';
+            readonly column: 'id';
+          };
+          readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };
+        },
+        {
+          readonly ref: {
+            readonly namespace: 'public';
+            readonly table: 'PaymentWebhookEvent';
             readonly column: 'id';
           };
           readonly onCreate: { readonly kind: 'generator'; readonly id: 'uuidv4' };

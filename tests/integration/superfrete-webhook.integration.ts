@@ -736,5 +736,23 @@ describe('POST /api/webhooks/superfrete (DB integration)', () => {
       expect(res.status).toBe(401);
     });
   });
+
+  describe('concurrent duplicate webhook delivery (payment-idempotency)', () => {
+    it('deduplicates simultaneous deliveries of the same posted event to one ShipmentEvent and one SHIPPED transition', async () => {
+      const { orderId, superfreteOrderId } = await seedOrderWithShipment('PAYMENT_APPROVED');
+      const event = postedEvent(superfreteOrderId);
+
+      const responses = await Promise.all([deliver(event), deliver(event), deliver(event)]);
+      expect(responses.every((r) => r.status === 200)).toBe(true);
+
+      const shipment = await db.orm.public.Shipment.where({ superfreteOrderId }).first();
+      expect(shipment?.status).toBe('POSTED');
+      const events = await db.orm.public.ShipmentEvent.where({ shipmentId: shipment!.id }).all();
+      expect(events).toHaveLength(1);
+
+      const history = await db.orm.public.OrderStatusHistory.where({ orderId }).all();
+      expect(history.filter((h) => h.status === 'SHIPPED')).toHaveLength(1);
+    });
+  });
 });
 

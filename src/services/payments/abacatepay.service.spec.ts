@@ -114,6 +114,48 @@ describe('AbacatePayService', () => {
     expect(body.method).toBe('PIX');
     expect(body.data.amount).toBe(12000);
     expect(body.data.externalId).toBe('order-1');
+    expect(init.headers['Idempotency-Key']).toBeUndefined();
+  });
+
+  it('sends the same Idempotency-Key header across retries without changing the amount', async () => {
+    const okResponse = {
+      ok: true,
+      json: async () => ({
+        success: true,
+        error: null,
+        data: { id: 'pix_1', status: 'PENDING', brCode: 'code', brCodeBase64: 'data:...', expiresAt: '2026-01-01', devMode: true },
+      }),
+    };
+    (global.fetch as jest.Mock).mockResolvedValue(okResponse);
+
+    const key = '11111111-1111-4111-8111-111111111111';
+    await AbacatePayService.createPixCharge({ amount: 12000, externalId: 'order-1', idempotencyKey: key });
+    await AbacatePayService.createPixCharge({ amount: 12000, externalId: 'order-1', idempotencyKey: key });
+
+    expect((global.fetch as jest.Mock).mock.calls).toHaveLength(2);
+    const [, firstInit] = (global.fetch as jest.Mock).mock.calls[0];
+    const [, secondInit] = (global.fetch as jest.Mock).mock.calls[1];
+    expect(firstInit.headers['Idempotency-Key']).toBe(key);
+    expect(secondInit.headers['Idempotency-Key']).toBe(key);
+    expect(JSON.parse(firstInit.body).data.amount).toBe(12000);
+    expect(JSON.parse(secondInit.body).data.amount).toBe(12000);
+  });
+
+  it('omits Idempotency-Key when none is provided (legacy orders)', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        error: null,
+        data: { id: 'pix_1', status: 'PENDING', brCode: 'code', brCodeBase64: 'data:...', expiresAt: '2026-01-01', devMode: true },
+      }),
+    });
+
+    await AbacatePayService.createPixCharge({ amount: 5500, externalId: 'legacy-order', idempotencyKey: undefined });
+
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(init.headers['Idempotency-Key']).toBeUndefined();
+    expect(JSON.parse(init.body).data.amount).toBe(5500);
   });
 
   it('bounds every provider call with a timeout signal, so a hung AbacatePay cannot hold the order lock', async () => {

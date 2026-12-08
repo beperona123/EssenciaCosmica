@@ -6,6 +6,7 @@ import { AuthenticationError, ConflictError, InfrastructureError, NotFoundError,
 import { logWarnSafe } from '@/lib/log';
 import { isValidAbacatePaySignature } from '@/services/payments/abacatepay-webhook-signature';
 import { PaymentConfirmationService } from '@/services/payments/payment-confirmation.service';
+import { WebhookEventService } from '@/services/payments/webhook-event.service';
 import { FulfilmentOrchestrator } from '@/services/orders/fulfilmentOrchestrator';
 
 /**
@@ -128,11 +129,26 @@ export const POST = apiHandler(async (req: NextRequest) => {
     return NextResponse.json({ ignored: true }, { status: 200 });
   }
 
+  const claim = await WebhookEventService.claim({
+    provider: 'abacatepay',
+    eventId: parsed.data.id,
+    eventType: parsed.data.event,
+    orderId: externalId,
+  });
+
+  if (claim.status === 'duplicate') {
+    return NextResponse.json({ duplicate: true }, { status: 200 });
+  }
+  if (claim.status === 'in_flight') {
+    throw new ConflictError('Evento de webhook já está em processamento.', 'WEBHOOK_EVENT_IN_FLIGHT');
+  }
+
   // Approves only after AbacatePay's API reports the order's own stored charge as paid (D5).
   let confirmed: Awaited<ReturnType<typeof PaymentConfirmationService.confirmFromWebhook>>;
   try {
     confirmed = await PaymentConfirmationService.confirmFromWebhook(externalId);
   } catch (error) {
+    await WebhookEventService.release(claim.id);
     // A 404 or 409 here is a completed payment we refuse to act on: leave the reason, then rethrow the
     // same error (the response is unchanged). Anything else, 5xx included, is logged by `apiHandler`.
     const refusal = confirmationRefusal(error);
@@ -143,10 +159,13 @@ export const POST = apiHandler(async (req: NextRequest) => {
 
   // Best-effort fulfilment pipeline (quote relock, shipment draft, NF-e
   // emission) — never blocks the webhook's 200; each step's own failure is
-  // isolated and raises an operator task. See design D4.
-  if (changed) {
+  // isolated and raises an operator task. Also runs on a taken-over stale
+  // claim so a crash between status commit and fulfilment is repaired.
+  if (changed || claim.retried) {
     await FulfilmentOrchestrator.onPaymentApproved(order.id);
   }
+
+  await WebhookEventService.markProcessed(claim.id, order.id);
 
   return NextResponse.json({ data: order, changed }, { status: 200 });
 });
