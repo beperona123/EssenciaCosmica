@@ -236,4 +236,26 @@ describe('transactional email copy follows the brand voice', () => {
     const banned = findBannedPhrases(`${subject}\n${visibleText(htmlContent)}`).map((entry) => entry.phrase);
     expect({ email: name, banned }).toEqual({ email: name, banned: [] });
   });
+
+  it.each(EMAILS)('%s pads its inbox preview and keeps the subtitle distinct from heading and body', async (_name, send) => {
+    await send();
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+    const { htmlContent } = JSON.parse(init.body) as { htmlContent: string };
+
+    const rawPreview = /<div style="display:none[^>]*>([\s\S]*?)<\/div>/.exec(htmlContent)?.[1] ?? '';
+    const paddingUnit = '&#847;&#8204;&#160;';
+    const padIndex = rawPreview.indexOf(paddingUnit);
+    expect(padIndex).toBeGreaterThan(0);
+    expect(rawPreview.slice(padIndex).split(paddingUnit).length - 1).toBeGreaterThanOrEqual(80);
+
+    const subtitle = rawPreview.slice(0, padIndex).trim();
+    const heading = /<title>([^<]*)<\/title>/.exec(htmlContent)?.[1]?.trim() ?? '';
+    const bodyWithoutPreview = visibleText(
+      htmlContent.replace(/<div style="display:none[^>]*>[\s\S]*?<\/div>/, ''),
+    ).toLowerCase();
+
+    expect(subtitle.length).toBeGreaterThan(0);
+    expect(subtitle.toLowerCase()).not.toContain(heading.toLowerCase());
+    expect(bodyWithoutPreview).not.toContain(subtitle.toLowerCase());
+  });
 });

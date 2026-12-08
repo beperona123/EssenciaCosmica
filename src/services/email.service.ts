@@ -50,7 +50,7 @@ export async function sendGoogleAccountNoticeEmail(email: string): Promise<void>
     template: 'generic',
     vars: {
       title: 'Entre com o Google',
-      previewText: 'Sua conta já existe e está vinculada ao login com o Google.',
+      previewText: 'Como acessar sua conta na página de login',
       content: contentHtml,
     },
     raw: ['content'],
@@ -69,7 +69,7 @@ export async function sendPasswordAccountGoogleAttemptNoticeEmail(email: string)
     template: 'generic',
     vars: {
       title: 'Sua conta usa senha',
-      previewText: 'Alguém tentou entrar com o Google usando este e-mail.',
+      previewText: 'Aviso de segurança sobre o acesso à sua conta',
       content: contentHtml,
     },
     raw: ['content'],
@@ -96,7 +96,7 @@ export async function sendAdminStorefrontAttemptAlertEmail(
     template: 'generic',
     vars: {
       title: 'Alerta de segurança',
-      previewText: 'Alguém tentou entrar na loja com o e-mail da sua conta de administrador.',
+      previewText: 'Acesso administrativo bloqueado na loja — confira os detalhes',
       content: contentHtml,
     },
     raw: ['content'],
@@ -115,7 +115,7 @@ export async function sendExistingAccountNoticeEmail(email: string): Promise<voi
     template: 'generic',
     vars: {
       title: 'Conta já cadastrada',
-      previewText: 'Este e-mail já tem uma conta ativa na Essência Cósmica.',
+      previewText: 'Tentativa de novo cadastro — sua conta segue inalterada',
       content: contentHtml,
     },
     raw: ['content'],
@@ -139,7 +139,7 @@ export async function sendEmailChangedNoticeEmail(previousEmail: string, newEmai
     template: 'generic',
     vars: {
       title: 'E-mail alterado',
-      previewText: 'O e-mail da sua conta na Essência Cósmica foi trocado.',
+      previewText: 'Confirmação da troca de endereço de acesso',
       content: contentHtml,
     },
     raw: ['content'],
