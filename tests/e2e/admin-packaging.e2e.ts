@@ -5,6 +5,7 @@ import { executeRawUnsafe } from './raw-sql';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
 import { testCategoryId } from './category-fixture';
+import { expectHydrated } from './hydration';
 
 const ADMIN_PASSWORD = 'Sup3r-S3cret!';
 const MFA_CODE = process.env.MOCK_OTP ?? '123456';
@@ -27,6 +28,7 @@ async function createAdmin(): Promise<string> {
 
 async function signIn(page: Page, email: string): Promise<void> {
   await page.goto('/admin/login');
+  await expectHydrated(page.locator('#admin-email'));
   await page.locator('#admin-email').fill(email);
   await page.locator('#admin-password').fill(ADMIN_PASSWORD);
   await page.locator('#admin-login-submit').click();
@@ -107,10 +109,14 @@ test.describe('Admin Packaging', () => {
     await stillAnimations(page);
 
     // Create the box.
-    await page.locator('#admin-header-action').click();
+    const headerAction = page.locator('#admin-header-action');
+    await expectHydrated(headerAction);
+    await headerAction.click();
     await expect(page).toHaveURL(/\/admin\/packaging\/new/);
 
-    await page.getByLabel('Nome *').fill(boxName);
+    const nameInput = page.getByLabel('Nome *');
+    await expectHydrated(nameInput);
+    await nameInput.fill(boxName);
     await page.getByLabel('Altura *').fill('100');
     await page.getByLabel('Largura *').fill('150');
     await page.getByLabel('Comprimento *').fill('200');

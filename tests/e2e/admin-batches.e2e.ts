@@ -28,6 +28,7 @@ async function createAdmin(): Promise<string> {
 
 async function signIn(page: Page, email: string): Promise<void> {
   await page.goto('/admin/login');
+  await expectHydrated(page.locator('#admin-email'));
   await page.locator('#admin-email').fill(email);
   await page.locator('#admin-password').fill(ADMIN_PASSWORD);
   await page.locator('#admin-login-submit').click();

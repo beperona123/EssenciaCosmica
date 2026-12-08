@@ -81,14 +81,27 @@ test.describe('Checkout with an order awaiting payment (checkout-pending-order-m
     const { order } = await buyerWithPendingOrderAtCheckout(page, 'tabs');
 
     const tabA = await context.newPage();
-    // The Pix panel polls the order status, so a second tab left open long enough refreshes on its
-    // own. This test is about a tab that is still stale when the buyer clicks: hold tab A's timers
-    // until the confirm dialog is open, so the poll cannot land between tab B's cancel and the click.
+    // The Pix panel creates a charge on mount (which can answer 409 ORDER_NOT_AWAITING_PAYMENT and
+    // trigger `load()` if tab B cancels while POST /pix is still in flight) and polls the order
+    // status every 4 s (plus PIX_EXPIRES_IN_SECONDS=5 in e2e). Wait for the initial Pix charge to
+    // settle, freeze tab A's clock, and hold background GET polls until the confirm dialog is open,
+    // so tab A is deterministically still stale when the buyer clicks "Cancelar pedido".
     await tabA.clock.install();
+    const initialPixCharge = tabA.waitForResponse(
+      (res) => res.url().includes(`/api/orders/${order.id}/pix`) && res.request().method() === 'POST',
+    );
     await tabA.goto(`/perfil/pedidos/${order.id}`);
     await expect(tabA.getByRole('button', { name: 'Cancelar pedido' })).toBeVisible({ timeout: 15000 });
-    // A little ahead of the page clock (pauseAt cannot go back); the poll runs every 4 s.
-    await tabA.clock.pauseAt(new Date((await tabA.evaluate(() => Date.now())) + 500));
+    await initialPixCharge;
+    await tabA.clock.pauseAt(new Date((await tabA.evaluate(() => Date.now())) + 50));
+    const orderPollPattern = `**/api/orders/${order.id}`;
+    await tabA.route(orderPollPattern, async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.abort();
+        return;
+      }
+      await route.continue();
+    });
 
     // Tab B cancels first (the idempotent endpoint answers for both).
     const other = await page.request.post(`/api/orders/${order.id}/cancel`);
@@ -96,6 +109,7 @@ test.describe('Checkout with an order awaiting payment (checkout-pending-order-m
 
     await tabA.getByRole('button', { name: 'Cancelar pedido' }).click();
     await expect(tabA.getByRole('dialog', { name: 'Cancelar este pedido?' })).toBeVisible();
+    await tabA.unroute(orderPollPattern);
     await tabA.clock.resume();
     await tabA.getByRole('button', { name: 'Sim, cancelar pedido' }).dblclick();
     await expect(tabA.getByRole('heading', { name: 'Pedido cancelado' })).toBeVisible({ timeout: 15000 });
