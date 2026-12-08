@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { test, expect, CONSENT_COOKIE } from './fixtures';
+import { expectHydrated } from './hydration';
 import type { Page } from '@playwright/test';
 import { db } from '../../src/prisma/db';
 import { hashPassword } from '../../src/lib/auth/password';
@@ -25,6 +26,7 @@ async function createUser(role: 'ADMIN' | 'CUSTOMER'): Promise<string> {
 
 async function signInAdmin(page: Page, email: string): Promise<void> {
   await page.goto('/admin/login');
+  await expectHydrated(page.locator('#admin-email'));
   await page.locator('#admin-email').fill(email);
   await page.locator('#admin-password').fill(PASSWORD);
   await page.locator('#admin-login-submit').click();

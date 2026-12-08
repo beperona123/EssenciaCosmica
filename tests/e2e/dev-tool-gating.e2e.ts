@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
+import { expectHydrated } from './hydration';
 import type { Page } from '@playwright/test';
 import { redis } from '../../src/lib/redis';
 import { db } from '../../src/prisma/db';
@@ -32,6 +33,7 @@ async function signInAdmin(page: Page): Promise<void> {
     updatedAt: new Date(),
   });
   await page.goto('/admin/login');
+  await expectHydrated(page.locator('#admin-email'));
   await page.locator('#admin-email').fill(email);
   await page.locator('#admin-password').fill(PASSWORD);
   await page.locator('#admin-login-submit').click();
