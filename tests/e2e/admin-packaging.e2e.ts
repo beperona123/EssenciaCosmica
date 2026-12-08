@@ -116,11 +116,21 @@ test.describe('Admin Packaging', () => {
 
     const nameInput = page.getByLabel('Nome *');
     await expectHydrated(nameInput);
-    await nameInput.fill(boxName);
-    await page.getByLabel('Altura *').fill('100');
-    await page.getByLabel('Largura *').fill('150');
-    await page.getByLabel('Comprimento *').fill('200');
-    await page.getByLabel('Peso máximo (caixa + itens) *').fill('5000');
+    const fillControlled = async (locator: ReturnType<Page['getByLabel']>, value: string) => {
+      await expect(async () => {
+        await locator.click();
+        await locator.fill('');
+        await locator.pressSequentially(value);
+        // Assert the React-rendered `value` attribute (not just DOM `.value`) so we know
+        // React 19 + react-hook-form's onChange committed the value before moving on.
+        await expect(locator).toHaveAttribute('value', value);
+      }).toPass();
+    };
+    await fillControlled(nameInput, boxName);
+    await fillControlled(page.getByLabel('Altura *'), '100');
+    await fillControlled(page.getByLabel('Largura *'), '150');
+    await fillControlled(page.getByLabel('Comprimento *'), '200');
+    await fillControlled(page.getByLabel('Peso máximo (caixa + itens) *'), '5000');
 
     await page.getByRole('button', { name: /salvar embalagem/i }).click();
     const createDialog = page.getByRole('dialog');
