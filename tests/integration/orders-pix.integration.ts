@@ -6,6 +6,7 @@ import type { OrderStatus } from '@/lib/constants/order-status';
 import { hashPassword } from '@/lib/auth/password';
 import { POST as pixPOST } from '@/app/api/orders/[id]/pix/route';
 import { POST as pixSimulatePOST } from '@/app/api/orders/[id]/pix/simulate/route';
+import { POST as cancelPOST } from '@/app/api/orders/[id]/cancel/route';
 import { testCategoryId } from './fixtures/category';
 import { GENERIC_USER_MESSAGES } from '@/lib/errors';
 
@@ -566,6 +567,215 @@ describe('POST /api/orders/[id]/pix — client Idempotency-Key (payment-idempote
     expect(second.status).toBe(409);
     expect((await second.json()).code).toBe('IDEMPOTENCY_KEY_REUSED');
     expect(fetchCalls).toHaveLength(1);
+  });
+});
+
+describe('POST /api/orders/[id]/pix — gateway outside transaction (fix-pix-charge-gateway-outside-transaction)', () => {
+  function cancelOrder(token: string, orderId: string) {
+    return Promise.resolve(
+      cancelPOST(
+        new NextRequest(`http://localhost/api/orders/${orderId}/cancel`, {
+          method: 'POST',
+          headers: { cookie: `accessToken=${token}` },
+        }),
+        { params: Promise.resolve({ id: orderId }) },
+      ),
+    );
+  }
+
+  async function seedOrderWithIdemKey(userId: string): Promise<{ orderId: string; pixIdempotencyKey: string }> {
+    const orderId = await seedOrder(userId, 'AWAITING_PAYMENT', '110.00');
+    const pixIdempotencyKey = crypto.randomUUID();
+    await db.orm.public.Order.where({ id: orderId }).update({ pixIdempotencyKey });
+    return { orderId, pixIdempotencyKey };
+  }
+
+  it('does not block a concurrent order cancellation while the gateway call is slow', async () => {
+    const { userId, token } = await customer();
+    const { orderId } = await seedOrderWithIdemKey(userId);
+
+    let gatewayStarted!: () => void;
+    const gatewayStartedPromise = new Promise<void>((resolve) => {
+      gatewayStarted = resolve;
+    });
+    let releaseGateway!: () => void;
+    const releaseGatewayPromise = new Promise<void>((resolve) => {
+      releaseGateway = resolve;
+    });
+
+    fetchCalls = [];
+    global.fetch = (async (url: string, init: RequestInit) => {
+      fetchCalls.push({ url, init });
+      gatewayStarted();
+      await releaseGatewayPromise;
+      return {
+        ok: true,
+        json: async () => ({
+          success: true,
+          error: null,
+          data: {
+            id: 'pix_slow_1',
+            status: 'PENDING',
+            brCode: 'br-slow-1',
+            brCodeBase64: 'data:image/png;base64,slow',
+            expiresAt: FUTURE_1,
+            devMode: true,
+          },
+        }),
+      } as Response;
+    }) as typeof fetch;
+
+    const pixPromise = createPix(token, orderId);
+    await gatewayStartedPromise;
+
+    try {
+      // If getOrCreate still held SELECT ... FOR UPDATE during the gateway call,
+      // cancelOrder would block until releaseGateway() runs.
+      const cancelOutcome = await Promise.race([
+        cancelOrder(token, orderId),
+        new Promise<'BLOCKED'>((resolve) => setTimeout(() => resolve('BLOCKED'), 1500)),
+      ]);
+
+      expect(cancelOutcome).not.toBe('BLOCKED');
+      const cancelRes = cancelOutcome as Response;
+      expect(cancelRes.status).toBe(200);
+      expect((await cancelRes.json()).data.status).toBe('CANCELLED');
+    } finally {
+      releaseGateway();
+    }
+
+    const pixRes = await pixPromise;
+    expect(pixRes.status).toBe(409);
+    expect((await pixRes.json()).code).toBe('ORDER_NOT_AWAITING_PAYMENT');
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('CANCELLED');
+    expect(order?.pixChargeId).toBeNull();
+  });
+
+  it('converges two concurrent getOrCreate calls on the same gateway charge via Idempotency-Key and stores exactly one', async () => {
+    const { userId, token } = await customer();
+    const { orderId, pixIdempotencyKey } = await seedOrderWithIdemKey(userId);
+
+    // Simulate an idempotent gateway (returns the same charge for the same Idempotency-Key)
+    // and synchronize both in-flight calls so they genuinely overlap outside any DB lock.
+    const chargeByKey = new Map<string, { id: string; brCode: string }>();
+    const sentKeys: (string | undefined)[] = [];
+    let arrived = 0;
+    let bothArrived!: () => void;
+    const bothArrivedPromise = new Promise<void>((resolve) => {
+      bothArrived = resolve;
+    });
+
+    fetchCalls = [];
+    global.fetch = (async (url: string, init: RequestInit) => {
+      fetchCalls.push({ url, init });
+      const headers = new Headers(init.headers);
+      const key = headers.get('Idempotency-Key') ?? undefined;
+      sentKeys.push(key);
+
+      arrived += 1;
+      if (arrived === 2) bothArrived();
+      await Promise.race([bothArrivedPromise, new Promise((resolve) => setTimeout(resolve, 1000))]);
+
+      const cacheKey = key ?? `no-key-${arrived}`;
+      let entry = chargeByKey.get(cacheKey);
+      if (!entry) {
+        entry = { id: `pix_idem_${chargeByKey.size + 1}`, brCode: `br-idem-${chargeByKey.size + 1}` };
+        chargeByKey.set(cacheKey, entry);
+      }
+
+      return {
+        ok: true,
+        json: async () => ({
+          success: true,
+          error: null,
+          data: {
+            id: entry.id,
+            status: 'PENDING',
+            brCode: entry.brCode,
+            brCodeBase64: 'data:image/png;base64,idem',
+            expiresAt: FUTURE_1,
+            devMode: true,
+          },
+        }),
+      } as Response;
+    }) as typeof fetch;
+
+    const [resA, resB] = await Promise.all([createPix(token, orderId), createPix(token, orderId)]);
+    const [bodyA, bodyB] = await Promise.all([resA.json(), resB.json()]);
+
+    expect([resA.status, resB.status].sort()).toEqual([200, 201]);
+    expect(sentKeys.length).toBeGreaterThanOrEqual(1);
+    expect(sentKeys.every((k) => k === pixIdempotencyKey)).toBe(true);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.pixChargeId).toBe('pix_idem_1');
+    expect(bodyA.data.brCode).toBe('br-idem-1');
+    expect(bodyB.data.brCode).toBe('br-idem-1');
+  });
+
+  it('recovers cleanly on retry when persistence fails after the gateway call succeeded', async () => {
+    const { userId, token } = await customer();
+    const { orderId, pixIdempotencyKey } = await seedOrderWithIdemKey(userId);
+
+    const sentKeys: (string | null)[] = [];
+    fetchCalls = [];
+    global.fetch = (async (url: string, init: RequestInit) => {
+      fetchCalls.push({ url, init });
+      sentKeys.push(new Headers(init.headers).get('Idempotency-Key'));
+      return {
+        ok: true,
+        json: async () => ({
+          success: true,
+          error: null,
+          data: {
+            id: 'pix_retry_1',
+            status: 'PENDING',
+            brCode: 'br-retry-1',
+            brCodeBase64: 'data:image/png;base64,retry',
+            expiresAt: FUTURE_1,
+            devMode: true,
+          },
+        }),
+      } as Response;
+    }) as typeof fetch;
+
+    // Force a failure right at step 3 (the 2nd transaction of getOrCreate) after the gateway call succeeds.
+    const originalTransaction = db.transaction.bind(db);
+    let txCalls = 0;
+    const originalError = console.error;
+    console.error = () => {};
+    (db as { transaction: typeof db.transaction }).transaction = (async (...args: Parameters<typeof db.transaction>) => {
+      txCalls += 1;
+      if (txCalls === 2) {
+        throw new Error('simulated transient DB failure before step 3');
+      }
+      return originalTransaction(...args);
+    }) as typeof db.transaction;
+
+    try {
+      const firstRes = await createPix(token, orderId);
+      expect(firstRes.status).toBe(500);
+
+      // Nothing persisted on the order after step 3 failed.
+      const afterFailure = await db.orm.public.Order.where({ id: orderId }).first();
+      expect(afterFailure?.pixChargeId).toBeNull();
+    } finally {
+      (db as { transaction: typeof db.transaction }).transaction = originalTransaction;
+      console.error = originalError;
+    }
+
+    // Retry succeeds using the same outbound Idempotency-Key and persists the charge.
+    const retryRes = await createPix(token, orderId);
+    expect(retryRes.status).toBe(201);
+    const retryBody = await retryRes.json();
+    expect(retryBody.data.brCode).toBe('br-retry-1');
+
+    expect(sentKeys).toEqual([pixIdempotencyKey, pixIdempotencyKey]);
+    const afterRetry = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(afterRetry?.pixChargeId).toBe('pix_retry_1');
+    expect(afterRetry?.pixBrCode).toBe('br-retry-1');
   });
 });
 

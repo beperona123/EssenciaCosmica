@@ -32,6 +32,47 @@ function toPixChargeView(
   };
 }
 
+interface StoredChargeRow {
+  pixChargeId: string | null;
+  pixBrCode: string | null;
+  pixBrCodeBase64: string | null;
+  paymentExpiresAt: Date | string | null;
+}
+
+function toStoredChargeView(
+  current: StoredChargeRow,
+  amount: number,
+  expiresInSeconds: number,
+): PixChargeView {
+  const expiresAt = current.paymentExpiresAt ? new Date(current.paymentExpiresAt) : null;
+  if (!current.pixBrCode || !current.pixBrCodeBase64 || !expiresAt || expiresAt.getTime() <= Date.now()) {
+    // The stored charge is past its deadline (or predates stored codes):
+    // never issue a second charge for the same order.
+    throw new ConflictError('O prazo para pagar este pedido terminou.', 'PIX_CHARGE_EXPIRED');
+  }
+  return toPixChargeView(
+    {
+      brCode: current.pixBrCode,
+      brCodeBase64: current.pixBrCodeBase64,
+      expiresAt: expiresAt.toISOString(),
+      devMode: isSandboxTier(),
+    },
+    amount,
+    expiresInSeconds,
+  );
+}
+
+type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function lockOrderRow(tx: DbTx, orderId: string): Promise<void> {
+  const lock = db.raw.sql`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
+    .returnsRow({ id: 'pg/text@1' })
+    .build();
+  for await (const _row of tx.query(lock)) {
+    // Row locked until the transaction ends.
+  }
+}
+
 export interface PixChargeResult {
   charge: PixChargeView;
   /** `true` when this call created the charge; `false` when it returned the stored one. */
@@ -45,9 +86,13 @@ export interface PixChargeResult {
  * The first request for an order creates the charge and stores its id,
  * deadline and payment code on the order. Every later request, including a
  * buyer reopening payment from `/perfil/pedidos/[id]`, gets that same charge back, so
- * the QR code and the deadline never change. The order row is locked while
- * the charge is created, so concurrent first requests produce a single
- * provider charge.
+ * the QR code and the deadline never change.
+ *
+ * The gateway call runs outside any database transaction so a slow or hung
+ * provider never holds a Postgres row lock or pool connection. Concurrent
+ * first requests converge at the gateway via the order's stable outbound
+ * `Idempotency-Key`, and step 3 re-reads under lock to keep whichever charge
+ * was stored first.
  */
 export class PixChargeService {
   static async getOrCreate(userId: string, orderId: string): Promise<PixChargeResult> {
@@ -61,13 +106,9 @@ export class PixChargeService {
     const amount = Number(order.total);
     const expiresInSeconds = pixExpiresInSeconds();
 
-    return db.transaction(async (tx) => {
-      const lock = db.raw.sql`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
-        .returnsRow({ id: 'pg/text@1' })
-        .build();
-      for await (const _row of tx.query(lock)) {
-        // Row locked until the transaction ends.
-      }
+    // Step 1: short transaction (no network) — validate status and return any stored charge.
+    const step1 = await db.transaction(async (tx) => {
+      await lockOrderRow(tx, orderId);
 
       const current = await tx.orm.public.Order.where({ id: orderId }).first();
       if (!current || current.status !== INITIAL_ORDER_STATUS) {
@@ -75,34 +116,49 @@ export class PixChargeService {
       }
 
       if (current.pixChargeId) {
-        const expiresAt = current.paymentExpiresAt ? new Date(current.paymentExpiresAt) : null;
-        if (!current.pixBrCode || !current.pixBrCodeBase64 || !expiresAt || expiresAt.getTime() <= Date.now()) {
-          // The stored charge is past its deadline (or predates stored codes):
-          // never issue a second charge for the same order.
-          throw new ConflictError('O prazo para pagar este pedido terminou.', 'PIX_CHARGE_EXPIRED');
-        }
         return {
-          created: false,
-          charge: toPixChargeView(
-            {
-              brCode: current.pixBrCode,
-              brCodeBase64: current.pixBrCodeBase64,
-              expiresAt: expiresAt.toISOString(),
-              devMode: isSandboxTier(),
-            },
-            amount,
-            expiresInSeconds,
-          ),
+          kind: 'existing' as const,
+          result: {
+            created: false,
+            charge: toStoredChargeView(current, amount, expiresInSeconds),
+          },
         };
       }
 
-      const charge = await AbacatePayService.createPixCharge({
-        amount: Math.round(amount * 100),
-        externalId: order.id,
-        description: OrderService.buildPixDescription(order.orderItems),
-        expiresIn: expiresInSeconds,
+      return {
+        kind: 'create' as const,
         idempotencyKey: current.pixIdempotencyKey ?? undefined,
-      });
+      };
+    });
+
+    if (step1.kind === 'existing') {
+      return step1.result;
+    }
+
+    // Step 2: gateway call outside any DB transaction, using the order's stable Idempotency-Key.
+    const charge = await AbacatePayService.createPixCharge({
+      amount: Math.round(amount * 100),
+      externalId: order.id,
+      description: OrderService.buildPixDescription(order.orderItems),
+      expiresIn: expiresInSeconds,
+      idempotencyKey: step1.idempotencyKey,
+    });
+
+    // Step 3: short transaction — re-read under lock; keep an already-stored charge or persist ours.
+    return db.transaction(async (tx) => {
+      await lockOrderRow(tx, orderId);
+
+      const current = await tx.orm.public.Order.where({ id: orderId }).first();
+      if (!current || current.status !== INITIAL_ORDER_STATUS) {
+        throw new ConflictError('Este pedido não está mais aguardando pagamento.', 'ORDER_NOT_AWAITING_PAYMENT');
+      }
+
+      if (current.pixChargeId) {
+        return {
+          created: false,
+          charge: toStoredChargeView(current, amount, expiresInSeconds),
+        };
+      }
 
       // Persist the deadline so PaymentExpiryService can resolve the order
       // without a scheduler, and the code so reopening shows the same QR.
