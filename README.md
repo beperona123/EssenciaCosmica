@@ -1,109 +1,105 @@
 # Essência Cósmica
 
-![Essência Cósmica: blend de óleos essenciais Desejo](public/images/hero_desejo_desktop.webp)
+[![PR Checks](https://github.com/beperona123/EssenciaCosmica/actions/workflows/pr-checks.yml/badge.svg)](https://github.com/beperona123/EssenciaCosmica/actions/workflows/pr-checks.yml)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm_Noncommercial_1.0.0-purple.svg)](LICENSE)
 
-Loja virtual brasileira, mobile-first, com uma proposta ritualística e mística. O primeiro produto é um
-só: o **Blend de Óleos Essenciais Desejo** (10 ml), vendido em lotes pequenos. Cada compra
-passa por Pix, etiqueta de frete, nota fiscal e e-mails, e quase tudo é automático. A fundadora opera a
-loja sozinha, por um painel admin.
+> **Language:** English · [Ler em Português (pt-BR)](README.pt-BR.md)
 
-**No ar** em [lojaessenciacosmica.com.br](https://lojaessenciacosmica.com.br) desde 27/11/2026. O estado
-ao vivo e o que ainda está aberto ficam no banner de [`docs/board/MVP-BOARD.md`](docs/board/MVP-BOARD.md).
+![Essência Cósmica — Desejo essential oil blend](public/images/hero_desejo_desktop.webp)
 
-## O que o cliente faz
+**Essência Cósmica** is a live, mobile-first Brazilian e-commerce platform built for small-batch ritual essential-oil blends — starting with **Desejo** (10 ml). Every order runs end-to-end through Pix payments, automated shipping quotes and labels, Brazilian electronic tax invoices (NF-e), and transactional emails, operated by a solo founder through a dedicated admin panel.
 
-- **Conhece o produto:**
-  - home com hero animado;
-  - página do produto com carrossel, ingredientes e guia do ritual;
-  - transições suaves entre as páginas.
-- **Compra:**
-  - carrinho que reserva o estoque por alguns minutos;
-  - frete cotado pelo CEP;
-  - cupons de desconto;
-  - o valor final é sempre calculado no servidor.
-- **Paga com Pix:**
-  - QR Code e código copia-e-cola;
-  - o pagamento é confirmado sozinho por webhook verificado;
-  - um Pix não pago expira em 15 minutos.
-- **Acompanha o pedido:**
-  - conta com e-mail e senha ou Google;
-  - perfil com endereços e histórico;
-  - código de rastreio e status da entrega;
-  - e-mails em cada etapa: confirmado, enviado, entregue, cancelado.
-- **Lê a parte legal:** termos, privacidade, trocas e envio, e consentimento de cookies.
+- **Live storefront:** [lojaessenciacosmica.com.br](https://lojaessenciacosmica.com.br)
 
-## O que a fundadora faz no admin
+## Storefront & Operations
 
-- **Painel:** o que precisa de ação, os pedidos recentes e os indicadores por período.
-- **Pedidos e envio:**
-  - um rascunho de envio nasce quando o pagamento é aprovado;
-  - antes de comprar a etiqueta na SuperFrete, o sistema revisa a embalagem e checa os pré-requisitos;
-  - as etiquetas podem ser impressas em lote;
-  - o rastreio é atualizado por webhook, com uma reconciliação periódica de reserva.
-- **Nota fiscal (NF-e):**
-  - emissão via Dados Jah, com autorização por polling;
-  - o XML e o DANFE são guardados no R2;
-  - também dá para reemitir, cancelar ou anexar uma nota feita fora do sistema.
-- **Catálogo:**
-  - produtos, categorias e mídia otimizada;
-  - lotes com data de lançamento, pré-venda e "esgotado" automático;
-  - promoções, embalagens e frete por estado.
-- **Operação:**
-  - tarefas que os fluxos abrem quando algo falha, em vez de falhar em silêncio;
-  - clientes e configuração da loja;
-  - acesso com MFA e lista de IPs permitidos.
+### Customer experience
+- **Catalog & product pages:** server-rendered storefront with native view transitions, route skeletons, curated blend details, and ritual guide.
+- **Cart & checkout:** Redis-backed temporary stock reservations, real-time CEP shipping quotes, coupon validation, and server-side price calculation.
+- **Pix payments:** inline QR Code and copy-paste code, verified idempotent payment webhooks, and automatic 15-minute expiry.
+- **Account & orders:** email/password or Google OAuth, saved addresses, order history, shipment tracking, and lifecycle emails (confirmed, shipped, delivered, cancelled).
+- **Privacy & legal:** LGPD-ready cookie consent banner, privacy policy, terms of use, and returns/shipping policy.
 
-## Arquitetura
+### Solo-founder admin panel
+- **Dashboard & tasks:** actionable alerts, recent orders, period metrics, and explicit operational tasks whenever an integration needs attention.
+- **Fulfilment & shipping:** automatic shipment draft creation on payment approval, packaging readiness checks, batch label printing, and webhook + scheduled reconciliation tracking.
+- **Tax invoices (NF-e):** automated issuance and authorization polling, encrypted XML/DANFE storage, and manual re-issue/cancel/attach flows.
+- **Catalog & batches:** products, categories, optimized media, timed batch launches with pre-sale and automatic sold-out state, promotions, and regional shipping rules.
+- **Admin security:** MFA (email OTP), optional IP allowlist with CIDR support, and strict Zod input validation.
 
-<p align="center"><img src="docs/architecture/architecture.svg" alt="Arquitetura: o navegador (celular ou computador) chega à borda da Cloudflare, que serve a mídia do R2 e leva páginas e API ao app Next.js na Railway (Postgres, Redis, Cron e staging); o app fala com AbacatePay, SuperFrete, Dados Jah, Brevo, Google e Sentry" width="100%"></p>
+## Architecture
 
-- **Um app só.** O Next.js serve as páginas e também a API (Route Handlers e Server Actions). A lógica de
-  negócio fica em `src/services/`. As duas réplicas não guardam estado: cache, limites de requisição e a
-  reserva do carrinho moram no Redis.
-- **Borda.** O Cloudflare faz DNS, TLS e WAF e entrega a mídia do R2 em `/media`. O app só aceita tráfego
-  que chega pela borda (edge lock). O staging fica atrás do Cloudflare Access.
-- **Dados.** O Postgres guarda pedidos, estoque e o histórico de status. O schema é contract-first
-  (Prisma 8, "Prisma Next"). Respostas com dados pessoais saem como `private, no-store`.
-- **Rotinas.** O cron chama `/api/cron/*` para lançar lotes, reconciliar NF-e e reconciliar o rastreio. O
-  backup do banco vai para o R2.
-- **Pagamentos e frete.** Os webhooks da AbacatePay e da SuperFrete são verificados e idempotentes, e
-  aceitam eventos duplicados ou fora de ordem.
+<p align="center"><img src="docs/architecture/architecture.svg" alt="Essência Cósmica architecture: Cloudflare edge and R2 media in front of stateless Next.js replicas on Railway with Postgres, Redis, cron jobs, and external Brazilian commerce integrations" width="100%"></p>
 
-Detalhes, provedores e custos: [`docs/architecture/SYSTEM_ARCHITECTURE.md`](docs/architecture/SYSTEM_ARCHITECTURE.md)
-e [`docs/PRODUCTION_PLATFORM.md`](docs/PRODUCTION_PLATFORM.md).
+- **Single full-stack app:** Next.js 16 (App Router) serves pages, Route Handlers (`src/app/api/`), and Server Actions (`src/actions/`). All business logic lives in `src/services/`.
+- **Stateless replicas:** Cache, rate limits, and cart stock reservations live in Redis; transactional state lives in PostgreSQL using a contract-first schema (Prisma 8 / Prisma Next).
+- **Edge & media:** Cloudflare handles DNS, TLS, WAF, and serves product media from R2. Personal API responses are explicitly marked `private, no-store`.
+- **Idempotent integrations:** Payment and shipping webhooks verify signatures/tokens and safely handle duplicate or out-of-order deliveries, backed by periodic reconciliation crons.
 
-## Como uma mudança chega à produção
+See [docs/architecture/SYSTEM_ARCHITECTURE.md](docs/architecture/SYSTEM_ARCHITECTURE.md) for the full technical overview.
 
-```text
-PR (gate local: lint, tipos, testes) -> main -> Staging Gate (jornada real no staging) -> branch production -> deploy
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| Framework | Next.js 16 (App Router), React 19, strict TypeScript |
+| UI & styling | Tailwind CSS v4, shadcn/ui, custom design-token system |
+| Data & cache | PostgreSQL, Prisma 8 (contract-first), Redis (`ioredis`) |
+| Auth & validation | Zod v4, HS256 JWT (`jose`), `bcrypt`, Google OAuth, Admin MFA |
+| Infrastructure | Railway (app, Postgres, Redis, cron), Cloudflare (edge, R2) |
+| Commerce integrations | AbacatePay (Pix), SuperFrete (quotes & labels), Dados Jah (NF-e), Brevo (email) |
+| Testing & observability | Jest (unit + integration), Playwright (E2E), Sentry |
+
+## Local Quick-Start
+
+Prerequisites: Node.js 22+, Docker (for local PostgreSQL and Redis).
+
+```bash
+# 1. Clone and install dependencies
+npm ci
+
+# 2. Create your local environment file from the template
+cp .env.example .env
+
+# 3. Start local PostgreSQL and Redis
+docker compose up -d db redis
+
+# 4. Apply database migrations and seed sample data
+npm run db:migrate
+npm run seed
+
+# 5. Start the development server
+npm run dev
 ```
 
-- **Staging.** Liga só para o gate e para QA, e volta a zero réplicas depois. Roda uma compra de ponta a
-  ponta com os sandboxes reais (Pix, SuperFrete, e-mail).
-- **Production.** A branch `production` só avança por um Staging Gate verde. O Railway publica a partir
-  dela.
-- **Especificação.** Cada comportamento nasce como uma change do [OpenSpec](openspec/WORKFLOW.md) e
-  vira spec em `openspec/specs/`.
+Open `http://localhost:3000`.
 
-## Stack
+> External provider credentials (Pix, shipping, NF-e, email) are optional for exploring the storefront locally; see `.env.example` for every variable.
 
-| Camada | Tecnologia |
-|---|---|
-| App | Next.js 16 (App Router), React 19, TypeScript estrito |
-| UI | Tailwind v4, shadcn/ui, design system próprio |
-| Dados | PostgreSQL, Prisma 8 (contract-first), Redis (`ioredis`) |
-| Validação e auth | Zod v4, JWT HS256 (`jose`), `bcrypt`, Google OAuth, MFA no admin |
-| Infra | Railway (app, Postgres, Redis, cron), Cloudflare (borda, R2, Access) |
-| Integrações | AbacatePay (Pix), SuperFrete (frete e etiqueta), Dados Jah (NF-e), Brevo (e-mail) |
-| Qualidade | Jest, Playwright, Sentry, UptimeRobot |
+## Running Tests
 
-A pasta `src/services/tarot/` e as rotas `/tarot` são uma experiência antiga em Three.js/R3F, que está
-sendo separada do produto.
+Always run suites through the npm scripts (they handle test-environment isolation and database setup):
 
-## Para quem vai trabalhar no código
+```bash
+npm run lint          # ESLint (zero warnings)
+npm run typecheck     # Next typegen + tsc --noEmit
+npm run test:unit     # Unit tests (Jest)
+npm run test:integration  # Database/Redis integration tests (Jest)
+npm run test:e2e      # End-to-end browser tests (Playwright)
+npm run docs:check    # Verify public documentation links and npm scripts
+```
 
-- Setup do Dev Container: [`docs/SETUP.md`](docs/SETUP.md)
-- Comandos, admin local, integrações fiscais e limites de recursos: [`DEVENVIRONMENT.md`](DEVENVIRONMENT.md)
-- Regras para agentes (Claude Code e Antigravity): [`AGENTS.md`](AGENTS.md)
-- Incidentes de ambiente: [`INCIDENTS.md`](INCIDENTS.md)
-- Contexto de negócio: [`docs/product/PROJECT.md`](docs/product/PROJECT.md) (o layout descrito ali está desatualizado)
+## Built with AI Assistance
+
+This repository is engineered by the author using AI coding assistants under a strict human-in-the-loop workflow: specification first, test-driven implementation, automated local merge gates, and manual owner review of every pull request.
+
+Read the full narrative, division of responsibilities, and concrete architectural decisions in [docs/ai-workflow.md](docs/ai-workflow.md).
+
+## Contributing & Security
+
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture boundaries, testing rules, and PR conventions.
+- **Security:** See [SECURITY.md](SECURITY.md) for responsible vulnerability disclosure and an overview of security controls.
+
+## License
+
+Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE) (`PolyForm-Noncommercial-1.0.0`). You may read, run, study, and build upon this code for noncommercial purposes; commercial use is reserved to the author.

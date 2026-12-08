@@ -81,3 +81,4 @@ perf-results/**/*.json
 # Local debug and performance captures (untracked in repo-remove-legacy-assets)
 debug-screenshots/
 perf-results/
+scripts/public-export/*.local
