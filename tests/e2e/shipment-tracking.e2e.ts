@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { test, expect } from './fixtures';
+import { expectHydrated } from './hydration';
 import { abacatePayWebhookPost, mockChargeIdFor, payMockCharge } from '../abacatepayWebhookEvent';
 import type { APIResponse, Page } from '@playwright/test';
 import { db } from '../../src/prisma/db';
@@ -45,6 +46,7 @@ async function createAdmin(): Promise<string> {
 
 async function signInAdmin(page: Page, email: string): Promise<void> {
   await page.goto('/admin/login');
+  await expectHydrated(page.locator('#admin-email'));
   await page.locator('#admin-email').fill(email);
   await page.locator('#admin-password').fill(ADMIN_PASSWORD);
   await page.locator('#admin-login-submit').click();
