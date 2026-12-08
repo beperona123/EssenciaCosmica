@@ -1,9 +1,26 @@
 import { test, expect } from './fixtures';
+import type { Locator } from '@playwright/test';
 import crypto from 'crypto';
 import { redis } from '../../src/lib/redis';
 import { executeRawUnsafe } from './raw-sql';
 import { signInWithMockGoogle } from './google-oauth';
 import { VALID_CPF } from './buyer-fixtures';
+import { expectHydrated } from './hydration';
+
+/**
+ * Masked inputs (imask) can drop digits under CI CPU load or before hydration.
+ * Wait for hydration, clear via keyboard, type sequentially, and retry if a digit dropped.
+ */
+async function fillMasked(input: Locator, digits: string, expected: string | RegExp): Promise<void> {
+  await expectHydrated(input);
+  await expect(async () => {
+    await input.click();
+    await input.press('ControlOrMeta+a');
+    await input.press('Backspace');
+    await input.pressSequentially(digits, { delay: 60 });
+    await expect(input).toHaveValue(expected, { timeout: 2000 });
+  }).toPass({ timeout: 15000 });
+}
 
 test.describe('Complete Profile Flow', () => {
 
@@ -59,25 +76,16 @@ test.describe('Complete Profile Flow', () => {
     // 6. Fill out the complete profile form
     await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
     
-    // Masked inputs (imask): type key-by-key with a slower delay and assert a
-    // fully-formatted value settled before submitting — a fast `type` drops
-    // digits.
+    // Masked inputs (imask): wait for hydration and assert a fully-formatted value settled.
     const cpfDigits = VALID_CPF.replace(/\D/g, '');
-    const cpf = page.locator('input[name="cpf"]');
-    await cpf.pressSequentially(cpfDigits, { delay: 60 });
-    await expect(cpf).toHaveValue(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
-
-    const phone = page.locator('input[name="phone"]');
-    await phone.pressSequentially('11999999999', { delay: 60 });
-    await expect(phone).toHaveValue(/^\(\d{2}\) \d{4,5}-\d{4}$/);
+    await fillMasked(page.locator('input[name="cpf"]'), cpfDigits, /^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
+    await fillMasked(page.locator('input[name="phone"]'), '11999999999', /^\(\d{2}\) \d{4,5}-\d{4}$/);
 
     await page.fill('input[name="street"]', 'Rua Nova');
     await page.fill('input[name="number"]', '456');
     await page.fill('input[name="neighborhood"]', 'Bairro Novo');
 
-    const cep = page.locator('input[name="cep"]');
-    await cep.pressSequentially('02002000', { delay: 60 });
-    await expect(cep).toHaveValue('02002-000');
+    await fillMasked(page.locator('input[name="cep"]'), '02002000', '02002-000');
 
     await page.fill('input[name="city"]', 'Nova Cidade');
     await page.locator('select[name="state"]').selectOption('RJ');
@@ -111,21 +119,14 @@ test.describe('Complete Profile Flow', () => {
 
     // 2. Complete the profile form.
     const cpfDigits = VALID_CPF.replace(/\D/g, '');
-    const cpf = page.locator('input[name="cpf"]');
-    await cpf.pressSequentially(cpfDigits, { delay: 60 });
-    await expect(cpf).toHaveValue(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
-
-    const phone = page.locator('input[name="phone"]');
-    await phone.pressSequentially('11999999999', { delay: 60 });
-    await expect(phone).toHaveValue(/^\(\d{2}\) \d{4,5}-\d{4}$/);
+    await fillMasked(page.locator('input[name="cpf"]'), cpfDigits, /^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
+    await fillMasked(page.locator('input[name="phone"]'), '11999999999', /^\(\d{2}\) \d{4,5}-\d{4}$/);
 
     await page.fill('input[name="street"]', 'Rua Nova');
     await page.fill('input[name="number"]', '456');
     await page.fill('input[name="neighborhood"]', 'Bairro Novo');
 
-    const cep = page.locator('input[name="cep"]');
-    await cep.pressSequentially('02002000', { delay: 60 });
-    await expect(cep).toHaveValue('02002-000');
+    await fillMasked(page.locator('input[name="cep"]'), '02002000', '02002-000');
 
     await page.fill('input[name="city"]', 'Nova Cidade');
     await page.locator('select[name="state"]').selectOption('RJ');
@@ -217,16 +218,9 @@ test.describe('Complete Profile Flow', () => {
     await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
     await expect(page.getByTestId('feedback-modal')).toBeHidden();
 
-    const cpf = page.locator('input[name="cpf"]');
-    await cpf.click();
-    await cpf.pressSequentially(VALID_CPF.replace(/\D/g, ''), { delay: 60 });
-    await expect(cpf).toHaveValue(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
-    const phone = page.locator('input[name="phone"]');
-    await phone.pressSequentially('11999999999', { delay: 60 });
-    await expect(phone).toHaveValue(/^\(\d{2}\) \d{4,5}-\d{4}$/);
-    const cep = page.locator('input[name="cep"]');
-    await cep.pressSequentially('02002000', { delay: 60 });
-    await expect(cep).toHaveValue('02002-000');
+    await fillMasked(page.locator('input[name="cpf"]'), VALID_CPF.replace(/\D/g, ''), /^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
+    await fillMasked(page.locator('input[name="phone"]'), '11999999999', /^\(\d{2}\) \d{4,5}-\d{4}$/);
+    await fillMasked(page.locator('input[name="cep"]'), '02002000', '02002-000');
     await page.fill('input[name="street"]', 'Rua Nova');
     await page.fill('input[name="number"]', '456');
     await page.fill('input[name="neighborhood"]', 'Bairro Novo');
@@ -249,16 +243,9 @@ test.describe('Complete Profile Flow', () => {
     await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
     await expect(page.getByTestId('feedback-modal')).toBeHidden();
 
-    const cpf1 = page.locator('input[name="cpf"]');
-    await cpf1.click();
-    await cpf1.pressSequentially(VALID_CPF.replace(/\D/g, ''), { delay: 60 });
-    await expect(cpf1).toHaveValue(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
-    const phone1 = page.locator('input[name="phone"]');
-    await phone1.pressSequentially('11999999999', { delay: 60 });
-    await expect(phone1).toHaveValue(/^\(\d{2}\) \d{4,5}-\d{4}$/);
-    const cep1 = page.locator('input[name="cep"]');
-    await cep1.pressSequentially('02002000', { delay: 60 });
-    await expect(cep1).toHaveValue('02002-000');
+    await fillMasked(page.locator('input[name="cpf"]'), VALID_CPF.replace(/\D/g, ''), /^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
+    await fillMasked(page.locator('input[name="phone"]'), '11999999999', /^\(\d{2}\) \d{4,5}-\d{4}$/);
+    await fillMasked(page.locator('input[name="cep"]'), '02002000', '02002-000');
     await page.fill('input[name="street"]', 'Rua Primeira');
     await page.fill('input[name="number"]', '101');
     await page.fill('input[name="neighborhood"]', 'Bairro Um');
@@ -278,16 +265,9 @@ test.describe('Complete Profile Flow', () => {
     await expect(page.getByRole('heading', { name: 'Complete seu cadastro' })).toBeVisible();
     await expect(page.getByTestId('feedback-modal')).toBeHidden();
 
-    const cpf2 = page.locator('input[name="cpf"]');
-    await cpf2.click();
-    await cpf2.pressSequentially(VALID_CPF.replace(/\D/g, ''), { delay: 60 });
-    await expect(cpf2).toHaveValue(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
-    const phone2 = page.locator('input[name="phone"]');
-    await phone2.pressSequentially('11888888888', { delay: 60 });
-    await expect(phone2).toHaveValue(/^\(\d{2}\) \d{4,5}-\d{4}$/);
-    const cep2 = page.locator('input[name="cep"]');
-    await cep2.pressSequentially('02002000', { delay: 60 });
-    await expect(cep2).toHaveValue('02002-000');
+    await fillMasked(page.locator('input[name="cpf"]'), VALID_CPF.replace(/\D/g, ''), /^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
+    await fillMasked(page.locator('input[name="phone"]'), '11888888888', /^\(\d{2}\) \d{4,5}-\d{4}$/);
+    await fillMasked(page.locator('input[name="cep"]'), '02002000', '02002-000');
     await page.fill('input[name="street"]', 'Rua Segunda');
     await page.fill('input[name="number"]', '202');
     await page.fill('input[name="neighborhood"]', 'Bairro Dois');
