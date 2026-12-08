@@ -27,6 +27,7 @@ async function createAdmin(): Promise<string> {
 
 async function signIn(page: Page, email: string): Promise<void> {
   await page.goto('/admin/login');
+  await expectHydrated(page.locator('#admin-email'));
   await page.locator('#admin-email').fill(email);
   await page.locator('#admin-password').fill(ADMIN_PASSWORD);
   await page.locator('#admin-login-submit').click();
@@ -107,7 +108,9 @@ test.describe('Admin Categories', () => {
     await page.goto('/admin/categories');
     await stillAnimations(page);
 
-    await page.locator('#admin-header-action').click();
+    const headerAction = page.locator('#admin-header-action');
+    await expectHydrated(headerAction);
+    await headerAction.click();
     const createDialog = page.getByRole('dialog');
     await createDialog.getByLabel('Nome *').fill(name);
     await Promise.all([

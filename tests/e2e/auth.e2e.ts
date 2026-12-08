@@ -28,7 +28,7 @@ test.describe('Authentication Flows', () => {
       
       const uniqueEmail = `spam-otp-${Date.now()}@test.com`;
       const emailInput = page.locator('input[name="email"]');
-      await expect(emailInput).toBeVisible();
+      await expectHydrated(emailInput);
       await emailInput.clear();
       await emailInput.fill(uniqueEmail);
       
@@ -79,7 +79,7 @@ test.describe('Authentication Flows', () => {
       
       const uniqueEmail = `new-e2e-user-${Date.now()}@test.com`;
       const emailInput = page.locator('input[name="email"]');
-      await expect(emailInput).toBeVisible();
+      await expectHydrated(emailInput);
       await emailInput.clear();
       await emailInput.fill(uniqueEmail);
       
@@ -171,7 +171,7 @@ test.describe('Authentication Flows', () => {
       
       const uniqueEmail = `blocked-otp-${Date.now()}@test.com`;
       const emailInput = page.locator('input[name="email"]');
-      await expect(emailInput).toBeVisible();
+      await expectHydrated(emailInput);
       await emailInput.clear();
       await emailInput.fill(uniqueEmail);
       
@@ -221,7 +221,7 @@ test.describe('Authentication Flows', () => {
       await page.goto('/login');
       
       const emailInput = page.locator('input[name="email"]');
-      await expect(emailInput).toBeVisible();
+      await expectHydrated(emailInput);
       await emailInput.clear();
       // Unique per run: login is limited to 5 attempts per e-mail per 15 min, so a fixed address
       // turns into 429 on the 6th run inside that window (repeat runs, back-to-back gates).
@@ -272,7 +272,7 @@ test.describe('Authentication Flows', () => {
       // 2. Navigate to /login
       await page.goto('/login');
       const emailInput = page.locator('input[name="email"]');
-      await expect(emailInput).toBeVisible();
+      await expectHydrated(emailInput);
       await expect(async () => {
         await emailInput.click();
         await emailInput.fill('');
@@ -448,7 +448,9 @@ test.describe('Authentication Flows', () => {
   test.describe('Password Reset Flow', () => {
     test('the first step offers a way back to /login (auth-terms-and-entry-fixes)', async ({ page }) => {
       await page.goto('/recuperar-senha');
-      await page.getByRole('link', { name: 'Voltar ao login' }).click();
+      const backLink = page.getByRole('link', { name: 'Voltar ao login' });
+      await expectHydrated(backLink);
+      await backLink.click();
       await expect(page).toHaveURL(/\/login/);
     });
 
@@ -458,12 +460,13 @@ test.describe('Authentication Flows', () => {
       const uniqueEmail = `spam-reset-${Date.now()}@test.com`;
       const pass = 'StrongPass123!';
       
-      await redis.set(`register_token:mock-token-spam`, uniqueEmail, 'EX', 1800);
+      const spamToken = `mock-token-spam-${crypto.randomUUID()}`;
+      await redis.set(`register_token:${spamToken}`, uniqueEmail, 'EX', 1800);
       
       await request.post('/api/auth/register', {
         data: {
           agreeToTerms: true,
-          registerToken: 'mock-token-spam',
+          registerToken: spamToken,
           email: uniqueEmail,
           password: pass,
           name: 'Spam User',
@@ -473,7 +476,7 @@ test.describe('Authentication Flows', () => {
         }
       });
       const emailInput = page.locator('input[name="email"]');
-      await expect(emailInput).toBeVisible();
+      await expectHydrated(emailInput);
       await emailInput.fill(uniqueEmail);
       
       const submitButton = page.getByRole('button', { name: /enviar código/i });
@@ -538,6 +541,7 @@ test.describe('Authentication Flows', () => {
       await page.goto('/recuperar-senha');
       
       const emailInput = page.locator('input[name="email"]');
+      await expectHydrated(emailInput);
       await emailInput.fill(email);
       
       const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/reset-otp') && res.request().method() === 'POST');

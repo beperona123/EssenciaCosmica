@@ -28,7 +28,7 @@ test.describe('Admin two-step (MFA) login', () => {
     const email = await createUser('ADMIN');
     await page.goto('/admin/login');
 
-    await expect(page.locator('#admin-email')).toBeVisible();
+    await expectHydrated(page.locator('#admin-email'));
     await page.locator('#admin-email').fill(email);
     await page.locator('#admin-password').fill(ADMIN_PASSWORD);
 
@@ -61,6 +61,7 @@ test.describe('Admin two-step (MFA) login', () => {
     const email = await createUser('ADMIN');
     await page.goto('/admin/login');
 
+    await expectHydrated(page.locator('#admin-email'));
     await page.locator('#admin-email').fill(email);
     await page.locator('#admin-password').fill('not-the-password');
 
@@ -79,6 +80,7 @@ test.describe('Admin two-step (MFA) login', () => {
     const email = await createUser('ADMIN');
     await page.goto('/admin/login');
 
+    await expectHydrated(page.locator('#admin-email'));
     await page.locator('#admin-email').fill(email);
     await page.locator('#admin-password').fill(ADMIN_PASSWORD);
     await page.locator('#admin-login-submit').click();
@@ -101,6 +103,7 @@ test.describe('Admin two-step (MFA) login', () => {
     const email = await createUser('CUSTOMER');
     await page.goto('/admin/login');
 
+    await expectHydrated(page.locator('#admin-email'));
     await page.locator('#admin-email').fill(email);
     await page.locator('#admin-password').fill(ADMIN_PASSWORD);
 
@@ -119,6 +122,7 @@ test.describe('Admin two-step (MFA) login', () => {
     const email = await createUser('ADMIN');
     await page.goto('/admin/login');
 
+    await expectHydrated(page.locator('#admin-email'));
     await page.locator('#admin-email').fill(email);
     await page.locator('#admin-password').fill(ADMIN_PASSWORD);
     await page.locator('#admin-login-submit').click();
