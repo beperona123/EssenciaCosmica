@@ -670,3 +670,180 @@ describe('POST /api/orders — concurrent SERIALIZABLE checkouts on one batch (f
   });
 });
 
+describe('POST /api/orders — client Idempotency-Key (payment-idempotency)', () => {
+  async function placeWithKey(token: string, body: unknown, key?: string) {
+    const confirmed = await withConfirmedTotal(token, body);
+    const headers: Record<string, string> = {
+      cookie: `accessToken=${token}`,
+      'content-type': 'application/json',
+    };
+    if (key !== undefined) headers['idempotency-key'] = key;
+    return orderPOST(
+      new NextRequest('http://localhost/api/orders', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(confirmed),
+      }),
+    );
+  }
+
+  it('replays the first 201 response on sequential repeats, creating one order and decrementing stock once', async () => {
+    const { userId, token, addressId } = await customer();
+    const { productId, batchId } = await seedProduct(10);
+    const key = crypto.randomUUID();
+    const payload = { addressId, couponCodes: [], lines: [{ productId, quantity: 2 }], shippingServiceId: 0 };
+
+    const first = await placeWithKey(token, payload, key);
+    expect(first.status).toBe(201);
+    const firstJson = await first.json();
+    expect(firstJson.data).not.toHaveProperty('pixIdempotencyKey');
+
+    const storedOrder = await db.orm.public.Order.where({ id: firstJson.data.id }).first();
+    expect(storedOrder?.pixIdempotencyKey).toMatch(/^[0-9a-f-]{36}$/i);
+
+    const second = await placeWithKey(token, payload, key);
+    expect(second.status).toBe(201);
+    expect(second.headers.get('Idempotency-Replayed')).toBe('true');
+    const secondJson = await second.json();
+    expect(secondJson.data.id).toBe(firstJson.data.id);
+
+    const orders = await db.orm.public.Order.where({ userId }).all();
+    expect(orders).toHaveLength(1);
+    const batch = await db.orm.public.Batch.where({ id: batchId }).first();
+    expect(batch?.availableQuantity).toBe(8);
+  });
+
+  it('deduplicates concurrent requests with the same key and body', async () => {
+    const { userId, token, addressId } = await customer();
+    const { productId, batchId } = await seedProduct(10);
+    const key = crypto.randomUUID();
+    const confirmed = await withConfirmedTotal(token, {
+      addressId,
+      couponCodes: [],
+      lines: [{ productId, quantity: 1 }],
+      shippingServiceId: 0,
+    });
+
+    const send = () =>
+      orderPOST(
+        new NextRequest('http://localhost/api/orders', {
+          method: 'POST',
+          headers: {
+            cookie: `accessToken=${token}`,
+            'content-type': 'application/json',
+            'idempotency-key': key,
+          },
+          body: JSON.stringify(confirmed),
+        }),
+      );
+
+    const responses = await Promise.all([send(), send(), send()]);
+    const statuses = responses.map((r) => r.status);
+    expect(statuses.every((s) => s === 201 || s === 409)).toBe(true);
+    expect(statuses.filter((s) => s === 201).length).toBeGreaterThanOrEqual(1);
+
+    const orders = await db.orm.public.Order.where({ userId }).all();
+    expect(orders).toHaveLength(1);
+    const batch = await db.orm.public.Batch.where({ id: batchId }).first();
+    expect(batch?.availableQuantity).toBe(9);
+  });
+
+  it('refuses the same key with a different body with 409 IDEMPOTENCY_KEY_REUSED', async () => {
+    const { token, addressId } = await customer();
+    const { productId } = await seedProduct(10);
+    const key = crypto.randomUUID();
+
+    const first = await placeWithKey(
+      token,
+      { addressId, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 },
+      key,
+    );
+    expect(first.status).toBe(201);
+
+    const second = await placeWithKey(
+      token,
+      { addressId, couponCodes: [], lines: [{ productId, quantity: 2 }], shippingServiceId: 0 },
+      key,
+    );
+    expect(second.status).toBe(409);
+    const json = await second.json();
+    expect(json.code).toBe('IDEMPOTENCY_KEY_REUSED');
+  });
+
+  it('refuses a malformed Idempotency-Key with 400 and creates no order', async () => {
+    const { userId, token, addressId } = await customer();
+    const { productId } = await seedProduct(10);
+
+    const res = await placeWithKey(
+      token,
+      { addressId, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 },
+      'not-a-uuid',
+    );
+    expect(res.status).toBe(400);
+    expect(await db.orm.public.Order.where({ userId }).all()).toHaveLength(0);
+  });
+
+  it('isolates the same Idempotency-Key across two different buyers', async () => {
+    const buyerA = await customer();
+    const buyerB = await customer();
+    const { productId } = await seedProduct(10);
+    const key = crypto.randomUUID();
+
+    const resA = await placeWithKey(
+      buyerA.token,
+      { addressId: buyerA.addressId, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 },
+      key,
+    );
+    const resB = await placeWithKey(
+      buyerB.token,
+      { addressId: buyerB.addressId, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 },
+      key,
+    );
+
+    expect(resA.status).toBe(201);
+    expect(resB.status).toBe(201);
+    const orderA = (await resA.json()).data;
+    const orderB = (await resB.json()).data;
+    expect(orderA.id).not.toBe(orderB.id);
+  });
+
+  it('treats an expired key (>24h) as new and allows retrying after a failed attempt', async () => {
+    const { userId, token, addressId } = await customer();
+    const { productId } = await seedProduct(10);
+    const key = crypto.randomUUID();
+
+    // Failed attempt (wrong expectedTotal -> 409 PRICE_CHANGED) must release the key.
+    const failed = await placeWithKey(
+      token,
+      { addressId, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0, expectedTotal: 1 },
+      key,
+    );
+    expect(failed.status).toBe(409);
+
+    // Retry with same key and valid total succeeds.
+    const succeeded = await placeWithKey(
+      token,
+      { addressId, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 },
+      key,
+    );
+    expect(succeeded.status).toBe(201);
+
+    // Backdate expiresAt so the key is expired (>24h), cancel the order, and reuse the key.
+    await db.orm.public.IdempotencyKey.where({ userId, key }).update({
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+    const firstOrderId = (await succeeded.json()).data.id;
+    await db.orm.public.Order.where({ id: firstOrderId }).update({ status: 'CANCELLED' });
+
+    const afterExpiry = await placeWithKey(
+      token,
+      { addressId, couponCodes: [], lines: [{ productId, quantity: 1 }], shippingServiceId: 0 },
+      key,
+    );
+    expect(afterExpiry.status).toBe(201);
+    expect(afterExpiry.headers.get('Idempotency-Replayed')).toBeNull();
+    expect((await afterExpiry.json()).data.id).not.toBe(firstOrderId);
+  });
+});
+
+

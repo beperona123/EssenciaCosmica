@@ -431,11 +431,169 @@ describe('POST /api/webhooks/payment-confirmation (AbacatePay, DB integration)',
     const second = await call(event, SECRET);
     expect(second.status).toBe(200);
     const secondJson = await second.json();
-    expect(secondJson.changed).toBe(false);
-    expect(secondJson.data.status).toBe('PAYMENT_APPROVED');
+    expect(secondJson).toEqual({ duplicate: true });
 
     const history = await historyFor(orderId);
     expect(history).toHaveLength(2);
+  });
+
+  it('deduplicates concurrent deliveries of the same event via the webhook ledger', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    await addFiscalPrereqs(orderId);
+    const event = abacatePayWebhookEvent(orderId);
+
+    const responses = await Promise.all([
+      call(event, SECRET),
+      call(event, SECRET),
+      call(event, SECRET),
+      call(event, SECRET),
+    ]);
+
+    const statuses = responses.map((r) => r.status);
+    expect(statuses.every((s) => s === 200 || s === 409)).toBe(true);
+    expect(statuses.filter((s) => s === 200).length).toBeGreaterThanOrEqual(1);
+
+    const history = await historyFor(orderId);
+    expect(history.map((h) => h.status)).toEqual(['AWAITING_PAYMENT', 'PAYMENT_APPROVED']);
+
+    const ledgerRows = await db.orm.public.PaymentWebhookEvent.where({ eventId: event.id }).all();
+    expect(ledgerRows).toHaveLength(1);
+    expect(ledgerRows[0]?.processedAt).not.toBeNull();
+  });
+
+  it('releases the claim when a delivery fails so redelivery approves the order', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT', { chargePaid: false });
+    const event = abacatePayWebhookEvent(orderId);
+
+    const first = await call(event, SECRET);
+    expect(first.status).toBe(409);
+
+    // Claim must have been released so the gateway's retry can process it.
+    const rowsAfterFailure = await db.orm.public.PaymentWebhookEvent.where({ eventId: event.id }).all();
+    expect(rowsAfterFailure).toHaveLength(0);
+
+    await markMockChargePaid(`mock_${orderId}`);
+    const retry = await call(event, SECRET);
+    expect(retry.status).toBe(200);
+    const retryJson = await retry.json();
+    expect(retryJson.changed).toBe(true);
+    expect(retryJson.data.status).toBe('PAYMENT_APPROVED');
+  });
+
+  it('returns 409 for an in-flight claim within the lease window', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    const event = abacatePayWebhookEvent(orderId);
+
+    await db.orm.public.PaymentWebhookEvent.create({
+      id: crypto.randomUUID(),
+      provider: 'abacatepay',
+      eventId: event.id,
+      eventType: 'transparent.completed',
+      orderId,
+      receivedAt: new Date(),
+      processedAt: null,
+    });
+
+    const res = await call(event, SECRET);
+    expect(res.status).toBe(409);
+
+    const order = await db.orm.public.Order.where({ id: orderId }).first();
+    expect(order?.status).toBe('AWAITING_PAYMENT');
+  });
+
+  it('takes over a stale unprocessed claim after the lease and processes it', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    const event = abacatePayWebhookEvent(orderId);
+
+    await db.orm.public.PaymentWebhookEvent.create({
+      id: crypto.randomUUID(),
+      provider: 'abacatepay',
+      eventId: event.id,
+      eventType: 'transparent.completed',
+      orderId,
+      receivedAt: new Date(Date.now() - 120_000),
+      processedAt: null,
+    });
+
+    const res = await call(event, SECRET);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.changed).toBe(true);
+    expect(json.data.status).toBe('PAYMENT_APPROVED');
+
+    const row = await db.orm.public.PaymentWebhookEvent.where({ eventId: event.id }).first();
+    expect(row?.processedAt).not.toBeNull();
+  });
+
+  it('writes no PaymentWebhookEvent row for an ignored event type', async () => {
+    const orderId = await seedOrder('AWAITING_PAYMENT');
+    const event = abacatePayWebhookEvent(orderId, 'transparent.refunded');
+
+    const res = await call(event, SECRET);
+    expect(res.status).toBe(200);
+
+    const rows = await db.orm.public.PaymentWebhookEvent.where({ eventId: event.id }).all();
+    expect(rows).toHaveLength(0);
+  });
+
+  it('runs fulfilment when a stale claim is taken over after a crash post-approval (single shipment draft)', async () => {
+    const orderId = await seedOrder('PAYMENT_APPROVED');
+    await addFiscalPrereqs(orderId);
+    await db.orm.public.ShippingQuote.create({
+      id: crypto.randomUUID(),
+      orderId,
+      provider: 'superfrete',
+      source: 'FLAT_RULE_FALLBACK',
+      fromCep: '01001000',
+      toCep: '20040020',
+      serviceId: 1,
+      serviceName: 'PAC',
+      price: '25.00',
+      insuranceValue: '100.00',
+      packedWeightGrams: 200,
+      packedHeightMm: 100,
+      packedWidthMm: 100,
+      packedLengthMm: 100,
+      isEstimated: false,
+      lockedAt: new Date(),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+
+    const event = abacatePayWebhookEvent(orderId);
+    await db.orm.public.PaymentWebhookEvent.create({
+      id: crypto.randomUUID(),
+      provider: 'abacatepay',
+      eventId: event.id,
+      eventType: 'transparent.completed',
+      orderId,
+      receivedAt: new Date(Date.now() - 120_000),
+      processedAt: null,
+    });
+
+    const res = await call(event, SECRET);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.changed).toBe(false);
+
+    const shipments = await db.orm.public.Shipment.where({ orderId }).all();
+    expect(shipments).toHaveLength(1);
+    expect(shipments[0]?.status).toBe('DRAFT');
+
+    // A second takeover or fulfilment replay must still leave exactly one draft.
+    const secondEvent = abacatePayWebhookEvent(orderId);
+    await db.orm.public.PaymentWebhookEvent.create({
+      id: crypto.randomUUID(),
+      provider: 'abacatepay',
+      eventId: secondEvent.id,
+      eventType: 'transparent.completed',
+      orderId,
+      receivedAt: new Date(Date.now() - 120_000),
+      processedAt: null,
+    });
+    const secondRes = await call(secondEvent, SECRET);
+    expect(secondRes.status).toBe(200);
+    const shipmentsAfter = await db.orm.public.Shipment.where({ orderId }).all();
+    expect(shipmentsAfter).toHaveLength(1);
   });
 
   it('makes a confirmation for an order already past AWAITING_PAYMENT a no-op', async () => {

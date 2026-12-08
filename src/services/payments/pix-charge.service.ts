@@ -101,6 +101,7 @@ export class PixChargeService {
         externalId: order.id,
         description: OrderService.buildPixDescription(order.orderItems),
         expiresIn: expiresInSeconds,
+        idempotencyKey: current.pixIdempotencyKey ?? undefined,
       });
 
       // Persist the deadline so PaymentExpiryService can resolve the order

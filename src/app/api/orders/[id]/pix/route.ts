@@ -3,6 +3,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAuth } from '@/lib/authGuard';
 import { withUserMessages } from '@/lib/errors';
 import { getClientIp } from '@/lib/getClientIp';
+import { withIdempotency } from '@/lib/idempotency';
 import { enforceOrderRateLimit } from '@/services/orders/orderRateLimit';
 import { PixChargeService } from '@/services/payments/pix-charge.service';
 
@@ -18,13 +19,15 @@ export const POST = apiHandler(async (req: NextRequest, context?: { params: Prom
   await enforceOrderRateLimit('pix', userId, getClientIp(req));
   const { id } = await context!.params;
 
-  // Storefront: the provider is never named (user-facing-errors).
-  const { charge, created } = await withUserMessages(PixChargeService.getOrCreate(userId, id), {
-    EXTERNAL_SERVICE_ERROR: 'Não foi possível gerar o Pix agora. Tente novamente em instantes.',
-  });
+  return withIdempotency(req, userId, 'POST /api/orders/[id]/pix', { orderId: id }, async () => {
+    // Storefront: the provider is never named (user-facing-errors).
+    const { charge, created } = await withUserMessages(PixChargeService.getOrCreate(userId, id), {
+      EXTERNAL_SERVICE_ERROR: 'Não foi possível gerar o Pix agora. Tente novamente em instantes.',
+    });
 
-  return NextResponse.json(
-    { data: charge },
-    { status: created ? 201 : 200, headers: { 'Cache-Control': 'private, no-store' } },
-  );
+    return NextResponse.json(
+      { data: charge },
+      { status: created ? 201 : 200, headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  });
 });

@@ -136,6 +136,7 @@ export class AbacatePayService {
     externalId: string;
     description?: string;
     expiresIn?: number;
+    idempotencyKey?: string;
   }): Promise<PixCharge> {
     if (input.description !== undefined) {
       const parsed = pixDescriptionSchema.safeParse(input.description);
@@ -212,9 +213,11 @@ async function createRealCharge(input: {
   externalId: string;
   description?: string;
   expiresIn?: number;
+  idempotencyKey?: string;
 }): Promise<unknown> {
   return request('createPixCharge', '/transparents/create', {
     method: 'POST',
+    headers: input.idempotencyKey ? { 'Idempotency-Key': input.idempotencyKey } : undefined,
     body: JSON.stringify({
       method: 'PIX',
       data: {

@@ -24,6 +24,11 @@ jest.mock('@/services/orders/orderRateLimit', () => ({
   enforceOrderRateLimit: jest.fn().mockResolvedValue(undefined),
 }));
 
+// `withIdempotency` reaches Postgres; its own spec and `orders-create.integration.ts` cover it.
+jest.mock('@/lib/idempotency', () => ({
+  withIdempotency: (_req: unknown, _userId: unknown, _endpoint: unknown, _fp: unknown, handler: () => unknown) => handler(),
+}));
+
 const mockCreateOrder = jest.fn();
 jest.mock('@/services/orders/order.service', () => ({
   OrderService: {

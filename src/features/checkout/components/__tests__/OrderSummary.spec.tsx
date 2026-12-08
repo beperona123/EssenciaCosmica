@@ -309,7 +309,11 @@ describe('OrderSummary — shipping service selection', () => {
 
     // The submitted lines ride along: they, not the cart at reply time, are what was ordered.
     await waitFor(() => expect(onOrderPlaced).toHaveBeenCalledWith('order-1', [{ productId: 'p1', quantity: 1 }]));
-    expect(axios.post).toHaveBeenCalledWith('/api/orders', expect.objectContaining({ shippingServiceId: 2 }));
+    expect(axios.post).toHaveBeenCalledWith(
+      '/api/orders',
+      expect.objectContaining({ shippingServiceId: 2 }),
+      expect.objectContaining({ headers: { 'Idempotency-Key': expect.any(String) } }),
+    );
   });
 });
 
@@ -497,7 +501,13 @@ describe('OrderSummary — the confirmed total (fix-cart-reprices-after-batch-la
 
     fireEvent.click(screen.getByRole('button', { name: 'Realizar Pagamento' }));
 
-    await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/api/orders', expect.objectContaining({ expectedTotal: 90 })));
+    await waitFor(() =>
+      expect(axios.post).toHaveBeenCalledWith(
+        '/api/orders',
+        expect.objectContaining({ expectedTotal: 90 }),
+        expect.objectContaining({ headers: { 'Idempotency-Key': expect.any(String) } }),
+      ),
+    );
   });
 
   it('on PRICE_CHANGED shows the refreshed total, places nothing, and needs a new click at the new total', async () => {
@@ -517,7 +527,13 @@ describe('OrderSummary — the confirmed total (fix-cart-reprices-after-batch-la
     fireEvent.click(screen.getByRole('button', { name: 'Realizar Pagamento' }));
 
     await waitFor(() => expect(onOrderPlaced).toHaveBeenCalledWith('order-2', [{ productId: 'p1', quantity: 1 }]));
-    expect(axios.post).toHaveBeenLastCalledWith('/api/orders', expect.objectContaining({ expectedTotal: 110 }));
+    expect(axios.post).toHaveBeenLastCalledWith(
+      '/api/orders',
+      expect.objectContaining({ expectedTotal: 110 }),
+      expect.objectContaining({ headers: { 'Idempotency-Key': expect.any(String) } }),
+    );
+    const calls = orderCalls();
+    expect(calls[0][2].headers['Idempotency-Key']).not.toBe(calls[1][2].headers['Idempotency-Key']);
   });
 
   it('on PENDING_ORDER_EXISTS hands the refusal to the pending-order modal instead of an error toast', async () => {

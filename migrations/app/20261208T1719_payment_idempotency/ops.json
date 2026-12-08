@@ -1,0 +1,261 @@
+[
+  {
+    "id": "createNativeEnumType.IdempotencyKeyState",
+    "label": "Create enum type \"IdempotencyKeyState\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "IdempotencyKeyState"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"IdempotencyKeyState\"",
+        "sql": "CREATE TYPE \"public\".\"IdempotencyKeyState\" AS ENUM ('IN_PROGRESS', 'COMPLETED')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.IdempotencyKey",
+    "label": "Create table \"IdempotencyKey\"",
+    "summary": "Creates table \"IdempotencyKey\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "IdempotencyKey"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"IdempotencyKey\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"IdempotencyKey\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"IdempotencyKey\"",
+        "sql": "CREATE TABLE \"public\".\"IdempotencyKey\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"expiresAt\" timestamp(3) NOT NULL,\n  \"id\" text NOT NULL,\n  \"key\" text NOT NULL,\n  \"requestHash\" text NOT NULL,\n  \"responseBody\" json,\n  \"responseStatus\" int4,\n  \"scope\" text NOT NULL,\n  \"state\" \"IdempotencyKeyState\" DEFAULT 'IN_PROGRESS'::\"IdempotencyKeyState\" NOT NULL,\n  \"userId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"IdempotencyKey\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"IdempotencyKey\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "table.PaymentWebhookEvent",
+    "label": "Create table \"PaymentWebhookEvent\"",
+    "summary": "Creates table \"PaymentWebhookEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "PaymentWebhookEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"PaymentWebhookEvent\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"PaymentWebhookEvent\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"PaymentWebhookEvent\"",
+        "sql": "CREATE TABLE \"public\".\"PaymentWebhookEvent\" (\n  \"eventId\" text NOT NULL,\n  \"eventType\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"orderId\" text,\n  \"processedAt\" timestamp(3),\n  \"provider\" text NOT NULL,\n  \"receivedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"PaymentWebhookEvent\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"PaymentWebhookEvent\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.Order.pixIdempotencyKey",
+    "label": "Add column \"pixIdempotencyKey\" to \"Order\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "pixIdempotencyKey",
+        "table": "Order"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"pixIdempotencyKey\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "pixIdempotencyKey"
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"pixIdempotencyKey\"",
+        "sql": "ALTER TABLE \"public\".\"Order\" ADD COLUMN \"pixIdempotencyKey\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"pixIdempotencyKey\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "Order",
+          "pixIdempotencyKey"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.IdempotencyKey.IdempotencyKey_expiresAt_idx_6b6b8c10",
+    "label": "Create index \"IdempotencyKey_expiresAt_idx_6b6b8c10\" on \"IdempotencyKey\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "IdempotencyKey_expiresAt_idx_6b6b8c10",
+        "table": "IdempotencyKey"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"IdempotencyKey_expiresAt_idx_6b6b8c10\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"IdempotencyKey_expiresAt_idx_6b6b8c10\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"IdempotencyKey_expiresAt_idx_6b6b8c10\"",
+        "sql": "CREATE INDEX \"IdempotencyKey_expiresAt_idx_6b6b8c10\" ON \"public\".\"IdempotencyKey\" (\"expiresAt\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"IdempotencyKey_expiresAt_idx_6b6b8c10\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"IdempotencyKey_expiresAt_idx_6b6b8c10\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.IdempotencyKey.IdempotencyKey_userId_scope_key_idx_f10bb9cb",
+    "label": "Create index \"IdempotencyKey_userId_scope_key_idx_f10bb9cb\" on \"IdempotencyKey\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "IdempotencyKey_userId_scope_key_idx_f10bb9cb",
+        "table": "IdempotencyKey"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"IdempotencyKey_userId_scope_key_idx_f10bb9cb\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"IdempotencyKey_userId_scope_key_idx_f10bb9cb\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"IdempotencyKey_userId_scope_key_idx_f10bb9cb\"",
+        "sql": "CREATE UNIQUE INDEX \"IdempotencyKey_userId_scope_key_idx_f10bb9cb\" ON \"public\".\"IdempotencyKey\" (\"userId\", \"scope\", \"key\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"IdempotencyKey_userId_scope_key_idx_f10bb9cb\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"IdempotencyKey_userId_scope_key_idx_f10bb9cb\""
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.PaymentWebhookEvent.PaymentWebhookEvent_provider_eventId_idx_ad77d0b8",
+    "label": "Create index \"PaymentWebhookEvent_provider_eventId_idx_ad77d0b8\" on \"PaymentWebhookEvent\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "PaymentWebhookEvent_provider_eventId_idx_ad77d0b8",
+        "table": "PaymentWebhookEvent"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"PaymentWebhookEvent_provider_eventId_idx_ad77d0b8\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"PaymentWebhookEvent_provider_eventId_idx_ad77d0b8\""
+        ]
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"PaymentWebhookEvent_provider_eventId_idx_ad77d0b8\"",
+        "sql": "CREATE UNIQUE INDEX \"PaymentWebhookEvent_provider_eventId_idx_ad77d0b8\" ON \"public\".\"PaymentWebhookEvent\" (\"provider\", \"eventId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"PaymentWebhookEvent_provider_eventId_idx_ad77d0b8\" exists",
+        "sql": "SELECT (to_regclass($1)) IS NOT NULL AS \"result\"",
+        "params": [
+          "\"public\".\"PaymentWebhookEvent_provider_eventId_idx_ad77d0b8\""
+        ]
+      }
+    ]
+  }
+]

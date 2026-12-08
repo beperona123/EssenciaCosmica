@@ -498,3 +498,74 @@ describe('POST /api/orders/[id]/pix/simulate (DB integration)', () => {
     expect(fetchCalls[0].url).toBe('https://api.abacatepay.com/v2/transparents/simulate-payment?id=pix_own');
   });
 });
+
+describe('POST /api/orders/[id]/pix — client Idempotency-Key (payment-idempotency)', () => {
+  function callPixWithKey(token: string, orderId: string, key?: string) {
+    const headers: Record<string, string> = { cookie: `accessToken=${token}` };
+    if (key !== undefined) headers['idempotency-key'] = key;
+    return pixPOST(
+      new NextRequest(`http://localhost/api/orders/${orderId}/pix`, {
+        method: 'POST',
+        headers,
+      }),
+      { params: Promise.resolve({ id: orderId }) },
+    );
+  }
+
+  it('replays the first Pix charge response on sequential and concurrent repeats with one gateway call', async () => {
+    const { userId, token } = await customer();
+    const orderId = await seedOrder(userId);
+    const key = crypto.randomUUID();
+
+    mockAbacatePayResponse({
+      id: 'pix_idem_1',
+      status: 'PENDING',
+      brCode: 'br-idem-1',
+      brCodeBase64: 'data:image/png;base64,idem1',
+      expiresAt: FUTURE_1,
+      devMode: true,
+    });
+
+    const concurrent = await Promise.all([
+      callPixWithKey(token, orderId, key),
+      callPixWithKey(token, orderId, key),
+    ]);
+    const statuses = concurrent.map((r) => r.status);
+    expect(statuses.every((s) => s === 201 || s === 409)).toBe(true);
+    expect(statuses.filter((s) => s === 201)).toHaveLength(1);
+    expect(fetchCalls).toHaveLength(1);
+
+    // Sequential replay returns the exact stored 201 response without calling AbacatePay again.
+    const replay = await callPixWithKey(token, orderId, key);
+    expect(replay.status).toBe(201);
+    expect(replay.headers.get('Idempotency-Replayed')).toBe('true');
+    const replayJson = await replay.json();
+    expect(replayJson.data.brCode).toBe('br-idem-1');
+    expect(fetchCalls).toHaveLength(1);
+  });
+
+  it('refuses reusing the same Idempotency-Key for a different order with 409 IDEMPOTENCY_KEY_REUSED', async () => {
+    const { userId, token } = await customer();
+    const orderA = await seedOrder(userId);
+    const orderB = await seedOrder(userId);
+    const key = crypto.randomUUID();
+
+    mockAbacatePayResponse({
+      id: 'pix_idem_a',
+      status: 'PENDING',
+      brCode: 'br-idem-a',
+      brCodeBase64: 'data:image/png;base64,idema',
+      expiresAt: FUTURE_1,
+      devMode: true,
+    });
+
+    const first = await callPixWithKey(token, orderA, key);
+    expect(first.status).toBe(201);
+
+    const second = await callPixWithKey(token, orderB, key);
+    expect(second.status).toBe(409);
+    expect((await second.json()).code).toBe('IDEMPOTENCY_KEY_REUSED');
+    expect(fetchCalls).toHaveLength(1);
+  });
+});
+
