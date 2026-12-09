@@ -47,11 +47,9 @@ beforeEach(() => {
 
 describe('ReservationExpiryHost with real hook', () => {
   it('buying into an empty cart does not show the expiry dialog', async () => {
-    mockGet.mockReturnValueOnce(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
-
     render(<ReservationExpiryHost />);
     const { result } = renderHook(() => useCartReservations());
-    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+    expect(mockGet).not.toHaveBeenCalled();
 
     const expiresAt = new Date(Date.now() + 900_000).toISOString();
     mockGet.mockReturnValueOnce(

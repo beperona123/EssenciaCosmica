@@ -96,7 +96,6 @@ async function seedOrder(tag = 'a'): Promise<string> {
     id: productId,
     slug: `slug-${productId}`,
     categoryId: await testCategoryId('oleos'),
-    tarotCard: 'A Estrela',
     name: `Óleo Manual E2E ${RUN}`,
     description: 'Um blend ritualístico.',
     ingredients: 'Óleos vegetais e essenciais.',

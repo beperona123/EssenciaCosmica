@@ -4,7 +4,7 @@ import { AuthService, registrationNotAuthorizedError } from '@/services/auth.ser
 import { apiHandler } from '@/lib/apiHandler';
 import { validationErrorFromZod } from '@/lib/zodValidationError';
 import { backendRegisterSchema } from '@/schemas/auth.schema';
-import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
+import { setSessionCookies } from '@/lib/auth/sessionCookie';
 
 export const POST = apiHandler(async (req: NextRequest) => {
   const body = await req.json();
@@ -20,9 +20,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
   const { accessToken, refreshToken } = await AuthService.register(data, registerToken);
   
   const cookieStore = await cookies();
-  cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
-  
-  cookieStore.set('refreshToken', refreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
+  setSessionCookies(cookieStore, { accessToken, refreshToken });
   
   return NextResponse.json({ success: true }, { status: 201 });
 });

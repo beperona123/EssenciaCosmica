@@ -33,7 +33,27 @@ afterEach(() => {
 });
 
 describe('useCartReservations', () => {
-  it('GETs the current holds on mount via axios', async () => {
+  it('does NOT fetch /api/cart/reservations on mount or attach a focus listener when the cart is empty', async () => {
+    mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null }));
+    const addListenerSpy = jest.spyOn(window, 'addEventListener');
+    try {
+      renderHook(() => useCartReservations());
+      await new Promise((r) => setTimeout(r, 20));
+
+      expect(mockGet).not.toHaveBeenCalled();
+      expect(addListenerSpy.mock.calls.some(([type]) => type === 'focus')).toBe(false);
+
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+      });
+      expect(mockGet).not.toHaveBeenCalled();
+    } finally {
+      addListenerSpy.mockRestore();
+    }
+  });
+
+  it('GETs the current holds on mount via axios when the cart has items', async () => {
+    useCartStore.setState({ items: [LINE('p1', 1)] });
     mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null }));
 
     renderHook(() => useCartReservations());
@@ -41,16 +61,34 @@ describe('useCartReservations', () => {
     await waitFor(() => expect(mockGet).toHaveBeenCalledWith(ENDPOINT));
   });
 
-  it('re-GETs on window focus', async () => {
-    mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null }));
-    renderHook(() => useCartReservations());
-    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+  it('re-GETs on window focus when the cart has items, throttled to ~30s', async () => {
+    jest.useFakeTimers();
+    try {
+      useCartStore.setState({ items: [LINE('p1', 1)] });
+      mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null }));
+      renderHook(() => useCartReservations());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(mockGet).toHaveBeenCalledTimes(1);
 
-    await act(async () => {
-      window.dispatchEvent(new Event('focus'));
-    });
+      // Immediate focus within 30s is throttled.
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        await Promise.resolve();
+      });
+      expect(mockGet).toHaveBeenCalledTimes(1);
 
-    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+      // Focus after 30s triggers a refetch.
+      await act(async () => {
+        jest.advanceTimersByTime(30_000);
+        window.dispatchEvent(new Event('focus'));
+        await Promise.resolve();
+      });
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('reserve() PUTs the line (url, body) and returns the grant', async () => {
@@ -68,18 +106,17 @@ describe('useCartReservations', () => {
 
     expect(grant).toMatchObject({ batchId: 'b1', granted: 2, shortfall: 0 });
     expect(mockPut).toHaveBeenCalledWith(ENDPOINT, { productId: 'p1', quantity: 2 });
-    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(mockGet).toHaveBeenCalledTimes(1);
   });
 
-  it('first line into an empty, loaded cart re-reads the holds', async () => {
+  it('first line into an empty cart re-reads the holds', async () => {
     useCartStore.setState({ items: [] });
-    mockGet.mockReturnValueOnce(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
 
     const { result } = renderHook(() => useCartReservations());
-    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
+    expect(mockGet).not.toHaveBeenCalled();
 
     const expiresAt = new Date(Date.now() + 900_000).toISOString();
-    mockGet.mockReturnValueOnce(
+    mockGet.mockReturnValue(
       ok({ holds: [{ batchId: 'b1', quantity: 1, expiresAt }], soonestExpiresAt: expiresAt, ttlSeconds: 900 }),
     );
     mockPut.mockReturnValueOnce(
@@ -94,7 +131,7 @@ describe('useCartReservations', () => {
       useCartStore.getState().addItem(LINE('p1', 1));
     });
 
-    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(mockGet).toHaveBeenCalled();
     expect(result.current.status).toBe('reserved');
   });
 
@@ -144,6 +181,7 @@ describe('useCartReservations', () => {
   });
 
   it('marks the store unavailable when the mount GET fails', async () => {
+    useCartStore.setState({ items: [LINE('p1', 1)] });
     mockGet.mockReturnValue(httpError(500));
 
     const { result } = renderHook(() => useCartReservations());
@@ -153,6 +191,7 @@ describe('useCartReservations', () => {
   });
 
   it('counts secondsLeft down locally from soonestExpiresAt', async () => {
+    useCartStore.setState({ items: [LINE('p1', 1)] });
     const expiresAt = new Date(Date.now() + 10_000).toISOString();
     mockGet.mockReturnValue(
       ok({ holds: [{ batchId: 'b1', quantity: 1, expiresAt }], soonestExpiresAt: expiresAt }),
@@ -252,22 +291,32 @@ describe('useCartReservations', () => {
   });
 
   it("reports expiryReason as 'expired' when a later focus read finds them gone", async () => {
-    useCartStore.setState({ items: [LINE('p1', 1)] });
-    const expiresAt = new Date(Date.now() + 600_000).toISOString();
-    mockGet.mockReturnValueOnce(
-      ok({ holds: [{ batchId: 'b1', quantity: 1, expiresAt }], soonestExpiresAt: expiresAt, ttlSeconds: 900 }),
-    );
+    jest.useFakeTimers();
+    try {
+      useCartStore.setState({ items: [LINE('p1', 1)] });
+      const expiresAt = new Date(Date.now() + 600_000).toISOString();
+      mockGet.mockReturnValueOnce(
+        ok({ holds: [{ batchId: 'b1', quantity: 1, expiresAt }], soonestExpiresAt: expiresAt, ttlSeconds: 900 }),
+      );
 
-    const { result } = renderHook(() => useCartReservations());
-    await waitFor(() => expect(result.current.status).toBe('reserved'));
+      const { result } = renderHook(() => useCartReservations());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(result.current.status).toBe('reserved');
 
-    mockGet.mockReturnValueOnce(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
-    await act(async () => {
-      window.dispatchEvent(new Event('focus'));
-    });
+      mockGet.mockReturnValueOnce(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
+      await act(async () => {
+        jest.advanceTimersByTime(30_000);
+        window.dispatchEvent(new Event('focus'));
+        await Promise.resolve();
+      });
 
-    await waitFor(() => expect(result.current.status).toBe('unreserved'));
-    expect((result.current as { expiryReason?: string }).expiryReason).toBe('expired');
+      expect(result.current.status).toBe('unreserved');
+      expect((result.current as { expiryReason?: string }).expiryReason).toBe('expired');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   describe('reserveAgain() outcome', () => {
@@ -503,6 +552,7 @@ describe('useCartReservations', () => {
   });
 
   it('shares one state across consumers: a single GET on mount', async () => {
+    useCartStore.setState({ items: [LINE('p1', 1)] });
     mockGet.mockReturnValue(ok({ holds: [], soonestExpiresAt: null, ttlSeconds: 900 }));
 
     renderHook(() => {

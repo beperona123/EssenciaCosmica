@@ -73,7 +73,7 @@ const CUSTOMER_NAMES = [
 // `product-physical-and-fiscal-attributes`.
 const PRODUCTS = [
   {
-    name: 'Óleo Essencial de Lavanda', category: 'Óleo', tarotCard: 'A Estrela', fragrance: 'Lavanda', volume: '10ml', netWeight: '10g',
+    name: 'Óleo Essencial de Lavanda', category: 'Óleo', fragrance: 'Lavanda', volume: '10ml', netWeight: '10g',
     weightGrams: 60, heightMm: 95, widthMm: 30, lengthMm: 30, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
     ingredients: 'Óleo de Amêndoa Doce, Óleo Essencial de Lavanda, Óleo de Camomila.',
     compositionInci: 'Prunus Amygdalus Dulcis Oil, Lavandula Angustifolia Oil, Chamomilla Recutita Flower Oil',
@@ -88,7 +88,7 @@ const PRODUCTS = [
     ritualComplementaryText: 'A calma é uma escolha renovada a cada respiração. Reserve este momento só para você, sem pressa, sem cobrança — apenas presença.',
   },
   {
-    name: 'Blend Proteção Áurica', category: 'Blend', tarotCard: 'O Sol', fragrance: 'Sândalo e Alecrim', volume: '30ml', netWeight: '28g',
+    name: 'Blend Proteção Áurica', category: 'Blend', fragrance: 'Sândalo e Alecrim', volume: '30ml', netWeight: '28g',
     weightGrams: 120, heightMm: 110, widthMm: 40, lengthMm: 40, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
     ingredients: 'Óleo de Jojoba, Óleo Essencial de Sândalo, Óleo Essencial de Alecrim, Óleo de Cedro.',
     compositionInci: 'Simmondsia Chinensis Seed Oil, Santalum Album Oil, Rosmarinus Officinalis Leaf Oil, Cedrus Atlantica Bark Oil',
@@ -103,7 +103,7 @@ const PRODUCTS = [
     ritualComplementaryText: 'A proteção começa na intenção. Use este ritual sempre que precisar reforçar seus limites e caminhar com segurança pelo seu dia.',
   },
   {
-    name: 'Essência Lua Cheia', category: 'Essência', tarotCard: 'A Lua', fragrance: 'Jasmim', volume: '15ml', netWeight: '14g',
+    name: 'Essência Lua Cheia', category: 'Essência', fragrance: 'Jasmim', volume: '15ml', netWeight: '14g',
     weightGrams: 75, heightMm: 100, widthMm: 35, lengthMm: 35, ncm: '33030010', cfop: '5102', originCode: 0, unidadeComercial: 'UN',
     ingredients: 'Óleo de Semente de Uva, Óleo Essencial de Jasmim, Óleo de Flor de Laranjeira.',
     compositionInci: 'Vitis Vinifera Seed Oil, Jasminum Officinale Oil, Citrus Aurantium Amara Flower Oil',
@@ -247,8 +247,7 @@ export async function seedDevData(): Promise<DevSeedSummary> {
         name: p.name,
         slug: slugify(p.name),
         categoryId: categoryIdByName.get(p.category)!,
-        tarotCard: p.tarotCard,
-        description: `${p.name}: um ritual de cuidado guiado pela carta ${p.tarotCard}.`,
+        description: `${p.name}: um ritual de cuidado e bem-estar.`,
         subtitle: 'Linha Essência Cósmica',
         ingredients: p.ingredients,
         size: null,

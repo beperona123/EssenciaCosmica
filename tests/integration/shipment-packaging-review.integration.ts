@@ -31,7 +31,6 @@ async function seedProduct(weightGrams = 300): Promise<string> {
     id: productId,
     slug: `slug-${productId}`,
     categoryId: await testCategoryId('oleos'),
-    tarotCard: 'A Estrela',
     name: 'Óleo Essencial',
     description: 'Um blend ritualístico.',
     ingredients: 'Óleos vegetais e essenciais.',

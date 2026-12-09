@@ -23,9 +23,64 @@ const TestComponent = () => {
 describe('AuthProvider', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    document.cookie = 'hasSession=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  });
+
+  it('does not call getUserAction on mount or pathname navigation when hasSession=1 is absent', async () => {
+    const navigation = jest.requireMock('next/navigation') as { usePathname: () => string };
+    const originalUsePathname = navigation.usePathname;
+    let pathname = '/';
+    navigation.usePathname = () => pathname;
+
+    try {
+      const { rerender } = render(
+        <AuthProvider>
+          <TestComponent />
+        </AuthProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('loading-status').textContent).toBe('Idle');
+      });
+      expect(screen.getByTestId('auth-status').textContent).toBe('Logged Out');
+      expect(getUserAction).not.toHaveBeenCalled();
+
+      pathname = '/produtos';
+      rerender(
+        <AuthProvider>
+          <TestComponent />
+        </AuthProvider>
+      );
+      await act(async () => {});
+
+      expect(getUserAction).not.toHaveBeenCalled();
+    } finally {
+      navigation.usePathname = originalUsePathname;
+    }
+  });
+
+  it('calls getUserAction once on mount when hasSession=1 is present', async () => {
+    document.cookie = 'hasSession=1; path=/';
+    (getUserAction as jest.Mock).mockResolvedValueOnce({ userId: 'u1', firstName: 'Maria', role: 'CUSTOMER' });
+
+    render(
+      <AuthProvider>
+        <TestComponent />
+      </AuthProvider>
+    );
+
+    expect(screen.getByTestId('loading-status').textContent).toBe('Loading');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status').textContent).toBe('Logged In');
+      expect(screen.getByTestId('user-name').textContent).toBe('Maria');
+      expect(screen.getByTestId('loading-status').textContent).toBe('Idle');
+    });
+    expect(getUserAction).toHaveBeenCalledTimes(1);
   });
 
   it('should initially be unauthenticated (loading state)', async () => {
+    document.cookie = 'hasSession=1; path=/';
     (getUserAction as jest.Mock).mockResolvedValueOnce(null);
     
     render(
@@ -102,8 +157,12 @@ describe('AuthProvider — re-reads the session after navigation while signed ou
 
   beforeEach(() => {
     jest.clearAllMocks();
+    document.cookie = 'hasSession=1; path=/';
     pathname = '/';
     navigation.usePathname = () => pathname;
+  });
+  afterEach(() => {
+    document.cookie = 'hasSession=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
   });
   afterAll(() => {
     navigation.usePathname = originalUsePathname;

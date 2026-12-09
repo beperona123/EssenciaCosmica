@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
 import { apiHandler } from '@/lib/apiHandler';
+import { clearSessionCookies } from '@/lib/auth/sessionCookie';
 
 export const POST = apiHandler(async () => {
   const cookieStore = await cookies();
@@ -15,8 +16,7 @@ export const POST = apiHandler(async () => {
       await AuthService.logout(token, refreshToken);
     }
   } finally {
-    cookieStore.delete('accessToken');
-    cookieStore.delete('refreshToken');
+    clearSessionCookies(cookieStore);
   }
 
   return NextResponse.json({ success: true }, { status: 200 });

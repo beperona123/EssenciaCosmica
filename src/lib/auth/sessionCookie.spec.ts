@@ -59,3 +59,65 @@ describe('adminSessionCookieOptions and admin cookie names', () => {
     expect(adminSessionCookieOptions(ACCESS_TOKEN_MAX_AGE).secure).toBe(false);
   });
 });
+
+describe('session hint cookie (fix-home-guest-no-server-action)', () => {
+  const ORIGINAL_NODE_ENV = process.env.NODE_ENV;
+  afterEach(() => {
+    (process.env as { NODE_ENV: string }).NODE_ENV = ORIGINAL_NODE_ENV ?? 'test';
+  });
+
+  it('exports SESSION_HINT_COOKIE = hasSession and non-httpOnly Lax options with path=/', async () => {
+    const { SESSION_HINT_COOKIE, sessionHintCookieOptions } = await import('./sessionCookie');
+    expect(SESSION_HINT_COOKIE).toBe('hasSession');
+    expect(sessionHintCookieOptions()).toMatchObject({
+      httpOnly: false,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: REFRESH_TOKEN_MAX_AGE,
+    });
+    expect(sessionHintCookieOptions(0).maxAge).toBe(0);
+    (process.env as { NODE_ENV: string }).NODE_ENV = 'production';
+    expect(sessionHintCookieOptions().secure).toBe(true);
+    (process.env as { NODE_ENV: string }).NODE_ENV = 'development';
+    expect(sessionHintCookieOptions().secure).toBe(false);
+  });
+
+  it('setSessionCookies sets accessToken, optional refreshToken, and hasSession=1 together', async () => {
+    const { setSessionCookies, ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, SESSION_HINT_COOKIE } = await import('./sessionCookie');
+    const cookieStore = { set: jest.fn() };
+
+    setSessionCookies(cookieStore, { accessToken: 'at-1', refreshToken: 'rt-1' });
+    expect(cookieStore.set).toHaveBeenCalledTimes(3);
+    expect(cookieStore.set).toHaveBeenNthCalledWith(1, ACCESS_TOKEN_COOKIE, 'at-1', expect.objectContaining({ httpOnly: true, sameSite: 'lax', maxAge: ACCESS_TOKEN_MAX_AGE }));
+    expect(cookieStore.set).toHaveBeenNthCalledWith(2, REFRESH_TOKEN_COOKIE, 'rt-1', expect.objectContaining({ httpOnly: true, sameSite: 'lax', maxAge: REFRESH_TOKEN_MAX_AGE }));
+    expect(cookieStore.set).toHaveBeenNthCalledWith(3, SESSION_HINT_COOKIE, '1', expect.objectContaining({ httpOnly: false, sameSite: 'lax', path: '/', maxAge: REFRESH_TOKEN_MAX_AGE }));
+
+    cookieStore.set.mockClear();
+    setSessionCookies(cookieStore, { accessToken: 'at-2' });
+    expect(cookieStore.set).toHaveBeenCalledTimes(2);
+    expect(cookieStore.set).toHaveBeenNthCalledWith(1, ACCESS_TOKEN_COOKIE, 'at-2', expect.objectContaining({ httpOnly: true, sameSite: 'lax' }));
+    expect(cookieStore.set).toHaveBeenNthCalledWith(2, SESSION_HINT_COOKIE, '1', expect.objectContaining({ httpOnly: false, sameSite: 'lax', path: '/' }));
+  });
+
+  it('clearSessionCookies deletes accessToken, refreshToken, and hasSession', async () => {
+    const { clearSessionCookies, ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, SESSION_HINT_COOKIE } = await import('./sessionCookie');
+    const cookieStore = { delete: jest.fn() };
+
+    clearSessionCookies(cookieStore);
+    expect(cookieStore.delete).toHaveBeenCalledWith(ACCESS_TOKEN_COOKIE);
+    expect(cookieStore.delete).toHaveBeenCalledWith(REFRESH_TOKEN_COOKIE);
+    expect(cookieStore.delete).toHaveBeenCalledWith(SESSION_HINT_COOKIE);
+  });
+
+  it('hasSessionHint parses cookie strings accurately and handles edge cases', async () => {
+    const { hasSessionHint } = await import('./sessionCookie');
+    expect(hasSessionHint('hasSession=1')).toBe(true);
+    expect(hasSessionHint('foo=bar; hasSession=1; baz=qux')).toBe(true);
+    expect(hasSessionHint('  hasSession=1  ')).toBe(true);
+    expect(hasSessionHint('')).toBe(false);
+    expect(hasSessionHint('hasSession=0')).toBe(false);
+    expect(hasSessionHint('hasSession=')).toBe(false);
+    expect(hasSessionHint('hasSession=12')).toBe(false);
+    expect(hasSessionHint('other_hasSession=1')).toBe(false);
+  });
+});

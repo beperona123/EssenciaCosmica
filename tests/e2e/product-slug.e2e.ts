@@ -100,7 +100,6 @@ async function createProduct(id: string, slug: string, name: string): Promise<vo
     slug,
     name,
     categoryId: await testCategoryId("Óleo"),
-    tarotCard: "A Estrela",
     description: "Item de teste de slug",
     ingredients: "Óleos vegetais e essenciais.",
     volume: "10ml",

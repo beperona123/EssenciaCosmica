@@ -52,6 +52,7 @@ describe('POST /api/auth/logout', () => {
     expect(logout).toHaveBeenCalledWith('at', 'rt');
     expect(mockCookieStore.delete).toHaveBeenCalledWith('accessToken');
     expect(mockCookieStore.delete).toHaveBeenCalledWith('refreshToken');
+    expect(mockCookieStore.delete).toHaveBeenCalledWith('hasSession');
   });
 
   it('revokes the session even when the access token has already expired', async () => {
@@ -73,11 +74,13 @@ describe('POST /api/auth/logout', () => {
     expect(res.status).toBeGreaterThanOrEqual(500);
     expect(mockCookieStore.delete).toHaveBeenCalledWith('accessToken');
     expect(mockCookieStore.delete).toHaveBeenCalledWith('refreshToken');
+    expect(mockCookieStore.delete).toHaveBeenCalledWith('hasSession');
   });
 
   it('succeeds and clears cookies with no session cookies at all', async () => {
     const res = await call();
     expect(res.status).toBe(200);
     expect(mockCookieStore.delete).toHaveBeenCalledWith('refreshToken');
+    expect(mockCookieStore.delete).toHaveBeenCalledWith('hasSession');
   });
 });

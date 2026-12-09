@@ -84,7 +84,6 @@ test.beforeAll(async () => {
     slug: `slug-${productId}`,
     name: `Óleo Mobile ${RUN}`,
     categoryId: await testCategoryId('Óleo'),
-    tarotCard: 'The Star',
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',

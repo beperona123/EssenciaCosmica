@@ -509,12 +509,21 @@ describe('proxy route gating', () => {
       expect(res.cookies.set).not.toHaveBeenCalled();
     });
 
-    it('a refused refresh clears only the refresh token, never an access token a concurrent refresh may just have set', async () => {
+    it('a refused refresh clears only the refresh token and hint, never an access token a concurrent refresh may just have set', async () => {
       verifyAccessToken.mockResolvedValue(null);
       global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 403, headers: { getSetCookie: () => [] } }) as unknown as typeof fetch;
       const res = (await proxy(makeRequest('/', { refreshToken: 'dead' }))) as unknown as NextRes;
-      expect(res.cookies.set).toHaveBeenCalledTimes(1);
+      expect(res.cookies.set).toHaveBeenCalledTimes(2);
       expect(res.cookies.set).toHaveBeenCalledWith('refreshToken', '', expect.objectContaining({ maxAge: 0 }));
+      expect(res.cookies.set).toHaveBeenCalledWith('hasSession', '', expect.objectContaining({ maxAge: 0, httpOnly: false }));
+    });
+
+    it('a refused admin refresh clears adminRefreshToken and never touches storefront hasSession', async () => {
+      verifyAccessToken.mockResolvedValue(null);
+      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 401, headers: { getSetCookie: () => [] } }) as unknown as typeof fetch;
+      const res = (await proxy(makeRequest('/admin', { adminRefreshToken: 'dead' }))) as unknown as NextRes;
+      expect(res.cookies.set).toHaveBeenCalledWith('adminRefreshToken', '', expect.objectContaining({ maxAge: 0 }));
+      expect(res.cookies.set).not.toHaveBeenCalledWith('hasSession', expect.anything(), expect.anything());
     });
 
 

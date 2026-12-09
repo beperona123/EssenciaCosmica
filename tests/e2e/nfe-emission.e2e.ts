@@ -90,7 +90,6 @@ async function seedFiscalOrder(batchStatus: 'ACTIVE' | 'PRE_SALE' = 'ACTIVE'): P
     id: productId,
     slug: `slug-${productId}`,
     categoryId: await testCategoryId('oleos'),
-    tarotCard: 'A Estrela',
     name: `Óleo NFe E2E ${RUN}`,
     description: 'Um blend ritualístico.',
     ingredients: 'Óleos vegetais e essenciais.',

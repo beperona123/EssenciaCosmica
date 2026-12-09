@@ -49,7 +49,6 @@ async function seedProduct(stock: number): Promise<string> {
     slug: `slug-${productId}`,
     name: 'Produto Cupom',
     categoryId: await testCategoryId('Óleo'),
-    tarotCard: 'O Sol',
     description: 'teste',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',

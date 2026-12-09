@@ -87,18 +87,19 @@ describe('POST /api/admin/products', () => {
     jest.clearAllMocks();
   });
 
-  it('creates product without tarotCard/fragrance and defaults tarotCard to empty string', async () => {
-    mockProductCreate.mockResolvedValueOnce({ id: 'prod-new', ...validProductBody, tarotCard: '', fragrance: null });
+  it('creates product without tarotCard/fragrance', async () => {
+    mockProductCreate.mockResolvedValueOnce({ id: 'prod-new', ...validProductBody, fragrance: null });
 
     const res = await POST(makeRequest(validProductBody));
     expect(res.status).toBe(201);
     expect(mockProductCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        tarotCard: '',
         fragrance: null,
         name: 'Novo Produto',
       }),
     );
+    expect(mockProductCreate.mock.calls[0]?.[0]).not.toHaveProperty('tarotCard');
+    expect((res as unknown as { body: { data: Record<string, unknown> } }).body.data).not.toHaveProperty('tarotCard');
     expect(mockInvalidateCatalog).toHaveBeenCalledTimes(1);
     expect(mockInvalidateCatalog).toHaveBeenCalledWith('prod-new');
   });

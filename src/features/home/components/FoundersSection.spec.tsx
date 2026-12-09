@@ -1,6 +1,15 @@
 import { act, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
+import { MotionProvider } from "@/reusable/providers/MotionProvider";
 import { FoundersSection } from "./FoundersSection";
+
+function renderFounders() {
+  return render(
+    <MotionProvider>
+      <FoundersSection />
+    </MotionProvider>,
+  );
+}
 
 // Mock resize observer; tests trigger it by hand to emulate a layout change.
 let resizeCallbacks: Array<() => void> = [];
@@ -51,18 +60,18 @@ describe("FoundersSection (storefront-mobile-layout-fixes, M-10)", () => {
     });
 
     it("centres the divider in percent, without measuring pixels", () => {
-      render(<FoundersSection />);
+      renderFounders();
       expect(screen.getByTestId("founders-divider").style.left).toBe("50%");
     });
 
     it("stays centred when the layout resizes (photos loading, rotation) before any drag", () => {
-      render(<FoundersSection />);
+      renderFounders();
       act(() => resizeCallbacks.forEach((cb) => cb()));
       expect(screen.getByTestId("founders-divider").style.left).toBe("50%");
     });
 
     it("follows the handle while it is dragged, as a share of the container", async () => {
-      render(<FoundersSection />);
+      renderFounders();
       const handle = screen.getByTestId("founders-handle");
       pointer("pointerDown", handle, { clientX: 500 });
       pointer("pointerMove", handle, { clientX: 250 });
@@ -70,7 +79,7 @@ describe("FoundersSection (storefront-mobile-layout-fixes, M-10)", () => {
     });
 
     it("clamps the divider inside the container", async () => {
-      render(<FoundersSection />);
+      renderFounders();
       const handle = screen.getByTestId("founders-handle");
       pointer("pointerDown", handle, { clientX: 500 });
       pointer("pointerMove", handle, { clientX: 5000 });
@@ -80,7 +89,7 @@ describe("FoundersSection (storefront-mobile-layout-fixes, M-10)", () => {
     });
 
     it("ignores pointer movement that does not start on the handle", () => {
-      render(<FoundersSection />);
+      renderFounders();
       const divider = screen.getByTestId("founders-divider");
       pointer("pointerMove", divider, { clientX: 100 });
       pointer("pointerDown", divider, { clientX: 500 });
@@ -89,13 +98,13 @@ describe("FoundersSection (storefront-mobile-layout-fixes, M-10)", () => {
     });
 
     it("does not move when the page scrolls", () => {
-      render(<FoundersSection />);
+      renderFounders();
       fireEvent.scroll(window, { target: { scrollY: 800 } });
       expect(screen.getByTestId("founders-divider").style.left).toBe("50%");
     });
 
     it("stops following the pointer once it is released", async () => {
-      render(<FoundersSection />);
+      renderFounders();
       const handle = screen.getByTestId("founders-handle");
       pointer("pointerDown", handle, { clientX: 500 });
       pointer("pointerMove", handle, { clientX: 300 });
@@ -113,14 +122,14 @@ describe("FoundersSection (storefront-mobile-layout-fixes, M-10)", () => {
     });
 
     it("centres the divider vertically in percent", () => {
-      render(<FoundersSection />);
+      renderFounders();
       const divider = screen.getByTestId("founders-divider");
       expect(divider.style.top).toBe("50%");
       expect(divider.style.left).toBe("");
     });
 
     it("follows the handle on the vertical axis", async () => {
-      render(<FoundersSection />);
+      renderFounders();
       const handle = screen.getByTestId("founders-handle");
       pointer("pointerDown", handle, { clientY: 300 });
       pointer("pointerMove", handle, { clientY: 150 });
@@ -146,21 +155,21 @@ describe("FoundersSection (storefront-mobile-layout-fixes, M-10)", () => {
 
     it("is not requested before the page has loaded", () => {
       global.innerWidth = 1280;
-      render(<FoundersSection />);
+      renderFounders();
       expect(snakes()).toBeNull();
     });
 
     it("is never requested on a phone, even after load", () => {
       global.innerWidth = 390;
       mockAfterLoad = true;
-      render(<FoundersSection />);
+      renderFounders();
       expect(snakes()).toBeNull();
     });
 
     it("appears after load on wider screens, sized to the screen", () => {
       global.innerWidth = 1280;
       mockAfterLoad = true;
-      render(<FoundersSection />);
+      renderFounders();
       expect(snakes()).not.toBeNull();
       expect(snakes()!.getAttribute("sizes")).toBeTruthy();
     });

@@ -56,20 +56,6 @@ async function gotoProduct(page: Page, productId: string): Promise<void> {
   await expectHydrated(page.getByRole('button', { name: /Adicionar ao carrinho|Comprar agora/ }).first());
 }
 
-/**
- * `gotoProduct`, then waits for the reservations read of the page that finally rendered. The
- * listener is registered right before a reload of the converged page, so a response from an
- * earlier (stale) attempt cannot satisfy it.
- */
-async function gotoProductAfterHoldsRead(page: Page, productId: string): Promise<void> {
-  await gotoProduct(page, productId);
-  const holdsRead = page.waitForResponse((r) => r.url().includes('/api/cart/reservations') && r.request().method() === 'GET');
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await holdsRead;
-  // The reload brings back server HTML, and the header's holds read can resolve before the page hydrates.
-  await expectHydrated(page.getByRole('button', { name: /Adicionar ao carrinho|Comprar agora/ }).first());
-}
-
 /** Registers a fresh customer through the real API and carries the session cookies into the page. */
 async function registerCustomer(page: Page, email: string): Promise<void> {
   const password = 'StrongPassword123!';
@@ -97,7 +83,6 @@ async function seedBatch(availableQuantity: number): Promise<{ productId: string
     slug: `slug-${productId}`,
     name: PRODUCT_NAME,
     categoryId: await testCategoryId('Vela'),
-    tarotCard: 'A Lua',
     description: 'Item de teste de reserva',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',
@@ -404,7 +389,7 @@ test.describe('Cart stock reservation', () => {
     const { productId } = await seedBatch(50);
 
     await page.goto('/');
-    await gotoProductAfterHoldsRead(page, productId);
+    await gotoProduct(page, productId);
 
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
@@ -426,7 +411,7 @@ test.describe('Cart stock reservation', () => {
     const { productId } = await seedBatch(50);
 
     await page.goto('/');
-    await gotoProductAfterHoldsRead(page, productId);
+    await gotoProduct(page, productId);
 
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/completar-perfil\?returnTo=(%2Fcarrinho|\/carrinho)$/);
@@ -437,7 +422,7 @@ test.describe('Cart stock reservation', () => {
     const { productId } = await seedBatch(50);
 
     await page.goto('/');
-    await gotoProductAfterHoldsRead(page, productId);
+    await gotoProduct(page, productId);
 
     await page.getByRole('button', { name: 'Adicionar ao carrinho' }).click();
     await expect(page.getByText('Produto adicionado ao carrinho!')).toBeVisible();
@@ -524,7 +509,7 @@ test.describe('Cart stock reservation', () => {
     expect((await persistedCart(page)).items).toEqual([]);
 
     await page.goto('/');
-    await gotoProductAfterHoldsRead(page, p2);
+    await gotoProduct(page, p2);
 
     await page.getByRole('button', { name: 'Comprar agora' }).click();
     await expect(page).toHaveURL(/\/carrinho$/);
@@ -682,9 +667,13 @@ test.describe('Cart stock reservation', () => {
     await page.goto('/carrinho');
     await expect(page.getByTestId('reservation-ring').getByText('Seus itens estão reservados')).toBeVisible();
 
-    // The hold expires (its Redis keys vanish), then the tab regains focus.
+    // The hold expires (its Redis keys vanish), then the tab regains focus past the 30s throttle window.
     await redis.del(`resv:hold:${batchId}:${cartToken}`, `resv:cart:${cartToken}`);
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.evaluate(() => {
+      const realNow = Date.now;
+      Date.now = () => realNow.call(Date) + 31_000;
+      window.dispatchEvent(new Event('focus'));
+    });
 
     const dialog = page.getByTestId('feedback-modal');
     await expect(dialog.getByText(EXPIRED_TITLE)).toBeVisible();

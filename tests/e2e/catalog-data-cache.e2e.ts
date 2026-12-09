@@ -61,7 +61,6 @@ async function seedTestProduct(name: string, over: {
     slug: `slug-${productId}`,
     name,
     categoryId,
-    tarotCard: 'A Estrela',
     description: 'Item de teste de cache',
     ingredients: 'Óleos essenciais',
     volume: '10ml',

@@ -24,6 +24,7 @@ import { useCartStore } from '@/store/useCartStore';
 
 const ENDPOINT = '/api/cart/reservations';
 const DEFAULT_TTL_SECONDS = 1800;
+const FOCUS_THROTTLE_MS = 30_000;
 
 /** The last stretch of a hold, shown with the warning colour. */
 export const ENDING_THRESHOLD_SECONDS = 120;
@@ -120,6 +121,7 @@ const useReservationStore = create<ReservationState>(() => ({ ...INITIAL }));
 /** Test helper: back to the initial, unloaded state. */
 export function resetCartReservations(): void {
   stopTicker();
+  lastFetchedAt = 0;
   useReservationStore.setState({ ...INITIAL });
 }
 
@@ -140,6 +142,7 @@ function applyHolds(data: HoldsResponse): void {
 }
 
 async function fetchHolds(): Promise<void> {
+  lastFetchedAt = Date.now();
   try {
     const res = await axios.get<HoldsResponse>(ENDPOINT);
     useReservationStore.setState({ storeUnavailable: false });
@@ -247,6 +250,7 @@ async function reserve(input: ReserveInput): Promise<ReserveResult> {
 // --- one shared 1s tick and focus listener while anything is subscribed ---
 
 let subscribers = 0;
+let lastFetchedAt = 0;
 let tickId: ReturnType<typeof setInterval> | null = null;
 
 function tick(): void {
@@ -269,6 +273,8 @@ function syncTicker(): void {
 }
 
 function onFocus(): void {
+  if (useCartStore.getState().items.length === 0) return;
+  if (Date.now() - lastFetchedAt < FOCUS_THROTTLE_MS) return;
   void fetchHolds();
 }
 
@@ -276,7 +282,9 @@ function subscribe(): () => void {
   subscribers += 1;
   if (subscribers === 1) {
     window.addEventListener('focus', onFocus);
-    void fetchHolds();
+    if (!useReservationStore.getState().loaded || Date.now() - lastFetchedAt >= FOCUS_THROTTLE_MS) {
+      void fetchHolds();
+    }
   }
   return () => {
     subscribers -= 1;
@@ -306,8 +314,12 @@ export function reservationStatus(input: {
 export function useCartReservations() {
   const state = useReservationStore();
   const itemCount = useCartStore((s) => s.items.length);
+  const hasItems = itemCount > 0;
 
-  useEffect(() => subscribe(), []);
+  useEffect(() => {
+    if (!hasItems) return;
+    return subscribe();
+  }, [hasItems]);
 
   return useMemo(() => {
     const status = reservationStatus({

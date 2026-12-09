@@ -301,7 +301,6 @@ namespace public {
     id             String         @id(map: "Product_pkey")
     slug           String         @unique
     categoryId     String
-    tarotCard      String
     name           String
     subtitle       String?
     description    String

@@ -4,7 +4,7 @@ import { AuthService } from '@/services/auth.service';
 import { AuthenticationError, ConflictError } from '@/lib/errors';
 import { isMockEnabled, publicAppUrl } from '@/lib/env';
 import { googleTokenResponseSchema, googleUserInfoSchema } from '@/lib/auth/google-oauth.schema';
-import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
+import { setSessionCookies } from '@/lib/auth/sessionCookie';
 import {
   GOOGLE_RETURN_TO_COOKIE,
   GOOGLE_RETURN_TO_COOKIE_DELETE,
@@ -122,8 +122,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
       userData.name || 'User'
     );
 
-    cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
-    cookieStore.set('refreshToken', refreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
+    setSessionCookies(cookieStore, { accessToken, refreshToken });
 
     // A brand-new account never has cpf/phone/address, so it always lands on
     // /completar-perfil. Neither it nor a returning buyer gets a notice. Both

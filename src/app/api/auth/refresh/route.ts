@@ -4,7 +4,7 @@ import { AuthService } from '@/services/auth.service';
 import { apiHandler } from '@/lib/apiHandler';
 import { AuthenticationError, AuthorizationError } from '@/lib/errors';
 import { getClientIp } from '@/lib/getClientIp';
-import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
+import { clearSessionCookies, setSessionCookies } from '@/lib/auth/sessionCookie';
 
 export const POST = apiHandler(async (req: NextRequest) => {
   const cookieStore = await cookies();
@@ -19,19 +19,14 @@ export const POST = apiHandler(async (req: NextRequest) => {
   try {
     const { accessToken, refreshToken: newRefreshToken } = await AuthService.refreshSession(refreshToken, ip);
 
-    cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
-
     // No refresh token on the grace path (a concurrent refresh already rotated
     // it): leave the browser's cookie as the winning refresh set it.
-    if (newRefreshToken) {
-      cookieStore.set('refreshToken', newRefreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
-    }
+    setSessionCookies(cookieStore, { accessToken, refreshToken: newRefreshToken });
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {
     if (error instanceof AuthorizationError) {
-      cookieStore.delete('accessToken');
-      cookieStore.delete('refreshToken');
+      clearSessionCookies(cookieStore);
     }
     throw error;
   }

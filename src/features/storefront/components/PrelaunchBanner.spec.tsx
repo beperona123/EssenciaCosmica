@@ -1,48 +1,50 @@
 import '@testing-library/jest-dom';
-import React from 'react';
-import axios from 'axios';
 import { usePathname } from 'next/navigation';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { PrelaunchBanner } from './PrelaunchBanner';
+
+const mockIsStoreLaunched = jest.fn();
+
+jest.mock('next/server', () => ({
+  connection: async () => undefined,
+}));
+
+jest.mock('@/services/config/store-config.service', () => ({
+  isStoreLaunched: () => mockIsStoreLaunched(),
+}));
 
 jest.mock('next/navigation', () => ({
   usePathname: jest.fn(() => '/'),
 }));
 
-const mockGet = axios.get as jest.Mock;
 const mockUsePathname = usePathname as jest.Mock;
 
 describe('PrelaunchBanner (AD34)', () => {
   beforeEach(() => {
-    mockGet.mockReset();
+    mockIsStoreLaunched.mockReset();
     mockUsePathname.mockReturnValue('/');
   });
 
   it('tells a pre-launch viewer that only they see the store', async () => {
-    mockGet.mockResolvedValueOnce({ data: { data: { isLaunched: false } } });
-    render(<PrelaunchBanner />);
-    expect(await screen.findByRole('status')).toHaveTextContent('Pré-lançamento: só você vê a loja');
-    expect(mockGet).toHaveBeenCalledWith('/api/store/status');
+    mockIsStoreLaunched.mockResolvedValueOnce(false);
+    const ui = await PrelaunchBanner();
+    render(ui);
+    expect(screen.getByRole('status')).toHaveTextContent('Pré-lançamento: só você vê a loja');
   });
 
   it('shows nothing on /em-breve since anyone can view the coming-soon page', async () => {
     mockUsePathname.mockReturnValue('/em-breve');
-    mockGet.mockResolvedValueOnce({ data: { data: { isLaunched: false } } });
-    render(<PrelaunchBanner />);
+    mockIsStoreLaunched.mockResolvedValueOnce(false);
+    const ui = await PrelaunchBanner();
+    render(ui);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(mockGet).not.toHaveBeenCalled();
   });
 
   it('shows nothing once the store is launched, or when the status cannot be read', async () => {
-    mockGet.mockResolvedValueOnce({ data: { data: { isLaunched: true } } });
-    const { unmount } = render(<PrelaunchBanner />);
-    await waitFor(() => expect(mockGet).toHaveBeenCalled());
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    unmount();
+    mockIsStoreLaunched.mockResolvedValueOnce(true);
+    expect(await PrelaunchBanner()).toBeNull();
 
-    mockGet.mockRejectedValueOnce(new Error('offline'));
-    render(<PrelaunchBanner />);
-    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    mockIsStoreLaunched.mockRejectedValueOnce(new Error('offline'));
+    expect(await PrelaunchBanner()).toBeNull();
   });
 });

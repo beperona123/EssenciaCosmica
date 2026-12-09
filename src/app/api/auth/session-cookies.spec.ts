@@ -61,10 +61,11 @@ const VALID_REGISTRATION = {
 
 function expectLaxSessionCookies() {
   const names = mockCookieStore.set.mock.calls.map((call) => call[0]);
-  expect(names).toEqual(['accessToken', 'refreshToken']);
-  for (const call of mockCookieStore.set.mock.calls) {
-    expect(call[2]).toMatchObject({ httpOnly: true, sameSite: 'lax' });
-  }
+  expect(names).toEqual(['accessToken', 'refreshToken', 'hasSession']);
+  expect(mockCookieStore.set.mock.calls[0][2]).toMatchObject({ httpOnly: true, sameSite: 'lax' });
+  expect(mockCookieStore.set.mock.calls[1][2]).toMatchObject({ httpOnly: true, sameSite: 'lax' });
+  expect(mockCookieStore.set.mock.calls[2][1]).toBe('1');
+  expect(mockCookieStore.set.mock.calls[2][2]).toMatchObject({ httpOnly: false, sameSite: 'lax', path: '/' });
 }
 
 describe('session cookies are SameSite=Lax on every issuing route', () => {
@@ -99,7 +100,7 @@ describe('session cookies are SameSite=Lax on every issuing route', () => {
     const res = (await refresh(makeRequest(undefined), { params: Promise.resolve({}) })) as unknown as { status: number };
 
     expect(res.status).toBe(200);
-    expect(mockCookieStore.set.mock.calls.map((call) => call[0])).toEqual(['accessToken']);
+    expect(mockCookieStore.set.mock.calls.map((call) => call[0])).toEqual(['accessToken', 'hasSession']);
     expect(mockCookieStore.delete).not.toHaveBeenCalled();
   });
 });

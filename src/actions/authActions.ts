@@ -4,7 +4,11 @@ import { cookies, headers } from 'next/headers';
 import { verifyAccessToken } from '@/lib/auth/jwt';
 import { AuthService } from '@/services/auth.service';
 import { getClientIp } from '@/lib/getClientIp';
-import { ACCESS_TOKEN_MAX_AGE, REFRESH_TOKEN_MAX_AGE, sessionCookieOptions } from '@/lib/auth/sessionCookie';
+import {
+  clearSessionCookies,
+  SESSION_HINT_COOKIE,
+  setSessionCookies,
+} from '@/lib/auth/sessionCookie';
 import { AuthorizationError } from '@/lib/errors';
 import { reportError } from '@/lib/monitoring/reportError';
 
@@ -18,7 +22,12 @@ export async function getUserAction() {
   }
 
   const refreshToken = cookieStore.get('refreshToken')?.value;
-  if (!refreshToken) return null;
+  if (!refreshToken) {
+    if (cookieStore.get(SESSION_HINT_COOKIE)?.value) {
+      clearSessionCookies(cookieStore);
+    }
+    return null;
+  }
 
   try {
     const headerStore = await headers();
@@ -29,17 +38,13 @@ export async function getUserAction() {
       ip,
     );
 
-    cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
-    if (newRefreshToken) {
-      cookieStore.set('refreshToken', newRefreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
-    }
+    setSessionCookies(cookieStore, { accessToken, refreshToken: newRefreshToken });
 
     const payload = await verifyAccessToken(accessToken, { audience: 'storefront' });
     return payload;
   } catch (error) {
     if (error instanceof AuthorizationError) {
-      cookieStore.delete('accessToken');
-      cookieStore.delete('refreshToken');
+      clearSessionCookies(cookieStore);
     }
     // Returns null instead of an error, so it bypasses `toActionError`: an
     // expired or refused session is expected, an infrastructure failure is not.

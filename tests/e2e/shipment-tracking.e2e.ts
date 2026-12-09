@@ -127,7 +127,6 @@ async function seedDispatchableOrder(): Promise<{ orderId: string; buyerEmail: s
     id: productId,
     slug: `slug-${productId}`,
     categoryId: await testCategoryId('oleos'),
-    tarotCard: 'A Estrela',
     name: `Óleo Rastreio E2E ${RUN}`,
     description: 'Um blend ritualístico.',
     ingredients: 'Óleos vegetais e essenciais.',

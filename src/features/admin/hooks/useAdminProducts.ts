@@ -9,7 +9,6 @@ export interface AdminProduct {
   categoryId: string;
   /** The related `Category.name` — the list endpoint flattens it to a display string. */
   category: string;
-  tarotCard: string;
   subtitle: string | null;
   description: string;
   ingredients: string | null;
@@ -89,7 +88,6 @@ type AdminProductInput = Omit<
   AdminProduct,
   | 'id'
   | 'category'
-  | 'tarotCard'
   | 'price'
   | 'stock'
   | 'createdAt'
@@ -115,7 +113,6 @@ type AdminProductInput = Omit<
   | 'originCode'
   | 'unidadeComercial'
 > & {
-  tarotCard?: string | null;
   subtitle?: string | null;
   ingredients?: string | null;
   volume?: string | null;

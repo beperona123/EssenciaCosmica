@@ -94,7 +94,6 @@ async function addFiscalPrereqs(orderId: string): Promise<void> {
     id: productId,
     slug: `slug-${productId}`,
     categoryId: await testCategoryId('oleos'),
-    tarotCard: 'A Estrela',
     name: 'Óleo Essencial',
     description: 'Um blend ritualístico.',
     ingredients: 'Óleos vegetais e essenciais.',

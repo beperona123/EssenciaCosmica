@@ -105,7 +105,6 @@ async function seedProduct(over: {
     slug: `slug-${id}`,
     name: over.name,
     categoryId: over.categoryId ?? oleoCategoryId,
-    tarotCard: 'A Estrela',
     description: 'seed',
     ...validPhysicalFiscal,
     ...validDescriptive,
@@ -238,7 +237,6 @@ function patchProduct(token: string, id: string, body: Record<string, unknown>) 
 
 describe('POST/PATCH /api/admin/products — categoryId references an active Category', () => {
   const validBody = {
-    tarotCard: 'O Sol',
     description: 'ok',
     ...validPhysicalFiscal,
     ...validDescriptive,
@@ -277,6 +275,7 @@ describe('POST/PATCH /api/admin/products — categoryId references an active Cat
     expect(data.categoryId).toBe(oleoCategoryId);
     expect(Number(data.price)).toBe(0);
     expect(data.stock).toBe(0);
+    expect(data).not.toHaveProperty('tarotCard');
   });
 
   it('PATCH rejects moving a product to an unknown or inactive category, leaving it unchanged', async () => {
@@ -313,7 +312,6 @@ describe('POST/PATCH /api/admin/products — categoryId references an active Cat
 describe('POST /api/admin/products — physical & fiscal group', () => {
   const baseBody = {
     name: `PF ${TAG}`,
-    tarotCard: 'A Estrela',
     description: 'ok',
     ...validDescriptive,
   };
@@ -393,7 +391,6 @@ describe('POST /api/admin/products — physical & fiscal group', () => {
 describe('POST/PATCH /api/admin/products — mandatory descriptive fields (product-content-completeness)', () => {
   const baseBody = {
     name: `Desc ${TAG}`,
-    tarotCard: 'A Estrela',
     description: 'ok',
     ...validPhysicalFiscal,
     ...validDescriptive,
@@ -520,7 +517,7 @@ describe('DELETE /api/admin/products/[id] — a product with history', () => {
 });
 
 describe('POST/PATCH /api/admin/products: product slug (product-slugs)', () => {
-  const body = { tarotCard: 'O Sol', description: 'ok', ...validPhysicalFiscal, ...validDescriptive };
+  const body = { description: 'ok', ...validPhysicalFiscal, ...validDescriptive };
   const slugName = `Ólèo Slug ${TAG}`;
   const baseSlug = `oleo-slug-${TAG}`.toLowerCase();
 

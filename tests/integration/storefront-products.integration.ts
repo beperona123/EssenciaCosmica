@@ -34,7 +34,6 @@ async function seedProduct(over: {
     slug: `slug-${id}`,
     name: over.name ?? `Produto ${id.slice(0, 8)}`,
     categoryId: await testCategoryId(over.category ?? 'Óleo'),
-    tarotCard: 'A Estrela',
     description: 'Descrição de teste',
     volume: over.volume ?? '10ml',
     netWeight: over.netWeight ?? '9g',

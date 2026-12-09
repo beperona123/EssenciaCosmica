@@ -92,7 +92,6 @@ describe('POST /api/admin/store/launch', () => {
       slug: `slug-${prodId}`,
       name: 'Produto Lançamento',
       categoryId: catId,
-      tarotCard: 'O Mago',
       description: 'Descrição de lançamento',
       ingredients: 'Ingredientes naturais',
       volume: '15ml',

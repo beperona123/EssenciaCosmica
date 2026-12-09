@@ -15,10 +15,8 @@ import { getClientIp } from '@/lib/getClientIp';
 import { z } from 'zod';
 import { db } from '@/prisma/db';
 import {
-  ACCESS_TOKEN_COOKIE,
-  ACCESS_TOKEN_MAX_AGE,
   REFRESH_TOKEN_COOKIE,
-  sessionCookieOptions,
+  setSessionCookies,
 } from '@/lib/auth/sessionCookie';
 import { completeProfileSchema } from '@/features/profile/schemas/profileDetails.schema';
 import { formatCpf } from '@/lib/cpf';
@@ -40,7 +38,7 @@ async function keepThisDeviceSignedIn(userId: string, refreshToken: string | und
     const accessToken = await AuthService.reissueAccessToken(userId, refreshToken);
     if (!accessToken) return;
     const cookieStore = await cookies();
-    cookieStore.set(ACCESS_TOKEN_COOKIE, accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
+    setSessionCookies(cookieStore, { accessToken });
   } catch (error) {
     logError('profileActions', 'access cookie not reissued after a credential change', error);
     reportError(error, { surface: 'action', where: 'keepThisDeviceSignedIn' });
@@ -242,7 +240,7 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
     const cookieStore = await cookies();
     const accessToken = await AuthService.reissueAccessToken(user.userId, cookieStore.get(REFRESH_TOKEN_COOKIE)?.value);
     if (accessToken) {
-      cookieStore.set('accessToken', accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
+      setSessionCookies(cookieStore, { accessToken });
     }
 
     return { success: true };
