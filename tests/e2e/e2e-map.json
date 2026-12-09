@@ -529,7 +529,8 @@
         "tests/e2e/product-slug.e2e.ts",
         "tests/e2e/image-delivery.e2e.ts",
         "tests/e2e/home-scroll-motion.e2e.ts",
-        "tests/e2e/home-guest-no-server-action.e2e.ts"
+        "tests/e2e/home-guest-no-server-action.e2e.ts",
+        "tests/e2e/home-idle-requests.e2e.ts"
       ]
     },
     "legal-pages": {

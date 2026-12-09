@@ -94,18 +94,28 @@ type RuntimeMonitoringConfig = {
   tunnelPath?: string | null;
 };
 
+declare global {
+  interface Window {
+    __MONITORING_CONFIG__?: RuntimeMonitoringConfig;
+  }
+}
+
 /**
- * Bootstraps browser error reporting from `/api/monitoring/config` (`error-monitoring` Decision 1A)
- * so build artifacts stay tier-agnostic and dev/test never initialize or download the SDK.
+ * Bootstraps browser error reporting from the request-inlined `window.__MONITORING_CONFIG__`
+ * (falling back to `/api/monitoring/config` when absent) so build artifacts stay tier-agnostic
+ * and dev/test never initialize, download the SDK, or make a config request.
  */
 export async function initClientMonitoring(): Promise<boolean> {
   if (loadedSentry?.getClient() !== undefined) return false;
 
   try {
-    const res = await fetch('/api/monitoring/config', { cache: 'no-store' });
-    if (!res.ok) return false;
+    let config = typeof window !== 'undefined' ? window.__MONITORING_CONFIG__ : undefined;
+    if (config === undefined) {
+      const res = await fetch('/api/monitoring/config', { cache: 'no-store' });
+      if (!res.ok) return false;
+      config = (await res.json()) as RuntimeMonitoringConfig;
+    }
 
-    const config = (await res.json()) as RuntimeMonitoringConfig;
     if (!config.enabled) return false;
     // perf-home-startup-js: the options and tracing (with the redaction route list) load only here, not
     // in the first-load bundle.

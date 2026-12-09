@@ -22,8 +22,6 @@ const REASON_SHRINK = 'oversized at 2026-12-06; re-encode needs Visual: check QA
  */
 export const OVERSIZED_ALLOWLIST: Record<string, string> = {
   'illustrations/snakes_v1.png': `used by FoundersSection; ${REASON_SHRINK}`,
-  'images/bernardo_home.jpeg': `used by FoundersSection; ${REASON_SHRINK}`,
-  'images/juliana_home.jpeg': `used by FoundersSection; ${REASON_SHRINK}`,
 };
 
 /**

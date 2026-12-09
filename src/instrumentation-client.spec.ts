@@ -173,6 +173,37 @@ describe('instrumentation-client', () => {
     }
   });
 
+  it('returns false with zero /api/monitoring/config requests when inline config disables monitoring', async () => {
+    const fetchMock = installFetchMock({ enabled: true, tier: 'production', dsn: 'https://key@example.test/1', tunnelPath: '/monitoring' });
+    window.__MONITORING_CONFIG__ = { enabled: false, tier: null, dsn: null, tunnelPath: null };
+    try {
+      const started = await initClientMonitoring();
+      expect(started).toBe(false);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(mockInit).not.toHaveBeenCalled();
+    } finally {
+      delete window.__MONITORING_CONFIG__;
+    }
+  });
+
+  it('initializes Sentry with zero /api/monitoring/config requests when inline config enables monitoring', async () => {
+    const fetchMock = installFetchMock({ enabled: false, tier: null, dsn: null, tunnelPath: null });
+    window.__MONITORING_CONFIG__ = {
+      enabled: true,
+      tier: 'staging',
+      dsn: 'https://key@example.test/1',
+      tunnelPath: '/monitoring',
+    };
+    try {
+      const started = await initClientMonitoring();
+      expect(started).toBe(true);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(mockInit).toHaveBeenCalledTimes(1);
+    } finally {
+      delete window.__MONITORING_CONFIG__;
+    }
+  });
+
   it('does not initialize Sentry in dev/test (when /api/monitoring/config reports disabled)', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,

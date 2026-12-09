@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { useAfterLoad } from "@/hooks/useAfterLoad";
 import { useBreakpoint } from "@/hooks/useBreakpoint";
 import Image from "next/image";
-import { motion, useMotionValue, useTransform, animate } from "framer-motion";
+import { m, useMotionValue, useTransform, animate } from "framer-motion";
 import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown } from "lucide-react";
 import { Typography } from "@/reusable/ui/typography";
 
@@ -16,7 +16,7 @@ const founders = {
       "A espiritualidade faz parte de quem eu sou e da minha rotina, sempre guiada pelos meus protetores. Para mim, mexer com ervas, aromas e com os elementos da natureza é um ato sagrado.",
       "É esse meu lado intuitivo e o meu olhar espiritual que garantem que cada criação nasça com o carinho, a intenção e a energia certa para o seu ritual."
     ],
-    image: "/images/juliana_home.jpeg"
+    image: "/images/juliana_home.webp"
   },
   bernardo: {
     name: "Bernardo Perona",
@@ -25,7 +25,7 @@ const founders = {
       "Mesmo sendo agnóstico, eu enxergo nos rituais uma ferramenta incrível de foco, intenção e presença para a nossa vida.",
       "Eu cuido de toda a experiência visual da marca, da tecnologia do site e de traduzir todo esse universo místico em produtos bonitos, práticos e fáceis de usar."
     ],
-    image: "/images/bernardo_home.jpeg"
+    image: "/images/bernardo_home.webp"
   }
 };
 
@@ -184,8 +184,8 @@ export function FoundersSection() {
       className={` py-10 md:py-12 lg:py-24 px-page-margin relative z-10 bg-cover bg-center w-full ${isDragging ? "select-none" : ""}`}
     >
       {/* Background Gradients for the whole section */}
-      <motion.div className="absolute inset-0 z-1 pointer-events-none" style={{ background: bernardoGradient, opacity: bernardoOpacity }} />
-      <motion.div className="absolute inset-0 z-0 pointer-events-none" style={{ background: julianaGradient, opacity: julianaOpacity }} />
+      <m.div className="absolute inset-0 z-1 pointer-events-none" style={{ background: bernardoGradient, opacity: bernardoOpacity }} />
+      <m.div className="absolute inset-0 z-0 pointer-events-none" style={{ background: julianaGradient, opacity: julianaOpacity }} />
       <div
         className="absolute top-0 bottom-0 left-0 right-0 z-3"
         style={{ overflow: "hidden" }}
@@ -224,23 +224,23 @@ export function FoundersSection() {
           className={`w-full bg-transparent ${isMobile ? 'bg-linear-to-b' : 'bg-linear-to-r'} from-[var(--color-surface)] from-50% to-[#2a2a33] to-50% rounded-[2rem] shadow-xl max-w-md md:max-w-2xl lg:max-w-4xl overflow-hidden relative`}
         >
           {/* Juliana (Top Layer) */}
-          <motion.div
+          <m.div
             className="absolute inset-0 w-full h-full z-10"
             style={{ clipPath: isMobile ? clipPathJulianaY : clipPathJulianaX }}
           >
             <FounderContent founder={founders.juliana} reverseMobile={false} lightBG={false} showPhoto={afterLoad} />
-          </motion.div>
+          </m.div>
 
           {/* Bernardo (Bottom Layer) */}
-          <motion.div
+          <m.div
             className="relative w-full h-full z-10"
             style={{ clipPath: isMobile ? clipPathBernardoY : clipPathBernardoX }}
           >
             <FounderContent founder={founders.bernardo} reverse={true} reverseMobile={true} lightBG={true} showPhoto={afterLoad} />
-          </motion.div>
+          </m.div>
 
           {/* Divider & Handle: only the handle takes the pointer, the rest never reacts to it. */}
-          <motion.div
+          <m.div
             key={isMobile ? 'mobile' : 'desktop'}
             data-testid="founders-divider"
             className={`absolute bg-pure-white/20 z-20 pointer-events-none ${isMobile ? 'left-0 right-0 h-[2px] -translate-y-1/2' : 'top-0 bottom-0 w-[2px] -translate-x-1/2'}`}
@@ -269,7 +269,7 @@ export function FoundersSection() {
                 </>
               )}
             </div>
-          </motion.div>
+          </m.div>
         </div>
       </div>
     </section>

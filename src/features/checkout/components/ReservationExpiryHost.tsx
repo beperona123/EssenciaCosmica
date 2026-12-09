@@ -148,9 +148,9 @@ export function ReservationExpiryHost() {
   // re-read the holds so the expiry dialog sees the cart as it really is.
   const previousPendingId = useRef(pendingOrderId);
   useEffect(() => {
-    if (previousPendingId.current && !pendingOrderId) void refresh();
+    if (previousPendingId.current && !pendingOrderId && itemCount > 0) void refresh();
     previousPendingId.current = pendingOrderId;
-  }, [pendingOrderId, refresh]);
+  }, [pendingOrderId, itemCount, refresh]);
 
   // Another tab may have emptied the cart or settled the order.
   useEffect(() => {

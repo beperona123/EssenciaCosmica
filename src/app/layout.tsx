@@ -28,6 +28,7 @@ import { Footer } from "@/reusable/layout/Footer";
 import { HideOnAdminRoute } from "@/reusable/layout/HideOnAdminRoute";
 import { AuthProvider } from "@/features/auth/providers/AuthProvider";
 import { RemotePreviewDebugConsole } from "@/reusable/providers/RemotePreviewDebugConsole";
+import { MonitoringConfigScript } from "@/reusable/providers/MonitoringConfigScript";
 import { CookieConsentBanner } from "@/features/consent/components/CookieConsentBanner";
 import { CONSENT_PREPAINT_SCRIPT } from "@/features/consent/consentCookie";
 
@@ -68,6 +69,9 @@ export default function RootLayout({
           <CookieConsentBanner />
           <Toaster />
           <RemotePreviewDebugConsole enabled={process.env.REMOTE_PREVIEW_MODE === '1'} />
+          <Suspense fallback={null}>
+            <MonitoringConfigScript />
+          </Suspense>
         </MotionProvider>
       </body>
     </html>
