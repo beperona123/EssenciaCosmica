@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { apiErrorMessage } from '@/lib/httpError';
+import { hasSessionHint } from '@/lib/auth/sessionCookie';
 
 interface User {
   id: string;
@@ -88,6 +89,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // Keyed by generation: a read made stale by a login/logout is never reused.
   const syncInFlightRef = useRef<{ generation: number; promise: Promise<void> } | null>(null);
   const syncSession = useCallback(() => {
+    if (!hasSessionHint()) return Promise.resolve();
     const generation = sessionGenerationRef.current;
     if (syncInFlightRef.current?.generation !== generation) {
       const promise = readSessionInBackground().then(() => {
@@ -103,10 +105,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     if (pathname === lastPathnameRef.current) return;
     lastPathnameRef.current = pathname;
-    if (!user && !isLoading) void syncSession();
+    if (!user && !isLoading && hasSessionHint()) void syncSession();
   }, [pathname, user, isLoading, syncSession]);
 
   useEffect(() => {
+    const generation = sessionGenerationRef.current;
+    if (!hasSessionHint()) {
+      void Promise.resolve().then(() => {
+        if (generation === sessionGenerationRef.current) setIsLoading(false);
+      });
+      return;
+    }
     // A login started meanwhile owns `isLoading` from then on.
     // Fire and forget: readSessionInBackground never rejects (it catches its own errors).
     void readSessionInBackground().then((isCurrent) => {

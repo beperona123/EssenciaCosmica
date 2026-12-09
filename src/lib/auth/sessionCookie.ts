@@ -8,6 +8,8 @@ export const ACCESS_TOKEN_COOKIE = 'accessToken';
 export const REFRESH_TOKEN_COOKIE = 'refreshToken';
 export const STOREFRONT_ACCESS_TOKEN_COOKIE = 'accessToken';
 export const STOREFRONT_REFRESH_TOKEN_COOKIE = 'refreshToken';
+/** Non-HttpOnly boolean hint so the client skips guest `getUserAction` calls. */
+export const SESSION_HINT_COOKIE = 'hasSession';
 
 /** Admin cookie names (admin-session-realm-tokens D1). */
 export const ADMIN_ACCESS_TOKEN_COOKIE = 'adminAccessToken';
@@ -51,4 +53,70 @@ export function adminSessionCookieOptions(maxAge: number) {
     path: '/',
     maxAge,
   };
+}
+
+/**
+ * Options for the non-HttpOnly `hasSession` hint cookie (`fix-home-guest-no-server-action` D1).
+ * Carries no identity or token; only tells `AuthProvider` whether a storefront session may exist.
+ */
+export function sessionHintCookieOptions(maxAge = REFRESH_TOKEN_MAX_AGE) {
+  return {
+    httpOnly: false,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax' as const,
+    path: '/',
+    maxAge,
+  };
+}
+
+export interface SessionCookieWriter {
+  set(
+    name: string,
+    value: string,
+    options?: {
+      httpOnly?: boolean;
+      secure?: boolean;
+      sameSite?: 'lax' | 'strict' | 'none';
+      path?: string;
+      maxAge?: number;
+    },
+  ): unknown;
+}
+
+export interface SessionCookieClearer {
+  delete(name: string): unknown;
+}
+
+/**
+ * Single writer for storefront session cookies (`fix-home-guest-no-server-action` D3).
+ * Always emits `hasSession=1` alongside `accessToken` (and `refreshToken` when provided).
+ */
+export function setSessionCookies(
+  cookieStore: SessionCookieWriter,
+  tokens: { accessToken: string; refreshToken?: string },
+): void {
+  cookieStore.set(ACCESS_TOKEN_COOKIE, tokens.accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
+  if (tokens.refreshToken) {
+    cookieStore.set(REFRESH_TOKEN_COOKIE, tokens.refreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
+  }
+  cookieStore.set(SESSION_HINT_COOKIE, '1', sessionHintCookieOptions(REFRESH_TOKEN_MAX_AGE));
+}
+
+/**
+ * Single clearer for storefront session cookies (`accessToken`, `refreshToken`, `hasSession`).
+ * Never touches admin realm cookies.
+ */
+export function clearSessionCookies(cookieStore: SessionCookieClearer): void {
+  cookieStore.delete(ACCESS_TOKEN_COOKIE);
+  cookieStore.delete(REFRESH_TOKEN_COOKIE);
+  cookieStore.delete(SESSION_HINT_COOKIE);
+}
+
+/**
+ * Checks whether the `hasSession=1` hint cookie is present in `cookieHeader` or `document.cookie`.
+ */
+export function hasSessionHint(cookieHeader?: string): boolean {
+  const source = cookieHeader ?? (typeof document === 'undefined' ? '' : document.cookie);
+  if (!source) return false;
+  return source.split(';').some((part) => part.trim() === `${SESSION_HINT_COOKIE}=1`);
 }

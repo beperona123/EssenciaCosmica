@@ -82,6 +82,11 @@ describe('authActions — getUserAction', () => {
       'new-refresh-token',
       expect.any(Object),
     );
+    expect(mockCookieStore.set).toHaveBeenCalledWith(
+      'hasSession',
+      '1',
+      expect.objectContaining({ httpOnly: false, sameSite: 'lax', path: '/' }),
+    );
     expect(user).toEqual({ userId: 'user-1', role: 'CUSTOMER' });
   });
 
@@ -101,14 +106,31 @@ describe('authActions — getUserAction', () => {
     expect(user).toBeNull();
     expect(mockCookieStore.delete).toHaveBeenCalledWith('accessToken');
     expect(mockCookieStore.delete).toHaveBeenCalledWith('refreshToken');
+    expect(mockCookieStore.delete).toHaveBeenCalledWith('hasSession');
   });
 
-  it('returns null when no cookies are present', async () => {
+  it('clears session cookies including hasSession when refreshToken is missing and hasSession=1 is present', async () => {
+    mockCookieStore.get.mockImplementation((name: string) => {
+      if (name === 'hasSession') return { value: '1' };
+      return undefined;
+    });
+
+    const user = await getUserAction();
+
+    expect(user).toBeNull();
+    expect(mockRefreshSession).not.toHaveBeenCalled();
+    expect(mockCookieStore.delete).toHaveBeenCalledWith('accessToken');
+    expect(mockCookieStore.delete).toHaveBeenCalledWith('refreshToken');
+    expect(mockCookieStore.delete).toHaveBeenCalledWith('hasSession');
+  });
+
+  it('returns null when no cookies are present without deleting cookies', async () => {
     mockCookieStore.get.mockReturnValue(undefined);
 
     const user = await getUserAction();
 
     expect(user).toBeNull();
     expect(mockRefreshSession).not.toHaveBeenCalled();
+    expect(mockCookieStore.delete).not.toHaveBeenCalled();
   });
 });

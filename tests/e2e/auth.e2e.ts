@@ -29,8 +29,12 @@ test.describe('Authentication Flows', () => {
       const uniqueEmail = `spam-otp-${Date.now()}@test.com`;
       const emailInput = page.locator('input[name="email"]');
       await expectHydrated(emailInput);
-      await emailInput.clear();
-      await emailInput.fill(uniqueEmail);
+      await expect(async () => {
+        await emailInput.click();
+        await emailInput.fill('');
+        await emailInput.pressSequentially(uniqueEmail);
+        await expect(emailInput).toHaveValue(uniqueEmail);
+      }).toPass();
       
       const submitButton = page.getByRole('button', { name: /cadastrar email/i });
       const initialResponsePromise = page.waitForResponse(res => res.url().includes('/api/auth/register-otp') && res.request().method() === 'POST');
@@ -80,8 +84,12 @@ test.describe('Authentication Flows', () => {
       const uniqueEmail = `new-e2e-user-${Date.now()}@test.com`;
       const emailInput = page.locator('input[name="email"]');
       await expectHydrated(emailInput);
-      await emailInput.clear();
-      await emailInput.fill(uniqueEmail);
+      await expect(async () => {
+        await emailInput.click();
+        await emailInput.fill('');
+        await emailInput.pressSequentially(uniqueEmail);
+        await expect(emailInput).toHaveValue(uniqueEmail);
+      }).toPass();
       
       const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/register-otp') && res.request().method() === 'POST');
       await page.getByRole('button', { name: /cadastrar email/i }).click();
@@ -172,8 +180,12 @@ test.describe('Authentication Flows', () => {
       const uniqueEmail = `blocked-otp-${Date.now()}@test.com`;
       const emailInput = page.locator('input[name="email"]');
       await expectHydrated(emailInput);
-      await emailInput.clear();
-      await emailInput.fill(uniqueEmail);
+      await expect(async () => {
+        await emailInput.click();
+        await emailInput.fill('');
+        await emailInput.pressSequentially(uniqueEmail);
+        await expect(emailInput).toHaveValue(uniqueEmail);
+      }).toPass();
       
       const responsePromise = page.waitForResponse(res => res.url().includes('/api/auth/register-otp') && res.request().method() === 'POST');
       await page.getByRole('button', { name: /cadastrar email/i }).click();
@@ -409,16 +421,11 @@ test.describe('Authentication Flows', () => {
     test('a guest-looking header catches up when "Login" bounces back home', async ({ page, request }) => {
       const cookies = await registerAndGetCookies(request, `returning-login-${Date.now()}@test.com`);
 
-      // The page renders as a guest, then a live refresh token appears (e.g. the
-      // buyer signed in from another tab) without this tab re-reading the session.
-      // "Minha conta" also shows while the mount-time session read is in flight; adding
-      // the cookie before it returns lets that read pick it up (seen under load).
-      const mountSessionRead = page.waitForResponse(
-        r => r.request().method() === 'POST' && !!r.request().headers()['next-action'],
-      );
+      // The page renders as a guest (no Server Action call without hasSession=1),
+      // then a live refresh token appears (e.g. the buyer signed in from another tab).
       await page.goto('/');
-      await mountSessionRead;
       const trigger = page.getByTestId('profile-menu-trigger');
+      await expectHydrated(trigger);
       await expect(trigger).toHaveAttribute('aria-label', 'Minha conta');
       await page.context().addCookies(cookies.filter(c => c.name === 'refreshToken'));
 

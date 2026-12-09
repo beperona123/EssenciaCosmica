@@ -141,10 +141,11 @@ describe('completeProfileAction', () => {
     const result = await completeProfileAction(VALID_DATA);
 
     expect(result).toEqual({ success: true });
-    expect(mockCookieStore.set).toHaveBeenCalledTimes(1);
+    expect(mockCookieStore.set).toHaveBeenCalledTimes(2);
     const [cookieName, token, options] = mockCookieStore.set.mock.calls[0];
     expect(cookieName).toBe('accessToken');
     expect(options).toMatchObject({ httpOnly: true, sameSite: 'lax' });
+    expect(mockCookieStore.set.mock.calls[1][0]).toBe('hasSession');
 
     const payload = decodeJwt(token as string);
     expect(payload.isProfileComplete).toBe(true);
@@ -353,8 +354,9 @@ describe('confirmEmailChangeAction', () => {
   it('keeps the buyer signed in: a fresh access cookie, the refresh cookie untouched', async () => {
     await confirmEmailChangeAction({ code: '123456' });
     // Every access token issued before the change is refused, this device's too.
-    expect(mockCookieStore.set).toHaveBeenCalledTimes(1);
+    expect(mockCookieStore.set).toHaveBeenCalledTimes(2);
     expect(mockCookieStore.set).toHaveBeenCalledWith('accessToken', expect.any(String), expect.objectContaining({ httpOnly: true, maxAge: 900 }));
+    expect(mockCookieStore.set).toHaveBeenCalledWith('hasSession', '1', expect.objectContaining({ httpOnly: false, path: '/' }));
     expect(mockCookieStore.delete).not.toHaveBeenCalled();
   });
 

@@ -471,7 +471,8 @@
         "tests/e2e/admin-auth.e2e.ts",
         "tests/e2e/dev-tool-gating.e2e.ts",
         "tests/e2e/profile.e2e.ts",
-        "tests/e2e/customer-session-refresh.e2e.ts"
+        "tests/e2e/customer-session-refresh.e2e.ts",
+        "tests/e2e/home-guest-no-server-action.e2e.ts"
       ]
     },
     "profile-address": {
@@ -527,7 +528,8 @@
         "tests/e2e/catalog-browse-order.e2e.ts",
         "tests/e2e/product-slug.e2e.ts",
         "tests/e2e/image-delivery.e2e.ts",
-        "tests/e2e/home-scroll-motion.e2e.ts"
+        "tests/e2e/home-scroll-motion.e2e.ts",
+        "tests/e2e/home-guest-no-server-action.e2e.ts"
       ]
     },
     "legal-pages": {

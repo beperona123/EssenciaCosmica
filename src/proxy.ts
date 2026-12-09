@@ -7,10 +7,12 @@ import { isRemotePreviewEnabled, verifyRemotePreviewToken } from '@/lib/remote-p
 import {
   sessionCookieOptions,
   adminSessionCookieOptions,
+  sessionHintCookieOptions,
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
   ADMIN_ACCESS_TOKEN_COOKIE,
   ADMIN_REFRESH_TOKEN_COOKIE,
+  SESSION_HINT_COOKIE,
 } from '@/lib/auth/sessionCookie';
 import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
 import { isNeverCachePageRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
@@ -171,6 +173,9 @@ function withSession<T extends NextResponse>(response: T, session: ResolvedSessi
     const refreshCookieName = session.realm === 'admin' ? ADMIN_REFRESH_TOKEN_COOKIE : REFRESH_TOKEN_COOKIE;
     const cookieOpts = session.realm === 'admin' ? adminSessionCookieOptions(0) : sessionCookieOptions(0);
     response.cookies.set(refreshCookieName, '', cookieOpts);
+    if (session.realm === 'storefront') {
+      response.cookies.set(SESSION_HINT_COOKIE, '', sessionHintCookieOptions(0));
+    }
   }
   return response;
 }
