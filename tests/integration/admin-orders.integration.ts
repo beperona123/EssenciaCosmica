@@ -415,7 +415,6 @@ describe('GET /api/admin/orders/[id] (DB integration)', () => {
       id: productId,
       slug: `slug-${productId}`,
       categoryId: await testCategoryId(),
-      tarotCard: 'A Lua',
       name: 'Essência Lua Cheia',
       description: 'Um blend ritualístico.',
       ingredients: 'Óleos vegetais e essenciais.',

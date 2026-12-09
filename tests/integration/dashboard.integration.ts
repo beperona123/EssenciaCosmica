@@ -41,7 +41,6 @@ async function seedProduct(name?: string) {
     slug: `slug-${id}`,
     name: name ?? `Produto ${(productSeq += 1)}`,
     categoryId: await testCategoryId('Óleo'),
-    tarotCard: 'The Star',
     description: 'x',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',

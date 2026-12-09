@@ -18,7 +18,6 @@ async function seedProduct(
     slug: `slug-${id}`,
     name: 'Óleo Teste',
     categoryId: await testCategoryId('Óleo'),
-    tarotCard: 'A Estrela',
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',

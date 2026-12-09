@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'053fce94f125ef6a864032455a65f10df11d7b56a32ca090e640d6981c09a683'>;
+  StorageHashBase<'ef4831f348aaf15a5d6b58137f2ad7282c5e44baadf7aea87c32e5c767ecf017'>;
 export type ExecutionHash =
   ExecutionHashBase<'07a909fe62ff674b3ab610a2f9b9ccb49beeea12f1fb2e5c28a914ab3ef9ebe0'>;
 export type ProfileHash =
@@ -489,7 +489,6 @@ export type FieldOutputTypes = {
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly slug: CodecTypes['pg/text@1']['output'];
       readonly categoryId: CodecTypes['pg/text@1']['output'];
-      readonly tarotCard: CodecTypes['pg/text@1']['output'];
       readonly name: CodecTypes['pg/text@1']['output'];
       readonly subtitle: CodecTypes['pg/text@1']['output'] | null;
       readonly description: CodecTypes['pg/text@1']['output'];
@@ -987,7 +986,6 @@ export type FieldInputTypes = {
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly slug: CodecTypes['pg/text@1']['input'];
       readonly categoryId: CodecTypes['pg/text@1']['input'];
-      readonly tarotCard: CodecTypes['pg/text@1']['input'];
       readonly name: CodecTypes['pg/text@1']['input'];
       readonly subtitle: CodecTypes['pg/text@1']['input'] | null;
       readonly description: CodecTypes['pg/text@1']['input'];
@@ -1507,7 +1505,6 @@ export type StorageColumnTypes = {
       readonly slug: CodecTypes['pg/text@1']['output'];
       readonly stock: CodecTypes['pg/int4@1']['output'];
       readonly subtitle: CodecTypes['pg/text@1']['output'] | null;
-      readonly tarotCard: CodecTypes['pg/text@1']['output'];
       readonly unidadeComercial: CodecTypes['pg/text@1']['output'] | null;
       readonly updatedAt: TimestampString<3>;
       readonly volume: CodecTypes['pg/text@1']['output'];
@@ -2005,7 +2002,6 @@ export type StorageColumnInputTypes = {
       readonly slug: CodecTypes['pg/text@1']['input'];
       readonly stock: CodecTypes['pg/int4@1']['input'];
       readonly subtitle: CodecTypes['pg/text@1']['input'] | null;
-      readonly tarotCard: CodecTypes['pg/text@1']['input'];
       readonly unidadeComercial: CodecTypes['pg/text@1']['input'] | null;
       readonly updatedAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly volume: CodecTypes['pg/text@1']['input'];
@@ -3774,11 +3770,6 @@ type ContractBase = Omit<
                   readonly nullable: false;
                 };
                 readonly categoryId: {
-                  readonly nativeType: 'text';
-                  readonly codecId: 'pg/text@1';
-                  readonly nullable: false;
-                };
-                readonly tarotCard: {
                   readonly nativeType: 'text';
                   readonly codecId: 'pg/text@1';
                   readonly nullable: false;
@@ -7101,10 +7092,6 @@ type ContractBase = Omit<
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
-              readonly tarotCard: {
-                readonly nullable: false;
-                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
-              };
               readonly name: {
                 readonly nullable: false;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
@@ -7290,7 +7277,6 @@ type ContractBase = Omit<
                 readonly id: { readonly column: 'id' };
                 readonly slug: { readonly column: 'slug' };
                 readonly categoryId: { readonly column: 'categoryId' };
-                readonly tarotCard: { readonly column: 'tarotCard' };
                 readonly name: { readonly column: 'name' };
                 readonly subtitle: { readonly column: 'subtitle' };
                 readonly description: { readonly column: 'description' };

@@ -70,7 +70,6 @@ async function seedItem(orderId: string, status: 'ACTIVE' | 'PRE_SALE' | 'SOLD_O
     id: productId,
     slug: `slug-${productId}`,
     categoryId: await testCategoryId('oleos'),
-    tarotCard: 'A Estrela',
     name: 'Óleo Essencial',
     description: 'Um blend ritualístico.',
     ingredients: 'Óleos vegetais e essenciais.',

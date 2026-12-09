@@ -47,7 +47,6 @@ async function seedBatch(availableQuantity: number): Promise<{ productId: string
     slug: `slug-${productId}`,
     name: 'Produto Reserva/Pedido',
     categoryId: await testCategoryId('Óleo'),
-    tarotCard: 'O Mundo',
     description: 'teste',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',

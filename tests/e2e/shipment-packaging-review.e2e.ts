@@ -94,7 +94,6 @@ async function seedOrderWithoutProductDims(): Promise<string> {
     id: productId,
     slug: `slug-${productId}`,
     categoryId: await testCategoryId('oleos'),
-    tarotCard: 'A Estrela',
     name: `Óleo Revisão E2E ${RUN}`,
     description: 'Um blend ritualístico.',
     ingredients: 'Óleos vegetais e essenciais.',

@@ -21,7 +21,6 @@ async function seedAvailableProduct(name: string): Promise<string> {
     slug: FEATURED_SLUG,
     name,
     categoryId: await testCategoryId("Óleo"),
-    tarotCard: "A Estrela",
     description: "Produto do herói",
     ingredients: "Óleos vegetais e essenciais.",
     volume: "10ml",

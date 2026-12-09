@@ -77,7 +77,6 @@ async function seedPaidPreSaleOrder(
     id: productId,
     slug: `slug-${productId}`,
     categoryId: await testCategoryId('oleos'),
-    tarotCard: 'A Estrela',
     name: 'Óleo Pré-Venda',
     description: 'Um blend ritualístico.',
     ingredients: 'Óleos vegetais e essenciais.',

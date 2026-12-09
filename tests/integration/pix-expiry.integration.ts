@@ -122,7 +122,6 @@ describe('PIX expiry reconciliation on authoritative reads (DB integration)', ()
       id: crypto.randomUUID(),
       slug: `slug-${crypto.randomUUID()}`,
       categoryId: await testCategoryId('Óleo'),
-      tarotCard: 'A Estrela',
       name: 'Óleo Teste',
       description: 'desc',
       ingredients: 'Óleos vegetais e essenciais.',

@@ -60,7 +60,6 @@ async function seedProduct(): Promise<string> {
     slug: `slug-${id}`,
     name: `Óleo E2E ${RUN}`,
     categoryId: await testCategoryId('Óleo'),
-    tarotCard: 'The Star',
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',

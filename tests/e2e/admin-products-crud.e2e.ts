@@ -86,7 +86,6 @@ async function seedProduct(name: string, category = 'Óleo'): Promise<string> {
     slug: `slug-${id}`,
     name,
     categoryId: await testCategoryId(category),
-    tarotCard: 'A Estrela',
     description: 'Descrição de teste',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',
@@ -115,7 +114,6 @@ async function seedProducts(n: number, prefix: string): Promise<void> {
       slug: `slug-${id}`,
       name: `${prefix} ${String(i + 1).padStart(2, '0')}`,
       categoryId: await testCategoryId('Óleo'),
-      tarotCard: 'A Estrela',
       description: 'Descrição de teste',
       ingredients: 'Óleos vegetais e essenciais.',
       volume: '10ml',
@@ -151,6 +149,7 @@ test.describe('Admin Products CRUD', () => {
 
     await expect(page.getByRole('heading', { name: /produtos/i })).toBeVisible();
     await expect(page.getByRole('table')).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: /tarot card/i })).toHaveCount(0);
     await expect(page.getByRole('row').filter({ hasText: name })).toBeVisible();
   });
 

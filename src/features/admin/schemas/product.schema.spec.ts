@@ -219,7 +219,6 @@ describe('productFormSchema — physical & fiscal group', () => {
   const validForm = {
     name: 'Óleo da Estrela',
     categoryId: 'cat-oleo',
-    tarotCard: 'A Estrela',
     description: 'Um óleo essencial.',
     weightGrams: '150',
     heightMm: '110',
@@ -264,7 +263,6 @@ describe('productFormSchema — mandatory descriptive fields (product-content-co
   const validForm = {
     name: 'Óleo da Estrela',
     categoryId: 'cat-oleo',
-    tarotCard: 'A Estrela',
     description: 'Um óleo essencial.',
     weightGrams: '150',
     heightMm: '110',

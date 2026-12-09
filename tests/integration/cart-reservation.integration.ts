@@ -18,7 +18,6 @@ async function seedBatch(availableQuantity = 10): Promise<string> {
     slug: `slug-${productId}`,
     name: 'Vela Teste',
     categoryId: await testCategoryId('Vela'),
-    tarotCard: 'A Lua',
     description: 'Item de teste de reserva',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',

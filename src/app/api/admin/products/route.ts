@@ -101,7 +101,6 @@ export const POST = apiHandler(async (req: NextRequest) => {
     id: crypto.randomUUID(),
     name,
     categoryId,
-    tarotCard: '',
     subtitle: subtitle ?? null,
     description,
     ingredients,

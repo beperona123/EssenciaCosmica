@@ -19,7 +19,7 @@ import {
   deleteAdminProduct,
 } from '@/features/admin/hooks/useAdminProducts';
 
-const COLUMNS = ['Nome', 'Categoria', 'Tarot Card', 'Ações'];
+const COLUMNS = ['Nome', 'Categoria', 'Ações'];
 
 export default function ProductsListPage() {
   const router = useRouter();
@@ -106,7 +106,6 @@ export default function ProductsListPage() {
                 <TableRow key={item.id} className="hover:bg-surface-container/30">
                   <TableCell className="text-umber font-medium">{item.name}</TableCell>
                   <TableCell className="text-umber">{item.category}</TableCell>
-                  <TableCell className="text-umber">{item.tarotCard}</TableCell>
                   <TableCell>
                     <div className="flex gap-2">
                       <Button
@@ -135,7 +134,6 @@ export default function ProductsListPage() {
                   title={item.name}
                   fields={[
                     { label: 'Categoria', value: item.category },
-                    { label: 'Tarot Card', value: item.tarotCard },
                   ]}
                   actions={
                     <Button

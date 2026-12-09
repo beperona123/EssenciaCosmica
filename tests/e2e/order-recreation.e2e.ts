@@ -98,7 +98,6 @@ async function seedPaidOrder(): Promise<{ orderId: string; buyerEmail: string; p
     id: productId,
     slug: `slug-${productId}`,
     categoryId: await testCategoryId('oleos'),
-    tarotCard: 'A Estrela',
     name: productName,
     description: 'Um blend ritualístico.',
     ingredients: 'Óleos vegetais e essenciais.',

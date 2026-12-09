@@ -45,7 +45,6 @@ async function seedProduct(): Promise<{ productId: string; batchId: string }> {
     slug: `slug-${productId}`,
     name: `Óleo Pix Expiry E2E ${RUN}`,
     categoryId: await testCategoryId('Óleo'),
-    tarotCard: 'A Estrela',
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',

@@ -122,7 +122,6 @@ async function seedSharedProduct(): Promise<string> {
     // A name distinct from every other fixture's, so `productCategory` below
     // can only have come through the Product → Category relation.
     categoryId: await testCategoryId('Óleo Ritual'),
-    tarotCard: 'A Estrela',
     description: 'Item de teste',
     ingredients: 'Óleos vegetais e essenciais.',
     volume: '10ml',
