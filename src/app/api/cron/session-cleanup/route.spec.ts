@@ -4,7 +4,9 @@ jest.mock('@/lib/cronAuth', () => ({
 }));
 
 const mockDeleteAndCount = jest.fn();
-const mockWhere = jest.fn(() => ({ deleteAndCount: mockDeleteAndCount }));
+const mockWhere = jest.fn<{ deleteAndCount: jest.Mock }, unknown[]>(() => ({
+  deleteAndCount: mockDeleteAndCount,
+}));
 jest.mock('@/prisma/db', () => ({
   db: {
     orm: {
@@ -77,7 +79,7 @@ describe('GET /api/cron/session-cleanup', () => {
     expect(mockWhere).toHaveBeenCalledTimes(1);
     expect(mockDeleteAndCount).toHaveBeenCalledTimes(1);
 
-    const predicate = mockWhere.mock.calls[0][0] as (s: { expiresAt: { lt: jest.Mock } }) => unknown;
+    const predicate = mockWhere.mock.calls[0]?.[0] as (s: { expiresAt: { lt: jest.Mock } }) => unknown;
     const lt = jest.fn(() => 'lt-expr');
     expect(predicate({ expiresAt: { lt } })).toBe('lt-expr');
     expect(lt).toHaveBeenCalledWith(expect.any(Date));
