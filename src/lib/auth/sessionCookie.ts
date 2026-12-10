@@ -1,7 +1,9 @@
+import { ACCESS_TOKEN_TTL_SECONDS, REFRESH_SESSION_TTL_SECONDS } from '@/lib/auth/sessionConfig';
+
 /** Lifetime of the `accessToken` cookie, in seconds (matches the JWT's 15-minute expiry). */
-export const ACCESS_TOKEN_MAX_AGE = 15 * 60;
-/** Lifetime of the `refreshToken` cookie, in seconds (matches the `Session` row's 7-day expiry). */
-export const REFRESH_TOKEN_MAX_AGE = 7 * 24 * 60 * 60;
+export const ACCESS_TOKEN_MAX_AGE = ACCESS_TOKEN_TTL_SECONDS;
+/** Lifetime of the `refreshToken` cookie, in seconds (matches the `Session` row's 7-day absolute cap). */
+export const REFRESH_TOKEN_MAX_AGE = REFRESH_SESSION_TTL_SECONDS;
 
 /** Storefront cookie names. */
 export const ACCESS_TOKEN_COOKIE = 'accessToken';
@@ -93,13 +95,14 @@ export interface SessionCookieClearer {
  */
 export function setSessionCookies(
   cookieStore: SessionCookieWriter,
-  tokens: { accessToken: string; refreshToken?: string },
+  tokens: { accessToken: string; refreshToken?: string; refreshMaxAge?: number },
 ): void {
+  const refreshMaxAge = tokens.refreshMaxAge ?? REFRESH_TOKEN_MAX_AGE;
   cookieStore.set(ACCESS_TOKEN_COOKIE, tokens.accessToken, sessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
   if (tokens.refreshToken) {
-    cookieStore.set(REFRESH_TOKEN_COOKIE, tokens.refreshToken, sessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
+    cookieStore.set(REFRESH_TOKEN_COOKIE, tokens.refreshToken, sessionCookieOptions(refreshMaxAge));
   }
-  cookieStore.set(SESSION_HINT_COOKIE, '1', sessionHintCookieOptions(REFRESH_TOKEN_MAX_AGE));
+  cookieStore.set(SESSION_HINT_COOKIE, '1', sessionHintCookieOptions(refreshMaxAge));
 }
 
 /**

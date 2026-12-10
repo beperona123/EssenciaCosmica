@@ -13,6 +13,7 @@ import {
   isMatchingState,
 } from '@/lib/auth/googleOAuthState';
 import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
+import { getClientIp } from '@/lib/getClientIp';
 import { apiHandler } from '@/lib/apiHandler';
 import { logError } from '@/lib/log';
 
@@ -119,7 +120,11 @@ export const GET = apiHandler(async (req: NextRequest) => {
 
     const { accessToken, refreshToken, isNewUser, isProfileComplete } = await AuthService.googleLoginOrRegister(
       userData.email,
-      userData.name || 'User'
+      userData.name || 'User',
+      {
+        ipAddress: getClientIp(req),
+        userAgent: req.headers.get('user-agent'),
+      },
     );
 
     setSessionCookies(cookieStore, { accessToken, refreshToken });

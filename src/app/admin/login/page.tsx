@@ -22,10 +22,12 @@ export default function AdminLogin() {
 
   const handleRequestOTP = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setIsLoading(true);
     try {
       await axios.post('/api/admin/auth/request-otp', { email, password });
       appToast.success('Código MFA enviado para o seu e-mail');
+      setCode('');
       setStep(2);
     } catch (err: unknown) {
       const msg = hasErrorResponse(err)
@@ -39,6 +41,7 @@ export default function AdminLogin() {
 
   const handleVerifyOTP = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setIsLoading(true);
     try {
       await axios.post('/api/admin/auth/verify-otp', { email, password, code });
@@ -46,6 +49,7 @@ export default function AdminLogin() {
       router.push('/admin');
       router.refresh();
     } catch (err: unknown) {
+      setCode('');
       const msg = hasErrorResponse(err)
         ? apiErrorMessage(err, 'Código inválido ou expirado.')
         : 'Ocorreu um erro ao verificar o código.';
@@ -134,6 +138,8 @@ export default function AdminLogin() {
               </Typography>
               <Input
                 id="admin-mfa-code"
+                name="one-time-code"
+                autoComplete="one-time-code"
                 variant="onLightBG"
                 type="text"
                 required
@@ -162,7 +168,7 @@ export default function AdminLogin() {
               color="light-bg"
               className="text-xs w-full text-center mt-2 opacity-70 hover:opacity-100 cursor-pointer"
             >
-              <button type="button" onClick={() => setStep(1)}>
+              <button type="button" onClick={() => { setCode(''); setStep(1); }}>
                 Voltar
               </button>
             </Typography>

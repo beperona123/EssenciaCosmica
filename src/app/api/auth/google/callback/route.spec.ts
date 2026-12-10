@@ -46,11 +46,17 @@ jest.mock('next/server', () => {
 import { AuthenticationError } from '@/lib/errors';
 import { GET } from './route';
 
-function makeRequest(code: string | null = 'auth-code-123', extra: Record<string, string> = { state: STATE }) {
+function makeRequest(
+  code: string | null = 'auth-code-123',
+  extra: Record<string, string> = { state: STATE },
+  headersMap: Record<string, string> = {},
+) {
   const search = new URLSearchParams({ ...(code ? { code } : {}), ...extra });
+  const lower = Object.fromEntries(Object.entries(headersMap).map(([k, v]) => [k.toLowerCase(), v]));
   return {
     nextUrl: { searchParams: search },
     url: `http://localhost/api/auth/google/callback?${search}`,
+    headers: { get: (k: string) => lower[k.toLowerCase()] ?? null },
   } as unknown as Parameters<typeof GET>[0];
 }
 
@@ -228,11 +234,13 @@ describe('GET /api/auth/google/callback — response contract (environment-tiers
   });
 
   describe('MOCK_GOOGLE_AUTH goes through the same userinfo contract', () => {
-    function mockRequest(params: Record<string, string>) {
+    function mockRequest(params: Record<string, string>, headersMap: Record<string, string> = {}) {
       const search = new URLSearchParams({ code: 'mock-code', state: STATE, ...params });
+      const lower = Object.fromEntries(Object.entries(headersMap).map(([k, v]) => [k.toLowerCase(), v]));
       return {
         nextUrl: { searchParams: search },
         url: `http://localhost/api/auth/google/callback?${search}`,
+        headers: { get: (k: string) => lower[k.toLowerCase()] ?? null },
       } as unknown as Parameters<typeof GET>[0];
     }
 
@@ -248,8 +256,25 @@ describe('GET /api/auth/google/callback — response contract (environment-tiers
     it('a well-formed mock identity signs in without any network call', async () => {
       await GET(mockRequest({ mock_email: 'buyer@test.com', mock_name: 'Buyer' }));
 
-      expect(mockGoogleLoginOrRegister).toHaveBeenCalledWith('buyer@test.com', 'Buyer');
+      expect(mockGoogleLoginOrRegister).toHaveBeenCalledWith('buyer@test.com', 'Buyer', {
+        ipAddress: '127.0.0.1',
+        userAgent: null,
+      });
       expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('forwards client IP and user-agent metadata to AuthService.googleLoginOrRegister', async () => {
+      await GET(
+        mockRequest(
+          { mock_email: 'buyer@test.com', mock_name: 'Buyer' },
+          { 'x-forwarded-for': '198.51.100.22', 'user-agent': 'Safari/17.0' },
+        ),
+      );
+
+      expect(mockGoogleLoginOrRegister).toHaveBeenCalledWith('buyer@test.com', 'Buyer', {
+        ipAddress: '198.51.100.22',
+        userAgent: 'Safari/17.0',
+      });
     });
 
     it('a mock identity without an email is rejected like a malformed real one', async () => {

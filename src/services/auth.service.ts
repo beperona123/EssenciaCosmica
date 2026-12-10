@@ -11,6 +11,7 @@ import {
 import { NoticeLimiter, type NoticeKind } from '@/lib/noticeLimiter';
 import { hashPassword, comparePassword } from '@/lib/auth/password';
 import { signAccessToken, revokeAccessTokensIssuedBefore, JwtPayload, SessionRealm } from '@/lib/auth/jwt';
+import { computeSessionExpiresAt } from '@/lib/auth/sessionConfig';
 import { decodeJwt } from 'jose';
 import {
   AuthenticationError,
@@ -90,6 +91,22 @@ function decodeJwtOrNull(token: string): ReturnType<typeof decodeJwt> | null {
   } catch {
     return null;
   }
+}
+
+export const SESSION_USER_AGENT_MAX_LENGTH = 512;
+
+export interface SessionMetadata {
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}
+
+export function normalizeUserAgent(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return trimmed.length > SESSION_USER_AGENT_MAX_LENGTH
+    ? trimmed.slice(0, SESSION_USER_AGENT_MAX_LENGTH)
+    : trimmed;
 }
 
 export class AuthService {
@@ -360,7 +377,8 @@ export class AuthService {
 
   static async register(
     data: { agreeToTerms: true; email: string; password: string; name: string; phone: string; cpf?: string; address: { cep: string; street: string; number: string; complement?: string; district: string; city: string; state: string } },
-    registerToken: string
+    registerToken: string,
+    metadata?: SessionMetadata,
   ): Promise<{ accessToken: string, refreshToken: string }> {
     data.email = data.email.trim().toLowerCase();
     const { email, password, name, phone, address, cpf } = data;
@@ -428,13 +446,15 @@ export class AuthService {
         id: crypto.randomUUID(),
         userId: user.id,
         refreshTokenHash,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+        ipAddress: metadata?.ipAddress ?? null,
+        userAgent: normalizeUserAgent(metadata?.userAgent),
+        expiresAt: computeSessionExpiresAt(),
       });
 
       return { accessToken: token, rawRefreshToken: raw };
     });
 
-    // Note: expired session cleanup is handled by a scheduled background job.
+    // Note: expired session cleanup is handled weekly by GET /api/cron/session-cleanup (scripts/cron-tick.ts).
 
     return { accessToken, refreshToken: rawRefreshToken };
   }
@@ -443,7 +463,7 @@ export class AuthService {
     email: string,
     password: string,
     ip: string,
-    options?: { allowAdmin?: boolean }
+    options?: { allowAdmin?: boolean; userAgent?: string | null }
   ): Promise<{ accessToken: string, refreshToken: string }> {
     email = email.trim().toLowerCase();
     await RateLimiter.check({
@@ -482,7 +502,12 @@ export class AuthService {
 
     await RateLimiter.reset('login', email);
 
-    const issued = await this.issueSession(user, 'storefront', { email: user.email, passwordHash: user.passwordHash });
+    const issued = await this.issueSession(
+      user,
+      'storefront',
+      { email: user.email, passwordHash: user.passwordHash },
+      { ipAddress: ip, userAgent: options?.userAgent },
+    );
     if (!issued) throw new AuthenticationError('Credenciais inválidas');
     return issued;
   }
@@ -500,6 +525,7 @@ export class AuthService {
     user: { id: string; role: string; name?: string | null; authProvider: string; cpf?: string | null; phone?: string | null },
     realm: SessionRealm,
     checked: { email: string; passwordHash: string },
+    metadata?: SessionMetadata,
   ): Promise<{ accessToken: string; refreshToken: string } | null> {
     const isProfileComplete = await this.isProfileComplete(user);
     const provider = authProviderOf(user.authProvider) ?? user.authProvider;
@@ -529,7 +555,9 @@ export class AuthService {
         id: crypto.randomUUID(),
         userId: user.id,
         refreshTokenHash,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+        ipAddress: metadata?.ipAddress ?? null,
+        userAgent: normalizeUserAgent(metadata?.userAgent),
+        expiresAt: computeSessionExpiresAt(),
       });
       return true;
     });
@@ -571,9 +599,16 @@ export class AuthService {
     await redis.set(`otp:admin_mfa:${emailHash}`, otpHash, 'EX', OTP_TTL_SECONDS);
   }
 
-  // `_ip`: counters reset on success clear the identifier only; the IP counter
-  // expires with its window (`auth` "Abuse rate limiting").
-  static async verifyAdminMFA(email: string, password: string, code: string, _ip: string): Promise<{ accessToken: string, refreshToken: string }> {
+  // `ip`: counters reset on success clear the identifier only; the IP counter
+  // expires with its window (`auth` "Abuse rate limiting"). Persisted on the
+  // created Session for audit alongside `userAgent`.
+  static async verifyAdminMFA(
+    email: string,
+    password: string,
+    code: string,
+    ip: string,
+    userAgent?: string | null,
+  ): Promise<{ accessToken: string, refreshToken: string }> {
     email = email.trim().toLowerCase();
     const emailHash = this.hashValue(email);
 
@@ -611,7 +646,10 @@ export class AuthService {
       throw new AuthenticationError('Credenciais inválidas ou acesso não autorizado');
     }
 
-    await redis.del(`otp:admin_mfa:${emailHash}`);
+    const consumed = await redis.del(`otp:admin_mfa:${emailHash}`);
+    if (consumed === 0) {
+      throw otpExpiredError();
+    }
     // Every identifier counter this sign-in went through: the code request and
     // the code check count successful attempts too.
     await Promise.all([
@@ -620,7 +658,12 @@ export class AuthService {
       RateLimiter.reset('admin_mfa_verify', email),
     ]);
 
-    const issued = await this.issueSession(user, 'admin', { email: user.email, passwordHash: user.passwordHash });
+    const issued = await this.issueSession(
+      user,
+      'admin',
+      { email: user.email, passwordHash: user.passwordHash },
+      { ipAddress: ip, userAgent },
+    );
     if (!issued) throw new AuthenticationError('Credenciais inválidas ou acesso não autorizado');
     return issued;
   }
@@ -636,10 +679,12 @@ export class AuthService {
   static async refreshSession(
     refreshTokenInput: string,
     realmOrIp: SessionRealm | string = 'storefront',
-    maybeIp?: string
-  ): Promise<{ accessToken: string, refreshToken?: string }> {
+    maybeIp?: string,
+    maybeUserAgent?: string | null,
+  ): Promise<{ accessToken: string; refreshToken?: string; expiresAt: Date }> {
     let realm: SessionRealm = 'storefront';
     let ip: string | undefined = maybeIp;
+    const normalizedUserAgent = normalizeUserAgent(maybeUserAgent);
 
     if (realmOrIp === 'admin' || realmOrIp === 'storefront') {
       realm = realmOrIp;
@@ -671,7 +716,8 @@ export class AuthService {
       throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'INVALID_SESSION');
     }
 
-    if (new Date() > new Date(session.expiresAt)) {
+    const sessionExpiresAt = new Date(session.expiresAt);
+    if (new Date() > sessionExpiresAt) {
       await db.orm.public.Session.where({ id: session.id }).delete();
       throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'SESSION_EXPIRED');
     }
@@ -711,7 +757,7 @@ export class AuthService {
       // ends later is followed by a revocation newer than this token.
       const stillExists = await db.orm.public.Session.where({ id: session.id }).first();
       if (!stillExists) throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'INVALID_SESSION');
-      return { accessToken: newAccessToken };
+      return { accessToken: newAccessToken, expiresAt: sessionExpiresAt };
     }
 
     const rawRefreshToken = crypto.randomBytes(32).toString('hex');
@@ -731,6 +777,7 @@ export class AuthService {
       .updateAndCount({
         refreshTokenHash: newRefreshTokenHash,
         ipAddress: ip ?? session.ipAddress,
+        userAgent: normalizedUserAgent ?? session.userAgent ?? null,
       });
 
     // 0 rows: either a concurrent refresh already rotated this token (take the
@@ -738,10 +785,10 @@ export class AuthService {
     if (rotatedCount === 0) {
       const stillExists = await db.orm.public.Session.where({ id: session.id }).first();
       if (!stillExists) throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'INVALID_SESSION');
-      return { accessToken: newAccessToken };
+      return { accessToken: newAccessToken, expiresAt: sessionExpiresAt };
     }
 
-    return { accessToken: newAccessToken, refreshToken: rawRefreshToken };
+    return { accessToken: newAccessToken, refreshToken: rawRefreshToken, expiresAt: sessionExpiresAt };
   }
 
   /**
@@ -854,7 +901,11 @@ export class AuthService {
     return redis.get(`${REFRESH_GRACE_PREFIX}${refreshTokenHash}`);
   }
 
-  static async googleLoginOrRegister(email: string, name: string): Promise<{ accessToken: string, refreshToken: string, isNewUser: boolean, isProfileComplete: boolean }> {
+  static async googleLoginOrRegister(
+    email: string,
+    name: string,
+    metadata?: SessionMetadata,
+  ): Promise<{ accessToken: string, refreshToken: string, isNewUser: boolean, isProfileComplete: boolean }> {
     email = email.trim().toLowerCase();
     let isNewUser = false;
 
@@ -913,7 +964,9 @@ export class AuthService {
         id: crypto.randomUUID(),
         userId: user.id,
         refreshTokenHash,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+        ipAddress: metadata?.ipAddress ?? null,
+        userAgent: normalizeUserAgent(metadata?.userAgent),
+        expiresAt: computeSessionExpiresAt(),
       });
 
       return { accessToken: token, rawRefreshToken: raw, isProfileComplete: profileComplete };
@@ -922,7 +975,7 @@ export class AuthService {
       throw error;
     });
 
-    // Note: expired session cleanup is handled by a scheduled background job.
+    // Note: expired session cleanup is handled weekly by GET /api/cron/session-cleanup (scripts/cron-tick.ts).
 
     return { accessToken, refreshToken: rawRefreshToken, isNewUser, isProfileComplete };
   }

@@ -14,7 +14,8 @@ export const POST = apiHandler(async (req: NextRequest) => {
   const { email, password } = parseResult.data;
 
   const ip = getClientIp(req);
-  const { accessToken, refreshToken } = await AuthService.login(email, password, ip);
+  const userAgent = req.headers.get('user-agent');
+  const { accessToken, refreshToken } = await AuthService.login(email, password, ip, { userAgent });
   
   const cookieStore = await cookies();
   setSessionCookies(cookieStore, { accessToken, refreshToken });

@@ -35,7 +35,8 @@ export const POST = apiHandler(async (req: NextRequest) => {
 
   const { email, password, code } = parseResult.data;
 
-  const { accessToken, refreshToken } = await AuthService.verifyAdminMFA(email, password, code, ip);
+  const userAgent = req.headers.get('user-agent');
+  const { accessToken, refreshToken } = await AuthService.verifyAdminMFA(email, password, code, ip, userAgent);
   
   const response = NextResponse.json({ success: true }, { status: 200 });
   

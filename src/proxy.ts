@@ -20,6 +20,7 @@ import type { SessionRealm } from '@/lib/auth/jwt';
 import { isUuidShaped } from '@/lib/products/slug';
 import { logError } from '@/lib/log';
 import { resolveMediaRewriteDestination } from '@/lib/mediaRewrites';
+import { buildInternalLoopbackUrl } from '@/lib/internalLoopbackUrl';
 import { isStoreLaunched } from '@/services/config/store-config.service';
 
 const HEALTH_PREFIX = '/api/health';
@@ -81,12 +82,17 @@ function isInternalImageSubrequest(request: NextRequest): boolean {
 }
 
 /**
- * The proxy's own fetches go back through the public URL, so in staging/production they hit
- * the same origin lock as any other request: forward the caller's `X-Origin-Verify`.
+ * The proxy's own fetches target the local plain-HTTP loopback listener, so in
+ * staging/production they still hit the same origin lock and virtual-host checks:
+ * forward the caller's `X-Origin-Verify` and `Host` headers.
  */
-function originVerifyHeaders(request: NextRequest): Record<string, string> {
-  const value = request.headers.get(ORIGIN_VERIFY_HEADER);
-  return value ? { [ORIGIN_VERIFY_HEADER]: value } : {};
+function internalForwardHeaders(request: NextRequest): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const originVerify = request.headers.get(ORIGIN_VERIFY_HEADER);
+  if (originVerify) headers[ORIGIN_VERIFY_HEADER] = originVerify;
+  const host = request.headers.get('host');
+  if (host) headers.host = host;
+  return headers;
 }
 
 /**
@@ -98,18 +104,20 @@ function originVerifyHeaders(request: NextRequest): Record<string, string> {
 async function silentRefresh(request: NextRequest, realm: SessionRealm) {
   const refreshEndpoint = realm === 'admin' ? '/api/admin/auth/refresh' : '/api/auth/refresh';
   const accessCookieName = realm === 'admin' ? ADMIN_ACCESS_TOKEN_COOKIE : ACCESS_TOKEN_COOKIE;
-  const refreshUrl = new URL(refreshEndpoint, request.url);
+  const refreshUrl = buildInternalLoopbackUrl(refreshEndpoint);
 
   const headers: Record<string, string> = {
     Cookie: request.headers.get('cookie') || '',
-    ...originVerifyHeaders(request),
+    ...internalForwardHeaders(request),
   };
   for (const name of CLIENT_IP_HEADERS) {
     const value = request.headers.get(name);
     if (value) headers[name] = value;
   }
+  const userAgent = request.headers.get('user-agent');
+  if (userAgent) headers['user-agent'] = userAgent;
 
-  const refreshRes = await fetch(refreshUrl.toString(), { method: 'POST', headers });
+  const refreshRes = await fetch(refreshUrl, { method: 'POST', headers });
   if (!refreshRes.ok) {
     return { refused: refreshRes.status === 401 || refreshRes.status === 403 };
   }
@@ -216,8 +224,8 @@ type ProductLookup = { unknown: true } | { unknown: false; slug: string | null }
 
 async function lookupProduct(request: NextRequest, ref: string): Promise<ProductLookup> {
   try {
-    const res = await fetch(new URL(`/api/products/${ref}`, request.url).toString(), {
-      headers: originVerifyHeaders(request),
+    const res = await fetch(buildInternalLoopbackUrl(`/api/products/${ref}`), {
+      headers: internalForwardHeaders(request),
       signal: AbortSignal.timeout(3000),
     });
     if (res.status === 404) return { unknown: true };
@@ -235,8 +243,8 @@ async function lookupProduct(request: NextRequest, ref: string): Promise<Product
  */
 async function renderProductNotFound(request: NextRequest): Promise<NextResponse | null> {
   try {
-    const res = await fetch(new URL(PRODUCT_NOT_FOUND_PATH, request.url).toString(), {
-      headers: { [NOT_FOUND_RENDER_HEADER]: '1', ...originVerifyHeaders(request) },
+    const res = await fetch(buildInternalLoopbackUrl(PRODUCT_NOT_FOUND_PATH), {
+      headers: { [NOT_FOUND_RENDER_HEADER]: '1', ...internalForwardHeaders(request) },
       signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) return null;

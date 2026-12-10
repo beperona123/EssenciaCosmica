@@ -12,6 +12,7 @@ import {
   ADMIN_ACCESS_TOKEN_COOKIE,
   ADMIN_REFRESH_TOKEN_COOKIE,
 } from '@/lib/auth/sessionCookie';
+import { remainingSessionMaxAgeSeconds } from '@/lib/auth/sessionConfig';
 
 export const POST = apiHandler(async (req: NextRequest) => {
   const ip = getClientIp(req);
@@ -27,13 +28,19 @@ export const POST = apiHandler(async (req: NextRequest) => {
   }
 
   try {
-    const { accessToken, refreshToken: newRefreshToken } = await AuthService.refreshSession(refreshToken, 'admin', ip);
+    const { accessToken, refreshToken: newRefreshToken, expiresAt } = await AuthService.refreshSession(
+      refreshToken,
+      'admin',
+      ip,
+      req.headers.get('user-agent'),
+    );
 
     cookieStore.set(ADMIN_ACCESS_TOKEN_COOKIE, accessToken, adminSessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
 
     // No refresh token on the grace path: leave the browser's cookie as the winning refresh set it.
     if (newRefreshToken) {
-      cookieStore.set(ADMIN_REFRESH_TOKEN_COOKIE, newRefreshToken, adminSessionCookieOptions(REFRESH_TOKEN_MAX_AGE));
+      const refreshMaxAge = expiresAt ? remainingSessionMaxAgeSeconds(expiresAt) : REFRESH_TOKEN_MAX_AGE;
+      cookieStore.set(ADMIN_REFRESH_TOKEN_COOKIE, newRefreshToken, adminSessionCookieOptions(refreshMaxAge));
     }
 
     return NextResponse.json({ success: true }, { status: 200 });

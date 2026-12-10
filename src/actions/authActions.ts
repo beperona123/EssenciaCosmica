@@ -9,6 +9,7 @@ import {
   SESSION_HINT_COOKIE,
   setSessionCookies,
 } from '@/lib/auth/sessionCookie';
+import { remainingSessionMaxAgeSeconds } from '@/lib/auth/sessionConfig';
 import { AuthorizationError } from '@/lib/errors';
 import { reportError } from '@/lib/monitoring/reportError';
 
@@ -32,13 +33,19 @@ export async function getUserAction() {
   try {
     const headerStore = await headers();
     const ip = getClientIp({ headers: headerStore });
-    const { accessToken, refreshToken: newRefreshToken } = await AuthService.refreshSession(
+    const userAgent = headerStore.get('user-agent');
+    const { accessToken, refreshToken: newRefreshToken, expiresAt } = await AuthService.refreshSession(
       refreshToken,
       'storefront',
       ip,
+      userAgent,
     );
 
-    setSessionCookies(cookieStore, { accessToken, refreshToken: newRefreshToken });
+    setSessionCookies(cookieStore, {
+      accessToken,
+      refreshToken: newRefreshToken,
+      refreshMaxAge: expiresAt ? remainingSessionMaxAgeSeconds(expiresAt) : undefined,
+    });
 
     const payload = await verifyAccessToken(accessToken, { audience: 'storefront' });
     return payload;

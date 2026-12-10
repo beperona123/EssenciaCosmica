@@ -3509,6 +3509,16 @@
           },
           "Session": {
             "fields": {
+              "createdAt": {
+                "nullable": false,
+                "type": {
+                  "codecId": "pg/timestamp-string@1",
+                  "kind": "scalar",
+                  "typeParams": {
+                    "precision": 3
+                  }
+                }
+              },
               "expiresAt": {
                 "nullable": false,
                 "type": {
@@ -3574,6 +3584,9 @@
             },
             "storage": {
               "fields": {
+                "createdAt": {
+                  "column": "createdAt"
+                },
                 "expiresAt": {
                   "column": "expiresAt"
                 },
@@ -8111,6 +8124,18 @@
             },
             "Session": {
               "columns": {
+                "createdAt": {
+                  "codecId": "pg/timestamp-string@1",
+                  "default": {
+                    "expression": "now()",
+                    "kind": "function"
+                  },
+                  "nativeType": "timestamp",
+                  "nullable": false,
+                  "typeParams": {
+                    "precision": 3
+                  }
+                },
                 "expiresAt": {
                   "codecId": "pg/timestamp-string@1",
                   "nativeType": "timestamp",
@@ -8169,10 +8194,26 @@
               "indexes": [
                 {
                   "columns": [
+                    "expiresAt"
+                  ],
+                  "name": "Session_expiresAt_idx_6b6b8c10",
+                  "prefix": "Session_expiresAt_idx",
+                  "unique": false
+                },
+                {
+                  "columns": [
                     "refreshTokenHash"
                   ],
                   "name": "Session_refreshTokenHash_key",
                   "unique": true
+                },
+                {
+                  "columns": [
+                    "userId"
+                  ],
+                  "name": "Session_userId_idx_a489d58a",
+                  "prefix": "Session_userId_idx",
+                  "unique": false
                 }
               ],
               "primaryKey": {
@@ -9583,7 +9624,7 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "ef4831f348aaf15a5d6b58137f2ad7282c5e44baadf7aea87c32e5c767ecf017"
+    "storageHash": "460a3dc9313170687077c07e0e78242fb443ec38eefcf06e1832c5a81677f5c6"
   },
   "execution": {
     "executionHash": "07a909fe62ff674b3ab610a2f9b9ccb49beeea12f1fb2e5c28a914ab3ef9ebe0",

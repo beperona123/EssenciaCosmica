@@ -615,6 +615,98 @@ describe('AuthService', () => {
       expect(result.refreshToken).toBeDefined();
     });
 
+    it('returns the unchanged absolute expiresAt on rotation without extending Session.expiresAt', async () => {
+      const fixedExpiresAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+      const validSession = {
+        id: 's-abs',
+        userId: 'u-abs',
+        refreshTokenHash: 'hash',
+        ipAddress: '127.0.0.1',
+        expiresAt: fixedExpiresAt,
+        user: { id: 'u-abs', role: 'CUSTOMER', name: 'Buyer', authProvider: 'LOCAL' },
+      };
+      const updateAndCount = jest.fn().mockResolvedValue(1);
+      mockedDb.orm.public.Session.where
+        .mockReturnValueOnce(
+          makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(validSession) }) }),
+        )
+        .mockReturnValueOnce({ updateAndCount });
+
+      const result = await AuthService.refreshSession('valid-token');
+      expect(result.expiresAt).toEqual(fixedExpiresAt);
+      expect(updateAndCount).toHaveBeenCalledWith(
+        expect.not.objectContaining({ expiresAt: expect.anything() }),
+      );
+    });
+
+    it('updates userAgent on refreshSession (truncated to 512 chars) and preserves existing when omitted', async () => {
+      const fixedExpiresAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+      const validSession = {
+        id: 's-ua',
+        userId: 'u-ua',
+        refreshTokenHash: 'hash',
+        ipAddress: '10.0.0.1',
+        userAgent: 'OldUA/1.0',
+        expiresAt: fixedExpiresAt,
+        user: { id: 'u-ua', role: 'CUSTOMER', name: 'Buyer', authProvider: 'LOCAL' },
+      };
+      const updateAndCount1 = jest.fn().mockResolvedValue(1);
+      mockedDb.orm.public.Session.where
+        .mockReturnValueOnce(
+          makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(validSession) }) }),
+        )
+        .mockReturnValueOnce({ updateAndCount: updateAndCount1 });
+
+      const longUa = 'X'.repeat(600);
+      await AuthService.refreshSession('valid-token', 'storefront', '203.0.113.5', longUa);
+      expect(updateAndCount1).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ipAddress: '203.0.113.5',
+          userAgent: 'X'.repeat(512),
+        }),
+      );
+
+      const updateAndCount2 = jest.fn().mockResolvedValue(1);
+      mockedDb.orm.public.Session.where
+        .mockReturnValueOnce(
+          makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(validSession) }) }),
+        )
+        .mockReturnValueOnce({ updateAndCount: updateAndCount2 });
+
+      await AuthService.refreshSession('valid-token', 'storefront', undefined, '   ');
+      expect(updateAndCount2).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ipAddress: '10.0.0.1',
+          userAgent: 'OldUA/1.0',
+        }),
+      );
+    });
+
+    it('returns the unchanged absolute expiresAt on the grace path', async () => {
+      const fixedExpiresAt = new Date(Date.now() + 36 * 60 * 60 * 1000);
+      const validSession = {
+        id: 's-grace',
+        userId: 'u-grace',
+        refreshTokenHash: 'rotated-hash',
+        ipAddress: '127.0.0.1',
+        expiresAt: fixedExpiresAt,
+        user: { id: 'u-grace', role: 'CUSTOMER', name: 'Buyer', authProvider: 'LOCAL' },
+      };
+      (redis.get as jest.Mock).mockResolvedValueOnce('s-grace');
+      mockedDb.orm.public.Session.where
+        .mockReturnValueOnce(
+          makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(null) }) }),
+        )
+        .mockReturnValueOnce(
+          makeSessionWhere({ include: jest.fn().mockReturnValue({ first: jest.fn().mockResolvedValue(validSession) }) }),
+        )
+        .mockReturnValueOnce(makeSessionWhere({ first: jest.fn().mockResolvedValue({ id: 's-grace' }) }));
+
+      const result = await AuthService.refreshSession('just-rotated-token');
+      expect(result.refreshToken).toBeUndefined();
+      expect(result.expiresAt).toEqual(fixedExpiresAt);
+    });
+
     it('refuses an ADMIN session when realm is storefront', async () => {
       const adminSession = {
         id: 's-admin',
@@ -1118,6 +1210,32 @@ describe('AuthService', () => {
         AuthService.verifyAdminMFA('admin@test.com', 'wrong', code, '127.0.0.1'),
       ).rejects.toThrow(AuthenticationError);
     });
+
+    it('rejects a concurrent replay of the same OTP when redis.del reports 0 keys deleted', async () => {
+      const code = '123456';
+      (redis.get as jest.Mock).mockResolvedValue(AuthService.hashValue(code));
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(adminUser) });
+      (redis.del as jest.Mock).mockResolvedValueOnce(0);
+
+      const error = await caught(AuthService.verifyAdminMFA('admin@test.com', 'pass', code, '127.0.0.1'));
+      expect(error.code).toBe('OTP_EXPIRED');
+    });
+
+    it('persists ipAddress and normalized userAgent in Session.create on verifyAdminMFA', async () => {
+      const code = '123456';
+      (redis.get as jest.Mock).mockResolvedValue(AuthService.hashValue(code));
+      mockedDb.orm.public.User.where.mockReturnValueOnce({ first: jest.fn().mockResolvedValue(adminUser) });
+      (redis.del as jest.Mock).mockResolvedValueOnce(1);
+
+      await AuthService.verifyAdminMFA('admin@test.com', 'pass', code, '198.51.100.7', '  AdminBrowser/2.0  ');
+
+      expect(mockedDb.orm.public.Session.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ipAddress: '198.51.100.7',
+          userAgent: 'AdminBrowser/2.0',
+        }),
+      );
+    });
   });
 
   // ── googleLoginOrRegister ─────────────────────────────────────────────────────
@@ -1203,6 +1321,22 @@ describe('AuthService', () => {
       expect(result.isProfileComplete).toBe(true);
       const payload = decodeJwt(result.accessToken);
       expect(payload.isProfileComplete).toBe(true);
+    });
+
+    it('persists ipAddress and normalized/truncated userAgent in Session.create', async () => {
+      mockedDb.orm.public.User.where.mockReturnValueOnce({
+        first: jest.fn().mockResolvedValue({ id: '3', authProvider: 'GOOGLE', role: 'CUSTOMER', name: 'Name' }),
+      });
+      await AuthService.googleLoginOrRegister('existing@google.com', 'Name', {
+        ipAddress: '203.0.113.50',
+        userAgent: `  ${'G'.repeat(600)}  `,
+      });
+      expect(mockedDb.orm.public.Session.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ipAddress: '203.0.113.50',
+          userAgent: 'G'.repeat(512),
+        }),
+      );
     });
 
     it('returns isProfileComplete: false for a returning google user missing only an address', async () => {
