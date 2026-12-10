@@ -71,6 +71,7 @@ describe('authActions — getUserAction', () => {
       'valid-refresh-token',
       'storefront',
       expect.any(String),
+      '127.0.0.1',
     );
     expect(mockCookieStore.set).toHaveBeenCalledWith(
       'accessToken',

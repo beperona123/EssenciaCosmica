@@ -179,8 +179,8 @@ describe('proxy unknown product id', () => {
       .mockResolvedValueOnce({ ok: true, text: async () => '<html>Produto não encontrado</html>' });
     global.fetch = fetchMock;
     const res = (await proxy(makeRequest('/produtos/ghost'))) as unknown as { kind: string; status: number };
-    expect(fetchMock.mock.calls[0]![0]).toBe('https://example.com/api/products/ghost');
-    expect(fetchMock.mock.calls[1]![0]).toBe('https://example.com/produtos/nao-encontrado');
+    expect(fetchMock.mock.calls[0]![0]).toBe('http://127.0.0.1:3000/api/products/ghost');
+    expect(fetchMock.mock.calls[1]![0]).toBe('http://127.0.0.1:3000/produtos/nao-encontrado');
     expect(res.kind).toBe('response');
     expect(res.status).toBe(404);
   });
@@ -244,7 +244,7 @@ describe('proxy product slug URLs (product-slugs)', () => {
     const fetchMock = jest.fn().mockResolvedValue(found('desejo'));
     global.fetch = fetchMock;
     const res = (await proxy(makeRequest(`/produtos/${UUID}`))) as unknown as { kind: string; status: number; url: string };
-    expect(fetchMock.mock.calls[0]![0]).toBe(`https://example.com/api/products/${UUID}`);
+    expect(fetchMock.mock.calls[0]![0]).toBe(`http://127.0.0.1:3000/api/products/${UUID}`);
     expect(res).toMatchObject({ kind: 'redirect', status: 308, url: 'https://example.com/produtos/desejo' });
   });
 
@@ -1293,6 +1293,121 @@ describe('proxy route gating', () => {
 
       const res = (await proxy(makeRequest(HASH_MEDIA_PATH))) as unknown as { kind: string };
       expect(res.kind).toBe('next');
+    });
+  });
+
+  describe('plain-HTTP loopback self-fetches (fix-admin-proxy-refresh-and-otp-autofill)', () => {
+    const originalFetch = global.fetch;
+    const originalPort = process.env.PORT;
+
+    afterEach(() => {
+      global.fetch = originalFetch;
+      if (originalPort === undefined) {
+        delete process.env.PORT;
+      } else {
+        process.env.PORT = originalPort;
+      }
+    });
+
+    it('uses http://127.0.0.1:<PORT> for storefront silentRefresh even when request.url is https:// and forwards Host, Cookie, client IP, and X-Origin-Verify', async () => {
+      process.env.PORT = '4123';
+      verifyAccessToken.mockImplementation(async (token: string) => (token === 'fresh' ? { role: 'CUSTOMER' } : null));
+      const fetchMock = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: { getSetCookie: () => ['accessToken=fresh; Path=/; HttpOnly', 'refreshToken=r2; Path=/; HttpOnly'] },
+      });
+      global.fetch = fetchMock as unknown as typeof fetch;
+
+      const res = (await proxy(
+        makeRequest('/perfil', { refreshToken: 'r1' }, '200.10.20.30', {
+          host: 'lojaessenciacosmica.com.br',
+          'user-agent': 'Mozilla/5.0 TestBrowser',
+        }),
+      )) as unknown as NextRes;
+
+      expect(res.kind).toBe('next');
+      expect(fetchMock).toHaveBeenCalledWith(
+        'http://127.0.0.1:4123/api/auth/refresh',
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({
+            Cookie: 'refreshToken=r1',
+            host: 'lojaessenciacosmica.com.br',
+            'user-agent': 'Mozilla/5.0 TestBrowser',
+            'x-forwarded-for': '200.10.20.30',
+            'cf-connecting-ip': '200.10.20.30',
+            'x-origin-verify': ORIGIN_SECRET,
+          }),
+        }),
+      );
+    });
+
+    it('uses http://127.0.0.1:<PORT> for admin silentRefresh when request.url is https://', async () => {
+      process.env.PORT = '4123';
+      verifyAccessToken.mockImplementation(async (token: string, opts?: { audience?: string }) =>
+        token === 'freshAdmin' && opts?.audience === 'admin' ? { role: 'ADMIN' } : null,
+      );
+      const fetchMock = jest.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: {
+          getSetCookie: () => [
+            'adminAccessToken=freshAdmin; Path=/; HttpOnly; SameSite=Strict',
+            'adminRefreshToken=ar2; Path=/; HttpOnly; SameSite=Strict',
+          ],
+        },
+      });
+      global.fetch = fetchMock as unknown as typeof fetch;
+
+      const res = (await proxy(
+        makeRequest('/admin', { adminRefreshToken: 'ar1' }, ALLOWED_IP, { host: 'lojaessenciacosmica.com.br' }),
+      )) as unknown as NextRes;
+
+      expect(res.kind).toBe('next');
+      expect(fetchMock).toHaveBeenCalledWith(
+        'http://127.0.0.1:4123/api/admin/auth/refresh',
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({
+            Cookie: 'adminRefreshToken=ar1',
+            host: 'lojaessenciacosmica.com.br',
+            'x-forwarded-for': ALLOWED_IP,
+            'cf-connecting-ip': ALLOWED_IP,
+            'x-origin-verify': ORIGIN_SECRET,
+          }),
+        }),
+      );
+    });
+
+    it('uses http://127.0.0.1:<PORT> and forwards Host + X-Origin-Verify for lookupProduct and renderProductNotFound', async () => {
+      process.env.PORT = '4123';
+      const fetchMock = jest
+        .fn()
+        .mockResolvedValueOnce({ status: 404 })
+        .mockResolvedValueOnce({ ok: true, text: async () => '<html>404</html>' });
+      global.fetch = fetchMock as unknown as typeof fetch;
+
+      const res = (await proxy(
+        makeRequest('/produtos/ghost', {}, ALLOWED_IP, { host: 'lojaessenciacosmica.com.br' }),
+      )) as unknown as { kind: string; status: number };
+
+      expect(res.status).toBe(404);
+      expect(fetchMock.mock.calls[0]![0]).toBe('http://127.0.0.1:4123/api/products/ghost');
+      expect(fetchMock.mock.calls[0]![1]).toMatchObject({
+        headers: expect.objectContaining({
+          host: 'lojaessenciacosmica.com.br',
+          'x-origin-verify': ORIGIN_SECRET,
+        }),
+      });
+      expect(fetchMock.mock.calls[1]![0]).toBe('http://127.0.0.1:4123/produtos/nao-encontrado');
+      expect(fetchMock.mock.calls[1]![1]).toMatchObject({
+        headers: expect.objectContaining({
+          host: 'lojaessenciacosmica.com.br',
+          'x-origin-verify': ORIGIN_SECRET,
+          'x-product-not-found-render': '1',
+        }),
+      });
     });
   });
 });

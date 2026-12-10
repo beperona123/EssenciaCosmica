@@ -37,7 +37,7 @@ import type {
 } from '@prisma/orm-postgres/contract/types';
 
 export type StorageHash =
-  StorageHashBase<'ef4831f348aaf15a5d6b58137f2ad7282c5e44baadf7aea87c32e5c767ecf017'>;
+  StorageHashBase<'460a3dc9313170687077c07e0e78242fb443ec38eefcf06e1832c5a81677f5c6'>;
 export type ExecutionHash =
   ExecutionHashBase<'07a909fe62ff674b3ab610a2f9b9ccb49beeea12f1fb2e5c28a914ab3ef9ebe0'>;
 export type ProfileHash =
@@ -556,6 +556,7 @@ export type FieldOutputTypes = {
       readonly refreshTokenHash: CodecTypes['pg/text@1']['output'];
       readonly userAgent: CodecTypes['pg/text@1']['output'] | null;
       readonly ipAddress: CodecTypes['pg/text@1']['output'] | null;
+      readonly createdAt: TimestampString<3>;
       readonly expiresAt: TimestampString<3>;
     };
     readonly Shipment: {
@@ -1053,6 +1054,7 @@ export type FieldInputTypes = {
       readonly refreshTokenHash: CodecTypes['pg/text@1']['input'];
       readonly userAgent: CodecTypes['pg/text@1']['input'] | null;
       readonly ipAddress: CodecTypes['pg/text@1']['input'] | null;
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly expiresAt: CodecTypes['pg/timestamp-string@1']['input'];
     };
     readonly Shipment: {
@@ -1545,6 +1547,7 @@ export type StorageColumnTypes = {
       readonly userId: CodecTypes['pg/text@1']['output'];
     };
     readonly Session: {
+      readonly createdAt: TimestampString<3>;
       readonly expiresAt: TimestampString<3>;
       readonly id: CodecTypes['pg/text@1']['output'];
       readonly ipAddress: CodecTypes['pg/text@1']['output'] | null;
@@ -2042,6 +2045,7 @@ export type StorageColumnInputTypes = {
       readonly userId: CodecTypes['pg/text@1']['input'];
     };
     readonly Session: {
+      readonly createdAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly expiresAt: CodecTypes['pg/timestamp-string@1']['input'];
       readonly id: CodecTypes['pg/text@1']['input'];
       readonly ipAddress: CodecTypes['pg/text@1']['input'] | null;
@@ -4237,6 +4241,13 @@ type ContractBase = Omit<
                   readonly codecId: 'pg/text@1';
                   readonly nullable: true;
                 };
+                readonly createdAt: {
+                  readonly nativeType: 'timestamp';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                };
                 readonly expiresAt: {
                   readonly nativeType: 'timestamp';
                   readonly codecId: 'pg/timestamp-string@1';
@@ -4251,6 +4262,18 @@ type ContractBase = Omit<
                   readonly name: 'Session_refreshTokenHash_key';
                   readonly columns: readonly ['refreshTokenHash'];
                   readonly unique: true;
+                },
+                {
+                  readonly name: 'Session_expiresAt_idx_6b6b8c10';
+                  readonly prefix: 'Session_expiresAt_idx';
+                  readonly columns: readonly ['expiresAt'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'Session_userId_idx_a489d58a';
+                  readonly prefix: 'Session_userId_idx';
+                  readonly columns: readonly ['userId'];
+                  readonly unique: false;
                 },
               ];
               foreignKeys: readonly [
@@ -7599,6 +7622,14 @@ type ContractBase = Omit<
                 readonly nullable: true;
                 readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
               };
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-string@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
               readonly expiresAt: {
                 readonly nullable: false;
                 readonly type: {
@@ -7627,6 +7658,7 @@ type ContractBase = Omit<
                 readonly refreshTokenHash: { readonly column: 'refreshTokenHash' };
                 readonly userAgent: { readonly column: 'userAgent' };
                 readonly ipAddress: { readonly column: 'ipAddress' };
+                readonly createdAt: { readonly column: 'createdAt' };
                 readonly expiresAt: { readonly column: 'expiresAt' };
               };
             };

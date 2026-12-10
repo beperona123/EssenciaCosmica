@@ -369,11 +369,14 @@ namespace public {
     refreshTokenHash String
     userAgent        String?
     ipAddress        String?
+    createdAt        TimestampString(3) @default(now())
     expiresAt        TimestampString(3)
     user             User         @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "Session_userId_fkey", index: false)
 
     @@map("Session")
     @@index([refreshTokenHash], map: "Session_refreshTokenHash_key", unique: true)
+    @@index([expiresAt])
+    @@index([userId])
   }
 
   model ConsentLog {

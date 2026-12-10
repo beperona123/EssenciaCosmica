@@ -4,6 +4,7 @@ import { AuthService, registrationNotAuthorizedError } from '@/services/auth.ser
 import { apiHandler } from '@/lib/apiHandler';
 import { validationErrorFromZod } from '@/lib/zodValidationError';
 import { backendRegisterSchema } from '@/schemas/auth.schema';
+import { getClientIp } from '@/lib/getClientIp';
 import { setSessionCookies } from '@/lib/auth/sessionCookie';
 
 export const POST = apiHandler(async (req: NextRequest) => {
@@ -17,7 +18,12 @@ export const POST = apiHandler(async (req: NextRequest) => {
 
   if (!registerToken) throw registrationNotAuthorizedError();
 
-  const { accessToken, refreshToken } = await AuthService.register(data, registerToken);
+  const ip = getClientIp(req);
+  const userAgent = req.headers.get('user-agent');
+  const { accessToken, refreshToken } = await AuthService.register(data, registerToken, {
+    ipAddress: ip,
+    userAgent,
+  });
   
   const cookieStore = await cookies();
   setSessionCookies(cookieStore, { accessToken, refreshToken });

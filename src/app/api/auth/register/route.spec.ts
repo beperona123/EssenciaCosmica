@@ -49,10 +49,13 @@ const VALID_BODY = {
   },
 };
 
-function makeRequest(body: unknown) {
+function makeRequest(body: unknown, headersMap: Record<string, string> = {}) {
+  const lower = Object.fromEntries(
+    Object.entries(headersMap).map(([k, v]) => [k.toLowerCase(), v]),
+  );
   return {
     json: async () => body,
-    headers: { get: () => null },
+    headers: { get: (k: string) => lower[k.toLowerCase()] ?? null },
   } as unknown as Parameters<typeof POST>[0];
 }
 
@@ -85,6 +88,26 @@ describe('POST /api/auth/register (terms acceptance)', () => {
     expect(AuthService.register).toHaveBeenCalledWith(
       expect.objectContaining({ agreeToTerms: true }),
       'reg-token-123',
+      { ipAddress: '127.0.0.1', userAgent: null },
+    );
+  });
+
+  it('forwards client IP and user-agent metadata to AuthService.register', async () => {
+    (AuthService.register as jest.Mock).mockResolvedValueOnce({ accessToken: 'at', refreshToken: 'rt' });
+
+    const res = (await POST(
+      makeRequest(
+        { ...VALID_BODY, agreeToTerms: true },
+        { 'x-forwarded-for': '203.0.113.10', 'user-agent': 'Mozilla/5.0 TestBrowser' },
+      ),
+      { params: Promise.resolve({}) },
+    )) as unknown as MockResponse;
+
+    expect(res.status).toBe(201);
+    expect(AuthService.register).toHaveBeenCalledWith(
+      expect.objectContaining({ agreeToTerms: true }),
+      'reg-token-123',
+      { ipAddress: '203.0.113.10', userAgent: 'Mozilla/5.0 TestBrowser' },
     );
   });
 });

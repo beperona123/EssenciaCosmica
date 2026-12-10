@@ -2,6 +2,7 @@ import { SignJWT, jwtVerify } from 'jose';
 import { redis } from '@/lib/redis';
 import { logError } from '@/lib/log';
 import { InfrastructureError } from '@/lib/errors';
+import { ACCESS_TOKEN_TTL_SECONDS } from '@/lib/auth/sessionConfig';
 
 export type SessionRealm = 'admin' | 'storefront';
 
@@ -26,8 +27,7 @@ function getJwtSecret(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-/** Access tokens live 15 minutes; a revocation only has to outlive them. */
-const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+// Access token TTL comes from `@/lib/auth/sessionConfig`; a revocation only has to outlive it.
 
 /**
  * Redis key holding the instant (epoch seconds, fractional) before which every

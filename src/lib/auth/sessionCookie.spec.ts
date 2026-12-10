@@ -109,6 +109,30 @@ describe('session hint cookie (fix-home-guest-no-server-action)', () => {
     expect(cookieStore.delete).toHaveBeenCalledWith(SESSION_HINT_COOKIE);
   });
 
+  it('setSessionCookies honors custom refreshMaxAge for both refreshToken and hasSession', async () => {
+    const { setSessionCookies, ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, SESSION_HINT_COOKIE, ACCESS_TOKEN_MAX_AGE } =
+      await import('./sessionCookie');
+    const cookieStore = { set: jest.fn() };
+
+    setSessionCookies(cookieStore, { accessToken: 'acc', refreshToken: 'ref', refreshMaxAge: 172_800 });
+
+    expect(cookieStore.set).toHaveBeenCalledWith(
+      ACCESS_TOKEN_COOKIE,
+      'acc',
+      expect.objectContaining({ maxAge: ACCESS_TOKEN_MAX_AGE, httpOnly: true }),
+    );
+    expect(cookieStore.set).toHaveBeenCalledWith(
+      REFRESH_TOKEN_COOKIE,
+      'ref',
+      expect.objectContaining({ maxAge: 172_800, httpOnly: true }),
+    );
+    expect(cookieStore.set).toHaveBeenCalledWith(
+      SESSION_HINT_COOKIE,
+      '1',
+      expect.objectContaining({ maxAge: 172_800, httpOnly: false }),
+    );
+  });
+
   it('hasSessionHint parses cookie strings accurately and handles edge cases', async () => {
     const { hasSessionHint } = await import('./sessionCookie');
     expect(hasSessionHint('hasSession=1')).toBe(true);

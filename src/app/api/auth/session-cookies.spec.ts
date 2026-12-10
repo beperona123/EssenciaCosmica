@@ -90,6 +90,26 @@ describe('session cookies are SameSite=Lax on every issuing route', () => {
     expectLaxSessionCookies();
   });
 
+  it('POST /api/auth/refresh aligns refreshToken and hasSession maxAge to remaining Session.expiresAt', async () => {
+    mockCookieStore.get.mockReturnValue({ value: 'old-refresh' });
+    const { AuthService } = jest.requireMock('@/services/auth.service') as { AuthService: { refreshSession: jest.Mock } };
+    const twoDaysLeft = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    AuthService.refreshSession.mockResolvedValueOnce({
+      accessToken: 'at',
+      refreshToken: 'rt',
+      expiresAt: twoDaysLeft,
+    });
+
+    const res = (await refresh(makeRequest(undefined), { params: Promise.resolve({}) })) as unknown as { status: number };
+
+    expect(res.status).toBe(200);
+    const refreshOpts = mockCookieStore.set.mock.calls[1][2] as { maxAge: number };
+    const hintOpts = mockCookieStore.set.mock.calls[2][2] as { maxAge: number };
+    expect(refreshOpts.maxAge).toBeGreaterThanOrEqual(2 * 24 * 60 * 60 - 5);
+    expect(refreshOpts.maxAge).toBeLessThanOrEqual(2 * 24 * 60 * 60);
+    expect(hintOpts.maxAge).toBe(refreshOpts.maxAge);
+  });
+
   // `session-state-consistency` D4: a grace-window refresh returns no refresh
   // token, and the browser must keep the one the winning refresh set.
   it('POST /api/auth/refresh on the grace path sets only accessToken', async () => {
