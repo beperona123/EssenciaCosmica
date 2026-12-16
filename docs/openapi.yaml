@@ -1,0 +1,4763 @@
+openapi: "3.1.0"
+info:
+  title: "Essência Cósmica — API HTTP"
+  version: "0.1.0"
+  description: "Contrato OpenAPI 3.1 gerado a partir dos schemas Zod v4 e das rotas em `src/app/api/**`. Cobre storefront, checkout/Pix, webhooks, crons e painel administrativo."
+servers:
+  - url: http://localhost:3000
+    description: "Desenvolvimento local (Dev Container)"
+  - url: https://lojaessenciacosmica.com.br
+    description: "Produção"
+tags:
+  - name: "Loja e Catálogo"
+    description: "Produtos públicos e status de lançamento da loja."
+  - name: "Carrinho e Frete"
+    description: "Reservas temporárias de estoque no Redis e cotação de frete."
+  - name: "Autenticação"
+    description: "Cadastro com OTP, login, Google OAuth, refresh e redefinição de senha."
+  - name: "Pedidos e Pix"
+    description: "Cotação, criação, cancelamento, cobrança Pix e downloads fiscais do cliente."
+  - name: "Webhooks e Crons"
+    description: "Callbacks assinados de provedores externos e rotinas agendadas."
+  - name: "Admin — Autenticação"
+    description: "Login administrativo com MFA por OTP e rotação de sessão."
+  - name: "Admin — Operação"
+    description: "Dashboard, monitoramento, configurações, lançamento, tarefas e clientes."
+  - name: "Admin — Catálogo"
+    description: "Gestão de produtos, mídias, categorias, lotes e promoções."
+  - name: "Admin — Pedidos e NF-e"
+    description: "Operação de pedidos, emissão/cancelamento e anexo manual de NF-e."
+  - name: "Admin — Logística"
+    description: "Envios SuperFrete, etiquetas, embalagens e regras de frete por UF."
+  - name: "Sistema e Saúde"
+    description: "Healthchecks, configuração de monitoramento e especificação OpenAPI."
+components:
+  securitySchemes:
+    customerCookieAuth:
+      type: apiKey
+      in: cookie
+      name: access_token
+      description: "JWT HS256 em cookie HttpOnly emitido no login/cadastro do cliente."
+    adminCookieAuth:
+      type: apiKey
+      in: cookie
+      name: admin_access_token
+      description: "JWT HS256 em cookie HttpOnly do realm administrativo (exige MFA + IP allowlist quando configurada)."
+    cronSecretAuth:
+      type: http
+      scheme: bearer
+      description: "Token CRON_SECRET enviado no cabeçalho Authorization: Bearer <CRON_SECRET>."
+    abacatepayWebhookSignature:
+      type: apiKey
+      in: header
+      name: x-webhook-signature
+      description: "Assinatura HMAC + query parameter webhookSecret validados na entrega da AbacatePay."
+    superfreteWebhookSecret:
+      type: apiKey
+      in: header
+      name: x-superfrete-signature
+      description: "Assinatura/segredo validado nas entregas de rastreamento da SuperFrete."
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: "Mensagem de erro amigável em PT-BR."
+        code:
+          description: "Código máquina opcional do erro (ex.: PRICE_CHANGED, OTP_EXPIRED)."
+          type: string
+      required:
+        - error
+      additionalProperties: false
+    GenericOk:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        data: {}
+      additionalProperties: false
+    PaginatedResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            propertyNames:
+              type: string
+            additionalProperties: {}
+        total:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        page:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+      required:
+        - data
+        - total
+        - page
+        - limit
+      additionalProperties: false
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - degraded
+            - error
+        checks:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties:
+            type: string
+      required:
+        - status
+      additionalProperties: false
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          minLength: 1
+          format: email
+          pattern: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+        password:
+          type: string
+          minLength: 1
+      required:
+        - email
+        - password
+      additionalProperties: false
+    RegisterRequest:
+      type: object
+      properties:
+        registerToken:
+          type: string
+        agreeToTerms:
+          type: boolean
+          const: true
+        email:
+          type: string
+          format: email
+          pattern: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+        password:
+          type: string
+          pattern: "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[\\x21-\\x2F\\x3A-\\x40\\x5B-\\x60\\x7B-\\x7E])[\\x21-\\x7E]{8,}$"
+        name:
+          type: string
+          minLength: 2
+        phone:
+          type: string
+          pattern: "^\\(\\d{2}\\)\\s\\d{4,5}-\\d{4}$"
+        cpf:
+          type: string
+          pattern: "^\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}$"
+        address:
+          type: object
+          properties:
+            cep:
+              type: string
+              pattern: "^\\d{5}-\\d{3}$"
+            street:
+              type: string
+              minLength: 1
+              pattern: "^[\\p{L}\\p{N}\\s'’().,ºª°/-]+$"
+            number:
+              type: string
+              minLength: 1
+              pattern: "^[\\p{L}\\p{N}\\s/-]{1,10}$"
+            district:
+              type: string
+              minLength: 1
+              pattern: "^[\\p{L}\\p{N}\\s'’().,ºª°/-]+$"
+            complement:
+              type: string
+            city:
+              type: string
+              minLength: 1
+              pattern: "^[\\p{L}\\p{N}\\s'’().,ºª°/-]+$"
+            state:
+              type: string
+          required:
+            - cep
+            - street
+            - number
+            - district
+            - city
+            - state
+          additionalProperties: false
+      required:
+        - agreeToTerms
+        - email
+        - password
+        - name
+        - phone
+        - cpf
+        - address
+      additionalProperties: false
+    OtpRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          pattern: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+      required:
+        - email
+      additionalProperties: false
+    OtpVerifyRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          pattern: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+      required:
+        - email
+        - code
+      additionalProperties: false
+    ResetPasswordRequest:
+      type: object
+      properties:
+        resetToken:
+          type: string
+          minLength: 1
+        newPassword:
+          type: string
+          minLength: 8
+      required:
+        - resetToken
+        - newPassword
+      additionalProperties: false
+    AdminRequestOtpRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          pattern: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+        password:
+          type: string
+          minLength: 1
+      required:
+        - email
+        - password
+      additionalProperties: false
+    AdminVerifyOtpRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          pattern: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+      required:
+        - email
+        - code
+      additionalProperties: false
+    CartReservationRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              productId:
+                type: string
+                minLength: 1
+              quantity:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+            required:
+              - productId
+              - quantity
+            additionalProperties: false
+      required:
+        - items
+      additionalProperties: false
+    ShippingQuoteRequest:
+      type: object
+      properties:
+        cep:
+          type: string
+          minLength: 8
+          description: "CEP de destino (8 dígitos, com ou sem hífen)."
+        items:
+          minItems: 1
+          type: array
+          items:
+            type: object
+            properties:
+              productId:
+                type: string
+                minLength: 1
+              quantity:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+            required:
+              - productId
+              - quantity
+            additionalProperties: false
+      required:
+        - cep
+        - items
+      additionalProperties: false
+    OrderQuoteRequest:
+      type: object
+      properties:
+        lines:
+          minItems: 1
+          type: array
+          items:
+            type: object
+            properties:
+              productId:
+                type: string
+                minLength: 1
+              quantity:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+            required:
+              - productId
+              - quantity
+            additionalProperties: false
+        couponCodes:
+          default: []
+          type: array
+          items:
+            type: string
+        shippingServiceId:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        cep:
+          type: string
+      required:
+        - lines
+        - couponCodes
+      additionalProperties: false
+    CreateOrderRequest:
+      type: object
+      properties:
+        addressId:
+          type: string
+          minLength: 1
+        couponCodes:
+          default: []
+          type: array
+          items:
+            type: string
+        lines:
+          minItems: 1
+          type: array
+          items:
+            type: object
+            properties:
+              productId:
+                type: string
+                minLength: 1
+              quantity:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+            required:
+              - productId
+              - quantity
+            additionalProperties: false
+        shippingServiceId:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        expectedTotal:
+          type: number
+          minimum: 0
+        cpf:
+          type: string
+      required:
+        - addressId
+        - couponCodes
+        - lines
+        - shippingServiceId
+        - expectedTotal
+      additionalProperties: false
+    ProductCreateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        categoryId:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        subtitle:
+          type: string
+          maxLength: 160
+        ingredients:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        volume:
+          type: string
+          minLength: 1
+          maxLength: 30
+        ritualGuidance:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        netWeight:
+          type: string
+          minLength: 1
+          maxLength: 30
+        aromaNotesJson:
+          minItems: 1
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 60
+              description:
+                type: string
+                minLength: 1
+                maxLength: 200
+            required:
+              - name
+              - description
+            additionalProperties: false
+        ritualPrePhrase:
+          type: string
+          minLength: 1
+          maxLength: 200
+        ritualPhrase:
+          type: string
+          minLength: 1
+          maxLength: 300
+        ritualComplementaryText:
+          type: string
+          minLength: 1
+          maxLength: 500
+        precautions:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        compositionInci:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        weightGrams:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        heightMm:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        widthMm:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        lengthMm:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        ncm:
+          type: string
+          pattern: "^\\d{8}$"
+        cfop:
+          type: string
+          pattern: "^\\d{4}$"
+        originCode:
+          type: integer
+          minimum: 0
+          maximum: 8
+        unidadeComercial:
+          type: string
+          minLength: 1
+          maxLength: 6
+      required:
+        - name
+        - categoryId
+        - description
+        - ingredients
+        - volume
+        - ritualGuidance
+        - netWeight
+        - aromaNotesJson
+        - ritualPrePhrase
+        - ritualPhrase
+        - ritualComplementaryText
+        - precautions
+        - compositionInci
+        - weightGrams
+        - heightMm
+        - widthMm
+        - lengthMm
+        - ncm
+        - cfop
+        - originCode
+        - unidadeComercial
+      additionalProperties: false
+    ProductUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        categoryId:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        subtitle:
+          anyOf:
+            - type: string
+              maxLength: 160
+            - type: "null"
+        ingredients:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        volume:
+          type: string
+          minLength: 1
+          maxLength: 30
+        ritualGuidance:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        netWeight:
+          type: string
+          minLength: 1
+          maxLength: 30
+        aromaNotesJson:
+          minItems: 1
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 60
+              description:
+                type: string
+                minLength: 1
+                maxLength: 200
+            required:
+              - name
+              - description
+            additionalProperties: false
+        ritualPrePhrase:
+          type: string
+          minLength: 1
+          maxLength: 200
+        ritualPhrase:
+          type: string
+          minLength: 1
+          maxLength: 300
+        ritualComplementaryText:
+          type: string
+          minLength: 1
+          maxLength: 500
+        precautions:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        compositionInci:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        weightGrams:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        heightMm:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        widthMm:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        lengthMm:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        ncm:
+          type: string
+          pattern: "^\\d{8}$"
+        cfop:
+          type: string
+          pattern: "^\\d{4}$"
+        originCode:
+          type: integer
+          minimum: 0
+          maximum: 8
+        unidadeComercial:
+          type: string
+          minLength: 1
+          maxLength: 6
+      additionalProperties: false
+    CategoryCreateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          pattern: "^[\\p{L}\\p{N}\\s,.\\-()]*$"
+        sortOrder:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - name
+      additionalProperties: false
+    CategoryUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          pattern: "^[\\p{L}\\p{N}\\s,.\\-()]*$"
+        isActive:
+          type: boolean
+        sortOrder:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      additionalProperties: false
+    ProductMediaCreateRequest:
+      type: object
+      properties:
+        url:
+          anyOf:
+            - type: string
+              format: uri
+            - type: string
+              pattern: "^\\/media\\/[0-9a-f]{64}\\.(jpg|png|webp|gif)$"
+        mediaType:
+          type: string
+          enum:
+            - CATALOG_PHOTO
+            - CATALOG_GIF
+            - CAROUSEL_PHOTO
+        displayOrder:
+          default: 1
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+      required:
+        - url
+        - mediaType
+        - displayOrder
+      additionalProperties: false
+    ProductMediaUpdateRequest:
+      type: object
+      properties:
+        url:
+          anyOf:
+            - type: string
+              format: uri
+            - type: string
+              pattern: "^\\/media\\/[0-9a-f]{64}\\.(jpg|png|webp|gif)$"
+        mediaType:
+          type: string
+          enum:
+            - CATALOG_PHOTO
+            - CATALOG_GIF
+            - CAROUSEL_PHOTO
+        displayOrder:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+      additionalProperties: false
+    BatchMutationRequest:
+      type: object
+      properties:
+        productId:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        price:
+          type: number
+          exclusiveMinimum: 0
+        initialStock:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        status:
+          type: string
+        launchAt:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            - type: "null"
+      required:
+        - productId
+        - name
+        - price
+        - initialStock
+      additionalProperties: false
+    PromotionMutationRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+        type:
+          type: string
+          minLength: 1
+        value:
+          type: number
+          exclusiveMinimum: 0
+        active:
+          type: boolean
+        startsAt:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            - type: "null"
+        endsAt:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            - type: "null"
+        maxRedemptions:
+          anyOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+            - type: "null"
+      required:
+        - code
+        - type
+        - value
+      additionalProperties: false
+    PackagingMutationRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        heightCm:
+          type: number
+          exclusiveMinimum: 0
+        widthCm:
+          type: number
+          exclusiveMinimum: 0
+        lengthCm:
+          type: number
+          exclusiveMinimum: 0
+        weightGrams:
+          type: number
+          minimum: 0
+        active:
+          type: boolean
+      required:
+        - name
+        - heightCm
+        - widthCm
+        - lengthCm
+        - weightGrams
+      additionalProperties: false
+    PackagingOverrideRequest:
+      type: object
+      properties:
+        productId:
+          type: string
+          minLength: 1
+        maxUnits:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+      required:
+        - productId
+        - maxUnits
+      additionalProperties: false
+    ShippingRuleUpdateRequest:
+      type: object
+      properties:
+        price:
+          type: number
+          minimum: 0
+        isActive:
+          type: boolean
+      additionalProperties: false
+    StoreConfigUpdateRequest:
+      type: object
+      properties:
+        cnpj:
+          type: string
+        razaoSocial:
+          type: string
+        inscricaoEstadual:
+          type: string
+        superFreteFromCep:
+          type: string
+        superFretePlatformName:
+          type: string
+        superFreteContactEmail:
+          type: string
+          format: email
+          pattern: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+      additionalProperties: false
+    DispatchExternalRequest:
+      anyOf:
+        - type: object
+          properties:
+            superfreteOrderId:
+              type: string
+              minLength: 1
+          required:
+            - superfreteOrderId
+          additionalProperties: false
+        - type: object
+          properties:
+            carrier:
+              type: string
+              minLength: 1
+            trackingCode:
+              type: string
+              minLength: 1
+          required:
+            - carrier
+            - trackingCode
+          additionalProperties: false
+    ManualNfePatchRequest:
+      type: object
+      properties:
+        xml: {}
+        danfe: {}
+      required:
+        - xml
+        - danfe
+      additionalProperties: false
+    RemotePreviewUnlockRequest:
+      type: object
+      properties:
+        passcode:
+          type: string
+          minLength: 1
+      required:
+        - passcode
+      additionalProperties: false
+paths:
+  /api/openapi.json:
+    get:
+      tags:
+        - "Sistema e Saúde"
+      summary: "Retorna o contrato OpenAPI 3.1 em JSON"
+      description: "Acessível em APP_ENV=dev ou mediante sessão administrativa válida (requireAdmin). Nunca exposto anonimamente em produção."
+      security:
+        - adminCookieAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/health/live:
+    get:
+      tags:
+        - "Sistema e Saúde"
+      summary: "Liveness probe da aplicação"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/HealthResponse"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/health/ready:
+    get:
+      tags:
+        - "Sistema e Saúde"
+      summary: "Readiness probe (PostgreSQL, migrações e Redis)"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/HealthResponse"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "503":
+          description: "Dependência crítica indisponível ou migração pendente."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/monitoring/config:
+    get:
+      tags:
+        - "Sistema e Saúde"
+      summary: "Retorna configuração pública de monitoramento (Sentry DSN sanitizado)"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/store/status:
+    get:
+      tags:
+        - "Loja e Catálogo"
+      summary: "Consulta se a loja está lançada ao público ou em modo Em Breve"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/remote-preview/unlock:
+    post:
+      tags:
+        - "Sistema e Saúde"
+      summary: "Desbloqueia sessão de preview remoto com passcode"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Passcode inválido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Modo remote-preview desativado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RemotePreviewUnlockRequest"
+  /api/products:
+    get:
+      tags:
+        - "Loja e Catálogo"
+      summary: "Lista produtos ativos do storefront"
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: "Filtro textual por nome ou categoria."
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          description: "Slug ou identificador da categoria."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/products/{ref}":
+    get:
+      tags:
+        - "Loja e Catálogo"
+      summary: "Obtém detalhes públicos de um produto por slug ou ID"
+      security: []
+      parameters:
+        - name: ref
+          in: path
+          required: true
+          description: "Identificador `ref` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Produto não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/cart/reservations:
+    get:
+      tags:
+        - "Carrinho e Frete"
+      summary: "Consulta reservas temporárias de estoque do carrinho atual (Redis)"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    put:
+      tags:
+        - "Carrinho e Frete"
+      summary: "Cria ou atualiza reservas temporárias de estoque no Redis"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Estoque insuficiente para um ou mais itens."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CartReservationRequest"
+  /api/shipping/quote:
+    post:
+      tags:
+        - "Carrinho e Frete"
+      summary: "Calcula cotação de frete (SuperFrete com fallback por UF)"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "429":
+          description: "Limite de requisições excedido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ShippingQuoteRequest"
+  /api/auth/login:
+    post:
+      tags:
+        - "Autenticação"
+      summary: "Autentica cliente com e-mail e senha (define cookies HttpOnly)"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Credenciais inválidas."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "429":
+          description: "Muitas tentativas."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/LoginRequest"
+  /api/auth/logout:
+    post:
+      tags:
+        - "Autenticação"
+      summary: "Encerra sessão do cliente e revoga refresh token"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/auth/refresh:
+    post:
+      tags:
+        - "Autenticação"
+      summary: "Rotaciona access e refresh token do cliente"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Refresh token inválido ou expirado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/auth/register-otp:
+    post:
+      tags:
+        - "Autenticação"
+      summary: "Envia código OTP de 6 dígitos para verificação de cadastro"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "409":
+          description: "E-mail já cadastrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "429":
+          description: "Limite de envio excedido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/OtpRequest"
+  /api/auth/verify-otp:
+    post:
+      tags:
+        - "Autenticação"
+      summary: "Valida código OTP de cadastro e emite token temporário de registro"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Código inválido ou expirado (OTP_EXPIRED)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "429":
+          description: "Limite de tentativas excedido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/OtpVerifyRequest"
+  /api/auth/register:
+    post:
+      tags:
+        - "Autenticação"
+      summary: "Conclui cadastro do cliente com dados pessoais e endereço"
+      security: []
+      responses:
+        "201":
+          description: "Conta criada e sessão iniciada."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "409":
+          description: "E-mail ou CPF já cadastrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RegisterRequest"
+  /api/auth/reset-otp:
+    post:
+      tags:
+        - "Autenticação"
+      summary: "Solicita código OTP para redefinição de senha"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "429":
+          description: "Limite de envio excedido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/OtpRequest"
+  /api/auth/reset-verify:
+    post:
+      tags:
+        - "Autenticação"
+      summary: "Valida OTP de redefinição de senha e emite token de troca"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/OtpVerifyRequest"
+  /api/auth/reset-password:
+    post:
+      tags:
+        - "Autenticação"
+      summary: "Redefine a senha do cliente usando o token validado"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ResetPasswordRequest"
+  /api/auth/google:
+    get:
+      tags:
+        - "Autenticação"
+      summary: "Inicia fluxo OAuth 2.0 com Google (redirecionamento)"
+      security: []
+      responses:
+        "307":
+          description: "Redireciona para o consentimento OAuth do Google."
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/auth/google/callback:
+    get:
+      tags:
+        - "Autenticação"
+      summary: "Callback OAuth 2.0 do Google (cria sessão ou redireciona para completar perfil)"
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          description: "Código de autorização retornado pelo Google."
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          description: "Token anti-CSRF de estado OAuth."
+          schema:
+            type: string
+      responses:
+        "302":
+          description: "Redireciona para a loja ou /completar-perfil."
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/orders/quote:
+    post:
+      tags:
+        - "Pedidos e Pix"
+      summary: "Simula totais do pedido no servidor (itens, cupons e frete)"
+      security:
+        - customerCookieAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/OrderQuoteRequest"
+  /api/orders:
+    get:
+      tags:
+        - "Pedidos e Pix"
+      summary: "Lista pedidos do cliente autenticado (paginado)"
+      security:
+        - customerCookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: "Número da página (padrão 1)."
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          description: "Itens por página (padrão 20, máximo 100)."
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PaginatedResponse"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - "Pedidos e Pix"
+      summary: "Cria pedido com recálculo server-side, reserva de estoque e idempotência"
+      security:
+        - customerCookieAuth: []
+      responses:
+        "201":
+          description: "Pedido criado em AWAITING_PAYMENT."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Preço divergente (PRICE_CHANGED) ou estoque insuficiente."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "429":
+          description: "Rate limit excedido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CreateOrderRequest"
+  "/api/orders/{id}":
+    get:
+      tags:
+        - "Pedidos e Pix"
+      summary: "Obtém detalhes completos de um pedido do cliente autenticado"
+      security:
+        - customerCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Pedido não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/orders/{id}/cancel":
+    post:
+      tags:
+        - "Pedidos e Pix"
+      summary: "Cancela pedido do cliente quando elegível"
+      security:
+        - customerCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Pedido não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Status atual não permite cancelamento."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/orders/{id}/pix":
+    post:
+      tags:
+        - "Pedidos e Pix"
+      summary: "Gera ou recupera cobrança Pix (QR Code e copia-e-cola) via AbacatePay"
+      security:
+        - customerCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Pedido não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Pedido não está aguardando pagamento."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/orders/{id}/pix/simulate":
+    post:
+      tags:
+        - "Pedidos e Pix"
+      summary: "Simula pagamento Pix no sandbox da AbacatePay (bloqueado em produção)"
+      security:
+        - customerCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "202":
+          description: "Simulação enviada ao sandbox; confirmação ocorre via webhook."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Bloqueado em APP_ENV=production."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Pedido ou cobrança não encontrada."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/orders/{id}/danfe":
+    get:
+      tags:
+        - "Pedidos e Pix"
+      summary: "Baixa o PDF da DANFE da NF-e autorizada do pedido"
+      security:
+        - customerCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Pedido ou DANFE indisponível."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/orders/{id}/xml":
+    get:
+      tags:
+        - "Pedidos e Pix"
+      summary: "Baixa o XML autorizado da NF-e do pedido"
+      security:
+        - customerCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/xml:
+              schema:
+                type: string
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Pedido ou XML indisponível."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/webhooks/payment-confirmation:
+    post:
+      tags:
+        - "Webhooks e Crons"
+      summary: "Recebe confirmação idempotente de pagamento Pix da AbacatePay"
+      security:
+        - abacatepayWebhookSignature: []
+      parameters:
+        - name: webhookSecret
+          in: query
+          required: true
+          description: "Segredo de webhook configurado na AbacatePay."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Segredo ou assinatura do chamador inválido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/webhooks/superfrete:
+    post:
+      tags:
+        - "Webhooks e Crons"
+      summary: "Recebe eventos de rastreamento de envio da SuperFrete"
+      security:
+        - superfreteWebhookSecret: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Segredo ou assinatura do chamador inválido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/cron/batch-launch-sweep:
+    get:
+      tags:
+        - "Webhooks e Crons"
+      summary: "Promove lotes agendados (PRE_SALE -> ACTIVE) no horário de lançamento"
+      security:
+        - cronSecretAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Segredo ou assinatura do chamador inválido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/cron/nfe-reconcile:
+    get:
+      tags:
+        - "Webhooks e Crons"
+      summary: "Reconcilia NF-es pendentes ou presas na SEFAZ/Dados Jah"
+      security:
+        - cronSecretAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Segredo ou assinatura do chamador inválido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/cron/shipment-reconcile:
+    get:
+      tags:
+        - "Webhooks e Crons"
+      summary: "Reconcilia status de rastreamento de envios na SuperFrete"
+      security:
+        - cronSecretAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Segredo ou assinatura do chamador inválido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/cron/session-cleanup:
+    get:
+      tags:
+        - "Webhooks e Crons"
+      summary: "Remove sessões e registros transitórios expirados"
+      security:
+        - cronSecretAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Segredo ou assinatura do chamador inválido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/auth/request-otp:
+    post:
+      tags:
+        - "Admin — Autenticação"
+      summary: "Valida credenciais do administrador e envia código OTP de MFA por e-mail"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Credenciais inválidas."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "IP fora da allowlist."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "429":
+          description: "Muitas tentativas."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/AdminRequestOtpRequest"
+  /api/admin/auth/verify-otp:
+    post:
+      tags:
+        - "Admin — Autenticação"
+      summary: "Valida código OTP de MFA e inicia sessão administrativa"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Código inválido ou expirado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "IP fora da allowlist."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/AdminVerifyOtpRequest"
+  /api/admin/auth/refresh:
+    post:
+      tags:
+        - "Admin — Autenticação"
+      summary: "Rotaciona access e refresh token da sessão administrativa"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Refresh token admin inválido."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/auth/logout:
+    post:
+      tags:
+        - "Admin — Autenticação"
+      summary: "Encerra sessão administrativa e revoga refresh token"
+      security: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/dashboard:
+    get:
+      tags:
+        - "Admin — Operação"
+      summary: "Retorna métricas de período, alertas e pedidos recentes do painel"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: days
+          in: query
+          required: false
+          description: "Janela de dias para métricas (ex.: 7, 30)."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/monitoring/sentry-check:
+    get:
+      tags:
+        - "Admin — Operação"
+      summary: "Dispara evento de teste (check:true) para validar integração com Sentry"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          description: "Tipo do teste: exception ou message."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/config:
+    get:
+      tags:
+        - "Admin — Operação"
+      summary: "Lê configuração fiscal e logística da loja (StoreConfig)"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - "Admin — Operação"
+      summary: "Atualiza configuração fiscal e logística da loja (StoreConfig)"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/StoreConfigUpdateRequest"
+  /api/admin/store/launch:
+    get:
+      tags:
+        - "Admin — Operação"
+      summary: "Consulta prontidão de pré-lançamento e status público da loja"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - "Admin — Operação"
+      summary: "Ativa ou reverte o lançamento público da loja"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Critérios obrigatórios de pré-lançamento não atendidos."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/tasks:
+    get:
+      tags:
+        - "Admin — Operação"
+      summary: "Lista tarefas operacionais pendentes/resolvidas do admin"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: "Número da página (padrão 1)."
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          description: "Itens por página (padrão 20, máximo 100)."
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PaginatedResponse"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/tasks/{id}":
+    patch:
+      tags:
+        - "Admin — Operação"
+      summary: "Atualiza status ou notas de uma tarefa operacional"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Tarefa não encontrada."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/users:
+    get:
+      tags:
+        - "Admin — Operação"
+      summary: "Lista clientes cadastrados (paginado e filtrável)"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: "Número da página (padrão 1)."
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          description: "Itens por página (padrão 20, máximo 100)."
+          schema:
+            type: integer
+        - name: q
+          in: query
+          required: false
+          description: "Filtro por nome ou e-mail."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PaginatedResponse"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/users/{id}":
+    get:
+      tags:
+        - "Admin — Operação"
+      summary: "Obtém detalhes, endereços e histórico de pedidos de um cliente"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Usuário não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/products:
+    get:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Lista produtos do catálogo administrativo (paginado e filtrável)"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: "Número da página (padrão 1)."
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          description: "Itens por página (padrão 20, máximo 100)."
+          schema:
+            type: integer
+        - name: q
+          in: query
+          required: false
+          description: "Filtro por nome do produto ou categoria."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PaginatedResponse"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Cria novo produto no catálogo"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "201":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProductCreateRequest"
+  "/api/admin/products/{id}":
+    get:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Obtém detalhes completos de um produto"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Produto não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Atualiza dados descritivos, físicos ou fiscais de um produto"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Produto não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProductUpdateRequest"
+    delete:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Remove produto quando não possui pedidos vinculados"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Produto não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Produto possui vínculos ativos."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/products/{id}/media":
+    get:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Lista mídias cadastradas para o produto"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Registra nova mídia associada ao produto"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "201":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProductMediaCreateRequest"
+  "/api/admin/products/{id}/media/upload":
+    post:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Faz upload de arquivo de imagem/GIF do produto para R2/S3"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "201":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+  "/api/admin/products/{id}/media/{mediaId}":
+    patch:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Atualiza posição, papel ou metadados de uma mídia do produto"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+        - name: mediaId
+          in: path
+          required: true
+          description: "Identificador `mediaId` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Mídia não encontrada."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProductMediaUpdateRequest"
+    delete:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Remove mídia do produto e do storage"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+        - name: mediaId
+          in: path
+          required: true
+          description: "Identificador `mediaId` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Mídia não encontrada."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/categories:
+    get:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Lista categorias de produtos"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Cria nova categoria de produtos"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "201":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CategoryCreateRequest"
+  "/api/admin/categories/{id}":
+    patch:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Atualiza nome ou status ativo de uma categoria"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Categoria não encontrada."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CategoryUpdateRequest"
+  /api/admin/batches:
+    get:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Lista lotes de produção e estoque (paginado)"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: "Número da página (padrão 1)."
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          description: "Itens por página (padrão 20, máximo 100)."
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PaginatedResponse"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Cria novo lote de produto com preço, estoque e agendamento"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "201":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/BatchMutationRequest"
+  "/api/admin/batches/{id}":
+    get:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Obtém detalhes de um lote"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Lote não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Atualiza preço, estoque, datas ou status de um lote"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Lote não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/BatchMutationRequest"
+    delete:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Remove lote quando elegível"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Lote não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Lote já possui pedidos."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/promotions:
+    get:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Lista cupons e promoções (paginado)"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: "Número da página (padrão 1)."
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          description: "Itens por página (padrão 20, máximo 100)."
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PaginatedResponse"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Cria nova promoção ou cupom de desconto"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "201":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/PromotionMutationRequest"
+  "/api/admin/promotions/{id}":
+    get:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Obtém detalhes de uma promoção"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Promoção não encontrada."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Atualiza regras ou validade de uma promoção"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Promoção não encontrada."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/PromotionMutationRequest"
+    delete:
+      tags:
+        - "Admin — Catálogo"
+      summary: "Remove promoção"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Promoção não encontrada."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/orders:
+    get:
+      tags:
+        - "Admin — Pedidos e NF-e"
+      summary: "Lista todos os pedidos da loja (paginado e filtrável por status/busca)"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: "Número da página (padrão 1)."
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          description: "Itens por página (padrão 20, máximo 100)."
+          schema:
+            type: integer
+        - name: status
+          in: query
+          required: false
+          description: "Filtro por status do pedido."
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: "Busca por código do pedido ou cliente."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PaginatedResponse"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/orders/{id}":
+    get:
+      tags:
+        - "Admin — Pedidos e NF-e"
+      summary: "Obtém visão completa do pedido (itens, pagamento, envio, NF-e e histórico)"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Pedido não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - "Admin — Pedidos e NF-e"
+      summary: "Avança ou ajusta status do pedido conforme máquina de estados"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Pedido não encontrado."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Transição de status inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/orders/{id}/dispatch-external":
+    post:
+      tags:
+        - "Admin — Pedidos e NF-e"
+      summary: "Registra despacho externo/manual do pedido com código de rastreio"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/DispatchExternalRequest"
+  "/api/admin/orders/{id}/recreate":
+    post:
+      tags:
+        - "Admin — Pedidos e NF-e"
+      summary: "Recria pedido a partir de um pedido expirado ou cancelado"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/orders/{id}/reprocess":
+    post:
+      tags:
+        - "Admin — Pedidos e NF-e"
+      summary: "Reprocessa orquestração de fulfilment (NF-e / envio) do pedido"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/nfe:
+    get:
+      tags:
+        - "Admin — Pedidos e NF-e"
+      summary: "Lista documentos fiscais (NF-e) com filtros de status e busca"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: "Número da página (padrão 1)."
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          description: "Itens por página (padrão 20, máximo 100)."
+          schema:
+            type: integer
+        - name: status
+          in: query
+          required: false
+          description: "Filtro por status fiscal."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PaginatedResponse"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/orders/{id}/nfe":
+    post:
+      tags:
+        - "Admin — Pedidos e NF-e"
+      summary: "Emite ou reemite NF-e modelo 55 para o pedido via Dados Jah"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+        - "Admin — Pedidos e NF-e"
+      summary: "Cancela NF-e autorizada do pedido"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/orders/{id}/nfe/manual":
+    post:
+      tags:
+        - "Admin — Pedidos e NF-e"
+      summary: "Anexa manualmente XML/DANFE emitidos fora da automação"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "201":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+    put:
+      tags:
+        - "Admin — Pedidos e NF-e"
+      summary: "Atualiza metadados ou substitui anexo manual de NF-e"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ManualNfePatchRequest"
+  "/api/admin/orders/{id}/nfe/download":
+    get:
+      tags:
+        - "Admin — Pedidos e NF-e"
+      summary: "Baixa XML ou DANFE descriptografado da NF-e do pedido"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+        - name: type
+          in: query
+          required: false
+          description: "Formato desejado: xml ou danfe."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/shipments/dispatch:
+    post:
+      tags:
+        - "Admin — Logística"
+      summary: "Compra etiqueta e despacha envios selecionados via SuperFrete"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/shipments/{id}/confirm-packaging":
+    post:
+      tags:
+        - "Admin — Logística"
+      summary: "Confirma embalagem pronta para expedição"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/shipments/{id}/packages/{packageId}":
+    patch:
+      tags:
+        - "Admin — Logística"
+      summary: "Ajusta dimensões ou embalagem de um volume do envio"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+        - name: packageId
+          in: path
+          required: true
+          description: "Identificador `packageId` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/shipments/{id}/print":
+    post:
+      tags:
+        - "Admin — Logística"
+      summary: "Gera link/arquivo de impressão da etiqueta SuperFrete"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/shipments/{id}/simulate-tracking":
+    post:
+      tags:
+        - "Admin — Logística"
+      summary: "Simula avanço de rastreamento em sandbox/dev (bloqueado em produção)"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Bloqueado em APP_ENV=production."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/packaging:
+    get:
+      tags:
+        - "Admin — Logística"
+      summary: "Lista catálogo de embalagens/caixas"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - "Admin — Logística"
+      summary: "Cria nova opção de embalagem"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "201":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/PackagingMutationRequest"
+  "/api/admin/packaging/{id}":
+    get:
+      tags:
+        - "Admin — Logística"
+      summary: "Obtém detalhes de uma embalagem e seus overrides por produto"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Embalagem não encontrada."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - "Admin — Logística"
+      summary: "Atualiza dimensões, peso ou status de uma embalagem"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/PackagingMutationRequest"
+    delete:
+      tags:
+        - "Admin — Logística"
+      summary: "Remove opção de embalagem"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/packaging/{id}/overrides":
+    post:
+      tags:
+        - "Admin — Logística"
+      summary: "Adiciona override de capacidade de um produto na embalagem"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "201":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/PackagingOverrideRequest"
+  "/api/admin/packaging/{id}/overrides/{overrideId}":
+    patch:
+      tags:
+        - "Admin — Logística"
+      summary: "Atualiza override de capacidade de produto na embalagem"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+        - name: overrideId
+          in: path
+          required: true
+          description: "Identificador `overrideId` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/PackagingOverrideRequest"
+    delete:
+      tags:
+        - "Admin — Logística"
+      summary: "Remove override de capacidade de produto na embalagem"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+        - name: overrideId
+          in: path
+          required: true
+          description: "Identificador `overrideId` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  /api/admin/shipping:
+    get:
+      tags:
+        - "Admin — Logística"
+      summary: "Lista regras de frete de contingência por UF"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - "Admin — Logística"
+      summary: "Atualiza regras de frete de contingência em lote"
+      security:
+        - adminCookieAuth: []
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/admin/shipping/{id}":
+    patch:
+      tags:
+        - "Admin — Logística"
+      summary: "Atualiza regra de frete de contingência de uma UF específica"
+      security:
+        - adminCookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: "Identificador `id` do recurso."
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Operação concluída com sucesso."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GenericOk"
+        "400":
+          description: "Requisição inválida ou falha de validação Zod."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Sessão ausente, expirada ou inválida."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Acesso negado (perfil não administrador ou IP fora da allowlist)."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        "404":
+          description: "Regra de frete não encontrada."
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ShippingRuleUpdateRequest"

@@ -29,14 +29,14 @@
 
 ## Architecture
 
-<p align="center"><img src="docs/architecture/architecture.svg" alt="Essência Cósmica architecture: Cloudflare edge and R2 media in front of stateless Next.js replicas on Railway with Postgres, Redis, cron jobs, and external Brazilian commerce integrations" width="100%"></p>
+<p align="center"><img src="docs/architecture.svg" alt="Essência Cósmica architecture: Cloudflare edge and R2 media in front of stateless Next.js replicas on Railway with Postgres, Redis, cron jobs, and external Brazilian commerce integrations" width="100%"></p>
 
 - **Single full-stack app:** Next.js 16 (App Router) serves pages, Route Handlers (`src/app/api/`), and Server Actions (`src/actions/`). All business logic lives in `src/services/`.
 - **Stateless replicas:** Cache, rate limits, and cart stock reservations live in Redis; transactional state lives in PostgreSQL using a contract-first schema (Prisma 8 / Prisma Next).
 - **Edge & media:** Cloudflare handles DNS, TLS, WAF, and serves product media from R2. Personal API responses are explicitly marked `private, no-store`.
 - **Idempotent integrations:** Payment and shipping webhooks verify signatures/tokens and safely handle duplicate or out-of-order deliveries, backed by periodic reconciliation crons.
 
-See [docs/architecture/SYSTEM_ARCHITECTURE.md](docs/architecture/SYSTEM_ARCHITECTURE.md) for the full technical overview.
+See [docs/arquitetura.md](docs/arquitetura.md) for the full technical overview ([documentation index](docs/README.md) · [OpenAPI 3.1](docs/openapi.yaml)).
 
 ## Tech Stack
 

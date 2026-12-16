@@ -1,30 +1,24 @@
-# Documentation Index
+# Documentação Técnica — Essência Cósmica
 
-## Public Documentation
+Índice da documentação técnica viva do repositório (padronizada em PT-BR, com exceções públicas intencionais em inglês na raiz).
 
-Documentation intended for visitors, contributors, and public readers:
+## Documentação Principal
 
-| Document | Purpose |
+| Documento | Conteúdo |
 |---|---|
-| [README.md](../README.md) | Project overview, architecture, local quick-start, and tests (English) |
-| [README.pt-BR.md](../README.pt-BR.md) | Visão geral do projeto, arquitetura, início rápido e testes (Português) |
-| [CONTRIBUTING.md](../CONTRIBUTING.md) | Architecture rules, testing standards, PR flow, and AI contribution guidelines |
-| [SECURITY.md](../SECURITY.md) | Responsible vulnerability disclosure and high-level security controls |
-| [LICENSE](../LICENSE) | PolyForm Noncommercial License 1.0.0 |
-| [ai-workflow.md](ai-workflow.md) | How the project is engineered with AI assistance under human review |
-| [architecture/SYSTEM_ARCHITECTURE.md](architecture/SYSTEM_ARCHITECTURE.md) | System architecture overview and component diagram (`architecture.svg`) |
-| [SETUP.md](SETUP.md) | Dev container and local environment setup |
+| [README.md](../README.md) | Visão geral do produto, stack, início rápido local e testes (Inglês) |
+| [README.pt-BR.md](../README.pt-BR.md) | Visão geral do produto, stack, início rápido local e testes (Português) |
+| [CONTRIBUTING.md](../CONTRIBUTING.md) | Fronteiras arquiteturais, convenções de código, testes e fluxo de PR (Inglês) |
+| [SECURITY.md](../SECURITY.md) | Política de divulgação responsável e controles de segurança (Inglês) |
+| [LICENSE](../LICENSE) | Licença PolyForm Noncommercial 1.0.0 |
+| [ai-workflow.md](ai-workflow.md) | Fluxo de engenharia assistida por IA sob revisão humana (Inglês) |
 
-## Internal (Not Part of the Public Export)
+## Referência Técnica (`docs/`)
 
-Working documents kept only in the private repository:
-
-| Folder | Purpose |
+| Documento | O que cobre |
 |---|---|
-| `board/` | MVP launch board, schedule, and post-launch backlog |
-| `qa/` | Manual QA reports, checkups, and internal security audit logs |
-| `orchestration/` | Internal multi-agent orchestration notes and plans |
-| `handoff/` & `pending/` | Session handoffs and pending operational checklists |
-| `fiscal/nfe-samples/` | Local test NF-e samples (untracked) |
-| `PRODUCTION_PLATFORM.md` | Private production platform runbook |
-| `legacy/` | Historical notes for the archived Tarot 3D experience (`archive/tarot`) |
+| [arquitetura.md](arquitetura.md) | Topologia de produção e staging (Cloudflare + Railway + R2), arquitetura full-stack Next.js 16, camadas, modos `APP_ENV` e pipeline real de CI/CD |
+| [dados.md](dados.md) | Modelo de dados PostgreSQL (28 modelos em `src/prisma/contract.prisma`), fluxo Prisma 8 contract-first, migrações e uso do Redis |
+| [sistemas.md](sistemas.md) | Subsistemas críticos: autenticação e MFA admin, reservas de estoque, checkout/Pix, frete/embalagens, emissão de NF-e, e-mail transacional e crons |
+| [setup.md](setup.md) | Configuração do ambiente local com Dev Container, variáveis `.env`, banco, seed e integração com T3 Code |
+| [openapi.yaml](openapi.yaml) | Contrato OpenAPI 3.1 gerado a partir dos schemas Zod v4 para todas as rotas de `src/app/api/**` (também navegável no Swagger UI em `/admin/api-docs`) |

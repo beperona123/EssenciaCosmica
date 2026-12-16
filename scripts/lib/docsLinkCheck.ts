@@ -6,6 +6,11 @@ export const PUBLIC_DOCS = [
   'README.pt-BR.md',
   'CONTRIBUTING.md',
   'SECURITY.md',
+  'docs/README.md',
+  'docs/arquitetura.md',
+  'docs/dados.md',
+  'docs/sistemas.md',
+  'docs/setup.md',
   'docs/ai-workflow.md',
 ] as const;
 
