@@ -1,10 +1,6 @@
 import { ValidationError } from './errors';
 
-/**
- * Reads a multipart body into a `FormData`, never buffering more than `maxBytes`
- * (product-media-cdn D4): a declared `content-length` over the cap is refused before
- * reading, and a body that streams past it is cut off with the same error.
- */
+// Lê multipart sem bufferizar acima de maxBytes, barrando tanto content-length declarado quanto stream excedente
 export async function readCappedFormData(req: Request, maxBytes: number, tooLargeMessage: string): Promise<FormData> {
   const declared = Number(req.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > maxBytes) throw new ValidationError(tooLargeMessage);

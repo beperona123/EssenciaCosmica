@@ -8,15 +8,8 @@ import { isStoreLaunched } from '@/services/config/store-config.service';
 import { db } from '@/prisma/db';
 
 /**
- * Reads and verifies the adminAccessToken cookie on an incoming request.
- * Throws AuthenticationError (HTTP 401, code `TOKEN_EXPIRED`) when no admin token is present
- * or it is invalid / expired / blocklisted / not admin audience: the admin HTTP client
- * refreshes the session once and retries (fix-admin-session-api-refresh).
- * Throws AuthorizationError (HTTP 403) when the request's IP is not in ADMIN_IP_ALLOWLIST,
- * or the decoded role or the account's stored role is not ADMIN (or the account is gone):
- * refreshing cannot fix those.
- * This check applies identically in every environment — no NODE_ENV bypass
- * ever returns a synthetic admin identity.
+ * Valida IP em `ADMIN_IP_ALLOWLIST`, cookie `adminAccessToken` e role atual no banco em qualquer ambiente.
+ * Lança `AuthenticationError` (401 `TOKEN_EXPIRED`) para acionar refresh automático no cliente admin e `AuthorizationError` (403) para IP ou role inválidos.
  */
 export async function requireAdmin(req: NextRequest): Promise<{ userId: string }> {
   if (!isAllowedAdminIp(getClientIp(req))) {
@@ -46,22 +39,12 @@ export async function requireAdmin(req: NextRequest): Promise<{ userId: string }
   return { userId: payload.userId };
 }
 
-/**
- * The token's role is what it was at sign-in: a demoted or deleted admin, or a
- * token signed with a leaked secret, must not pass on it alone
- * (`admin-auth-mfa` "Admin requests re-check the account's role").
- */
+// Revalida a role no banco para impedir acesso de admin rebaixado ou removido com token ainda válido
 async function isAdminAccount(userId: string): Promise<boolean> {
   const account = await db.orm.public.User.where({ id: userId }).select('role').first();
   return account?.role === 'ADMIN';
 }
 
-/**
- * Asserts that the store is launched before allowing public access to storefront APIs.
- * If the store is not yet launched, only requests from an allowlisted admin IP or carrying
- * a valid admin session are permitted through; all other requests are rejected with
- * AuthorizationError.
- */
 export async function assertStoreLaunched(req: NextRequest): Promise<void> {
   if (isAllowedAdminIp(getClientIp(req))) {
     return;
@@ -75,7 +58,7 @@ export async function assertStoreLaunched(req: NextRequest): Promise<void> {
         return;
       }
     } catch {
-      // not a valid admin token, proceed to check store status
+      // Token admin inválido segue para a checagem de lançamento da loja
     }
   }
 

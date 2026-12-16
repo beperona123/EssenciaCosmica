@@ -5,17 +5,12 @@ import { db } from '@/prisma/db';
 import { ConflictError, ValidationError } from '@/lib/errors';
 import { isUniqueViolation } from '@/lib/isUniqueViolation';
 
-/** Stored idempotency keys and responses expire 24 hours after creation. */
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
 const CLIENT_SCOPE = 'api';
 const uuidSchema = z.string().uuid();
 
-/**
- * Deterministic JSON serialization with object keys sorted lexicographically.
- * Ensures two semantically identical payloads hash to the same digest even if
- * JSON property order differs.
- */
+// Ordena chaves para payloads semanticamente iguais gerarem o mesmo hash independente da ordem no JSON
 export function canonicalizeJson(value: unknown): string {
   if (value === null || typeof value !== 'object') {
     return JSON.stringify(value);
@@ -29,10 +24,6 @@ export function canonicalizeJson(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalizeJson(v)}`).join(',')}}`;
 }
 
-/**
- * SHA-256 hex digest binding an idempotency key to both the endpoint name and
- * the canonical non-PII request fingerprint.
- */
 export function hashIdempotencyRequest(endpoint: string, fingerprint: unknown): string {
   return crypto
     .createHash('sha256')
@@ -61,15 +52,9 @@ async function purgeExpiredKeys(): Promise<void> {
 }
 
 /**
- * Enforces client `Idempotency-Key` semantics (`request-idempotency` spec):
- * - No header → runs `handler()` directly, preserving existing behavior.
- * - Malformed header (non-UUID) → 400 `ValidationError`, nothing written.
- * - Same `(userId, key)` + same `(endpoint, fingerprint)`:
- *   - `COMPLETED` → replays stored status/body with `Idempotency-Replayed: true`.
- *   - `IN_PROGRESS` → 409 `IDEMPOTENCY_IN_PROGRESS` with `Retry-After`.
- * - Same `(userId, key)` + different body or endpoint → 409 `IDEMPOTENCY_KEY_REUSED`.
- * - Non-2xx or thrown error → deletes the `IN_PROGRESS` row so the client can retry.
- * - Expired keys (> 24 h) are purged lazily and treated as new.
+ * Aplica semântica de `Idempotency-Key` (UUID opcional por `(userId, key)`):
+ * repete respostas `COMPLETED` com `Idempotency-Replayed: true`, retorna 409 em `IN_PROGRESS` ou reuso com payload diferente,
+ * e remove o registro `IN_PROGRESS` em erros/non-2xx para liberar retentativa.
  */
 export async function withIdempotency(
   req: NextRequest,
@@ -92,8 +77,7 @@ export async function withIdempotency(
 
   const requestHash = hashIdempotencyRequest(endpoint, fingerprint);
 
-  // Lazy purge keeps expired keys from accumulating and ensures an expired
-  // key is treated as brand new on the next claim.
+  // Expurgo sob demanda evita acúmulo e permite reutilizar chaves expiradas como novas
   await purgeExpiredKeys();
 
   let rowId: string | null = null;
@@ -126,7 +110,7 @@ export async function withIdempotency(
     }).first();
 
     if (!existing) {
-      // Previous attempt failed and released its claim; retry claiming.
+      // Tentativa concorrente falhou e liberou o registro; retenta o claim
       continue;
     }
 

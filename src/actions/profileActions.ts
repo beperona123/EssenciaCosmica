@@ -23,15 +23,8 @@ import { formatCpf } from '@/lib/cpf';
 import { logError } from '@/lib/log';
 
 /**
- * A credential change refused every access token issued before it, this
- * device's included; its refresh session was kept, so a fresh access token
- * keeps it signed in. A device whose refresh cookie matched no session had none
- * to keep, and gets no fresh token.
- *
- * The change has already committed when this runs, so a failure here is logged
- * and reported to the error tracker, but not surfaced to the buyer: the buyer
- * would otherwise retry a change that is done (a spent code, an old password
- * that no longer matches) and only has to sign in again.
+ * Reemite o access token deste dispositivo após troca de credencial que revogou os tokens anteriores, mantendo apenas a sessão cujo refresh sobreviveu.
+ * Falhas são apenas logadas e reportadas porque a alteração já foi commitada e retentar falharia com senha antiga ou código já gasto.
  */
 async function keepThisDeviceSignedIn(userId: string, refreshToken: string | undefined): Promise<void> {
   try {
@@ -45,11 +38,6 @@ async function keepThisDeviceSignedIn(userId: string, refreshToken: string | und
   }
 }
 
-/**
- * Reads the signed-in user's own personal fields for the profile form. The JWT
- * payload only carries `firstName`/`role`, so the full name / phone / cpf / email
- * come from the `User` row.
- */
 export async function getProfileAction(): Promise<
   | { data: { firstName: string; lastName: string; email: string; phone: string; cpf: string } }
   | { error: string }
@@ -85,7 +73,6 @@ export async function updatePersonalDataAction(data: { name: string; phone: stri
       throw new AuthenticationError('Não autenticado');
     }
 
-    // Validações com Zod
     const parseResult = updatePersonalDataSchema.safeParse(data);
     if (!parseResult.success) {
       throw validationErrorFromZod(parseResult.error);
@@ -132,10 +119,6 @@ export async function changePasswordAction(oldPassword: string, newPassword: str
   }
 }
 
-/**
- * Step 1 of the password change (`profile-security-password-flow` S1): checks
- * the current password only, so a wrong one keeps the buyer on step 1.
- */
 export async function verifyCurrentPasswordAction(currentPassword: string) {
   try {
     const user = await getUserAction();
@@ -153,11 +136,7 @@ export async function verifyCurrentPasswordAction(currentPassword: string) {
   }
 }
 
-/**
- * Step 1 of the e-mail change: checks the current password and sends a code to
- * the new address (profile "Change the account e-mail"). The answer is the same
- * whether or not that address already has an account.
- */
+// Retorna sempre sucesso mesmo se o novo e-mail já tiver conta para evitar enumeração
 export async function requestEmailChangeAction(data: { currentPassword: string; newEmail: string }) {
   try {
     const user = await getUserAction();
@@ -182,10 +161,6 @@ export async function requestEmailChangeAction(data: { currentPassword: string; 
   }
 }
 
-/**
- * Step 2: the code sent to the new address replaces the account e-mail. The
- * session carries the user id, not the e-mail, so the buyer stays signed in.
- */
 export async function confirmEmailChangeAction(data: { code: string }) {
   try {
     const user = await getUserAction();
@@ -216,27 +191,18 @@ export async function completeProfileAction(data: { cpf: string; phone: string; 
       throw new AuthenticationError('Não autenticado');
     }
 
-    // Same schema as the /completar-perfil form, so a direct call can't store
-    // data the form would refuse (complete-profile-page-redesign D2), and
-    // nothing is saved without the terms acceptance (auth-terms-and-entry-fixes).
     const parsed = completeProfileSchema.safeParse({ cpf: data?.cpf, phone: data?.phone, ...data?.address, agreeToTerms: data?.agreeToTerms });
     if (!parsed.success) {
       throw validationErrorFromZod(parsed.error);
     }
     const details = parsed.data;
 
-    // Before any write: a CEP rejection must not leave cpf/phone saved
-    // without an address (address-cep-autofill D3).
+    // Valida CEP antes de persistir para não salvar CPF/telefone sem endereço
     const cepMatch = await AddressService.assertMatchesCep({ cep: details.cep, city: details.city, state: details.state });
 
     await ProfileService.completeProfile(user.userId, { ...details, ibge: cepMatch?.ibge ?? null });
 
-    // Reissue the access token now that cpf/phone/address are all on file, so
-    // the `/carrinho` edge gate (which reads the JWT only) sees the profile as
-    // complete on the very next request instead of waiting out the old
-    // token's 15-minute window (design D4). No refresh-token rotation, no new
-    // Session row — this is a claim update on an already-valid session. A
-    // session a credential change ended meanwhile gets no fresh token.
+    // Reemite o JWT sem rotacionar o refresh token para o gate de /carrinho enxergar o perfil completo de imediato
     const cookieStore = await cookies();
     const accessToken = await AuthService.reissueAccessToken(user.userId, cookieStore.get(REFRESH_TOKEN_COOKIE)?.value);
     if (accessToken) {

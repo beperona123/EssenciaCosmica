@@ -1,13 +1,7 @@
 import { format } from 'date-fns';
 import { db } from '@/prisma/db';
 
-/**
- * Analytics aggregates for the admin dashboard that the `db.orm` query builder
- * cannot express — `date_trunc` bucketing and multi-table `GROUP BY` / `LIMIT`
- * rollups. Kept here, behind a service, rather than inline in the route: see
- * `openspec/specs/admin-data-access/spec.md`. Every request-derived value is a
- * bound parameter in the `db.raw.sql` tagged template.
- */
+// Agregações do dashboard em SQL parametrizado porque db.orm não expressa date_trunc nem GROUP BY multi-tabela
 
 export interface DashboardDateRange {
   readonly start: Date;
@@ -17,7 +11,7 @@ export interface DashboardDateRange {
 export type DashboardBucket = 'day' | 'week';
 
 export interface SalesBucketRow {
-  /** Raw `date_trunc(...)::text` bucket start, e.g. `2026-09-01 00:00:00`. */
+  // Início bruto do bucket retornado por date_trunc(...)::text (ex.: 2026-09-01 00:00:00)
   readonly bucket: string;
   readonly revenue: number;
   readonly orders: number;
@@ -32,7 +26,6 @@ export interface TopProductRow {
 
 const pgStamp = (d: Date) => format(d, 'yyyy-MM-dd HH:mm:ss');
 
-/** Total units on non-`AWAITING_PAYMENT` orders in the range. */
 export async function unitsSoldInRange({ start, end }: DashboardDateRange): Promise<number> {
   const plan = db.raw.sql`
     SELECT COALESCE(SUM(oi.quantity), 0)::int AS units
@@ -47,7 +40,6 @@ export async function unitsSoldInRange({ start, end }: DashboardDateRange): Prom
   return Number(rows[0]?.units ?? 0);
 }
 
-/** Revenue (paid only) and order count per `date_trunc` bucket, ascending. */
 export async function salesByBucket(
   { start, end }: DashboardDateRange,
   bucket: DashboardBucket,
@@ -68,7 +60,6 @@ export async function salesByBucket(
   return rows.map((r) => ({ bucket: r.bucket, revenue: Number(r.revenue), orders: r.orders }));
 }
 
-/** Top 5 products by units on non-`AWAITING_PAYMENT` orders in the range. */
 export async function topProductsInRange({ start, end }: DashboardDateRange): Promise<TopProductRow[]> {
   const plan = db.raw.sql`
     SELECT oi."productId" AS "productId",

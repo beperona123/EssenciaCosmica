@@ -1,15 +1,11 @@
-/**
- * The two public CEP services, one request each (`address-cep-autofill` D1).
- * No cache and no Redis here — `CepService` adds those — so the live check
- * (`scripts/cep-live-check.ts`) exercises exactly this parsing.
- */
+// Sem cache nem Redis aqui para que scripts/cep-live-check.ts exercite o parsing puro
 
 import { logError } from '@/lib/log';
 
 export interface CepAddress {
-  /** 8 digits, no hyphen. */
+  // 8 dígitos sem hífen
   cep: string;
-  /** Empty for a CEP that covers a whole city. */
+  // Vazio em CEPs gerais de cidade inteira
   street: string;
   neighborhood: string;
   city: string;
@@ -49,13 +45,11 @@ async function fetchJson(url: string): Promise<{ status: number; body: unknown }
     try {
       body = await res.json();
     } catch (error) {
-      // A non-JSON answer reads as "no address"; the status still counts.
       logError('cepProviders', `${sanitizedUrl} answered ${res.status} without JSON`, error);
       body = null;
     }
     return { status: res.status, body };
   } catch (error) {
-    // Network error or timeout: the lookup moves on to the next provider.
     logError('cepProviders', `${sanitizedUrl} failed`, error);
     return null;
   }
@@ -84,8 +78,7 @@ export async function queryViaCep(cep: string): Promise<ProviderAnswer> {
 export async function queryBrasilApi(cep: string): Promise<ProviderAnswer> {
   const res = await fetchJson(`https://brasilapi.com.br/api/cep/v2/${cep}`);
   if (!res) return { status: 'failed' };
-  // Its 404 means "every source failed" as often as "not found" — the caller
-  // only treats it as not-found when ViaCEP already said so.
+  // 404 na BrasilAPI também ocorre quando todas as fontes falham; o chamador só trata como not_found se ViaCEP já confirmou
   if (res.status === 404) return { status: 'not_found' };
   if (res.status !== 200) return { status: 'failed' };
   const body = res.body as Record<string, unknown> | null;

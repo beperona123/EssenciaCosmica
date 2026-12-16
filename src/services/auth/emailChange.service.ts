@@ -36,7 +36,6 @@ const EMAIL_IN_USE_MESSAGE = 'Este e-mail passou a ser usado por outra conta. Es
 const TOO_MANY_WRONG_CODES_MESSAGE = 'Muitas tentativas incorretas. O código foi invalidado.';
 const EMAIL_DELIVERY_FAILED_MESSAGE = 'Não foi possível enviar o e-mail agora. Tente novamente em instantes.';
 
-/** What a pending change keeps in Redis: the code's hash (never the code) and the address it was sent to. */
 const pendingChangeSchema = z.object({
   codeHash: z.string().regex(/^[0-9a-f]{64}$/),
   newEmail: z.string().min(1),
@@ -53,11 +52,7 @@ function sameHash(a: string, b: string): boolean {
   return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
 
-/**
- * Sends the code or the existing-account notice so that a failure looks the
- * same whichever it was, and can't reveal that the address has an account
- * (as `deliverRegistrationEmail` does for sign-up).
- */
+// Uniformiza falhas de envio entre OTP e aviso de conta existente para não revelar se o novo e-mail já tem conta
 async function deliverRequestEmail(send: () => Promise<unknown>): Promise<void> {
   try {
     await send();
@@ -71,19 +66,8 @@ async function deliverRequestEmail(send: () => Promise<unknown>): Promise<void> 
   }
 }
 
-/**
- * profile "Change the account e-mail": a password account proves its current
- * password, gets a 6-digit code at the new address, and the code swaps the
- * account e-mail. Sessions carry the user id, not the e-mail, so the buyer
- * stays signed in.
- */
 export class EmailChangeService {
-  /**
-   * Verifies the current password and sends a code to `newEmail`. When that
-   * address already has an account, its owner gets the existing-account
-   * notice instead and an entry no code can match is stored, so the answer
-   * and the code step are the same either way (design D2).
-   */
+  // Grava hash decoy e envia aviso quando newEmail já existe para manter resposta e etapa de código idênticas (anti-enumeração)
   static async requestEmailChange(
     userId: string,
     input: { currentPassword: string; newEmail: string },
@@ -91,7 +75,7 @@ export class EmailChangeService {
   ): Promise<void> {
     const newEmail = input.newEmail.trim().toLowerCase();
 
-    // Before the password check, so it also bounds password guessing.
+    // Checa rate limit antes da senha para limitar força bruta na senha atual
     await RateLimiter.check({
       prefix: 'email_change_request',
       ip,
@@ -104,13 +88,11 @@ export class EmailChangeService {
     const user = await db.orm.public.User.where({ id: userId }).first();
     if (!user) throw new NotFoundError('Usuário não encontrado');
 
-    // design D3: a Google account's e-mail comes from Google.
     if (authProviderOf(user.authProvider) === 'GOOGLE' || !user.passwordHash) {
       throw new AuthorizationError(NOT_ALLOWED_MESSAGE, 'EMAIL_CHANGE_NOT_ALLOWED');
     }
 
-    // An admin's address receives the admin MFA code: moving it would need a
-    // second factor this flow doesn't have.
+    // E-mail de admin recebe códigos de MFA e não pode ser trocado sem segundo fator
     if (user.role === 'ADMIN') {
       throw new AuthorizationError(ADMIN_NOT_ALLOWED_MESSAGE, 'EMAIL_CHANGE_NOT_ALLOWED');
     }
@@ -123,7 +105,7 @@ export class EmailChangeService {
       throw new ValidationError(SAME_EMAIL_MESSAGE);
     }
 
-    // Bounds what any one inbox can be sent through this flow, codes or notices.
+    // Limita envios para uma mesma caixa de destino (tanto códigos quanto avisos)
     await RateLimiter.check({
       prefix: 'email_change_target',
       identifier: newEmail,
@@ -133,9 +115,7 @@ export class EmailChangeService {
 
     const key = pendingKey(userId);
     await redis.del(key);
-    // A new code starts with a fresh wrong-code budget; otherwise a buyer
-    // locked out by the old code would see every new one invalidated on the
-    // first confirm. Bounded by the request limits: 5 codes per window.
+    // Reseta tentativas de verificação ao emitir novo código para não invalidar imediatamente após bloqueio do código anterior
     await RateLimiter.reset('email_change_verify', userId);
 
     const existingAccount = await db.orm.public.User.where({ email: newEmail }).first();
@@ -151,13 +131,6 @@ export class EmailChangeService {
     await deliverRequestEmail(() => sendOTPEmail(newEmail, code, 'email-change'));
   }
 
-  /**
-   * Swaps the account e-mail when `code` matches the pending one, then tells
-   * the previous address. The code is consumed before the swap, so it works
-   * once; too many wrong codes drop it. Like a password change, it ends every
-   * other session of the account and keeps the one `currentRefreshToken`
-   * belongs to (`auth` "Credential changes end the account's other sessions").
-   */
   static async confirmEmailChange(
     userId: string,
     code: string,
@@ -185,8 +158,7 @@ export class EmailChangeService {
       throw otpInvalidError();
     }
 
-    // Whoever deletes the entry owns the change: a concurrent confirmation
-    // with the same code finds nothing left to delete.
+    // Consome atomicamente via DEL para impedir confirmação dupla concorrente
     if ((await redis.del(key)) === 0) throw otpExpiredError();
 
     const previousEmail = await db.transaction(async (tx) => {
@@ -205,8 +177,7 @@ export class EmailChangeService {
           updatedAt: new Date(),
         });
       } catch (error) {
-        // The holder check above is not atomic: the unique index is what
-        // stops two changes to one address racing past it.
+        // Índice único protege corrida caso outro usuário ocupe o e-mail após a leitura acima
         if (isUniqueViolation(error, 'User_email_key')) {
           throw new ConflictError(EMAIL_IN_USE_MESSAGE, 'EMAIL_IN_USE');
         }
@@ -227,7 +198,6 @@ export class EmailChangeService {
     await redis.set(key, JSON.stringify(pending), 'EX', OTP_TTL_SECONDS);
   }
 
-  /** The pending change, or null when there is none or the entry is unreadable (dropped then). */
   private static async readPending(key: string): Promise<PendingChange | null> {
     const raw = await redis.get(key);
     if (!raw) return null;
@@ -245,10 +215,7 @@ export class EmailChangeService {
     return result.data;
   }
 
-  /**
-   * The change is already made: a failed notice is logged, not surfaced.
-   * Anything but a delivery failure is a bug and surfaces.
-   */
+  // A troca já commitou, então falhas de entrega do aviso são apenas logadas (outros erros seguem lançando)
   private static async notifyPreviousAddress(previousEmail: string, newEmail: string): Promise<void> {
     try {
       await sendEmailChangedNoticeEmail(previousEmail, newEmail);

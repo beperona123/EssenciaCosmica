@@ -2,18 +2,7 @@ import type { Breadcrumb, ErrorEvent, init } from '@sentry/nextjs';
 import { APP_TIERS, type AppTier } from '../tiers';
 import { scrubBreadcrumb, scrubEvent } from './scrub';
 
-/**
- * The init options every runtime shares (`error-monitoring`): whether the SDK
- * is on, and everything it may collect. Pure — it reads the environment it is
- * handed and calls nothing from the SDK. Initialisation itself belongs to
- * `sentry-server-and-error-boundary`.
- *
- * Sentry 11 has no `sendDefaultPii`: what the SDK attaches on its own is
- * governed by `dataCollection`, whose defaults collect almost everything, so
- * each source is switched off here and `scrub.ts` backs it up on every event.
- * Tracing stays off (no `tracesSampleRate`/`tracesSampler`).
- */
-/** What the SDK may collect on its own; Sentry 11 does not export the type by name. */
+// Sentry 11 substituiu sendDefaultPii por dataCollection (com defaults permissivos) e não exporta o tipo pelo nome
 type DataCollection = NonNullable<Parameters<typeof init>[0]['dataCollection']>;
 
 export type MonitoringOptions = {
@@ -41,7 +30,7 @@ function nothingCollected(): DataCollection {
   };
 }
 
-/** Only these tiers report; a DSN anywhere else is ignored here (and refused at boot by `parseEnv`). */
+// Apenas staging e production reportam erros; DSN em outros tiers é ignorado aqui e recusado em parseEnv
 const REPORTING_TIERS: readonly AppTier[] = ['staging', 'production'];
 
 function tierOf(value: string | undefined): AppTier | undefined {

@@ -3,11 +3,6 @@ export interface SecurityHeaderEntry {
   readonly value: string;
 }
 
-/**
- * Browser features disabled across the storefront and admin (`security-headers`, SEC-A13).
- * Inventory verified: the app uses no camera, microphone, geolocation, payment-request,
- * USB, or Topics API.
- */
 export const PERMISSIONS_POLICY =
   'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()';
 

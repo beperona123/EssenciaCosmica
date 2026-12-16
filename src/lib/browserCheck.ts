@@ -1,9 +1,4 @@
-/**
- * Window-event contract between the admin monitoring page and `src/instrumentation-client.ts`
- * (`error-monitoring`): the page must not import the Sentry SDK (client components reach neither
- * `@sentry/*` nor `src/lib/monitoring`), so it asks the browser SDK's owner for the check.
- * This module is pure: no `@sentry/*` import, safe in any bundle.
- */
+// Contrato via window event entre a página admin de monitoramento e instrumentation-client.ts para manter @sentry/* fora do bundle client
 export const BROWSER_CHECK_REQUEST_EVENT = 'monitoring:browser-check-request';
 export const BROWSER_CHECK_RESULT_EVENT = 'monitoring:browser-check-result';
 
@@ -15,7 +10,6 @@ export interface BrowserCheckResultDetail {
   requestId: string;
   reported: boolean;
   eventId: string | null;
-  /** True when capturing threw; the page shows the failure toast. */
   failed: boolean;
 }
 

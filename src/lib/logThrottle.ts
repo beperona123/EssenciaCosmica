@@ -1,12 +1,6 @@
 /**
- * In-process "one line per key per window" throttle for log lines an unauthenticated caller can trigger at will
- * (`fix-webhook-ignore-logging`: a refused call on a webhook or cron route). The first line of a window is
- * written; repeats are only counted, and the next window's line reports the count.
- *
- * Memory is bounded: at most `maxKeys` entries, one of them reserved for a shared overflow key that every
- * further key falls back to, and keys are truncated, so a flood of distinct paths cannot grow the map. A
- * count held by an entry dropped to make room is added to the next line written, so it is not lost. Each
- * replica throttles on its own (no shared store on purpose: a log line is not worth a Redis round-trip).
+ * Throttle em memória (1 linha por chave por janela) para logs disparáveis por chamadores não autenticados.
+ * Limita o mapa a `maxKeys` usando uma chave compartilhada de overflow e evita round-trip no Redis por réplica.
  */
 
 const MAX_KEY_LENGTH = 200;
@@ -20,16 +14,14 @@ interface Entry {
 }
 
 export interface LogThrottle {
-  /** Whether a line for `key` may be written now, and how many were held back since the last one. */
   admit(key: string, now?: number): ThrottleVerdict;
-  /** Number of tracked keys, the overflow key included (never above `maxKeys`). */
   size(): number;
   reset(): void;
 }
 
 export function createLogThrottle({ windowMs, maxKeys }: { windowMs: number; maxKeys: number }): LogThrottle {
   const entries = new Map<string, Entry>();
-  // Held-back counts of entries dropped to make room: reported on the next line, not lost.
+  // Acumula contagens suprimidas de entradas expiradas/descartadas para reportar na próxima linha emitida
   let carried = 0;
 
   const isExpired = (entry: Entry, now: number) => now < entry.windowStart || now - entry.windowStart >= windowMs;
@@ -46,7 +38,7 @@ export function createLogThrottle({ windowMs, maxKeys }: { windowMs: number; max
     admit(rawKey, now = Date.now()) {
       let key = rawKey.slice(0, MAX_KEY_LENGTH);
       let entry = entries.get(key);
-      // One slot is kept for the overflow key, so the map never exceeds `maxKeys`.
+      // Reserva um slot para OVERFLOW_KEY garantindo que o mapa nunca ultrapasse maxKeys
       if (!entry && entries.size >= maxKeys - 1) {
         purgeExpired(now);
         if (entries.size >= maxKeys - 1) {

@@ -11,9 +11,6 @@ function constantTimeEquals(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/**
- * Verifies the `X-Origin-Verify` header sent by Cloudflare against `ORIGIN_VERIFY_SECRET`.
- */
 export function hasValidOriginVerify(
   headers: Pick<Headers, 'get'>,
   secret: string | undefined = process.env.ORIGIN_VERIFY_SECRET,
@@ -26,15 +23,8 @@ export function hasValidOriginVerify(
 }
 
 /**
- * Extracts the requesting client's IP address.
- *
- * When `ORIGIN_VERIFY_SECRET` is configured (staging/production behind Cloudflare),
- * `cf-connecting-ip` is trusted only if `x-origin-verify` matches the secret;
- * otherwise all forwarding headers (`x-forwarded-for`, `cf-connecting-ip`) are
- * ignored and `'127.0.0.1'` is returned.
- *
- * When `ORIGIN_VERIFY_SECRET` is unset (dev/test), `cf-connecting-ip` is preferred
- * under `REMOTE_PREVIEW_MODE=1`, falling back to `x-forwarded-for` or `'127.0.0.1'`.
+ * Com `ORIGIN_VERIFY_SECRET` configurado (atrás do Cloudflare), só confia em `cf-connecting-ip` quando `x-origin-verify` é válido; caso contrário ignora headers de encaminhamento e cai em `127.0.0.1`.
+ * Sem `ORIGIN_VERIFY_SECRET` (dev/test), prefere `cf-connecting-ip` apenas com `REMOTE_PREVIEW_MODE=1` e usa `x-forwarded-for` como fallback.
  */
 export function getClientIp(req: NextRequest | Pick<NextRequest, 'headers'>): string {
   const originSecret = process.env.ORIGIN_VERIFY_SECRET?.trim();

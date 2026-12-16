@@ -1,4 +1,3 @@
-/** Runs `callback` once the page's load event has passed and the main thread is idle. */
 export function onAfterLoad(callback: () => void): () => void {
   let cancelled = false;
   let idleHandle: number | undefined;

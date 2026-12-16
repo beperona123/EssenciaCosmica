@@ -8,14 +8,7 @@ function resolveLoopbackPort(rawPort: string | undefined = process.env.PORT): nu
   return parsed;
 }
 
-/**
- * Builds a plain-HTTP loopback URL targeting this Next.js server process.
- *
- * Behind Cloudflare HTTPS -> Railway plain HTTP, `request.url` carries `https://`
- * while the container listens on plain HTTP (`127.0.0.1:${PORT}`). Self-fetching
- * `new URL(path, request.url)` triggers `ERR_SSL_WRONG_VERSION_NUMBER`. Every
- * server-side self-fetch MUST go through this helper.
- */
+// Usa HTTP local em vez de request.url (https:// atrás do Cloudflare) para evitar ERR_SSL_WRONG_VERSION_NUMBER em self-fetches
 export function buildInternalLoopbackUrl(pathname: string): string {
   const port = resolveLoopbackPort();
   const normalizedPath = pathname.startsWith('/') ? pathname : `/${pathname}`;

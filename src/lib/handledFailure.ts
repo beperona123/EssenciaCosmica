@@ -3,10 +3,8 @@ import { logWarnSafe } from './log';
 import { isReportable, reportError } from './monitoring/reportError';
 
 /**
- * Records a failure a caller turns into a result instead of rethrowing: one redacted server log entry
- * (`where` names the shipment or batch) and, for an unexpected failure, one report to the error tracker.
- * An expected typed 4xx is a warning without stack and is not reported. It never throws and never
- * awaits the network: logging must not change the result.
+ * Registra falhas convertidas em resultado pelo chamador: erros inesperados geram log redigido + report ao tracker, e 4xx esperados geram apenas warning.
+ * Nunca lança nem aguarda rede para não alterar o resultado do fluxo chamador.
  */
 export function recordHandledFailure(prefix: string, where: string, error: unknown): void {
   try {
@@ -14,7 +12,7 @@ export function recordHandledFailure(prefix: string, where: string, error: unkno
       try {
         logServerError(prefix, where, error);
       } catch {
-        // Never throws; the report below must still go out.
+        // Não lança para garantir que o reportError abaixo ainda execute
         logWarnSafe(prefix, 'failed to write a handled failure');
       }
       reportError(error, { surface: 'service', where: `${prefix} ${where}` });
@@ -24,6 +22,6 @@ export function recordHandledFailure(prefix: string, where: string, error: unkno
     const message = error instanceof Error ? error.message : String(error);
     logWarnSafe(prefix, `${where} ${code}: ${message}`);
   } catch {
-    // The caller's result is the contract; a broken log must not change it.
+    // Falha de log não pode alterar o retorno do chamador
   }
 }

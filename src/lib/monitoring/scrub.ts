@@ -3,31 +3,19 @@ import { logWarn } from '../log';
 import { isSensitiveKey, redact } from '../redact';
 
 /**
- * The last stop before an event leaves the app (`error-monitoring` "No personal
- * data reaches the error tracker"). It builds a new, scrubbed copy — the
- * caller's live objects are never touched — and fails closed: if anything
- * throws, the event is dropped rather than sent raw.
- *
- * Personal data is removed three ways: by key (the vocabulary of `redact`, plus
- * the monitoring-only keys below), by pattern inside every string (CPF, CNPJ,
- * e-mail, phone, JWT, secret query params from `redact`, plus loose CPFs,
- * client IPv4 and URL query strings here), and by shape (request body,
- * cookies, query string and non-allow-listed headers, `user` other than its id,
- * stack frame variables).
+ * Última barreira antes de um evento sair para o Sentry: constrói cópia sanitizada sem mutar o objeto original.
+ * Opera fail-closed: qualquer erro durante o scrub descarta o evento em vez de enviá-lo bruto.
  */
 
 const REDACTED = '[REDACTED]';
 const MAX_DEPTH = 24;
 const MAX_NODES = 20_000;
 
-/** Keys `redact` does not know: client addresses, request carriers, name parts, address parts, database row text and bound values. */
 const MONITORING_PII_KEY =
   /^(ip|ip_?address|client_?ip|remote_?addr(?:ess)?|x-forwarded-for|x-real-ip|cf-connecting-ip|true-client-ip|forwarded|cookies|set-cookie|query_?string|query|body|raw_?body|request_?body|response_?body|first_?name|last_?name|full_?name|user_?name|sobrenome|city|cidade|zip|zip_?code|postal_?code|detail|parameters|params|bindings)$/i;
 
-/** Secret-bearing names, matched anywhere in the key (`x-auth-token`, `sessionId`, `csrf_token`). */
 const SECRET_LIKE_KEY = /(token|secret|passw(?:or)?d|senha|cookie|authorization|api[-_]?key|credential|session|bearer|jwt|csrf)/i;
 
-/** Request headers that may leave; everything else (authorization, cookies, client IP, custom secrets) is dropped. */
 const ALLOWED_REQUEST_HEADERS = new Set([
   'user-agent',
   'content-type',
@@ -37,22 +25,16 @@ const ALLOWED_REQUEST_HEADERS = new Set([
   'host',
 ]);
 
-/** SDK metadata whose `name`/`version` keys are not personal data. */
+// Contextos de metadados do SDK cujas chaves name/version não são PII
 const STRUCTURAL_CONTEXTS = new Set(['runtime', 'os', 'browser']);
 
 const ABSOLUTE_URL_QUERY = /(https?:\/\/[^\s?#"'<>()]+)[?#][^\s"'<>)]*/gi;
 const RELATIVE_URL_QUERY = /(\/[\w\-./%~]*)\?[^\s"'#<>)]*/g;
-/**
- * A cookie or session pair quoted in text (`sessionid=...`, `JSESSIONID=...`, `connect.sid=...`).
- * Linear by construction: the name pattern is anchored at the start of a run of name characters
- * (so no start position inside a run is tried) and has no nested quantifier; whether the name
- * is secret-bearing is decided afterwards on the matched text.
- */
+// Regex linear sem quantificador aninhado para evitar backtracking; o filtro de nomes sensíveis ocorre após o match
 const NAME_EQUALS = /(?<![\w.-])[\w.-]+=/g;
 const SESSION_NAME = /session|cookie|csrf|xsrf|(?:^|[._-])sid$/i;
 const PAIR_VALUE = /[^\s;&"',]+/y;
 
-/** `name=value` pairs whose name carries a session or cookie secret keep the name and lose the value. */
 function redactSessionPairs(input: string): string {
   let out = '';
   let last = 0;
@@ -67,10 +49,10 @@ function redactSessionPairs(input: string): string {
   }
   return out + input.slice(last);
 }
-/** Postgres echoes the offending row (names, addresses) and the offending key value in its error text. */
+// Postgres ecoa a linha inteira e o valor da chave em erros de constraint
 const FAILING_ROW = /(Failing row contains)[\s\S]*$/i;
 const KEY_VALUE = /(Key \([^)]*\)=)\([^)]*\)/gi;
-/** Candidate IPv6 runs; `isIpv6` decides, so times (12:34:56) and stack positions (loader:12:3) stay. */
+// Candidatos validados por isIpv6 para não mascarar horários (12:34:56) nem linhas de stack (loader:12:3)
 const IPV6_CANDIDATE = /(?<![\w:.\/])[0-9a-f:]+(?:\.\d{1,3}){0,3}(?![\w:])/gi;
 const LOOSE_CPF = /(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/g;
 const IPV4 = /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b/g;
@@ -80,7 +62,7 @@ const HEX_GROUP = /^[0-9a-f]{1,4}$/i;
 function isIpv6(candidate: string): boolean {
   let text = candidate;
   if (text.includes('.')) {
-    // v4-mapped / NAT64 tail: the dotted quad stands for two groups.
+    // Sufixo IPv4-mapped/NAT64 ocupa o equivalente a dois grupos hexadecimais
     const mapped = /^(.*:)(\d{1,3}(?:\.\d{1,3}){3})$/.exec(text);
     if (mapped === null || mapped[2].split('.').some((octet) => Number(octet) > 255)) return false;
     text = `${mapped[1]}0:0`;
@@ -97,17 +79,13 @@ function redactIpv6(input: string): string {
   return input.replace(IPV6_CANDIDATE, (candidate) => (isIpv6(candidate) ? REDACTED : candidate));
 }
 
-/** Where one string is cut before any pattern runs: the patterns are quadratic on long runs. */
+// Corta strings antes das regexes para limitar custo em entradas grandes e recua até fronteira de token para não partir CPF/e-mail
 const MAX_STRING = 4096;
-/** The cut is pulled back to a token boundary found in this many trailing characters, else this many are dropped. */
 const BOUNDARY_WINDOW = 256;
-/** Total characters one event may spend on pattern work; past it every string becomes the marker. */
 const MAX_CHARS = 200_000;
 const TRUNCATED = '[Truncated]';
-/** Characters no CPF, e-mail, phone or IP contains, so cutting there never splits one. */
 const TOKEN_BOUNDARY = /[\s"'`,;()[\]{}<>|\\]/;
 
-/** `input` cut to `MAX_STRING`, trimmed back to a boundary so a half CPF or e-mail is never left, plus the marker. */
 function truncate(input: string): string {
   if (input.length <= MAX_STRING) return input;
   let cut = MAX_STRING;
@@ -124,7 +102,7 @@ function scrubString(input: string, walk: Walk): string {
   if (walk.chars >= MAX_CHARS) return TRUNCATED;
   walk.chars += Math.min(input.length, MAX_STRING);
   const cut = truncate(input);
-  // The marker is appended after the patterns have run, never fed to them.
+  // Acrescenta o marcador só depois das regexes para não processá-lo como texto
   if (cut === input) return scrubShort(input);
   return `${scrubShort(cut.slice(0, cut.length - TRUNCATED.length))}${TRUNCATED}`;
 }
@@ -137,22 +115,14 @@ function scrubShort(input: string): string {
     .replace(IPV4, REDACTED);
 }
 
-/** The tracker's own identifiers: 32 or 16 lowercase hex (event, trace, span), or a UUID (debug id, internal user id). */
 const ID_SHAPE = /^(?:[0-9a-f]{32}|[0-9a-f]{16}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
-/** Build ids (`code_id`) are hex of any length the platform uses. */
 const CODE_ID_SHAPE = /^[0-9a-f]{16,64}$/;
 
-/** A string that is exactly an id passes untouched; anything else in an id position is scrubbed like any text. */
 function idOrScrub(value: string, walk: Walk, shape: RegExp = ID_SHAPE): string {
   return shape.test(value) ? value : scrubString(value, walk);
 }
 
-/**
- * Epoch milliseconds are 13 digits, so a timestamp stored as an integer under
- * a neutral key in `extra` is redacted too (accepted: it is not worth telling
- * it from a CPF or CNPJ stored as a number). The event's own `timestamp`
- * fields, line and column numbers are exempt where they are read.
- */
+// Inteiros de 10-14 dígitos (incluindo epoch ms em campos neutros) são redigidos para evitar vazar CPF/CNPJ numérico
 function scrubNumber(value: number): number | string {
   if (!Number.isSafeInteger(value)) return value;
   const digits = String(Math.abs(value)).length;
@@ -180,7 +150,7 @@ function errorFields(error: Error): Record<string, unknown> {
   return fields;
 }
 
-/** A key that scrubbed to the same text as an earlier one gets a suffix, so no value is lost to a collision. */
+// Evita sobrescrever entradas quando duas chaves diferentes colidem após sanitização
 function uniqueKey(into: Record<string, unknown>, key: string): string {
   if (!Object.hasOwn(into, key)) return key;
   let n = 2;
@@ -194,7 +164,6 @@ const IMAGE_ID_KEYS: ReadonlySet<string> = new Set(['debug_id', 'code_id']);
 const BREADCRUMB_ID_KEYS: ReadonlySet<string> = new Set(['event_id']);
 const TIMESTAMP_KEYS: ReadonlySet<string> = new Set(['timestamp', 'start_timestamp']);
 
-/** Shallow copy of `source` where `idKeys` hold ids (kept when they are exactly one), everything else scrubbed by value. */
 function scrubWithIds(
   source: unknown,
   idKeys: ReadonlySet<string>,
@@ -219,7 +188,7 @@ function scrubWithIds(
 function scrubObject(source: object, walk: Walk, depth: number, byKey: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(source)) {
-    // `vars` are a stack frame's local variables: arbitrary application data.
+    // Descarta vars (variáveis locais de stack frame) porque podem conter dados arbitrários da aplicação
     if (key === '__proto__' || key === 'vars') continue;
     const scrubbedValue = byKey && isPiiKey(key, value) ? REDACTED : scrubValue(value, walk, depth + 1, byKey);
     out[uniqueKey(out, scrubString(key, walk))] = scrubbedValue;
@@ -276,7 +245,6 @@ function scrubRequest(request: unknown, walk: Walk): Record<string, unknown> | u
   return out;
 }
 
-/** Only the internal id of the user survives: never e-mail, name, username or IP. */
 function scrubUser(user: unknown, walk: Walk): Record<string, unknown> | undefined {
   if (!isRecord(user)) return undefined;
   const { id } = user;
@@ -344,7 +312,7 @@ function scrubEventUnsafe(event: Event): Record<string, unknown> {
       case 'contexts':
         out.contexts = scrubContexts(value, walk);
         break;
-      // SDK-internal; carries the raw request and live scopes, and is removed before the envelope is built.
+      // Campo interno do SDK com request bruto e scopes vivos, removido antes do envelope
       case 'sdkProcessingMetadata':
         break;
       default:
@@ -359,10 +327,6 @@ function dropped(what: string): null {
   return null;
 }
 
-/**
- * Scrubbed copy of `event`, or `null` (drop it) when scrubbing fails. Shaped
- * for `beforeSend`.
- */
 export function scrubEvent<T extends Event>(event: T): T | null {
   try {
     return scrubEventUnsafe(event) as T;
@@ -371,7 +335,6 @@ export function scrubEvent<T extends Event>(event: T): T | null {
   }
 }
 
-/** Scrubbed copy of `breadcrumb`, or `null` (drop it) when scrubbing fails. Shaped for `beforeBreadcrumb`. */
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null {
   try {
     const scrubbed = scrubWithIds(breadcrumb, BREADCRUMB_ID_KEYS, newWalk(), TIMESTAMP_KEYS);

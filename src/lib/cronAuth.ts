@@ -9,14 +9,7 @@ function timingSafeEqualStrings(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-/**
- * Guards a `/api/cron/*` route. The secret is read only from `Authorization: Bearer <CRON_SECRET>`,
- * compared in constant time. It is never accepted in the URL: query strings end up in Cloudflare and
- * Railway access logs and in browser history (SEC-A10, `fix-env-secret-hardening`).
- *
- * @throws InfrastructureError when `CRON_SECRET` is not configured
- * @throws AuthenticationError when the header is missing or wrong
- */
+// Aceita CRON_SECRET apenas em Authorization: Bearer (nunca na URL, para não vazar em logs de acesso)
 export function requireCronAuth(req: Pick<NextRequest, 'headers'>): void {
   const secret = process.env.CRON_SECRET;
   if (!secret) throw new InfrastructureError('CRON_SECRET não configurado.');

@@ -1,9 +1,9 @@
 /**
- * - `ai_tell`: words and phrases that make Portuguese read as machine-written.
- * - `adapted_pattern`: blader/humanizer and stop-slop patterns adapted to Portuguese.
- * - `mystical_cliche`: generic esoteric filler any mystical store could have written.
- * - `institutional`: corporate positioning and sales hype the brand rejects.
- * - `promise_claim`: cure, health or material-result claims (ANVISA forbids therapeutic claims on cosmetics).
+ * - `ai_tell`: palavras e expressões que deixam o português com cara de texto gerado por IA.
+ * - `adapted_pattern`: padrões de humanizer/stop-slop adaptados para português.
+ * - `mystical_cliche`: clichês esotéricos genéricos evitados pela marca.
+ * - `institutional`: jargão corporativo e exagero comercial rejeitados pela marca.
+ * - `promise_claim`: promessas de cura, saúde ou ganho material (ANVISA proíbe alegação terapêutica em cosméticos).
  */
 export type BannedPhraseCategory =
   | 'ai_tell'

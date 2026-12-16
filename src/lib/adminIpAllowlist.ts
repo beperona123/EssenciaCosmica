@@ -1,29 +1,12 @@
 import { normalizeIp } from '@/lib/normalizeIp';
 
 /**
- * `admin-ip-allowlist`: defense-in-depth IP gate in front of every admin
- * surface — never a substitute for the session/role/credential checks that
- * follow it. Reads `process.env.ADMIN_IP_ALLOWLIST` fresh on each call (no
- * module-level caching), so env-var-mutating test setups stay simple.
- *
- * Fails closed: an unset, empty, or all-whitespace allowlist denies every IP,
- * in every environment — including a fresh local dev clone.
- *
- * Entries are comma-separated and may be:
- *  - exact IPs, compared after `normalizeIp` (so `::ffff:127.0.0.1` matches a
- *    plain `127.0.0.1` entry), or
- *  - CIDR ranges (`203.0.113.0/24`, `2804:1b3::/32`) for ISPs that rotate the
- *    whole address inside a prefix. Matched with pure byte/bit math (no
- *    `node:net`) because `proxy.ts` runs in the Edge runtime. IPv4-mapped
- *    IPv6 client IPs are matched as IPv4.
- *
- * A malformed CIDR entry (bad address, prefix non-numeric/out of range, or
- * shorter than /8 (IPv4) or /16 (IPv6), which would allow a huge slice of the
- * internet) is skipped and never throws, so
- * it can only ever narrow access. Still no multi-hop `x-forwarded-for` parsing.
+ * Gate de IP em profundidade para superfícies admin (fail-closed quando `ADMIN_IP_ALLOWLIST` está vazia).
+ * Lê `process.env.ADMIN_IP_ALLOWLIST` sem cache e faz matching CIDR em bytes puros (sem `node:net`) para rodar no Edge runtime do `proxy.ts`.
+ * Entradas CIDR malformadas ou mais amplas que `/8` (IPv4) ou `/16` (IPv6) são ignoradas sem lançar erro.
  */
 
-/** Address as big-endian bytes (4 for IPv4, 16 for IPv6): the tsconfig target has no BigInt. */
+// Bytes big-endian (4 IPv4, 16 IPv6) porque o target do tsconfig não habilita BigInt
 type ParsedIp = { bits: 32 | 128; bytes: number[] };
 
 const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
@@ -44,7 +27,7 @@ function parseIPv4(addr: string): ParsedIp | null {
 
 function parseIPv6(addr: string): ParsedIp | null {
   let text = addr.toLowerCase();
-  // Embedded dotted IPv4 tail (`::ffff:1.2.3.4`) becomes two hex groups.
+  // Converte sufixo IPv4 embutido (::ffff:1.2.3.4) em dois grupos hexadecimais
   if (text.includes('.')) {
     const lastColon = text.lastIndexOf(':');
     const v4 = parseIPv4(text.slice(lastColon + 1));
@@ -75,7 +58,7 @@ function parseIPv6(addr: string): ParsedIp | null {
     const n = parseInt(g, 16);
     return [n >> 8, n & 0xff];
   });
-  // `::ffff:a.b.c.d` is an IPv4 client reported through a dual-stack socket.
+  // Trata ::ffff:a.b.c.d de sockets dual-stack como IPv4
   const mapped = bytes.slice(0, 10).every((b) => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff;
   if (mapped) return { bits: 32, bytes: bytes.slice(12) };
   return { bits: 128, bytes };
@@ -96,18 +79,15 @@ function parseIp(input: string): ParsedIp | null {
 
 type CidrRange = ParsedIp & { prefix: number };
 
-/** Returns null for anything that is not a well-formed CIDR entry with a sane prefix length. */
 function parseCidr(entry: string): CidrRange | null {
   const parts = entry.split('/');
   if (parts.length !== 2 || !PREFIX_RE.test(parts[1])) return null;
   const base = parseIp(parts[0]);
   if (!base) return null;
   const prefix = Number(parts[1]);
-  // An IPv4-mapped base (`::ffff:1.2.3.4/120`) is read as IPv4, so its prefix
-  // would be off by 96; refuse that shape rather than guess.
+  // Rejeita base IPv4-mapped em CIDR porque o prefixo IPv6 ficaria deslocado em 96 bits
   if (parts[0].includes(':') && base.bits === 32) return null;
-  // Floors keep a typo (`/3`, `/1`) from opening a huge slice of the internet:
-  // real ISP/office allocations are /8+ for IPv4 and /16+ for IPv6.
+  // Pisos evitam que erro de digitação (/1, /3) libere faixas enormes da internet
   const minPrefix = base.bits === 32 ? MIN_IPV4_PREFIX : MIN_IPV6_PREFIX;
   if (prefix < minPrefix || prefix > base.bits) return null;
   return { ...base, prefix };
@@ -125,7 +105,6 @@ function inRange(ip: ParsedIp, range: CidrRange): boolean {
   return (ip.bytes[fullBytes] & mask) === (range.bytes[fullBytes] & mask);
 }
 
-/** True when a `/` entry is a CIDR range the allowlist will honor; boot validation uses it (env.ts). */
 export function isValidAllowlistCidr(entry: string): boolean {
   return parseCidr(entry.trim()) !== null;
 }
@@ -140,8 +119,7 @@ export function isAllowedAdminIp(ip: string): boolean {
     .filter((entry) => entry.length > 0);
 
   const exact = normalizeIp(ip);
-  // `normalizeIp` first so the CIDR path classifies IPv4-compatible and mapped
-  // forms exactly like the exact-match path does.
+  // Normaliza antes para o caminho CIDR classificar formas IPv4-mapped igual ao match exato
   const client = parseIp(exact);
 
   return entries.some((entry) => {

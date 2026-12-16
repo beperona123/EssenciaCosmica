@@ -1,10 +1,5 @@
 import { z } from 'zod';
 
-/**
- * The 27 federative units — 26 states plus the Distrito Federal — the only
- * values an address's UF can take (`address-cep-autofill`). One list for every
- * address form, server schema and the admin shipping table.
- */
 export const BRAZILIAN_STATES = [
   { uf: 'AC', name: 'Acre' },
   { uf: 'AL', name: 'Alagoas' },
@@ -45,15 +40,11 @@ export function isUf(value: string): value is Uf {
   return UF_SET.has(value);
 }
 
-/**
- * One of the 27 UFs. Typed as a plain string on purpose: an enum type would
- * ripple into every form default (`''`) and database row that carries a UF.
- */
+// Mantido como string pura para evitar propagação de enum nos defaults vazios de formulário e colunas do banco
 export const ufSchema = z.string().refine((value) => UF_SET.has(value), 'Selecione um estado da lista');
 
 const NAMES: Record<string, string> = Object.fromEntries(BRAZILIAN_STATES.map((s) => [s.uf, s.name]));
 
-/** The state's name for a UF, or the UF itself when it isn't one of the 27. */
 export function stateName(uf: string): string {
   return NAMES[uf] ?? uf;
 }

@@ -2,13 +2,9 @@ import { InfrastructureError } from './errors';
 
 export const MIN_STAGING_ADMIN_PASSWORD_LENGTH = 16;
 
-/** The password the bootstrap used to fall back to; it lives in the repository history, so it is public. */
+// Senha antiga que existiu no histórico do repositório e por isso é bloqueada
 const RETIRED_BUILT_IN_PASSWORD = 'stagingadmin123!';
 
-/**
- * The staging bootstrap never invents an admin password: it must come from `STAGING_ADMIN_PASSWORD`
- * (Railway variable or a per-run generated value), long enough, and not the retired built-in one.
- */
 export function requireStagingAdminPassword(value: string | undefined): string {
   const password = value?.trim() ?? '';
   if (password === '') {

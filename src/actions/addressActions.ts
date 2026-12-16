@@ -38,7 +38,7 @@ export async function createAddressAction(data: CreateAddressDTO) {
 
     const created = await AddressService.createAddress(user.userId, validatedData);
 
-    // A3: the checkout picker selects the address it just created.
+    // Retorna o id para o seletor do checkout selecionar o endereço recém-criado
     return { success: true, id: created.id };
   } catch (error) {
     return toActionError(error, 'createAddressAction');
@@ -86,10 +86,7 @@ export type LookupCepResult =
   | { status: 'rate_limited' }
   | { status: 'invalid' };
 
-/**
- * Looks a CEP up for an address form (`address-cep-autofill` D1–D2). No sign-in
- * needed — sign-up uses it — so it's rate-limited per client IP instead.
- */
+// Aberta sem login para uso no cadastro, protegida por rate limit por IP e teto global
 export async function lookupCepAction(cep: string): Promise<LookupCepResult> {
   if (!lookupCepSchema.safeParse(cep).success) return { status: 'invalid' };
 
@@ -98,15 +95,14 @@ export async function lookupCepAction(cep: string): Promise<LookupCepResult> {
       prefix: 'cep_lookup',
       ip: getClientIp({ headers: await headers() }),
       ipLimit: 60,
-      // The IP comes from a header a script can vary, so a store-wide cap
-      // keeps the providers from throttling the server's own IP.
+      // Teto global evita que variação do header de IP leve os provedores a bloquear o IP do servidor
       identifier: 'all',
       identifierLimit: 300,
       windowSeconds: 60,
     });
   } catch (error) {
     if (error instanceof RateLimitError) return { status: 'rate_limited' };
-    // Rethrown past `toActionError`, so it is reported here (once: the Next error handler sees the same object).
+    // Reporta aqui antes de relançar porque esta action não passa por toActionError
     reportError(error, { surface: 'action', where: 'lookupCepAction' });
     throw error;
   }

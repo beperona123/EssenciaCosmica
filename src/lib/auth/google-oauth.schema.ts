@@ -1,10 +1,6 @@
 import { z } from 'zod';
 
-/**
- * The response contract of Google's OAuth token and userinfo endpoints —
- * shared by the real exchange and `MOCK_GOOGLE_AUTH` (`environment-tiers`
- * D5). Only the fields the callback reads are required.
- */
+// Contrato compartilhado entre o OAuth real do Google e MOCK_GOOGLE_AUTH apenas com os campos lidos no callback
 export const googleTokenResponseSchema = z.looseObject({
   access_token: z.string().min(1),
 });
