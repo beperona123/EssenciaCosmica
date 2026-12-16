@@ -54,13 +54,7 @@ export interface ApiOrder {
   shippingAddress?: ApiShippingAddress | null;
 }
 
-/**
- * `GET /api/orders` / `GET /api/orders/[id]` → the profile UI's `OrderData`.
- * `address` comes from the order's `OrderShippingAddress` snapshot
- * (`checkout-shipping-quote`) — `null` only for an order placed before that
- * change shipped. Product name/category come from a real (if shallow)
- * catalog join — image enrichment is `storefront-live-data`'s job.
- */
+// Converte payload da API para OrderData; address é null apenas em pedidos anteriores ao snapshot de frete
 export function mapApiOrder(order: ApiOrder): OrderData {
   return {
     id: order.id,

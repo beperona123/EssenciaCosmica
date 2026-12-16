@@ -36,11 +36,6 @@ interface PackagingOverridesSectionProps {
   products: Product[];
 }
 
-/**
- * The packaging edit page's product-override sub-list: pick a product, mark
- * whether it always/never fits this box, and (when it fits) cap units per
- * box instance. Mirrors `ProductMediaSection`'s inline add/edit/remove shape.
- */
 export function PackagingOverridesSection({ packagingOptionId, initialOverrides, products }: PackagingOverridesSectionProps) {
   const [overrides, setOverrides] = useState<Override[]>(initialOverrides);
   const [isAdding, setIsAdding] = useState(false);

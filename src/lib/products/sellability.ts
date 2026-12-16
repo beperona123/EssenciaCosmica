@@ -1,9 +1,4 @@
-/**
- * When a product may be sold (product-media-required-to-sell): complete media
- * (owner decision 3: 1 catalog photo, 1 hover image — GIF or still — and at
- * least 6 carousel photos) and the fiscal fields an NF-e needs (AD22). Pure, so
- * the admin UI and the server share one rule.
- */
+// Regra pura de vendabilidade (mídia completa + campos fiscais de NF-e) compartilhada entre admin e servidor
 export const MIN_CAROUSEL_PHOTOS = 6;
 
 export function mediaCompleteness(media: ReadonlyArray<{ mediaType: string }>): { complete: boolean; missing: string[] } {
@@ -20,14 +15,13 @@ export interface SellabilityInput {
   media: ReadonlyArray<{ mediaType: string }>;
   ncm: string | null | undefined;
   cfop: string | null | undefined;
-  /** `Product.originCode`: 0 is a valid origin ("nacional"). */
+  // 0 representa origem nacional válida
   originCode: number | null | undefined;
 }
 
 const joinPt = (items: string[]): string =>
   items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`;
 
-/** Everything that keeps the product off sale, as pt-BR fragments. */
 export function sellabilityGaps(input: SellabilityInput): string[] {
   const gaps = mediaCompleteness(input.media).missing;
   const fiscal: string[] = [];

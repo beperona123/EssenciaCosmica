@@ -1,14 +1,6 @@
 import { db } from '@/prisma/db';
 
-/**
- * Units sold per product for the storefront browse order (`storefront-live-data`): the sum of
- * `OrderItem.quantity` over orders in a paid status, all time. `AWAITING_PAYMENT`, `CANCELLED`
- * and `REPLACED` orders never count (the replacing order carries the paid sale). One grouped
- * query; the caller is the cached listing, so it runs on a cache miss only.
- *
- * Keep the status list in step with `PAID_ORDER_STATUSES` (`@/lib/constants/order-status`); the
- * spec pins the two together.
- */
+// Manter sincronizado com PAID_ORDER_STATUSES (@/lib/constants/order-status); REPLACED fica fora porque o substituto já conta a venda
 export const UNITS_SOLD_STATUSES = ['PAYMENT_APPROVED', 'SEPARATING', 'SHIPPED', 'DELIVERED'] as const;
 
 export async function unitsSoldByProduct(): Promise<Map<string, number>> {

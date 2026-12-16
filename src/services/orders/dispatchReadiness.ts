@@ -2,13 +2,8 @@ import { isBatchLaunched, findUnlaunchedItem, type LaunchableBatch } from './unl
 import { pickActiveFiscalDocument, type PendingNfeDocLike } from '@/services/fiscal/pending-nfe';
 
 /**
- * The single "Pronto para despachar" rule, shared by the `readyToDispatch` and
- * `presale` filters of the admin order list (`presale-dispatch-worklist`). It
- * mirrors the `shipment-fulfilment` "ready-to-dispatch queue" requirement and
- * the dispatch preflight in `ShipmentService.dispatch` (launch rule via
- * `isBatchLaunched`, active `AUTHORIZED` NF-e with a `chave`).
- * `packagingConfirmedAt` is deliberately NOT part of it (an unreviewed
- * packaging still lists so the admin can open it); the list reports it apart.
+ * Regra única de "Pronto para despachar" compartilhada pelos filtros admin e por `ShipmentService.dispatch`.
+ * Exclui `packagingConfirmedAt` de propósito para que pedidos ainda não revisados apareçam na fila.
  */
 export const PAID_UNSHIPPED_STATUSES: readonly string[] = ['PAYMENT_APPROVED', 'SEPARATING'];
 
@@ -23,7 +18,7 @@ export interface ReadinessInput {
 
 export function isReadyToDispatch({ order, shipment, quote, fiscalDocuments, items, now }: ReadinessInput): boolean {
   if (!PAID_UNSHIPPED_STATUSES.includes(order.status) || order.manualHandlingRequired) return false;
-  // A linked draft already has its label, waiting for SuperFrete's confirmation.
+  // Rascunho já vinculado a superfreteOrderId possui etiqueta aguardando confirmação da transportadora
   if (!shipment || shipment.status !== 'DRAFT' || shipment.superfreteOrderId) return false;
   if (!quote || !quote.lockedAt || quote.isEstimated) return false;
   const active = pickActiveFiscalDocument(fiscalDocuments) as (PendingNfeDocLike & { chave?: string | null }) | null;
@@ -32,7 +27,7 @@ export function isReadyToDispatch({ order, shipment, quote, fiscalDocuments, ite
   return true;
 }
 
-/** A batch "sold in pre-sale": `PRE_SALE` now, or it carries a `launchDate` (it launched or sold out since). */
+// Lote vendido em pré-venda: ainda em PRE_SALE ou já lançado/esgotado com launchDate registrado
 export function isPresaleBatch(batch: LaunchableBatch | null | undefined): boolean {
   if (!batch) return false;
   return batch.status === 'PRE_SALE' || batch.launchDate != null;
@@ -44,7 +39,6 @@ export interface PresaleSummary {
   launched: boolean;
 }
 
-/** Summary of an order's pre-sale items, or `null` when it has none. */
 export function summarizePresale(
   items: ReadonlyArray<{ batch?: unknown; product?: { name?: string } | null }>,
   now: Date,

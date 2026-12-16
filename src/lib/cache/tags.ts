@@ -5,10 +5,7 @@ import { logError } from '@/lib/log';
 export { CACHE_TAGS, invalidateTagsServerFree };
 export type { CacheTag };
 
-/**
- * Server-side invalidation helper: calls Next.js revalidateTag inside the server process
- * and writes invalidation timestamps to Redis for multi-instance coordination.
- */
+// Revalida localmente com { expire: 0 } para expiração imediata e registra timestamp no Redis para multi-instância
 export async function invalidateTags(tags: string | readonly string[]): Promise<void> {
   const tagList = Array.isArray(tags) ? tags : [tags];
   for (const tag of tagList) {
@@ -21,11 +18,6 @@ export async function invalidateTags(tags: string | readonly string[]): Promise<
   await invalidateTagsServerFree(tagList);
 }
 
-/**
- * Invalidates a cache tag across all pages that use it.
- * Uses `{ expire: 0 }` to ensure immediate expiration for Route Handlers and external mutations,
- * and asynchronously records the invalidation timestamp in Redis.
- */
 export function invalidateCacheTag(tag: CacheTag): void {
   revalidateTag(tag, { expire: 0 });
   invalidateTagsServerFree([tag]).catch((err) => {

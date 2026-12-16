@@ -37,7 +37,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
 
     cookieStore.set(ADMIN_ACCESS_TOKEN_COOKIE, accessToken, adminSessionCookieOptions(ACCESS_TOKEN_MAX_AGE));
 
-    // No refresh token on the grace path: leave the browser's cookie as the winning refresh set it.
+    // Na janela de graça o refresh concorrente já rotacionou o cookie; mantém o cookie vencedor no navegador
     if (newRefreshToken) {
       const refreshMaxAge = expiresAt ? remainingSessionMaxAgeSeconds(expiresAt) : REFRESH_TOKEN_MAX_AGE;
       cookieStore.set(ADMIN_REFRESH_TOKEN_COOKIE, newRefreshToken, adminSessionCookieOptions(refreshMaxAge));

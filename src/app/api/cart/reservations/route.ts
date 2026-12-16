@@ -19,15 +19,8 @@ import {
 } from '@/lib/constants/cart-reservation';
 
 /**
- * `PUT` and `GET /api/cart/reservations` — per-cart, time-boxed holds on
- * `Batch` stock.
- *
- * Contract: `openspec/specs/cart-stock-reservation/spec.md`.
- *
- * No auth guard: carts belong to guests too. The hold is keyed by an opaque
- * `cartToken` httpOnly cookie, minted here when absent; `userId`, when a valid
- * `accessToken` cookie is present, is recorded on the hold for admin
- * visibility only and is never the hold key.
+ * Reservas temporárias de estoque por carrinho via cookie httpOnly `cartToken` (sem exigir login).
+ * `userId` é gravado apenas para visibilidade no admin quando há sessão ativa, nunca como chave da reserva.
  */
 
 const putSchema = z
@@ -58,8 +51,7 @@ async function userIdFromRequest(req: NextRequest): Promise<string | null> {
 export const PUT = apiHandler(async (req: NextRequest) => {
   await assertStoreLaunched(req);
 
-  // fix-cart-reservation-hoarding (SEC-A2): this route needs no session, so a script could mint carts
-  // forever and park the batch. Checked before the body is read, so a refused call holds and mints nothing.
+  // Aplica rate limit por IP antes de ler o corpo ou cunhar cartToken para impedir travamento de estoque sem sessão
   const ip = getClientIp(req);
   const existingToken = req.cookies.get(CART_TOKEN_COOKIE)?.value;
   if (!existingToken) {
@@ -115,7 +107,6 @@ export const PUT = apiHandler(async (req: NextRequest) => {
 export const GET = apiHandler(async (req: NextRequest) => {
   await assertStoreLaunched(req);
   const existingToken = req.cookies.get(CART_TOKEN_COOKIE)?.value;
-  // `ttlSeconds` lets the checkout name the hold length in its copy.
   const ttlSeconds = CART_RESERVATION_TTL_SECONDS;
   const empty = { holds: [], soonestExpiresAt: null, ttlSeconds };
 
@@ -127,7 +118,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
     const result = await ReservationService.listHolds(existingToken);
     return NextResponse.json({ ...result, ttlSeconds }, { status: 200 });
   } catch (err) {
-    // Fail closed: never show a stale countdown when the store is unreachable.
+    // Falha fechado para não exibir cronômetro obsoleto quando o Redis estiver indisponível
     if (err instanceof ServiceUnavailableError) {
       return NextResponse.json(empty, { status: 200 });
     }

@@ -7,9 +7,7 @@ export interface PixCharge {
   brCodeBase64: string;
   devMode: boolean;
   expiresAt: string;
-  /** Order total in BRL. */
   amount?: number;
-  /** Lifetime the charge was issued with; the bar's full width. */
   expiresInSeconds?: number;
 }
 
@@ -24,12 +22,7 @@ function getPixIdempotencyKey(orderId: string): string {
   return key;
 }
 
-/**
- * Requests the Pix charge for an order, sharing any in-flight request for the
- * same order so concurrent mounts (e.g. React StrictMode or multiple screens)
- * only trigger a single POST, and reusing one `Idempotency-Key` per order
- * across retries.
- */
+// Deduplica requisições em voo por orderId (ex.: StrictMode ou múltiplas telas) e reutiliza a mesma Idempotency-Key em retentativas
 export function requestPixCharge(orderId: string): Promise<PixCharge> {
   const existing = inFlightCharges.get(orderId);
   if (existing) {

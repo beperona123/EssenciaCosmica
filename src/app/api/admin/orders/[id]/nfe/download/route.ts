@@ -10,10 +10,7 @@ const querySchema = z.object({
   documentId: z.string().trim().min(1).optional(),
 });
 
-/**
- * Streams a decrypted NF-e XML or DANFE PDF to an authenticated admin
- * (`fiscal-docs-envelope-encryption`), never issuing a presigned storage URL.
- */
+// Faz streaming do XML/DANFE decifrado para admin autenticado sem emitir URL pré-assinada de storage
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);
   const { id } = await context!.params;

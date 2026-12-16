@@ -44,8 +44,7 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Pro
     throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
   }
 
-  // Only a *change* of category must target an active one — a product may keep
-  // (and be re-saved with) a category that was deactivated after assignment.
+  // Exige categoria ativa apenas ao trocar categoryId, permitindo ressalvar produto com categoria já desativada
   if (parsed.data.categoryId !== undefined && parsed.data.categoryId !== existing.categoryId) {
     const category = await assertActiveCategory(parsed.data.categoryId);
     if (!category.ok) throw category.error;

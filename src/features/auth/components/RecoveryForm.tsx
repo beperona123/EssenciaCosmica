@@ -33,8 +33,7 @@ export function RecoveryForm() {
   const email = useWatch({ control: form.control, name: 'email' });
 
   const onSubmit = () => {
-    // Generic message as per OWASP — this legacy form (design-editor preview
-    // only) does not call an endpoint; the real flow is RecoveryFlow.
+    // Formulário legado usado apenas no preview do design-editor; o fluxo real é RecoveryFlow
     setIsSuccess(true);
   };
 

@@ -17,19 +17,8 @@ type StatusVariant =
   | 'FIXED';
 
 /**
- * Admin status pills.
- *
- * Order statuses follow the semantic severity palette from `admin-ui-consistency`:
- * the colour is drawn from the design-system `success` / `error` / `warning` /
- * `info` tokens, keyed off `ORDER_STATUS_SEVERITY[status]`. The two pre-fulfilment
- * happy-path stages (`PAYMENT_APPROVED`, `SEPARATING`) read as neutral on the
- * admin badge even though their buyer-timeline severity is `success` / `info` —
- * see design.md D3 for the reconciliation. `CANCELLED` / `REPLACED` (the
- * `cancelled` severity family) render with the `error` token.
- *
- * Non-order badges (batch / promotion states) keep the monochrome `umber`
- * treatment — a filled pill for the "settled / positive" states, an outlined
- * pill for everything else. No Tailwind palette colours or hex literals.
+ * Pills de status do admin: pedidos usam tokens semânticos via `ORDER_STATUS_SEVERITY`
+ * (exceto `PAYMENT_APPROVED` e `SEPARATING`, mantidos neutros no admin); demais entidades usam paleta monocromática `umber`.
  */
 const STATUS_LABELS: Record<StatusVariant, string> = {
   DRAFT: 'Rascunho',
@@ -45,13 +34,9 @@ const STATUS_LABELS: Record<StatusVariant, string> = {
 
 const SOLID_STATUSES = new Set<StatusVariant>(['ACTIVE', 'active']);
 
-/**
- * Order statuses whose admin badge is neutral despite a coloured buyer-side
- * severity (design.md D3).
- */
+// Status de pedido mantidos neutros no badge admin apesar da severidade colorida na linha do tempo do cliente
 const NEUTRAL_ORDER_STATUSES = new Set<OrderStatus>(['PAYMENT_APPROVED', 'SEPARATING']);
 
-/** `ORDER_STATUS_SEVERITY` value → semantic token triple for the admin badge. */
 const SEVERITY_CLASSES: Record<string, string> = {
   cancelled: 'border-error bg-error-container text-error-on-surface',
   warning: 'border-warning bg-warning-container text-warning-on-surface',

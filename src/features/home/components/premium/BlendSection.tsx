@@ -6,7 +6,6 @@ import { buttonVariants } from "@/reusable/ui/button";
 import Link from "next/link";
 import { ImageReveal, Reveal } from "./motion";
 
-// DRAFT COPY (experiment): one sensory line per note, for the owner to rewrite.
 const NOTES = [
   { numeral: "I", name: "Baunilha", line: "Doce e envolvente: aquece e aproxima." },
   { numeral: "II", name: "Rosa", line: "A flor do amor-próprio, clássica e magnética." },
@@ -14,14 +13,12 @@ const NOTES = [
   { numeral: "IV", name: "Sândalo", line: "Amadeirado e profundo: ancora o ritual no corpo." },
 ];
 
-// Shrinking gaps between rows: a wave, not a metronome.
 const ROW_DELAYS = [0, 0.08, 0.14, 0.18];
 
 export function BlendSection({ href }: { href: string }) {
   return (
     <section className="relative bg-surface py-28 md:py-40">
       <div className="mx-auto grid max-w-[1600px] grid-cols-1 gap-14 px-page-margin md:grid-cols-12 md:gap-8">
-        {/* The bottle, framed like a plate in a catalogue. Sticky on desktop while the notes scroll. */}
         <div className="md:col-span-5">
           <div className="md:sticky md:top-28">
             <ImageReveal className="aspect-[4/5] w-full rounded-[var(--radius)] bg-surface-container">
@@ -30,7 +27,7 @@ export function BlendSection({ href }: { href: string }) {
                 src="/images/hero_desejo_desktop.webp"
                 alt="Frasco do Desejo, 10 ml, com lacre de cera roxa"
                 fill
-                // Cover-by-height crops a 16:9 frame into 4:5, so the rendered image is ~2.2x the box width.
+                // Corte 16:9 em container 4:5 faz a imagem renderizada ter ~2.2x a largura da caixa
                 sizes="(max-width: 768px) 200vw, 95vw"
                 className="object-cover object-[100%_50%]"
               />

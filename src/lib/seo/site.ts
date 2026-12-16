@@ -3,10 +3,8 @@ import { publicAppUrl } from '@/lib/env';
 
 export const SITE_NAME = 'Essência Cósmica';
 
-/** Store-wide copy (search snippet, link previews, manifest): the whole store, never one product. */
 export const SITE_DESCRIPTION = 'Blends de óleos essenciais e rituais aromáticos para despertar a sua energia.';
 
-/** The public app URL as a URL, or undefined when it is not configured (metadata then stays relative). */
 export function siteBaseUrl(): URL | undefined {
   try {
     return new URL(`${publicAppUrl()}/`);
@@ -15,8 +13,7 @@ export function siteBaseUrl(): URL | undefined {
   }
 }
 
-/** Root metadata: pt-BR defaults every page inherits. */
-/** Open Graph fields every page keeps; Next merges `openGraph` shallowly, so pages that set their own spread these. */
+// Next faz merge raso de openGraph, então páginas com openGraph próprio precisam espalhar esta constante
 export const SITE_OPEN_GRAPH = { type: 'website', locale: 'pt_BR', siteName: SITE_NAME } as const;
 
 export function siteMetadata(): Metadata {

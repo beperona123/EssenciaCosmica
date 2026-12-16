@@ -2,11 +2,7 @@ import { getImageProps } from "next/image";
 
 const ALT = "Essência Cósmica Desejo";
 
-/**
- * The hero photo as one art-directed `<picture>`: the browser picks the desktop or
- * the mobile photo by viewport, so a phone never downloads the desktop one (two
- * `priority` <Image>s hidden by CSS used to fetch both).
- */
+// Usa <picture> único para o celular nunca baixar a foto desktop (dois <Image priority> ocultos por CSS baixavam ambas)
 export function HeroPhoto() {
   const common = { alt: ALT, fill: true, sizes: "100vw" } as const;
   const {

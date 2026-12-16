@@ -7,17 +7,12 @@ import { PersonalInfoSection } from '../components/PersonalInfoSection';
 import { SecuritySection } from '../components/SecuritySection';
 import { PROFILE_PATHS } from '../components/ProfileSidebar';
 
-/** `/perfil/dados`. */
 export function ProfileDataPage() {
   const { user } = useAuth();
   return <PersonalInfoSection authProvider={user?.authProvider} />;
 }
 
-/**
- * `/perfil/seguranca`: the password change, for password accounts. A Google
- * account has no password here, so it is sent to its data instead (profile
- * "Each profile section has its own URL").
- */
+// Contas Google não têm senha local e são redirecionadas para /perfil/dados
 export function ProfileSecurityPage() {
   const router = useRouter();
   const { user } = useAuth();

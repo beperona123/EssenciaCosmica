@@ -11,15 +11,10 @@ interface ConfirmDialogProps {
   description?: string;
   confirmText?: string;
   cancelText?: string;
-  /** Irreversible action (delete, cancel a NF-e): the confirm button takes the destructive colour. */
   destructive?: boolean;
 }
 
-/**
- * Thin wrapper around FeedbackModal for destructive / sensitive confirmation flows.
- * Confirmation modals do not close on backdrop click or Escape (FeedbackModal behaviour
- * when onCancel is provided).
- */
+// Modais de confirmação não fecham por clique no backdrop ou Escape quando onCancel é fornecido ao FeedbackModal
 export function ConfirmDialog({
   isOpen,
   onClose,

@@ -35,12 +35,10 @@ import { normalizeCpf } from '@/lib/cpf';
 
 type DbClient = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** How long a just-rotated refresh token is still honoured (design D4). */
+// Janela de tolerância para aceitar um refresh token recém-rotacionado em requisições paralelas
 const REFRESH_GRACE_SECONDS = 30;
 const REFRESH_GRACE_PREFIX = 'auth:refresh_grace:';
 
-// pt-BR copy for the auth failures clients branch on by `code`
-// (auth "Auth failures carry distinct codes and pt-BR copy").
 const OTP_EXPIRED_MESSAGE = 'Seu código expirou. Solicite um novo.';
 const OTP_INVALID_MESSAGE = 'Código incorreto. Confira e tente novamente.';
 const REGISTRATION_NOT_AUTHORIZED_MESSAGE = 'Sua verificação de e-mail expirou. Recomece o cadastro.';
@@ -64,12 +62,7 @@ export function resetNotAuthorizedError(): AuthorizationError {
   return new AuthorizationError(RESET_NOT_AUTHORIZED_MESSAGE, 'RESET_NOT_AUTHORIZED');
 }
 
-/**
- * Sends a registration-flow email so that a failure looks the same whichever
- * email it was — the code for a new address, or a notice for an existing
- * account — and can't reveal the account (`user-safe-error-messages` D4).
- * The subject and provider detail stay in the logged message.
- */
+// Uniformiza falhas de envio no cadastro (OTP ou aviso de conta existente) para não revelar se o e-mail já tem conta
 async function deliverRegistrationEmail(send: () => Promise<unknown>): Promise<void> {
   try {
     await send();
@@ -84,7 +77,6 @@ async function deliverRegistrationEmail(send: () => Promise<unknown>): Promise<v
   }
 }
 
-/** A malformed token can't be used anyway, so it has nothing to blocklist. */
 function decodeJwtOrNull(token: string): ReturnType<typeof decodeJwt> | null {
   try {
     return decodeJwt(token);
@@ -110,11 +102,7 @@ export function normalizeUserAgent(raw?: string | null): string | null {
 }
 
 export class AuthService {
-  /**
-   * Shared "profile complete" definition: cpf, phone, AND at least one Address
-   * row. Used everywhere an access token is issued so the rule can't drift
-   * between call sites (see openspec/changes/enforce-profile-completeness).
-   */
+  // Regra única de perfil completo (CPF, telefone e ao menos um endereço) usada em toda emissão de JWT
   static async isProfileComplete(user: { id: string; cpf?: string | null; phone?: string | null }): Promise<boolean> {
     if (!user.cpf || !user.phone) return false;
     const address = await db.orm.public.Address.where({ userId: user.id }).first();
@@ -129,14 +117,7 @@ export class AuthService {
     return crypto.createHash('sha256').update(value).digest('hex');
   }
 
-  /**
-   * Stores, where a real code would go and with the same TTL, the hash of a
-   * random value no code can match. A path that emails no code (existing
-   * account at sign-up; unknown or Google email at reset) then verifies
-   * exactly like one that did — `OTP_INVALID` while it lives, `OTP_EXPIRED`
-   * after — so verification can't reveal the account either (auth
-   * "Verification does not reveal the account").
-   */
+  // Grava hash aleatório impossível de acertar com o mesmo TTL do OTP para não revelar contas na etapa de verificação
   private static async storeDecoyCode(key: string): Promise<void> {
     await redis.del(key);
     await redis.set(key, this.hashValue(crypto.randomBytes(32).toString('hex')), 'EX', OTP_TTL_SECONDS);
@@ -166,7 +147,6 @@ export class AuthService {
 
     const emailHash = this.hashValue(email);
 
-    // Delete any stale OTP before setting a new one
     await redis.del(`otp:register:${emailHash}`);
 
     const otp = mockOtp() || this.generateOTP();
@@ -185,12 +165,11 @@ export class AuthService {
     email = email.trim().toLowerCase();
     const emailHash = this.hashValue(email);
 
-    // Rate limit failed OTP verification attempts (max 5 attempts before lock out)
     try {
       await RateLimiter.check({
         prefix: 'otp_verify',
         identifier: email,
-        identifierLimit: 4, // 5th attempt will throw RateLimitError
+        identifierLimit: 4,
         windowSeconds: 900,
         customMessage: 'Muitas tentativas incorretas. O código foi invalidado.'
       });
@@ -207,12 +186,11 @@ export class AuthService {
 
     const codeHash = this.hashValue(code);
     if (storedHash === codeHash) {
-      // Consume the OTP atomically: only the request whose DEL removed it mints a token,
-      // so two concurrent correct submissions get one (fix-address-and-otp-races).
+      // Consome o OTP atomicamente via DEL para impedir emissão dupla em submits concorrentes
       if ((await redis.del(`otp:register:${emailHash}`)) === 0) throw otpExpiredError();
 
       const registerToken = crypto.randomBytes(32).toString('hex');
-      await redis.set(`register_token:${registerToken}`, email, 'EX', 1800); // 30 min
+      await redis.set(`register_token:${registerToken}`, email, 'EX', 1800);
       await RateLimiter.reset('otp_verify', email);
       return { valid: true, registerToken };
     }
@@ -235,9 +213,7 @@ export class AuthService {
       windowSeconds: 900
     });
 
-    // Every outcome below answers the same success, so the response never
-    // tells whether the email has an account (auth "Password recovery
-    // without account disclosure").
+    // Todos os caminhos abaixo retornam sucesso idêntico para evitar enumeração de contas
     const user = await db.orm.public.User.first({ email });
     if (!user) {
       await this.storeDecoyCode(`otp:reset:${this.hashValue(email)}`);
@@ -257,7 +233,6 @@ export class AuthService {
 
     const emailHash = this.hashValue(email);
 
-    // Delete any stale reset OTP before setting a new one
     await redis.del(`otp:reset:${emailHash}`);
 
     const otp = mockOtp() || this.generateOTP();
@@ -268,13 +243,7 @@ export class AuthService {
     await this.deliverResetEmail(() => sendOTPEmail(email, otp, 'password-reset'));
   }
 
-  /**
-   * Best-effort, rate-limited notice about a wrong-method sign-in
-   * (`cross-provider-login-notices`). Whatever goes wrong here (limiter, delivery)
-   * is logged and never changes the auth response. Runs in the background so
-   * the response time doesn't depend on Redis or the mail provider. A failed
-   * send frees the hourly slot so the next attempt can retry.
-   */
+  // Dispara aviso de login cross-provider em background (best-effort) sem afetar latência nem resposta; falha libera a janela do limiter
   private static sendLoginNotice(kind: NoticeKind, email: string, send: () => Promise<unknown>): void {
     void (async () => {
       try {
@@ -297,12 +266,7 @@ export class AuthService {
     );
   }
 
-  /**
-   * An unknown email sends nothing and can't fail, so a failed send for a
-   * known one is logged and swallowed rather than told apart
-   * (`user-safe-error-messages` D4). The screen offers "Gerar novamente".
-   * Only delivery failures: anything else is a bug and surfaces.
-   */
+  // Absorve ExternalServiceError para e-mail conhecido não se diferenciar de e-mail inexistente (que não envia nada)
   private static async deliverResetEmail(send: () => Promise<unknown>): Promise<void> {
     try {
       await send();
@@ -337,12 +301,11 @@ export class AuthService {
 
     const codeHash = this.hashValue(code);
     if (storedHash === codeHash) {
-      // Consume the OTP atomically: only the request whose DEL removed it mints a token,
-      // so two concurrent correct submissions get one (fix-address-and-otp-races).
+      // Consome o OTP atomicamente via DEL para impedir emissão dupla em submits concorrentes
       if ((await redis.del(`otp:reset:${emailHash}`)) === 0) throw otpExpiredError();
 
       const resetToken = crypto.randomBytes(32).toString('hex');
-      await redis.set(`reset_token:${resetToken}`, email, 'EX', 1800); // 30 min
+      await redis.set(`reset_token:${resetToken}`, email, 'EX', 1800);
       await RateLimiter.reset('reset_otp_verify', email);
       return { valid: true, resetToken };
     }
@@ -354,8 +317,7 @@ export class AuthService {
     if (!resetToken) {
       throw resetNotAuthorizedError();
     }
-    // One-shot: GETDEL reads and consumes in one step, so a token used twice at once
-    // resets the password once (fix-address-and-otp-races).
+    // GETDEL lê e consome atomicamente para que uso concorrente do mesmo token redefina a senha só uma vez
     const email = await redis.getdel(`reset_token:${resetToken}`);
     if (!email) {
       throw resetNotAuthorizedError();
@@ -368,7 +330,7 @@ export class AuthService {
     if (user) {
       await db.transaction(async (tx) => {
         await tx.orm.public.User.where({ id: user.id }).update({ passwordHash: hashedPassword });
-        // Every session: `.delete()` would remove only the first matching row.
+        // deleteOtherSessions usa deleteAndCount porque .delete() removeria apenas a primeira linha
         await this.deleteOtherSessions(user.id, undefined, tx);
       });
       await revokeAccessTokensIssuedBefore(user.id);
@@ -390,10 +352,10 @@ export class AuthService {
       throw registrationNotAuthorizedError();
     }
 
-    // Before the token is consumed, so a buyer who fixes the address can retry.
+    // Valida CEP antes de consumir o registerToken para o cliente poder corrigir o endereço e retentar
     const cepMatch = await AddressService.assertMatchesCep(address);
 
-    // Consume atomically: only the request whose DEL removed the token registers.
+    // Consome atomicamente via DEL para impedir cadastro duplicado em submits concorrentes
     if ((await redis.del(`register_token:${registerToken}`)) === 0) {
       throw registrationNotAuthorizedError();
     }
@@ -454,8 +416,6 @@ export class AuthService {
       return { accessToken: token, rawRefreshToken: raw };
     });
 
-    // Note: expired session cleanup is handled weekly by GET /api/cron/session-cleanup (scripts/cron-tick.ts).
-
     return { accessToken, refreshToken: rawRefreshToken };
   }
 
@@ -512,15 +472,7 @@ export class AuthService {
     return issued;
   }
 
-  /**
-   * Signs the access token and writes the refresh session, but only while the
-   * account still has the e-mail and password hash the sign-in checked; `null`
-   * otherwise. The check locks the account row (`FOR UPDATE`) in the session's
-   * transaction: a credential change in flight (which updates that row before
-   * ending the other sessions) commits first and the changed row no longer
-   * matches, and a change that starts later waits for this session to exist
-   * and then ends it (`auth` "Credential changes end the account's other sessions").
-   */
+  // Trava a linha de User (FOR UPDATE) e confirma que e-mail/senha não mudaram antes de gravar a Session, serializando com trocas de credencial
   private static async issueSession(
     user: { id: string; role: string; name?: string | null; authProvider: string; cpf?: string | null; phone?: string | null },
     realm: SessionRealm,
@@ -593,15 +545,12 @@ export class AuthService {
     const otp = mockOtp() || this.generateOTP();
     const otpHash = this.hashValue(otp);
 
-    // Send before storing: a failed send must not leave a valid, never-shown code active.
+    // Envia antes de gravar no Redis para falha de e-mail não deixar um código válido sem ter sido entregue
     await sendOTPEmail(email, otp, 'admin-mfa');
 
     await redis.set(`otp:admin_mfa:${emailHash}`, otpHash, 'EX', OTP_TTL_SECONDS);
   }
 
-  // `ip`: counters reset on success clear the identifier only; the IP counter
-  // expires with its window (`auth` "Abuse rate limiting"). Persisted on the
-  // created Session for audit alongside `userAgent`.
   static async verifyAdminMFA(
     email: string,
     password: string,
@@ -650,8 +599,7 @@ export class AuthService {
     if (consumed === 0) {
       throw otpExpiredError();
     }
-    // Every identifier counter this sign-in went through: the code request and
-    // the code check count successful attempts too.
+    // Zera todos os contadores de identificador do fluxo porque pedido e verificação contam tentativas bem-sucedidas
     await Promise.all([
       RateLimiter.reset('login', email),
       RateLimiter.reset('admin_login', email),
@@ -669,12 +617,8 @@ export class AuthService {
   }
 
   /**
-   * Exchanges a refresh token for a fresh access token, rotating the refresh
-   * token (`session-state-consistency` D4). Rotation is a compare-and-swap on
-   * the presented hash, so of several parallel refreshes with one token exactly
-   * one rotates. The others — and any refresh presenting a token rotated away
-   * no more than `REFRESH_GRACE_SECONDS` ago — get an access token only, no
-   * `refreshToken`, so the browser keeps the token the winner issued.
+   * Rotaciona o refresh token com compare-and-swap sobre o hash atual para que apenas um refresh paralelo gire o token.
+   * Chamadas concorrentes dentro de `REFRESH_GRACE_SECONDS` recebem apenas novo `accessToken`, preservando no navegador o refresh token do vencedor.
    */
   static async refreshSession(
     refreshTokenInput: string,
@@ -722,9 +666,7 @@ export class AuthService {
       throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'SESSION_EXPIRED');
     }
 
-    // `session.include('user')`'s relation type is weaker than a direct
-    // `db.orm.public.User` query's inferred type (see the sibling flow in
-    // `login()` above) — narrowed here to the fields this function actually reads.
+    // Estreita o tipo inferido de include('user') para os campos usados neste método
     const user = session.user as {
       id: string;
       role: string;
@@ -752,9 +694,7 @@ export class AuthService {
     const newAccessToken = await signAccessToken(jwtPayload, realm);
 
     if (isGrace) {
-      // No compare-and-swap guards this path, so re-read after signing: a
-      // session a credential change already ended is refused here, and one it
-      // ends later is followed by a revocation newer than this token.
+      // Relê a sessão após assinar porque o caminho de grace não tem compare-and-swap contra revogação concorrente
       const stillExists = await db.orm.public.Session.where({ id: session.id }).first();
       if (!stillExists) throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'INVALID_SESSION');
       return { accessToken: newAccessToken, expiresAt: sessionExpiresAt };
@@ -763,15 +703,10 @@ export class AuthService {
     const rawRefreshToken = crypto.randomBytes(32).toString('hex');
     const newRefreshTokenHash = this.hashValue(rawRefreshToken);
 
-    // Written before the swap so a request presenting this token right after the
-    // rotation always finds it; harmless if the swap below loses. `NX`: a losing
-    // concurrent refresh must not stretch the window the winner opened.
+    // Grava grace antes do swap com NX para requisições imediatamente posteriores encontrarem a sessão sem estender a janela do vencedor
     await redis.set(graceKey, session.id, 'EX', REFRESH_GRACE_SECONDS, 'NX');
 
-    // `updateAndCount` compiles to a single `UPDATE ... WHERE id AND hash`, which
-    // Postgres re-checks after taking the row lock — a real compare-and-swap.
-    // (`update()` would select the row's identity first and then update by
-    // primary key alone, letting two concurrent refreshes both rotate.)
+    // updateAndCount compila para UPDATE ... WHERE id AND hash (CAS real), evitando rotação dupla que update() por PK permitiria
     const rotatedCount = await db.orm.public.Session
       .where({ id: session.id, refreshTokenHash })
       .updateAndCount({
@@ -780,8 +715,7 @@ export class AuthService {
         userAgent: normalizedUserAgent ?? session.userAgent ?? null,
       });
 
-    // 0 rows: either a concurrent refresh already rotated this token (take the
-    // grace path) or the session was revoked meanwhile (logout) — refuse that (D7).
+    // 0 linhas: rotação concorrente (segue no grace) ou sessão revogada no meio (recusa)
     if (rotatedCount === 0) {
       const stillExists = await db.orm.public.Session.where({ id: session.id }).first();
       if (!stillExists) throw new AuthorizationError(SESSION_ENDED_MESSAGE, 'INVALID_SESSION');
@@ -792,18 +726,8 @@ export class AuthService {
   }
 
   /**
-   * Mints a fresh access token carrying the current isProfileComplete value —
-   * used after `completeProfileAction` persists cpf/phone/address, so the
-   * `/carrinho` edge gate (which reads the JWT only) doesn't bounce the buyer
-   * back on their next request within the old token's 15-minute window. Does
-   * not touch the refresh token or the Session row (D4): this is a claim
-   * update on an already-valid session, not a re-authentication.
-   *
-   * Returns null when `refreshToken` names no live session of the account: a
-   * device a credential change signed out gets no fresh token this way (`auth`
-   * "Credential changes end the account's other sessions"). The session is
-   * checked after signing: a change that deletes it later writes its
-   * revoked-before bar later still, and that bar refuses this token.
+   * Reemite apenas o access token com o `isProfileComplete` atual sem rotacionar o refresh token.
+   * Revalida a sessão após assinar e retorna `null` se ela já foi encerrada por troca de credencial.
    */
   static async reissueAccessToken(userId: string, refreshToken: string | undefined): Promise<string | null> {
     if (!refreshToken) return null;
@@ -828,17 +752,8 @@ export class AuthService {
     return session ? accessToken : null;
   }
 
-  /**
-   * Blocklists the access token and revokes the refresh session
-   * (`session-state-consistency` D7): the `Session` row the refresh token
-   * belongs to (or, for a token rotated within the grace window, the session
-   * its grace key points at) is deleted along with that grace key, so neither
-   * a later nor an in-flight refresh can bring the session back.
-   */
   static async logout(accessToken?: string, refreshToken?: string): Promise<void> {
-    // Independent steps, both always attempted: a Redis failure on the
-    // blocklist must not skip revoking the session, and vice versa. A failure
-    // still surfaces (the route clears the cookies regardless).
+    // Executa blocklist e revogação em paralelo com allSettled para falha em um não pular o outro
     const results = await Promise.allSettled([
       this.blocklistAccessToken(accessToken),
       this.revokeRefreshSession(refreshToken),
@@ -860,7 +775,6 @@ export class AuthService {
     }
   }
 
-  /** Deletes the session the refresh token belongs to (via its grace key if just rotated). */
   private static async revokeRefreshSession(refreshToken?: string): Promise<void> {
     if (!refreshToken) return;
     const refreshTokenHash = this.hashValue(refreshToken);
@@ -875,15 +789,7 @@ export class AuthService {
     await redis.del(graceKey);
   }
 
-  /**
-   * Deletes every refresh session of `userId` except the one `keepRefreshToken`
-   * belongs to (directly, or through its grace key when it was just rotated).
-   * Part of a credential change (`auth` "Credential changes end the account's
-   * other sessions"): the caller runs it with the change, then calls
-   * `revokeAccessTokensIssuedBefore` once that is committed, never before —
-   * a refresh that slips in ahead of the delete signs its token before the
-   * revocation and is refused by it.
-   */
+  // Remove as demais sessões (inclusive via grace key); o chamador deve chamar revokeAccessTokensIssuedBefore só após o commit
   static async deleteOtherSessions(
     userId: string,
     keepRefreshToken: string | undefined,
@@ -909,7 +815,7 @@ export class AuthService {
     email = email.trim().toLowerCase();
     let isNewUser = false;
 
-    // Notices go out after the transaction rolls back, never while it holds a connection.
+    // Dispara avisos só após o rollback da transação para não segurar conexão do banco
     const refusal: { notice?: () => void } = {};
 
     const { accessToken, rawRefreshToken, isProfileComplete } = await db.transaction(async (tx) => {
@@ -974,8 +880,6 @@ export class AuthService {
       await refusal.notice?.();
       throw error;
     });
-
-    // Note: expired session cleanup is handled weekly by GET /api/cron/session-cleanup (scripts/cron-tick.ts).
 
     return { accessToken, refreshToken: rawRefreshToken, isNewUser, isProfileComplete };
   }

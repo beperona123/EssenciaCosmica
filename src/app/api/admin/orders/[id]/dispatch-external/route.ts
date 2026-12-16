@@ -5,11 +5,7 @@ import { ValidationError } from '@/lib/errors';
 import { dispatchExternalSchema } from '@/features/admin/schemas/dispatch-external.schema';
 import { ShipmentService } from '@/services/shipping/shipment.service';
 
-/**
- * "Despachei por fora" (`manual-fulfilment` D4): records a dispatch done
- * outside the system — `{ superfreteOrderId }` or `{ carrier, trackingCode }`
- * — and moves the order to `SHIPPED`, which emails the buyer.
- */
+// Registra despacho externo ({ superfreteOrderId } ou { carrier, trackingCode }), move para SHIPPED e notifica o cliente
 export const POST = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   const { userId } = await requireAdmin(req);
   const { id } = await context!.params;

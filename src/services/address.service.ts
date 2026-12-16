@@ -42,11 +42,8 @@ function toCustomerAddress(row: Record<string, unknown>): CustomerAddress {
 
 export class AddressService {
   /**
-   * Refuses an address whose CEP doesn't exist or whose UF differs from the
-   * CEP's (`address-cep-suggest-not-lock`); a differing city is only logged. Street and
-   * neighbourhood aren't compared: whole-city CEPs have neither, and buyers
-   * legitimately correct the neighbourhood. When the lookup is unavailable the
-   * address is accepted — an outage must never block a purchase.
+   * Rejeita CEP inexistente ou com UF divergente; divergência de cidade é apenas logada porque bases de CEP podem estar desatualizadas.
+   * Quando o lookup está indisponível, aceita o endereço sem bloquear a compra.
    */
   static async assertMatchesCep(address: { cep: string; city: string; state: string }): Promise<{ ibge: string | null }> {
     const result = await CepService.lookup(address.cep);
@@ -61,8 +58,6 @@ export class AddressService {
         `O estado não corresponde ao CEP. Este CEP é de ${cepState} — ${stateName(cepState)}.`,
       );
     }
-    // `address-cep-suggest-not-lock`: CEP data can be stale (renamed towns,
-    // districts reported as the city), so a corrected city is accepted.
     if (normalizePlace(result.value.city) !== normalizePlace(address.city)) {
       logWarn('AddressService', 'City differs from the CEP lookup; accepted as the buyer typed it.');
     }
@@ -70,8 +65,7 @@ export class AddressService {
   }
 
   static async getUserAddresses(userId: string): Promise<CustomerAddress[]> {
-    // Main address first. Boolean columns aren't orderable in `db.orm`, and a
-    // user has at most 6 addresses, so this sorts in memory.
+    // Ordena em memória (máx. 6 endereços) porque db.orm não ordena colunas booleanas
     const addresses = await db.orm.public.Address.where({ userId }).all();
     return [...addresses]
       .sort((a, b) => Number(b.isMain) - Number(a.isMain))
@@ -79,7 +73,7 @@ export class AddressService {
   }
 
   static async createAddress(userId: string, data: CreateAddressDTO) {
-    // The network CEP lookup stays outside the transaction: never hold a row lock across it.
+    // Lookup externo de CEP fica fora da transação para não segurar row lock durante I/O de rede
     const cepMatch = await AddressService.assertMatchesCep(data);
 
     return AddressService.underUserLock(userId, async (tx) => {
@@ -93,7 +87,6 @@ export class AddressService {
       const shouldBeMain = isFirstAddress || Boolean(data.isMain);
 
       if (shouldBeMain) {
-        // Remover o isMain de outros endereços
         await tx.orm.public.Address.where({ userId, isMain: true }).updateAndCount({ isMain: false });
       }
 
@@ -107,12 +100,7 @@ export class AddressService {
     });
   }
 
-  /**
-   * fix-address-and-otp-races: every read-decide-write on a user's addresses (the
-   * 6-address limit, the single main address) runs here, after locking the user
-   * row, so two concurrent requests queue instead of both passing the check. The
-   * partial unique index `Address_userId_main_key` backs the main-address rule.
-   */
+  // Serializa mutações de endereço via FOR UPDATE na linha do User (limite de 6 e único principal, respaldado por Address_userId_main_key)
   private static async underUserLock<T>(userId: string, work: (tx: AddressTx) => Promise<T>): Promise<T> {
     try {
       return await db.transaction(async (tx) => {
@@ -135,8 +123,7 @@ export class AddressService {
 
     if (!address) throw new NotFoundError('Endereço não encontrado');
 
-    // Re-check only when the CEP, city or UF actually changes — the forms send
-    // every field on each save — against the merged result.
+    // Revalida CEP apenas se CEP, cidade ou UF mudaram porque o formulário envia todos os campos
     const next = {
       cep: data.cep ?? address.cep,
       city: data.city ?? address.city,
@@ -148,11 +135,10 @@ export class AddressService {
       resolvedIbge = cepMatch?.ibge ?? null;
     }
 
-    // Only the fields actually sent change — an absent (undefined) field is left as is.
     const changes = Object.fromEntries(
       Object.entries({ ...data, ...(resolvedIbge !== undefined ? { ibge: resolvedIbge } : {}) }).filter(([, value]) => value !== undefined),
     ) as Partial<CreateAddressDTO> & { ibge?: string | null };
-    // `update({})` issues no statement and resolves to null; keep returning the address.
+    // update({}) não executa query e retorna null, então devolve o registro atual
     if (Object.keys(changes).length === 0) return address;
 
     return AddressService.underUserLock(userId, async (tx) => {

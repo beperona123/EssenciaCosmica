@@ -13,11 +13,6 @@ export function onCatalogInvalidate(listener: InvalidationListener): () => void 
   };
 }
 
-/**
- * Invalidates the Next.js cache and coordinates multi-instance invalidation for the catalog.
- * Always invalidates the 'catalog' tag.
- * When product ID(s) are supplied, also invalidates 'product:<id>' for each ID.
- */
 export async function invalidateCatalog(
   productIds?: string | readonly (string | undefined | null)[] | (string | undefined | null)[]
 ): Promise<void> {
@@ -38,9 +33,7 @@ export async function invalidateCatalog(
   await invalidateTags(uniqueTags);
 }
 
-/**
- * Server-free invalidation for external scripts and E2E fixtures that write to the DB out-of-process.
- */
+// Invalidação sem next/cache para scripts e fixtures que gravam no banco fora do processo Next
 export async function invalidateCatalogServerFree(
   productIds?: string | readonly (string | undefined | null)[] | (string | undefined | null)[]
 ): Promise<void> {

@@ -7,14 +7,7 @@ import { S3Service } from '@/services/storage/s3.service';
 import type { MediaType } from '@/features/admin/schemas/productMedia.schema';
 import { mediaKeyFor, mediaUrlFor, validateImageFile } from './mediaFile';
 
-/**
- * Admin product media upload (`admin-product-media` "Admin uploads validated image
- * files"): validates the file by content, writes it to the media bucket under its
- * content hash, then links a `/media/<sha256>.<ext>` entry to the product. Nothing is
- * written for a missing product or a rejected file. The same file twice reuses the key,
- * so a double submit only adds a second entry with the same URL. The storefront's
- * catalog cache is invalidated for the product once the entry exists.
- */
+// Valida por conteúdo, grava no bucket sob hash SHA-256 (duplo envio reutiliza a mesma chave) e invalida o cache do catálogo
 export async function uploadProductMedia(
   productId: string,
   input: { bytes: Buffer; fileName: string; declaredType: string; mediaType: MediaType; displayOrder: number },

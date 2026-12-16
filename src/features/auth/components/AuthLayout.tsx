@@ -44,8 +44,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
             noiseFrequency={0.03}
             backgroundContent={
               <>
-                {/* Texture Background */}
-                <div
+                          <div
                   className="absolute inset-0 z-0 pointer-events-none"
                   style={{
                     backgroundImage: "url('/images/cloth_tile_texture.webp')",
@@ -53,13 +52,11 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
                     backgroundSize: "600px"
                   }}
                 />
-                {/* Color Overlay with Mix Blend */}
-                <div className="absolute inset-0 z-0 pointer-events-none bg-secondary-container/80 mix-blend-multiply" />
+                          <div className="absolute inset-0 z-0 pointer-events-none bg-secondary-container/80 mix-blend-multiply" />
               </>
             }
           >
-            {/* Content */}
-            <div className="relative z-10 w-full flex flex-col items-center">
+                  <div className="relative z-10 w-full flex flex-col items-center">
               {children}
             </div>
           </RoughCard>

@@ -3,15 +3,9 @@ import { Button } from '@/reusable/ui/button';
 import { Typography } from '@/reusable/ui/typography';
 import { withReturnTo } from '@/lib/auth/returnTo';
 
-/**
- * The single Google action on `/login` and `/cadastro`: it signs in, or creates
- * the account on first use (`google-sign-in-feedback` D1). The note under it is
- * the "before" half of telling the visitor an account may be created; Google's
- * own screen can't say it.
- */
+// Ação única para entrar ou criar conta via Google; a nota abaixo avisa sobre criação automática antes do redirecionamento
 export function GoogleSignInButton({ returnTo = '/' }: { returnTo?: string }) {
-  // The page that asked for the login rides along the OAuth round trip
-  // (auth "Login returns to the page that required it").
+  // Propaga returnTo através do fluxo OAuth para retornar à página de origem
   const href = withReturnTo('/api/auth/google', returnTo);
   return (
     <div className="flex flex-col items-center gap-2 w-full">

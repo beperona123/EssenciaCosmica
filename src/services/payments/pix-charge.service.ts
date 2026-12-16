@@ -5,14 +5,12 @@ import { INITIAL_ORDER_STATUS } from '@/lib/constants/order-status';
 import { OrderService } from '@/services/orders/order.service';
 import { AbacatePayService } from './abacatepay.service';
 
-/** The charge as the payment screen needs it: the amount and the charge's full lifetime too. */
 export interface PixChargeView {
   readonly brCode: string;
   readonly brCodeBase64: string;
   readonly expiresAt: string;
-  /** Lifetime the charge was issued with, so a reopened screen can size its bar correctly. */
+  // Duração total da cobrança para dimensionar a barra de progresso ao reabrir a tela
   readonly expiresInSeconds: number;
-  /** Order total in BRL. */
   readonly amount: number;
   readonly devMode: boolean;
 }
@@ -46,8 +44,7 @@ function toStoredChargeView(
 ): PixChargeView {
   const expiresAt = current.paymentExpiresAt ? new Date(current.paymentExpiresAt) : null;
   if (!current.pixBrCode || !current.pixBrCodeBase64 || !expiresAt || expiresAt.getTime() <= Date.now()) {
-    // The stored charge is past its deadline (or predates stored codes):
-    // never issue a second charge for the same order.
+    // Nunca emite uma segunda cobrança Pix para o mesmo pedido após o vencimento da original
     throw new ConflictError('O prazo para pagar este pedido terminou.', 'PIX_CHARGE_EXPIRED');
   }
   return toPixChargeView(

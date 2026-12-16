@@ -17,9 +17,6 @@ const DEFAULT_CONSENT: ConsentCategories = {
 const CURRENT_POLICY_VERSION = '1.0';
 
 export class ConsentService {
-  /**
-   * Resolves current consent given a user ID (reads DB)
-   */
   static async getConsent(userId: string): Promise<ConsentCategories> {
     const latest = await db.orm.public.ConsentLog
       .where({ userId })
@@ -37,9 +34,7 @@ export class ConsentService {
     }
   }
 
-  /**
-   * Records a new consent choice (append-only)
-   */
+  // Histórico de consentimento é append-only
   static async updateConsent(
     userId: string,
     categories: unknown,

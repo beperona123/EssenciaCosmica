@@ -5,9 +5,7 @@ import { ValidationError } from '@/lib/errors';
 import { categoryUpdateSchema } from '@/features/admin/schemas/category.schema';
 import { updateCategory } from '@/services/products/category.service';
 
-// No DELETE handler: a `Category` is retired via `PATCH { isActive: false }`
-// (product-categories spec, "No hard delete"), and the last active category
-// can never be deactivated.
+// Sem handler DELETE: categorias são desativadas via PATCH { isActive: false } e a última ativa nunca pode ser desativada
 
 export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);

@@ -16,7 +16,6 @@ export function ComponentEditor() {
     updateConfig({ components: { [key]: value } });
   };
 
-  // Helper to convert rem string to number for slider, assuming base 16px
   const parseRem = (val: string) => {
     const num = parseFloat(val.replace("rem", ""));
     return isNaN(num) ? 0.5 : num;

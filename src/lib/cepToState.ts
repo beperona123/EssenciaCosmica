@@ -1,10 +1,6 @@
 /**
- * Maps a CEP to its Brazilian state (UF) by the first-5-digit range Correios
- * assigns per state. Used only to pick the flat `ShippingRule` fallback price
- * for a pre-auth freight estimate (`POST /api/shipping/quote`) — the live
- * SuperFrete quote itself needs no state, only the CEP pair. A handful of
- * DF/GO/MT/RO boundaries are approximate; acceptable for an estimate that is
- * always clearly marked `estimated`.
+ * Faixas de prefixo de 5 dígitos dos Correios usadas apenas no fallback de `ShippingRule` para frete estimado.
+ * Fronteiras de DF/GO/MT/RO são aproximadas, aceitáveis porque o resultado sempre sai marcado como `estimated`.
  */
 const RANGES: readonly { maxPrefix: number; state: string }[] = [
   { maxPrefix: 19999, state: 'SP' },
@@ -38,7 +34,6 @@ const RANGES: readonly { maxPrefix: number; state: string }[] = [
   { maxPrefix: 99999, state: 'RS' },
 ];
 
-/** Returns the two-letter UF for `cep` (mask optional), or `null` if malformed. */
 export function cepToState(cep: string): string | null {
   const digits = cep.replace(/\D/g, '');
   if (digits.length !== 8) return null;

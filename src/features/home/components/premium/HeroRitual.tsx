@@ -4,26 +4,18 @@ import { Typography } from "@/reusable/ui/typography";
 import { MaskLine, d } from "./motion";
 import { HeroPaperIntro } from "@/features/home/components/HeroPaperIntro";
 
-/**
- * Hero, choreographed once per visit (CSS, so it runs before hydration and never blocks a click):
- *   photo settles 0ms/1800ms (stage) -> eyebrow fades 200ms (decoration)
- *   -> headline lines rise 260/360/440ms (lead, shrinking gaps) -> lede 620ms -> CTA 700ms (support)
- *   -> scroll cue fades 1200ms (decoration).
- * On scroll the photo drifts slower than the copy (parallax), the copy fades out (CSS scroll timeline).
- */
+// Coreografia inteiramente em CSS para rodar antes da hidratação sem bloquear cliques
 export function HeroRitual({ cta }: { cta: ReactNode }) {
   return (
     <section className="group/hero relative h-svh min-h-[620px] w-full overflow-hidden bg-surface-container">
       <HeroPaperIntro />
 
-      {/* Stage: the product photograph. */}
       <div className="ec-parallax-media absolute inset-0">
         <div className="ec-settle absolute inset-0 [&_img]:absolute [&_img]:inset-0 [&_img]:size-full">
           <HeroPhoto />
         </div>
       </div>
 
-      {/* Legibility scrims, built from theme tokens; the bottom one melts into the next section. */}
       <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-surface-container/90 from-10% via-surface-container/45 via-45% to-transparent to-70% md:bg-gradient-to-r md:from-0% md:via-50% md:to-100% md:from-surface-container/80 md:via-surface-container/25" />
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-surface-container via-surface-container/40 to-transparent" />
 
@@ -52,7 +44,6 @@ export function HeroRitual({ cta }: { cta: ReactNode }) {
         </div>
       </div>
 
-      {/* Scroll cue: decoration, fades in last; the line loops slowly (linear-ish, constant). */}
       <div aria-hidden className="ec-fade absolute bottom-8 right-[var(--page-margin)] z-10 hidden flex-col items-center gap-3 md:flex" style={d(1200)}>
         <Typography as="span" variant="eyebrow" color="dark-bg" className="[writing-mode:vertical-rl] opacity-70">
           Role

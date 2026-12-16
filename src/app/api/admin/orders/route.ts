@@ -43,11 +43,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
     );
   }
 
-  // "Pronto para despachar" (shipment-fulfilment "ready-to-dispatch queue") and
-  // "Pré-venda" (admin-orders "Pre-sale dispatch worklist") share one rule,
-  // `isReadyToDispatch`. Batch launch status is read live — no caching — so a
-  // launch shows on the very next fetch. Reads are batched (one query per table
-  // for the whole candidate set), never per order.
+  // Filtros pronto para despachar e pré-venda compartilham isReadyToDispatch com leituras em lote sem cache
   const shipmentIdByOrderId = new Map<string, string>();
   const packagingConfirmedByOrderId = new Map<string, boolean>();
   const presaleByOrderId = new Map<string, PresaleSummary>();
@@ -99,10 +95,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
     filtered = kept;
   }
 
-  // "NF-e pendente" (`fix-presale-nfe-at-purchase`): every paid, unshipped order
-  // (`PAYMENT_APPROVED` or `SEPARATING`) without an `AUTHORIZED` fiscal document,
-  // pre-sale included. Read live so emitting, attaching, or cancelling updates
-  // the queue on the next fetch.
+  // Inclui pedidos pagos ainda não enviados (inclusive pré-venda) sem documento fiscal AUTHORIZED
   if (pendingNfe) {
     const candidates = filtered.filter((o) => o.status === 'PAYMENT_APPROVED' || o.status === 'SEPARATING');
     const checked = await Promise.all(
@@ -120,9 +113,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const total = filtered.length;
   const pageOrders = filtered.slice((page - 1) * limit, page * limit);
 
-  // Best-effort: resolve any expired-unpaid order on this page, and catch up
-  // any shipment whose carrier webhook was missed, before serialising.
-  // Neither ever throws.
+  // Reconciliação best-effort de Pix vencidos e webhooks de envio perdidos antes de serializar a página
   const reconciled = await PaymentExpiryService.reconcileMany(pageOrders);
   await ShipmentService.reconcileOpenShipments(pageOrders.map((o) => o.id)).catch((err) => {
     logError('admin/orders', 'reconcileOpenShipments failed', err);
@@ -141,7 +132,6 @@ export const GET = apiHandler(async (req: NextRequest) => {
     ...(presale ? { readyToDispatch: readyByOrderId.get(o.id) === true } : {}),
   }));
 
-  // Attach user names
   const userIds = [...new Set(data.map((o) => o.userId))];
   const users = await Promise.all(
     userIds.map((uid) => db.orm.public.User.where({ id: uid }).first())

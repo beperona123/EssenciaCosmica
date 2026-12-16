@@ -12,12 +12,11 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const existing = await db.orm.public.ShippingRule.all();
   const existingMap = Object.fromEntries(existing.map((r) => [r.state, r]));
 
-  // Ensure all 27 states exist in response
   const rules = await Promise.all(
     BRAZILIAN_STATES.map(async (state) => {
       if (existingMap[state]) return existingMap[state];
 
-      // Auto-create missing state with price 0
+      // Cria UF ausente com preço 0 para sempre devolver os 27 estados
       return db.orm.public.ShippingRule.create({
         id: crypto.randomUUID(),
         state,

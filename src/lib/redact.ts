@@ -7,7 +7,7 @@ const QUERY_SECRET_PATTERN =
 const JSON_STRING_SECRET_PATTERN =
   /("(?:token|accessToken|refreshToken|idToken|password|senha|secret|apiKey|api-key|authorization|webhookSecret|cookie|brCode|pixCode|qrCode|brCodeBase64|xml|requestPayloadJson|cpf|cnpj|email|phone|telefone|name|nome|recipientName|street|logradouro|number|complement|district|neighborhood|bairro|address|endereco|cep)"\s*:\s*)"(?:\\.|[^"\\])*"/gi;
 
-/** Same keys as above, value opened but never closed: a provider body cut by the cap in the middle of the value. */
+// Cobre valores JSON sensíveis truncados antes do fechamento de aspas em corpos de resposta cortados
 const JSON_STRING_SECRET_TAIL_PATTERN =
   /("(?:token|accessToken|refreshToken|idToken|password|senha|secret|apiKey|api-key|authorization|webhookSecret|cookie|brCode|pixCode|qrCode|brCodeBase64|xml|requestPayloadJson|cpf|cnpj|email|phone|telefone|name|nome|recipientName|street|logradouro|number|complement|district|neighborhood|bairro|address|endereco|cep)"\s*:\s*)"(?:\\(?!\n {2,}at )[\s\S]|[^"\\\n]|\n(?! {2,}at ))*\\?(?=\n {2,}at |$)/i;
 
@@ -45,7 +45,7 @@ function redactString(input: string): string {
       const parsed: unknown = JSON.parse(input);
       return JSON.stringify(redact(parsed));
     } catch {
-      // Fall through to regex-based string redaction if not valid JSON
+      // Segue para redação por regex quando o texto não é JSON válido
     }
   }
 
@@ -62,14 +62,9 @@ function redactString(input: string): string {
     .replace(PHONE_PATTERN, '[REDACTED]');
 }
 
-/** `Error.cause` levels projected before the rest becomes `[TRUNCATED]` (same class of bound as `serializeError`). */
 const MAX_ERROR_DEPTH = 4;
 
-/**
- * Safe projection of an `Error` met inside a value being redacted: the `serializeError` allow-list
- * (name, message, code, statusCode, stack) and the cause, never the error's other own fields (an
- * `AxiosError.config.data` holds a request body).
- */
+// Projeta apenas campos permitidos de Error para não expor propriedades extras como AxiosError.config.data
 function projectError(error: Error, seen: WeakSet<object>, depth: number): unknown {
   if (depth >= MAX_ERROR_DEPTH) {
     return '[TRUNCATED]';
@@ -87,7 +82,7 @@ function projectError(error: Error, seen: WeakSet<object>, depth: number): unkno
   return out;
 }
 
-/** Longest string kept in a log line; same cap as the Sentry scrubber. Masking runs first, so a cut never exposes part of a secret. */
+// Mesmo limite do scrubber do Sentry; a redação roda antes do corte para não vazar metade de um segredo
 const MAX_LOG_STRING = 4096;
 
 function capString(text: string): string {
@@ -122,24 +117,14 @@ function redactNode(value: unknown, seen: WeakSet<object>, depth: number): unkno
 }
 
 /**
- * Masks personal data and secrets by key name at any depth, guards against cycles,
- * and masks known sensitive patterns (CPF, CNPJ, e-mail, phone, JWT, Bearer, query params, etc.)
- * inside strings (`log-hygiene` D1).
- *
- * An `Error` met at any depth comes back as its allow-list projection (name, message, code,
- * statusCode, stack, cause, each redacted; cause chain capped at 4 levels, repeats `[CIRCULAR]`),
- * still typed as `T` for compatibility: callers must not read `instanceof Error` on a redacted value.
+ * Mascara PII e segredos por chave e padrão em qualquer profundidade (com proteção contra ciclos).
+ * Instâncias de `Error` viram objetos planos projetados, mantendo o tipo `T` por compatibilidade: chamadores não devem checar `instanceof Error` no retorno.
  */
 export function redact<T>(value: T, seen = new WeakSet<object>()): T {
   return redactNode(value, seen, 0) as T;
 }
 
-/**
- * Serializes an error using a strict allow-list of diagnostic fields (`log-hygiene` D1).
- * Leaves out driver detail, rejected recipients and unknown fields; `provider` (status, redacted capped body,
- * and a `cause` projected through `redact`) is kept.
- * Recursively serializes cause up to depth, with each error serialized at most once.
- */
+// Serializa apenas campos de diagnóstico permitidos de um erro, omitindo detalhes brutos de driver e campos desconhecidos
 export function serializeError(
   error: unknown,
   depth = 3,

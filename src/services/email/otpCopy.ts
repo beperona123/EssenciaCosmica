@@ -5,11 +5,10 @@ interface OtpCopyEntry {
   title: string;
   previewText: string;
   introText: string;
-  /** What to do if the reader did not ask for this code. */
   securityText: string;
 }
 
-/** Access-code emails: direct, no ritual language, no emoji (docs/brand-voice.md §6–7). */
+// E-mails de OTP usam tom direto sem linguagem ritualística ou emojis
 export const OTP_COPY: Record<OtpPurpose, OtpCopyEntry> = {
   register: {
     subject: 'Seu código para criar a conta',

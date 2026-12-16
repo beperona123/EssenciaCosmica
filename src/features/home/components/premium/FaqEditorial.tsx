@@ -4,7 +4,6 @@ import * as AccordionPrimitive from "@radix-ui/react-accordion";
 import { Typography } from "@/reusable/ui/typography";
 import { Reveal } from "./motion";
 
-// The owner's FAQ copy from FaqSection, unchanged.
 const faqData = [
   {
     question: "Preciso ter experiência com misticismo ou rituais para usar os produtos?",
@@ -36,10 +35,6 @@ const faqData = [
   }
 ];
 
-/**
- * Editorial FAQ: numbered hairline rows, a plus that turns into a minus (rotation, 200ms ease-out),
- * and a short height animation (320ms open / 220ms close; closing is faster, the user already decided).
- */
 export function FaqEditorial() {
   return (
     <section className="relative bg-umber py-28 md:py-40">

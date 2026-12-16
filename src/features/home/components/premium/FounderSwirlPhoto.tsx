@@ -6,26 +6,21 @@ import { cn } from "@/lib/utils";
 import { clientToImageUv } from "./swirlGeometry";
 
 /**
- * Founder photo with a living swirl: a WebGL fragment shader twists, smears and tints everything
- * around the face while an elliptical mask keeps the face itself untouched. It never stops moving;
- * scrolling, hovering (mouse) and dragging a finger across it (touch) add energy and a local vortex.
- *
- * The plain <Image> stays underneath as the poster (and the accessible image): without WebGL, before
- * the texture is ready, or if anything fails, the visitor sees the photo as it is. Reduced motion
- * gets one still frame of the effect and no loop.
+ * Shader WebGL ao redor da foto preservando o rosto intacto por máscara elíptica.
+ * O `<Image>` abaixo serve como poster acessível e fallback caso WebGL falhe ou `prefers-reduced-motion` esteja ativo.
  */
 
 type Props = {
   src: string;
   alt: string;
-  /** Intrinsic size of `src`, used for the cover mapping. */
+  // Dimensão intrínseca de src usada no mapeamento cover do shader
   width: number;
   height: number;
-  /** Face centre in image UV (0..1, top-left origin). */
+  // Centro do rosto em UV da imagem (0..1, origem no topo esquerdo)
   face: [number, number];
-  /** Face half-size as a share of the image height (x, y). */
+  // Semieixos do rosto como fração da altura da imagem (x, y)
   faceRadius: [number, number];
-  /** object-position of the crop, as fractions (0.5, 0.32 ≈ `object-[center_32%]`). */
+  // Equivalente a object-position em frações (ex.: [0.5, 0.32] para object-[center_32%])
   position?: [number, number];
   sizes: string;
   className?: string;
@@ -177,7 +172,7 @@ export function FounderSwirlPhoto({
     const canvas = canvasRef.current;
     if (!wrap || !canvas) return;
     const gl = canvas.getContext("webgl", { antialias: false, alpha: false, premultipliedAlpha: false });
-    // A context lost earlier (GPU reset, tab memory pressure) cannot compile: keep the plain photo.
+    // Contexto já perdido (reset de GPU ou pressão de memória) não recompila: mantém o poster estático
     if (!gl || gl.isContextLost()) return;
 
     const vs = compile(gl, gl.VERTEX_SHADER, VERT);
@@ -213,7 +208,6 @@ export function FounderSwirlPhoto({
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    // Interaction state, eased every frame.
     const s = {
       energy: 0, energyTarget: 0, spin: 0, spinVel: 0,
       pointer: [face[0], face[1] + 0.3] as [number, number], pointerTarget: [face[0], face[1] + 0.3] as [number, number],
@@ -223,7 +217,7 @@ export function FounderSwirlPhoto({
     };
 
     const resize = () => {
-      // Layout size, not the transformed box: the reveal's scale(1.1) settles without a resize event.
+      // Usa tamanho de layout (não bounding rect transformado) porque o scale(1.1) do reveal assenta sem disparar resize
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.max(1, Math.round(canvas.clientWidth * dpr));
       canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr));
@@ -247,7 +241,6 @@ export function FounderSwirlPhoto({
       const dt = Math.min(0.05, (now - s.last) / 1000);
       s.last = now;
       s.time += dt * (1 + s.energy * 0.8);
-      // Scroll velocity feeds energy and spin; both settle back on their own.
       const scroll = window.scrollY;
       const dy = scroll - s.lastScroll;
       s.lastScroll = scroll;
@@ -292,8 +285,7 @@ export function FounderSwirlPhoto({
       s.pointerAmtTarget = 0;
     };
 
-    // Mouse/pen via pointer events. Touch via passive touch events, which keep firing while the page
-    // scrolls: a finger dragging across the photo stirs it without ever blocking the scroll.
+    // Mouse/caneta usam pointer events; toque usa touch passivo para não bloquear a rolagem da página
     const onPointerMove = (e: PointerEvent) => { if (e.pointerType !== "touch") move(e.clientX, e.clientY); };
     const onPointerLeave = (e: PointerEvent) => { if (e.pointerType !== "touch") leave(); };
     const onTouch = (e: TouchEvent) => { const t = e.touches[0]; if (t) move(t.clientX, t.clientY); };
@@ -313,7 +305,7 @@ export function FounderSwirlPhoto({
     ro.observe(canvas);
     const onVisibility = () => start();
     document.addEventListener("visibilitychange", onVisibility);
-    // GPU reset or memory pressure (iOS backgrounding): hide the dead canvas so the poster shows again.
+    // Em perda de contexto (ex.: iOS em segundo plano), oculta o canvas morto para expor o poster abaixo
     const onContextLost = () => {
       cancelAnimationFrame(s.raf);
       s.raf = 0;
@@ -322,7 +314,7 @@ export function FounderSwirlPhoto({
     };
     canvas.addEventListener("webglcontextlost", onContextLost);
 
-    // The optimized variant (AVIF/WebP, ~1080 px wide; q=75, the only quality next.config allows) through Next's image loader.
+    // Carrega variante otimizada (q=75, única qualidade permitida em next.config) pelo loader do Next
     const { props } = getImageProps({ src, alt: "", width: 540, height: Math.round((540 * height) / width), quality: 75 });
     let texture: WebGLTexture | null = null;
     const img = new window.Image();
@@ -358,15 +350,14 @@ export function FounderSwirlPhoto({
       wrap.removeEventListener("touchmove", onTouch);
       wrap.removeEventListener("touchend", leave);
       wrap.removeEventListener("touchcancel", leave);
-      // Free what this run created, but never lose the context: the canvas outlives the effect
-      // (StrictMode re-runs it on the same element in dev) and a lost context cannot compile again.
+      // Libera recursos sem perder o contexto porque o canvas sobrevive ao StrictMode e contexto perdido não recompila
       gl.deleteTexture(texture);
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
       gl.deleteShader(vs);
       gl.deleteShader(fs);
     };
-    // Props are static per mount; the effect owns the GL context for the component's lifetime.
+    // Props são estáticas por montagem; o efeito mantém o contexto GL durante toda a vida do componente
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

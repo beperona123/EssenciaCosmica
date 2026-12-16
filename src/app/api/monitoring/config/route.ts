@@ -6,11 +6,7 @@ import { RateLimiter } from '@/lib/rateLimiter';
 
 const TUNNEL_PATH = '/monitoring';
 
-/**
- * Runtime monitoring bootstrap endpoint for the browser (`error-monitoring` Decision 1A).
- * Returns `{ enabled, tier, dsn, tunnelPath }` in staging and production only, with
- * `Cache-Control: private, no-store` so CDN caches never store environment config.
- */
+// Bootstrap de monitoramento do navegador em staging/produção com Cache-Control private, no-store para nunca cachear em CDN
 export const GET = apiHandler(async (req: NextRequest) => {
   await RateLimiter.check({
     prefix: 'monitoring_config',

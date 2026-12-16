@@ -2,14 +2,11 @@ import type { CSSProperties } from "react";
 import { Typography } from "@/reusable/ui/typography";
 import { Grain, Reveal } from "./motion";
 
-// Words wrapped in *asterisks* are set in the italic accent face.
+// Palavras entre *asteriscos* são renderizadas em itálico de destaque
 const MANIFESTO =
   "Um ritual nasce quando a sua *intenção* encontra a força da natureza. Nós reunimos as ervas, os aromas e a luz da lua. Você traz só o que *importa.*";
 
-/**
- * The manifesto reads itself as you scroll: each word goes from dim to full as the paragraph
- * passes the middle of the screen. Opacity only (no movement), so it stays under reduced motion.
- */
+// Anima apenas opacidade (sem deslocamento) para permanecer compatível com prefers-reduced-motion
 export function ManifestoSection() {
   const words = MANIFESTO.split(" ");
 

@@ -1,12 +1,6 @@
 import { redis } from '@/lib/redis';
 
-/**
- * `MOCK_ABACATEPAY`'s memory of simulated payments (`abacatepay-webhook-signature-
- * verification` D6). The webhook confirms each payment with `checkCharge` before
- * approving (D5), so the mock must answer `PAID` for a charge "Simular pagamento"
- * paid and `PENDING` for every other one, like the real sandbox. Kept in Redis so
- * the e2e test process and the app server share it.
- */
+// Estado em Redis de pagamentos simulados do MOCK_ABACATEPAY para checkCharge responder PAID entre processo e2e e servidor
 const PAID_TTL_SECONDS = 24 * 60 * 60;
 
 function paidKey(chargeId: string): string {

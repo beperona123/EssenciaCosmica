@@ -11,12 +11,7 @@ export type CepLookupOutcome =
   | { status: 'not_found' }
   | { status: 'unavailable' };
 
-/**
- * Looks a CEP up through `lookupCepAction` (`address-cep-autofill` D5). Not
- * tied to a form library — the admin page's corrected-address block uses it
- * directly. Only the latest request's answer counts: `lookup` resolves to
- * `null` for a stale one.
- */
+// Busca de CEP desacoplada de react-hook-form; descarta respostas fora de ordem retornando null para chamadas obsoletas
 export function useCepLookup() {
   const [state, setState] = useState<{ status: CepLookupStatus; address?: CepAddress }>({ status: 'idle' });
   const latest = useRef(0);
@@ -31,10 +26,10 @@ export function useCepLookup() {
       outcome =
         res.status === 'found' ? { status: 'found', address: res.address }
         : res.status === 'not_found' ? { status: 'not_found' }
-        // rate_limited / invalid: the buyer can still fill it in by hand.
+        // Fallback para preenchimento manual em rate_limited ou inválido
         : { status: 'unavailable' };
     } catch (error) {
-      // The buyer can still fill the address in by hand.
+      // Mantém fallback para preenchimento manual em erro de rede
       console.warn('[useCepLookup] lookup failed:', error);
       outcome = { status: 'unavailable' };
     }

@@ -3,7 +3,6 @@ import { AfterLoad } from "./AfterLoadGrain";
 import { Typography } from "@/reusable/ui/typography";
 import { Grain, Reveal } from "./motion";
 
-// The owner's copy from the old wheel (DifferentialsSection), unchanged; only the short labels are new.
 const STEPS = [
   {
     label: "Feito à mão",
@@ -37,10 +36,6 @@ const STEPS = [
   },
 ];
 
-/**
- * The process, as four numbered steps. Two scroll-linked details, both decoration:
- * the moon turns slowly as the section passes, and a hairline fills beside the steps.
- */
 export function RitualSection() {
   return (
     <section className="ec-ritual relative overflow-hidden supports-[overflow:clip]:overflow-clip bg-surface-container py-28 md:py-40">
@@ -74,7 +69,6 @@ export function RitualSection() {
           </div>
 
           <ol className="ec-steps relative md:col-span-6 md:col-start-7">
-            {/* Progress hairline: a track and a fill that grows with the reading position. */}
             <span aria-hidden className="absolute bottom-0 left-0 top-0 w-px bg-on-surface/10" />
             <span
               aria-hidden

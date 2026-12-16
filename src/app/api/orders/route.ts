@@ -10,8 +10,7 @@ import { assertCheckoutInputBounds } from '@/services/orders/checkoutInputBounds
 import { enforceOrderRateLimit } from '@/services/orders/orderRateLimit';
 import { CART_TOKEN_COOKIE } from '@/lib/constants/cart-reservation';
 
-// pt-BR copy on every field: the first issue's message reaches the buyer as a
-// toast, so no Zod default ("Invalid input: expected number...") may leak.
+// Mensagens em pt-BR em todos os campos porque o primeiro erro chega ao comprador em toast
 const lineSchema = z.object({
   productId: z.string({ error: 'Produto inválido.' }).min(1, { error: 'Produto inválido.' }),
   quantity: z
@@ -20,10 +19,7 @@ const lineSchema = z.object({
     .positive({ error: 'Quantidade inválida.' }),
 });
 
-// `shipping` is intentionally not part of this schema — a client-supplied
-// value is always ignored (Zod strips unknown keys); the figure is a locked,
-// server-computed carrier quote (see `checkout-shipping-quote`). `cpf` is
-// validated (format + check digits) only when the buyer has none on file.
+// Frete fica fora do schema (cotado no servidor); cpf só é validado quando o comprador ainda não tem CPF salvo
 const createOrderSchema = z.object({
   addressId: z
     .string({ error: 'Selecione um endereço de entrega.' })
@@ -35,20 +31,13 @@ const createOrderSchema = z.object({
   shippingServiceId: z
     .number({ error: 'Escolha uma opção de frete antes de pagar.' })
     .int({ error: 'Escolha uma opção de frete antes de pagar.' }),
-  // The total the buyer saw and confirmed; the server refuses a mismatch (409 PRICE_CHANGED).
+  // Total confirmado pelo comprador; divergência retorna 409 PRICE_CHANGED com a cotação atualizada
   expectedTotal: z
     .number({ error: 'Confira o total do pedido antes de pagar.' })
     .nonnegative({ error: 'Confira o total do pedido antes de pagar.' }),
   cpf: z.string({ error: 'CPF inválido.' }).optional(),
 });
 
-/**
- * The authenticated buyer's own orders, newest first, paginated (`page` /
- * `limit`, default 20, max 100), each with its items and applied-promotion
- * breakdown.
- *
- * Contract: `specs/customer-order-lifecycle/spec.md`.
- */
 export const GET = apiHandler(async (req: NextRequest) => {
   const { userId } = await requireAuth(req);
 
@@ -63,14 +52,6 @@ export const GET = apiHandler(async (req: NextRequest) => {
   );
 });
 
-/**
- * Places an order: recomputes the cart server-side and persists it in one
- * transaction (see `OrderService.createOrder`). `ConflictError` (insufficient
- * stock or a usage limit reached), `PriceChangedError` (the confirmed total is stale: 409 `PRICE_CHANGED` with the refreshed quote) and `ValidationError` surface through
- * `apiHandler` at their own status codes.
- *
- * Contract: `specs/customer-order-lifecycle/spec.md`.
- */
 export const POST = apiHandler(async (req: NextRequest) => {
   const { userId } = await requireAuth(req);
   await enforceOrderRateLimit('submit', userId, getClientIp(req));
@@ -80,7 +61,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
   const parsed = createOrderSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
-  // Exclude `cpf` from the request hash (`request-idempotency`: no hash derived from PII).
+  // Exclui cpf do fingerprint para não derivar hash de idempotência a partir de PII
   const fingerprint = {
     addressId: parsed.data.addressId,
     couponCodes: parsed.data.couponCodes,

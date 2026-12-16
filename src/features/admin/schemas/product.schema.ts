@@ -1,15 +1,8 @@
 import { z } from 'zod';
 
-/**
- * `Product.categoryId` — the id of an admin-managed `Category`. The schema only
- * checks shape; the routes verify it names an existing, *active* category via
- * `assertActiveCategory` (`src/services/products/category.service.ts`).
- *
- * Contract: `openspec/specs/admin-products/spec.md`, `openspec/specs/product-categories/spec.md`.
- */
+// Schema valida apenas o formato; as rotas verificam categoria ativa via assertActiveCategory
 const categoryIdSchema = z.string().trim().min(1, 'Categoria é obrigatória');
 
-/** Optional free-text descriptive fields shared by create and update. */
 const optionalText = (maxLen = 160) => z.string().trim().max(maxLen, `Máximo de ${maxLen} caracteres`).optional();
 
 /**

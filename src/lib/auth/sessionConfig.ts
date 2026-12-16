@@ -1,25 +1,14 @@
-/**
- * Single source of truth for session lifetimes (`fix-auth-session-expiration-sync`).
- *
- * - Access token JWT + cookie: 15 minutes.
- * - Refresh session (`Session.expiresAt` in Postgres) + refresh/hint cookies:
- *   fixed 7-day absolute cap from login (non-sliding).
- */
+// Fonte única dos TTLs de sessão: access token de 15 min e teto absoluto fixo de 7 dias (sem sliding) no Postgres
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 export const REFRESH_SESSION_TTL_DAYS = 7;
 export const REFRESH_SESSION_TTL_SECONDS = REFRESH_SESSION_TTL_DAYS * 24 * 60 * 60;
 export const REFRESH_SESSION_TTL_MS = REFRESH_SESSION_TTL_SECONDS * 1000;
 
-/** Computes the fixed absolute `expiresAt` timestamp for a newly created `Session`. */
 export function computeSessionExpiresAt(now: Date = new Date()): Date {
   return new Date(now.getTime() + REFRESH_SESSION_TTL_MS);
 }
 
-/**
- * Computes the remaining whole-second lifetime (`Max-Age`) for a session's refresh
- * and hint cookies so the browser never advertises a lifetime longer than Postgres's
- * absolute `Session.expiresAt`. Clamped to `0` if already expired.
- */
+// Limita o Max-Age dos cookies de refresh/hint ao expiresAt absoluto da Session no Postgres
 export function remainingSessionMaxAgeSeconds(
   expiresAt: Date | string,
   now: Date = new Date(),

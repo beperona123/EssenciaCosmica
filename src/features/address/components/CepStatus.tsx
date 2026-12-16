@@ -3,12 +3,7 @@ import { cn } from '@/lib/utils';
 import { Typography } from '@/reusable/ui/typography';
 import type { CepAutofill } from '../hooks/useCepAutofill';
 
-/**
- * The CEP lookup's status line under the address fields: searching or the
- * manual-entry fallback. A polite live region, so a screen reader hears the
- * form change. Locked city/UF explain themselves (a lock and a field note),
- * so nothing shows here for them (`address-cep-autofill` D5).
- */
+// Live region educada para leitores de tela durante a busca de CEP ou fallback manual
 export function CepStatus({ cepAutofill, className }: { cepAutofill?: CepAutofill; className?: string }) {
   const text = cepAutofill?.hint;
   return (

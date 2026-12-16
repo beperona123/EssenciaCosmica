@@ -9,11 +9,7 @@ const querySchema = z.object({
   kind: z.enum(['message', 'exception']).default('exception'),
 });
 
-/**
- * Controlled Sentry verification endpoint for staging and production
- * (`error-monitoring` / `sentry-sourcemaps-and-alerts`). Events carry `check:true`
- * so production alert rules can exclude verification noise.
- */
+// Endpoint de verificação do Sentry em staging/produção; eventos carregam check:true para excluir de alertas reais
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
 

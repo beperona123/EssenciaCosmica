@@ -1,12 +1,4 @@
-/**
- * `personal-data-cache-policy` — OpenSpec: personal and session-bound responses
- * are never cacheable by any shared cache (CDN or server), and the set of such
- * routes is explicit and tested.
- *
- * Guarantees that responses carrying a customer's personal data, or depending on
- * their session, are never stored by a shared cache (CloudFront, edge, or server-side)
- * and so can never be served to another visitor, satisfying LGPD requirements.
- */
+// Rotas com dados pessoais ou dependentes de sessão que nunca podem ir para cache compartilhado (LGPD)
 
 export const NEVER_CACHE_PAGE_PATTERNS = [
   '/perfil',
@@ -39,9 +31,6 @@ export const NEVER_CACHE_ROUTES = [
   ...NEVER_CACHE_API_PATTERNS,
 ] as const;
 
-/**
- * Checks whether a page pathname represents a personal / session-bound page.
- */
 export function isNeverCachePageRoute(pathname: string): boolean {
   return (
     pathname === '/perfil' ||
@@ -53,9 +42,6 @@ export function isNeverCachePageRoute(pathname: string): boolean {
   );
 }
 
-/**
- * Checks whether an API pathname represents a personal / session-bound route handler.
- */
 export function isNeverCacheApiRoute(pathname: string): boolean {
   return (
     pathname === '/api/orders' ||
@@ -67,16 +53,10 @@ export function isNeverCacheApiRoute(pathname: string): boolean {
   );
 }
 
-/**
- * Checks whether a pathname is in the never-cache bypass list (pages or API).
- */
 export function isNeverCacheRoute(pathname: string): boolean {
   return isNeverCachePageRoute(pathname) || isNeverCacheApiRoute(pathname);
 }
 
-/**
- * Sets `Cache-Control: private, no-store` on an outgoing response or headers object.
- */
 export function setNeverCacheHeaders<T extends Headers | Response>(target: T): T {
   if ('headers' in target && typeof (target as Response).headers?.set === 'function') {
     (target as Response).headers.set('Cache-Control', 'private, no-store');

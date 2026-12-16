@@ -6,7 +6,6 @@ import { Grain, Reveal } from "./motion";
 import { closingTitle } from "./closingTitle";
 import type { SaleState } from "@/services/products/storefront-product.service";
 
-/** The last word before the footer: one product, one action. */
 export function ClosingCta({ href, stock, saleState }: { href: string; stock: string | null; saleState: SaleState | null }) {
   return (
     <section className="relative overflow-hidden supports-[overflow:clip]:overflow-clip bg-surface-container py-32 md:py-48">

@@ -7,7 +7,6 @@ import { Typography } from '@/reusable/ui/typography';
 import { cn } from '@/lib/utils';
 import { Button } from '@/reusable/ui/button';
 
-/** Each `/perfil` section's own URL (profile "Each profile section has its own URL"). */
 export const PROFILE_PATHS = {
   personalData: '/perfil/dados',
   orders: '/perfil/pedidos',
@@ -17,11 +16,7 @@ export const PROFILE_PATHS = {
 
 interface ProfileSidebarProps {
   firstName: string;
-  /**
-   * Called instead of following a menu link, with its URL — so the host can
-   * run the unsaved-changes guard first. The links stay real `<a href>`s, so
-   * opening one in a new tab still works.
-   */
+  // Intercepta navegação para rodar o guard de alterações não salvas mantendo <a href> real (funciona abrir em nova aba)
   onNavigate: (href: string) => void;
   onLogoutClick: () => void;
   authProvider?: string;
@@ -51,7 +46,7 @@ export function ProfileSidebar({
 
       <nav className="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-col gap-2">
         {menuItems.map((item) => {
-          // An order page (`/perfil/pedidos/<id>`) belongs to "Meus Pedidos".
+          // Rota de detalhe (/perfil/pedidos/<id>) mantém o item "Meus Pedidos" selecionado
           const isSelected = pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
             <Link

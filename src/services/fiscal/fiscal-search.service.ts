@@ -5,12 +5,12 @@ import { normalizeCpf } from '@/lib/cpf';
 
 export interface FiscalDocumentSearchFilters {
   orderId?: string;
-  /** Matched against the order's customer name, email, or CPF — whichever the admin typed. */
+  // Busca por nome, e-mail ou CPF do cliente do pedido
   customer?: string;
   numero?: string;
   chave?: string;
   status?: NfeStatus;
-  /** Applied to `authorizedAt`, falling back to `createdAt` for a document not yet authorized. */
+  // Filtra por authorizedAt com fallback para createdAt em documentos ainda não autorizados
   dateFrom?: Date;
   dateTo?: Date;
   page?: number;
@@ -44,7 +44,6 @@ export interface FiscalDocumentSearchResult {
   limit: number;
 }
 
-/** Escape LIKE/ILIKE metacharacters so a filter value matches as a literal substring. */
 function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, '\\$&')}%`;
 }

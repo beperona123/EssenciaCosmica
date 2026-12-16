@@ -1,11 +1,7 @@
 import { MAX_COUPON_CODE_LENGTH, MAX_COUPON_CODES, MAX_ORDER_LINES } from '@/lib/constants/api-limits';
 import { InputLimitExceededError } from '@/lib/errors';
 
-/**
- * Refuses an oversized checkout body with 422 and pt-BR copy (`fix-api-abuse-limits`), on the raw JSON,
- * before the schema runs and before any database or carrier call. Anything that is not the expected
- * shape is left to the route's Zod schema, which owns the validation messages.
- */
+// Recusa payloads de checkout acima do limite no JSON bruto com 422 antes de Zod, banco ou transportadora
 export function assertCheckoutInputBounds(body: unknown, options: { coupons?: boolean } = {}): void {
   if (typeof body !== 'object' || body === null) return;
   const { lines, couponCodes } = body as { lines?: unknown; couponCodes?: unknown };

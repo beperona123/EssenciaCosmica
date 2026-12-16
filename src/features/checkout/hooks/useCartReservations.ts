@@ -8,25 +8,15 @@ import { errorStatus } from '@/lib/httpError';
 import { useCartStore } from '@/store/useCartStore';
 
 /**
- * Client-side view of this cart's stock holds, backed by
- * `GET/PUT /api/cart/reservations`.
- *
- * Contract: `openspec/specs/cart-stock-reservation/spec.md`.
- *
- * One shared store for every consumer (the storefront-wide
- * `ReservationExpiryHost`, checkout, header dropdown, product page), so there
- * is one countdown, one `GET` on mount and on window focus, and one expiry.
- * When the countdown reaches zero nothing is re-reserved automatically:
- * `status` becomes `unreserved` and the host asks the buyer whether to
- * `reserveAgain()`. A partial or sold-out result is published as
- * `lastOutcome`, which the host reports in a dialog.
+ * Store única de reservas de estoque do carrinho (`GET/PUT /api/cart/reservations`),
+ * compartilhando um único cronômetro e sincronização no mount/focus entre toda a vitrine.
+ * Ao zerar o tempo, passa para `unreserved` sem re-reservar automaticamente até o comprador acionar `reserveAgain()`.
  */
 
 const ENDPOINT = '/api/cart/reservations';
 const DEFAULT_TTL_SECONDS = 1800;
 const FOCUS_THROTTLE_MS = 30_000;
 
-/** The last stretch of a hold, shown with the warning colour. */
 export const ENDING_THRESHOLD_SECONDS = 120;
 
 export interface ReservationHold {
@@ -47,12 +37,11 @@ export interface ReserveResult {
   requested: number;
   expiresAt: string | null;
   shortfall: number;
-  /** The per-product limit, not stock, cut the grant (`maxPerProduct` is that limit). */
+  // True quando o teto por produto (e não o estoque) limitou a concessão
   limitReached?: boolean;
   maxPerProduct?: number;
 }
 
-/** A cart line reserving again could not hold in full (`granted` 0: removed). */
 export interface ReserveAgainChange {
   productId: string;
   name: string;
@@ -60,17 +49,13 @@ export interface ReserveAgainChange {
   granted: number;
 }
 
-/**
- * What reserving again did to the cart (design D4). The cart is already
- * adjusted when it resolves; `failed` (any PUT errored) changed nothing.
- */
+// O carrinho já está ajustado ao resolver; em failed (algum PUT falhou) nada foi alterado
 export type ReserveAgainOutcome =
   | { kind: 'full' }
   | { kind: 'partial'; changes: ReserveAgainChange[] }
   | { kind: 'soldOut' }
   | { kind: 'failed' };
 
-/** An outcome the buyer must be told about. */
 export type ReportedOutcome = Extract<ReserveAgainOutcome, { kind: 'partial' | 'soldOut' }>;
 
 interface HoldsResponse {
@@ -79,13 +64,6 @@ interface HoldsResponse {
   ttlSeconds?: number;
 }
 
-/**
- * - `idle`: the cart is empty.
- * - `loading`: holds not read yet.
- * - `reserved` / `ending`: live holds, more / at most `ENDING_THRESHOLD_SECONDS` left.
- * - `unreserved`: items in the cart but no live hold (expired, or never reserved).
- * - `unavailable`: the reservation store could not be reached.
- */
 export type ReservationStatus = 'idle' | 'loading' | 'reserved' | 'ending' | 'unreserved' | 'unavailable';
 
 function secondsUntil(iso: string | null): number | null {
@@ -118,7 +96,7 @@ const INITIAL: ReservationState = {
 
 const useReservationStore = create<ReservationState>(() => ({ ...INITIAL }));
 
-/** Test helper: back to the initial, unloaded state. */
+// Helper de teste para voltar ao estado inicial não carregado
 export function resetCartReservations(): void {
   stopTicker();
   lastFetchedAt = 0;
@@ -157,14 +135,7 @@ function hasLiveHolds(state: ReservationState): boolean {
   return state.holds.length > 0 && (state.secondsLeft ?? 0) > 0;
 }
 
-/**
- * PUTs every cart line (except `exceptProductId`, just reserved by `reserve`)
- * at its cart quantity, then adjusts the cart to what was granted: short
- * lines lowered, zero-granted lines removed, the whole cart emptied when
- * nothing at all was granted. Any PUT failing leaves the cart untouched
- * (fails closed). A partial or sold-out result is also published as
- * `lastOutcome`, so the dialog shows whichever page triggered it.
- */
+// Re-reserva todas as linhas exceto exceptProductId; falha fechado em erro de PUT e publica partial/soldOut em lastOutcome
 export async function reserveAgain(exceptProductId?: string): Promise<ReserveAgainOutcome> {
   const lines = useCartStore.getState().items.filter((line) => line.productId !== exceptProductId);
   if (lines.length === 0) {
@@ -203,8 +174,7 @@ export async function reserveAgain(exceptProductId?: string): Promise<ReserveAga
   }
 
   await fetchHolds();
-  // A readable store does not mean every line was reserved: keep the cart
-  // reported as unavailable rather than merely unreserved.
+  // Mantém storeUnavailable ativo se algum PUT falhou mesmo que a leitura GET funcione
   if (putFailed) useReservationStore.setState({ storeUnavailable: true });
   if (outcome.kind === 'partial' || outcome.kind === 'soldOut') {
     useReservationStore.setState({ lastOutcome: outcome });
@@ -235,10 +205,7 @@ async function reserve(input: ReserveInput): Promise<ReserveResult> {
   }
   useReservationStore.setState({ storeUnavailable: false });
 
-  // A PUT only refreshes holds that are still alive, so when the whole cart
-  // had lapsed, re-reserve its other lines too (this line was just PUT). Those
-  // lines are adjusted right away, and the outcome is published so the expiry
-  // host reports every change.
+  // PUT renova apenas reservas ainda ativas; se o carrinho inteiro venceu, re-reserva também as demais linhas
   if (wasUnreserved && input.productId) {
     await reserveAgain(input.productId);
   } else {
@@ -247,8 +214,6 @@ async function reserve(input: ReserveInput): Promise<ReserveResult> {
   return result;
 }
 
-// --- one shared 1s tick and focus listener while anything is subscribed ---
-
 let subscribers = 0;
 let lastFetchedAt = 0;
 let tickId: ReturnType<typeof setInterval> | null = null;
@@ -256,7 +221,7 @@ let tickId: ReturnType<typeof setInterval> | null = null;
 function tick(): void {
   const { soonestExpiresAt, secondsLeft } = useReservationStore.getState();
   const next = secondsUntil(soonestExpiresAt);
-  // Only re-render consumers when the shown second changes, and stop at zero.
+  // Só atualiza a store quando o segundo exibido muda para evitar re-renders desnecessários
   if (next !== secondsLeft) useReservationStore.setState({ secondsLeft: next });
   if (next === 0) stopTicker();
 }

@@ -27,7 +27,6 @@ export interface ShipmentView {
   trackingUrl: string | null;
   labelUrl: string | null;
   packagingConfirmedAt: string | null;
-  /** The SuperFrete label this shipment is linked to, confirmed or not. */
   superfreteOrderId?: string | null;
   packages: ShipmentPackageView[];
 }
@@ -45,12 +44,9 @@ interface PackagingOption {
 interface ShipmentEnvioCardProps {
   orderId: string;
   shipment: ShipmentView | null;
-  /** Product names by id, for package contents; an unknown id falls back to its first 8 characters. */
   productNames?: Record<string, string>;
-  /** Human-readable reason the shipment can't dispatch yet (e.g. a pending pre-sale item), if any. */
   blockedReason: string | null;
   onShipmentChange: (shipment: ShipmentView) => void;
-  /** Re-reads the order from the server, which also asks SuperFrete about a label still waiting. */
   onReload: () => void | Promise<void>;
 }
 
@@ -91,9 +87,7 @@ export function ShipmentEnvioCard({ orderId, shipment, productNames = {}, blocke
     axios.get('/api/admin/packaging').then((res) => setOptions(res.data.data)).catch(() => {});
   };
 
-  // Fetch once for display (option names), and again whenever the picker
-  // opens (design D9) — a box created in another tab is selectable on
-  // return without a full page reload.
+  // Recarrega caixas sempre que o seletor abre para refletir caixas criadas em outra aba sem recarregar a página
   useEffect(() => {
     fetchOptions();
   }, []);

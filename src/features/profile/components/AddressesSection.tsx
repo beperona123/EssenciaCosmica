@@ -25,7 +25,6 @@ interface AddressRow {
   isMain: boolean;
 }
 
-/** Real `Address` row → the UI form shape (`zipCode`/`neighborhood`). */
 function fromRow(row: AddressRow): AddressData {
   return {
     id: row.id,
@@ -40,7 +39,6 @@ function fromRow(row: AddressRow): AddressData {
   };
 }
 
-/** UI form shape → `AddressService`'s DTO (`cep`/`district`). */
 function toDTO(data: AddressData): CreateAddressDTO {
   return {
     cep: data.zipCode,
@@ -55,7 +53,6 @@ function toDTO(data: AddressData): CreateAddressDTO {
 }
 
 interface AddressesSectionProps {
-  /** Optional override for tests; otherwise the real addresses are loaded. */
   initialAddresses?: AddressData[];
 }
 
@@ -142,8 +139,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
       cancelText: 'Cancelar',
       destructive: true,
       onCancel: () => setModalState(prev => ({ ...prev, isOpen: false })),
-      // The dialog stays open and busy until the delete resolves (FeedbackModal
-      // disables both buttons while this promise is pending).
+      // Retornar a promise mantém o diálogo aberto e os botões bloqueados em FeedbackModal até o delete concluir
       onConfirm: async () => {
         if (!address.id) {
           setModalState(prev => ({ ...prev, isOpen: false }));
@@ -189,10 +185,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       onCancel: () => setModalState(prev => ({ ...prev, isOpen: false })),
-      // Feedback only after the real mutation resolves: returning the promise
-      // keeps this dialog open with its buttons busy (FeedbackModal), so a slow
-      // save never leaves the buyer with nothing on screen, and a double click
-      // can't fire a second save.
+      // Retornar a promise mantém o diálogo travado até a mutação concluir, evitando tela vazia ou duplo envio
       onConfirm: async () => {
         const res = (isEditing && editingAddress?.id)
           ? await updateAddressAction(editingAddress.id, toDTO(data))
@@ -211,7 +204,7 @@ export function AddressesSection({ initialAddresses }: AddressesSectionProps) {
           return;
         }
 
-        // Re-read from the backend so every row carries its real server id.
+        // Recarrega do servidor para cada linha receber seu id definitivo
         await load();
 
         setModalState({

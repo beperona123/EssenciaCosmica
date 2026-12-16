@@ -28,31 +28,22 @@ const CRON_PREFIX = '/api/cron';
 const MONITORING_TUNNEL_PATH = '/monitoring';
 const REMOTE_PREVIEW_PATH = '/remote-preview';
 
-const PROTECTED_ROUTES = ['/perfil', '/carrinho', '/completar-perfil']; // Adjust as needed
+const PROTECTED_ROUTES = ['/perfil', '/carrinho', '/completar-perfil'];
 const ADMIN_ROUTES = ['/admin'];
-// Developer / operator-only tooling. Not part of the storefront: reachable only
-// with a valid ADMIN session, and a non-admin gets a 404 (never a login prompt).
+// Ferramenta interna restrita a sessão ADMIN com 404 para não-admins
 const DEV_TOOL_ROUTES = ['/design-editor'];
-// Pages only a signed-out visitor needs. A valid session is sent home instead
-// (`google-login-session-handoff` D2) — never prompted to sign out first.
 const GUEST_ONLY_ROUTES = ['/login', '/cadastro'];
-// `/public` files (images, fonts, textures) need no session; resolving one for
-// each would fire a refresh per asset on a returning buyer's first page load.
+// Arquivos estáticos de /public pulam sessão para evitar refresh por asset no primeiro carregamento
 const STATIC_FILE = /\.[a-z0-9]+$/i;
 const PRODUCT_DETAIL_PATH = /^\/produtos\/([^/]+)\/?$/;
 const PRODUCT_NOT_FOUND_PATH = '/produtos/nao-encontrado';
-// Set on the proxy's own fetch of the not-found page, so that request isn't checked again (recursion).
+// Marca o fetch interno da página 404 para evitar recursão no proxy
 const NOT_FOUND_RENDER_HEADER = 'x-product-not-found-render';
 const CLIENT_IP_HEADERS = ['x-forwarded-for', 'cf-connecting-ip'];
 const ORIGIN_VERIFY_HEADER = 'x-origin-verify';
 const API_PREFIX = '/api';
 const INTERNAL_IMAGE_PREFIXES = ['/images/', '/illustrations/', '/brand/'] as const;
-/**
- * Next.js `next-server` injects only these four socket/server forwarding headers when dispatching an
- * internal `MockedRequest` (`headers: {}`) through `proxy.ts`. Every external HTTP/Cloudflare/Railway
- * request carries additional headers (`host`, `x-railway-request-id`, `cf-connecting-ip`, `user-agent`,
- * `accept`, `cookie`, `x-origin-verify`, or `x-forwarded-proto: https`).
- */
+// Cabeçalhos internos injetados pelo next-server em MockedRequest do Image Optimizer
 const INTERNAL_IMAGE_ALLOWED_HEADERS = new Set([
   'x-forwarded-for',
   'x-forwarded-host',
@@ -61,12 +52,9 @@ const INTERNAL_IMAGE_ALLOWED_HEADERS = new Set([
 ]);
 
 /**
- * Next.js Image Optimizer fetches `public/` assets through an in-process `MockedRequest`
- * (`method: 'GET'`, initial `headers: {}`, enriched by `next-server` with at most internal HTTP
- * forwarding headers). Allow only those exact subrequests before Edge Origin Lock and admin/dev-tool
- * IP gating; any external or proxy-forwarded request carries client/ingress headers (`host`,
- * `x-railway-request-id`, `cf-connecting-ip`, `user-agent`, `accept`, `x-forwarded-proto: https`)
- * and stays behind `Edge Origin Lock` (`403`).
+ * Permite apenas subrequests in-process do Image Optimizer do Next.js para assets em `public/`,
+ * que chegam antes do Edge Origin Lock sem cabeçalhos de cliente ou ingress (como `host` ou `cf-connecting-ip`).
+ * Qualquer requisição externa carrega cabeçalhos extras e segue sujeita ao bloqueio 403.
  */
 function isInternalImageSubrequest(request: NextRequest): boolean {
   if (request.method !== 'GET') return false;
@@ -81,11 +69,7 @@ function isInternalImageSubrequest(request: NextRequest): boolean {
   return true;
 }
 
-/**
- * The proxy's own fetches target the local plain-HTTP loopback listener, so in
- * staging/production they still hit the same origin lock and virtual-host checks:
- * forward the caller's `X-Origin-Verify` and `Host` headers.
- */
+// Propaga X-Origin-Verify e Host nos fetches locais em loopback para passar pelo origin lock em staging/produção
 function internalForwardHeaders(request: NextRequest): Record<string, string> {
   const headers: Record<string, string> = {};
   const originVerify = request.headers.get(ORIGIN_VERIFY_HEADER);
@@ -96,10 +80,8 @@ function internalForwardHeaders(request: NextRequest): Record<string, string> {
 }
 
 /**
- * Rotates the session through `/api/admin/auth/refresh` (admin) or
- * `/api/auth/refresh` (storefront) with the request's cookies.
- * `refused` is true only when the server rejected the refresh token itself
- * (401/403) — a dead session — as opposed to a transient failure.
+ * Rotaciona a sessão via endpoint de refresh do realm correspondente.
+ * `refused` só é true quando o servidor rejeita o refresh token (401/403), diferenciando sessão morta de falha transitória.
  */
 async function silentRefresh(request: NextRequest, realm: SessionRealm) {
   const refreshEndpoint = realm === 'admin' ? '/api/admin/auth/refresh' : '/api/auth/refresh';
@@ -134,11 +116,6 @@ async function silentRefresh(request: NextRequest, realm: SessionRealm) {
   };
 }
 
-/**
- * Resolves the request's session for the given realm (`admin-session-realm-tokens` D2):
- * a valid access token or, when missing or invalid and that realm's refresh token
- * is present, a silent refresh.
- */
 async function resolveSession(
   request: NextRequest,
   { realm, needsPayload }: { realm: SessionRealm; needsPayload: boolean },
@@ -170,13 +147,9 @@ async function resolveSession(
 
 type ResolvedSession = Awaited<ReturnType<typeof resolveSession>>;
 
-/**
- * Applies the session outcome to an outgoing response: forwards fresh cookies
- * to the browser, or clears a refresh token the server refused (D5) so later
- * requests stop retrying it.
- */
 function withSession<T extends NextResponse>(response: T, session: ResolvedSession): T {
   session.setCookies?.forEach(cookie => response.headers.append('Set-Cookie', cookie));
+  // Limpa refresh token recusado pelo servidor para interromper novas tentativas
   if (session.refused) {
     const refreshCookieName = session.realm === 'admin' ? ADMIN_REFRESH_TOKEN_COOKIE : REFRESH_TOKEN_COOKIE;
     const cookieOpts = session.realm === 'admin' ? adminSessionCookieOptions(0) : sessionCookieOptions(0);
@@ -189,15 +162,8 @@ function withSession<T extends NextResponse>(response: T, session: ResolvedSessi
 }
 
 /**
- * Where a route gated on the token's profile-complete flag sends the buyer, or
- * null to let them through. It runs after `resolveSession`, so it sees a
- * refreshed session as well as a valid one:
- * - `/carrinho` with an incomplete profile goes to `/completar-perfil`, with
- *   `returnTo` bringing the buyer back once the profile is saved
- *   (complete-profile-page-redesign D3). An address-only gap blocks it too
- *   (see "Route protection"). `/perfil` keeps its own client-side check.
- * - `/completar-perfil` with a complete profile has nothing to fill
- *   (`profile-field-edit-state` D7): a same-origin `returnTo`, else `/perfil`.
+ * Decide redirecionamento por completude de perfil após `resolveSession`.
+ * `/carrinho` bloqueia inclusive pendência apenas de endereço, enquanto `/perfil` mantém checagem própria no cliente.
  */
 function profileGateDestination(request: NextRequest, payload: { isProfileComplete?: boolean }): URL | string | null {
   const { pathname } = request.nextUrl;
@@ -214,11 +180,8 @@ function profileGateDestination(request: NextRequest, payload: { isProfileComple
 }
 
 /**
- * The detail page streams (Cache Components), so `notFound()` inside it cannot change an
- * already-sent 200. The status has to be decided before rendering: ask the cached product
- * read through the API. Fails open: any non-404 answer or error lets the page render.
- * A UUID-shaped reference is a legacy link: the answer also carries the product's slug,
- * so the caller can send the visitor to the canonical `/produtos/<slug>` URL.
+ * A página de produto faz streaming (Cache Components), então `notFound()` nela não altera o status 200 já enviado.
+ * Consulta a API antes de renderizar (fail-open em erro/não-404) e retorna o slug canônico quando a referência é UUID legado.
  */
 type ProductLookup = { unknown: true } | { unknown: false; slug: string | null };
 
@@ -238,8 +201,8 @@ async function lookupProduct(request: NextRequest, ref: string): Promise<Product
 }
 
 /**
- * Next ignores a status on a page rewrite, so the proxy serves the rendered not-found page
- * itself with a real 404. Returns null (render the page normally) if that page can't be fetched.
+ * Next.js ignora status customizado em rewrite de página, então o proxy serve o HTML da página not-found com status 404 real.
+ * Retorna null se o fetch falhar, deixando a renderização normal seguir.
  */
 async function renderProductNotFound(request: NextRequest): Promise<NextResponse | null> {
   try {
@@ -257,11 +220,8 @@ async function renderProductNotFound(request: NextRequest): Promise<NextResponse
   }
 }
 
-// The media origin (R2 custom domain) sits behind Cloudflare too and rejects
-// requests carrying edge headers such as CF-Connecting-IP (error 1000 -> 403).
-// Next deletes every inbound header not listed here before proxying, so only
-// content negotiation and cache validators reach the bucket; cookies and the
-// origin-verify secret never leave the app.
+// A origem de mídia (R2 atrás do Cloudflare) rejeita headers de edge como CF-Connecting-IP (erro 1000/403)
+// Filtra apenas negociação de conteúdo e cache para não vazar cookies nem X-Origin-Verify ao bucket
 const MEDIA_REWRITE_HEADER_ALLOWLIST = [
   'accept',
   'accept-encoding',
@@ -302,22 +262,17 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Sentry browser tunnel stays behind Cloudflare edge lock, skipping storefront session/launch lookup.
+  // Túnel do Sentry exige edge lock mas pula sessão e checagem de lançamento
   if (pathname === MONITORING_TUNNEL_PATH) {
     return NextResponse.next();
   }
 
-  // API calls stop here once the origin lock has passed: no storefront session resolution,
-  // launch redirect or product lookup (each route authenticates itself).
+  // Rotas /api autenticam por conta própria e pulam resolução de sessão de página e lookup de produto
   if (pathname === API_PREFIX || pathname.startsWith(`${API_PREFIX}/`)) {
     return NextResponse.next();
   }
 
-  // `remote-preview-access`: opt-in passcode gate for reaching the dev server through
-  // a public tunnel (see scripts/dev-remote.ts). No-op unless REMOTE_PREVIEW_MODE=1 —
-  // never set outside an explicit `dev:remote` session. Runs before every other check
-  // in this file, including the admin IP allowlist below, so a visitor must clear the
-  // passcode before reaching any route this proxy covers.
+  // Gate opcional de preview remoto via REMOTE_PREVIEW_MODE=1 roda antes de todas as demais checagens
   if (isRemotePreviewEnabled() && pathname !== REMOTE_PREVIEW_PATH) {
     const previewToken = request.cookies.get('remotePreview')?.value;
     if (!(await verifyRemotePreviewToken(previewToken))) {
@@ -333,11 +288,7 @@ export async function proxy(request: NextRequest) {
   const requiresAdmin = isAdminRoute || isDevToolRoute;
   const isAdminLogin = pathname === '/admin/login';
 
-  // Admin/dev-tool routes require the request's IP to be in ADMIN_IP_ALLOWLIST,
-  // checked before any cookie/token logic and in every environment — no
-  // dev/test bypass. Fails closed: an unset/empty allowlist denies all admin
-  // access. A disallowed IP gets the same 404 an unauthorized admin request
-  // already gets, so no response reveals whether the admin area exists.
+  // Exige IP em ADMIN_IP_ALLOWLIST antes de validar sessão (fail-closed) e retorna 404 para ocultar a área admin
   if (requiresAdmin && !isAllowedAdminIp(getClientIp(request))) {
     return new NextResponse('Not Found', { status: 404 });
   }
@@ -362,7 +313,6 @@ export async function proxy(request: NextRequest) {
     return res;
   };
 
-  // ── ADMIN & DEV-TOOL REALM ──────────────────────────────────────────────────
   if (requiresAdmin) {
     const session = await resolveSession(request, {
       realm: 'admin',
@@ -399,7 +349,6 @@ export async function proxy(request: NextRequest) {
     return next();
   }
 
-  // ── STOREFRONT REALM ────────────────────────────────────────────────────────
   const isGuestOnly = GUEST_ONLY_ROUTES.includes(pathname);
   const session = await resolveSession(request, {
     realm: 'storefront',
@@ -446,7 +395,7 @@ export async function proxy(request: NextRequest) {
       const notFoundPage = await renderProductNotFound(request);
       if (notFoundPage) return withCache(withSession(notFoundPage, session));
     } else if (product.slug && product.slug !== productRef) {
-      // A legacy `/produtos/<uuid>` link (cart, e-mail, order) keeps working: permanent redirect to the slug URL.
+      // Redireciona links legados /produtos/<uuid> permanentemente para a URL canônica com slug
       return redirect(`/produtos/${product.slug}${request.nextUrl.search ?? ''}`, 308);
     }
   }

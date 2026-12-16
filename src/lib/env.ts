@@ -5,7 +5,7 @@ import { isValidAllowlistCidr } from './adminIpAllowlist';
 
 export { APP_TIERS, type AppTier };
 
-/** `.env` files write unset values as `KEY=""`; an empty string counts as unset. */
+// Trata strings vazias como não definidas porque arquivos .env costumam gravar KEY=""
 const blankAsUnset = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? undefined : value);
 
 const required = z.preprocess(blankAsUnset, z.string({ error: 'obrigatório' }));
@@ -19,15 +19,14 @@ const tierSchema = z.preprocess(
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '0.0.0.0']);
 
-/** Absolute http(s) URL — every absolute link and email asset URL is built from it. */
 const appUrl = z.preprocess(
   blankAsUnset,
   z.url({ protocol: /^https?$/, error: 'obrigatório; URL absoluta (ex: https://lojaessenciacosmica.com.br)' }),
 );
 
-/** Staging and production send real email: their URL must be reachable from the internet. */
+// Staging e produção enviam e-mails reais, então a URL precisa ser pública em HTTPS
 const publicAppUrlSetting = appUrl.refine((value) => {
-  // Zod still runs the refinement after a failed URL check; that failure is already reported.
+  // Zod roda o refine mesmo após z.url() falhar, então evita duplicar o erro
   if (!URL.canParse(value)) return true;
   const url = new URL(value);
   return url.protocol === 'https:' && !LOCAL_HOSTNAMES.has(url.hostname);
@@ -40,10 +39,8 @@ const core = {
   NEXT_PUBLIC_APP_URL: appUrl,
 };
 
-/** Staging/production override of `core` (environment-tiers "The public app URL is required in every tier"). */
 const publicCore = { ...core, NEXT_PUBLIC_APP_URL: publicAppUrlSetting };
 
-/** Every provider credential plus the cron secret — required in dev, staging and production. */
 const providers = {
   ABACATEPAY_API_KEY: required,
   SUPERFRETE_TOKEN: required,
@@ -67,11 +64,10 @@ const webhookSecrets = {
   SUPERFRETE_WEBHOOK_SECRET: required,
 };
 
-/** Formatted like the matching field is sent to SEFAZ/SuperFrete, so a bad value fails at boot, not at emission. */
+// Valida no boot no mesmo formato exigido por SEFAZ/SuperFrete para falhar antes da emissão
 const optionalMatching = (pattern: RegExp, message: string) =>
   z.preprocess(blankAsUnset, z.string().regex(pattern, message).optional());
 
-/** Store-config env fallbacks (store-config "Blank configuration fields fall back to environment values"). */
 const storeConfigFallbacks = {
   STORE_CNPJ: optionalMatching(/^\d{14}$/, '14 dígitos, sem pontuação'),
   STORE_CEP: optionalMatching(/^\d{8}$/, '8 dígitos, sem hífen'),
@@ -81,7 +77,6 @@ const storeConfigFallbacks = {
   SUPERFRETE_CONTACT_EMAIL: z.preprocess(blankAsUnset, z.email('e-mail inválido').optional()),
 };
 
-/** Pix charge lifetime: 15 minutes unless overridden (pix-payment-expiry "15 minutes by default"). */
 export const PIX_DEFAULT_EXPIRES_IN_SECONDS = 900;
 const PIX_MAX_EXPIRES_IN_SECONDS = 3600;
 
@@ -103,7 +98,6 @@ const S3_ENDPOINT_NOT_IN_TEST = 'não permitido em APP_ENV=test; testes usam MOC
 const SENTRY_DSN_ONLY_IN_PUBLIC_TIERS = 'não permitido em dev nem test; só staging e production reportam erros';
 const API_BASE_NOT_IN_PRODUCTION = 'não permitido em produção; o endpoint vem do APP_ENV';
 
-/** Staging and production object storage (Cloudflare R2) requires a public https endpoint when configured. */
 const publicS3Endpoint = z.preprocess(
   blankAsUnset,
   z
@@ -116,7 +110,6 @@ const publicS3Endpoint = z.preprocess(
     .optional(),
 );
 
-/** Outside production the SuperFrete override may point anywhere but the paid host. */
 const sandboxSuperFreteApiBase = z.preprocess(
   blankAsUnset,
   z
@@ -196,18 +189,9 @@ function fail(problems: string[]): never {
   );
 }
 
-/**
- * Validates `source` against its tier's schema (design D2). Throws an
- * `InfrastructureError` naming every offending setting, so a misconfigured
- * deploy fails at boot rather than at the first provider call.
- */
 const MIN_PUBLIC_SECRET_LENGTH = 32;
 const PLACEHOLDER_PATTERN = /^(changeme|replace[-_]?me|placeholder|your[-_]|xxx+)$/i;
-/**
- * A secret that still carries a template marker anywhere in it (`change-me-to-a-long-random-string`
- * in `.env.example` is 33 characters, so only this check stops it from becoming a public JWT secret).
- * Applied to secret-named settings only: URLs and e-mails legitimately contain `example`.
- */
+// Bloqueia marcadores de template (como change-me-to-a-long-random-string) só em segredos para não rejeitar URLs/e-mails com "example"
 const SECRET_PLACEHOLDER_MARKER = /change[-_]?me|replace[-_]?me|placeholder|example|your[-_]|xxx|dummy|dev-secret/i;
 const SECRET_SETTING_NAME = /(SECRET|PASSWORD|TOKEN|KEYS?)(_|$)/;
 const PUBLIC_SECRET_KEYS = [
@@ -253,7 +237,7 @@ function validatePublicTierContract(tier: 'staging' | 'production', source: EnvS
       if (ips.length > 0 && ips.every(isLoopback)) {
         problems.push('ADMIN_IP_ALLOWLIST: apenas loopback não permitido em produção');
       }
-      // A malformed or too-wide range would be skipped at runtime, locking the owner out with no clue why.
+      // Falha no boot porque CIDR inválido seria ignorado em runtime, trancando o admin fora
       const badRanges = ips.filter((ip) => ip.includes('/') && !isValidAllowlistCidr(ip));
       if (badRanges.length > 0) {
         problems.push(`ADMIN_IP_ALLOWLIST: faixa inválida ou larga demais (${badRanges.join(', ')})`);
@@ -289,53 +273,34 @@ export function parseEnv(source: EnvSource = process.env): AppEnv {
   return parsed.data;
 }
 
-/**
- * The current tier, read from `APP_ENV` on each call (cheap, and lets specs
- * switch tiers). Fails closed on a missing/invalid value — a request can
- * never be served under a guessed tier.
- */
+// Lê APP_ENV a cada chamada (sem cache) em modo fail-closed para nunca servir sob tier inferido
 export function getTier(): AppTier {
   const tier = tierSchema.safeParse(process.env.APP_ENV);
   if (!tier.success) fail([`APP_ENV: ${tier.error.issues[0]?.message ?? 'inválido'}`]);
   return tier.data;
 }
 
-/**
- * The public app URL every absolute link and email asset URL is built from,
- * without a trailing slash. Fails closed — never guesses `localhost`, which
- * an email recipient's client can't reach.
- */
+// Fail-closed sem fallback para localhost porque links absolutos e assets de e-mail precisam ser alcançáveis
 export function publicAppUrl(): string {
   const value = blankAsUnset(process.env.NEXT_PUBLIC_APP_URL);
   if (typeof value !== 'string') fail(['NEXT_PUBLIC_APP_URL: obrigatório']);
   return value.trim().replace(/\/+$/, '');
 }
 
-/** True in every tier that must only ever reach zero-cost provider sandboxes. */
 export function isSandboxTier(): boolean {
   return getTier() !== 'production';
 }
 
-/**
- * Whether the named `MOCK_*` provider mock is on. The single runtime gate for
- * every mock: on only in the `test` tier and only with a non-blank value —
- * the same rule the boot check applies, so the two can never disagree, and a
- * process that skipped the boot check (a script) still can't mock outside test.
- */
+// Gate único de mocks em runtime: só ativa em APP_ENV=test, protegendo scripts que pulam parseEnv
 export function isMockEnabled(name: `MOCK_${string}`): boolean {
   return process.env.APP_ENV === 'test' && blankAsUnset(process.env[name]) !== undefined;
 }
 
-/**
- * Seconds a new Pix charge stays payable. The value was validated at boot
- * (`parseEnv`); an unset or blank setting means the 15-minute default.
- */
 export function pixExpiresInSeconds(): number {
   const raw = blankAsUnset(process.env.PIX_EXPIRES_IN_SECONDS);
   return typeof raw === 'string' ? Number.parseInt(raw, 10) : PIX_DEFAULT_EXPIRES_IN_SECONDS;
 }
 
-/** The fixed OTP `MOCK_OTP` substitutes for a generated one — test tier only. */
 export function mockOtp(): string | undefined {
   return isMockEnabled('MOCK_OTP') ? process.env.MOCK_OTP!.trim() : undefined;
 }

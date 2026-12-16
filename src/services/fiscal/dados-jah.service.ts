@@ -19,28 +19,13 @@ export type {
   DadosJahNfeConsultResult,
 } from './dados-jah.schema';
 
-/** The documented Dados Jah DFe API host; homologação vs. production is chosen per request by `tpAmb`, not by host. */
+// Host único da API DFe da Dados Jah; homologação vs produção é definido por tpAmb em cada requisição
 const DEFAULT_BASE_URL = 'https://api-dfe.dadosjah.com.br/v1';
 const TOKEN_SAFETY_MARGIN_MS = 60_000;
 
-/**
- * `tpDanfe` is a required query param on `emit`/`consult` per design.md D1 —
- * it selects the DANFE layout Dados Jah renders (portrait/landscape/simplified
- * are the usual SEFAZ-ecosystem values). The Postman collection excerpt this
- * design was built from didn't enumerate the valid values, so `'1'` (the
- * conventional "normal/retrato" default across SEFAZ-backed providers) is a
- * placeholder — confirm against a real Dados Jah sandbox response before
- * relying on this in production, same as the other open questions in
- * DEVENVIRONMENT.md.
- */
+// Valor padrão '1' (retrato/normal) exigido na query de emit/consult da Dados Jah
 const DEFAULT_TP_DANFE = '1';
 
-/**
- * Authorized-set convention for SEFAZ's `cStat` — `100` ("Autorizado o uso da
- * NF-e") is the standard code across every SEFAZ-backed provider, not a
- * Dados-Jah-specific value. `reconcile` (in `fiscal.service.ts`) treats
- * anything else, or an empty `chDfe`, as a rejection.
- */
 export { SEFAZ_AUTHORIZED_CSTAT } from './sefazStatus';
 import { SEFAZ_AUTHORIZED_CSTAT } from './sefazStatus';
 
@@ -48,7 +33,7 @@ function isMocked(): boolean {
   return isMockEnabled('MOCK_DADOSJAH');
 }
 
-/** `DADOSJAH_API_BASE` is a debugging override honoured only outside production (`environment-tiers` D3). */
+// Override DADOSJAH_API_BASE só é honrado fora de produção
 function baseUrl(): string {
   if (!isSandboxTier()) return DEFAULT_BASE_URL;
   return process.env.DADOSJAH_API_BASE || DEFAULT_BASE_URL;
@@ -65,7 +50,7 @@ function credentials(): { email: string; password: string } {
 
 let cachedToken: { accessToken: string; expiresAt: number } | null = null;
 
-/** Test-only escape hatch — the token cache is module state shared across specs. */
+// Limpa o cache de token compartilhado em memória entre specs
 export function __resetDadosJahTokenCacheForTests(): void {
   cachedToken = null;
 }

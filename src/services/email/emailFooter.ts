@@ -6,7 +6,7 @@ import { escapeHtml } from './renderEmail';
 export interface EmailFooterVars {
   footerLegal: string;
   footerAddress: string;
-  /** Raw HTML — already escaped here; render with `raw: ['footerLinks']`. */
+  // HTML já escapado; renderizar com raw: ['footerLinks']
   footerLinks: string;
 }
 
@@ -15,11 +15,7 @@ type FooterConfig = Parameters<typeof storeLegalIdentity>[0] &
 
 const isHttpUrl = (value: string): boolean => /^https?:\/\//i.test(value);
 
-/**
- * The shared footer every transactional email ends with (transactional-email-presentation
- * "Every email carries a shared footer"): the same legal identity the site footer shows,
- * plus text links (not icons — images may be blocked) to each configured channel.
- */
+// Links em texto puro em vez de ícones para continuar legível quando o cliente de e-mail bloqueia imagens
 export function buildEmailFooterVars(config: FooterConfig): EmailFooterVars {
   const { legalText, addressText } = storeLegalIdentity(config);
 

@@ -8,27 +8,17 @@ import { formatPrice } from '../lib/freight';
 import { orderReference, payByLabel, type PendingOrderInfo } from '../lib/pendingOrderInfo';
 
 interface PendingOrderDialogProps {
-  /** The order awaiting payment; `null` keeps the dialog closed. */
   order: PendingOrderInfo | null;
-  /** The cancel request is in flight: every action waits. */
   isCancelling: boolean;
-  /** "Pagar pedido pendente": open that order's Pix screen. */
   onPay: () => void;
-  /** Cancel the pending order and reserve its lines into the cart (the buyer confirmed). */
   onCancelAndMerge: () => void;
-  /** "Voltar" or Escape: close without changes. */
   onClose: () => void;
 }
 
-/**
- * `checkout-pending-order-modal`: a buyer with an order awaiting payment who is about to place
- * another sees it here, with the three ways out. Built on Radix Dialog for the focus trap, Escape
- * and `aria-modal`; "Voltar" is the quiet default, cancelling the order takes a second, explicit
- * confirmation.
- */
+// Exibe as opções quando há pedido pendente; cancelar exige confirmação explícita em dois passos
 export function PendingOrderDialog({ order, isCancelling, onPay, onCancelAndMerge, onClose }: PendingOrderDialogProps) {
   const [confirming, setConfirming] = useState(false);
-  // Single-fire even when a double click lands before the parent re-renders.
+  // Trava duplo clique antes de o pai re-renderizar com isCancelling=true
   const fired = useRef(false);
 
   const fireOnce = (action: () => void) => {
@@ -37,12 +27,11 @@ export function PendingOrderDialog({ order, isCancelling, onPay, onCancelAndMerg
     action();
   };
 
-  // A cancel that failed leaves the dialog open: the buyer may confirm again.
+  // Libera nova tentativa caso o cancelamento falhe e o diálogo continue aberto
   useEffect(() => {
     if (!isCancelling) fired.current = false;
   }, [isCancelling]);
 
-  // A different order (or none) starts from the three actions.
   const orderId = order?.id ?? null;
   const [seenOrderId, setSeenOrderId] = useState(orderId);
   if (seenOrderId !== orderId) {

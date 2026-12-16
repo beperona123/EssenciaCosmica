@@ -23,7 +23,6 @@ import {
 
 interface CartItemRowProps {
   item: CartItem;
-  /** What the server charges per unit now; the stored price when no quote says otherwise. */
   unitPrice: number;
 }
 
@@ -32,8 +31,7 @@ function CartItemRow({ item, unitPrice }: CartItemRowProps) {
   const { reserve } = useCartReservations();
   const { pending: isReserving, run: runReserve } = useAsyncGuard();
   const [localQuantity, setLocalQuantity] = useState(item.quantity);
-  // Reserving again may lower the line in the store; follow it, or the
-  // debounced write below would put the old quantity back.
+  // Acompanha reduções feitas por nova reserva para o debounce abaixo não restaurar a quantidade antiga
   const [storedQuantity, setStoredQuantity] = useState(item.quantity);
   if (item.quantity !== storedQuantity) {
     setStoredQuantity(item.quantity);
@@ -73,10 +71,7 @@ function CartItemRow({ item, unitPrice }: CartItemRowProps) {
     }
   };
 
-  // Single-fire: while a reserve request is in flight the stepper is disabled and
-  // a second click is a no-op, so rapid `+` taps can't race the granted quantity.
-  // At the limit the control is only marked unavailable: a tap explains itself with a toast and
-  // sends nothing (a disabled control would swallow the tap in silence).
+  // Bloqueia cliques concorrentes durante reserva; no limite mantém clicável para avisar via toast em vez de falhar em silêncio
   const handleIncrease = () => {
     if (atLimit) {
       appToast.productLimit();

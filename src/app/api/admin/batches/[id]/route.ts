@@ -21,7 +21,7 @@ const updateBatchSchema = z.object({
 const BATCH_HAS_ORDERS_MESSAGE =
   'Este lote já tem pedidos e não pode ser excluído. Ele fica no histórico; marque-o como esgotado para tirá-lo da venda.';
 
-/** Fixed forward-only lifecycle — see admin-batches spec "Status lifecycle". */
+// Ciclo de vida estritamente progressivo (sem retrocesso)
 const STATUS_ORDER = ['DRAFT', 'PRE_SALE', 'ACTIVE', 'SOLD_OUT'] as const;
 
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {

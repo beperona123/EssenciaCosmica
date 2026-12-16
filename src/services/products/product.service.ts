@@ -3,11 +3,7 @@ import { ConflictError, NotFoundError } from '@/lib/errors';
 import { get as getStoreConfig } from '@/services/config/store-config.service';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
 
-/**
- * Deletes a product by id with a protective guard when the store has already launched:
- * The last remaining product cannot be deleted once launched, ensuring visitors never
- * experience an empty catalog post-launch.
- */
+// Impede excluir o último produto quando a loja já foi lançada para nunca deixar o catálogo vazio
 export async function deleteProduct(id: string): Promise<void> {
   const existing = await db.orm.public.Product.where({ id }).first();
   if (!existing) {
@@ -25,8 +21,7 @@ export async function deleteProduct(id: string): Promise<void> {
     }
   }
 
-  // D1: Batch and OrderItem reference the product with Restrict FKs; refuse
-  // up front with a readable 409 instead of a raw FK error (500).
+  // Batch e OrderItem usam FK Restrict; retorna 409 legível antes de bater no erro de FK (500)
   const [batch, orderItem] = await Promise.all([
     db.orm.public.Batch.where({ productId: id }).first(),
     db.orm.public.OrderItem.where({ productId: id }).first(),

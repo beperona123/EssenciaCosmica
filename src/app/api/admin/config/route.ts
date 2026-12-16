@@ -12,11 +12,7 @@ const UF_REGEX = /^[A-Z]{2}$/;
 const SERVICE_IDS_REGEX = /^\d+(,\d+)*$/;
 const REGIME_TRIBUTARIO_VALUES = [1, 2, 3, 4];
 
-// All fields optional (`.partial()`): PATCH applies a partial update, but
-// every field present in the body is still validated (see store-config spec,
-// "Invalid value is rejected"). `.strict()`: an unknown key — e.g. a stale client
-// still sending the removed nfeAmbiente/superFreteEnvironment selectors — is a 400,
-// not a silent drop (environment-tiers D4).
+// .partial() permite PATCH parcial validando cada campo enviado; .strict() devolve 400 para chaves desconhecidas ou removidas
 const configPatchSchema = z
   .object({
     cnpj: z.string().regex(CNPJ_REGEX, 'CNPJ inválido'),
@@ -56,7 +52,7 @@ const configPatchSchema = z
 
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
-  // Stored values only — never an env fallback, so the admin form can't persist one by accident.
+  // Retorna apenas valores persistidos sem fallback de env para o formulário não gravar variáveis de ambiente por acidente
   const config = await getStoredStoreConfig();
   return NextResponse.json({ data: config }, { status: 200 });
 });
@@ -69,8 +65,7 @@ export const PATCH = apiHandler(async (req: NextRequest) => {
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');
 
   const updated = await updateStoreConfig(parsed.data);
-  // Invalidate the store-config tag so the footer (and other cached storefront reads)
-  // pick up the change immediately on the very next page load.
+  // Invalida o cache de store-config para refletir imediatamente no rodapé e demais leituras públicas
   invalidateCacheTag(CACHE_TAGS.STORE_CONFIG);
   return NextResponse.json({ data: updated }, { status: 200 });
 });

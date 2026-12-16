@@ -26,7 +26,6 @@ export function useProfileContext() {
   return React.useContext(ProfileContext);
 }
 
-/** The sidebar, with every way out of a section going through the unsaved-changes guard. */
 function GuardedProfileSidebar(props: React.ComponentProps<typeof ProfileSidebar>) {
   const guard = useEditingGuard();
   return (
@@ -38,7 +37,6 @@ function GuardedProfileSidebar(props: React.ComponentProps<typeof ProfileSidebar
   );
 }
 
-/** The mobile "Sair da conta" button, behind the same guard as the sidebar's. */
 function GuardedLogoutButton({ onLogoutClick }: { onLogoutClick: () => void }) {
   const guard = useEditingGuard();
   return (
@@ -48,12 +46,7 @@ function GuardedLogoutButton({ onLogoutClick }: { onLogoutClick: () => void }) {
   );
 }
 
-/**
- * The frame every `/perfil/*` section renders in (`perfil/layout.tsx`): header,
- * title, sidebar, logout, the unsaved-changes guard, and the signed-in /
- * complete-profile checks (profile-routes-and-order-payment D1). A layout
- * persists across section navigations, so this doesn't remount between them.
- */
+// Moldura persistente do layout /perfil/* que não remonta entre seções, centralizando guard de alterações e sessão
 export function ProfileShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -120,7 +113,6 @@ export function ProfileShell({ children }: { children: React.ReactNode }) {
     [profile, handleSetProfile, loadProfile, isLoadingProfile],
   );
 
-  // Both redirects bring the buyer back to the section they asked for.
   const query = searchParams.toString();
   const here = query ? `${pathname}?${query}` : pathname;
 

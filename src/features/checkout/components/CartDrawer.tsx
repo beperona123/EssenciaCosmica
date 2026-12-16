@@ -28,8 +28,7 @@ function CartDrawerItem({ item, isUnreserved, onNavigate }: { item: CartItem; is
   const { pending: isReserving, run: runReserve } = useAsyncGuard();
   const [capMessage, setCapMessage] = React.useState<string | null>(null);
   const [localQuantity, setLocalQuantity] = React.useState(item.quantity);
-  // Reserving again may lower the line in the store; follow it, or the
-  // debounced write below would put the old quantity back.
+  // Acompanha reduções feitas por nova reserva para o debounce abaixo não restaurar a quantidade antiga
   const [storedQuantity, setStoredQuantity] = React.useState(item.quantity);
   if (item.quantity !== storedQuantity) {
     setStoredQuantity(item.quantity);
@@ -60,8 +59,7 @@ function CartDrawerItem({ item, isUnreserved, onNavigate }: { item: CartItem; is
     }
   };
 
-  // Same rule as the cart page: reserve the next unit first and keep what the server granted. At the
-  // limit the control is only marked unavailable, so a tap says why (toast) instead of doing nothing.
+  // Reserva antes de incrementar; no limite mantém clicável para exibir toast explicativo em vez de ignorar em silêncio
   const handleIncrease = () => {
     if (atLimit) {
       appToast.productLimit();
@@ -88,9 +86,7 @@ function CartDrawerItem({ item, isUnreserved, onNavigate }: { item: CartItem; is
 
   return (
     <li className="grid grid-cols-[72px_1fr] gap-4 border-b border-white/10 py-4 last:border-b-0 lg:grid-cols-[80px_1fr]">
-      {/* Product media is served straight from the CDN (`/media/<hash>.<ext>`, immutable cache) or a pasted
-          URL from any host: `unoptimized` skips `/_next/image`, so no host ever needs `remotePatterns`. */}
-      {/* U-18: the image and the name open the product; the drawer closes on the way. */}
+      {/* unoptimized evita /_next/image e remotePatterns para mídias da CDN ou URLs externas */}
       <Link href={productHref({ slug: item.slug, id: item.productId })} onClick={onNavigate} className="shrink-0">
         {item.image ? (
         <Image

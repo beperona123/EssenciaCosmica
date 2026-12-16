@@ -12,7 +12,6 @@ const createOverrideSchema = z.object({
   maxQuantity: z.number().int().positive().nullable().optional(),
 });
 
-/** Creates a per-product fit override for one packaging option. */
 export const POST = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);
   const { id: packagingOptionId } = await context!.params;

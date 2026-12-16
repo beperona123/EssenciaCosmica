@@ -15,10 +15,7 @@ export interface PendingNfeDocLike {
   createdAt: string | Date;
 }
 
-/**
- * Picks the newest non-superseded, non-`CANCELLED` document for an order
- * (matching `FiscalService.getActiveDocument`).
- */
+// Seleciona o documento mais recente não substituído e não CANCELLED (espelha FiscalService.getActiveDocument)
 export function pickActiveFiscalDocument<T extends PendingNfeDocLike>(docs: readonly T[]): T | null {
   const candidates = docs.filter((d) => !d.supersededById && d.status !== 'CANCELLED');
   if (candidates.length === 0) return null;
@@ -27,11 +24,7 @@ export function pickActiveFiscalDocument<T extends PendingNfeDocLike>(docs: read
   );
 }
 
-/**
- * Classifies an order's active fiscal document for the "NF-e pendente" filter:
- * returns `'NONE'` / `'PROCESSING'` / `'ERROR'` when the order still lacks an
- * `AUTHORIZED` document, or `null` once an `AUTHORIZED` document is active.
- */
+// Retorna null quando já existe documento AUTHORIZED ativo; caso contrário classifica para o filtro "NF-e pendente"
 export function classifyPendingNfeState(
   docs: readonly PendingNfeDocLike[],
   now: number = Date.now(),

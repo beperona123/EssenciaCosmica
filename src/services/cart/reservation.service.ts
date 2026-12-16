@@ -11,48 +11,31 @@ import {
   resvHoldKey,
 } from '@/lib/constants/cart-reservation';
 
-/**
- * Time-boxed, per-cart holds on `Batch` stock, backed entirely by Redis TTL
- * keys (no DB rows, no sweeper job).
- *
- * Contract: `openspec/specs/cart-stock-reservation/spec.md`.
- * Data shape / rationale: `src/lib/constants/cart-reservation.ts` and
- * `openspec/changes/cart-stock-reservation/design.md`.
- */
+// Reservas temporárias de estoque por carrinho mantidas apenas em chaves Redis com TTL (sem linhas no banco)
 
 export interface Hold {
   readonly batchId: string;
   readonly quantity: number;
-  /** ISO-8601. */
   readonly expiresAt: string;
 }
 
 export interface GrantResult {
   readonly granted: number;
   readonly requested: number;
-  /** ISO-8601; `null` when nothing is held (a full release, or a 0 grant). */
   readonly expiresAt: string | null;
-  /** True when the per-product ceiling (`MAX_UNITS_PER_PRODUCT`), not stock, cut the grant. */
+  // True quando o teto por produto (MAX_UNITS_PER_PRODUCT), e não o estoque, limitou a concessão
   readonly limitReached: boolean;
 }
 
 export interface ListHoldsResult {
   readonly holds: Hold[];
-  /** ISO-8601 of the soonest-expiring hold, or `null` when there are none. */
   readonly soonestExpiresAt: string | null;
 }
 
 /**
- * Atomic grant: sweep expired hash fields, sum every *other* cart's live hold,
- * `granted = clamp(requested, 0, min(availableQuantity - sumOthers, ceiling - ownElsewhere))`
- * where `ownElsewhere` is what this same cart already holds of the product in its *other*
- * batches, then persist the hold (shadow key + hash field + cart set) with a fresh TTL.
- * Returns `{ granted, expiresAtEpoch, limitReached }`; `limitReached` is 1 when the
- * ceiling alone would have cut the request (fix-cart-reservation-hoarding).
- *
- * KEYS: [1] `resv:batch:{batchId}`  [2] `resv:cart:{cartToken}`
- * ARGV: [1] batchId  [2] cartToken  [3] requested  [4] ttl  [5] availableQuantity  [6] userId
- *       [7] ceiling (units of one product)  [8..] the product's other batch ids
+ * Concessão atômica no Redis: limpa campos expirados do hash, soma reservas ativas de outros carrinhos e aplica `min(estoque disponível, teto restante do produto)`.
+ * KEYS: [1] `resv:batch:{batchId}` [2] `resv:cart:{cartToken}`
+ * ARGV: [1] batchId [2] cartToken [3] requested [4] ttl [5] availableQuantity [6] userId [7] ceiling [8..] outros batchIds do produto
  */
 const GRANT_LUA = `
 local batchKey = KEYS[1]
@@ -64,8 +47,7 @@ local ttl = tonumber(ARGV[4])
 local avail = tonumber(ARGV[5])
 local userId = ARGV[6]
 local ceiling = tonumber(ARGV[7])
--- Keys built here carry the client's ioredis keyPrefix too (only KEYS[] get it automatically):
--- whatever precedes 'resv:batch:<batchId>' in KEYS[1]. Empty outside the integration workers.
+-- Propaga o keyPrefix do ioredis para chaves montadas no script (só KEYS[] recebem prefixo automático)
 local prefix = string.sub(batchKey, 1, #batchKey - #('resv:batch:' .. batchId))
 
 local now = tonumber(redis.call('TIME')[1])
@@ -113,20 +95,14 @@ end
 return { granted, expiresAt, limitReached }
 `;
 
-/**
- * Reset the TTL of every live hold belonging to one cart (and the cart set
- * itself), refreshing each hash field's stored expiry epoch. Prunes set
- * members whose shadow key is already gone. Returns the new expiry epoch.
- *
- * KEYS: [1] `resv:cart:{cartToken}`   ARGV: [1] cartToken  [2] ttl
- */
+// Renova o TTL de todas as reservas ativas do carrinho e remove membros já expirados (KEYS[1]=resv:cart, ARGV=[cartToken, ttl])
 const REFRESH_ALL_LUA = `
 local cartKey = KEYS[1]
 local cartToken = ARGV[1]
 local ttl = tonumber(ARGV[2])
 local now = tonumber(redis.call('TIME')[1])
 local expiresAt = now + ttl
--- The client's ioredis keyPrefix, as in GRANT_LUA (KEYS[1] is '<prefix>resv:cart:<cartToken>').
+-- Propaga o keyPrefix do ioredis como em GRANT_LUA
 local prefix = string.sub(cartKey, 1, #cartKey - #('resv:cart:' .. cartToken))
 
 local batchIds = redis.call('SMEMBERS', cartKey)
@@ -159,7 +135,6 @@ function epochToIso(epochSeconds: number): string {
   return new Date(epochSeconds * 1000).toISOString();
 }
 
-/** Second segment of a `qty:expiresAtEpoch:userId` hash value, or `null`. */
 function expiresAtFromHashValue(value: string | null): number | null {
   if (!value) return null;
   const parts = value.split(':');
@@ -167,11 +142,7 @@ function expiresAtFromHashValue(value: string | null): number | null {
   return Number.isFinite(epoch) ? epoch : null;
 }
 
-/**
- * Run a Redis-touching block, translating any failure that is not already an
- * `ApplicationError` into a `ServiceUnavailableError` (HTTP 503) so callers
- * fail closed instead of granting unverified stock.
- */
+// Converte falhas do Redis em 503 (fail-closed) para nunca conceder estoque sem verificação
 async function failClosed<T>(op: string, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
@@ -185,7 +156,6 @@ async function failClosed<T>(op: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/** `null` when the batch takes no new holds (not `PRE_SALE`/`ACTIVE`, fix-sold-out-batch-still-sells). */
 async function getSellableBatch(batchId: string): Promise<{ available: number; productId: string } | null> {
   const batch = await db.orm.public.Batch.where({ id: batchId }).first();
   if (!batch) throw new NotFoundError('Lote não encontrado.');
@@ -193,18 +163,12 @@ async function getSellableBatch(batchId: string): Promise<{ available: number; p
   return { available: Number(batch.availableQuantity), productId: batch.productId };
 }
 
-/** The product's other batches: the cart's holds there count toward the per-product ceiling. */
 async function siblingBatchIds(productId: string, batchId: string): Promise<string[]> {
   const rows = await db.orm.public.Batch.where({ productId }).all();
   return rows.map((row) => row.id).filter((id) => id !== batchId);
 }
 
 export class ReservationService {
-  /**
-   * Available-to-promise for a batch: `Batch.availableQuantity` minus the
-   * summed live held quantity of every cart **other than** `exceptCartToken`.
-   * Expired holds are dropped from the batch hash before the sum.
-   */
   static async availableToPromise(batchId: string, exceptCartToken?: string): Promise<number> {
     return failClosed('availableToPromise', async () => {
       const hash = await redis.hgetall(resvBatchKey(batchId));
@@ -234,12 +198,7 @@ export class ReservationService {
     });
   }
 
-  /**
-   * Grant `min(quantity, availableToPromise, ceiling left for the product)` units of `batchId` to the cart,
-   * (over)writing its hold with a fresh full TTL. `quantity: 0` releases the
-   * cart's hold on that batch. Records `userId` on the hold for admin
-   * visibility only — it is never a hold key.
-   */
+  // Grava userId no hash apenas para visibilidade admin (nunca como chave da reserva); quantity=0 libera o lote
   static async grant(
     cartToken: string,
     userId: string | null,
@@ -247,8 +206,6 @@ export class ReservationService {
     quantity: number,
   ): Promise<GrantResult> {
     if (!Number.isInteger(quantity) || quantity < 0) {
-      // Guarded again here so a bad internal caller can't corrupt Redis; the
-      // route validates with Zod first.
       throw new NotFoundError('Quantidade inválida.');
     }
 
@@ -265,7 +222,7 @@ export class ReservationService {
 
       const batch = await getSellableBatch(batchId);
       if (batch === null) {
-        // A sold-out (or draft) batch: nothing is held, and the cart's own hold goes.
+        // Lote não vendável (SOLD_OUT/DRAFT) remove também qualquer reserva anterior deste carrinho
         await redis
           .multi()
           .del(resvHoldKey(batchId, cartToken))
@@ -301,11 +258,7 @@ export class ReservationService {
     });
   }
 
-  /**
-   * Reset the TTL of **every** current hold belonging to the cart. Called
-   * after every successful `grant` so the single countdown the buyer sees
-   * stays meaningful.
-   */
+  // Chamado após cada grant para manter sincronizado o contador único exibido ao comprador
   static async refreshAll(cartToken: string): Promise<void> {
     await failClosed('refreshAll', async () => {
       await redis.eval(
@@ -318,11 +271,6 @@ export class ReservationService {
     });
   }
 
-  /**
-   * The cart's live holds and the single soonest `expiresAt` across them
-   * (`null` when there are none). Prunes set members whose shadow key has
-   * already expired.
-   */
   static async listHolds(cartToken: string): Promise<ListHoldsResult> {
     return failClosed('listHolds', async () => {
       const batchIds = await redis.smembers(resvCartKey(cartToken));
@@ -378,12 +326,7 @@ export class ReservationService {
     });
   }
 
-  /**
-   * Release every hold belonging to a cart in one shot. Called by
-   * `customer-order-lifecycle` as it decrements stock, so purchased units are
-   * not double-counted against availability afterward. Best-effort: a failure
-   * here must not fail an already-committed order, so callers swallow it.
-   */
+  // Chamado após o débito de estoque no pedido para evitar dupla contagem; falhas aqui não devem falhar um pedido já commitado
   static async releaseCartHolds(cartToken: string): Promise<void> {
     await failClosed('releaseCartHolds', async () => {
       const batchIds = await redis.smembers(resvCartKey(cartToken));

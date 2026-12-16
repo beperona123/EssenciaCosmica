@@ -33,23 +33,19 @@ const faqData = [
 ];
 
 export function FaqSection() {
-  // To create a grid we split the data into two columns for desktop
   const leftColumnFaq = faqData.slice(0, Math.ceil(faqData.length / 2));
   const rightColumnFaq = faqData.slice(Math.ceil(faqData.length / 2));
 
   return (
     <section className="py-10 md:py-12 lg:py-24 px-page-margin relative z-10  bg-surface-container">
       <div className="flex flex-col lg:flex-row lg:gap-24">
-        {/* Left Side: Title */}
         <div className="w-full lg:w-1/3">
           <Typography variant="h1" as="h1" color="dark-bg" className="mb-6 lg:mb-0 lg:sticky lg:top-24 text-center lg:text-left">
             Perguntas Frequentes
           </Typography>
         </div>
 
-        {/* Right Side: FAQ Grid */}
         <div className="w-full lg:w-2/3">
-          {/* Mobile view (single column) */}
           <div className="lg:hidden space-y-4">
             <Accordion type="single" collapsible className="w-full space-y-4">
               {faqData.map((faq, index) => (

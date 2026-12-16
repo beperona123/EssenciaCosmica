@@ -5,11 +5,7 @@ import { Checkbox } from '@/reusable/ui/checkbox';
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/reusable/ui/form';
 import { NewTabLink } from '@/reusable/ui/NewTabLink';
 
-/**
- * Required acceptance of the Terms of Use and Privacy Policy, shared by e-mail
- * sign-up and Google profile completion (`auth-terms-and-entry-fixes` D1).
- * The links open the published pages in a new tab so the form keeps its state.
- */
+// Links abrem em nova aba para não perder o estado do formulário durante o cadastro/completar perfil
 export function TermsAcceptanceField() {
   const { control } = useFormContext<{ agreeToTerms: boolean }>();
 

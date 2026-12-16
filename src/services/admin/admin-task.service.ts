@@ -34,18 +34,8 @@ export interface AdminTaskListFilters {
   limit?: number;
 }
 
-/**
- * Operator worklist for exceptions the shipping/fiscal flows raise instead of
- * failing silently — see `admin-tasks` capability and design D6.
- */
 export class AdminTaskService {
-  /**
-   * Creates an open task, or — when one is already `OPEN` for the same
-   * `(type, target)` — updates it in place, coalescing repeat occurrences of
-   * the same condition instead of piling up duplicates. The target is the
-   * most specific link given: `shipmentId` over `orderId` over
-   * `fiscalDocumentId`.
-   */
+  // Atualiza in-place se já existir tarefa OPEN para o mesmo (type, target), usando o vínculo mais específico
   static async raise(type: AdminTaskType, input: RaiseAdminTaskInput) {
     const target = input.shipmentId
       ? { shipmentId: input.shipmentId }
@@ -59,8 +49,7 @@ export class AdminTaskService {
       throw new ValidationError('AdminTask requer ao menos um vínculo (pedido, envio ou documento fiscal).');
     }
 
-    // The "is one open already?" read and the write run under one transaction-scoped advisory lock keyed by
-    // (type, target): two concurrent raises (a webhook and its retry, say) cannot both find none and both insert.
+    // Advisory lock por (type, target) impede que dois raises concorrentes criem tarefas duplicadas
     return db.transaction(async (tx) => {
       await tx.execute(
         db.raw.sql`SELECT pg_advisory_xact_lock(hashtext(${`admin-task:${type}:${JSON.stringify(target)}`}))`.affectedCount().build(),
@@ -117,7 +106,6 @@ export class AdminTaskService {
     return this.setStatus(id, 'DISMISSED', actorUserId);
   }
 
-  /** Filterable, paginated, newest-first — see `admin-tasks` spec "Admin lists and resolves tasks". */
   static async list(filters: AdminTaskListFilters) {
     const page = Math.max(1, filters.page ?? 1);
     const limit = Math.min(100, Math.max(1, filters.limit ?? 20));

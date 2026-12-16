@@ -10,12 +10,7 @@ const recreateSchema = z.object({
   correctedAddress: correctedAddressSchema.optional(),
 });
 
-/**
- * Clones the referenced order into a new already-paid order — see
- * `order-recreation` spec. Takes no line items or prices from the request,
- * only an optional corrected address (the only controlled admin order-
- * creation path — see `admin-orders` "No create or delete").
- */
+// Único caminho admin de criação de pedido: clona itens/preços do pedido original aceitando apenas correção de endereço
 export const POST = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   const { userId } = await requireAdmin(req);
   const { id } = await context!.params;

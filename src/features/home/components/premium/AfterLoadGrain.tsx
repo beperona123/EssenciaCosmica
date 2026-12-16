@@ -3,15 +3,11 @@
 import type { ReactNode } from "react";
 import { useAfterLoad } from "@/hooks/useAfterLoad";
 
-/**
- * Below-the-fold decoration waits for the page load (fix-home-snakes-early-fetch): Lantern charges
- * every byte requested before LCP, and `loading="lazy"` still fetches images near the fold on phones.
- */
+// Adia decorações abaixo da dobra até o evento load porque loading="lazy" ainda baixa imagens perto da dobra antes do LCP no celular
 export function AfterLoad({ children }: { children: ReactNode }) {
   return useAfterLoad() ? children : null;
 }
 
-/** The grain texture, only after the load event. */
 export function AfterLoadGrain() {
   const afterLoad = useAfterLoad();
   return (

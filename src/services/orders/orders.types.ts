@@ -3,20 +3,12 @@ import type { QuoteForCartResult, ShippingQuoteOption } from '@/services/shippin
 import type { OrderStatus } from '@/lib/constants/order-status';
 import type { DiscountType } from '@/lib/constants/promotion';
 
-/** One requested cart line: which product, how many units. */
 export interface CartLineInput {
   readonly productId: string;
   readonly quantity: number;
 }
 
-/**
- * Everything `priceCart` needs. Shipping is never taken from the client —
- * `toCep`/`toState` (from the buyer's chosen address) drive a server-computed
- * carrier quote (`ShippingQuoteService.quoteForCart`); `shippingServiceId`
- * is which quoted option the buyer picked (omitted picks the first option —
- * the initial quote, before the buyer has seen the list). See
- * `checkout-shipping-quote` design D4.
- */
+// Frete é sempre cotado no servidor a partir de toCep/toState; shippingServiceId omitido escolhe a primeira opção
 export interface PriceCartInput {
   readonly lines: readonly CartLineInput[];
   readonly couponCodes: readonly string[];
@@ -26,7 +18,6 @@ export interface PriceCartInput {
   readonly shippingServiceId?: number;
 }
 
-/** A requested line resolved to a concrete batch and server-priced unit cost. */
 export interface PricedLine {
   readonly productId: string;
   readonly batchId: string;
@@ -38,31 +29,23 @@ export interface PriceCartResult {
   readonly lines: readonly PricedLine[];
   readonly subtotal: number;
   readonly shipping: number;
-  /** The service id actually priced — `shippingServiceId` when given and quoted, else the first option. */
+  // ID do serviço efetivamente precificado (shippingServiceId escolhido ou primeira opção)
   readonly shippingServiceId: number;
   readonly shippingOptions: readonly ShippingQuoteOption[];
   readonly shippingEstimated: boolean;
   readonly applied: readonly AppliedPromotion[];
-  /** Typed coupons that exist but do not apply, with the unmet condition. */
   readonly rejected: readonly RejectedCoupon[];
   readonly discount: number;
   readonly total: number;
-  /**
-   * The full carrier quote behind `shipping`/`shippingOptions` — used by
-   * `createOrder` to call `ShippingQuoteService.lockForOrder` without a
-   * second (possibly divergent) carrier call. Internal: never serialize this
-   * to the client (it carries the raw carrier response).
-   */
+  // Cotação bruta da transportadora reusada em createOrder para travar o frete sem nova chamada; nunca serializar ao cliente
   readonly shippingQuote: QuoteForCartResult;
 }
 
-/** Result of `OrderService.createOrder` — enough for the route to respond and redirect. */
 export interface CreatedOrder {
   readonly id: string;
   readonly status: string;
 }
 
-/** An address book entry the caller has already verified belongs to the buyer. */
 export interface OwnedAddress {
   readonly id: string;
   readonly cep: string;
@@ -75,19 +58,14 @@ export interface OwnedAddress {
   readonly ibge?: string | null;
 }
 
-/** Everything `createOrder` needs beyond `priceCart`'s inputs. */
 export interface CreateOrderInput {
   readonly lines: readonly CartLineInput[];
   readonly couponCodes: readonly string[];
   readonly address: OwnedAddress;
   readonly shippingServiceId?: number;
-  /**
-   * The total the buyer was shown and confirmed. `createOrder` writes nothing
-   * and throws `PriceChangedError` when the server total differs
-   * (`customer-order-lifecycle`: "An order is placed only at the total the buyer confirmed").
-   */
+  // Total confirmado pelo comprador; createOrder aborta com PriceChangedError se o total do servidor divergir
   readonly expectedTotal: number;
-  /** Required only when the buyer has no `User.cpf` on file yet. */
+  // Obrigatório apenas quando o usuário ainda não tem CPF salvo
   readonly cpf?: string;
 }
 

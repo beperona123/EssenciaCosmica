@@ -3,10 +3,7 @@ import { ValidationError } from '@/lib/errors';
 import { err, ok, type Result } from '@/lib/result';
 import { MEDIA_MAX_BYTES, MEDIA_UPLOAD_TYPES, type MediaExt } from '@/features/admin/schemas/productMedia.schema';
 
-/**
- * Upload validation and naming (`admin-product-media` "Admin uploads validated image
- * files"): the type comes from the bytes (design D4), the key from the content hash (D1).
- */
+// Tipo é inferido pelos magic bytes e a chave vem do hash SHA-256 do conteúdo
 
 export interface DetectedImage {
   ext: MediaExt;
@@ -20,7 +17,7 @@ function startsWith(bytes: Buffer, signature: readonly number[], offset = 0): bo
 
 const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0));
 
-/** The image type from its magic bytes, or `null` for anything else (SVG and HTML included). */
+// Detecta tipo apenas por magic bytes; recusa SVG e HTML retornando null
 export function detectImageType(bytes: Buffer): DetectedImage | null {
   let ext: MediaExt | null = null;
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) ext = 'jpg';
@@ -39,7 +36,6 @@ function extensionOf(fileName: string): MediaExt | null {
 
 const REJECTED = 'Arquivo inválido: envie uma imagem JPEG, PNG, WebP ou GIF.';
 
-/** Accepts only an allowed image of at most 8 MB whose declared type and extension match its content. */
 export function validateImageFile(input: {
   bytes: Buffer;
   fileName: string;
@@ -56,7 +52,7 @@ export function validateImageFile(input: {
   return ok(detected);
 }
 
-/** `media/<sha256>.<ext>`: identical files share a key, different content never does. */
+// Arquivos idênticos compartilham a mesma chave media/<sha256>.<ext>
 export function mediaKeyFor(bytes: Buffer, ext: MediaExt): string {
   return `media/${crypto.createHash('sha256').update(bytes).digest('hex')}.${ext}`;
 }

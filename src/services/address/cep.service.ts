@@ -6,23 +6,19 @@ import { logError } from '@/lib/log';
 
 export type { CepAddress };
 
-/**
- * Looks a CEP up in the free public services (`address-cep-autofill` D1–D2,
- * D6): ViaCEP first — fast, and it says "not found" explicitly — then
- * BrasilAPI v2 (an aggregator) as fallback. Server-side only, cached in Redis.
- */
+// Consulta ViaCEP primeiro (responde not_found explicitamente) e BrasilAPI v2 como fallback, com cache em Redis
 
 export type CepLookupError = { kind: 'NOT_FOUND' | 'UNAVAILABLE' };
 
 type CachedAnswer = { status: 'found'; address: CepAddress } | { status: 'not_found' };
 
 const FOUND_TTL_SECONDS = 30 * 24 * 60 * 60;
-// New CEPs get published; don't hold a "not found" for long.
+// TTL curto para not_found porque novos CEPs são publicados pelos Correios
 const NOT_FOUND_TTL_SECONDS = 24 * 60 * 60;
 
 const cacheKey = (cep: string) => `cep:v1:${cep}`;
 
-/** Test-tier answers (`MOCK_CEP_LOOKUP`); any other CEP is "unavailable". */
+// Respostas fixas em MOCK_CEP_LOOKUP (tier test); qualquer outro CEP retorna unavailable
 const FIXTURES: Record<string, CachedAnswer> = {
   '01310100': {
     status: 'found',
@@ -44,7 +40,7 @@ async function readCache(cep: string): Promise<CachedAnswer | null> {
     const raw = await redis.get(cacheKey(cep));
     return raw ? (JSON.parse(raw) as CachedAnswer) : null;
   } catch (error) {
-    // The lookup still works without the cache; say so, or a dead cache goes unnoticed.
+    // Segue sem cache em falha do Redis, mas loga para não mascarar cache fora do ar
     logError('CepService', 'cache read failed; looking it up', error);
     return null;
   }
@@ -55,7 +51,6 @@ async function writeCache(cep: string, answer: CachedAnswer): Promise<void> {
     const ttl = answer.status === 'found' ? FOUND_TTL_SECONDS : NOT_FOUND_TTL_SECONDS;
     await redis.set(cacheKey(cep), JSON.stringify(answer), 'EX', ttl);
   } catch (error) {
-    // A cache miss next time is fine, but not a silent one.
     logError('CepService', 'cache write failed', error);
   }
 }

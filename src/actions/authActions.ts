@@ -19,7 +19,7 @@ export async function getUserAction() {
   
   if (token) {
     const payload = await verifyAccessToken(token, { audience: 'storefront' });
-    if (payload) return payload; // contains { userId, role }
+    if (payload) return payload;
   }
 
   const refreshToken = cookieStore.get('refreshToken')?.value;
@@ -53,8 +53,7 @@ export async function getUserAction() {
     if (error instanceof AuthorizationError) {
       clearSessionCookies(cookieStore);
     }
-    // Returns null instead of an error, so it bypasses `toActionError`: an
-    // expired or refused session is expected, an infrastructure failure is not.
+    // Reporta manualmente porque retorna null sem passar por toActionError
     reportError(error, { surface: 'action', where: 'getUserAction' });
     return null;
   }

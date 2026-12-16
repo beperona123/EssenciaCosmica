@@ -1,9 +1,3 @@
-/**
- * The application's environment tier (`environment-tiers`). The single source
- * of truth for which provider endpoints are called, whether mocks and
- * development shortcuts are allowed, and when demo data is seeded. Distinct
- * from `NODE_ENV`, which only means "build mode": `next build` forces
- * `production` on staging too (design D1).
- */
+// Tier operacional da aplicação, distinto de NODE_ENV porque next build força NODE_ENV=production também em staging
 export const APP_TIERS = ['dev', 'test', 'staging', 'production'] as const;
 export type AppTier = (typeof APP_TIERS)[number];

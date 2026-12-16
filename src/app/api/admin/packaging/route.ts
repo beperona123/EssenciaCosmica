@@ -17,7 +17,7 @@ const createPackagingSchema = z.object({
   sortOrder: z.number().int().default(0),
 });
 
-/** Lists every packaging option — including inactive ones, so admins can reactivate a retired box. */
+// Inclui opções inativas para permitir reativação no painel admin
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
 

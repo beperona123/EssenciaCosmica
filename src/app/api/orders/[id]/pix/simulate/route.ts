@@ -8,16 +8,8 @@ import { OrderService } from '@/services/orders/order.service';
 import { AbacatePayService } from '@/services/payments/abacatepay.service';
 
 /**
- * Sandbox-only stand-in for the customer paying the PIX: asks AbacatePay's
- * dev-mode `/transparents/simulate-payment` to mark the order's own charge
- * paid. It deliberately does NOT confirm the order itself — exactly as in
- * production, confirmation comes only from AbacatePay's `transparent.completed`
- * webhook (`POST /api/webhooks/payment-confirmation`), or from the expiry
- * backstop on read (`PaymentExpiryService`). The PIX screen keeps polling the
- * order, same as it does for a real payment.
- *
- * Allowed in dev/test/staging (dev-mode AbacatePay keys), always refused in
- * production (`environment-tiers`).
+ * Apenas sandbox (recusado em produção): aciona `simulate-payment` na AbacatePay para a cobrança do pedido.
+ * Não aprova o pedido diretamente; a aprovação vem pelo webhook `payment-confirmation` ou pela reconciliação em leitura.
  */
 export const POST = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   if (!isSandboxTier()) {
@@ -31,7 +23,7 @@ export const POST = apiHandler(async (req: NextRequest, context?: { params: Prom
   if (order.status !== INITIAL_ORDER_STATUS) {
     throw new ConflictError('Este pedido não está mais aguardando pagamento.', 'ORDER_NOT_AWAITING_PAYMENT');
   }
-  // Always the order's own charge — a charge id sent by the client is never trusted.
+  // Usa sempre o pixChargeId gravado no pedido, nunca um id enviado pelo cliente
   if (!order.pixChargeId) {
     throw new ConflictError('Este pedido ainda não tem uma cobrança PIX.', 'ORDER_WITHOUT_PIX_CHARGE');
   }

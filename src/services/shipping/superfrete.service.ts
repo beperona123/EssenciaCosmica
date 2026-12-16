@@ -25,12 +25,7 @@ const PAID_HOST = /^https?:\/\/api\.superfrete\.com/i;
 
 const CEP_REGEX = /^\d{8}$/;
 
-/**
- * SuperFrete takes CEPs as 8 digits, while buyer addresses are stored masked
- * (`cepField`, `00000-000`): drop that one hyphen at this boundary, so every
- * caller (quote, label) sends what the carrier accepts. Anything else is left
- * as is, for `CEP_REGEX` to refuse.
- */
+// SuperFrete exige CEP com 8 dígitos sem hífen; remove apenas o hífen da máscara 00000-000 e deixa o resto para CEP_REGEX recusar
 function cepDigits(cep: string): string {
   return /^\d{5}-\d{3}$/.test(cep) ? cep.replace('-', '') : cep;
 }
@@ -45,10 +40,8 @@ export interface SuperFretePackageInput {
 export interface SuperFreteCalculateInput {
   fromCep: string;
   toCep: string;
-  /** SuperFrete service ids to quote (e.g. `[1, 2, 17]`). */
   serviceIds: number[];
   package: SuperFretePackageInput;
-  /** Declared/insurance value sent to the carrier. */
   insuranceValue?: number;
 }
 
@@ -70,41 +63,25 @@ function token(): string {
   return value;
 }
 
-/**
- * The host comes from the environment tier alone (`environment-tiers` D3):
- * every non-production tier hits the zero-cost sandbox. `SUPERFRETE_API_BASE`
- * is a debugging override honoured only outside production (the production
- * schema in `@/lib/env` also refuses it at boot).
- */
+// Ambientes fora de produção usam sempre o sandbox; override SUPERFRETE_API_BASE só vale fora de produção
 function apiBase(): string {
   if (!isSandboxTier()) return PRODUCTION_API_BASE;
   const override = process.env.SUPERFRETE_API_BASE?.trim();
   if (!override) return SANDBOX_API_BASE;
-  // Refused at boot too (`@/lib/env`); re-checked here for scripts, which skip the boot check.
+  // Revalidado aqui além do boot em @/lib/env para cobrir scripts que não passam pelo boot do app
   if (PAID_HOST.test(override)) {
     throw new InfrastructureError('SUPERFRETE_API_BASE aponta para o host pago fora de produção.');
   }
   return override;
 }
 
-/**
- * Identity SuperFrete requires on every request's `User-Agent` header
- * (`"{name} ({email})"`), from the effective `StoreConfig`: the stored value,
- * or `SUPERFRETE_PLATFORM_NAME`/`SUPERFRETE_CONTACT_EMAIL` when it is blank or
- * a placeholder (`environment-tiers` D7). With no `DATABASE_URL` (the
- * scheduled CI live-check job) those env values are used alone.
- */
+// Monta o header User-Agent exigido pela SuperFrete a partir de StoreConfig ou fallback de env vars
 async function platformIdentity(): Promise<{ name: string; email: string }> {
   const config = await getStoreConfig();
   return { name: config.superFretePlatformName, email: config.superFreteContactEmail };
 }
 
-/**
- * SuperFrete returns a bare `400 {}` on malformed input, so `calculate`
- * validates CEPs and the package's dims/weight against the same Correios
- * bounds the packing solver enforces, before ever calling the carrier — see
- * design D1.
- */
+// Valida CEPs e limites dos Correios localmente porque a SuperFrete devolve 400 {} sem detalhe em entrada inválida
 function assertValidInput(input: SuperFreteCalculateInput): void {
   if (!CEP_REGEX.test(input.fromCep)) {
     throw new ValidationError('CEP de origem inválido.');
@@ -132,18 +109,11 @@ function assertValidInput(input: SuperFreteCalculateInput): void {
   }
 }
 
-/**
- * When set, `calculate` returns canned options instead of calling the real
- * SuperFrete API — no network, no real credentials. Mirrors
- * `AbacatePayService`'s `MOCK_ABACATEPAY` (presence-gated, never set outside
- * Playwright's webServer env for e2e). Lets `tests/e2e/orders.e2e.ts` drive a
- * real checkout choosing between multiple live-looking services.
- */
+// Ativado por variável de ambiente em e2e para retornar opções fixas sem chamadas externas
 function isMocked(): boolean {
   return isMockEnabled('MOCK_SUPERFRETE');
 }
 
-/** `MOCK_SUPERFRETE`'s canned `/calculator` body — raw and API-shaped, validated and mapped like a real one. */
 const MOCKED_CALCULATOR_RESPONSE = [
   { id: 1, name: 'PAC', price: '12.50', company: { name: 'Correios' }, delivery_time: 5, delivery_range: { min: 4, max: 6 }, error: null },
   { id: 2, name: 'SEDEX', price: '22.90', company: { name: 'Correios' }, delivery_time: 2, delivery_range: { min: 1, max: 2 }, error: null },
@@ -152,11 +122,10 @@ const MOCKED_CALCULATOR_RESPONSE = [
 const MOCKED_TRACKING_CODE = 'SFMOCK000000BR';
 const MOCKED_LABEL_URL = 'https://mock.superfrete.com/label/mock.pdf';
 
-/** A carrier-facing address, as sent to `/cart` — the store's `from` or the order's frozen `to*` snapshot. */
 export interface SuperFreteCartAddress {
   name: string;
   phone?: string | null;
-  /** CPF/CNPJ, digits only. */
+  // Apenas dígitos de CPF ou CNPJ
   document?: string | null;
   postalCode: string;
   address: string;
@@ -180,13 +149,11 @@ export interface SuperFreteCreateCartInput {
   from: SuperFreteCartAddress;
   to: SuperFreteCartAddress;
   volumes: SuperFreteCartVolume[];
-  /** Declared/insurance value for the whole shipment. */
   insuranceValue: number;
   nonCommercial: boolean;
-  /** The authorized NF-e `chave`, when one backs this shipment. */
   invoiceKey?: string | null;
   invoiceNumber?: string | null;
-  /** Carried back on webhooks/lookups — this store uses the order id. */
+  // Retornado em webhooks e consultas; a loja envia o id do pedido
   tag: string;
   tagUrl?: string | null;
 }
@@ -363,7 +330,6 @@ function isOrderNotFoundBody(body: string): boolean {
     && /^pedido nao encontrado\b/.test(msg.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()));
 }
 
-/** Shared request plumbing for the fulfilment methods below — see design D2. Not used by `calculate` (predates this). */
 async function callApi(operation: string, method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
   const key = token();
   const { name, email } = await platformIdentity();
@@ -560,7 +526,6 @@ export class SuperFreteService {
     return toOrderInfoList(await callApi('listOrders', 'GET', `/orders${qs ? `?${qs}` : ''}`));
   }
 
-  /** Cancels a not-yet-posted order via `POST /order/cancel` — see design D2/D3. */
   static async cancelOrder(id: string, description: string): Promise<SuperFreteCancelResult> {
     if (isMocked()) return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, { canceled: true }) };
 
@@ -571,7 +536,6 @@ export class SuperFreteService {
     return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, body) };
   }
 
-  /** Reads the prepaid wallet balance and concurrent-label headroom via `GET /user` — see design D2/D3. */
   static async getUser(): Promise<SuperFreteUser> {
     const body = isMocked() ? { balance: '999.99', limits: { shipments_available: 5 } } : await callApi('getUser', 'GET', '/user');
     const user = parseProviderResponse(PROVIDER, userResponseSchema, body);
@@ -581,10 +545,7 @@ export class SuperFreteService {
     };
   }
 
-  /**
-   * Registers this store's tracking-webhook URL with SuperFrete as a named webhook app (`name`
-   * is required by `POST /webhook`) — a one-time operator step (see `DEVENVIRONMENT.md`).
-   */
+  // Registra a URL do webhook de rastreio como app nomeado na SuperFrete (etapa única de setup)
   static async registerWebhook(url: string, events: string[], name: string): Promise<SuperFreteWebhookResult> {
     if (isMocked()) return { ok: true, raw: parseProviderResponse(PROVIDER, acknowledgementSchema, { name, url, events }) };
 
@@ -601,7 +562,6 @@ export class SuperFreteService {
   }
 }
 
-/** Validates a `/calculator` body against its contract and maps the non-errored options. */
 function toQuoteOptions(body: unknown): SuperFreteQuoteOption[] {
   const options = parseProviderResponse(PROVIDER, calculatorResponseSchema, body);
   return options.filter((option) => !option.error).map(toQuoteOption);

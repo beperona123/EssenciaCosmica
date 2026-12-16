@@ -7,7 +7,7 @@ interface ToastOptions {
   duration?: number;
 }
 
-/** One toast id for the limit: repeated taps at the limit replace it instead of stacking. */
+// Id fixo substitui o toast em toques repetidos em vez de empilhar alertas
 const PRODUCT_LIMIT_TOAST_ID = 'product-limit';
 
 const showCustomToast = (title: React.ReactNode, type: ToastType, options?: ToastOptions & { id?: string }) => {
@@ -26,7 +26,6 @@ export const appToast = {
   error: (title: React.ReactNode, options?: ToastOptions) => showCustomToast(title, 'error', options),
   info: (title: React.ReactNode, options?: ToastOptions) => showCustomToast(title, 'info', options),
   warning: (title: React.ReactNode, options?: ToastOptions) => showCustomToast(title, 'warning', options),
-  /** The per-product limit: a limit, not a failure, so the warning look (see `cart-product-limit-feedback`). */
   productLimit: () => showCustomToast(productLimitToastMessage(), 'warning', { id: PRODUCT_LIMIT_TOAST_ID }),
   dismiss: sonnerToast.dismiss,
 };

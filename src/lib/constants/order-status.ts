@@ -1,5 +1,5 @@
 
-// Display order of the buyer's timeline: separation happens after payment (B-09).
+// Ordem de exibição da timeline do comprador (separação ocorre após aprovação do pagamento)
 export const ORDER_LIFECYCLE_STATUSES = [
   'AWAITING_PAYMENT',
   'PAYMENT_APPROVED',
@@ -54,10 +54,8 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   REPLACED: 'Substituído',
 };
 
-/** Standard reason recorded when an unpaid order is auto-cancelled by `PaymentExpiryService`. */
 export const PIX_EXPIRY_CANCELLATION_REASON = 'O pagamento do pedido não foi confirmado';
 
-/** Reason recorded when the buyer cancels their own order awaiting payment. */
 export const CUSTOMER_CANCELLATION_REASON = 'Cancelado pelo cliente';
 
 export const ORDER_STATUS_SEVERITY: Record<OrderStatus, string> = {

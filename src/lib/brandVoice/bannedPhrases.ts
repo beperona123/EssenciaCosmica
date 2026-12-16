@@ -1,13 +1,7 @@
 import type { BannedPhrase } from './brandVoice.types';
 
-/**
- * Phrases customer-facing copy must not contain (brand-voice spec, "Customer-facing emails contain
- * no banned phrase"). Matching ignores case and accents and respects word boundaries
- * (findBannedPhrases.ts). Structural rules a phrase list cannot catch live in docs/brand-voice.md.
- * Reviewed and approved by the owner on 2026-10-14.
- */
+// Expressões vetadas na copy ao cliente (match case/accent-insensitive com fronteira de palavra em findBannedPhrases.ts)
 export const BANNED_PHRASES: readonly BannedPhrase[] = [
-  // ai_tell
   { phrase: "crucial", category: "ai_tell", reason: "Palavra inflada; em e-mail de loja, quase sempre exagero.", source: "Jefferson F. Barbosa, \"Você está falando como o ChatGPT\" (Substack)" },
   { phrase: "robusto", category: "ai_tell", reason: "Palavra inflada de relatório técnico.", source: "Jefferson F. Barbosa, \"Você está falando como o ChatGPT\" (Substack)" },
   { phrase: "cenário", category: "ai_tell", reason: "\"No cenário atual\": abertura genérica de IA.", source: "Jefferson F. Barbosa, \"Você está falando como o ChatGPT\" (Substack)" },
@@ -30,7 +24,6 @@ export const BANNED_PHRASES: readonly BannedPhrase[] = [
   { phrase: "vamos mergulhar", category: "ai_tell", reason: "Palavra inflada típica de IA; \"mergulhe as ervas\" segue permitido.", source: "Jefferson F. Barbosa, \"Você está falando como o ChatGPT\" (Substack)" },
   { phrase: "mergulhe fundo", category: "ai_tell", reason: "Palavra inflada típica de IA; \"mergulhe as ervas\" segue permitido.", source: "Jefferson F. Barbosa, \"Você está falando como o ChatGPT\" (Substack)" },
   { phrase: "desbloquear seu potencial", category: "ai_tell", reason: "Tradução de \"unlock your potential\"; \"desbloquear o acesso\" segue permitido.", source: "Jefferson F. Barbosa, \"Você está falando como o ChatGPT\" (Substack)" },
-  // adapted_pattern
   { phrase: "não é apenas", category: "adapted_pattern", reason: "Contraste encenado \"não é só X, é Y\" (humanizer #1).", source: "blader/humanizer" },
   { phrase: "leia de novo", category: "adapted_pattern", reason: "Fecho dramático (humanizer #2, \"Read that again\").", source: "blader/humanizer" },
   { phrase: "pense nisso", category: "adapted_pattern", reason: "Fecho dramático (humanizer #2 / stop-slop \"Let that sink in\").", source: "hardikpandya/stop-slop, references/phrases.md" },
@@ -65,7 +58,6 @@ export const BANNED_PHRASES: readonly BannedPhrase[] = [
   { phrase: "vai muito além", category: "adapted_pattern", reason: "Contraste encenado (humanizer #1); o dono vetou. Aparece na home (\"vai muito além da produção artesanal\").", source: "Decisão do dono (2026-10-14)" },
   { phrase: "não é só", category: "adapted_pattern", reason: "Contraste encenado (humanizer #1); o dono vetou.", source: "Decisão do dono (2026-10-14)" },
   { phrase: "em essência", category: "adapted_pattern", reason: "Frase explicativa que soa profunda (humanizer #3); \"a sua essência\" segue permitido.", source: "Decisão do dono (2026-10-14)" },
-  // mystical_cliche
   { phrase: "que os 5 elementos guiem", category: "mystical_cliche", reason: "Assinatura atual dos e-mails; citada pelo dono como clichê.", source: "E-mails transacionais anteriores (PR #48)" },
   { phrase: "oráculos revelam", category: "mystical_cliche", reason: "E-mail de conta Google atual; citada pelo dono.", source: "E-mails transacionais anteriores (PR #48)" },
   { phrase: "jornada", category: "mystical_cliche", reason: "E-mail atual (\"sua jornada…\") e tique de IA; citada pelo dono. Também na tela de carregamento do site.", source: "E-mails transacionais anteriores (PR #48)" },
@@ -87,7 +79,6 @@ export const BANNED_PHRASES: readonly BannedPhrase[] = [
   { phrase: "seres de luz", category: "mystical_cliche", reason: "Clichê místico genérico.", source: "Corpus de referências (10 lojas, 2026-10-14)" },
   { phrase: "namastê", category: "mystical_cliche", reason: "Clichê místico genérico.", source: "Corpus de referências (10 lojas, 2026-10-14)" },
   { phrase: "gratidão", category: "mystical_cliche", reason: "Clichê místico como despedida solta.", source: "Corpus de referências (10 lojas, 2026-10-14)" },
-  // institutional
   { phrase: "somos referência", category: "institutional", reason: "O dono não quer posicionar a marca como \"referência\".", source: "Decisão do dono (2026-10-14)" },
   { phrase: "referência em", category: "institutional", reason: "O dono não quer posicionar a marca como \"referência\".", source: "Decisão do dono (2026-10-14)" },
   { phrase: "excelência", category: "institutional", reason: "Tom institucional vetado (bloco H).", source: "Decisão do dono (2026-10-14)" },
@@ -97,12 +88,11 @@ export const BANNED_PHRASES: readonly BannedPhrase[] = [
   { phrase: "revolucionário", category: "institutional", reason: "Exagero de venda (bloco I).", source: "Decisão do dono (2026-10-14)" },
   { phrase: "experiência única", category: "institutional", reason: "Exagero de venda (bloco I).", source: "Decisão do dono (2026-10-14)" },
   { phrase: "cuidadosamente selecionado", category: "institutional", reason: "Exagero de venda / tique de IA.", source: "Decisão do dono (2026-10-14)" },
-  // promise_claim
   { phrase: "cura", category: "promise_claim", reason: "Cosmético não pode alegar efeito terapêutico (ANVISA); o dono vetou promessa de cura.", source: "ANVISA: cosméticos não alegam efeito terapêutico; decisão do dono" },
   { phrase: "curar", category: "promise_claim", reason: "Cosmético não pode alegar efeito terapêutico (ANVISA).", source: "ANVISA: cosméticos não alegam efeito terapêutico; decisão do dono" },
   { phrase: "terapêutico", category: "promise_claim", reason: "Cosmético não pode alegar efeito terapêutico (ANVISA).", source: "ANVISA: cosméticos não alegam efeito terapêutico; decisão do dono" },
   { phrase: "medicinal", category: "promise_claim", reason: "Cosmético não pode alegar efeito terapêutico (ANVISA).", source: "ANVISA: cosméticos não alegam efeito terapêutico; decisão do dono" },
-  // Narrowed to treatment claims: the home page's "sem a ansiedade de ficar sem o seu produto" is legitimate.
+  // Restrito a alegações de tratamento para não bloquear usos legítimos como "sem a ansiedade de ficar sem o seu produto"
   { phrase: "para ansiedade", category: "promise_claim", reason: "Alegação de tratar condição de saúde (ANVISA; bloco F).", source: "ANVISA: cosméticos não alegam efeito terapêutico; decisão do dono" },
   { phrase: "contra a ansiedade", category: "promise_claim", reason: "Alegação de tratar condição de saúde (ANVISA; bloco F).", source: "ANVISA: cosméticos não alegam efeito terapêutico; decisão do dono" },
   { phrase: "alivia a ansiedade", category: "promise_claim", reason: "Alegação de tratar condição de saúde (ANVISA; bloco F).", source: "ANVISA: cosméticos não alegam efeito terapêutico; decisão do dono" },

@@ -1,15 +1,6 @@
 import { SignJWT, jwtVerify } from 'jose';
 
-/**
- * `remote-preview-access`: an opt-in passcode gate for reaching the local dev server
- * through a public tunnel (see `scripts/dev-remote.ts`). Reads `process.env` fresh on
- * every call — no module-level caching — so env-var-mutating test setups stay simple,
- * matching `admin-ip-allowlist.ts`'s pattern.
- *
- * The token is signed with the configured passcode itself as the HMAC secret: anyone
- * who can mint a valid token already knows the passcode, and rotating the passcode
- * automatically invalidates every previously issued token (the secret changed).
- */
+// Gate opcional de preview remoto sem cache de env; assina o JWT com o próprio passcode para que trocá-lo revogue tokens antigos
 
 const PREVIEW_CLAIM = 'preview';
 const TOKEN_TTL = '12h';

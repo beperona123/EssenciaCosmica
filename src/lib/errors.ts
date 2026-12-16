@@ -1,10 +1,6 @@
 import { logError } from './log';
 
-/**
- * Generic pt-BR copy a client sees for a server-side failure that declares no
- * `userMessage` of its own, keyed by `code` (`user-safe-error-messages` D1).
- * `INTERNAL_SERVER_ERROR` also covers untyped throws and unknown codes.
- */
+// Copy genérica para falhas 5xx sem userMessage próprio e exceções não tipadas
 export const GENERIC_USER_MESSAGES: Record<string, string> = {
   EXTERNAL_SERVICE_ERROR: 'Não foi possível concluir agora. Tente novamente em instantes.',
   INFRASTRUCTURE_ERROR: 'Não foi possível concluir agora. Tente novamente em instantes.',
@@ -14,11 +10,6 @@ export const GENERIC_USER_MESSAGES: Record<string, string> = {
 
 export const MAX_PROVIDER_BODY_CHARS = 2000;
 
-/**
- * Structured diagnostic context captured on an `ExternalServiceError`
- * (`provider-failure-diagnostics` D1). Logged server-side after `redact()`,
- * never sent to the client.
- */
 export type ProviderFailureContext = {
   provider: string;
   operation: string;
@@ -27,7 +18,6 @@ export type ProviderFailureContext = {
   cause?: unknown;
 };
 
-/** Options for a server-side failure: safe client copy, a more specific code, the underlying cause, or provider diagnostics. */
 export type ServerErrorOptions = {
   userMessage?: string;
   code?: string;
@@ -36,10 +26,8 @@ export type ServerErrorOptions = {
 };
 
 /**
- * Base Application Error. `message` is for the server log; `userMessage` is
- * the only text a client may see. A client error (4xx) is written for the
- * user, so its `userMessage` defaults to `message`; a server-side failure
- * (5xx) has none unless it declares one, and gets generic copy instead.
+ * Erro base da aplicação: `message` vai para o log do servidor e `userMessage` é o único texto exposto ao cliente.
+ * Erros 4xx herdam `message` como `userMessage`; erros 5xx caem em `GENERIC_USER_MESSAGES` salvo override explícito.
  */
 export class ApplicationError extends Error {
   public userMessage?: string;
@@ -58,25 +46,14 @@ export class ApplicationError extends Error {
   }
 }
 
-/**
- * 400 - Validation Error (Zod or payload issues)
- */
 export class ValidationError extends ApplicationError {
   constructor(message: string, details?: Record<string, unknown>) {
     super(message, 'VALIDATION_ERROR', 400, details);
   }
 }
 
-/**
- * 401 - Authentication Error (Invalid password, unverified OTP). `code` names
- * the specific failure (`OTP_EXPIRED`, …) for clients that branch on it.
- */
 export class AuthenticationError extends ApplicationError {
-  /**
-   * Log-only reason for a refused webhook or cron call (`fix-webhook-ignore-logging`). It tells the owner
-   * which check failed without changing what the caller sees: `toClientError` never reads it, and the
-   * refused-call log writes it instead of `message`.
-   */
+  // Motivo interno apenas para log em recusas de webhook/cron, nunca lido por toClientError
   public readonly logReason?: AuthenticationLogReason;
 
   constructor(
@@ -89,40 +66,26 @@ export class AuthenticationError extends ApplicationError {
   }
 }
 
-/** The fixed, non-secret reasons an `AuthenticationError` may carry for the log only. */
 export type AuthenticationLogReason = 'secret-mismatch' | 'signature-mismatch' | 'cron-secret-mismatch';
 
-/**
- * 403 - Authorization Error (Forbidden role/access, stale flow token)
- */
 export class AuthorizationError extends ApplicationError {
   constructor(message: string = 'Acesso Negado', code: string = 'AUTHORIZATION_ERROR') {
     super(message, code, 403);
   }
 }
 
-/**
- * 404 - Not Found Error
- */
 export class NotFoundError extends ApplicationError {
   constructor(message: string = 'Recurso não encontrado') {
     super(message, 'NOT_FOUND', 404);
   }
 }
 
-/**
- * 409 - Conflict Error (Duplicate emails, database constraints)
- */
 export class ConflictError extends ApplicationError {
   constructor(message: string, code: string = 'CONFLICT_ERROR') {
     super(message, code, 409);
   }
 }
 
-/**
- * 422 - More units of one product than the per-product ceiling allows
- * (`fix-cart-reservation-hoarding`). Nothing was written.
- */
 export class ProductLimitExceededError extends ApplicationError {
   constructor(maxPerProduct: number) {
     super(
@@ -134,19 +97,12 @@ export class ProductLimitExceededError extends ApplicationError {
   }
 }
 
-/**
- * 422 - A checkout input is over its bound (too many lines or coupon codes, a coupon code too long;
- * `fix-api-abuse-limits`). Refused before any database or carrier call.
- */
 export class InputLimitExceededError extends ApplicationError {
   constructor(message: string) {
     super(message, 'INPUT_LIMIT_EXCEEDED', 422);
   }
 }
 
-/**
- * 413 - A JSON request body is over the size cap (`fix-api-abuse-limits`). Refused before it is parsed.
- */
 export class RequestTooLargeError extends ApplicationError {
   constructor() {
     super(
@@ -157,12 +113,7 @@ export class RequestTooLargeError extends ApplicationError {
   }
 }
 
-/**
- * 409 - The buyer already has an order awaiting payment (one per account,
- * `fix-one-pending-order-and-buyer-cancel`). Nothing was written; `details`
- * names that order so the checkout can offer to pay or cancel it. Only these
- * three fields ever reach the client.
- */
+// Details expõe apenas orderId, total e payBy para o checkout oferecer pagamento ou cancelamento do pedido pendente
 export class PendingOrderExistsError extends ApplicationError {
   constructor(pending: { orderId: string; total: number; payBy: string | null }) {
     super(
@@ -174,31 +125,20 @@ export class PendingOrderExistsError extends ApplicationError {
   }
 }
 
-/**
- * 409 - The total the buyer confirmed is not what the server now computes
- * (e.g. a batch moved from pre-sale to active price). Nothing was written;
- * `details.quote` carries the refreshed quote so the checkout can show it for
- * a new confirmation (`fix-cart-reprices-after-batch-launch`).
- */
+// Details carrega a cotação atualizada quando o preço mudou entre a tela e o submit para nova confirmação
 export class PriceChangedError extends ApplicationError {
   constructor(quote: unknown) {
     super('O preço mudou. Confira o novo total antes de pagar.', 'PRICE_CHANGED', 409, { quote });
   }
 }
 
-/**
- * 429 - Rate Limit Error (Too many attempts)
- */
 export class RateLimitError extends ApplicationError {
   constructor(message: string = 'Muitas requisições. Tente novamente mais tarde.') {
     super(message, 'TOO_MANY_REQUESTS', 429);
   }
 }
 
-/**
- * 502 - External Service Error (Brevo, AbacatePay, SuperFrete, …). `message`
- * and `provider` may carry provider detail: they are logged, never sent.
- */
+// Falha 502 em provedor externo; message e provider ficam só no log redigido
 export class ExternalServiceError extends ApplicationError {
   public provider?: ProviderFailureContext;
 
@@ -248,7 +188,7 @@ async function readResponseExcerpt(res: ProviderResponseLike, preReadBody?: stri
       const raw = await res.text();
       return raw.slice(0, MAX_PROVIDER_BODY_CHARS);
     } catch {
-      // Fall through to json() if text() fails
+      // Tenta json() quando text() falha
     }
   }
   if (typeof res.json === 'function') {
@@ -263,11 +203,6 @@ async function readResponseExcerpt(res: ProviderResponseLike, preReadBody?: stri
   return '';
 }
 
-/**
- * Builds an `ExternalServiceError` with structured `provider` context from
- * either a non-OK HTTP response or a thrown network/SDK error
- * (`provider-failure-diagnostics` D2).
- */
 export async function providerFailure(
   provider: string,
   operation: string,
@@ -307,40 +242,21 @@ export async function providerFailure(
   });
 }
 
-/**
- * 500 - Infrastructure Error (missing/invalid required configuration, e.g. an
- * unset signing secret). Fails closed rather than falling through to the
- * generic unhandled-exception branch, so misconfiguration is a deliberate,
- * logged 500 rather than an accident. `message` may name settings: it is
- * logged, never sent.
- */
+// 500 por configuração ausente ou inválida (fail-closed); message pode citar variáveis porque nunca vai ao cliente
 export class InfrastructureError extends ApplicationError {
   constructor(message: string = 'Erro de configuração do servidor.', options: ServerErrorOptions = {}) {
     super(message, options.code ?? 'INFRASTRUCTURE_ERROR', 500, undefined, options);
   }
 }
 
-/**
- * 503 - Service Unavailable. A backing store the request needs (e.g. the Redis
- * reservation store) could not be reached. Distinct from `InfrastructureError`
- * (500, misconfiguration): the deployment is correct but a dependency is down,
- * and the caller should retry. Reservation writes fail closed on this rather
- * than granting unverified stock.
- */
+// 503 por dependência indisponível (ex.: Redis de reservas), distinto de InfrastructureError (500 de configuração)
 export class ServiceUnavailableError extends ApplicationError {
   constructor(message: string = 'Serviço temporariamente indisponível. Tente novamente.', options: ServerErrorOptions = {}) {
     super(message, options.code ?? 'SERVICE_UNAVAILABLE', 503, undefined, options);
   }
 }
 
-/**
- * Gives a server-side failure from `promise` the user-facing message its
- * route's audience should see, keyed by `code` — e.g. supplier-free copy on a
- * storefront route, a provider-naming message on an admin one. A service
- * shared by both audiences doesn't guess its caller; the route decides
- * (`user-safe-error-messages` D5). Client errors and failures that already
- * declare a `userMessage` pass through untouched.
- */
+// Permite à rota definir copy segura por audiência (loja vs admin) em falhas 5xx sem userMessage próprio
 export async function withUserMessages<T>(promise: Promise<T>, byCode: Partial<Record<string, string>>): Promise<T> {
   try {
     return await promise;
@@ -354,11 +270,7 @@ export async function withUserMessages<T>(promise: Promise<T>, byCode: Partial<R
 
 export type ClientErrorBody = { error: string; code: string; details?: Record<string, unknown> };
 
-/**
- * What a client may be told about `error`: its user-facing message (or the
- * generic copy for its code), its `code`, and `details` for validation
- * failures only. The single rule `apiHandler` and `toActionError` share.
- */
+// Converte qualquer erro no payload público compartilhado por apiHandler e toActionError, restringindo details a erros permitidos
 export function toClientError(error: unknown): { status: number; body: ClientErrorBody; isServerSide: boolean } {
   if (!(error instanceof ApplicationError)) {
     return {
@@ -379,11 +291,6 @@ export function toClientError(error: unknown): { status: number; body: ClientErr
   return { status: error.statusCode, body, isServerSide: error.statusCode >= 500 };
 }
 
-/**
- * Logs a server-side failure before its sanitized response leaves: where it
- * happened, its code and internal message, redacted provider context (when
- * present), through `logError` (`log-hygiene` D2).
- */
 export function logServerError(prefix: string, where: string, error: unknown): void {
   const code = error instanceof ApplicationError ? error.code : 'INTERNAL_SERVER_ERROR';
   const message = error instanceof Error ? error.message : String(error);

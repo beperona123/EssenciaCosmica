@@ -23,7 +23,7 @@ const searchQuerySchema = z
     path: ['dateTo'],
   });
 
-/** Returns the admin decrypting download route for a stored fiscal object, or a legacy URL fallback when no object key exists. */
+// Aponta para a rota admin que decifra o objeto no servidor, com fallback para URL legada sem objectKey
 function fiscalFileUrl(
   orderId: string,
   documentId: string,

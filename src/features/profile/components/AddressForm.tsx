@@ -14,16 +14,9 @@ export interface AddressFormProps {
   onSubmit: (data: AddressData) => Promise<void> | void;
   viewState: 'add' | 'edit';
   submitText?: string;
-  /** Leaves the form; asks first when there are unsaved changes. Omit to hide "Cancelar". */
   onCancel?: () => void;
 }
 
-/**
- * Adding or editing an address is always the edit state
- * (`profile-field-edit-state`): lifted fields, "alterado" marks, and a
- * "Cancelar" that confirms before discarding changes. The address card list
- * is the view state.
- */
 export function AddressForm({ initialData, onSubmit, viewState, submitText, onCancel }: AddressFormProps) {
   const form = useForm<AddressData>({
     resolver: zodResolver(addressSchema),
@@ -51,8 +44,7 @@ export function AddressForm({ initialData, onSubmit, viewState, submitText, onCa
   const defaultSubmitText = viewState === 'add' ? 'Adicionar endereço' : 'Salvar endereço';
 
   const handleFormSubmit = cepAutofill.guardSubmit(async (data: AddressData) => {
-    // Success feedback is the caller's job — it only fires once the real
-    // create/update (and any confirmation step) has actually resolved.
+    // Feedback de sucesso fica no caller para só disparar após a mutação real concluir
     try {
       await onSubmit(data);
     } catch {

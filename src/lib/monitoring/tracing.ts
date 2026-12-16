@@ -8,14 +8,12 @@ import type {
 import type { AppTier } from '../tiers';
 import { redact } from '../redact';
 
-/** Production cap from `error-monitoring` ("Request performance is sampled": <= 20%). */
 export const MAX_PROD_TRACE_SAMPLE_RATE = 0.2;
 
 const SAMPLED_PROD_RATE = 0.2;
 
 const SILENT_TRACE_PREFIXES = ['/monitoring', '/api/health'] as const;
 
-/** Structural attributes safe to send with sampled spans (no headers, query strings, user fields, or SQL). */
 const ALLOWED_SPAN_ATTRIBUTES = new Set([
   'sentry.op',
   'sentry.origin',
@@ -50,10 +48,7 @@ export type TracingOptions = {
   beforeSendSpan: (span: StreamedSpanJSON) => StreamedSpanJSON;
 };
 
-/**
- * Builds sampling, span-ignore, and span-scrubbing options for the server and browser SDKs.
- * Only `production` samples requests (at most 20%); all other tiers return 0 regardless of incoming trace headers.
- */
+// Apenas production amostra requisições (<= 20%); outros tiers retornam 0 mesmo com headers de trace
 export function buildTracingOptions(tier: AppTier | undefined): TracingOptions {
   return {
     tracesSampler: (context) => {
@@ -81,10 +76,8 @@ export function buildTracingOptions(tier: AppTier | undefined): TracingOptions {
 }
 
 /**
- * Scrubs live span names on `spanStart` and `spanEnd` so the Dynamic Sampling Context (`trace.transaction`
- * envelope header) cannot leak URL query strings or PII before `beforeSendSpan` runs.
- * `readSpan` is the loaded SDK's `spanToJSON`: taking it as an argument keeps this module free of
- * value imports from `@sentry/*`, so the SDK stays out of the root browser bundle.
+ * Sanitiza nomes de spans em `spanStart`/`spanEnd` e `createDsc` para evitar query string ou PII no header `trace.transaction` antes de `beforeSendSpan`.
+ * Recebe `readSpan` por parâmetro para manter este módulo sem imports de valor de `@sentry/*` fora do bundle inicial do navegador.
  */
 export function scrubSpanLifecycle(
   client: Client | undefined,

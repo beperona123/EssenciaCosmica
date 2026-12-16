@@ -1,16 +1,6 @@
 import { z } from 'zod';
 
-/**
- * Admin category payloads — shared by the `/api/admin/categories` routes and the
- * `/admin/categories` screen's form.
- *
- * Contract: `openspec/specs/product-categories/spec.md`.
- */
-/**
- * A product's category name is embedded in the PIX charge description, which
- * AbacatePay only accepts as letters, digits, spaces and `, . - ( )` (see
- * `pixDescriptionSchema` in `src/services/payments/abacatepay.service.ts`).
- */
+// Nome da categoria entra na descrição da cobrança Pix da AbacatePay, que rejeita pontuação fora desta allowlist
 const PIX_SAFE_TEXT = /^[\p{L}\p{N}\s,.\-()]*$/u;
 
 const categoryName = z
@@ -36,7 +26,6 @@ export const categoryUpdateSchema = z.object({
 
 export type CategoryUpdateInput = z.infer<typeof categoryUpdateSchema>;
 
-/** `CategoryForm` values — `sortOrder` arrives from a number input as text. */
 export const categoryFormSchema = z.object({
   name: categoryName,
   sortOrder: z.coerce.number({ message: 'Ordem deve ser um número inteiro' }).int('Ordem deve ser um número inteiro'),

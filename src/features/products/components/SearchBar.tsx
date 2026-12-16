@@ -39,7 +39,7 @@ export function SearchBar({ onSearch, placeholder = "Pesquisar produtos, aromas,
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
-          // Clearing the field restores the full list without needing a submit.
+          // Limpar o campo restaura a lista completa sem exigir submit
           if (e.target.value.trim() === "") onSearch("");
         }}
         onKeyDown={handleKeyDown}

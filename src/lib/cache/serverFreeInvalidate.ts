@@ -1,8 +1,5 @@
 import { logError } from '@/lib/log';
 
-/**
- * Cache tags used across the application for tag-based server cache invalidation.
- */
 export const CACHE_TAGS = {
   STORE_CONFIG: 'store-config',
   CATALOG: 'catalog',
@@ -10,10 +7,7 @@ export const CACHE_TAGS = {
 
 export type CacheTag = typeof CACHE_TAGS[keyof typeof CACHE_TAGS];
 
-/**
- * Server-free invalidation helper for scripts (seed, seed:reset) and test fixtures.
- * Only writes tag timestamps to Redis under `cache:tag:<tag>`, completely free of next/cache dependencies.
- */
+// Grava apenas timestamps no Redis sem importar next/cache para uso em scripts de seed e fixtures
 export async function invalidateTagsServerFree(tags: string | readonly string[]): Promise<void> {
   const tagList = Array.isArray(tags) ? tags : [tags];
   if (tagList.length === 0) return;

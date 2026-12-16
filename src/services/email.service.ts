@@ -15,8 +15,7 @@ export async function sendOTPEmail(email: string, code: string, purpose: OtpPurp
   if (!/^\d{6}$/.test(code)) {
     throw new ValidationError('OTP code must be exactly 6 digits');
   }
-  // Kept as its own early mock bypass (rather than relying solely on
-  // sendTransactionalEmail's) so the actual OTP code still shows up in the console.
+  // Bypass próprio de MOCK_OTP para imprimir o código no console antes de sendTransactionalEmail
   if (isMockEnabled('MOCK_OTP')) {
     logError('email.service', `[MOCK] OTP code is ${code}`);
     return null;

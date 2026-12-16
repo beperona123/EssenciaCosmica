@@ -15,18 +15,11 @@ type Via = 'superfrete' | 'carrier';
 
 interface ExternalDispatchFormProps {
   orderId: string;
-  /** Why the dispatch can't be recorded yet (no authorized NF-e), or `null` when it can. */
   blockedReason: string | null;
-  /** Called after the server records the dispatch, so the page can reload the order. */
   onRecorded: () => void;
 }
 
-/**
- * "Despachei por fora" (`manual-fulfilment` D4): records a parcel posted
- * outside the system. With the SuperFrete internal order id, tracking keeps
- * updating the order; a label bought in the SuperFrete panel has no such id
- * (D1), so it goes in as another carrier and the admin marks it delivered.
- */
+// Com id interno da SuperFrete o rastreio continua automático; etiquetas avulsas do painel entram como transportadora manual
 export function ExternalDispatchForm({ orderId, blockedReason, onRecorded }: ExternalDispatchFormProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [via, setVia] = useState<Via>('superfrete');

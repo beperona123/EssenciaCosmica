@@ -29,7 +29,7 @@ const founders = {
   }
 };
 
-// `showPhoto` waits for the page load: the photos sit below the hero and must not compete with it.
+// Adia o carregamento das fotos abaixo da dobra para não competir com o hero no LCP
 const FounderContent = ({ founder, reverse, reverseMobile, lightBG, showPhoto }: { founder: typeof founders.juliana, reverse?: boolean, reverseMobile?: boolean, lightBG?: boolean, showPhoto: boolean }) => (
   <div className={`grid grid-cols-1 auto-rows-fr md:flex w-full h-full ${reverse ? 'md:flex-row-reverse' : 'md:flex-row'}`}>
     {/* Image Side */}

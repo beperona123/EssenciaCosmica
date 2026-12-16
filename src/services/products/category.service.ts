@@ -5,21 +5,12 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import type { CategoryCreateInput, CategoryUpdateInput } from '@/features/admin/schemas/category.schema';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
 
-/**
- * Admin-managed product categories. There is no hard delete — a category is
- * retired via `isActive: false` (mirroring `PackagingOption`), and at least one
- * category must always stay active, since a product can never be created or
- * edited without one to assign it to.
- *
- * Contract: `openspec/specs/product-categories/spec.md`.
- */
+// Categorias não sofrem hard delete (desativadas via isActive: false) e pelo menos uma deve permanecer ativa
 
-/** Every category, active and inactive, in display order. */
 export async function listCategories() {
   return db.orm.public.Category.orderBy([(c) => c.sortOrder.asc(), (c) => c.name.asc()]).all();
 }
 
-/** Only the categories a product may currently be assigned to, in display order. */
 export async function listActiveCategories() {
   return db.orm.public.Category.where({ isActive: true })
     .orderBy([(c) => c.sortOrder.asc(), (c) => c.name.asc()])
@@ -34,12 +25,7 @@ const lastActiveCategory = () =>
     'LAST_ACTIVE_CATEGORY',
   );
 
-/**
- * The pre-checks below give the friendly error in the common case, but two
- * concurrent requests can both pass them; the `Category_name_key` unique
- * constraint then rejects the loser's write, which is re-read here and
- * reported as the same `ConflictError` rather than surfacing as a 500.
- */
+// Pré-checagem amigável; em corrida na unique constraint Category_name_key, o perdedor converte para o mesmo ConflictError
 async function nameTakenByOther(name: string, id?: string): Promise<boolean> {
   const row = await db.orm.public.Category.where({ name }).first();
   return !!row && row.id !== id;
@@ -87,12 +73,7 @@ export async function updateCategory(id: string, input: CategoryUpdateInput) {
   }
 }
 
-/**
- * Deactivation under the "at least one category stays active" invariant.
- * Every currently-active row is locked (`FOR UPDATE`) before counting, so two
- * concurrent deactivations of the last two active categories serialize: the
- * second re-reads after the first commits, sees only itself, and is refused.
- */
+// Trava todas as linhas ativas (FOR UPDATE) antes de contar para serializar desativações concorrentes das duas últimas categorias
 async function deactivate(id: string, input: CategoryUpdateInput) {
   return db.transaction(async (tx) => {
     const plan = db.raw.sql`SELECT id FROM "Category" WHERE "isActive" = true FOR UPDATE`
@@ -108,11 +89,6 @@ async function deactivate(id: string, input: CategoryUpdateInput) {
   });
 }
 
-/**
- * Validates a `Product.categoryId` on create/update: it must reference an
- * existing, active category. Unknown or inactive ids are a validation failure
- * of the product payload (admin-products spec, "Unknown or inactive category").
- */
 export async function assertActiveCategory(categoryId: string) {
   const category = await db.orm.public.Category.where({ id: categoryId }).first();
   if (!category || !category.isActive) return err(new ValidationError('Categoria inválida ou inativa.'));

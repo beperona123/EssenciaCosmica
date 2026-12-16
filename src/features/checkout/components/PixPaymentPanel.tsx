@@ -14,10 +14,8 @@ import { registerPixScreen } from '../hooks/usePixScreen';
 import { requestPixCharge, type PixCharge } from '../lib/requestPixCharge';
 
 
-/** What the panel is showing, so a host (the checkout modal) can title and dismiss it. */
 export type PixPanelPhase = 'loading' | 'awaiting' | 'expired' | 'confirmed';
 
-/** `mm:ss`, floored, never negative. */
 function formatCountdown(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
   const minutes = Math.floor(totalSeconds / 60);

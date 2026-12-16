@@ -57,16 +57,12 @@ import type {
 
 type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** Units a cancellation returned to a batch the system sold out that could not go back on sale (another batch of the product is already sellable). */
+// Unidades devolvidas a um lote esgotado que não pôde voltar à venda porque outro lote do produto já está ativo
 interface BlockedRestock {
   batchId: string;
   quantity: number;
 }
 
-/**
- * Oldest-first, minimal customer view of an order's `OrderPromotion` snapshot.
- * Rows come off `.include('promotions')`.
- */
 function mapOrderPromotions(rows: readonly Record<string, unknown>[]): CustomerOrderPromotion[] {
   return [...rows]
     .sort((a, b) => new Date(String(a.createdAt)).getTime() - new Date(String(b.createdAt)).getTime())
@@ -80,14 +76,10 @@ function mapOrderPromotions(rows: readonly Record<string, unknown>[]): CustomerO
     }));
 }
 
-/** Round a monetary value to two decimal places. */
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
-/**
- * Order items trimmed to D2 fields: productId, productName, productCategory, quantity, price.
- */
 function mapOrderItems(items: readonly Record<string, unknown>[]): CustomerOrderItem[] {
   return items.map((item) => {
     const product = item.product as Record<string, unknown> | null | undefined;
@@ -101,7 +93,6 @@ function mapOrderItems(items: readonly Record<string, unknown>[]): CustomerOrder
   });
 }
 
-/** `.include('shippingAddress')`'s loosened row → a trimmed customer snapshot (or `null`). */
 function mapShippingAddress(row: Record<string, unknown> | null | undefined): CustomerShippingAddress | null {
   if (!row) return null;
   return {
@@ -115,10 +106,7 @@ function mapShippingAddress(row: Record<string, unknown> | null | undefined): Cu
   };
 }
 
-/**
- * Explicit customer-view mapper for an order list item (D1, D2).
- * Strictly produces the 17 customer-visible fields.
- */
+// Filtra estritamente os 17 campos visíveis ao cliente na listagem de pedidos
 function toCustomerOrder(
   row: Record<string, unknown>,
   extras: {
@@ -147,10 +135,6 @@ function toCustomerOrder(
   };
 }
 
-/**
- * Explicit customer-view mapper for order detail (D1, D2).
- * Adds statusHistory (status, createdAt only) and danfeUrl.
- */
 function toCustomerOrderDetail(
   row: Record<string, unknown>,
   extras: {
@@ -177,17 +161,9 @@ function toCustomerOrderDetail(
 
 export class OrderService {
   /**
-   * Price a cart server-side: resolve each line's sellable batch, select its
-   * unit price by the batch's status (see `selectSellablePrice`), sum the
-   * subtotal, and delegate the discount to `PromotionService.evaluate`. Pure with respect to its
-   * inputs and the database state at call time — no writes.
-   *
-   * `POST /api/orders/quote` returns this directly; `POST /api/orders` calls
-   * it, then persists (see `OrderService.createOrder`), guaranteeing the quote
-   * and the placed order agree.
-   *
-   * Contract: `specs/customer-order-lifecycle/spec.md`.
-   */
+ * Precifica o carrinho no servidor sem escritas, resolvendo lote vendável, preço por status e promoções.
+ * Compartilhado entre `POST /api/orders/quote` e `OrderService.createOrder` para manter cotação e pedido idênticos.
+ */
   static async priceCart(input: PriceCartInput): Promise<PriceCartResult> {
     if (input.lines.length === 0) {
       throw new ValidationError('O carrinho está vazio.');
@@ -248,11 +224,7 @@ export class OrderService {
     };
   }
 
-  /**
-   * What a client may see of a priced cart: `POST /api/orders/quote` and the
-   * `PRICE_CHANGED` refusal share it. Leaves out `shippingQuote` (the raw
-   * carrier response, internal only).
-   */
+  // Remove shippingQuote interno (resposta bruta da transportadora) antes de expor ao cliente
   static toClientQuote(result: PriceCartResult) {
     return {
       lines: result.lines,
@@ -268,8 +240,7 @@ export class OrderService {
     };
   }
 
-  /** Returns `addressId` if it belongs to `userId`, else throws `NotFoundError`. */
-  static async getOwnedAddress(userId: string, addressId: string): Promise<OwnedAddress> {
+    static async getOwnedAddress(userId: string, addressId: string): Promise<OwnedAddress> {
     const address = await db.orm.public.Address.where({ id: addressId, userId }).first();
     if (!address) throw new NotFoundError('Endereço não encontrado.');
     return {
@@ -286,31 +257,16 @@ export class OrderService {
   }
 
   /**
-   * Prices the cart, then persists it in one `SERIALIZABLE` transaction:
-   * `Order` (`AWAITING_PAYMENT`), `OrderItem[]`, one `OrderPromotion` per
-   * applied promotion, a `PromotionRedemption` per applied promotion that
-   * carries a usage limit, the initial `OrderStatusHistory` row, and
-   * `Batch.availableQuantity` decrements. Stock and usage limits are
-   * re-checked under `SELECT ... FOR UPDATE` locks inside the transaction —
-   * `priceCart`'s result is advisory only. Retries a bounded number of times
-   * with jittered backoff on serialization failure before surfacing 503.
-   *
-   * When `cartToken` is given, that cart's stock holds are released once the
-   * order commits (see `cart-stock-reservation`): the units are now decremented
-   * from `Batch.availableQuantity`, so a lingering hold would double-count
-   * against availability. A hold is never a substitute for the stock check
-   * above — an insufficient true `availableQuantity` still fails the order.
-   *
-   * Contract: `specs/customer-order-lifecycle/spec.md`.
-   */
+ * Precifica e persiste o pedido em uma transação `SERIALIZABLE` com locks `SELECT ... FOR UPDATE`
+ * sobre usuário, lotes e promoções (o resultado de `priceCart` é apenas consultivo).
+ * Libera as reservas de estoque do `cartToken` após o commit para evitar contagem dupla.
+ */
   static async createOrder(
     userId: string,
     input: CreateOrderInput,
     cartToken?: string,
   ): Promise<CreatedOrder> {
-    // fix-cart-reservation-hoarding: at most MAX_UNITS_PER_PRODUCT units of one product per order,
-    // summed across lines. Refused before any read or write, so a hand-built request cannot
-    // bypass the cart's ceiling.
+    // Impõe o teto MAX_UNITS_PER_PRODUCT por produto somado entre linhas antes de qualquer leitura ou escrita
     const unitsByProduct = new Map<string, number>();
     for (const line of input.lines) {
       const total = (unitsByProduct.get(line.productId) ?? 0) + line.quantity;
@@ -321,9 +277,7 @@ export class OrderService {
     const user = await db.orm.public.User.where({ id: userId }).first();
     if (!user) throw new NotFoundError('Usuário não encontrado.');
 
-    // A recipient CPF is required for NF-e emission — resolved once here,
-    // before any pricing/persistence, so an unresolvable CPF fails fast with
-    // nothing written. See spec "A recipient CPF is required to place an order".
+    // Valida CPF (obrigatório para NF-e) antes de precificar ou persistir para falhar rápido sem escrita
     let resolvedCpf = user.cpf ? normalizeCpf(user.cpf) : null;
     if (!resolvedCpf) {
       if (!input.cpf || !isValidCpf(input.cpf)) {
@@ -332,17 +286,12 @@ export class OrderService {
       resolvedCpf = normalizeCpf(input.cpf);
     }
 
-    // A phone on file is required to place an order — same fail-fast placement
-    // as the CPF check above, no fallback to a request-supplied value (unlike
-    // CPF, which can be resolved from the request). See spec "Missing phone is
-    // rejected".
+    // Exige telefone cadastrado antes de precificar ou persistir (sem fallback para o corpo da requisição)
     if (!user.phone) {
       throw new ValidationError('Telefone é obrigatório para finalizar o pedido.');
     }
 
-    // fix-one-pending-order-and-buyer-cancel D2: an order past its Pix deadline is
-    // resolved (cancelled, stock back) before the check below, so an expired
-    // order never blocks a new one.
+    // Reconcilia pedidos Pix vencidos antes de verificar se o usuário já tem pedido pendente bloqueando um novo
     const stillPending = await db.orm.public.Order.where({ userId, status: INITIAL_ORDER_STATUS }).all();
     if (stillPending.length > 0) await PaymentExpiryService.reconcileMany(stillPending);
 
@@ -356,14 +305,12 @@ export class OrderService {
     };
     const pricing = await this.priceCart(priceInput);
 
-    // fix-cart-reprices-after-batch-launch: the buyer confirmed a total; if the
-    // server now computes another (a batch launched, a promotion ended), write
-    // nothing and hand back the refreshed quote for a new confirmation.
+    // Se o total mudou após a confirmação do cliente, aborta sem escrever e devolve a cotação atualizada
     if (round2(input.expectedTotal) !== pricing.total) {
       throw new PriceChangedError(this.toClientQuote(pricing));
     }
 
-    // Outside db.transaction: never perform a network CEP lookup inside SERIALIZABLE.
+    // Consulta externa de CEP fica fora da transação SERIALIZABLE
     const resolvedIbge = await resolveIbgeFromCep(input.address.cep, input.address.ibge ?? null);
 
     const attempt = (): Promise<CreatedOrder> => db.transaction(async (tx) => {
@@ -371,10 +318,7 @@ export class OrderService {
         db.raw.sql`SET TRANSACTION ISOLATION LEVEL SERIALIZABLE`.affectedCount().build(),
       );
 
-      // fix-one-pending-order-and-buyer-cancel D1: one order awaiting payment per
-      // account. The buyer row is locked first (lock order: user, batches,
-      // promotions), so two tabs submitting at once queue here; the loser then
-      // sees the winner's order (or, under SERIALIZABLE, is retried with backoff).
+      // Trava o usuário primeiro (ordem de lock: usuário, lotes, promoções) para serializar envios simultâneos em duas abas
       const lockUser = db.raw.sql`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`
         .returnsRow({ id: 'pg/text@1' })
         .build();

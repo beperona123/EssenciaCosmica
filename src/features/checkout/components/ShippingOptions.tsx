@@ -4,11 +4,6 @@ import { RadioGroup, RadioGroupItem } from '@/reusable/ui/radio-group';
 import type { OrderQuoteState } from '../hooks/useOrderQuote';
 import { formatFreight, shippingOptionDetail, shippingOptionLabel, type ShippingOption } from '../lib/freight';
 
-/**
- * The checkout's "Entrega" section: the quoted freight at its final price
- * (`checkout-shipping-quote` "The buyer chooses a service at its final price").
- * One option is a plain line; more than one is a radio list.
- */
 export function ShippingOptions({ quote: state }: { quote: OrderQuoteState }) {
   const { quote, selectedServiceId, isQuoting, selectShipping } = state;
   const options = quote?.shippingOptions ?? [];

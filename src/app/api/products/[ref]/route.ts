@@ -5,11 +5,6 @@ import { assertStoreLaunched } from '@/lib/adminGuard';
 import { isPlausibleProductRef } from '@/lib/products/slug';
 import { getStorefrontProduct } from '@/services/products/storefront-product.service';
 
-/**
- * Public, unauthenticated single-product read by slug (or legacy id) for `/produtos/[slug]`.
- *
- * Contract: `specs/storefront-live-data/spec.md` "Product detail reads live data".
- */
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ ref: string }> }) => {
   await assertStoreLaunched(req);
   const { ref } = await context!.params;

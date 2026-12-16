@@ -1,41 +1,6 @@
 /**
- * Canonicalizes an IP address string so equivalent textual representations of
- * the same address compare equal with plain `===`. Written for
- * `admin-ip-allowlist`, whose exact-match check turned out to need this: on a
- * self-hosted `next start`/`next dev` server (no reverse proxy in front),
- * Next.js's own `base-server.js` unconditionally backfills `x-forwarded-for`
- * from `req.socket.remoteAddress` whenever the header is otherwise absent —
- * and a default (dual-stack) `.listen(port)` reports IPv4 loopback as the
- * IPv4-mapped IPv6 form `::ffff:127.0.0.1`, not `127.0.0.1`. Plain string
- * equality never matched in that (very common) topology.
- *
- * Handles, in order:
- *  - surrounding whitespace
- *  - a bracketed host, with or without a trailing port (`"[::1]:3000"`)
- *  - a trailing port on a bare IPv4 address (`"127.0.0.1:3000"`) — never
- *    attempted on unbracketed IPv6, whose own colons make that ambiguous
- *  - IPv4 octets with leading zeros (`"127.000.0.001"`)
- *  - any IPv4 address in `127.0.0.0/8` (the entire block is reserved as
- *    loopback by RFC 5735, not just `127.0.0.1` — this sandbox's headless
- *    Chromium was observed reporting `127.1.71.247` for a "localhost"
- *    connection) collapsed to the canonical `127.0.0.1`
- *  - IPv4-mapped/compatible IPv6, both the dotted (`"::ffff:1.2.3.4"`) and
- *    hex-group (`"::ffff:102:304"`) forms, unwrapped back to plain IPv4
- *    (and through the same 127.0.0.0/8 collapsing)
- *  - general IPv6: lowercased, re-expanded, and re-compressed to its
- *    canonical (RFC 5952) shortened form, so e.g. `"2001:DB8::1"` and
- *    `"2001:0db8:0000::0001"` compare equal
- *
- * Not a general-purpose IP library: no multi-hop `x-forwarded-for` list parsing
- * (a non-goal — see design.md). Configurable CIDR matching lives in
- * `isAllowedAdminIp` (`adminIpAllowlist.ts`), which does not use this function
- * for range entries. The 127.0.0.0/8 collapsing above isn't an exception to that: no
- * range is configurable or arbitrary — it's one fixed, RFC-defined block,
- * collapsed because every address in it means exactly the same thing (this
- * machine), not because we're matching a range for security purposes.
- * Anything that isn't a recognizable IP shape is returned trimmed but
- * otherwise unchanged, so an oddly-configured allowlist entry still
- * exact-matches itself.
+ * Canoniza endereços IP para comparação exata com `===` na allowlist admin (sockets dual-stack do Next.js reportam loopback como `::ffff:127.0.0.1`).
+ * Desembrulha portas, formas IPv4-mapped/compatible, colapsa `127.0.0.0/8` para `127.0.0.1` (RFC 5735) e aplica compressão RFC 5952 em IPv6; entradas não reconhecidas retornam intactas.
  */
 
 const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
@@ -50,13 +15,7 @@ function normalizeIPv4(addr: string): string | null {
   if (!match) return null;
   const octets = match.slice(1, 5).map(Number);
   if (octets.some((o) => o < 0 || o > 255)) return null;
-  // The entire 127.0.0.0/8 block is reserved as IPv4 loopback (RFC 5735), not
-  // just 127.0.0.1 — a real observed case: this sandbox's headless Chromium
-  // reports an arbitrary address in that block as the connecting IP for
-  // "localhost". Collapsing the whole block to one canonical address isn't a
-  // range/CIDR *matching* feature (nothing here is configurable or general
-  // beyond this one fixed, RFC-defined block) — it's recognizing that these
-  // addresses all mean exactly the same thing: this machine.
+  // Bloco inteiro 127.0.0.0/8 é loopback (RFC 5735), incluindo IPs como 127.1.x.x usados por Chromium headless
   if (octets[0] === 127) return '127.0.0.1';
   return octets.join('.');
 }
@@ -69,7 +28,7 @@ function hexGroupsToIPv4(hi: string, lo: string): string | null {
   return [(hiNum >> 8) & 0xff, hiNum & 0xff, (loNum >> 8) & 0xff, loNum & 0xff].join('.');
 }
 
-/** RFC 5952: shorten the longest run of consecutive zero groups (length >= 2), leftmost on a tie. */
+// RFC 5952: comprime a maior sequência de zeros consecutivos (>= 2), desempatando pela esquerda
 function compressIPv6Groups(groups: string[]): string {
   let bestStart = -1;
   let bestLen = 0;
@@ -95,7 +54,7 @@ function compressIPv6Groups(groups: string[]): string {
 }
 
 function canonicalizeIPv6(addr: string): string {
-  if ((addr.match(/::/g) || []).length > 1) return addr; // malformed — compare as-is
+  if ((addr.match(/::/g) || []).length > 1) return addr;
 
   const hasElision = addr.includes('::');
   const sides = hasElision ? addr.split('::') : [addr];
@@ -133,7 +92,7 @@ export function normalizeIp(input: string): string {
   const plainIPv4 = normalizeIPv4(ip);
   if (plainIPv4) return plainIPv4;
 
-  if (!ip.includes(':')) return ip; // not a recognizable IP — compare as-is
+  if (!ip.includes(':')) return ip;
 
   ip = ip.toLowerCase();
 

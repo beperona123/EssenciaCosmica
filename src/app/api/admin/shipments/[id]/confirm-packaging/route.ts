@@ -3,12 +3,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
 import { ShipmentService } from '@/services/shipping/shipment.service';
 
-/**
- * Records that an admin reviewed (and, if needed, corrected) a shipment's
- * packages before dispatch — see "Packaging review before dispatch"
- * (design D8). Required once per shipment before `ShipmentService.dispatch`
- * will call SuperFrete for it.
- */
+// Registra revisão de embalagem exigida uma vez por envio antes de ShipmentService.dispatch chamar a SuperFrete
 export const POST = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   const { userId } = await requireAdmin(req);
   const { id } = await context!.params;

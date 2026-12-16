@@ -16,7 +16,7 @@ function getMobileSnapshot(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia(MOBILE_QUERY).matches;
 }
 
-/** True below Tailwind's `md`. The server snapshot is false, so the first paint is the desktop table. */
+// Snapshot no servidor é false para o primeiro paint renderizar a tabela desktop sem mismatch de hidratação
 function useIsMobile(): boolean {
   return useSyncExternalStore(subscribeToMobile, getMobileSnapshot, () => false);
 }
@@ -25,10 +25,6 @@ interface AdminTableProps<T> {
   columns: string[];
   data: T[];
   renderRow: (item: T) => React.ReactNode;
-  /**
-   * Below `md` the rows render as cards (see `AdminListCard`) instead of table rows.
-   * Without it the table is shown on every width, as before.
-   */
   renderMobileCard?: (item: T) => React.ReactNode;
   isLoading?: boolean;
   isError?: boolean;

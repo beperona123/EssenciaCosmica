@@ -3,11 +3,6 @@ import { Typography } from '@/reusable/ui/typography';
 import Link from 'next/link';
 import { useCartStore } from '@/store/useCartStore';
 
-/**
- * `checkout-order-handoff`: the last order took its lines out of the cart and
- * still awaits payment. The cart is free for a new purchase; this only points
- * the buyer back to that order's payment.
- */
 export function PendingOrderNotice() {
   const { pendingOrder } = useCartStore();
   if (!pendingOrder) return null;

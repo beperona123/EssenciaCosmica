@@ -3,17 +3,16 @@ import { withReturnTo } from '@/lib/auth/returnTo';
 
 export interface AuthRefreshOptions {
   refreshFn?: () => Promise<void>;
-  /** Refreshes the admin realm (`/api/admin/auth/refresh`); used for `/api/admin/*` calls. */
   adminRefreshFn?: () => Promise<void>;
   onRedirect?: (url: string) => void;
   getCurrentPath?: () => string;
 }
 
-// Standalone unintercepted instance for auth refresh to prevent recursive loops
+// Instância isolada sem interceptors para evitar loop recursivo durante o refresh
 const refreshClient: AxiosInstance =
   typeof axios.create === 'function' ? axios.create() : (axios as unknown as AxiosInstance);
 
-/** Public authentication pages under `src/app/(customer)`: never a `returnTo` target, never redirected away from. */
+// Páginas públicas de auth nunca viram returnTo nem sofrem redirecionamento ao falhar o refresh
 const AUTH_PAGE_PATHS = ['/login', '/cadastro', '/recuperar-senha'];
 
 function isAuthPage(path: string): boolean {
@@ -26,11 +25,9 @@ function isAuthPage(path: string): boolean {
   return AUTH_PAGE_PATHS.some((authPath) => pathname === authPath || pathname.startsWith(`${authPath}/`));
 }
 
-// One redirect per page load: concurrent 401s (or ones arriving after the first
-// refused refresh) must not stack navigations to `/login`.
+// Evita empilhar redirecionamentos para /login quando vários 401 chegam em paralelo
 let isRedirectingToLogin = false;
 
-/** Where an admin goes when the admin refresh is refused; the login page shows "Sua sessão terminou". */
 export const ADMIN_SESSION_EXPIRED_LOGIN_URL = '/admin/login?reason=session-expired';
 
 async function defaultRefresh(): Promise<void> {
@@ -55,20 +52,8 @@ function isAdminLoginPage(path: string): boolean {
 }
 
 /**
- * Attaches a 401 response interceptor to the given Axios instance.
- *
- * When an authenticated API call receives a 401 with `TOKEN_EXPIRED` (or `AUTHENTICATION_ERROR`),
- * it refreshes the session once and retries the call. Concurrent calls that fail together
- * share a single in-flight refresh.
- *
- * When the refresh is refused, the user is redirected to `/login` with the return path,
- * and the request is not retried. No redirect happens when the current page already is an
- * authentication page, and at most one redirect happens per page load.
- *
- * Admin calls (`/api/admin/*` except `/api/admin/auth/*`) answered 401 `TOKEN_EXPIRED` by
- * `requireAdmin` get the same treatment against the admin realm: one shared
- * `/api/admin/auth/refresh`, one retry, and on refusal `/admin/login?reason=session-expired`.
- * A 403 (IP or role) is never refreshed.
+ * Intercepta respostas 401 para renovar a sessão uma única vez (compartilhando o refresh entre chamadas concorrentes) e repetir a requisição.
+ * Separa o realm admin (`/api/admin/*`, apenas `TOKEN_EXPIRED`, sem tentar refresh em 403) do realm da loja e limita o redirect de falha a um por carregamento.
  */
 export function attachAuthRefreshInterceptor(
   instance: AxiosInstance = axios,
@@ -120,7 +105,7 @@ export function attachAuthRefreshInterceptor(
       const status = response.status;
       const code = response.data?.code;
 
-      // Auth endpoints manage their own session flows: never refresh around them.
+      // Endpoints de auth gerenciam o próprio fluxo e nunca disparam refresh automático
       if (url.includes('/api/auth/') || url.includes('/api/admin/auth/')) {
         return Promise.reject(error);
       }
@@ -169,8 +154,7 @@ export function attachAuthRefreshInterceptor(
       } catch {
         const currentPath = currentPathOf();
 
-        // Already on an auth page (e.g. a background poll fired on `/login`):
-        // redirecting would nest `/login?returnTo=/login?...` forever.
+        // Evita loop de /login?returnTo=/login quando um poll em background falha na página de auth
         if (isAuthPage(currentPath) || isRedirectingToLogin) {
           return Promise.reject(error);
         }
@@ -186,7 +170,6 @@ export function attachAuthRefreshInterceptor(
   return instance;
 }
 
-// Auto-register on the global axios instance when loaded in the browser
 if (typeof window !== 'undefined') {
   attachAuthRefreshInterceptor(axios);
 }

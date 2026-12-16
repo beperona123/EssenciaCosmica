@@ -19,18 +19,10 @@ interface AuthContextType {
   isLoading: boolean;
   login: (email: string, pass: string) => Promise<void>;
   logout: () => Promise<void>;
-  // Re-reads the current accessToken cookie's claims (userId/isProfileComplete/…)
-  // into context. `user` is otherwise only ever set once on mount — a
-  // server action that reissues the cookie (e.g. `completeProfileAction`)
-  // does not by itself update this in-memory state, since a client-side
-  // `router.push` doesn't remount the provider. Call this before navigating
-  // away from a page that just changed the session's claims.
+  // Relê as claims do cookie accessToken; chamar após server action que reemite o cookie antes de router.push
   refreshUser: () => Promise<void>;
-  // Re-reads the session for a signed-out visitor after a navigation the proxy
-  // may have silently refreshed (`session-state-consistency` D6). Only ever
-  // signs in, never out; never rejects; concurrent calls share one read.
+  // Relê sessão silenciosamente renovada pelo proxy; apenas faz upgrade de convidado para autenticado, compartilhando leituras concorrentes
   syncSession: () => Promise<void>;
-  // TODO: register, resetPassword, etc.
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -54,8 +46,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, []);
 
-  // Bumped by every explicit login/logout. A read started before one of them is
-  // stale and must not be applied (it could undo a logout).
+  // Incrementado em cada login/logout explícito para descartar leituras em voo obsoletas (evita desfazer logout)
   const sessionGenerationRef = useRef(0);
 
   const refreshUser = useCallback(async () => {
@@ -64,13 +55,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (generation === sessionGenerationRef.current) applySession(payload);
   }, [applySession]);
 
-  /**
-   * Background session read (mount and D6 re-sync): upgrade only, and dropped if
-   * a login/logout happened while it was in flight. Resolves to whether it was
-   * still current. A failure is handled by leaving the visitor's state as it
-   * is: they stay a guest and the next navigation retries, so the storefront
-   * never breaks over a session read.
-   */
+  // Leitura em segundo plano apenas para upgrade; falhas mantêm convidado para nunca quebrar a vitrine
   const readSessionInBackground = useCallback(() => {
     const generation = sessionGenerationRef.current;
     const isCurrent = () => generation === sessionGenerationRef.current;
@@ -84,9 +69,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       .then(isCurrent);
   }, [applySession]);
 
-  // `session-state-consistency` D6: the proxy silently refreshes an expired
-  // session on any navigation, so a signed-out provider re-reads it on pathname change.
-  // Keyed by generation: a read made stale by a login/logout is never reused.
+  // Re-sincroniza ao trocar de rota caso o proxy tenha renovado sessão expirada; indexado por geração para descartar leitura obsoleta
   const syncInFlightRef = useRef<{ generation: number; promise: Promise<void> } | null>(null);
   const syncSession = useCallback(() => {
     if (!hasSessionHint()) return Promise.resolve();
@@ -116,8 +99,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       });
       return;
     }
-    // A login started meanwhile owns `isLoading` from then on.
-    // Fire and forget: readSessionInBackground never rejects (it catches its own errors).
+    // Se um login iniciou no meio, ele assume o controle de isLoading; readSessionInBackground nunca rejeita
     void readSessionInBackground().then((isCurrent) => {
       if (isCurrent) setIsLoading(false);
     });
@@ -132,7 +114,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const { httpClient: axios } = await import('@/lib/httpClient');
       await axios.post('/api/auth/login', { email, password: pass });
       const payload = await readSession();
-      // Dropped if a logout (or another login) happened while this was in flight.
+      // Descarta se houve logout ou outro login enquanto esta leitura estava em voo
       if (generation === sessionGenerationRef.current && payload && typeof payload.userId === 'string') {
         applySession(payload, email);
       }
@@ -149,11 +131,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const { httpClient: axios } = await import('@/lib/httpClient');
       await axios.post('/api/auth/logout');
     } catch {}
-    // Again once the cookies are gone: a read started while the POST was in
-    // flight could still have seen them.
+    // Incrementa novamente após remover cookies para invalidar leituras iniciadas durante o POST
     sessionGenerationRef.current += 1;
     setUser(null);
-    // A mount read this logout made stale no longer ends loading itself.
+    // Garante saída do loading caso a leitura de montagem tenha ficado obsoleta por este logout
     setIsLoading(false);
   };
 
@@ -172,5 +153,5 @@ export const useAuth = () => {
   return context;
 };
 
-/** Like `useAuth`, but `undefined` outside an `AuthProvider` instead of throwing. */
+// Igual a useAuth, mas retorna undefined fora de AuthProvider em vez de lançar erro
 export const useOptionalAuth = () => useContext(AuthContext);

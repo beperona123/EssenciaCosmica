@@ -1,4 +1,3 @@
-/** A freight option as `POST /api/orders/quote` returns it. */
 export interface ShippingOption {
   serviceId: number;
   name: string;
@@ -14,12 +13,10 @@ const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' 
 
 export const formatPrice = (price: number) => BRL.format(price);
 
-/** The freight the buyer pays: "Grátis" at zero, otherwise the BRL amount. */
 export function formatFreight(price: number): string {
   return price === 0 ? 'Grátis' : BRL.format(price);
 }
 
-/** "Correios PAC", or just the service name for a carrier-less option. */
 export function shippingOptionLabel(option: Pick<ShippingOption, 'carrier' | 'name'>): string {
   return option.carrier ? `${option.carrier} ${option.name}` : option.name;
 }

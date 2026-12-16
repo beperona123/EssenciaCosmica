@@ -1,17 +1,12 @@
 import type { DiscountType, PromotionTargetType } from '@/lib/constants/promotion';
 
-/** One line of the cart the engine evaluates against. */
 export interface CartLine {
   readonly productId: string;
   readonly unitPrice: number;
   readonly quantity: number;
 }
 
-/**
- * A `Promotion` record shaped for the pure engine — framework-independent, no
- * Prisma types. `value`, `minimumSubtotal` are plain numbers (the service layer
- * converts the `Numeric` columns).
- */
+// Shape livre de tipos Prisma para o motor puro (colunas Numeric já convertidas em number)
 export interface PromotionInput {
   readonly id: string;
   readonly name: string;
@@ -31,17 +26,11 @@ export interface PromotionInput {
   readonly createdAt: Date;
 }
 
-/**
- * Redemption counts injected by the caller so the engine stays pure.
- * `global[promotionId]` — total redemptions across all users.
- * `perUser[promotionId]` — redemptions by the buyer being evaluated.
- */
 export interface RedemptionCounts {
   readonly global: Readonly<Record<string, number>>;
   readonly perUser: Readonly<Record<string, number>>;
 }
 
-/** Everything about the buyer + cart the engine needs. */
 export interface EvalInput {
   readonly lines: readonly CartLine[];
   readonly userId: string | null;
@@ -49,7 +38,6 @@ export interface EvalInput {
   readonly now: Date;
 }
 
-/** One promotion the engine decided to apply, with a full point-in-time snapshot. */
 export interface AppliedPromotion {
   readonly promotionId: string;
   readonly code: string | null;
@@ -60,20 +48,18 @@ export interface AppliedPromotion {
   readonly appliedAmount: number;
 }
 
-/** Why a typed coupon that exists and is active does not apply to the cart. */
 export type CouponRejectionReason = 'MINIMUM_SUBTOTAL' | 'MINIMUM_QUANTITY' | 'USAGE_LIMIT' | 'EXPIRED';
 
-/** A typed coupon the engine refused, with the unmet condition (checkout-coupon-feedback). */
 export interface RejectedCoupon {
   readonly code: string;
   readonly reason: CouponRejectionReason;
-  /** The limit the cart missed (R$ for a subtotal, units, uses); `null` for `EXPIRED`. */
+  // Limite não atingido (R$, unidades ou usos); null quando EXPIRED
   readonly threshold: number | null;
 }
 
 export interface EvalResult {
   readonly applied: readonly AppliedPromotion[];
-  /** Typed codes of existing, active coupons that do not apply. Unknown codes are never listed. */
+  // Apenas cupons existentes e ativos recusados; códigos desconhecidos nunca são listados
   readonly rejected: readonly RejectedCoupon[];
   readonly totalDiscount: number;
 }

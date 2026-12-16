@@ -6,11 +6,8 @@ export type { OrderStatus };
 
 export const orderStatusEnum = z.enum(ORDER_STATUSES);
 
-/**
- * Semantic colour per stage.
- */
 export const ORDER_STATUS_TEXT_COLOR: Record<OrderStatus, string> = {
-  // The `-on-surface` tokens: status text sits on the light page surface (WCAG AA 4.5:1).
+  // Usa tokens -on-surface para garantir contraste WCAG AA 4.5:1 sobre a superfície clara da página
   AWAITING_PAYMENT: 'text-warning-on-surface',
   PAYMENT_APPROVED: 'text-info-on-surface',
   SEPARATING: 'text-info-on-surface',
@@ -20,7 +17,6 @@ export const ORDER_STATUS_TEXT_COLOR: Record<OrderStatus, string> = {
   REPLACED: 'text-error-on-surface',
 };
 
-/** `OrderData.date` is `YYYY-MM-DD`; render it pt-BR (`DD/MM/YYYY`) everywhere. */
 export function formatOrderDate(isoDate: string): string {
   const [y, m, d] = isoDate.split('-');
   return y && m && d ? `${d}/${m}/${y}` : isoDate;

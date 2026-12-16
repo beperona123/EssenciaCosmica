@@ -1,5 +1,2 @@
-/**
- * Public contact address of the store (`fix-legal-contact-email`). Only `lojaessenciacosmica.com.br`
- * belongs to the owner; Cloudflare Email Routing forwards this address to the store inbox.
- */
+// Endereço público encaminhado via Cloudflare Email Routing para a caixa da loja
 export const CONTACT_EMAIL = 'contato@lojaessenciacosmica.com.br';

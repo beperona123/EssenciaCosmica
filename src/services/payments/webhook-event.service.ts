@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { db } from '@/prisma/db';
 import { isUniqueViolation } from '@/lib/isUniqueViolation';
 
-/** Lease window during which an unprocessed webhook claim blocks concurrent retries. */
+// Janela de lease em que um claim não concluído bloqueia retentativas concorrentes
 export const WEBHOOK_CLAIM_LEASE_MS = 60_000;
 
 export type WebhookClaimResult =
@@ -19,22 +19,17 @@ export interface ClaimWebhookEventInput {
 }
 
 /**
- * Ledger of verified payment webhook deliveries (`PaymentWebhookEvent`).
- *
- * Claiming before processing guarantees:
- * - already-processed deliveries return `duplicate` without calling the gateway;
- * - concurrent in-flight deliveries return `in_flight` (409) so the gateway retries;
- * - a claim left unprocessed past `WEBHOOK_CLAIM_LEASE_MS` (process crash) is
- *   atomically taken over by one winner with `retried: true`;
- * - a failed delivery calls `release()` so the next retry can process it.
+ * Registro idempotente de entregas de webhook (`PaymentWebhookEvent`).
+ * Entregas já processadas retornam `duplicate`, concorrentes retornam `in_flight` (409),
+ * claims órfãos vencidos após `WEBHOOK_CLAIM_LEASE_MS` são assumidos atomicamente (`retried: true`)
+ * e falhas chamam `release()` para liberar a próxima retentativa.
  */
 export class WebhookEventService {
   static async claim(input: ClaimWebhookEventInput): Promise<WebhookClaimResult> {
     const leaseMs = input.leaseMs ?? WEBHOOK_CLAIM_LEASE_MS;
     const orderId = input.orderId ?? null;
 
-    // At most two attempts: if a prior holder released its claim between our
-    // unique-violation and our SELECT, retrying the INSERT lets us claim cleanly.
+    // Até duas tentativas para re-inserir caso o detentor anterior libere o claim entre a violação de unicidade e o SELECT
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const created = await db.orm.public.PaymentWebhookEvent.create({

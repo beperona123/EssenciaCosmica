@@ -1,10 +1,4 @@
-/**
- * Design D3 (`product-media-cdn`, `railway-object-storage-r2`): the app never serves `/media/*`
- * from disk. When `MEDIA_ORIGIN_URL` (the R2 custom domain) is set, `/media/*` rewrites to
- * `${MEDIA_ORIGIN_URL}/media/*` in every tier; in `dev` without `MEDIA_ORIGIN_URL`,
- * it falls back to the local S3 media bucket so site-relative `/media/<sha256>.<ext>` URLs work
- * against RustFS (`s3-local`).
- */
+// Redireciona /media/* para MEDIA_ORIGIN_URL (R2) ou, em dev sem MEDIA_ORIGIN_URL, para o bucket S3 local
 export function resolveMediaOrigin(env: Record<string, string | undefined>): string | null {
   const origin = env.MEDIA_ORIGIN_URL?.trim().replace(/\/+$/, '');
   if (origin) return origin;
