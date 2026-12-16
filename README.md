@@ -105,42 +105,13 @@ The project is a single full-stack Next.js 16 application (78 REST route handler
 
 Every purchase moves through six stages: browsing and reserving stock in the cart, quoting CEP shipping and recalculating the final total on the server, paying with Pix, confirming via webhook while triggering NF-e and a shipment draft, verifying packaging and printing the carrier label in the admin panel, and tracking delivery with lifecycle emails.
 
-<div align="center">
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/orderloop-en-dark.svg">
-  <img src="docs/media/orderloop-en-light.svg" alt="Animated order lifecycle diagram from browsing and stock reservation to Pix payment, NF-e issuance, dispatch, and delivery, with a 15-minute Pix expiry cancellation branch" width="100%">
-</picture>
-
-</div>
+<p align="center"><img src="docs/media/orderloop-en.svg" alt="Animated order lifecycle diagram from browsing and stock reservation to Pix payment, NF-e issuance, dispatch, and delivery, with a 15-minute Pix expiry cancellation branch" width="100%"></p>
 
 If Pix payment is not confirmed within 15 minutes, the expiry routine cancels the order and returns the reserved units to the active batch without manual intervention.
 
 ### How the systems talk to each other
 
-```mermaid
-flowchart TB
-    Customer["Customer Browser"]
-    Admin["Founder Admin"]
-    External["Webhooks & Cron"]
-
-    subgraph CORE["Essência Cósmica Core"]
-        direction LR
-        Edge["Edge Proxy & API"]
-        Commerce["Orders & Pix"]
-        Ops["Shipping & NF-e"]
-        Data["PostgreSQL & Redis"]
-    end
-
-    Customer -->|"Browse & checkout"| Edge
-    Admin -->|"Fulfilment & batches"| Edge
-    External -->|"Signed events & sync"| Edge
-    Edge -->|"Validate & route"| Commerce
-    Edge -->|"Manage & reconcile"| Ops
-    Commerce -->|"Payment approved"| Ops
-    Commerce -->|"Orders & locks"| Data
-    Ops -->|"Labels & invoices"| Data
-```
+<p align="center"><img src="docs/media/systems-overview-en.svg" alt="System overview showing Customer Browser, Founder Admin, and Webhooks & Cron entering Essência Cósmica Core through Edge Proxy & API into Orders & Pix, Shipping & NF-e, and PostgreSQL & Redis" width="100%"></p>
 
 ## Technical decisions
 

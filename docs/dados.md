@@ -22,24 +22,7 @@ O projeto não utiliza `@prisma/client` nem `schema.prisma`. Toda a definição 
 
 Os modelos de `src/prisma/contract.prisma` estão organizados em seis domínios:
 
-```mermaid
-erDiagram
-  User ||--o{ Address : possui
-  User ||--o{ Session : autentica
-  User ||--o{ Order : realiza
-  Category ||--o{ Product : agrupa
-  Product ||--o{ ProductMedia : exibe
-  Product ||--o{ Batch : controla_estoque
-  Order ||--o{ OrderItem : contem
-  Order ||--o| OrderShippingAddress : entrega_em
-  Order ||--o{ OrderPromotion : aplica
-  Order ||--o{ OrderStatusHistory : registra
-  Order ||--o| FiscalDocument : emite
-  Order ||--o{ Shipment : despacha
-  Shipment ||--o{ ShipmentPackage : empacota
-  Shipment ||--o{ ShipmentEvent : rastreia
-  PackagingOption ||--o{ PackagingOptionProduct : sobrescreve
-```
+<p align="center"><img src="media/data-erd.svg" alt="Diagrama de entidades dos 28 modelos de src/prisma/contract.prisma distribuídos nos 6 domínios do PostgreSQL: Contas e Sessões, Pedidos e Pagamentos, Catálogo e Lotes, Promoções, Frete e Envios e Fiscal e Admin" width="100%"></p>
 
 ### Contas, Sessões e Privacidade
 | Modelo | Responsabilidade |
