@@ -69,8 +69,8 @@ npm ci
 # 2. Create a local environment file from the template
 cp .env.example .env
 
-# 3. Start local PostgreSQL and Redis
-docker compose up -d db redis
+# 3. Start local PostgreSQL, Redis, and S3-compatible storage
+docker compose up -d db redis s3-local
 
 # 4. Apply database migrations and seed sample data
 npm run db:migrate
@@ -80,7 +80,7 @@ npm run seed
 npm run dev
 ```
 
-Open `http://localhost:3000`. External provider credentials (Pix, shipping, NF-e, email) are optional when exploring the storefront locally; every variable is documented in `.env.example` and [docs/setup.md](docs/setup.md).
+Open `http://localhost:3000`. Startup validates `APP_ENV=dev` with sandbox provider credentials (Pix, shipping, NF-e, email, Google OAuth) and refuses `MOCK_*` flags — every variable is documented in `.env.example` and [docs/setup.md](docs/setup.md) (automated test suites run deterministically with `APP_ENV=test` mocks).
 
 ### Running checks and tests
 
