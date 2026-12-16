@@ -12,12 +12,7 @@ interface AddressCardProps {
   onDelete?: () => void;
 }
 
-/**
- * A saved address; the whole card opens it for editing (`profile-field-edit-state`
- * D5). The edit button's `::after` stretches over the card, so a click anywhere
- * lands on a real button, and delete sits above that layer. A button can't hold
- * another button, so the card itself isn't one.
- */
+// O ::after do botão Editar cobre todo o card e Excluir fica acima; evita aninhar botão dentro de botão
 export function AddressCard({ address, onEdit, onDelete }: AddressCardProps) {
   return (
     <div

@@ -17,8 +17,7 @@ const updatePackagingSchema = z.object({
   sortOrder: z.number().int().optional(),
 });
 
-// No DELETE handler: a `PackagingOption` is retired via `PATCH { isActive: false }`
-// (see packaging-catalog spec, "No hard delete") rather than removed.
+// Sem handler DELETE: PackagingOption é desativada via PATCH { isActive: false }
 
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);

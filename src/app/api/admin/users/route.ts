@@ -6,7 +6,6 @@ import { or } from '@prisma/orm-postgres/orm-client';
 import { toPublicUser } from '@/features/admin/lib/publicUser';
 import { adminUsersQuerySchema, parseAdminListQuery } from '@/features/admin/schemas/listQuery.schema';
 
-/** Escape LIKE/ILIKE metacharacters so `q` matches as a literal substring. */
 function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, '\\$&')}%`;
 }

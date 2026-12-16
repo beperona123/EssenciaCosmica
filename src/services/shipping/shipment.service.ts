@@ -28,12 +28,10 @@ import {
 } from '@/services/notifications/order-notification.service';
 import { scheduleDevShipmentSimulation } from './devShipmentSimulator';
 
-/** Deep-clones a value into the plain shape a `Json` column expects. */
 function toJson(value: unknown) {
   return value == null ? null : JSON.parse(JSON.stringify(value));
 }
 
-/** One unit per `PackItem` — collapses back into a productId→quantity list for `ShipmentPackage.contentsJson`. */
 function summarizeContents(items: readonly PackItem[]): Array<{ productId: string; quantity: number }> {
   const counts = new Map<string, number>();
   for (const item of items) counts.set(item.productId, (counts.get(item.productId) ?? 0) + 1);

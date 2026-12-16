@@ -10,7 +10,6 @@ import { assertActiveCategory } from '@/services/products/category.service';
 import { createProductWithUniqueSlug } from '@/services/products/productSlug.service';
 import { invalidateCatalog } from '@/lib/cache/catalogCache';
 
-/** Escape LIKE/ILIKE metacharacters so `q` matches as a literal substring. */
 function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, '\\$&')}%`;
 }

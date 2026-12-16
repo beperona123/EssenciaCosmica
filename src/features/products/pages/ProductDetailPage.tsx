@@ -17,7 +17,6 @@ import { ProductLimitNotice } from '@/features/checkout/components/ProductLimitN
 import { useAsyncGuard } from '@/reusable/hooks/useAsyncGuard';
 import { appToast as toast } from '@/lib/toast';
 
-/** Shows the volume as "<number> ml"; free text without a number is shown as is. */
 export function formatVolumeMl(volume: string): string {
   const amount = volume.match(/\d+(?:[.,]\d+)?/);
   return amount ? `${amount[0]} ml` : volume;

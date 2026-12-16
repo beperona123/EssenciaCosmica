@@ -1,22 +1,13 @@
-/**
- * Pure, deterministic packing solver: decides which catalog box (or bounded
- * set of boxes) an order's items go into for a freight quote. No I/O, no
- * imports with side effects — the caller loads `PackagingOption` /
- * `PackagingOptionProduct` / `StoreConfig` and supplies plain data.
- *
- * Contract: `openspec/changes/packaging-catalog-and-packing-solver/specs/packing-solver/spec.md`.
- */
+// Solver puro e determinístico de empacotamento (sem I/O) que escolhe a menor caixa ou divisão multi-caixa para cotação de frete
 
-/** One unit of a product to pack — a qty-3 cart line flattens to three of these. */
 export interface PackItem {
   productId: string;
-  /** [length, width, height] equivalent, sorted descending. */
+  // Dimensões em mm ordenadas em ordem decrescente [maior, médio, menor]
   dimsMmDesc: readonly [number, number, number];
   volumeMm3: number;
   weightGrams: number;
 }
 
-/** A catalog box's usable interior, as the caller loads it from `PackagingOption`. */
 export interface Box {
   id: string;
   innerDimsMmDesc: readonly [number, number, number];
@@ -25,12 +16,7 @@ export interface Box {
   emptyWeightGrams: number;
 }
 
-/**
- * `PackagingOptionProduct` row, as loaded by the caller. `fits: false`
- * excludes the box for that product; `fits: true` forces the box feasible
- * for that product regardless of the longest-dimension heuristic, capped at
- * `maxQuantity` units per box *instance* (null = unbounded).
- */
+// fits: false exclui a caixa para o produto; fits: true ignora a heurística de maior lado até maxQuantity por caixa (null = ilimitado)
 export interface PackOverride {
   packagingOptionId: string;
   productId: string;
@@ -74,7 +60,6 @@ export type PackResult =
   | { ok: false; reason: 'NO_FIT'; unfit: string[] }
   | { ok: false; reason: 'EXCEEDS_MAX_BOXES' };
 
-/** A single cart line before flattening — one row per product, not per unit. */
 export interface CartLine {
   productId: string;
   quantity: number;
@@ -84,7 +69,6 @@ export interface CartLine {
   weightGrams: number;
 }
 
-/** Expands quantity-N cart lines into one `PackItem` per unit. Pure, no I/O. */
 export function flattenItems(lines: readonly CartLine[]): PackItem[] {
   const items: PackItem[] = [];
   for (const line of lines) {
@@ -97,13 +81,7 @@ export function flattenItems(lines: readonly CartLine[]): PackItem[] {
   return items;
 }
 
-/**
- * Converts sorted-descending mm dimensions + grams into the Correios cm/kg
- * space: mm→cm rounds up, g→kg divides. `dimsMmDesc[0]` (the longest side)
- * maps to `length`, `[1]` to `width`, `[2]` (the shortest) to `height` — the
- * same convention Correios itself uses (comprimento is always the longest
- * side entered).
- */
+// Converte mm->cm arredondando para cima e g->kg; maior lado vira length (convenção dos Correios)
 export function toCorreiosBounds(
   dimsMmDesc: readonly [number, number, number],
   weightGrams: number,
@@ -117,7 +95,6 @@ export function toCorreiosBounds(
   };
 }
 
-/** Whether a box's own declared dimensions satisfy the Correios side/sum bounds — independent of contents. */
 function boxDimsAreLegal(box: Box, correios: CorreiosConfig): boolean {
   const { lengthCm, widthCm, heightCm } = toCorreiosBounds(box.innerDimsMmDesc, 0);
   const { length, width, height } = correios.side;
@@ -128,7 +105,7 @@ function boxDimsAreLegal(box: Box, correios: CorreiosConfig): boolean {
   return true;
 }
 
-/** Declared package weight after the Correios 0.3kg floor lift, in grams. */
+// Aplica o piso mínimo de 0.3kg exigido pelos Correios, em gramas
 function declaredWeightGrams(rawWeightGrams: number, correios: CorreiosConfig): number {
   return Math.max(rawWeightGrams, correios.minKg * 1000);
 }
@@ -141,14 +118,12 @@ function findOverride(
   return overrides.find((o) => o.packagingOptionId === packagingOptionId && o.productId === productId);
 }
 
-/** Whether `item`'s longest dimension clears `box` — or the override says to trust it regardless. */
 function axisFits(item: PackItem, box: Box, override: PackOverride | undefined): boolean {
   if (override?.fits === false) return false;
   if (override?.fits === true) return true;
   return item.dimsMmDesc[0] <= box.innerDimsMmDesc[0];
 }
 
-/** Whether a single unit of `item`, alone, could ever go in `box` (dimension + weight, honouring overrides). */
 function itemFitsBoxAlone(item: PackItem, box: Box, overrides: readonly PackOverride[], correios: CorreiosConfig): boolean {
   const override = findOverride(overrides, box.id, item.productId);
   if (!axisFits(item, box, override)) return false;
@@ -169,7 +144,6 @@ function toPackage(box: Box, items: PackItem[], correios: CorreiosConfig): Packa
   };
 }
 
-/** Attempts to fit every item of `items` into a single instance of `box`. */
 function trySingleBox(
   items: readonly PackItem[],
   box: Box,
@@ -229,7 +203,7 @@ function tryAddToOpenBox(open: OpenBox, item: PackItem, overrides: readonly Pack
   return true;
 }
 
-/** First-fit-decreasing: sorted by descending volume, into the first open box with room, else a fresh smallest-fitting box. */
+// First-fit-decreasing por volume decrescente na primeira caixa aberta com espaço, ou abre a menor caixa compatível
 function packMultiBox(
   items: readonly PackItem[],
   boxesByVolumeAsc: readonly Box[],
@@ -245,8 +219,7 @@ function packMultiBox(
 
     const candidate = boxesByVolumeAsc.find((b) => itemFitsBoxAlone(item, b, overrides, config.correios));
     if (!candidate) {
-      // Should not happen — per-item feasibility already confirmed some box
-      // works for this product — but fail closed rather than drop the unit.
+      // Falha fechado em vez de descartar a unidade caso a pré-checagem divirja
       return { ok: false, reason: 'NO_FIT', unfit: [item.productId] };
     }
 
@@ -266,11 +239,6 @@ function packMultiBox(
   return { ok: true, packages: open.map((ob) => toPackage(ob.box, ob.items, config.correios)) };
 }
 
-/**
- * Decides how `items` are boxed: the smallest single catalog box that holds
- * everything, or a bounded first-fit-decreasing split across several boxes,
- * or an explicit failure. Pure — no I/O, deterministic for identical inputs.
- */
 export function solve(
   items: readonly PackItem[],
   boxes: readonly Box[],
@@ -279,9 +247,7 @@ export function solve(
 ): PackResult {
   if (items.length === 0) return { ok: true, packages: [] };
 
-  // Boxes whose own declared dimensions never satisfy the Correios bounds
-  // can never produce a legal package regardless of contents — drop them
-  // up front so every later phase only sees usable catalog boxes.
+  // Descarta antecipadamente caixas cujas próprias dimensões violam os limites dos Correios
   const usableBoxes = boxes
     .filter((b) => boxDimsAreLegal(b, config.correios))
     .slice()

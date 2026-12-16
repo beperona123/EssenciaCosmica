@@ -27,7 +27,7 @@ const CANCEL_WINDOW_MS = 24 * 60 * 60 * 1000;
 const JUSTIFICATIVA_MIN_LENGTH = 15;
 const JUSTIFICATIVA_MAX_LENGTH = 255;
 
-/** IBGE UF codes — used as `cUF` on the cancellation event payload. */
+// Códigos IBGE de UF enviados em cUF no evento de cancelamento
 const UF_CODES: Record<string, number> = {
   AC: 12, AL: 27, AP: 16, AM: 13, BA: 29, CE: 23, DF: 53, ES: 32, GO: 52,
   MA: 21, MT: 51, MS: 50, MG: 31, PA: 15, PB: 25, PR: 41, PE: 26, PI: 22,
@@ -49,14 +49,13 @@ export interface FiscalDocumentRecord {
   [key: string]: unknown;
 }
 
-/** Deep-clones a value into a plain-object shape for a `Json` column. */
 function toJson(value: unknown) {
   return value == null ? null : JSON.parse(JSON.stringify(value));
 }
 
 const BRT_OFFSET_MS = 3 * 60 * 60 * 1000;
 
-/** Formats an NF-e `ide.dhEmi` timestamp in fixed UTC-3 (`YYYY-MM-DDTHH:mm:ss-03:00`). */
+// Formata ide.dhEmi em UTC-3 fixo (YYYY-MM-DDTHH:mm:ss-03:00) exigido pela NF-e
 function formatNfeDhEmi(date: Date = new Date()): string {
   const brt = new Date(date.getTime() - BRT_OFFSET_MS);
   return `${brt.toISOString().slice(0, 19)}-03:00`;

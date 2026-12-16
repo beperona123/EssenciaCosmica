@@ -7,18 +7,11 @@ import { Button } from '@/reusable/ui/button';
 
 interface CancelOrderDialogProps {
   isOpen: boolean;
-  /** The cancel request is in flight. */
   isCancelling: boolean;
   onConfirm: () => void;
-  /** "Manter pedido" or Escape. */
   onClose: () => void;
 }
 
-/**
- * `checkout-pending-order-modal`: confirmation before the buyer cancels their own unpaid order.
- * Radix Dialog gives the focus trap, Escape and `aria-modal`; keeping the order is the quiet default
- * and the destructive action is styled apart.
- */
 export function CancelOrderDialog({ isOpen, isCancelling, onConfirm, onClose }: CancelOrderDialogProps) {
   return (
     <DialogPrimitive.Root open={isOpen} onOpenChange={(open) => { if (!open && !isCancelling) onClose(); }}>

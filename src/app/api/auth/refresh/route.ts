@@ -26,8 +26,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
       userAgent,
     );
 
-    // No refresh token on the grace path (a concurrent refresh already rotated
-    // it): leave the browser's cookie as the winning refresh set it.
+    // Na janela de graça o refresh concorrente já rotacionou o cookie; mantém o cookie vencedor no navegador
     setSessionCookies(cookieStore, {
       accessToken,
       refreshToken: newRefreshToken,

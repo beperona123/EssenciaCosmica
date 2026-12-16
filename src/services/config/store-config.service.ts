@@ -2,12 +2,7 @@ import { db } from '@/prisma/db';
 import { hasSellableProductWithCompleteData } from '@/services/products/sellability.service';
 import { ConflictError, InfrastructureError } from '@/lib/errors';
 
-/**
- * The single `StoreConfig` row's non-secret fiscal + carrier configuration
- * and shipping/fiscal tunables — see `openspec/specs/store-config/spec.md`.
- * Secrets (`SUPERFRETE_TOKEN`, `DADOSJAH_EMAIL`/`DADOSJAH_PASSWORD`, …) are never part of this
- * shape; they stay in environment variables.
- */
+// Configuração singleton não-secreta (fiscal, frete e loja); segredos ficam em variáveis de ambiente
 export interface StoreConfig {
   id: string;
   singleton: boolean;
@@ -45,29 +40,18 @@ export interface StoreConfig {
   updatedAt: string | Date;
 }
 
-/** Fields an admin may `PATCH`. Never `id` / `singleton` / timestamps. */
 export type StoreConfigUpdateInput = Partial<
   Omit<StoreConfig, 'id' | 'singleton' | 'createdAt' | 'updatedAt'>
 >;
 
 const SINGLETON_ID = 'store';
 
-/** Short in-process TTL — config changes rarely; see design.md D1 risk notes. */
 export const __CACHE_TTL_MS = 30_000;
 
-/**
- * Unmistakable placeholder seeded for `superFretePlatformName` — ASCII-only,
- * since it is sent verbatim in every SuperFrete request's `User-Agent`
- * header. `assertConfigured()` treats this sentinel the same as blank.
- */
+// Placeholder ASCII-only enviado no header User-Agent da SuperFrete; assertConfigured() trata como vazio
 export const PLACEHOLDER_SUPERFRETE_PLATFORM_NAME = 'PLACEHOLDER - substituir em /admin/config';
 
-/**
- * Unmistakable placeholder seeded for `superFreteContactEmail` — `.invalid`
- * is the IANA-reserved TLD (RFC 2606) for exactly this purpose: guaranteed
- * non-deliverable and self-documenting. `assertConfigured()` treats this
- * sentinel the same as blank.
- */
+// Placeholder com TLD .invalid (RFC 2606) não-entregável; assertConfigured() trata como vazio
 export const PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL = 'placeholder-configurar@exemplo.invalid';
 
 const DEFAULTS: Omit<StoreConfig, 'id' | 'singleton' | 'createdAt' | 'updatedAt'> = {
@@ -103,12 +87,7 @@ const DEFAULTS: Omit<StoreConfig, 'id' | 'singleton' | 'createdAt' | 'updatedAt'
   launchedAt: null,
 };
 
-/**
- * Store-config fields that fall back to an environment variable when the
- * stored value is blank, null, or still its seeded placeholder (store-config
- * "Blank configuration fields fall back to environment values";
- * `environment-tiers` D7). A stored value always wins. Applies in every tier.
- */
+// Fallback para variável de ambiente quando o valor salvo é vazio, nulo ou placeholder (valor salvo sempre vence)
 const ENV_FALLBACKS = {
   cnpj: 'STORE_CNPJ',
   razaoSocial: 'STORE_RAZAO_SOCIAL',
@@ -136,7 +115,6 @@ function isUnset(value: string | null): boolean {
   return value === null || value.trim() === '' || PLACEHOLDERS.has(value);
 }
 
-/** The stored row with every unset fallback-eligible field filled from its environment variable. */
 function withEnvFallbacks(stored: StoreConfig): StoreConfig {
   const effective = { ...stored };
   for (const [field, variable] of Object.entries(ENV_FALLBACKS) as [keyof typeof ENV_FALLBACKS, string][]) {
@@ -146,10 +124,7 @@ function withEnvFallbacks(stored: StoreConfig): StoreConfig {
   return effective;
 }
 
-/**
- * The DB-less CI live-check job runs with no `DATABASE_URL` at all: skip the
- * read and resolve from defaults plus environment alone (design D7).
- */
+// Jobs de CI sem DATABASE_URL resolvem apenas defaults e variáveis de ambiente
 function defaultsWithoutDatabase(): StoreConfig {
   const now = new Date();
   return { id: SINGLETON_ID, singleton: true, ...DEFAULTS, createdAt: now, updatedAt: now };
@@ -161,12 +136,7 @@ async function loadStored(): Promise<StoreConfig> {
 
 let cache: { value: StoreConfig; expiresAt: number } | null = null;
 
-/**
- * Reads the singleton row, seeding it with defaults on first run (a fresh
- * database never has one). Concurrent first-run seeds race on the
- * `singleton` unique constraint — the loser's `create` rejects and simply
- * re-reads the winner's row.
- */
+// Cria o singleton na primeira execução; em corrida na unique constraint de singleton, relê a linha vencedora
 async function loadOrSeed(): Promise<StoreConfig> {
   const existing = await db.orm.public.StoreConfig.first({ id: SINGLETON_ID });
   if (existing) return existing;
@@ -187,10 +157,8 @@ async function loadOrSeed(): Promise<StoreConfig> {
 }
 
 /**
- * Returns the *effective* store configuration (stored values, with blank ones
- * filled from their environment fallbacks), cached in-process for
- * `__CACHE_TTL_MS`. The stored row is what's cached; fallbacks are applied on
- * every read.
+ * Retorna a configuração efetiva com cache em memória por `__CACHE_TTL_MS`.
+ * Armazena a linha bruta em cache e aplica fallbacks de ambiente a cada leitura.
  */
 export async function get(): Promise<StoreConfig> {
   if (!cache || cache.expiresAt <= Date.now()) {
@@ -199,45 +167,26 @@ export async function get(): Promise<StoreConfig> {
   return withEnvFallbacks(cache.value);
 }
 
-/**
- * The stored configuration exactly as saved, without environment fallbacks —
- * what the admin form reads, so saving it never persists an env value.
- */
+// Retorna exatamente o que está salvo sem fallbacks de ambiente para o formulário admin não persistir env vars
 export async function getStored(): Promise<StoreConfig> {
   return loadOrSeed();
 }
 
 /**
- * Reads the effective store configuration straight from the DB, bypassing the
- * in-process cache. Next.js builds this module into separate bundles for
- * Route Handlers and Server Component renders, so the module-level `cache`
- * populated by one is not reliably visible to (or bustable from) the other —
- * `update()`'s cache bust can't be trusted to reach every render path.
- * Callers that already sit behind their own request-scoped or page-level
- * caching (e.g. the Footer, behind Next's ISR `revalidate`) should use this
- * instead of `get()` to avoid serving a stale cached value indefinitely.
+ * Lê a configuração efetiva direto do banco, ignorando o cache em memória.
+ * Next.js empacota este módulo em bundles separados para Route Handlers e Server Components,
+ * então a invalidação em `update()` não alcança outros bundles; use em callers com cache próprio (ex.: ISR).
  */
 export async function getFresh(): Promise<StoreConfig> {
   return withEnvFallbacks(await loadStored());
 }
 
-/**
- * Test-only: clears the in-process cache. The cache is a module-level
- * singleton that outlives any one test's DB transaction/truncate, so
- * integration tests that reset the database between cases must also call
- * this — otherwise a later test can read a cached row for data an earlier
- * test already wiped. Never call from application code.
- */
+// Limpa o cache de módulo entre testes de integração que truncam o banco
 export function __resetCacheForTests(): void {
   cache = null;
 }
 
-/**
- * Applies a partial update to the singleton row and busts the cache. Ensures
- * the row exists first (the same first-run guard as `get()`) — an admin may
- * `PATCH` before any `GET` ever ran, and the spec requires no code path ever
- * reads or writes a missing configuration.
- */
+// Garante a criação do singleton antes do PATCH caso nenhuma leitura tenha ocorrido antes
 export async function update(patch: StoreConfigUpdateInput): Promise<StoreConfig> {
   await loadOrSeed();
 
@@ -247,8 +196,7 @@ export async function update(patch: StoreConfigUpdateInput): Promise<StoreConfig
   });
   cache = null;
   if (!updated) {
-    // The row vanished between the seed above and this write — not a normal
-    // first-run condition (that's handled by loadOrSeed()).
+    // Linha sumiu entre o seed acima e a escrita (não é condição normal de primeira execução)
     throw new InfrastructureError('Configuração da loja ainda não foi inicializada.');
   }
   return updated;
@@ -271,13 +219,7 @@ export function isConfigComplete(config: StoreConfig): boolean {
   );
 }
 
-/**
- * Throws `InfrastructureError` when a field a shipping/fiscal operation
- * cannot proceed without (`cnpj`, `superFreteFromCep`, the fiscal identity/
- * address fields) is still blank, or when a SuperFrete identity field is
- * still its seeded placeholder — fails closed rather than letting an
- * operation run against an unconfigured store.
- */
+// Falha fechado com InfrastructureError se algum campo fiscal ou de frete obrigatório estiver vazio ou placeholder
 export async function assertConfigured(): Promise<void> {
   const config = await get();
   if (!isConfigComplete(config)) {
@@ -298,19 +240,10 @@ export interface LaunchReadiness {
   };
 }
 
-/** AD35: the storefront shows how to reach the store (e-mail plus a social or WhatsApp link). */
 export function isContactComplete(config: StoreConfig): boolean {
   return Boolean(config.contactEmail?.trim()) && Boolean(config.whatsappUrl || config.instagramUrl || config.tiktokUrl);
 }
 
-/**
- * Evaluates whether the store meets all readiness criteria required for launch:
- * - Store configuration is complete and non-placeholder
- * - A product is on sale with complete media and fiscal fields (product-media-required-to-sell)
- * - A contact e-mail and at least one social or WhatsApp link (AD35)
- * - At least one active category exists
- * - At least one active, non-placeholder packaging option exists
- */
 export async function getLaunchReadiness(): Promise<LaunchReadiness> {
   const config = await get();
   const configReady = isConfigComplete(config);
@@ -345,10 +278,6 @@ export async function isStoreLaunched(): Promise<boolean> {
   return Boolean(config.isLaunched);
 }
 
-/**
- * Marks the store as officially launched if all readiness criteria pass.
- * Rejects with `ConflictError` if any readiness check fails.
- */
 export async function launchStore(): Promise<StoreConfig> {
   const readiness = await getLaunchReadiness();
   if (!readiness.isReady) {

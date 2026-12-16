@@ -34,21 +34,15 @@ export function CartPage() {
   const router = useRouter();
   const [pixOrderId, setPixOrderId] = useState<string | null>(null);
   const [isClosingPix, setIsClosingPix] = useState(false);
-  // True once the buyer left for the order page with the Pix modal open.
   const [hasLeftForOrder, setHasLeftForOrder] = useState(false);
 
-  // Leaving for the order page unmounts the Pix modal instead of closing it.
-  // With `cacheComponents`, Next keeps this route alive in a hidden <Activity>,
-  // where effects (and so the modal's exit animation) never run: a closing
-  // modal would stay mounted and come back, stale, when the buyer returns to
-  // /carrinho.
+  // Desmonta o modal Pix ao navegar para o pedido porque cacheComponents mantém a rota em <Activity> oculta e congelaria a animação de saída
   const isPixModalMounted = !hasLeftForOrder;
 
   const navigateTo = (href: string) => Promise.resolve(router.push(href));
 
   const isEmpty = items.length === 0;
 
-  // checkout-pending-order-modal: an order awaiting payment must be paid or cancelled before another is placed.
   const pendingModal = usePendingOrderModal({ isAuthenticated, hasItems: !isEmpty, navigateTo });
 
   const handleNotAuthenticated = () => {
@@ -56,8 +50,7 @@ export function CartPage() {
     void navigateTo('/cadastro');
   };
 
-  // checkout-order-handoff: the order took its lines (and their stock) out of
-  // the cart; anything else stays, and the cart is free for a new purchase.
+  // Remove do carrinho apenas os itens enviados no pedido, mantendo o restante livre para nova compra
   const handleOrderPlaced = (orderId: string, lines: PendingOrder['lines']) => {
     setPendingOrder(orderId, lines);
     setHasLeftForOrder(false);
@@ -65,9 +58,7 @@ export function CartPage() {
     void refresh();
   };
 
-  // "Fazer novo pedido" on an expired charge: the order was cancelled at its
-  // deadline and its lines already left the cart, so buy them again
-  // (checkout-order-handoff "A cancelled order can be bought again").
+  // Recompra os itens do pedido cancelado no vencimento da cobrança Pix
   const { run: runNewOrder } = useAsyncGuard();
   const handleNewOrder = () =>
     void runNewOrder(async () => {

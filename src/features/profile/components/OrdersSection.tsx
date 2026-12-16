@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { OrderData, ORDER_STATUS_LABELS, ORDER_STATUS_TEXT_COLOR, formatOrderDate } from '../schemas/orders.schema';
 import { PROFILE_PATHS } from './ProfileSidebar';
 
-/** Support contact — configurable per environment, digits only (no `+`). */
+// Apenas dígitos sem '+' para compor o link wa.me
 const SUPPORT_WHATSAPP = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '5511999999999';
 import { Typography } from '@/reusable/ui/typography';
 import { Button } from '@/reusable/ui/button';
@@ -12,18 +12,14 @@ import { ProfileOrdersSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 
 interface OrdersSectionProps {
   orders: OrderData[];
-  /** Pagination — all optional so existing callers/tests keep working unpaginated. */
   page?: number;
   totalPages?: number;
   limit?: number;
   total?: number;
   onPageChange?: (page: number) => void;
   onLimitChange?: (limit: number) => void;
-  /** The list's own query (`page=&limit=`), carried into each order link so its back arrow returns here. */
   listQuery?: string;
-  /** The first page hasn't arrived yet: say so, rather than "no orders yet". */
   isLoading?: boolean;
-  /** Another page is loading: the list stays on screen, marked busy. */
   isFetching?: boolean;
 }
 

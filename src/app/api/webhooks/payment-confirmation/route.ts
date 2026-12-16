@@ -9,26 +9,17 @@ import { PaymentConfirmationService } from '@/services/payments/payment-confirma
 import { WebhookEventService } from '@/services/payments/webhook-event.service';
 import { FulfilmentOrchestrator } from '@/services/orders/fulfilmentOrchestrator';
 
-/**
- * AbacatePay webhook event we act on: a completed PIX ("transparent
- * checkout") payment. Every other event type is acknowledged (200) and
- * ignored — see https://docs.abacatepay.com/pages/webhooks/reference.
- */
+// Único evento tratado; demais eventos da AbacatePay são respondidos com 200 e ignorados
 const CONFIRMING_EVENT = 'transparent.completed';
 
-/**
- * The fields we read from AbacatePay's `apiVersion: 2` body: the order id is
- * `data.transparent.externalId` (captured from a real dev-mode delivery,
- * `tests/abacatepayWebhookEvent.ts`). `transparent` is optional because other
- * event types carry other objects; they are acknowledged and ignored.
- */
+// No payload apiVersion 2 da AbacatePay, transparent é opcional porque outros tipos de evento trazem outros objetos
 const payloadSchema = z.object({
   id: z.string().min(1),
   event: z.string().min(1),
   data: z.object({
     transparent: z
       .object({
-        // Checked after the event type, so an event we ignore never fails parsing over it.
+        // Validado só após o tipo de evento para eventos ignorados nunca falharem no parse
         externalId: z.string().nullish(),
       })
       .optional(),
@@ -46,7 +37,6 @@ type RefusalReason =
   | 'order-without-pix-charge'
   | 'payment-not-confirmed';
 
-/** The reason for an error `confirmFromWebhook` raises on purpose (404 or 409); anything else has none. */
 function confirmationRefusal(error: unknown): { status: number; reason: RefusalReason } | null {
   if (error instanceof NotFoundError) return { status: error.statusCode, reason: 'order-not-found' };
   if (error instanceof ConflictError && error.code === 'ORDER_WITHOUT_PIX_CHARGE') {
@@ -58,11 +48,7 @@ function confirmationRefusal(error: unknown): { status: number; reason: RefusalR
   return null;
 }
 
-/**
- * One warning for a delivery we reject or acknowledge without acting on (`fix-webhook-ignore-logging`).
- * Only a fixed reason, the status and the constant path: never the body, an order id, a header, the secret
- * or the signature. Best-effort (`logWarnSafe`), so a failing log cannot change the response.
- */
+// Loga apenas motivo fixo, status e rota constante (nunca corpo, headers, segredo ou assinatura) em modo best-effort
 function logRefusal(status: number, reason: RefusalReason): void {
   logWarnSafe('Webhook', `POST ${WEBHOOK_PATH} status=${status} reason=${reason}`);
 }

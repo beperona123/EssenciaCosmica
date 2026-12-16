@@ -16,7 +16,6 @@ import { ReservationRing } from "@/reusable/ui/ReservationRing";
 import { toast } from "sonner";
 import { Toaster } from "@/reusable/ui/sonner";
 import { Bold, Italic, Underline } from "lucide-react";
-// Since chart requires specific setup with recharts, we'll provide a placeholder or a simple layout block for it to keep it clean.
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
 import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from "@/reusable/ui/chart";
 import { LogoVertical } from "@/reusable/brand/LogoVertical";
@@ -49,7 +48,6 @@ const chartConfig = {
 } satisfies ChartConfig;
 
 
-/** `/completar-perfil`'s building blocks on the auth card (complete-profile-page-redesign). */
 function ProfileDetailsPreview() {
   const form = useForm({
     defaultValues: { cpf: "", phone: "", cep: "", street: "", number: "", complement: "", neighborhood: "", city: "", state: "" },
@@ -144,7 +142,6 @@ export function PreviewSection() {
             </div>
           </div>
           <div className="space-y-4 p-6 rounded-[var(--radius)] border border-outline/30 flex flex-col justify-center min-h-[200px] relative overflow-hidden">
-            {/* Fake Dark Image Background */}
             <div className="absolute inset-0 bg-surface/80" />
             <div className="relative z-10 space-y-2">
               <h3 className="font-headline text-2xl text-[color:var(--color-text-on-image-dark)]">Dark Image Overlay</h3>
@@ -154,7 +151,6 @@ export function PreviewSection() {
             </div>
           </div>
           <div className="space-y-4 p-6 rounded-[var(--radius)] border border-outline/30 flex flex-col justify-center min-h-[200px] relative overflow-hidden md:col-span-2">
-            {/* Fake Light Image Background */}
             <div className="absolute inset-0 bg-pureWhite" />
             <div className="relative z-10 space-y-2">
               <h3 className="font-headline text-2xl text-[color:var(--color-text-on-image-light)]">Light Image Overlay</h3>
@@ -227,8 +223,7 @@ export function PreviewSection() {
           <div className="space-y-4">
             <h3 className="font-headline text-xl mb-4 text-center">Auth Layout & Login Form</h3>
             <div className="relative border border-outline/30 rounded-[var(--radius)] overflow-hidden min-h-[500px] flex items-center justify-center bg-surface-container">
-              {/* Simulating a mini page for AuthLayout */}
-              <div className="transform scale-[0.8] origin-top w-[120%] h-[600px] pointer-events-none">
+                <div className="transform scale-[0.8] origin-top w-[120%] h-[600px] pointer-events-none">
                 <AuthLayout>
                   <div className="flex flex-col items-center justify-center text-center space-y-6 w-full">
                     <Typography variant="h3" as="h1" className="mb-2">Entre em sua conta</Typography>

@@ -1,11 +1,6 @@
 import { z } from 'zod';
 
-/**
- * The response contract AbacatePay's `data` payloads must satisfy — shared by
- * the real client and `MOCK_ABACATEPAY` (`environment-tiers` D5), so a mock
- * cannot drift from what the real API returns. Only the fields this codebase
- * reads are required; anything else AbacatePay adds passes through untouched.
- */
+// Contrato dos payloads data da AbacatePay compartilhado entre cliente real e MOCK_ABACATEPAY
 export const pixChargeSchema = z.looseObject({
   id: z.string().min(1),
   status: z.string().min(1),
@@ -15,7 +10,6 @@ export const pixChargeSchema = z.looseObject({
   devMode: z.boolean(),
 });
 
-/** Only `status` is read (payment expiry / confirmation); `id`/`expiresAt` pass through when present. */
 export const chargeStatusSchema = z.looseObject({
   id: z.string().optional(),
   status: z.string().min(1),

@@ -2,18 +2,9 @@ import { db } from '@/prisma/db';
 import type { OrderStatus } from '@/lib/constants/order-status';
 
 /**
- * Which promotion redemptions count toward `usageLimit` / `usageLimitPerUser`.
- *
- * A redemption reserves a use while its order awaits payment and is the
- * definitive use once the order is paid. It stops counting when the order is
- * cancelled (expiry, buyer, admin), so a use is never burned by an order that
- * was never paid. Rows are kept for history.
- *
- * This is the single definition: the advisory evaluation
- * (`PromotionService.evaluate`) and the locked recount inside `createOrder`
- * both read `countingRedemptionsPlan`, so they can never disagree.
- *
- * Contract: `openspec/specs/promotions-enforcement/spec.md`.
+ * Definição única de quais usos contam para `usageLimit`/`usageLimitPerUser`,
+ * compartilhada entre a avaliação consultiva (`PromotionService.evaluate`) e a recontagem travada em `createOrder`.
+ * Pedidos `CANCELLED` deixam de contar (sem apagar histórico) para que pedidos não pagos não queimem o limite.
  */
 export const NON_COUNTING_ORDER_STATUS: OrderStatus = 'CANCELLED';
 
@@ -26,12 +17,7 @@ export interface CountingRedemptionRow {
   userId: string;
 }
 
-/**
- * One query, one join: the counting redemptions of limited promotions.
- * `promotionId` narrows it to one promotion (the locked recount in
- * `createOrder`); omitted, it returns every limited promotion's rows (the
- * advisory evaluation). Only promotions with a limit ever get redemption rows.
- */
+// Sem promotionId retorna usos de todas as promoções limitadas (avaliação consultiva); com promotionId restringe à recontagem travada
 export function countingRedemptionsPlan(promotionId?: string) {
   const scope = promotionId ?? '';
   return db.raw.sql`

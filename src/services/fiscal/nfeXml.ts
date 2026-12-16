@@ -3,23 +3,20 @@ import { ValidationError } from '@/lib/errors';
 import { err, ok, type Result } from '@/lib/result';
 import { SEFAZ_AUTHORIZED_CSTATS } from './sefazStatus';
 
-/** What an authorized NF-e XML (`nfeProc`) says about itself — every field read as text. */
 export interface ManualNfe {
   chave: string;
   numero: string;
   serie: string;
   protocolo: string;
-  /** `1` = produção, `2` = homologação. */
+  // '1' = produção, '2' = homologação
   tpAmb: '1' | '2';
   emitCnpj: string;
   destCpf: string | null;
-  /** A recipient identified by CNPJ (a company) instead of a CPF. */
   destCnpj: string | null;
   total: number;
   authorizedAt: string | null;
 }
 
-/** The order an uploaded NF-e must match (`manual-fulfilment` D2, "The checks"). */
 export interface ManualNfeExpectation {
   storeCnpj: string;
   recipientCpf: string;
@@ -29,8 +26,7 @@ export interface ManualNfeExpectation {
 
 type Node = Record<string, unknown>;
 
-// Values stay strings (CNPJ/CPF/chave keep their leading zeros) and entities are
-// never expanded; a DOCTYPE is refused outright before parsing.
+// Mantém valores como string para preservar zeros à esquerda em CNPJ/CPF/chave e bloqueia expansão de entidades/DOCTYPE
 const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: '@_',
@@ -61,18 +57,15 @@ function invalid(message: string): Result<never, ValidationError> {
 }
 
 /**
- * Reads an authorized NF-e (modelo 55) from its `nfeProc` XML: the document
- * (`NFe/infNFe`) plus SEFAZ's authorization protocol (`protNFe/infProt`). The
- * XML signature isn't verified (D2): the protocol plus `checkManualNfe`'s
- * CNPJ/CPF/total checks stop a mistaken upload, and SEFAZ is the authority.
+ * Lê uma NF-e autorizada (modelo 55) a partir do XML `nfeProc` (`NFe/infNFe` + `protNFe/infProt`).
+ * A assinatura XML não é validada aqui; o protocolo SEFAZ e as checagens de CNPJ/CPF/total em `checkManualNfe` barram uploads errados.
  */
 export function parseAuthorizedNfe(xml: string): Result<ManualNfe, ValidationError> {
   if (/<!DOCTYPE/i.test(xml)) return invalid('O XML não pode conter DOCTYPE.');
   if (XMLValidator.validate(xml) !== true) return invalid('O arquivo não é um XML válido.');
 
   const root = parser.parse(xml) as Node;
-  // The wrong documents people really upload (AD23), named so the admin knows
-  // what to fetch instead of a generic refusal.
+  // Nomeia os documentos errados mais comuns enviados por engano para orientar o admin
   if (child(root, 'NFSe') || child(root, 'DPS')) {
     return invalid('Este arquivo é uma NFS-e, nota de serviço. Anexe a NF-e de produto, modelo 55.');
   }

@@ -25,21 +25,17 @@ function config(): S3Config {
   return { bucket, region, accessKeyId, secretAccessKey };
 }
 
-/** The product media bucket (product-media-cdn D5): separate from the KMS bucket, SSE-S3. */
+// Bucket de mídia de produtos separado do bucket fiscal com KMS (usa SSE-S3)
 function mediaConfig(): S3Config {
   const bucket = process.env.S3_MEDIA_BUCKET;
   if (!bucket) throw new InfrastructureError('Bucket de mídia S3 não configurado.');
   return { ...config(), bucket };
 }
 
-/** Uploaded media keys are content-hashed, so a key's bytes never change (product-media-cdn D1). */
+// Chaves de mídia usam hash de conteúdo, portanto o conteúdo de cada chave é imutável
 const MEDIA_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 
-/**
- * `S3_ENDPOINT` points the client at an S3-compatible store — the devcontainer's
- * `s3-local` service (RustFS) in `dev`, or Cloudflare R2 in `staging` and `production`.
- * Ignored in `test`. S3-compatible endpoints use path-style bucket addressing.
- */
+// Aponta para endpoints S3-compatíveis (RustFS em dev, R2 em staging/produção) com path-style; ignorado em test
 function endpointOverride(): { endpoint: string; forcePathStyle: true } | Record<string, never> {
   const endpoint = process.env.S3_ENDPOINT?.trim();
   if (!endpoint || getTier() === 'test') return {};
@@ -54,13 +50,7 @@ function client(cfg: S3Config): S3Client {
   });
 }
 
-/**
- * When set, every method below skips the real AWS call — no network, no
- * real bucket. Mirrors `MOCK_ABACATEPAY`/`MOCK_SUPERFRETE`/`MOCK_DADOSJAH`:
- * env secrets are still required (`config()` runs first, fail-closed), only
- * the network leg is short-circuited. Lets e2e (`tests/e2e/nfe-emission.e2e.ts`)
- * drive a full authorize → store → sign round trip without a real bucket.
- */
+// Ativado em e2e para pular chamadas de rede mantendo a validação fail-closed de config()
 function isMocked(): boolean {
   return isMockEnabled('MOCK_S3');
 }
@@ -87,10 +77,6 @@ function normalizeMetadata(raw: Record<string, string> | undefined): Record<stri
   return normalized;
 }
 
-/**
- * Thin `@aws-sdk/client-s3` wrapper — durable storage for the NF-e XML/DANFE
- * and uploaded product media.
- */
 export class S3Service {
   static async putObject(
     key: string,
@@ -122,7 +108,6 @@ export class S3Service {
     }
   }
 
-  /** Writes an uploaded product image to the media bucket, served as-is by the CDN. */
   static async putMediaObject(key: string, body: Buffer, contentType: string): Promise<void> {
     const cfg = mediaConfig();
     if (isMocked()) return;
@@ -143,7 +128,7 @@ export class S3Service {
     }
   }
 
-  /** Removes one object from the private bucket. Used by the staging cleanup job only. */
+  // Usado apenas pelo job de limpeza de staging
   static async deleteObject(key: string): Promise<void> {
     const cfg = config();
     if (isMocked()) {

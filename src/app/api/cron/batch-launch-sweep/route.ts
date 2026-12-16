@@ -6,15 +6,7 @@ import { invalidateCatalog } from '@/lib/cache/catalogCache';
 import { hasConflictingSellableBatch, planLaunchSweep, selectDueForLaunch } from '@/services/batches/batch-status.service';
 import { logError } from '@/lib/log';
 
-/**
- * Scheduled sweep that flips a `PRE_SALE` batch to `ACTIVE` (or `SOLD_OUT`,
- * per the existing auto-sold-out-on-zero-stock rule) once its `launchDate`
- * has passed — mirrors `GET /api/cron/nfe-reconcile`'s shared-secret guard
- * pattern. `DRAFT → PRE_SALE` is never touched here — going on pre-sale
- * stays a manual admin "publish" action (see design D3).
- *
- * Contract: `specs/admin-batches/spec.md` "Launch date automatically advances a batch to active".
- */
+// Promove lotes PRE_SALE para ACTIVE (ou SOLD_OUT se sem estoque) após launchDate; DRAFT -> PRE_SALE permanece manual
 export const GET = apiHandler(async (req: NextRequest) => {
   requireCronAuth(req);
 
@@ -28,9 +20,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const advancedProductIds: string[] = [];
   for (const item of plan) {
     const batch = byId.get(item.batchId)!;
-    // A conflict here means a data inconsistency that predates this sweep
-    // (two PRE_SALE/ACTIVE rows for one product) — log and skip rather than
-    // fail the whole sweep over one bad row (design D3).
+    // Pula lote com inconsistência pré-existente (dois lotes vendáveis) para não abortar toda a varredura
     if (await hasConflictingSellableBatch(batch.productId, batch.id)) {
       logError(
         'batch-launch-sweep',

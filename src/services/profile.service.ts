@@ -11,7 +11,6 @@ import { termsAcceptanceRecord } from '@/lib/legal/termsVersion';
 type DbClient = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export interface CompleteProfileInput {
-  /** Validated at the boundary (`completeProfileSchema`); recorded with its version. */
   agreeToTerms: true;
   cpf: string;
   phone: string;
@@ -75,11 +74,7 @@ export class ProfileService {
     return user.passwordHash;
   }
 
-  /**
-   * Step 1 of the password change (`profile-security-password-flow` S1): only
-   * checks the current password, with the login's limits (5 per account, 15
-   * per IP, 15 minutes), so the form can stay on step 1 when it is wrong.
-   */
+  // Etapa 1 da troca de senha: valida apenas a senha atual com o mesmo rate limit do login (5/conta, 15/IP em 15min)
   static async verifyCurrentPassword(userId: string, passwordRaw: string, ip?: string): Promise<void> {
     await RateLimiter.check({
       prefix: 'password_verify',
@@ -96,13 +91,7 @@ export class ProfileService {
     await RateLimiter.reset('password_verify', userId);
   }
 
-  /**
-   * Changes the password and ends every other session of the account (`auth`
-   * "Credential changes end the account's other sessions"): their refresh
-   * sessions are deleted with the change and every access token issued until
-   * now is refused. The session `currentRefreshToken` belongs to is kept; the
-   * caller hands that device a fresh access token.
-   */
+  // Encerra todas as demais sessões da conta mantendo apenas a sessão de currentRefreshToken
   static async changePassword(
     userId: string,
     oldPasswordRaw: string,
@@ -115,7 +104,6 @@ export class ProfileService {
     if (!isMatch) {
       throw new AuthorizationError('Senha atual incorreta');
     }
-    // S2: reusing the current password is not a change.
     if (await comparePassword(newPasswordRaw, passwordHash)) {
       throw new ValidationError('A nova senha precisa ser diferente da atual.');
     }

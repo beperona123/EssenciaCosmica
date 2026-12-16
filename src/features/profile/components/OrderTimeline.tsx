@@ -8,9 +8,7 @@ import { CreditCard, CheckCircle, Package, Truck, PackageCheck, XCircle, Refresh
 interface OrderTimelineProps {
   status: OrderStatus;
   timelineDates?: Record<string, string>;
-  /** The order that replaced this one — only meaningful when `status === 'REPLACED'`. */
   replacedByOrderId?: string | null;
-  /** Shows/handles the "ver pedido #<n>" link when both this and `replacedByOrderId` are set. */
   onViewReplacement?: () => void;
 }
 

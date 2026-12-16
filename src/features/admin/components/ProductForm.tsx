@@ -66,7 +66,6 @@ function HelpTooltip({ title, content, label }: { title: string; content: string
   );
 }
 
-/** A category the operator may assign — the active ones, fetched by `ActiveCategoryGuard`. */
 export interface CategoryOption {
   id: string;
   name: string;
@@ -128,7 +127,6 @@ export function ProductForm({
     <Form {...form}>
       <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-5 max-w-2xl">
 
-        {/* Nome */}
         <FormField
           control={form.control}
           name="name"
@@ -143,7 +141,6 @@ export function ProductForm({
           )}
         />
 
-        {/* Row: Categoria + Subtitle */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField
             control={form.control}
@@ -184,7 +181,6 @@ export function ProductForm({
           />
         </div>
 
-        {/* Descrição */}
         <FormField
           control={form.control}
           name="description"
@@ -204,7 +200,6 @@ export function ProductForm({
           )}
         />
 
-        {/* Composição (PT) — was "Ingredientes"; this is the storefront's Portuguese composition text */}
         <FormField
           control={form.control}
           name="ingredients"
@@ -224,7 +219,6 @@ export function ProductForm({
           )}
         />
 
-        {/* Composição (INCI) */}
         <FormField
           control={form.control}
           name="compositionInci"
@@ -244,7 +238,6 @@ export function ProductForm({
           )}
         />
 
-        {/* Precauções */}
         <FormField
           control={form.control}
           name="precautions"
@@ -264,7 +257,6 @@ export function ProductForm({
           )}
         />
 
-        {/* Notas de aroma — repeatable name+description rows */}
         <fieldset className="space-y-3 border-t border-umber/30 pt-5">
           <legend>
             <Typography

@@ -71,7 +71,7 @@ export function LoginForm({ onSuccess, onError }: LoginFormProps) {
           if (onSuccess) {
             onSuccess();
           } else {
-            // Full reload on purpose: the server-rendered header and session must reflect the new login.
+            // Reload completo intencional para header server-rendered e sessão refletirem o novo login
             // eslint-disable-next-line @next/next/no-location-assign-relative-destination
             window.location.href = '/';
           }

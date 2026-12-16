@@ -13,9 +13,7 @@ const lineSchema = z.object({
   quantity: z.number().int().positive(),
 });
 
-// `shipping` is intentionally not part of this schema — a client-supplied
-// value is always ignored (Zod strips unknown keys); the figure is a
-// server-computed carrier quote (see `checkout-shipping-quote`).
+// Frete nunca entra neste schema (Zod descarta chaves extras) porque é sempre cotado no servidor
 const quoteSchema = z.object({
   addressId: z.string().min(1),
   couponCodes: z.array(z.string()).default([]),
@@ -23,14 +21,7 @@ const quoteSchema = z.object({
   shippingServiceId: z.number().int().optional(),
 });
 
-/**
- * No-persist price quote: the exact computation `POST /api/orders` will run
- * before writing, so the checkout page always renders what will be stored.
- * `shippingServiceId` is which quoted carrier service the buyer picked;
- * omitted picks the first quoted option (the initial, pre-selection quote).
- *
- * Contract: `specs/customer-order-lifecycle/spec.md`, `checkout-shipping-quote`.
- */
+// Cotação sem persistência idêntica ao cálculo de POST /api/orders; shippingServiceId omitido escolhe a primeira opção
 export const POST = apiHandler(async (req: NextRequest) => {
   const { userId } = await requireAuth(req);
   await enforceOrderRateLimit('quote', userId, getClientIp(req));
@@ -51,8 +42,6 @@ export const POST = apiHandler(async (req: NextRequest) => {
     shippingServiceId: parsed.data.shippingServiceId,
   });
 
-  // `result.shippingQuote` carries the raw carrier response for
-  // `createOrder` to lock — internal only, so it's left out below rather
-  // than sent to the client.
+  // Omite result.shippingQuote (resposta bruta interna da transportadora) na resposta ao cliente
   return NextResponse.json({ data: OrderService.toClientQuote(result) }, { status: 200 });
 });

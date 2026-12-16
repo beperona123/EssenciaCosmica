@@ -8,11 +8,7 @@ import { SandboxTrackingService } from '@/services/shipping/sandboxTracking.serv
 
 const idSchema = z.uuid();
 
-/**
- * Sandbox-only stand-in for the carrier (`fix-staging-journey-real-providers` D3a): makes the app
- * deliver signed `posted` and `delivered` events for a real sandbox label to its own SuperFrete
- * webhook. It confirms nothing itself; the webhook moves the shipment. Always refused in production.
- */
+// Apenas sandbox (recusado em produção): envia eventos assinados posted e delivered ao próprio webhook SuperFrete
 export const POST = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   if (!isSandboxTier()) {
     throw new AuthorizationError('Simulação de rastreio indisponível em produção.');

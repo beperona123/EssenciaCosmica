@@ -1,13 +1,7 @@
 /**
- * Hex literals mirroring `DEFAULT_DESIGN_CONFIG.colors`
- * (src/reusable/providers/DesignSystemProvider.tsx), duplicated here for runtime-built
- * HTML fragments (order items/summary/address in order-notification.service.ts) that
- * render at send time — after the `{{color.x}}` build-time substitution pipeline
- * (scripts/generate-email-templates.ts) has already run and is no longer available.
- * `DEFAULT_DESIGN_CONFIG` itself isn't imported here on purpose: its module is
- * `"use client"`-marked (a React provider), which has no place in a server-only
- * runtime service. Must be kept in sync by hand — same sync-by-comment precedent as
- * `ROUGHCARD_GEOMETRY`'s padding in scripts/generate-email-assets.ts.
+ * Espelho manual de `DEFAULT_DESIGN_CONFIG.colors` (src/reusable/providers/DesignSystemProvider.tsx)
+ * para fragmentos HTML montados em runtime após o build de templates.
+ * Não importa o provider diretamente porque ele é `"use client"`.
  */
 export const EMAIL_COLORS = {
   onSurface: '#F0DFD8',

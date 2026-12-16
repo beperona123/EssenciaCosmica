@@ -1,4 +1,3 @@
-/** Storefront product shapes, as returned by `storefront-product.service`. Rendered server-side and passed to pages as props. */
 export type SaleState = 'PRE_SALE' | 'AVAILABLE' | 'OUT_OF_STOCK';
 
 export interface AromaNote {

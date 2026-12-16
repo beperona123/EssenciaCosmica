@@ -5,10 +5,7 @@ const DEFAULT_MAX_ATTEMPTS = 3;
 const BASE_BACKOFF_MS = 25;
 const JITTER_MS = 50;
 
-/**
- * Detects a Postgres serialization-failure error (`40001`) surfaced directly
- * or wrapped in a `cause` chain by the SQL driver.
- */
+// Detecta SQLSTATE 40001 direto ou aninhado na cadeia cause do driver SQL
 export function isSerializationFailure(err: unknown): boolean {
   let current: unknown = err;
   for (let depth = 0; depth < 5 && current != null; depth++) {
@@ -21,11 +18,7 @@ export function isSerializationFailure(err: unknown): boolean {
   return false;
 }
 
-/**
- * Retries a `SERIALIZABLE` transaction a small bounded number of times on
- * Postgres SQLSTATE `40001` with jittered backoff. Surfaces a retryable 503
- * `ServiceUnavailableError` once attempts are exhausted instead of a raw 500.
- */
+// Retenta transação SERIALIZABLE com backoff e jitter em SQLSTATE 40001; converte exaustão em 503 ServiceUnavailableError
 export async function withSerializationRetry<T>(
   run: () => Promise<T>,
   maxAttempts: number = DEFAULT_MAX_ATTEMPTS,

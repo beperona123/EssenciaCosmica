@@ -19,11 +19,8 @@ import {
 
 interface OrderDetailsSectionProps {
   order: OrderData;
-  /** Where the back arrow leads: the orders list, at the page the buyer came from. */
   backHref?: string;
-  /** Shows the order that replaced this one, when `order.status === 'REPLACED'`. */
   onViewReplacement?: () => void;
-  /** The order's payment state (inline Pix, confirmed, cancelled), shown under the header. */
   payment?: React.ReactNode;
 }
 

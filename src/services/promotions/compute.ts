@@ -7,7 +7,6 @@ import type {
   RejectedCoupon,
 } from './promotions.types';
 
-/** Round a monetary value to two decimal places. */
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
@@ -16,13 +15,7 @@ function normalizeCode(code: string): string {
   return code.trim().toLowerCase();
 }
 
-/**
- * Pure promotion evaluation: decide which promotions apply to a cart and how
- * much each one takes off. All I/O (loading promotions, counting redemptions)
- * is the caller's job — see `PromotionService.evaluate`.
- *
- * Contract: `specs/promotions-enforcement/spec.md`.
- */
+// Avaliação pura sem I/O; carregamento de promoções e contagem de usos ficam no caller (PromotionService.evaluate)
 export function computeApplicablePromotions(
   input: EvalInput,
   promotions: readonly PromotionInput[],
@@ -60,7 +53,6 @@ export function computeApplicablePromotions(
     return p.isAutomatic || isTypedCoupon(p);
   };
 
-  /** The first unmet condition of a candidate, or `null` when it is eligible. */
   const unmetCondition = (p: PromotionInput): Pick<RejectedCoupon, 'reason' | 'threshold'> | null => {
     if (p.minimumSubtotal !== null && subtotal < p.minimumSubtotal) {
       return { reason: 'MINIMUM_SUBTOTAL', threshold: p.minimumSubtotal };
@@ -92,7 +84,7 @@ export function computeApplicablePromotions(
 
   const isEligible = (p: PromotionInput): boolean => unmetCondition(p) === null;
 
-  // Only a typed code of an existing, active coupon is explained; anything else stays silent.
+  // Apenas cupons existentes e ativos recebem motivo de rejeição; códigos desconhecidos ficam silenciosos
   const rejected: RejectedCoupon[] = [];
   for (const p of promotions) {
     if (!p.isActive || !isTypedCoupon(p)) continue;

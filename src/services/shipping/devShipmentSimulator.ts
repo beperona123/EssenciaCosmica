@@ -32,16 +32,11 @@ export interface BuildSuperFreteWebhookEventInput {
   tracking?: string | null;
   tracking_url?: string | null;
   trackingUrl?: string | null;
-  /** Our order id, sent back by SuperFrete as the `order_id` tag. */
   orderId?: string | null;
   timestamp?: string | Date | null;
   data?: Record<string, unknown>;
 }
 
-/**
- * Builds a valid SuperFrete webhook payload shape `{ event, data }` matching
- * the carrier webhook schema and timestamp conventions.
- */
 export function buildSuperFreteWebhookEvent(
   inputOrName: BuildSuperFreteWebhookEventInput | string,
   extra?: Partial<BuildSuperFreteWebhookEventInput> | string,

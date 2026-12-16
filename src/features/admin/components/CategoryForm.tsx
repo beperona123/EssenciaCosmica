@@ -21,7 +21,6 @@ interface CategoryFormProps {
   isLoading?: boolean;
 }
 
-/** Name + display order. Activation is toggled from the list, not here. */
 export function CategoryForm({ initialData, onSubmit, onCancel, isLoading = false }: CategoryFormProps) {
   const form = useForm<z.input<typeof categoryFormSchema>, unknown, CategoryFormValues>({
     resolver: zodResolver(categoryFormSchema),

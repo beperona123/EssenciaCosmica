@@ -1,7 +1,6 @@
 import type { QuotedRejection } from '../hooks/useOrderQuote';
 import { formatPrice } from './freight';
 
-/** pt-BR sentence telling the buyer which condition a coupon does not meet. */
 export function couponRejectionMessage({ code, reason, threshold }: QuotedRejection): string {
   switch (reason) {
     case 'MINIMUM_SUBTOTAL':

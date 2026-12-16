@@ -2,7 +2,6 @@ import { db } from '@/prisma/db';
 import { ConflictError } from '@/lib/errors';
 import { SELLABLE_BATCH_STATUSES } from '@/lib/constants/batch-status';
 
-/** A `Batch` row shaped for pricing/order creation. */
 export interface SellableBatch {
   readonly id: string;
   readonly productId: string;
@@ -12,20 +11,12 @@ export interface SellableBatch {
   readonly status: string;
 }
 
-/** An `ACTIVE` batch beats a `PRE_SALE` one (only those two sell, `SELLABLE_BATCH_STATUSES`). */
+// Lote ACTIVE tem precedência sobre PRE_SALE
 export { SELLABLE_BATCH_STATUSES };
 const STATUS_PRIORITY: Record<string, number> = { ACTIVE: 0, PRE_SALE: 1 };
 
-/**
- * Picks "the" sellable batch for a product: centralises the seed's
- * `status !== 'DRAFT'` heuristic so `cart-stock-reservation` can replace batch
- * selection in this one spot once the cart carries a real `batchId`.
- *
- * Contract: `specs/customer-order-lifecycle/spec.md` (via `priceCart`).
- */
 export async function resolveSellableBatch(productId: string): Promise<SellableBatch> {
-  // fix-inactive-category-catalog (AD18): an inactive category takes its
-  // products off sale everywhere this resolver is used (quote, order, reservation).
+  // Categoria inativa tira seus produtos de venda em cotação, pedido e reserva
   const product = await db.orm.public.Product.where({ id: productId }).include('category').first();
   if (product && (product.category as { isActive?: boolean } | null)?.isActive === false) {
     throw new ConflictError('Este produto não está mais à venda.', 'PRODUCT_UNAVAILABLE');

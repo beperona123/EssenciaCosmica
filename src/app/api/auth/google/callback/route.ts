@@ -17,36 +17,23 @@ import { getClientIp } from '@/lib/getClientIp';
 import { apiHandler } from '@/lib/apiHandler';
 import { logError } from '@/lib/log';
 
-/**
- * When set, the token/userinfo exchange below returns canned data (read off
- * `mock_email`/`mock_name` query params a test controls) instead of calling
- * the real Google APIs — no network, no real OAuth app. Mirrors
- * `AbacatePayService`'s `MOCK_ABACATEPAY` (presence-gated, never set outside
- * `.env.test` / e2e). Exists so Playwright e2e can drive this route's real
- * profile-completeness branching end-to-end (see `enforce-profile-completeness`)
- * while the *external* Google leg — which Playwright cannot intercept, since
- * it's a server-side fetch, not a browser request — stays deterministic.
- */
+// Ativado em e2e para retornar dados de mock_email/mock_name sem fetch server-side ao Google
 function isGoogleAuthMocked(): boolean {
   return isMockEnabled('MOCK_GOOGLE_AUTH');
 }
 
-// Every redirect below is built on publicAppUrl(), never req.url: behind a proxy (the
-// dev:remote ngrok tunnel, CloudFront) req.url carries the server's own host, which sent
-// the browser to localhost after Google. /api/auth/google already keeps visitors on this host.
+// Usa publicAppUrl() em vez de req.url porque atrás de proxy/túnel req.url carrega o host interno (localhost)
 export const GET = apiHandler(async (req: NextRequest) => {
   const searchParams = req.nextUrl.searchParams;
   const code = searchParams.get('code');
 
-  // The state cookie is single-use: read it, then drop it whatever the outcome
-  // (`google-sign-in-feedback` D2).
+  // Cookie de state é de uso único: lê e apaga imediatamente independente do desfecho
   const cookieStore = await cookies();
   const storedState = cookieStore.get(GOOGLE_STATE_COOKIE)?.value;
   cookieStore.delete(GOOGLE_STATE_COOKIE_DELETE);
   const returnTo = safeReturnTo(cookieStore.get(GOOGLE_RETURN_TO_COOKIE)?.value);
   cookieStore.delete(GOOGLE_RETURN_TO_COOKIE_DELETE);
-  // A failed or cancelled sign-in goes back to /login still carrying the
-  // destination, so the next attempt (password or Google) lands there.
+  // Preserva returnTo em falha ou cancelamento para a próxima tentativa retornar ao destino original
   const loginError = (code: string, destination: string) => withReturnTo('/login', destination, { error: code });
 
   if (searchParams.get('error') === 'access_denied') {

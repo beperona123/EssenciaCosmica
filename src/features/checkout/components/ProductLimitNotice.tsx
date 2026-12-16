@@ -4,16 +4,12 @@ import { Typography } from '@/reusable/ui/typography';
 import { productLimitNoticeMessage } from '../lib/productLimit';
 
 interface ProductLimitNoticeProps {
-  /** `light` on the paper-coloured pages (`/carrinho`, product page), `dark` inside the mini-cart. */
   tone?: 'light' | 'dark';
   id?: string;
   className?: string;
 }
 
-/**
- * Persistent line shown wherever a product sits at the per-product limit. It is the visible reason
- * for the unavailable "+" and "Adicionar ao carrinho"; the toast only covers the moment of the tap.
- */
+// Aviso persistente ao lado de "+" e "Adicionar" quando o limite por produto é atingido (complementa o toast do clique)
 export function ProductLimitNotice({ tone = 'light', id, className = '' }: ProductLimitNoticeProps) {
   return (
     <Typography

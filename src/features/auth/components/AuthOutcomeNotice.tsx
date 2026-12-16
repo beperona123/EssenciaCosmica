@@ -12,10 +12,7 @@ const GOOGLE_FAILED: Notice = {
   message: 'Tente novamente em alguns instantes. Se continuar, entre com e-mail e senha.',
 };
 
-/**
- * pt-BR copy for each failed or cancelled Google round trip, keyed by the code
- * the callback puts on the landing URL as `error=` — `google-sign-in-feedback` D3.
- */
+// Mensagens pt-BR mapeadas pelo código ?error= devolvido pelo callback OAuth do Google
 export const AUTH_OUTCOME_COPY: Record<string, Notice> = {
   OAUTH_CONFLICT: {
     type: 'error',
@@ -50,12 +47,10 @@ function OutcomeNotice() {
   });
   const code = param ? searchParams.get(param)! : null;
 
-  // Captured once, so the notice stays open after the code is stripped from the URL.
+  // Captura o aviso uma única vez para permanecer visível após remover o código da URL
   const [notice, setNotice] = React.useState<Notice | null>(code ? AUTH_OUTCOME_COPY[code] : null);
 
-  // Strip the code so a reload doesn't repeat the notice. The native History
-  // API, not router.replace: the App Router syncs useSearchParams with it, and
-  // a router.replace to the same path during hydration is dropped.
+  // Usa History API nativa em vez de router.replace porque replace para o mesmo path durante a hidratação é descartado
   React.useEffect(() => {
     if (!param) return;
     const rest = new URLSearchParams(searchParams.toString());

@@ -9,8 +9,7 @@ export const POST = apiHandler(async () => {
   const token = cookieStore.get('accessToken')?.value;
   const refreshToken = cookieStore.get('refreshToken')?.value;
 
-  // Revokes the refresh session too, even when the access token already expired.
-  // The cookies are cleared even if revocation fails; the failure still propagates.
+  // Revoga a sessão de refresh mesmo com access token expirado; limpa cookies no finally mesmo se a revogação falhar
   try {
     if (token || refreshToken) {
       await AuthService.logout(token, refreshToken);

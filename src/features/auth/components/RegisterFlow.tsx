@@ -51,26 +51,19 @@ type ModalState = {
   confirmText?: string;
 };
 
-/**
- * Props each step form receives from `RegisterFlow`. The step components live at
- * module scope (not nested in `RegisterFlow`'s body) so a parent re-render — a
- * `setModalState`, say — never remounts the active step, which would drop input
- * focus and reset `CodeForm`'s countdown.
- */
+// Componentes de etapa ficam no escopo do módulo para re-renders do pai não remontarem o passo ativo nem zerarem foco/cronômetro
 interface StepProps {
   setCurrentStep: React.Dispatch<React.SetStateAction<number>>;
   setModalState: React.Dispatch<React.SetStateAction<ModalState>>;
   closeModal: () => void;
 }
 
-// Step 0: E-mail Form
 function EmailForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
   const isCheckoutFlow = useCartStore((s) => s.isCheckoutFlow);
   const { email: savedEmail, updateState } = useRegisterStore();
-  // The page that sent the visitor to sign in rides along a Google sign-up too.
   const [returnTo, setReturnTo] = React.useState('/');
   React.useEffect(() => {
-    // `window.location` isn't available during prerender.
+    // window.location indisponível durante prerender
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setReturnTo(loginReturnTo());
   }, []);
@@ -83,7 +76,6 @@ function EmailForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
   const isLoading = form.formState.isSubmitting;
 
   const onSubmit = async (data: { email: string }) => {
-    // Save input value to Zustand before sending
     updateState({ email: data.email, code: '' });
     try {
       await axios.post('/api/auth/register-otp', { email: data.email });
@@ -154,10 +146,9 @@ function EmailForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
   );
 }
 
-// Step 1: Code Form
 function CodeForm({ setCurrentStep, setModalState, closeModal }: StepProps) {
   const { code: savedCode, email, updateState } = useRegisterStore();
-  const [timeLeft, setTimeLeft] = useState(1800); // 30 minutes
+  const [timeLeft, setTimeLeft] = useState(1800);
   const { pending: isResending, run: runResend } = useAsyncGuard();
 
   const form = useForm({

@@ -15,9 +15,7 @@ type Mode = 'attach' | 'replace';
 
 interface ManualNfeAttachProps {
   orderId: string;
-  /** `attach` a first manual NF-e, or `replace` a wrong one before dispatch ("Substituir NF-e"). */
   mode?: Mode;
-  /** Called after the server records the NF-e, so the page can reload the order. */
   onAttached: () => void;
 }
 
@@ -42,13 +40,7 @@ const COPY: Record<Mode, { open: string; submit: string; submitting: string; int
   },
 };
 
-/**
- * Attaches an NF-e issued outside the system, or replaces a wrong one before
- * dispatch (`manual-fulfilment` D2/D3b): the authorized XML and its DANFE PDF,
- * both required. The server reads the XML, checks it against the store, the
- * buyer and the order total, and looks for the chave in the PDF (a miss only
- * warns).
- */
+// Anexa ou substitui NF-e manual exigindo XML autorizado e DANFE PDF; ausência da chave no PDF gera apenas aviso
 export function ManualNfeAttach({ orderId, mode = 'attach', onAttached }: ManualNfeAttachProps) {
   const copy = COPY[mode];
   const [isOpen, setIsOpen] = useState(false);

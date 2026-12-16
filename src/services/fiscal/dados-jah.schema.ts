@@ -1,10 +1,6 @@
 import { z } from 'zod';
 
-/**
- * The response contract Dados Jah's `data` payloads must satisfy — shared by
- * the real client and `MOCK_DADOSJAH` (`environment-tiers` D5). Only the
- * fields this codebase reads are required; everything else passes through.
- */
+// Contrato de resposta dos payloads data da Dados Jah compartilhado entre cliente real e MOCK_DADOSJAH
 export const dadosJahLoginSchema = z.looseObject({
   accessToken: z.string().min(1),
   expiresAt: z.string().min(1),

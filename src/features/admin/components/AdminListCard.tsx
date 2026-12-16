@@ -10,27 +10,15 @@ export interface AdminListCardField {
 }
 
 interface AdminListCardProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {
-  /** Where one tap on the card goes. Without it the card is plain (its `actions` do the work). */
   href?: string;
   title: React.ReactNode;
-  /** Usually a `StatusBadge`; sits next to the title. */
   badge?: React.ReactNode;
-  /** Key fields, shown as label/value pairs under the title. */
   fields?: AdminListCardField[];
-  /**
-   * Controls placed before the link (a selection checkbox). They are siblings of
-   * the link, never inside it: a link must not contain another interactive element.
-   */
+  // Controles antes do link ficam como irmãos (nunca filhos) para não aninhar elementos interativos em <a>
   leading?: React.ReactNode;
-  /** Row actions (edit, toggle, delete), also siblings of the link and always visible. */
   actions?: React.ReactNode;
 }
 
-/**
- * Mobile counterpart of a table row (rendered by `AdminTable` below `md`): the
- * title and key fields form one real link (>= 44 px tall), and the row actions
- * sit below it, outside the link, so each stays reachable and tappable.
- */
 export function AdminListCard({
   href,
   title,

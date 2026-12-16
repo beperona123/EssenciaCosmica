@@ -9,18 +9,11 @@ import { getActivePackagingOptions } from './packaging-catalog.service';
 import { SuperFreteService, type SuperFreteQuoteOption } from './superfrete.service';
 import { logError } from '@/lib/log';
 
-/** Round a monetary value to two decimal places. */
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
-/**
- * Deep-clones a value into the plain-object/array/primitive shape the
- * generated `Json` column type expects — strips `readonly` tuples and any
- * non-plain structure. `JSON.parse`'s own (stdlib) return type is `any`,
- * which is what lets this satisfy the generated `JsonValue` column type
- * without reaching into `@prisma/orm-postgres`'s internal type paths.
- */
+// Converte para objeto/array simples compatível com colunas JsonValue sem importar tipos internos do ORM
 function toJson(value: unknown) {
   return value == null ? null : JSON.parse(JSON.stringify(value));
 }
@@ -34,7 +27,7 @@ export interface QuoteForCartInput {
   toCep: string;
   toState: string;
   lines: readonly ShippingQuoteCartLine[];
-  /** Declared/insurance value sent to the carrier — the items subtotal net of discount. */
+  // Valor declarado/seguro enviado à transportadora (subtotal dos itens já com desconto)
   declaredValue: number;
 }
 
@@ -54,7 +47,6 @@ export interface ShippingQuoteOption {
 export interface QuoteForCartResult {
   options: ShippingQuoteOption[];
   estimated: boolean;
-  /** Present when `estimated` — why a live quote wasn't produced. */
   reason?: ShippingFallbackReason;
   fromCep: string;
   toCep: string;
@@ -63,7 +55,7 @@ export interface QuoteForCartResult {
   rawResponseJson: unknown | null;
 }
 
-/** Only the `db`-shaped surface `quoteForCart`/`lockForOrder` need — accepted so `lockForOrder` can run inside `OrderService.createOrder`'s transaction. */
+// Aceita db ou tx para lockForOrder rodar dentro da transação de OrderService.createOrder
 type DbClient = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function flatFallback(
@@ -100,12 +92,7 @@ async function flatFallback(
   };
 }
 
-/**
- * Merges each package's quote options into one list per service: prices sum
- * across packages, delivery estimates take the worst (max) case. A service
- * id must appear in every package's results to be included — it can only
- * fulfil the whole shipment if it can carry every package. See design D2.
- */
+// Soma preços entre volumes, usa o maior prazo e mantém apenas serviços disponíveis para todos os volumes
 function mergePackageOptions(perPackage: readonly SuperFreteQuoteOption[][]): SuperFreteQuoteOption[] {
   if (perPackage.length === 0) return [];
   const [first, ...rest] = perPackage;
@@ -141,14 +128,7 @@ function mergePackageOptions(perPackage: readonly SuperFreteQuoteOption[][]): Su
 }
 
 export class ShippingQuoteService {
-  /**
-   * Packs the cart's items into the active packaging catalog and quotes
-   * SuperFrete for the store's configured services; falls back to a flat
-   * per-state price (marked `estimated`) when packing fails or the carrier
-   * is unavailable. Never throws for those cases — checkout must not be
-   * blocked (see design D2, spec "A flat per-state fallback keeps checkout
-   * available").
-   */
+  // Nunca lança em falha de empacotamento ou transportadora: aplica tabela fixa por UF (estimated) para não travar o checkout
   static async quoteForCart(input: QuoteForCartInput): Promise<QuoteForCartResult> {
     if (input.lines.length === 0) {
       throw new ValidationError('O carrinho está vazio.');
@@ -250,8 +230,7 @@ export class ShippingQuoteService {
         }),
       );
     } catch (err) {
-      // The buyer still gets a price, but the cause must stay visible: a swallowed
-      // "CEP de destino inválido." once sent every quote to the fallback unnoticed.
+      // Loga a causa mesmo aplicando fallback para erros de entrada não passarem despercebidos
       logError('shipping-quote', 'SuperFrete quote failed; falling back (CARRIER_ERROR)', err);
       return flatFallback(input.toState, 'CARRIER_ERROR', fromCep, input.toCep, input.declaredValue);
     }
@@ -272,11 +251,7 @@ export class ShippingQuoteService {
     };
   }
 
-  /**
-   * Persists the buyer's chosen option as a `ShippingQuote` row, called
-   * inside `OrderService.createOrder`'s transaction (pass its `tx`) — see
-   * design D2. Later catalog/rule/carrier changes never touch this row.
-   */
+  // Persiste a opção escolhida como snapshot imutável dentro da transação de criação do pedido
   static async lockForOrder(
     orderId: string,
     serviceId: number,
@@ -322,13 +297,7 @@ export class ShippingQuoteService {
     });
   }
 
-  /**
-   * Re-validates a locked quote before dispatch: a no-op while the quote is
-   * still fresh (`expiresAt` in the future) and not already `estimated`;
-   * otherwise re-quotes the order's cart and re-locks the same
-   * `ShippingQuote` row in place (fresh `price`/`isEstimated`/`expiresAt`),
-   * flipping `Order.freightEstimated` to match. See design D3/`ShipmentService.dispatch`.
-   */
+  // Recota e atualiza ShippingQuote e Order.freightEstimated no local quando a cotação travada expirou ou estava estimada
   static async relock(orderId: string): Promise<void> {
     const order = await db.orm.public.Order
       .where({ id: orderId })

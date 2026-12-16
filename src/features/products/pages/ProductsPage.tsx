@@ -37,7 +37,6 @@ export function ProductsPage({ products, isLoading = false, hasError = false, on
       }
     }
 
-    // Ranked by availability, then relevance; equal relevance keeps the incoming browse order.
     filtered = searchProducts(filtered, searchQuery);
 
     return filtered;
@@ -46,8 +45,7 @@ export function ProductsPage({ products, isLoading = false, hasError = false, on
   return (
     <main className="min-h-screen flex flex-col">
       <div className="flex-1 flex flex-col w-full">
-        {/* Top Header Section */}
-        <div className="w-full pt-[20vh] pb-12 flex flex-col items-center justify-center gap-8 px-6">
+          <div className="w-full pt-[20vh] pb-12 flex flex-col items-center justify-center gap-8 px-6">
           <Typography variant="h1" className="tracking-widest">
             Produtos
           </Typography>
@@ -55,15 +53,13 @@ export function ProductsPage({ products, isLoading = false, hasError = false, on
         </div>
 
         <div className="flex-1 flex flex-col md:flex-row border-t border-outline/10">
-          {/* Sidebar */}
-          <ProductsSidebar
+            <ProductsSidebar
             categories={categories}
             selectedCategories={selectedCategories}
             onSelectCategory={setSelectedCategories}
           />
 
-          {/* Main Content */}
-          <div className="flex-1 px-6 md:px-12 py-12 flex flex-col gap-10">
+            <div className="flex-1 px-6 md:px-12 py-12 flex flex-col gap-10">
             {isLoading ? (
               <div role="status" aria-busy="true" aria-live="polite" className="w-full">
                 <span className="sr-only">Carregando produtos...</span>

@@ -3,7 +3,6 @@ import { OrderService } from '@/services/orders/order.service';
 import { PIX_EXPIRY_CANCELLATION_REASON } from '@/lib/constants/order-status';
 import { logError } from '@/lib/log';
 
-/** Loosest shape `reconcile` needs off an order row — real rows carry more. */
 export interface ReconcilableOrder {
   id: string;
   status: string;
@@ -13,19 +12,9 @@ export interface ReconcilableOrder {
 
 const RECONCILE_CONCURRENCY = 5;
 
-/**
- * Lazy, read-triggered resolution of an `AWAITING_PAYMENT` order whose PIX
- * deadline has passed — no scheduler involved. Called best-effort from every
- * authoritative order-read path.
- *
- * Contract: `openspec/specs/pix-payment-expiry/spec.md`.
- */
+// Reconciliação preguiçosa disparada em leitura para pedidos AWAITING_PAYMENT com prazo Pix vencido (sem scheduler)
 export class PaymentExpiryService {
-  /**
-   * Resolves a single order if (and only if) it is expired and unpaid.
-   * Never throws — a provider error is logged and the order is returned
-   * unchanged, to be retried on the next read.
-   */
+  // Nunca lança erro: falhas do provedor são logadas e o pedido volta inalterado para retentar na próxima leitura
   static async reconcile<T extends ReconcilableOrder>(order: T): Promise<T> {
     if (order.status !== 'AWAITING_PAYMENT') return order;
     if (!order.paymentExpiresAt) return order;

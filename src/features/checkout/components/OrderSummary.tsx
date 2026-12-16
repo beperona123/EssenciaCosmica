@@ -19,7 +19,6 @@ import { priceChanges, quotedUnitPrices } from '../lib/priceChanges';
 import { PendingOrderNotice } from './PendingOrderNotice';
 import { PriceChangeNotice } from './PriceChangeNotice';
 
-/** The refreshed quote a `PRICE_CHANGED` refusal carries in `details.quote`. */
 function priceChangedQuote(err: unknown): Quote | null {
   const quote = (err as { response?: { data?: { details?: { quote?: unknown } } } } | undefined)?.response?.data?.details?.quote;
   return quote && typeof quote === 'object' ? (quote as Quote) : null;
@@ -28,12 +27,8 @@ function priceChangedQuote(err: unknown): Quote | null {
 interface OrderSummaryProps {
   quote: OrderQuoteState;
   onFinish: () => void;
-  /** The new order's id and the lines submitted for it. */
   onOrderPlaced: (orderId: string, lines: PendingOrder['lines']) => void;
-  /**
-   * `checkout-pending-order-modal`: offered every refused submission first; `true` means the
-   * pending-order modal took it (a `PENDING_ORDER_EXISTS` refusal), so no error toast is shown.
-   */
+  // Retorna true quando o modal de pedido pendente tratou PENDING_ORDER_EXISTS, suprimindo o toast de erro
   onPendingOrderExists: (err: unknown) => boolean;
   isAuthenticated: boolean;
 }
@@ -44,7 +39,6 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, onPen
   const { pending: isReserving, run: runReserveAgain } = useAsyncGuard();
   const { quote, couponCodes, couponNotices, dismissCouponNotices, selectedServiceId, isQuoting, isApplyingCoupon, applyCoupon, quoteFailed, retryQuote, adoptQuote } = quoteState;
   const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
-  // Lines are shown at what the latest quote charges, not at the price they were added at.
   const unitPrices = quotedUnitPrices(quote?.lines);
   const changes = priceChanges(items, quote?.lines);
 
@@ -53,9 +47,7 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, onPen
   const attemptKeyRef = useRef(createAttemptKeyStore());
 
   const isUnreserved = status === 'unreserved' || status === 'unavailable';
-  // B-03 / U-10: payment needs a server quote with a chosen service; until it
-  // arrives (or while a refetch after a cart/address change is in flight) the
-  // totals are not shown from client-side fallbacks.
+  // Exige cotação do servidor antes de exibir totais ou liberar pagamento (sem fallback client-side)
   const canQuote = isAuthenticated && Boolean(selectedAddressId) && items.length > 0;
   const isAwaitingQuote = canQuote && (isQuoting || !quote);
 
@@ -72,10 +64,9 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, onPen
       appToast.error('Selecione um endereço de entrega.');
       return;
     }
-    // The payment button is only enabled with a quote; without one there is no total to confirm.
     if (!quote) return;
     const lines = items.map((i) => ({ productId: i.productId, quantity: i.quantity }));
-    // Single-fire: a second click while the request is in flight is a no-op.
+    // Disparo único para ignorar cliques duplicados enquanto o pedido está em voo
     await runPlace(async () => {
       try {
         const payload = {
@@ -83,8 +74,7 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, onPen
           couponCodes,
           lines,
           shippingServiceId: selectedServiceId ?? quote.shippingServiceId,
-          // The total the buyer is looking at: the server places the order
-          // only at this price.
+          // Total exibido e confirmado; o servidor recusa se divergir (409 PRICE_CHANGED)
           expectedTotal: quote.total,
         };
         const idempotencyKey = attemptKeyRef.current.getKey(JSON.stringify(payload));
@@ -96,7 +86,7 @@ export function OrderSummary({ quote: quoteState, onFinish, onOrderPlaced, onPen
       } catch (err: unknown) {
         const refreshed = apiErrorCode(err) === 'PRICE_CHANGED' ? priceChangedQuote(err) : null;
         if (refreshed) {
-          // Nothing was placed: show the new total and wait for a new click.
+          // Pedido não criado: adota a cotação atualizada e aguarda nova confirmação do comprador
           adoptQuote(refreshed);
           appToast.warning(apiErrorMessage(err, 'O preço mudou. Confira o novo total antes de pagar.'));
         } else if (!onPendingOrderExists(err)) {

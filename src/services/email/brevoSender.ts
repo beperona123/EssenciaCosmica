@@ -4,7 +4,6 @@ import { parseProviderResponse } from '@/lib/providerContract';
 import { brevoSendResultSchema, type BrevoSendResult } from './brevo.schema';
 import { logError } from '@/lib/log';
 
-/** Brevo's `POST /v3/smtp/email` response body — carries the `messageId` a live-check polls for. */
 export type { BrevoSendResult } from './brevo.schema';
 
 export const EMAIL_SENDER = { email: 'noreply@lojaessenciacosmica.com.br', name: 'Essência Cósmica' } as const;
@@ -20,8 +19,7 @@ export async function sendBrevoEmail(params: {
     return null;
   }
 
-  // The subject and status are for the server log only: an `ExternalServiceError`
-  // reaches a client as generic copy (`user-safe-error-messages` D5).
+  // Assunto e status ficam apenas no log do servidor porque ExternalServiceError expõe mensagem genérica ao cliente
   let response: Response;
   try {
     response = await fetch('https://api.brevo.com/v3/smtp/email', {

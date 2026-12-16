@@ -5,11 +5,7 @@ import { FounderSwirlPhoto } from "./FounderSwirlPhoto";
 
 type Uv = [number, number];
 
-/**
- * The owner's copy from FoundersSection, unchanged; the role labels are new. `swirl` places the
- * still zone of FounderSwirlPhoto, in image UV: Juliana's runs from the face down to the key
- * pendant so the necklace stays sharp; Bernardo's is the face.
- */
+// swirl define a zona estática em UV de FounderSwirlPhoto (em Juliana cobre rosto e pingente de chave)
 const FOUNDERS: {
   name: string;
   role: string;

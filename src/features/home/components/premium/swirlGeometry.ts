@@ -1,11 +1,8 @@
-/** Pure geometry for FounderSwirlPhoto, kept apart so it can be tested without WebGL. */
+// Módulo puro separado de FounderSwirlPhoto para permitir testes unitários sem WebGL
 
 type Rect = { left: number; top: number; width: number; height: number };
 
-/**
- * Client point -> image UV (0..1, top-left origin) for an image drawn like CSS
- * `object-fit: cover` with `object-position` `position`: the inverse of the shader's `cover()`.
- */
+// Inverso do cover() do shader: converte ponto de tela para UV da imagem (0..1) sob object-fit: cover
 export function clientToImageUv(
   clientX: number,
   clientY: number,

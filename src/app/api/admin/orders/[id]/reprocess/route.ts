@@ -5,13 +5,7 @@ import { NotFoundError } from '@/lib/errors';
 import { db } from '@/prisma/db';
 import { FulfilmentOrchestrator } from '@/services/orders/fulfilmentOrchestrator';
 
-/**
- * Manual re-run of the post-payment-approval pipeline (quote relock,
- * shipment draft; the NF-e is requested on separation or by "Emitir NF-e",
- * see nfe-at-dispatch) — for an order whose automatic run
- * failed a step and left an `AdminTask` behind. Best-effort: never throws,
- * see design D4.
- */
+// Reexecuta best-effort o pipeline pós-aprovação (cotação e rascunho de envio; NF-e segue na separação ou ação manual)
 export const POST = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);
   const { id } = await context!.params;

@@ -10,17 +10,11 @@ import { isBatchLaunched, type LaunchableBatch } from '@/services/orders/unlaunc
 const brl = (n: number): string =>
   Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-/** A restrained section label inside the card — same body-text color family as the rest of the content, distinguished only by the starlight tint and a bit more weight. No eyebrow/all-caps treatment. */
 export function sectionHeading(label: string): string {
   return `<p style="margin:20px 0 8px;font-size:14px;line-height:20px;font-weight:700;color:${EMAIL_COLORS.starlight};">${escapeHtml(label)}</p>`;
 }
 
-/**
- * The order's line items as a minimal two-column table (name, qty × unit price) —
- * mirrors what the order page (`src/features/profile/components/OrderDetailsSection.tsx`)
- * shows on the order-status page, rebuilt as inline-styled HTML for email-client safety
- * (fully inline, not class-based — see brandColors.ts's doc comment for why).
- */
+// Monta a tabela de itens com estilos 100% inline para compatibilidade com clientes de e-mail
 export function buildOrderItemsHtml(items: Array<Record<string, unknown>>): string {
   const rows = items
     .map((item, i) => {

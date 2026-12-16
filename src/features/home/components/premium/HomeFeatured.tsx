@@ -15,11 +15,7 @@ import { FoundersEditorial } from "./FoundersEditorial";
 import { FaqEditorial } from "./FaqEditorial";
 import { ClosingCta } from "./ClosingCta";
 
-/**
- * The parts of the premium home that read the featured product per request (link, remaining units,
- * batch state). Each is rendered inside its own <Suspense> by the page, so the hero photo and copy
- * stay in the prerendered static shell and paint with the HTML (cacheComponents).
- */
+// Leitura dinâmica por requisição em Suspense para manter foto e texto do hero no shell estático pré-renderizado
 const readFeatured = cache(async function readFeatured() {
   await connection();
   const featured = await getFeaturedProduct(HOME_FEATURED);
@@ -52,7 +48,7 @@ export async function HeroRitualCta() {
   );
 }
 
-/** Holds the CTA's space while it streams in, so nothing shifts; no link until the product is known. */
+// Reserva a altura do CTA durante o streaming para evitar layout shift
 export function HeroRitualCtaPlaceholder() {
   return (
     <span aria-hidden="true" className={`invisible ${buttonVariants({ variant: "ritual", size: "ritual" })}`}>

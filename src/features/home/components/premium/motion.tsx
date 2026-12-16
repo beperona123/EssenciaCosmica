@@ -3,14 +3,8 @@ import { cn } from "@/lib/utils";
 import { AfterLoadGrain } from "./AfterLoadGrain";
 import "./premium.css";
 
-/**
- * Premium home motion, all CSS (premium.css) and server-rendered: no framer-motion, no hydration
- * needed, nothing in the first-load JS (storefront-home-startup-js). Scroll reveals use
- * scroll-driven animations (`animation-timeline: view()`); a browser without them, or a visitor
- * with reduced motion, simply sees the content in place.
- */
+// Animações da home 100% em CSS (premium.css) sem JS no carregamento inicial; browsers sem animation-timeline: view() exibem o conteúdo estático
 
-/** One entrance per container: fade + a short rise as it enters the viewport. */
 export function Reveal({ children, className, y = 18, delay }: { children: ReactNode; className?: string; delay?: number; y?: number }) {
   return (
     <div

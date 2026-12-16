@@ -10,15 +10,10 @@ export interface RebuyLine {
   image?: string;
 }
 
-/**
- * `checkout-order-handoff` "A cancelled order can be bought again": merges the
- * order's lines into the cart, then reserves the whole cart the way "Reservar
- * novamente" does, so a line that can't be held is lowered or removed and
- * reported (the outcome is published for the dialog on `/carrinho`).
- */
+// Mescla os itens do pedido cancelado no carrinho e re-reserva o carrinho inteiro, publicando ajustes para o diálogo em /carrinho
 export async function rebuyOrder(orderId: string, lines: readonly RebuyLine[]): Promise<ReserveAgainOutcome> {
   const cart = useCartStore.getState();
-  // The cancelled order no longer awaits payment; another pending order keeps its notice.
+  // Limpa pendingOrder apenas se for o próprio pedido cancelado, preservando outro pedido pendente
   if (cart.pendingOrder?.id === orderId) cart.clearPendingOrder();
   for (const line of lines) {
     cart.addItem({

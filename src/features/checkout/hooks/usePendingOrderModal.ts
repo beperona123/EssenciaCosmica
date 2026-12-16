@@ -13,17 +13,11 @@ import { pendingOrderFromApiOrder, pendingOrderFromConflict, type PendingOrderIn
 
 interface UsePendingOrderModalOptions {
   isAuthenticated: boolean;
-  /** The checkout has something to buy: an empty cart has nothing to conflict with. */
   hasItems: boolean;
   navigateTo: (href: string) => Promise<unknown>;
 }
 
-/**
- * `checkout-pending-order-modal`: owns the "you already have an order awaiting payment" modal of the
- * checkout. It opens on entry (the store remembers an order, the server says it is still unpaid) and
- * when a submit is refused with `PENDING_ORDER_EXISTS`; the three actions are `pay`, `cancelAndMerge`
- * and `close`.
- */
+// Controla o modal de pedido pendente na entrada do checkout e em recusas PENDING_ORDER_EXISTS
 export function usePendingOrderModal({ isAuthenticated, hasItems, navigateTo }: UsePendingOrderModalOptions) {
   const { pendingOrder, resolvePendingOrder, clearPendingOrder } = useCartStore();
   const [order, setOrder] = useState<PendingOrderInfo | null>(null);
@@ -31,7 +25,7 @@ export function usePendingOrderModal({ isAuthenticated, hasItems, navigateTo }: 
   const checkedOrderId = useRef<string | null>(null);
   const pendingOrderId = pendingOrder?.id ?? null;
 
-  // Entry: once per remembered order, so an order placed on this very page (its Pix modal is up) never re-prompts.
+  // Roda uma vez por pedido lembrado para não reabrir o modal sobre o pedido que acabou de ser criado nesta página
   useEffect(() => {
     if (!isAuthenticated || !hasItems || !pendingOrderId) return;
     if (checkedOrderId.current === pendingOrderId) return;

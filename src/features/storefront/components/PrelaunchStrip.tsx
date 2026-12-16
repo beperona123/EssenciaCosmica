@@ -4,10 +4,7 @@ import React from 'react';
 import { usePathname } from 'next/navigation';
 import { Typography } from '@/reusable/ui/typography';
 
-/**
- * Client pathname check for `PrelaunchBanner` so `/em-breve` stays hidden even
- * when the store is not launched yet, without fetching `/api/store/status`.
- */
+// Checa pathname no cliente para ocultar o aviso em /em-breve sem consultar /api/store/status
 export function PrelaunchStrip() {
   const pathname = usePathname();
   const isComingSoon = pathname === '/em-breve' || pathname?.startsWith('/em-breve/');

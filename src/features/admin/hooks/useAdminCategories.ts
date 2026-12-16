@@ -13,7 +13,6 @@ export interface AdminCategory {
   updatedAt: string;
 }
 
-/** Every category (active and inactive), or only active ones with `activeOnly`. */
 export async function fetchAdminCategories(activeOnly = false): Promise<AdminCategory[]> {
   try {
     const res = await axios.get('/api/admin/categories', activeOnly ? { params: { active: true } } : undefined);

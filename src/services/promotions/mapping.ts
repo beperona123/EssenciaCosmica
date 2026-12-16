@@ -1,10 +1,6 @@
 import type { DiscountType, PromotionTargetType } from '@/lib/constants/promotion';
 import type { EvalResult } from './promotions.types';
 
-/**
- * A row ready to be written to `OrderPromotion`. `customer-order-lifecycle`
- * feeds these into the order-creation transaction.
- */
 export interface OrderPromotionCreateInput {
   readonly orderId: string;
   readonly promotionId: string | null;
@@ -16,11 +12,7 @@ export interface OrderPromotionCreateInput {
   readonly appliedAmount: number;
 }
 
-/**
- * Turn an evaluation result into the immutable per-order snapshot rows. One row
- * per applied promotion; snapshot fields are copied verbatim so the record
- * survives later edits or deletion of the source `Promotion`.
- */
+// Copia campos de snapshot imutáveis para sobreviver a edições ou exclusão futura da Promotion original
 export function toOrderPromotionInputs(
   orderId: string,
   result: Pick<EvalResult, 'applied' | 'totalDiscount'>,

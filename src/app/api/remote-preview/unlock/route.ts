@@ -26,15 +26,9 @@ export const POST = apiHandler(async (req: NextRequest) => {
   cookieStore.set('remotePreview', token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    // 'lax', not 'strict': a 'strict' cookie is dropped by the browser for an
-    // <Image priority> preload fetch that follows a client-side route change —
-    // confirmed live through a real dev:remote tunnel session, the cookie existed
-    // in the browser's jar but was omitted from that specific request, bouncing the
-    // image itself back through the passcode gate even with a valid session. 'lax'
-    // is still sent for same-site GET subresource requests and is sufficient for a
-    // single-passcode dev-only gate (no state-changing request this protects).
+    // Usa lax em vez de strict porque o navegador omite cookie strict em preload de <Image priority> após navegação client-side
     sameSite: 'lax',
-    maxAge: 12 * 60 * 60, // 12h, matches mintRemotePreviewToken's token expiry
+    maxAge: 12 * 60 * 60, // 12h alinhado à expiração de mintRemotePreviewToken
   });
 
   return NextResponse.json({ success: true }, { status: 200 });

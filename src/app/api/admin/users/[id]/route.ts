@@ -5,13 +5,6 @@ import { NotFoundError } from '@/lib/errors';
 import { db } from '@/prisma/db';
 import { toPublicUser } from '@/features/admin/lib/publicUser';
 
-/**
- * Customer detail for support: the customer's own contact fields (never their
- * credential material — see `toPublicUser`), their addresses, and their orders
- * newest first. Unknown id → 404.
- *
- * Contract: `openspec/specs/admin-customers/spec.md`.
- */
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);
   const { id } = await context!.params;

@@ -2,10 +2,7 @@
 
 import { deferUntilAfterLoad } from '@/reusable/layout/deferUntilAfterLoad';
 
-/**
- * perf-home-startup-js: the cart drawer (drag, reservations, toasts) loads after the page load, at
- * once when it is opened first, or earlier through `preload()` on the first touch of the cart icon.
- */
+// Carrega o drawer após o load da página (ou antes via preload() ao tocar no ícone do carrinho)
 export const DeferredCartDrawer = deferUntilAfterLoad(
   () => import('./CartDrawer').then((mod) => mod.CartDrawer),
   { now: (props) => props.isOpen },

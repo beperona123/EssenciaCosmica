@@ -17,14 +17,7 @@ type GuardState =
   | { status: 'error' }
   | { status: 'ready'; categories: CategoryOption[] };
 
-/**
- * Gates product management on at least one active `Category` existing
- * (admin-products spec, "Product management requires at least one active
- * category"). With none, it shows an explanatory modal pointing to
- * `/admin/categories` and never renders its children — so the product
- * create/edit form, which would have no valid category to offer, is not shown.
- * Otherwise it hands the active categories to its children (the form's select).
- */
+// Bloqueia o formulário de produto com modal direcionando a /admin/categories quando não há nenhuma categoria ativa
 export function ActiveCategoryGuard({ children, fallback }: ActiveCategoryGuardProps) {
   const router = useRouter();
   const [state, setState] = useState<GuardState>({ status: 'loading' });
@@ -40,7 +33,7 @@ export function ActiveCategoryGuard({ children, fallback }: ActiveCategoryGuardP
   }, []);
 
   useEffect(() => {
-    // Fetching data on mount is an approved effect use.
+    // Carregamento inicial na montagem do componente
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);

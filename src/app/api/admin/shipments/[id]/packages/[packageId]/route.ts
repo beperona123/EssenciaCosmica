@@ -14,13 +14,7 @@ const overrideSchema = z.object({
 });
 const bodySchema = z.union([reassignSchema, overrideSchema]);
 
-/**
- * Reassigns a `ShipmentPackage` to a different catalog `PackagingOption`
- * (pulling its dims/weight) or accepts a manual weight/dims override
- * (clearing `packagingOptionId`) — see "Packaging review before dispatch"
- * (design D8). Either edit clears the parent shipment's
- * `packagingConfirmedAt`, requiring re-confirmation.
- */
+// Reatribui caixa do catálogo ou aplica override manual (limpa packagingOptionId) e zera packagingConfirmedAt do envio
 export const PATCH = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string; packageId: string }> }) => {
   await requireAdmin(req);
   const { id: shipmentId, packageId } = await context!.params;

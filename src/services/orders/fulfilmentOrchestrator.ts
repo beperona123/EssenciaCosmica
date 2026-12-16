@@ -5,12 +5,9 @@ import type { AdminTaskType } from '@/services/admin/admin-task.service';
 import { logError } from '@/lib/log';
 
 /**
- * Best-effort fulfilment pipeline run once an order is `PAYMENT_APPROVED` —
- * see design D4. Each step is isolated: a throw is logged and raises an
- * `AdminTask`, but never stops the remaining steps and never escapes to the
- * caller (the payment-confirmation webhook's 200, order recreation, and the
- * manual "reprocessar" action all depend on this). The NF-e is not emitted
- * here: it's requested on entry to `SEPARATING` (`nfe-at-dispatch` D1).
+ * Pipeline best-effort executado quando o pedido entra em `PAYMENT_APPROVED`.
+ * Cada etapa é isolada: falhas registram log e abrem `AdminTask`, sem interromper as demais nem propagar erro ao caller.
+ * A NF-e não é emitida aqui, mas solicitada na entrada em `SEPARATING`.
  */
 export class FulfilmentOrchestrator {
   private static async step(taskType: AdminTaskType, orderId: string, title: string, fn: () => Promise<unknown>): Promise<void> {

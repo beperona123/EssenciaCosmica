@@ -7,7 +7,7 @@ const AUTH_TAG_BYTE_LENGTH = 16;
 const AES_KEY_BYTE_LENGTH = 32;
 const KEY_VERSION_PATTERN = /^[a-zA-Z0-9._-]+$/;
 
-/** Metadata key stored on S3/R2 objects to identify which keyring entry encrypted the payload. */
+// Metadado salvo no objeto S3/R2 indicando qual versão do keyring cifrou o payload
 export const FISCAL_KEY_VERSION_METADATA = 'key-version';
 
 export interface FiscalKeyring {
@@ -21,11 +21,7 @@ export interface EncryptedFiscalDocument {
   readonly iv: Buffer;
 }
 
-/**
- * Parses `FISCAL_DOCS_ENCRYPTION_KEYS` (`v1:<base64>,v2:<base64>,...`).
- * The last entry is the active (newest) encryption key; all listed versions
- * remain available for decryption during and after key rotation.
- */
+// A última entrada de FISCAL_DOCS_ENCRYPTION_KEYS é a chave ativa para cifrar; todas permanecem válidas para decifrar na rotação
 export function parseFiscalEncryptionKeys(raw: string): FiscalKeyring {
   const entries = raw
     .split(',')
@@ -79,11 +75,7 @@ export function parseFiscalEncryptionKeys(raw: string): FiscalKeyring {
   return { activeVersion, keysByVersion };
 }
 
-/**
- * Encrypts a fiscal document buffer using AES-256-GCM under the newest key in
- * `rawKeys`, generating a fresh 12-byte random IV per call and binding
- * `keyVersion` as authenticated additional data (AAD).
- */
+// Cifra com AES-256-GCM usando a chave mais recente, IV aleatório de 12 bytes e keyVersion como AAD
 export function encryptFiscalDoc(plaintext: Buffer, rawKeys: string): EncryptedFiscalDocument {
   const { activeVersion, keysByVersion } = parseFiscalEncryptionKeys(rawKeys);
   const key = keysByVersion.get(activeVersion);
@@ -103,11 +95,7 @@ export function encryptFiscalDoc(plaintext: Buffer, rawKeys: string): EncryptedF
   return { body, keyVersion: activeVersion, iv };
 }
 
-/**
- * Decrypts a fiscal document envelope produced by `encryptFiscalDoc` using the
- * matching `keyVersion` from `rawKeys`. Fails closed with `InfrastructureError`
- * on unknown key version, malformed envelope, or GCM authentication failure.
- */
+// Falha fechado com InfrastructureError se a versão da chave não existir, o envelope for inválido ou a tag GCM falhar
 export function decryptFiscalDoc(payload: Buffer, keyVersion: string, rawKeys: string): Buffer {
   const normalizedVersion = keyVersion.trim();
   if (!normalizedVersion) {

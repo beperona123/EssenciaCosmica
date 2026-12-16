@@ -8,10 +8,7 @@ import { ShipmentService, buildShipmentEventDedupeKey } from '@/services/shippin
 
 const tagSchema = z.object({ name: z.string().nullish(), value: z.string().nullish() });
 
-/**
- * The envelope SuperFrete really sends (captured from the sandbox, 2026-11-24): the event name is in
- * `event`, and `data.tags` is an index-keyed object whose `order_id` entry carries our order id in `value`.
- */
+// Envelope real da SuperFrete: nome do evento em event e id do pedido em data.tags[*].value para a tag order_id
 const webhookSchema = z.object({
   event: z.string().min(1),
   data: z.object({
@@ -39,13 +36,12 @@ function timingSafeEqualStrings(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-/** Our order id: the `value` of the `order_id` tag, as sent to `/cart` (`ShipmentService.buyLabel`). */
 function pickOrderId(data: WebhookData): string | null {
   const tag = Object.values(data.tags ?? {}).find((t) => t.name === 'order_id' && t.value);
   return tag?.value ?? null;
 }
 
-/** Acknowledges an event nothing can be done with; the log carries no payload values beyond the event name and the provider's order id. */
+// Loga apenas o nome do evento e o id externo sem vazar outros valores do payload
 function ignore(reason: string) {
   logWarn('webhooks/superfrete', `Event ignored: ${reason}`);
   return NextResponse.json({ ignored: true }, { status: 200 });

@@ -7,7 +7,6 @@ export interface AdminProduct {
   id: string;
   name: string;
   categoryId: string;
-  /** The related `Category.name` — the list endpoint flattens it to a display string. */
   category: string;
   subtitle: string | null;
   description: string;

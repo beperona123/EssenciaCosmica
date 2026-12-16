@@ -35,12 +35,7 @@ export const PATCH = apiHandler(async (req: NextRequest, context?: Params) => {
   return NextResponse.json({ data: updated }, { status: 200 });
 });
 
-/**
- * Removes ("deactivates") a product fit override. `PackagingOptionProduct`
- * has no `isActive` flag — unlike a box, an override is just an exception
- * row, so retiring it means deleting it and letting the volume heuristic
- * decide again.
- */
+// Overrides não têm isActive: remover a linha devolve a decisão à heurística de volume
 export const DELETE = apiHandler(async (req: NextRequest, context?: Params) => {
   await requireAdmin(req);
   const { id: packagingOptionId, overrideId } = await context!.params;

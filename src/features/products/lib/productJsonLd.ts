@@ -6,7 +6,6 @@ const AVAILABILITY: Record<SaleState, string> = {
   OUT_OF_STOCK: 'https://schema.org/OutOfStock',
 };
 
-/** schema.org Product for search engines (price, availability). `url` is the canonical page URL. */
 export function buildProductJsonLd(product: StorefrontProductDetail, url: string | undefined) {
   const images = product.media.galleryImages.length > 0 ? product.media.galleryImages : [product.media.cardImage].filter((src): src is string => Boolean(src));
   return {
@@ -14,7 +13,7 @@ export function buildProductJsonLd(product: StorefrontProductDetail, url: string
     '@type': 'Product',
     name: product.name,
     description: product.description,
-    // Stored media URLs are site-relative; JSON-LD gets no metadataBase, so resolve them against the page URL.
+    // JSON-LD não recebe metadataBase do Next; resolve URLs relativas de mídia contra a URL canônica da página
     image: url ? images.map((src) => new URL(src, url).href) : images,
     brand: { '@type': 'Brand', name: 'Essência Cósmica' },
     ...(url ? { url } : {}),
@@ -30,7 +29,7 @@ export function buildProductJsonLd(product: StorefrontProductDetail, url: string
   };
 }
 
-/** JSON for an inline <script>: `<` is escaped so no value can close the tag. */
+// Escapa '<' para impedir fechamento prematuro da tag <script> em JSON-LD inline
 export function serializeJsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }

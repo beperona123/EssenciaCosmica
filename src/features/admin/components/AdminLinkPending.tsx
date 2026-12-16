@@ -5,12 +5,7 @@ import { useLinkStatus } from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { Typography } from '@/reusable/ui/typography';
 
-/**
- * Pending feedback for an admin link (admin-layout-legibility AD2). Render it
- * inside a `<Link>`: a client page behind a slow RSC request never mounts a
- * route-level `loading.tsx` (the router keeps the old page until the response
- * lands), so the clicked link has to show that the navigation is under way.
- */
+// Feedback imediato dentro de <Link> porque rotas cliente atrás de RSC lento não montam loading.tsx até a resposta chegar
 export function AdminLinkPending() {
   const { pending } = useLinkStatus();
   if (!pending) return null;

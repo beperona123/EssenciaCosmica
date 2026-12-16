@@ -1,6 +1,3 @@
-/**
- * Generates a RFC 4122 UUID v4 suitable for `Idempotency-Key` headers.
- */
 export function generateIdempotencyKey(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
     return globalThis.crypto.randomUUID();

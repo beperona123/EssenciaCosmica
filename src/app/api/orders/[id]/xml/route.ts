@@ -3,11 +3,7 @@ import { apiHandler } from '@/lib/apiHandler';
 import { requireAuth } from '@/lib/authGuard';
 import { FiscalService } from '@/services/fiscal/fiscal.service';
 
-/**
- * Streams the decrypted NF-e XML to the customer who owns the order
- * (`nfe-authorized-emails-buyer` / `fiscal-docs-envelope-encryption`),
- * returning 404 for another user's order.
- */
+// Faz streaming do XML da NF-e decifrado apenas ao dono do pedido (404 para outros usuários)
 export const GET = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   const { userId } = await requireAuth(req);
   const { id } = await context!.params;

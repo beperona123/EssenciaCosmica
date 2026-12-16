@@ -7,10 +7,6 @@ import { Input } from '@/reusable/ui/input';
 import { EditableSection } from '@/reusable/ui/EditableSection';
 import { EditableFieldItem, EditableInput, EditablePhoneInput } from '@/reusable/ui/EditableField';
 
-/**
- * `/perfil`'s view/edit pattern (`profile-field-edit-state`): the section in
- * view, "Editar" to lift it into edit, plus both input variants side by side.
- */
 export function EditableSectionPreview() {
   const [isEditing, setIsEditing] = useState(false);
   const form = useForm({ defaultValues: { firstName: 'Marina', phone: '(11) 91234-5678' } });

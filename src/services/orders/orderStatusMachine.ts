@@ -40,8 +40,6 @@ export function canTransition(from: OrderStatus, to: OrderStatus, actor: Actor):
 }
 
 export function assertCanTransition(from: OrderStatus, to: OrderStatus, actor: Actor): void {
-  // First, check if this target status is EVER settable by this actor.
-  // We can derive all possible targets for this actor across all statuses.
   const allEdgesForActor = Object.values(TRANSITIONS).flatMap((edges) =>
     edges.filter((edge) => edge.actors.includes(actor))
   );

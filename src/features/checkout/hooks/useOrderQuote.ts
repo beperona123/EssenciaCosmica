@@ -18,11 +18,10 @@ export interface QuotedPromotion {
 
 export type CouponRejectionReason = 'MINIMUM_SUBTOTAL' | 'MINIMUM_QUANTITY' | 'USAGE_LIMIT' | 'EXPIRED';
 
-/** A typed coupon the server knows but does not apply, and why. */
 export interface QuotedRejection {
   code: string;
   reason: CouponRejectionReason;
-  /** The unmet amount / quantity / limit; `null` for an expired coupon. */
+  // Limite não atingido (valor, quantidade ou usos); null quando expirado
   threshold: number | null;
 }
 
@@ -36,25 +35,18 @@ export interface Quote {
   rejected: QuotedRejection[];
   discount: number;
   total: number;
-  /** The unit price the server charges per product. */
   lines?: QuotedLine[];
 }
 
-/**
- * The checkout's server quote (`POST /api/orders/quote`): subtotal, freight
- * options, coupons and total. Shared by the Entrega section and the order
- * summary so both show the same selection.
- */
+// Cotação compartilhada entre Entrega e OrderSummary para manter opções de frete, cupons e total sincronizados
 export function useOrderQuote(isAuthenticated: boolean) {
   const { items, selectedAddressId } = useCartStore();
   const [couponCodes, setCouponCodes] = useState<string[]>([]);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [isQuoting, setIsQuoting] = useState(false);
-  // The automatic quote (address/cart change or retry) failed: payment stays
-  // off and the summary offers "Tentar de novo" instead of a stale price.
+  // Quando a cotação automática falha, desabilita pagamento e oferece retentativa sem exibir preço obsoleto
   const [quoteFailed, setQuoteFailed] = useState(false);
-  // Why a typed coupon is not applied (shown in a dialog until dismissed).
   const [couponNotices, setCouponNotices] = useState<QuotedRejection[]>([]);
   const { pending: isApplyingCoupon, run: runApplyCoupon } = useAsyncGuard();
   const requestSeq = useRef(0);
@@ -75,7 +67,7 @@ export function useOrderQuote(isAuthenticated: boolean) {
           lines: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
           shippingServiceId,
         });
-        if (seq !== requestSeq.current) return { superseded: true }; // a newer request owns the state
+        if (seq !== requestSeq.current) return { superseded: true };
         return { quote: res.data.data as Quote };
       } catch {
         return seq === requestSeq.current ? { failed: true } : { superseded: true };
@@ -94,8 +86,7 @@ export function useOrderQuote(isAuthenticated: boolean) {
     [requestQuote],
   );
 
-  // A quote that owns the state may reject coupons the buyer had applied
-  // (the cart no longer meets them): drop those codes and tell why.
+  // Remove cupons que deixaram de atender às condições após mudança no carrinho e informa o motivo
   const dropRejectedCodes = useCallback((rejected: readonly QuotedRejection[]) => {
     if (rejected.length === 0) return;
     const dropped = new Set(rejected.map((r) => r.code.toLowerCase()));
@@ -127,8 +118,7 @@ export function useOrderQuote(isAuthenticated: boolean) {
 
   useEffect(() => {
     if (!canQuote) {
-      // Resetting derived state when the inputs stop being quotable is an
-      // approved effect use (synchronizing with props, not with an event).
+      // Limpa estado derivado quando os inputs deixam de ser cotáveis
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setQuote(null);
       setSelectedServiceId(null);
@@ -136,13 +126,11 @@ export function useOrderQuote(isAuthenticated: boolean) {
       return;
     }
     void refreshQuote(couponCodes, selectedServiceId ?? undefined);
-    // couponCodes/selectedServiceId are intentionally excluded — coupon and
-    // shipping-selection handlers each manage their own quote round-trip.
+    // Exclui couponCodes e selectedServiceId porque seus handlers controlam as próprias cotações
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canQuote, selectedAddressId, items]);
 
-  // Single-fire: a second activation before the quote request resolves is a
-  // no-op, so one click / Enter = one `/api/orders/quote`. Resolves `true` when applied.
+  // Disparo único: ignora cliques/Enter concorrentes enquanto a cotação do cupom está em voo
   const applyCoupon = (rawCode: string) =>
     runApplyCoupon(async () => {
       const code = rawCode.trim();
@@ -187,8 +175,7 @@ export function useOrderQuote(isAuthenticated: boolean) {
 
   const retryQuote = () => refreshQuote(couponCodes, selectedServiceId ?? undefined);
 
-  // The server refused an order because the price moved and sent the fresh
-  // quote: it replaces the one on screen (and wins over a quote in flight).
+  // Adota a cotação atualizada de 409 PRICE_CHANGED e invalida qualquer cotação anterior em voo
   const adoptQuote = (fresh: Quote) => {
     requestSeq.current += 1;
     setIsQuoting(false);

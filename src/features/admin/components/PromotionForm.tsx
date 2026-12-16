@@ -88,7 +88,6 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 max-w-2xl">
 
-        {/* Identificação */}
         <div>
           <SectionHeader>Identificação</SectionHeader>
           <div className="space-y-4">
@@ -100,8 +99,7 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
               </FormItem>
             )} />
 
-            {/* Aplicação */}
-            <FormField control={form.control} name="isAutomatic" render={({ field }) => (
+                <FormField control={form.control} name="isAutomatic" render={({ field }) => (
               <FormItem>
                 <FormLabel className="text-umber">Aplicação</FormLabel>
                 <div className="flex gap-4 mt-1">
@@ -140,7 +138,6 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
           </div>
         </div>
 
-        {/* Desconto */}
         <div>
           <SectionHeader>Desconto</SectionHeader>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -174,7 +171,6 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
           </div>
         </div>
 
-        {/* Target */}
         <div>
           <SectionHeader>Alvo</SectionHeader>
           <div className="space-y-4">
@@ -213,7 +209,6 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
           </div>
         </div>
 
-        {/* Condições */}
         <div>
           <SectionHeader>Condições (opcional)</SectionHeader>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -234,7 +229,6 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
           </div>
         </div>
 
-        {/* Limites de uso */}
         <div>
           <SectionHeader>Limites de uso (opcional)</SectionHeader>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -273,7 +267,6 @@ export function PromotionForm({ initialData, products, onSubmit, isLoading = fal
           </div>
         </div>
 
-        {/* Vigência */}
         <div>
           <SectionHeader>Vigência</SectionHeader>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

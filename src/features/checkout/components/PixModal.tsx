@@ -4,39 +4,20 @@ import { Button } from '@/reusable/ui/button';
 import { PixPaymentPanel, PixPanelPhase, pixPanelTitle } from './PixPaymentPanel';
 
 interface PixModalProps {
-  /** The order being paid. The modal is open exactly when this is set. */
   orderId: string | null;
-  /**
-   * `new`: just placed from the cart. `resume`: reopened for an order still
-   * awaiting payment, which shows the same charge (pix-payment-screen
-   * "Reopening an unpaid order shows the same payment").
-   */
+  // new: pedido recém-criado; resume: reabertura de pedido ainda pendente exibindo a mesma cobrança
   mode?: 'new' | 'resume';
-  /**
-   * Closes the modal: "Fechar e pagar depois", Escape or a backdrop click
-   * (immediately, no confirmation step — the order page states the deadline),
-   * or a failed charge.
-   */
   onClose: () => void;
-  /** "Fazer novo pedido" on an expired charge. Defaults to `onClose`. */
   onNewOrder?: () => void;
-  /**
-   * Called once, after the "Pagamento confirmado" moment, when the order is
-   * confirmed paid. Defaults to `onClose`.
-   */
   onConfirmed?: (orderId: string) => void;
-  /** True while closing to pay later triggers navigation to the order page. */
   isClosing?: boolean;
 }
 
-/** The checkout's Pix payment: `PixPaymentPanel` in the store's feedback modal. */
 export function PixModal({ orderId, mode = 'new', onClose, onNewOrder, onConfirmed, isClosing = false }: PixModalProps) {
   const [phase, setPhase] = useState<PixPanelPhase>('loading');
   const newOrder = onNewOrder ?? onClose;
 
-  // Escape / backdrop: during the confirmation moment or pending close it does
-  // nothing; once expired it means "Fazer novo pedido"; otherwise it leaves like
-  // "Fechar e pagar depois".
+  // Ignora Escape/backdrop durante confirmação ou fechamento; após expirar aciona novo pedido
   const handleDismiss = () => {
     if (phase === 'confirmed' || isClosing) return;
     if (phase === 'expired') {
@@ -51,7 +32,7 @@ export function PixModal({ orderId, mode = 'new', onClose, onNewOrder, onConfirm
       <div className="flex flex-col items-center justify-center mt-2 w-full">
         {orderId && (
           <PixPaymentPanel
-            // A new order starts from a clean panel.
+            // Força remontagem limpa do painel ao trocar de pedido
             key={orderId}
             orderId={orderId}
             mode={mode}

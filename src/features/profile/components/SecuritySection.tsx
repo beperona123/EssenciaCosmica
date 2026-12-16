@@ -23,7 +23,6 @@ import {
 
 import { changePasswordAction, verifyCurrentPasswordAction } from '@/actions/profileActions';
 
-// S3: the profile's inputs read as transparent on the paper, not white boxes.
 const FIELD_CLASS = 'bg-transparent backdrop-blur-none';
 
 export function SecuritySection() {
@@ -63,11 +62,10 @@ export function SecuritySection() {
     newPasswordForm.reset();
   }, [currentPasswordForm, newPasswordForm]);
 
-  // S1: the section is a cached route; when the buyer switches to another
-  // section it is hidden (effects clean up) and must come back at step 1.
+  // Rota em cache: ao sair e voltar para a seção, reinicia no passo 1 via cleanup do layoutEffect
   useLayoutEffect(() => resetFlow, [resetFlow]);
 
-  // S1: check the current password before step 2, so a wrong one stays here.
+  // Valida a senha atual antes do passo 2 para manter o usuário no passo 1 se errar
   const onCurrentPasswordSubmit = (data: { currentPassword: string }) =>
     runVerify(async () => {
       const res = await verifyCurrentPasswordAction(data.currentPassword);
@@ -88,8 +86,7 @@ export function SecuritySection() {
       cancelText: 'Cancelar',
       destructive: true,
       onCancel: () => setModalState(prev => ({ ...prev, isOpen: false })),
-      // The guard drops a second click of a double-click: the first already
-      // changed the password, and resending the old one would report it wrong.
+      // Bloqueia duplo clique porque o primeiro já altera a senha e o segundo acusaria senha atual incorreta
       onConfirm: () => runChange(async () => {
         setModalState(prev => ({ ...prev, isOpen: false }));
         const res = await changePasswordAction(oldPassword, data.password);

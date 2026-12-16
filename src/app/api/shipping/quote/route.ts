@@ -19,14 +19,7 @@ const shippingQuoteSchema = z.object({
   lines: z.array(lineSchema).min(1),
 });
 
-/**
- * Pre-auth freight estimate for the cart page: no session required, nothing
- * persisted. Round 2 (session-authenticated checkout) uses
- * `POST /api/orders/quote` instead, which prices against the buyer's own
- * address and applied coupons. Rate-limited per IP since it needs no login.
- *
- * Contract: `checkout-shipping-quote`.
- */
+// Estimativa de frete sem login para o carrinho (sem persistência e com rate limit por IP); checkout autenticado usa POST /api/orders/quote
 export const POST = apiHandler(async (req: NextRequest) => {
   await RateLimiter.check({
     prefix: 'shipping_quote',
@@ -36,7 +29,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
   });
 
   const body = await req.json();
-  // Before any batch read or carrier call; this route takes no coupons.
+  // Valida limites antes de qualquer leitura de lote ou chamada à transportadora
   assertCheckoutInputBounds(body, { coupons: false });
   const parsed = shippingQuoteSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError(parsed.error.issues[0]?.message ?? 'Dados inválidos');

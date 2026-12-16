@@ -106,13 +106,11 @@ interface SidebarBodyProps {
   onLogout: () => void;
 }
 
-/** Brand, links and "Sair": shared by the fixed desktop column and the mobile drawer. */
 function SidebarBody({ onNavigate, onLogout }: SidebarBodyProps) {
   const pathname = usePathname();
 
   return (
     <>
-      {/* Brand */}
       <div className="px-6 py-5 border-b border-outline">
         <Typography variant="h3" color="light-bg" className="font-headline text-umber">
           Essência Cósmica
@@ -127,7 +125,6 @@ function SidebarBody({ onNavigate, onLogout }: SidebarBodyProps) {
         </Typography>
       </div>
 
-      {/* Dashboard */}
       <div className="px-3 pt-4 pb-2">
         <Link
           href="/admin"
@@ -144,7 +141,6 @@ function SidebarBody({ onNavigate, onLogout }: SidebarBodyProps) {
         </Link>
       </div>
 
-      {/* Sections */}
       <div className="flex-1 overflow-y-auto px-3 space-y-4 pb-4">
         {NAV_SECTIONS.map((section) => (
           <div key={section.header}>
@@ -164,7 +160,6 @@ function SidebarBody({ onNavigate, onLogout }: SidebarBodyProps) {
         ))}
       </div>
 
-      {/* Logout */}
       <div className="px-3 py-4 border-t border-outline">
         <button
           onClick={onLogout}
@@ -186,8 +181,7 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 export function AdminSidebar() {
   const router = useRouter();
   const pathname = usePathname();
-  // Any navigation (link tap, back button, redirect) closes the drawer. The path is
-  // adjusted during render so a stale drawer never paints, nor reopens on return.
+  // Fecha o drawer durante o render ao trocar de rota para nunca pintar um drawer obsoleto nem reabrir ao voltar
   const [isOpen, setIsOpen] = React.useState(false);
   const [lastPathname, setLastPathname] = React.useState(pathname);
   if (lastPathname !== pathname) {
@@ -196,7 +190,7 @@ export function AdminSidebar() {
   }
   const menuButtonRef = React.useRef<HTMLButtonElement>(null);
 
-  // Growing past `lg` hides the drawer; close it so the modal lock is released.
+  // Fecha o drawer ao ultrapassar lg para liberar o lock de modal do Dialog
   React.useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
     const query = window.matchMedia(DESKTOP_QUERY);
@@ -220,7 +214,6 @@ export function AdminSidebar() {
 
   return (
     <>
-      {/* Mobile top bar: below lg the navigation lives in a drawer. */}
       <header className="lg:hidden sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-outline bg-surface px-3">
         <button
           ref={menuButtonRef}

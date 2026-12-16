@@ -1,14 +1,6 @@
 import React from 'react';
 
-/**
- * Action bar of an admin form. Below `md` it is pinned to the bottom of the screen so the
- * save button is always reachable on a phone; from `md` it is a plain row under the form.
- * `admin-touch.css` pads the end of `<main>` on a page that has a bar, so the bar never
- * covers the last field or the cards under the form. `z-20` keeps it over the page
- * content and under the mobile drawer (z-50) and the dialogs (z-100). `fixed` rather than
- * `sticky`: `<main>` is an `overflow-auto` container that never scrolls, so a sticky bar
- * would stay glued to the end of the form.
- */
+// Usa fixed (não sticky) abaixo de md porque <main> é overflow-auto; z-20 fica abaixo do drawer (z-50) e diálogos (z-100)
 export function AdminFormActions({ children }: { children: React.ReactNode }) {
   return (
     <div

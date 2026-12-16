@@ -4,7 +4,7 @@ import { AuthorizationError, ConflictError, ExternalServiceError, NotFoundError 
 import { isSandboxTier, publicAppUrl } from '@/lib/env';
 import { buildSuperFreteWebhookEvent, signSuperFreteWebhookBody } from './devShipmentSimulator';
 
-/** The carrier steps after a sandbox label exists: SuperFrete's sandbox never moves a label past `generated`. */
+// O sandbox da SuperFrete não avança etiquetas após generated, então simulamos posted e delivered
 const STEPS = ['order.posted', 'order.delivered'] as const;
 const TERMINAL_REFUSED = new Set(['CANCELLED', 'EXPIRED', 'RETURNED']);
 const MINUTE_MS = 60_000;
@@ -24,7 +24,6 @@ function toDate(value: unknown): Date | null {
   return null;
 }
 
-/** The webhook acknowledges an event it could not match with `{ ignored: true }` (200). */
 function wasIgnored(body: string): boolean {
   const parsed = z.object({ ignored: z.literal(true) }).safeParse(safeJson(body));
   return parsed.success;
@@ -41,12 +40,9 @@ function safeJson(body: string): unknown {
 }
 
 /**
- * Sandbox stand-in for the carrier moving a real sandbox label (`fix-staging-journey-real-providers` D3a).
- * It signs `order.posted` and `order.delivered` with the server's own `SUPERFRETE_WEBHOOK_SECRET` and
- * posts them, in order, to the app's public `/api/webhooks/superfrete`; it never changes the shipment
- * itself, exactly like `POST /api/orders/[id]/pix/simulate`. Event timestamps derive from the
- * shipment, so a repeated call sends byte-identical events and the webhook's dedupe key absorbs them.
- * Always refused in production.
+ * Simula em sandbox a progressão de rastreio assinando `order.posted` e `order.delivered`
+ * com `SUPERFRETE_WEBHOOK_SECRET` e enviando ao webhook público `/api/webhooks/superfrete`.
+ * Timestamps derivam do envio para chamadas repetidas serem absorvidas pela deduplicação; recusado em produção.
  */
 export class SandboxTrackingService {
   static async simulate(shipmentId: string): Promise<SandboxTrackingResult> {

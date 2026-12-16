@@ -34,19 +34,14 @@ const digits = (value: unknown) => String(value ?? '').replace(/\D/g, '');
 
 export interface CepAutofill {
   status: CepLookupStatus;
-  /** Short status line for under the CEP field, when there's something to say. */
   hint: string | null;
-  /** Wraps a submit handler: refuses while the CEP is known not to exist. */
+  // Bloqueia envio enquanto o CEP atual for comprovadamente inexistente
   guardSubmit: <A extends unknown[]>(handler: (...args: A) => unknown) => (...args: A) => unknown;
 }
 
 /**
- * Suggests an address from its CEP (`address-cep-suggest-not-lock`). When the
- * 8th digit lands it looks the CEP up, fills street, neighbourhood, city and
- * UF as an editable suggestion and moves focus to the number. A complete
- * address already there when the form opens (editing a saved one) is only
- * verified: nothing is overwritten. A CEP that arrives alone
- * (carried over from the cart) is filled in like a typed one.
+ * Sugere endereço a partir do CEP sem travar edição.
+ * Ao editar um endereço salvo já completo apenas verifica sem sobrescrever; quando só o CEP chega (ex.: do carrinho), preenche como se fosse digitado.
  */
 export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>(
   form: UseFormReturn<T, C, TT>,
@@ -56,7 +51,7 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
   const cep = useWatch({ control: form.control, name: names.cep as Path<T> });
   const lastLooked = useRef<string | null>(null);
   const firstRun = useRef(true);
-  // The form object is stable per form; the names object is not, so pin it.
+  // Fixa names em ref porque o objeto não é referencialmente estável entre renders
   const fields = useRef(names);
 
   const set = useCallback(
@@ -64,11 +59,9 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
       form.setValue(name as Path<T>, value as PathValue<T, Path<T>>, { shouldDirty: true, shouldValidate }),
     [form],
   );
-  // What the last lookup wrote into street/neighbourhood, so a later lookup
-  // can replace its own values without wiping what the buyer typed.
+  // Registra valores preenchidos automaticamente para sobrescrever apenas o que veio da busca anterior, preservando edição manual
   const autofilled = useRef<Record<string, string>>({});
-  // Whether the current "not found" came from a CEP the buyer entered — the
-  // only kind that blocks saving.
+  // Só bloqueia o envio quando o not found veio de um CEP digitado pelo comprador
   const notFoundBlocks = useRef(false);
 
   useEffect(() => {
@@ -88,8 +81,7 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
     if (value === lastLooked.current) return;
     lastLooked.current = value;
 
-    // An address that arrives complete (editing a saved one) is only checked;
-    // a CEP that arrives alone (from the cart's freight estimate) is filled in.
+    // Endereço já completo (edição) apenas verifica; CEP isolado (vindo do carrinho) preenche os campos
     const initial = form.getValues();
     const verifyOnly = isFirstRun && Boolean(initial[n.city]) && Boolean(initial[n.state]);
 
@@ -97,8 +89,7 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
     void lookup(String(cep)).then((outcome) => {
       if (!outcome) return;
       if (outcome.status === 'not_found') {
-        // A saved CEP the providers no longer find doesn't block other edits:
-        // the server only re-checks a CEP, city or UF that changes.
+        // CEP salvo não encontrado não bloqueia outras edições porque o servidor só revalida CEP/cidade/UF alterados
         if (verifyOnly) return;
         notFoundBlocks.current = true;
         form.setError(n.cep as Path<T>, { type: 'cep', message: CEP_NOT_FOUND_MESSAGE });
@@ -114,13 +105,12 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
         const matches =
           normalizePlace(String(values[n.city] ?? '')) === normalizePlace(address.city) &&
           savedState.toUpperCase() === address.state;
-        // An old form allowed "sp": the selector only knows "SP".
+        // Normaliza UFs antigas em minúscula ("sp" -> "SP") para bater com o seletor
         if (matches && savedState !== address.state) set(n.state, address.state);
         return;
       }
 
-      // A CEP covering a whole city has no street or neighbourhood: keep what
-      // the buyer typed, and only clear what an earlier lookup filled in.
+      // CEP genérico de cidade vem sem rua/bairro: preserva o que o comprador digitou e limpa só valores preenchidos pela busca anterior
       for (const [name, found] of [[n.street, address.street], [n.neighborhood, address.neighborhood]]) {
         if (found) {
           set(name, found);
@@ -136,9 +126,7 @@ export function useCepAutofill<T extends FieldValues, C, TT extends FieldValues>
     });
   }, [cep, form, lookup, reset, set]);
 
-  // A submit re-runs the schema, which replaces every error — including the
-  // lookup's "not found", which no schema knows about. Put it back after each
-  // attempt, valid or not.
+  // Reaplica o erro de CEP inexistente após cada tentativa porque o schema do submit sobrescreve todos os erros do formulário
   const { submitCount } = form.formState;
   useEffect(() => {
     if (submitCount > 0 && status === 'not_found' && notFoundBlocks.current) {

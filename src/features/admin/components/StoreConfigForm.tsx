@@ -29,7 +29,6 @@ const UF_REGEX = /^[A-Za-z]{2}$/;
 const SERVICE_IDS_REGEX = /^\d+(,\d+)*$/;
 
 export const storeConfigSchema = z.object({
-  // Fiscal
   cnpj: z.string().regex(CNPJ_REGEX, 'CNPJ inválido (14 dígitos ou 00.000.000/0000-00)'),
   razaoSocial: z.string().min(1, 'Razão social é obrigatória'),
   nomeFantasia: z.string().optional(),
@@ -44,20 +43,16 @@ export const storeConfigSchema = z.object({
   cep: z.string().regex(CEP_REGEX, 'CEP inválido (8 dígitos)'),
   uf: z.string().regex(UF_REGEX, 'UF inválida (2 letras)'),
   nfeSerie: z.coerce.number().int().positive('Série deve ser maior que 0'),
-  // Transportadora
   superFreteFromCep: z.string().regex(CEP_REGEX, 'CEP inválido (8 dígitos)'),
   superFretePlatformName: z.string(),
   superFreteContactEmail: z.string().email('E-mail inválido'),
   defaultServiceIds: z.string().regex(SERVICE_IDS_REGEX, 'Lista de serviços inválida (ex: 1,2,17)'),
   insuranceDefaultEnabled: z.boolean(),
-  // Notificações
   adminNotificationEmail: z.string().email('E-mail inválido').optional().or(z.literal('')),
-  // Redes Sociais / Contato
   whatsappUrl: z.string().url('URL inválida').optional().or(z.literal('')),
   instagramUrl: z.string().url('URL inválida').optional().or(z.literal('')),
   tiktokUrl: z.string().url('URL inválida').optional().or(z.literal('')),
   contactEmail: z.string().email('E-mail inválido').optional().or(z.literal('')),
-  // Ajustes
   packingFillFactor: z.coerce.number().min(1, 'Fator de ocupação deve ser maior ou igual a 1'),
   packingMaxBoxes: z.coerce.number().int().min(1, 'Máximo de caixas deve ser maior ou igual a 1'),
   walletLowBalanceThreshold: z.string().optional(),
@@ -123,7 +118,6 @@ export function StoreConfigForm({
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-10 max-w-3xl">
-        {/* Fiscal */}
         <section className="space-y-5">
           <Typography as="h3" variant="h3" color="light-bg" className="text-umber">Fiscal</Typography>
 
@@ -340,7 +334,6 @@ export function StoreConfigForm({
           </div>
         </section>
 
-        {/* Transportadora */}
         <section className="space-y-5">
           <Typography as="h3" variant="h3" color="light-bg" className="text-umber">Transportadora</Typography>
 
@@ -424,7 +417,6 @@ export function StoreConfigForm({
           </div>
         </section>
 
-        {/* Notificações */}
         <section className="space-y-5">
           <Typography as="h3" variant="h3" color="light-bg" className="text-umber">Notificações</Typography>
 
@@ -445,7 +437,6 @@ export function StoreConfigForm({
           </div>
         </section>
 
-        {/* Redes Sociais / Contato */}
         <section className="space-y-5">
           <Typography as="h3" variant="h3" color="light-bg" className="text-umber">Redes Sociais / Contato</Typography>
 
@@ -508,7 +499,6 @@ export function StoreConfigForm({
           </div>
         </section>
 
-        {/* Ajustes */}
         <section className="space-y-5">
           <Typography as="h3" variant="h3" color="light-bg" className="text-umber">Ajustes</Typography>
 

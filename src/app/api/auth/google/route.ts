@@ -12,23 +12,14 @@ import {
 } from '@/lib/auth/googleOAuthState';
 import { safeReturnTo } from '@/lib/auth/returnTo';
 
-/**
- * Starts "Continuar com o Google" — one action that signs in, or creates the
- * account on first use (`google-sign-in-feedback` D1). A one-time `state`,
- * also stored in a short-lived cookie, binds the round trip to this browser
- * (D2, RFC 6749 §10.12). `prompt=select_account` shows Google's account
- * chooser instead of forcing the consent screen every time (D4). A
- * `?returnTo=` is remembered for the callback (auth "Login returns to the page
- * that required it").
- */
+// Inicia login/cadastro via Google com state de uso único em cookie (RFC 6749 §10.12) e prompt=select_account
 export const GET = apiHandler(async (req: NextRequest) => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   if (!clientId) {
     throw new InfrastructureError('Google Client ID não configurado');
   }
 
-  // Google returns to the configured app host, so the state cookie must be set
-  // there too: a visitor on another host (www vs apex) is sent there first.
+  // Redireciona para o host canônico antes de gravar o cookie de state (Google retorna apenas ao host configurado)
   const configuredAppUrl = publicAppUrl();
   const appUrl = new URL(configuredAppUrl);
   const requestHost = req.headers.get('x-forwarded-host') ?? req.headers.get('host');

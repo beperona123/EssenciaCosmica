@@ -31,12 +31,6 @@ export const EMPTY_CORRECTED_ADDRESS: CorrectedAddressForm = {
 
 const FIELD = 'border-umber text-umber';
 
-/**
- * The admin's corrected delivery address when re-creating an order
- * (`order-recreation`). Typing a CEP fills the rest from the lookup
- * (`address-cep-autofill`), and the UF comes only from the 27. The server
- * re-checks the CEP on submit.
- */
 export function CorrectedAddressFields({
   value,
   onChange,
@@ -46,7 +40,7 @@ export function CorrectedAddressFields({
 }) {
   const { status, lookup } = useCepLookup();
   const lastLooked = useRef<string | null>(null);
-  // Latest value/onChange for the async fill, without re-running the effect.
+  // Mantém value e onChange atuais em ref para o preenchimento assíncrono sem reexecutar o efeito
   const latest = useRef({ value, onChange });
   useEffect(() => {
     latest.current = { value, onChange };
@@ -67,7 +61,7 @@ export function CorrectedAddressFields({
       const current = latest.current.value;
       latest.current.onChange({
         ...current,
-        // A CEP covering a whole city has no street or district: keep what the admin typed.
+        // CEP genérico de cidade vem sem rua/bairro: preserva o que o admin digitou
         street: address.street || current.street,
         district: address.neighborhood || current.district,
         city: address.city,

@@ -23,20 +23,16 @@ export interface TransactionalEmail {
   to: string;
   subject: string;
   template: keyof typeof TEMPLATES;
-  /** The template's own variables (title, previewText, …). Images and footer are added here. */
   vars: Record<string, string>;
-  /** Keys of `vars` holding trusted, already-escaped HTML. */
+  // Chaves de vars contendo HTML confiável já escapado
   raw?: string[];
 }
 
 /**
- * The one way every transactional email is sent (transactional-email-presentation
- * "Email images are delivered reliably"):
- * - `dev`: Brevo SMTP relay with inline (`cid:`) images — localhost URLs can't be fetched
- *   by a mail client, and Brevo's HTTP API has no inline images.
- * - `staging`/`production`: Brevo HTTP API with public image URLs; SMTP with inline images
- *   when those URLs don't answer with an image, or when the API send fails.
- * - `test`: HTTP API only (mocked by the suites) — no probe, no fallback.
+ * Envia e-mails transacionais escolhendo o transporte por ambiente:
+ * - `dev`: SMTP da Brevo com imagens inline (`cid:`), pois clientes de e-mail não alcançam localhost.
+ * - `staging`/`production`: API HTTP da Brevo com URLs públicas e fallback para SMTP inline se as URLs ou a API falharem.
+ * - `test`: apenas API HTTP (mockada nas suítes), sem probe nem fallback.
  */
 export async function sendTransactionalEmail(email: TransactionalEmail): Promise<BrevoSendResult | null> {
   if (isMockEnabled('MOCK_OTP')) {

@@ -12,8 +12,7 @@ export const PATCH = apiHandler(
     await requireAdmin(req);
     const { id: productId, mediaId } = await context!.params;
 
-    // Scope the lookup to the product in the path: a media id that belongs to
-    // another product must read as "not found" here, never be patched.
+    // Escopa a busca pelo productId da URL para retornar 404 se mediaId pertencer a outro produto
     const existing = await db.orm.public.ProductMedia.where({ id: mediaId, productId }).first();
     if (!existing) throw new NotFoundError('Mídia não encontrada.');
 
@@ -39,7 +38,6 @@ export const DELETE = apiHandler(
     const existing = await db.orm.public.ProductMedia.where({ id: mediaId, productId }).first();
     if (!existing) throw new NotFoundError('Mídia não encontrada.');
 
-    // product-media-required-to-sell: a product on sale keeps its minimum media.
     await assertMediaDeletionKeepsSellable(productId, mediaId);
     await db.orm.public.ProductMedia.where({ id: mediaId, productId }).delete();
 

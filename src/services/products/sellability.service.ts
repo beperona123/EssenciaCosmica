@@ -2,11 +2,7 @@ import { db } from '@/prisma/db';
 import { ConflictError, NotFoundError } from '@/lib/errors';
 import { sellabilityGaps, sellabilityMessage, mediaCompleteness } from '@/lib/products/sellability';
 
-/**
- * product-media-required-to-sell: a batch may become sellable (`PRE_SALE` or
- * `ACTIVE`) only for a product with complete media and its fiscal fields.
- * Throws a `ConflictError` whose message lists what is missing, in pt-BR.
- */
+// Lote só pode ir para PRE_SALE ou ACTIVE quando o produto tem mídia completa e campos fiscais preenchidos
 export async function assertProductSellable(productId: string): Promise<void> {
   const product = await db.orm.public.Product.where({ id: productId }).first();
   if (!product) throw new NotFoundError('Produto não encontrado.');
@@ -20,10 +16,6 @@ export async function assertProductSellable(productId: string): Promise<void> {
   if (gaps.length > 0) throw new ConflictError(sellabilityMessage(gaps), 'PRODUCT_NOT_SELLABLE');
 }
 
-/**
- * Refuses deleting a media row when the product has a sellable batch and the
- * deletion would leave its media incomplete.
- */
 export async function assertMediaDeletionKeepsSellable(productId: string, mediaId: string): Promise<void> {
   const batches = await db.orm.public.Batch.where({ productId }).all();
   if (!batches.some((b) => b.status === 'ACTIVE' || b.status === 'PRE_SALE')) return;

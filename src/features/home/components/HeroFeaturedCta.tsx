@@ -5,19 +5,14 @@ import { buttonVariants } from '@/reusable/ui/button';
 import { Typography } from '@/reusable/ui/typography';
 import { HeroProductCta } from './HeroProductCta';
 
-/**
- * The hero CTA resolved per request from the cached catalog (tag CATALOG), so its link and remaining
- * units are live. It is the only part of the home that waits for the request: the rest of the page
- * stays in the prerendered static shell (cacheComponents), so the hero photo and copy paint at once
- * instead of waiting for the streamed reveal.
- */
+// Único trecho dinâmico da home (tag CATALOG) para foto e texto do hero permanecerem no shell estático pré-renderizado
 export async function HeroFeaturedCta() {
   await connection();
   const featured = await getFeaturedProduct(HOME_FEATURED);
   return <HeroProductCta featured={featured} />;
 }
 
-/** Holds the CTA's space while it streams in, so nothing shifts; no link until the product is known. */
+// Reserva a altura do CTA durante o streaming para evitar layout shift
 export function HeroCtaPlaceholder() {
   return (
     <div aria-hidden="true" className="invisible flex flex-col items-start gap-3">

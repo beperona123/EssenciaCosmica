@@ -60,7 +60,6 @@ export function PackagingForm({
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5 max-w-2xl">
 
-        {/* Nome */}
         <FormField
           control={form.control}
           name="name"
@@ -75,7 +74,6 @@ export function PackagingForm({
           )}
         />
 
-        {/* Dimensões internas */}
         <div>
           <Typography as="p" variant="body" color="light-bg" className="text-sm font-medium text-umber mb-2">
             Dimensões internas (mm)
@@ -153,7 +151,6 @@ export function PackagingForm({
           </div>
         </div>
 
-        {/* Pesos */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <FormField
             control={form.control}
@@ -203,7 +200,6 @@ export function PackagingForm({
           />
         </div>
 
-        {/* Status */}
         <div>
           <FormField
             control={form.control}

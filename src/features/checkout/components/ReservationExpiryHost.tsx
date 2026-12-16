@@ -10,11 +10,11 @@ import { useCartStore, type PendingOrder } from '@/store/useCartStore';
 import { useCartReservations, type ReserveAgainChange } from '../hooks/useCartReservations';
 import { useIsPixScreenOpen } from '../hooks/usePixScreen';
 
-/** A pending order whose status can't be read is kept until its deadline plus this. */
+// Margem extra antes de descartar um pedido pendente cujo status não pôde ser lido
 const PENDING_ORDER_GRACE_MS = 2 * 60_000;
-/** Deadline assumed while the Pix charge (and so the real deadline) isn't known yet. */
+// Prazo presumido enquanto a cobrança Pix real ainda não foi carregada
 const PENDING_ORDER_FALLBACK_MS = 60 * 60_000;
-/** Re-read the pending order at these offsets after its deadline while a page stays open. */
+// Atraso após o prazo para reler o pedido pendente se a página continuar aberta
 const DEADLINE_RECHECK_DELAY_MS = 3_000;
 const DEADLINE_RECHECK_OFFSETS_MS = [
   DEADLINE_RECHECK_DELAY_MS,
@@ -24,7 +24,6 @@ const DEADLINE_RECHECK_OFFSETS_MS = [
   PENDING_ORDER_GRACE_MS + DEADLINE_RECHECK_DELAY_MS,
 ] as const;
 
-/** The Pix deadline, or the fallback window while the charge isn't known. */
 function pendingOrderDeadline(order: PendingOrder): number {
   return order.expiresAt
     ? new Date(order.expiresAt).getTime()

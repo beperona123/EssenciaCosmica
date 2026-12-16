@@ -30,7 +30,6 @@ type LoadState =
   | { kind: 'notFound' }
   | { kind: 'error' };
 
-/** A one-line outcome under the order header: icon, heading, one sentence, an optional action. */
 function PaymentOutcome({
   tone,
   title,
@@ -52,13 +51,7 @@ function PaymentOutcome({
   );
 }
 
-/**
- * `/perfil/pedidos/<orderId>`: the order page (customer-order-lifecycle "The
- * profile order detail is the order page"). An order awaiting payment shows
- * its Pix payment inline; a paid one, the confirmation; a cancelled one, the
- * way back to the cart. An unknown id and another account's order get the same
- * not-found state — the API answers 404 for both (D5).
- */
+// Exibe o mesmo estado de não encontrado para id inexistente ou pedido de outra conta (API retorna 404 em ambos)
 export function ProfileOrderPage({ orderId }: { orderId: string }) {
   const router = useRouter();
   const { logout } = useAuth();
@@ -70,14 +63,12 @@ export function ProfileOrderPage({ orderId }: { orderId: string }) {
     },
     [router],
   );
-  // A failed charge request shows a retry; each retry mounts a fresh panel.
+  // Cada tentativa após falha na cobrança remonta um painel limpo
   const [chargeFailed, setChargeFailed] = React.useState(false);
   const [panelKey, setPanelKey] = React.useState(0);
-  // The deadline passed while the panel was on screen: it keeps its own
-  // "O tempo para pagar acabou" state while the rest of the order refreshes.
+  // Preserva o estado local de expiração enquanto o pedido recarrega do servidor
   const [expiredInPlace, setExpiredInPlace] = React.useState(false);
-  // The list page the buyer came from (`?page=&limit=`) rides along every way
-  // back here or onward: the back arrow, a login return, a replacement order (D2).
+  // Propaga a paginação da lista (?page=&limit=) na seta de voltar, retorno de login e pedido substituto
   const listQuery = useSearchParams().toString();
   const withList = (path: string) => (listQuery ? `${path}?${listQuery}` : path);
   const here = withList(`${PROFILE_PATHS.orders}/${orderId}`);

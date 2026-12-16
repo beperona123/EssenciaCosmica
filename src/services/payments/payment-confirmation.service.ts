@@ -7,28 +7,15 @@ import { INITIAL_ORDER_STATUS } from '@/lib/constants/order-status';
 import { OrderService } from '@/services/orders/order.service';
 import { AbacatePayService } from './abacatepay.service';
 
-/**
- * Pauses between `checkCharge` reads while the charge still reads unpaid: right
- * after a payment, AbacatePay's check can lag the webhook by a second or two
- * (seen in the sandbox; `abacatepay-live-check` polls for the same reason).
- * Four reads over about 3 s.
- */
+// Releituras espaçadas porque checkCharge na AbacatePay pode atrasar 1 a 2s em relação ao webhook
 const LOOKUP_RETRY_DELAYS_MS = [500, 1000, 1500];
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Approves an order from AbacatePay's `transparent.completed` webhook only after
- * AbacatePay's own API reports the order's stored charge as paid
- * (`abacatepay-webhook-signature-verification` D5). The webhook is a notice, not
- * proof. Its secret is the only proof of origin, and the signature key is public,
- * so a leaked secret alone must not be able to approve an unpaid order.
- *
- * The charge looked up is always `order.pixChargeId`: the charge this server
- * created for the order's own total. A charge id, status or amount in the
- * payload is never trusted.
- *
- * Contract: `openspec/specs/customer-order-lifecycle/spec.md`.
+ * Aprova um pedido a partir do webhook `transparent.completed` somente após confirmar `order.pixChargeId`
+ * como pago na própria API da AbacatePay.
+ * Nunca confia em id, status ou valor vindos no corpo do webhook.
  */
 export class PaymentConfirmationService {
   static async confirmFromWebhook(
@@ -38,11 +25,10 @@ export class PaymentConfirmationService {
     const order = await db.orm.public.Order.where({ id: orderId }).first();
     if (!order) throw new NotFoundError('Pedido não encontrado.');
 
-    // A cancelled order whose own charge was paid: the money arrived, so an admin is told
-    // (`fix-one-pending-order-and-buyer-cancel` D4). Never a status change.
+    // Pedido já cancelado recebeu pagamento: abre alerta ao admin sem alterar o status do pedido
     if (order.status === 'CANCELLED') return this.flagPaymentOnCancelledOrder(order, lookupRetryDelaysMs);
 
-    // Already approved (a redelivery) or moved on: the same idempotent no-op as before, no lookup.
+    // Pedido já aprovado ou em etapa posterior: no-op idempotente sem consultar o provedor
     if (order.status !== INITIAL_ORDER_STATUS) return { order, changed: false };
 
     if (!order.pixChargeId) {
@@ -57,10 +43,7 @@ export class PaymentConfirmationService {
     return OrderService.confirmPayment(order.id);
   }
 
-  /**
-   * Reads the charge, re-reading while it still reads unpaid (see `LOOKUP_RETRY_DELAYS_MS`).
-   * An AbacatePay failure (ExternalServiceError) propagates: no change, and AbacatePay redelivers.
-   */
+  // Propaga ExternalServiceError sem alterar o pedido para que a AbacatePay reenvie o webhook
   private static async lookupPaidCharge(chargeId: string, delays: number[]) {
     let charge = await AbacatePayService.checkCharge(chargeId);
     for (const delay of delays) {
@@ -72,11 +55,9 @@ export class PaymentConfirmationService {
   }
 
   /**
-   * Opens one `PAYMENT_ON_CANCELLED_ORDER` task per order, however many times AbacatePay
-   * redelivers and even after the task was resolved: the existence check and the insert run
-   * under one transaction-scoped advisory lock keyed by the order, so concurrent deliveries
-   * cannot both insert. The store is e-mailed once, by the delivery that created the task.
-   * Answers like any other ignored webhook (200) so AbacatePay stops retrying.
+   * Abre no máximo uma task `PAYMENT_ON_CANCELLED_ORDER` por pedido usando advisory lock transacional,
+   * mesmo com reentregas concorrentes ou após resolução anterior.
+   * Responde 200 para encerrar retentativas do webhook e envia e-mail apenas na entrega que criou a task.
    */
   private static async flagPaymentOnCancelledOrder(
     order: { id: string; pixChargeId: string | null },

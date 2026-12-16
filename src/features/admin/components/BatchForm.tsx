@@ -57,7 +57,7 @@ function formatSaoPauloParts(date: Date): { year: string; month: string; day: st
   };
 }
 
-/** Converts a stored UTC instant (ISO string) into a `datetime-local` value in `America/Sao_Paulo`. */
+// Converte instante UTC ISO para datetime-local em America/Sao_Paulo
 export function toSaoPauloDatetimeLocal(value?: string | null): string {
   if (!value) return '';
   const date = new Date(value);

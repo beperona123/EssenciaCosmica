@@ -11,11 +11,7 @@ export interface CustomerAddressData {
   cep: string;
 }
 
-/**
- * The customer's address in two block lines (admin-layout-legibility AD27):
- * two inline spans used to glue the complement to the neighbourhood
- * ("CasaVila Monumento").
- */
+// Renderiza em duas linhas de bloco para evitar que complemento e bairro fiquem colados inline
 export function CustomerAddress({ address }: { address: CustomerAddressData }) {
   return (
     <div className="flex flex-col gap-1">

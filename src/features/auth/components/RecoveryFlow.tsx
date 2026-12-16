@@ -38,11 +38,7 @@ type ModalState = {
   confirmText?: string;
 };
 
-/**
- * Props each step form receives. The step components live at module scope so a
- * parent re-render (a `setModalState`) never remounts the active step and drops
- * input focus.
- */
+// Componentes de etapa ficam no escopo do módulo para re-renders do pai (setModalState) não remontarem o passo ativo nem perderem foco
 interface RecoveryStepProps {
   email: string;
   resetToken: string;
@@ -53,7 +49,6 @@ interface RecoveryStepProps {
   closeModal: () => void;
 }
 
-// Step 0: E-mail Form
 function EmailForm({ setEmail, setCurrentStep, setModalState, closeModal }: RecoveryStepProps) {
   const form = useForm({
     defaultValues: { email: '' },
@@ -128,7 +123,6 @@ function EmailForm({ setEmail, setCurrentStep, setModalState, closeModal }: Reco
   );
 }
 
-// Step 1: Code Form
 function CodeForm({ email, setResetToken, setCurrentStep, setModalState, closeModal }: RecoveryStepProps) {
   const { pending: isResending, run: runResend } = useAsyncGuard();
   const form = useForm({
@@ -170,7 +164,7 @@ function CodeForm({ email, setResetToken, setCurrentStep, setModalState, closeMo
     }
   };
 
-  // Single-fire: one activation sends at most one code.
+  // Disparo único por clique para não enviar múltiplos códigos
   const handleResend = () =>
     runResend(async () => {
       try {
@@ -236,7 +230,6 @@ function CodeForm({ email, setResetToken, setCurrentStep, setModalState, closeMo
   );
 }
 
-// Step 2: New Password Form
 function PasswordForm({ resetToken, setModalState }: RecoveryStepProps) {
   const form = useForm({
     defaultValues: { password: '', confirmPassword: '' },
@@ -257,7 +250,7 @@ function PasswordForm({ resetToken, setModalState }: RecoveryStepProps) {
         message: 'Parabéns! Sua senha foi alterada com sucesso. Faça login para continuar.',
         confirmText: 'Fazer login',
         onConfirm: () => {
-          // Full reload on purpose: drops the recovery flow's client state before the login form.
+          // Reload completo intencional para limpar estado cliente da recuperação antes do login
           // eslint-disable-next-line @next/next/no-location-assign-relative-destination
           window.location.href = '/login';
         }

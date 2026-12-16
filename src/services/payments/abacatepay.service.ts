@@ -11,31 +11,15 @@ export type { ChargeStatus, PixCharge } from './abacatepay.schema';
 const API_BASE = 'https://api.abacatepay.com/v2';
 
 /**
- * AbacatePay's real API rejects certain punctuation in `description` —
- * confirmed: em dash "—" (U+2014) → 502 "Disallowed character in
- * description". Undocumented (see docs.abacatepay.com); `MOCK_ABACATEPAY`
- * never validates it, so a bad character only surfaces against the real
- * sandbox (see `local-sandbox-env-setup`). `description` is built from
- * admin-entered `Product.name`/`category` (`OrderService.buildPixDescription`),
- * not a fixed literal, so it must be validated at this boundary rather than
- * trusted. Allowlists Unicode letters/digits (covers accented Portuguese —
- * confirmed accepted, e.g. AbacatePay's own docs use "Cobrança") plus a small
- * set of safe punctuation, rather than denylisting only the one character
- * seen so far.
+ * A API real da AbacatePay rejeita certas pontuações em `description` (ex.: travessão `—` retorna 502).
+ * Como `description` vem do nome/categoria do produto, aplica allowlist de letras/dígitos Unicode e pontuação segura.
  */
 const pixDescriptionSchema = z
   .string()
   .max(160, 'Descrição do PIX excede o tamanho máximo permitido.')
   .regex(/^[\p{L}\p{N}\s,.\-()]*$/u, 'Descrição do PIX contém caractere não suportado pela AbacatePay.');
 
-/**
- * When set, every method below returns canned data instead of calling the
- * real AbacatePay API — no network, no real credentials. Mirrors `MOCK_OTP`'s
- * shape (presence-gated, no separate `NODE_ENV` check; it is simply never set
- * outside `.env.test` / e2e). Exists so Playwright e2e can drive a real
- * `POST /api/orders/[id]/pix` round trip through our own routes while the
- * *external* leg stays deterministic — see `pix-payment-expiry` design.md.
- */
+// Ativado por variável de ambiente para e2e determinístico sem chamadas reais à AbacatePay
 function isMocked(): boolean {
   return isMockEnabled('MOCK_ABACATEPAY');
 }
@@ -48,12 +32,7 @@ function apiKey(): string {
   return key;
 }
 
-/** The raw `data` payload of a successful call — validated by the caller against its contract. */
-/**
- * Upper bound for one AbacatePay call. Charge creation runs while the order
- * row is locked (`PixChargeService`), so a hung provider must fail fast
- * instead of holding the lock and a pool connection.
- */
+// Limite de tempo porque a criação da cobrança roda sob lock de linha no pedido (PixChargeService)
 const REQUEST_TIMEOUT_MS = 10_000;
 
 async function readAbacateResponse(res: Response): Promise<{
@@ -69,8 +48,7 @@ async function readAbacateResponse(res: Response): Promise<{
         return { rawText, json: null };
       }
     } catch {
-      // fall through to json()
-    }
+      }
   }
   if (typeof res.json === 'function') {
     try {
@@ -84,7 +62,7 @@ async function readAbacateResponse(res: Response): Promise<{
 }
 
 async function request(operation: string, path: string, init: RequestInit): Promise<unknown> {
-  const key = apiKey(); // throws InfrastructureError — must not be caught below as a network failure
+  const key = apiKey(); // Lança InfrastructureError fora do try/catch para não ser mascarado como falha de rede
 
   let res: Response;
   try {

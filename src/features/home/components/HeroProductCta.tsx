@@ -5,7 +5,6 @@ import { Typography } from '@/reusable/ui/typography';
 import { productHref } from '@/features/products/lib/productHref';
 import type { FeaturedProduct } from '@/services/products/featured-product.service';
 
-/** The hero's remaining-units line (home-featured-product-hero H2; copy is an owner default). */
 export function heroStockCopy(featured: FeaturedProduct | null): string | null {
   if (!featured) return null;
   if (featured.saleState === 'OUT_OF_STOCK') return 'Lote esgotado';

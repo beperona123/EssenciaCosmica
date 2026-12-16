@@ -4,21 +4,15 @@ import { requireCronAuth } from '@/lib/cronAuth';
 import { db } from '@/prisma/db';
 import { OPEN_SHIPMENT_STATUSES, ShipmentService } from '@/services/shipping/shipment.service';
 
-/** Non-posted shipments (still moving through LABEL_PURCHASED/PRINTED) are swept if untouched this long. */
+// Limite de silêncio para envios ainda em LABEL_PURCHASED/PRINTED antes da reconciliação
 const STALE_HOURS = 6;
-/** A posted-but-not-yet-delivered shipment gets a longer silence window — transit takes days, so polling every `STALE_HOURS` would be wasteful (see design "Risks — Reconcile hammering SuperFrete"). */
+// Janela maior para envios já postados porque o trânsito leva dias e evita excesso de consultas na SuperFrete
 const POSTED_SILENT_HOURS = 24;
-/** A label waiting for SuperFrete's confirmation: it comes in seconds, so silence this long means a lost webhook. */
+// Confirmação da etiqueta chega em segundos; silêncio acima disto indica webhook perdido
 const AWAITING_CONFIRMATION_MINUTES = 2;
 const TERMINAL_SHIPMENT_STATUSES = new Set(['DELIVERED', 'CANCELLED', 'EXPIRED', 'RETURNED']);
 
-/**
- * Scheduled sweep for shipments whose carrier webhook may have been missed —
- * the primary safety net alongside the lazy-on-read reconcile (design D4).
- * Not wired to a scheduler yet: see the `fulfilment-cron-sweep` row in
- * `openspec/project.md` and `DEVENVIRONMENT.md` for the external wiring this
- * still needs (host cron / GitHub Actions `schedule` / uptime pinger).
- */
+// Varredura agendada complementar à reconciliação preguiçosa em leitura para webhooks de envio perdidos
 export const GET = apiHandler(async (req: NextRequest) => {
   requireCronAuth(req);
 

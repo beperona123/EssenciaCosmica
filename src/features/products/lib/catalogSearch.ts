@@ -1,6 +1,5 @@
 import type { AromaNote, SaleState } from '../hooks/useProducts';
 
-/** The fields of a storefront product the search reads. */
 export interface SearchableProduct {
   id: string;
   name: string;
@@ -9,7 +8,6 @@ export interface SearchableProduct {
   saleState: SaleState;
 }
 
-/** Lower-case, accent-free, punctuation-free, single-spaced text, so "ÓLEO, essencial!" equals "oleo essencial". */
 export function normalizeText(text: string): string {
   return text
     .normalize('NFD')
@@ -19,11 +17,10 @@ export function normalizeText(text: string): string {
     .trim();
 }
 
-// Lower is better.
 const TIER_EQUALS = 0;
 const TIER_STARTS = 1;
 const TIER_CONTAINS = 2;
-const TIER_OTHER = 3; // matched through the category, the aroma notes, or words spread over several fields
+const TIER_OTHER = 3;
 
 function isAvailable(state: SaleState): boolean {
   return state === 'AVAILABLE' || state === 'PRE_SALE';
@@ -37,13 +34,7 @@ function tierOf(nameText: string, tokens: readonly string[]): number {
   return TIER_OTHER;
 }
 
-/**
- * Filters and ranks products for a search query. Every query word must appear (as a prefix or any
- * partial) in the name, category or aroma notes. Available products come before unavailable ones;
- * within each group a better name match comes first (equals, starts with, contains, other fields).
- * Equal relevance keeps the incoming order, so pass the products in browse order.
- * An empty query returns the list unchanged.
- */
+// Filtra e ranqueia por disponibilidade e relevância de nome; empates preservam a ordem de vitrine recebida (sort estável)
 export function searchProducts<T extends SearchableProduct>(products: readonly T[], query: string): T[] {
   const tokens = normalizeText(query).split(' ').filter(Boolean);
   if (tokens.length === 0) return [...products];
@@ -60,7 +51,6 @@ export function searchProducts<T extends SearchableProduct>(products: readonly T
     matches.push({ product, available: isAvailable(product.saleState), tier: tierOf(nameText, tokens) });
   }
 
-  // Array.prototype.sort is stable: equal keys keep the incoming browse order.
   matches.sort((a, b) => Number(b.available) - Number(a.available) || a.tier - b.tier);
   return matches.map((m) => m.product);
 }

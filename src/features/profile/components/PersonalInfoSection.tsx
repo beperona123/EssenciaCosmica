@@ -29,11 +29,8 @@ import { ProfileDataSkeleton } from '@/reusable/skeleton/CustomerSkeletons';
 const EMPTY_PROFILE: PersonalInfoData = { firstName: '', lastName: '', cpf: '', phone: '', email: '' };
 
 interface PersonalInfoSectionProps {
-  /** Optional override for tests / callers that already hold the data. When
-   *  omitted the component loads the signed-in user's real profile. */
   initialData?: PersonalInfoData;
   onSave?: (data: PersonalInfoData) => void;
-  /** `GOOGLE` accounts are told their e-mail comes from Google. */
   authProvider?: string;
 }
 
@@ -93,7 +90,6 @@ export function PersonalInfoSection({ initialData, onSave, authProvider }: Perso
       type: 'info',
       onCancel: () => setModalState(prev => ({ ...prev, isOpen: false })),
       onConfirm: () =>
-        // Feedback only after the real mutation resolves.
         updatePersonalDataAction({
           name: `${data.firstName} ${data.lastName}`,
           phone: data.phone,

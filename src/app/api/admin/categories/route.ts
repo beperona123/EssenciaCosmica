@@ -5,13 +5,7 @@ import { ValidationError } from '@/lib/errors';
 import { categoryCreateSchema } from '@/features/admin/schemas/category.schema';
 import { createCategory, listActiveCategories, listCategories } from '@/services/products/category.service';
 
-/**
- * Lists every category — including inactive ones, so an admin can reactivate a
- * retired category. `?active=true` narrows to the categories a product may be
- * assigned to (the product form's select and the empty-category guard).
- *
- * Contract: `openspec/specs/product-categories/spec.md`.
- */
+// Lista também inativas para permitir reativação; ?active=true restringe às categorias selecionáveis em produtos
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
 

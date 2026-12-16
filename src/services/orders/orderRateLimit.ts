@@ -8,7 +8,7 @@ import { RateLimiter } from '@/lib/rateLimiter';
 
 export type OrderRateLimitKind = 'submit' | 'quote' | 'pix';
 
-/** Several buyers can share one carrier-grade NAT address, so the IP bound is a multiple of the buyer's. */
+// Múltiplo por IP para acomodar vários compradores atrás do mesmo CGNAT
 const IP_LIMIT_FACTOR = 5;
 
 const KINDS: Record<OrderRateLimitKind, { prefix: string; limit: number; message: string }> = {
@@ -29,11 +29,7 @@ const KINDS: Record<OrderRateLimitKind, { prefix: string; limit: number; message
   },
 };
 
-/**
- * Counts one request of `kind` against the signed-in buyer (user id) and the client IP, in separate Redis
- * scopes (`fix-api-abuse-limits`). Throws `RateLimitError` (429, pt-BR copy) over a limit; call it right
- * after authentication and before any work, so a refused request has no effect.
- */
+// Aplica rate limit separado por usuário e por IP no Redis; chamar logo após autenticação antes de qualquer trabalho
 export async function enforceOrderRateLimit(kind: OrderRateLimitKind, userId: string, ip: string): Promise<void> {
   const { prefix, limit, message } = KINDS[kind];
   await RateLimiter.check({

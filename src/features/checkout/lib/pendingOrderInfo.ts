@@ -1,14 +1,11 @@
 import { apiErrorCode } from '@/lib/httpError';
 
-/** The order awaiting payment the checkout modal talks about. */
 export interface PendingOrderInfo {
   id: string;
   total: number;
-  /** ISO deadline of the Pix charge, when known. */
   payBy: string | null;
 }
 
-/** Short, recognisable reference for an order id (the order page's heading shows the full id). */
 export function orderReference(orderId: string): string {
   return `#${orderId.slice(0, 8).toUpperCase()}`;
 }

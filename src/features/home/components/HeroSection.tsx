@@ -7,7 +7,6 @@ import { Typography } from "@/reusable/ui/typography";
 
 export function HeroSection({ cta }: { cta?: ReactNode }) {
   useEffect(() => {
-    // Force scroll to top on page reload
     if ('scrollRestoration' in window.history) {
       window.history.scrollRestoration = 'manual';
     }
@@ -16,18 +15,15 @@ export function HeroSection({ cta }: { cta?: ReactNode }) {
 
   return (
     <section className="relative h-svh w-full flex items-center justify-center overflow-hidden bg-surface">
-      {/* 1. Background Layer (z-10) */}
       <div className="absolute inset-0 z-10 flex flex-col justify-end">
-        {/* Product Image: full width, stuck to bottom; one art-directed photo (mobile or desktop) */}
         <div className="relative w-full h-[95svh]">
           <HeroPhoto />
           <div className="hero-gradient-intro absolute inset-0 bg-gradient-to-r from-void-black/60 via-void-black/30 to-transparent" />
         </div>
       </div>
 
-      {/* Hero Copy (z-10, aligned to LEFT on top of product image) */}
       <div className="absolute inset-0 z-10 flex items-center justify-start px-page-margin">
-        {/* Visible in the server HTML (first paint / LCP); the intro only slides it in (CSS). */}
+        {/* Visível no HTML inicial para LCP; a introdução apenas anima o deslocamento em CSS */}
         <div className="hero-copy-intro max-w-[80%] pt-[20vh] md:pt-[20vh] text-left justify-start md:max-w-[65%]">
           <Typography variant="hero" as="h1" color="dark-bg">
             Ative o magnetismo que existe em você.
@@ -39,7 +35,7 @@ export function HeroSection({ cta }: { cta?: ReactNode }) {
         </div>
       </div>
 
-      {/* 2. The bottom paper (z-[31], over the header paper): tears down the middle on CSS alone. */}
+      {/* Papel inferior sobre o header animado apenas por CSS */}
       <HeroPaperIntro />
     </section>
   );

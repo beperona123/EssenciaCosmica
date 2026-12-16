@@ -8,7 +8,7 @@ import { FiscalService } from '@/services/fiscal/fiscal.service';
 const STALE_MINUTES = 2;
 const RECONCILE_CONCURRENCY = 5;
 const BUYER_EMAIL_RETRY_WINDOW_HOURS = 24;
-/** Missing NF-e files are fetched for longer than the e-mail retry, so a late DANFE still reaches the buyer. */
+// Janela maior que a de reenvio de e-mail para que DANFEs atrasados ainda cheguem ao comprador
 const MISSING_FILES_RETRY_WINDOW_DAYS = 7;
 const MAX_BUYER_EMAIL_RETRIES = 5;
 
@@ -24,7 +24,6 @@ interface EmailRetryCounts {
   failed: number;
 }
 
-/** Runs `fn` over `items` with at most `concurrency` in flight. */
 async function runBounded<T>(
   items: readonly T[],
   concurrency: number,
@@ -44,12 +43,7 @@ async function runBounded<T>(
   await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));
 }
 
-/**
- * Bounded-concurrency `reconcile` over a batch of `ref`s — mirrors
- * `PaymentExpiryService.reconcileMany`, but each document is isolated: one
- * provider or database error counts as `failed` and never stops the others.
- * `noop` (another reconcile or a manual attach settled it first) is not counted.
- */
+// Isola cada documento na reconciliação em lote; erros incrementam failed sem interromper os demais e noop não conta
 async function reconcileAll(refs: readonly string[]): Promise<SweepCounts> {
   const counts: SweepCounts = { reconciled: 0, failed: 0, pending: 0 };
 

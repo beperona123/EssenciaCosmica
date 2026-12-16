@@ -1,14 +1,6 @@
 import { formatCpf } from '@/lib/cpf';
 
-/**
- * Projection for the admin customer endpoints. Support and operations need to
- * identify a customer and see their contact details — never their credential
- * material. Whitelisting fields here keeps `passwordHash` (and any column added
- * to `User` later) out of every admin customer response.
- *
- * Contract: `openspec/specs/admin-customers/spec.md` — "no PII beyond what
- * support needs (no password hash, no raw tokens)".
- */
+// Allowlist de campos de cliente para endpoints admin (nunca expõe passwordHash ou novas colunas sensíveis)
 
 export interface PublicUser {
   id: string;

@@ -9,11 +9,7 @@ const dispatchSchema = z.object({
   shipmentIds: z.array(z.string().min(1)).min(1, 'Informe ao menos um envio.'),
 });
 
-/**
- * The manual, bulk "Despachar" action — buys the SuperFrete label for every
- * eligible shipment under the preflight guards in `ShipmentService.dispatch`
- * (design D3). Per-shipment failures are collected, never thrown.
- */
+// Compra etiquetas SuperFrete em lote; falhas individuais são coletadas na resposta sem abortar os demais envios
 export const POST = apiHandler(async (req: NextRequest) => {
   const { userId } = await requireAdmin(req);
 

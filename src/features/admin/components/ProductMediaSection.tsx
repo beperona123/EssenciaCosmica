@@ -28,14 +28,13 @@ interface ProductMedia {
 
 const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
   CATALOG_PHOTO: 'Foto Catálogo',
-  // Owner decision 3 (product-media-required-to-sell): the hover slot takes a GIF or a still photo.
   CATALOG_GIF: 'Imagem de hover (GIF ou foto)',
   CAROUSEL_PHOTO: 'Foto Carrossel',
 };
 
 const UPLOAD_ACCEPT = Object.values(MEDIA_UPLOAD_TYPES).join(',');
 
-/** Browser-side pre-check (`product-media-cdn` 3.1); the server still checks the content. */
+// Pré-validação no navegador; o servidor ainda valida os magic bytes do conteúdo
 function uploadFileError(file: File): string | null {
   if (!(Object.values(MEDIA_UPLOAD_TYPES) as string[]).includes(file.type)) {
     return 'Arquivo inválido: envie uma imagem JPEG, PNG, WebP ou GIF.';
@@ -58,7 +57,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
   const newFileId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [newFile, setNewFile] = useState<File | null>(null);
-  // Guards a second click before the pending state re-renders (double submit).
+  // Bloqueia duplo clique antes de o estado pending re-renderizar
   const isSavingNewRef = useRef(false);
   const [newType, setNewType] = useState<MediaType>('CATALOG_PHOTO');
   const [newOrder, setNewOrder] = useState('1');
@@ -95,7 +94,7 @@ export function ProductMediaSection({ productId, initialMedia }: ProductMediaSec
     setIsAdding(false);
   };
 
-  /** An uploaded file, or the URL typed in; the file wins when both are set. */
+  // Arquivo enviado prevalece sobre URL digitada quando ambos estão preenchidos
   const postNewMedia = () => {
     const displayOrder = parseInt(newOrder, 10) || 1;
     if (newFile) {

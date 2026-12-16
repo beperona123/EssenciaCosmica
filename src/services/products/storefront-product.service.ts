@@ -43,7 +43,6 @@ export interface StorefrontMedia {
 
 export interface StorefrontProductListItem {
   id: string;
-  /** Stable public URL segment: the storefront links to `/produtos/<slug>`. */
   slug: string;
   name: string;
   category: string;
@@ -97,12 +96,7 @@ function mediaFor(rows: readonly { url: string; mediaType: string; displayOrder:
   };
 }
 
-/**
- * `Product.include('category')`'s relation type is weaker than a direct
- * `db.orm.public.Category` query's inferred type — narrowed here to the one
- * field the storefront reads.
- */
-/** AD18: a product whose category is inactive is hidden from the storefront. */
+// Produto em categoria inativa fica oculto na vitrine
 function isInActiveCategory(product: { category: unknown }): boolean {
   return (product.category as { isActive?: boolean } | null)?.isActive !== false;
 }
@@ -111,14 +105,13 @@ function categoryNameOf(product: { category: unknown }): string {
   return (product.category as { name: string }).name;
 }
 
-/** Resolves a product's live sale state, price, and available stock — `OUT_OF_STOCK` (never an error) covers both "no sellable batch" and a resolved batch that is itself `SOLD_OUT`. */
+// Produto sem lote vendável retorna OUT_OF_STOCK em vez de erro
 async function resolveSaleInfo(
   productId: string,
 ): Promise<{ saleState: SaleState; availableQuantity: number | null; pricing: StorefrontPricing | null }> {
   try {
     const batch = await resolveSellableBatch(productId);
-    // A batch with no units is never shown as available, whatever its status (rows written before the order
-    // transaction started closing batches at the last unit).
+    // Lote com availableQuantity <= 0 nunca aparece disponível mesmo com status antigo não fechado
     if (batch.status === 'SOLD_OUT' || batch.availableQuantity <= 0) {
       return { saleState: 'OUT_OF_STOCK', availableQuantity: null, pricing: null };
     }
@@ -136,16 +129,7 @@ async function resolveSaleInfo(
   }
 }
 
-/**
- * The product list read (`GET /api/products`): identity, aroma notes, media,
- * and live sale state/price for every product. `category` is the related
- * `Category.name` — the public shape stays a plain display string
- * (product-categories design D3). A product with no sellable
- * batch is `OUT_OF_STOCK`, never an error (design D4). The list is in browse order:
- * available first, then units sold, name, id (`catalog-availability-sales-order`).
- *
- * Contract: `specs/storefront-live-data/spec.md` "Product listing reads live data".
- */
+// Retorna lista em ordem de vitrine com category como nome simples e sem expor contagem de vendas ao cliente
 export async function listStorefrontProducts(): Promise<StorefrontProductListItem[]> {
   'use cache';
   cacheLife('storefront');
@@ -181,8 +165,6 @@ export async function listStorefrontProducts(): Promise<StorefrontProductListIte
     }),
   );
 
-  // Browse order (`storefront-live-data`): the client receives the list already sorted and never
-  // sees the sales figures that decided it.
   const ordered = sortBrowse(result, await unitsSoldByProduct());
 
   if (isTestEnv) {
@@ -192,13 +174,7 @@ export async function listStorefrontProducts(): Promise<StorefrontProductListIte
   return ordered;
 }
 
-/**
- * The single-product read (`GET /api/products/[ref]`): same identity/price/
- * state as the list, plus every descriptive field the detail page renders.
- * Takes a slug or a legacy id. Returns `null` for an unknown reference (route maps that to a 404).
- *
- * Contract: `specs/storefront-live-data/spec.md` "Product detail reads live data".
- */
+// Aceita slug ou id legado; retorna null quando não encontrado para a rota mapear em 404
 export async function getStorefrontProduct(ref: string): Promise<StorefrontProductDetail | null> {
   'use cache';
   cacheLife('storefront');

@@ -78,13 +78,7 @@ async function loadRedemptionCounts(
 }
 
 export class PromotionService {
-  /**
-   * Evaluate every active promotion against a cart and return the applied
-   * promotions with their computed discount. Advisory: the binding usage-limit
-   * check happens inside the order-creation transaction (`customer-order-lifecycle`).
-   *
-   * Contract: `specs/promotions-enforcement/spec.md`.
-   */
+  // Avaliação consultiva; a verificação vinculante de limite de uso ocorre sob lock na criação do pedido
   static async evaluate(context: EvaluateCartContext): Promise<EvalResult> {
     const rows = (await db.orm.public.Promotion.where({ isActive: true }).all()) as PromotionRow[];
     const promotions = rows.map(toPromotionInput);

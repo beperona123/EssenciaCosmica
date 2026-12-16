@@ -28,7 +28,6 @@ interface AddressRow {
   isMain: boolean;
 }
 
-/** UI form shape (`AddressData`: zipCode/neighborhood) → `AddressService`'s real DTO (cep/district). */
 function toCreateAddressDTO(data: AddressData) {
   return {
     cep: data.zipCode,
@@ -42,7 +41,6 @@ function toCreateAddressDTO(data: AddressData) {
   };
 }
 
-/** A real `Address` row → the UI form shape. */
 function fromAddressRow(row: AddressRow): AddressData {
   return {
     id: row.id,
@@ -61,13 +59,6 @@ interface AddressSelectorProps {
   onAddressSelected?: (address: AddressData | null) => void;
 }
 
-/**
- * Real address picker for checkout: lists the buyer's own `Address` rows
- * (`AddressService`, via the existing `addressActions` server actions — the
- * same backend `src/features/profile` uses) and writes the chosen id to
- * `useCartStore().selectedAddressId`, so `OrderSummary` can send a real,
- * buyer-owned `addressId` to `POST /api/orders/quote` and `POST /api/orders`.
- */
 export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
   const [addresses, setAddresses] = useState<AddressData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -79,8 +70,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
   });
 
   const { selectedAddressId: persistedId, setSelectedAddressId } = useCartStore();
-  // B-07: the buyer's choice survives leaving /carrinho (the store persists it);
-  // read once so the effect below writing the store can't feed back into it.
+  // Lê persistedId uma única vez para o efeito de sincronização na store não retroalimentar este estado
   const [initialPersistedId] = useState(persistedId);
 
   const load = useCallback(async (preferId?: string) => {
@@ -96,7 +86,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
       setAddresses(rows);
       setSelectedId((current) => {
         const exists = (id: string | null | undefined): id is string => Boolean(id) && rows.some((a) => a.id === id);
-        if (exists(preferId)) return preferId; // A3: a just-created address
+        if (exists(preferId)) return preferId;
         if (exists(current)) return current;
         if (exists(initialPersistedId)) return initialPersistedId;
         return rows.find((a) => a.isMain)?.id ?? rows[0]?.id ?? '';
@@ -109,8 +99,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
   }, [initialPersistedId]);
 
   useEffect(() => {
-    // Fetching data on mount is an approved effect use; `load` only ever
-    // calls its own setters.
+    // Carregamento inicial na montagem do componente
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
@@ -120,8 +109,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
   useEffect(() => {
     setSelectedAddressId(selectedAddress?.id ?? null);
     onAddressSelected?.(selectedAddress);
-    // Only the selected address's identity should re-trigger this; the
-    // setters are stable store actions and onAddressSelected is optional.
+    // Reexecuta apenas quando o id do endereço selecionado muda (setters da store são estáveis)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedAddress?.id]);
 
@@ -190,7 +178,6 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
   return (
     <div className="flex flex-col gap-4">
       <Select value={selectedId} onValueChange={handleSelect}>
-        {/* Same look as the profile's "Adicionar endereço" tile (AddressesSection). */}
         <SelectTrigger className="w-full bg-transparent border border-dashed border-black/30 rounded-xl hover:bg-black/5 hover:border-black/50 focus:ring-1 focus:ring-black/20 transition-all cursor-pointer h-auto min-h-12 py-3 px-4 [&>span]:line-clamp-none">
           <span className="text-black/80 text-left whitespace-normal break-words leading-tight w-full">Selecionar outro endereço ou adicionar um novo</span>
         </SelectTrigger>
@@ -207,9 +194,7 @@ export function AddressSelector({ onAddressSelected }: AddressSelectorProps) {
       </Select>
 
       {selectedAddress && (
-        // Shipping options/price/estimate now live in OrderSummary (it owns
-        // the real quote — see `checkout-shipping-quote` design D5); this
-        // card only picks the delivery address.
+        // Opções e preço de frete ficam em OrderSummary; este card apenas seleciona o endereço de entrega
         <AddressCard
           address={selectedAddress}
           onEdit={() => setModalState({ isOpen: true, mode: 'edit', address: selectedAddress })}

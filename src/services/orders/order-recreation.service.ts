@@ -13,7 +13,6 @@ import { invalidateCatalog } from '@/lib/cache/catalogCache';
 
 const ELIGIBLE_PARENT_STATUSES = ['PAYMENT_APPROVED', 'SEPARATING', 'CANCELLED'];
 
-/** Round a monetary value to two decimal places. */
 function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
@@ -37,7 +36,7 @@ export interface RecreateOrderResult {
   readonly id: string;
 }
 
-/** Everything about an unwind step, isolated so a failure raises an `AdminTask` instead of failing the recreation. */
+// Isola falhas do desfazimento em AdminTask para não abortar a recriação do pedido
 async function unwindParentFulfilment(parentId: string): Promise<void> {
   const shipments = await db.orm.public.Shipment.where({ orderId: parentId }).all();
   for (const shipment of shipments) {
@@ -71,20 +70,12 @@ async function unwindParentFulfilment(parentId: string): Promise<void> {
 
 export class OrderRecreationService {
   /**
-   * Clones a paid or cancelled order into a new already-paid order — see
-   * design.md D2. One `SERIALIZABLE` transaction: guards the parent status,
-   * copies items/promotions/prices verbatim (never re-priced), re-decrements
-   * batch stock only when the parent was `CANCELLED` (its stock was already
-   * returned), clones or corrects the shipping address (re-quoting freight
-   * only when a `correctedAddress` changes the UF/CEP), and terminates the
-   * parent as `REPLACED`. Post-commit, best-effort: unwinds the parent's
-   * non-posted shipment and authorized NF-e when it was still
-   * `PAYMENT_APPROVED`/`SEPARATING`, then runs fulfilment for the new order.
-   *
-   * Contract: `specs/order-recreation/spec.md`.
-   */
+ * Clona um pedido pago ou cancelado em um novo pedido já pago dentro de uma transação `SERIALIZABLE`.
+ * Copia itens, promoções e preços sem reprecificar, re-decrementa estoque só quando o pai estava `CANCELLED`
+ * e marca o pai como `REPLACED`. Após o commit, desfaz envio/NF-e não postados do pai e dispara o fulfilment do novo pedido.
+ */
   static async recreate(parentId: string, input: RecreateOrderInput): Promise<RecreateOrderResult> {
-    // Outside the transaction: a network lookup has no place inside SERIALIZABLE.
+    // Consulta externa de CEP fica fora da transação SERIALIZABLE
     let resolvedIbge: string | null = null;
     if (input.correctedAddress) {
       const cepMatch = await AddressService.assertMatchesCep(input.correctedAddress);
@@ -115,11 +106,7 @@ export class OrderRecreationService {
       if (!parentAddress) throw new NotFoundError('Endereço do pedido original não encontrado.');
       const parentQuote = await tx.orm.public.ShippingQuote.where({ orderId: parentId }).first();
 
-      // fix-order-zero-stock-marks-sold-out: the re-decrement that takes the last
-      // unit closes the batch in the same statement, like a new order does.
-      // Batch stock: re-decrement only when the parent was CANCELLED (its
-      // stock was already returned when it was cancelled) — see spec "Batch
-      // stock is re-decremented only when it was returned".
+      // Re-decrementa estoque só quando o pai era CANCELLED (estoque já devolvido) e fecha o lote se zerar
       if (parent.status === 'CANCELLED') {
         for (const item of parentItems) {
           if (!item.batchId) continue;

@@ -6,13 +6,9 @@ import { readCappedFormData } from '@/lib/cappedFormData';
 import { MEDIA_MAX_BYTES, uploadMediaFieldsSchema } from '@/features/admin/schemas/productMedia.schema';
 import { uploadProductMedia } from '@/services/products/productMedia.service';
 
-/** Room for the multipart boundaries and text fields around the file (design D4). */
+// Folga para boundaries e campos de texto do multipart além do arquivo
 const MULTIPART_ALLOWANCE_BYTES = 64 * 1024;
 
-/**
- * Uploads a product image (`product-media-cdn`): multipart `file` plus `mediaType` and
- * `displayOrder`. Creates a media entry whose URL is `/media/<sha256>.<ext>`.
- */
 export const POST = apiHandler(async (req: NextRequest, context?: { params: Promise<{ id: string }> }) => {
   await requireAdmin(req);
   const { id: productId } = await context!.params;

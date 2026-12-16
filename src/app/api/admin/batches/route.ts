@@ -37,7 +37,6 @@ export const GET = apiHandler(async (req: NextRequest) => {
   const { count: total } = await query.aggregate((a) => ({ count: a.count() }));
   const data = await query.limit(limit).offset((page - 1) * limit).all();
 
-  // Attach product names
   const productIds = [...new Set(data.map((b) => b.productId))];
   const products = await Promise.all(
     productIds.map((pid) => db.orm.public.Product.where({ id: pid }).first())
@@ -46,8 +45,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
     products.filter(Boolean).map((p) => [p!.id, p!.name])
   );
 
-  // One lookup for the page: which of these batches an order item references (the admin page
-  // hides "Excluir" for them; the DELETE route enforces the rule regardless).
+  // Consulta em lote para sinalizar quais lotes têm pedidos vinculados (a UI oculta Excluir e o DELETE também valida)
   const batchIds = data.map((b) => b.id);
   const referenced = batchIds.length
     ? await db.orm.public.OrderItem.where((oi) => oi.batchId.in(batchIds)).select('batchId').all()
