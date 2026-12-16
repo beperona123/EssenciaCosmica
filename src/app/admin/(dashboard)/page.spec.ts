@@ -98,6 +98,9 @@ const AUDITED = [
   'src/app/admin/(dashboard)/lancamento/page.tsx',
   // sentry-sourcemaps-and-alerts
   'src/app/admin/(dashboard)/monitoring/page.tsx',
+  // openapi-swagger-ui
+  'src/app/admin/(dashboard)/api-docs/page.tsx',
+  'src/features/admin/components/SwaggerDocsView.tsx',
   // admin-layout-legibility
   'src/app/admin/(dashboard)/layout.tsx',
   'src/app/admin/login/page.tsx',
