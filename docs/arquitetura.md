@@ -43,7 +43,7 @@ flowchart LR
 | Pasta / Arquivo | Papel |
 |---|---|
 | `src/proxy.ts` | Gate de borda e roteamento (substitui `middleware.ts`): valida `X-Origin-Verify`, IP allowlist do `/admin`, sessões/refresh silencioso, modo `remote-preview` e redirecionamento de pré-lançamento (`/em-breve`). |
-| `src/app/api/**` | **77 arquivos `route.ts` (100 handlers HTTP)** para endpoints onde status HTTP, headers ou contratos externos importam (autenticação, checkout/pedidos, catálogo, admin, webhooks, crons e healthchecks). Todos envolvidos por `apiHandler` (`src/lib/apiHandler.ts`). |
+| `src/app/api/**` | **78 arquivos `route.ts` (102 operações HTTP)** para endpoints onde status HTTP, headers ou contratos externos importam (autenticação, checkout/pedidos, catálogo, admin, webhooks, crons, healthchecks e `/api/openapi.json`). Todos envolvidos por `apiHandler` (`src/lib/apiHandler.ts`). |
 | `src/actions/**` | Server Actions para mutações internas de UI (`addressActions.ts`, `authActions.ts`, `profileActions.ts`, `consent/save-consent.action.ts`). |
 | `src/services/**` | Toda lógica de negócio, orquestração transacional e clientes de provedores externos, agnóstica de HTTP. |
 | `src/features/<domínio>/**` | Módulos de UI isolados por domínio (`address`, `admin`, `auth`, `checkout`, `consent`, `design-editor`, `home`, `products`, `profile`, `storefront`), com componentes, hooks e schemas Zod locais. |

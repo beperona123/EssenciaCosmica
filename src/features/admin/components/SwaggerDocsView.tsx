@@ -40,7 +40,7 @@ export function SwaggerDocsView({ specUrl = '/api/openapi.json' }: SwaggerDocsVi
     <div
       ref={containerRef}
       data-testid="swagger-ui-container"
-      className="swagger-ui-wrapper rounded-lg bg-white p-4 text-black"
+      className="swagger-ui-wrapper rounded-lg border border-umber/20 bg-card p-4 text-foreground"
     />
   );
 }
