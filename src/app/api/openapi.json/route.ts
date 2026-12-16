@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiHandler } from '@/lib/apiHandler';
 import { requireAdmin } from '@/lib/adminGuard';
-import { buildOpenApiDocument } from '@/lib/openapi/spec';
+import { buildOpenApiDocument } from '@/lib/openapi/document';
 
 /**
  * Serves the OpenAPI 3.1 specification as JSON for Swagger UI (`/admin/api-docs`).

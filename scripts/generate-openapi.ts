@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildOpenApiDocument } from '../src/lib/openapi/spec';
+import { buildOpenApiDocument } from '../src/lib/openapi/document';
 import { findUndocumentedOperations } from '../src/lib/openapi/routeDiscovery';
 import { toYaml } from '../src/lib/openapi/yaml';
 
