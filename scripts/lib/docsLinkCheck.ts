@@ -3,7 +3,7 @@ import path from 'node:path';
 
 export const PUBLIC_DOCS = [
   'README.md',
-  'README.pt-BR.md',
+  'README.en.md',
   'CONTRIBUTING.md',
   'SECURITY.md',
   'docs/README.md',

@@ -6,8 +6,8 @@
 
 | Documento | Conteúdo |
 |---|---|
-| [README.md](../README.md) | Visão geral do produto, stack, início rápido local e testes (Inglês) |
-| [README.pt-BR.md](../README.pt-BR.md) | Visão geral do produto, stack, início rápido local e testes (Português) |
+| [README.md](../README.md) | Visão geral do produto, stack, início rápido local e testes (Português) |
+| [README.en.md](../README.en.md) | Visão geral do produto, stack, início rápido local e testes (Inglês) |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | Fronteiras arquiteturais, convenções de código, testes e fluxo de PR (Inglês) |
 | [SECURITY.md](../SECURITY.md) | Política de divulgação responsável e controles de segurança (Inglês) |
 | [LICENSE](../LICENSE) | Licença PolyForm Noncommercial 1.0.0 |
