@@ -24,7 +24,7 @@ import { testCategoryId } from './fixtures/category';
  * Upload (`product-media-cdn`): runs with `MOCK_S3`, so it asserts the key written
  * and the stored URL, not the bytes (design D3); real-app QA covers the bytes.
  *
- * Contract: `openspec/specs/admin-product-media/spec.md`.
+ * Contract: `spec: admin-product-media`.
  */
 
 const PASSWORD = 'Sup3r-S3cret!';

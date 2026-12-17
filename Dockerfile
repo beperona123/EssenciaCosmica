@@ -12,7 +12,7 @@ USER root
 RUN apt-get update && apt-get install -y git curl gh sox libsox-fmt-pulse sudo
 
 # AWS CLI v2, system-wide (/usr/local/bin/aws), for `aws login` and the AWS Agent
-# Toolkit (DEVENVIRONMENT.md, "AWS CLI access"). Baked into the image because a
+# Toolkit (docs/setup.md, "AWS CLI access"). Baked into the image because a
 # hand install into ~/.local is lost on every rebuild. Debian's `awscli` package is
 # v1, which has neither `aws login` nor `aws configure agent-toolkit`. Profiles and
 # the login session live in the aws_config volume (docker-compose.yml), never here.

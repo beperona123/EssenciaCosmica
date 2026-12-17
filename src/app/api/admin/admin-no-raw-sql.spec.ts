@@ -11,7 +11,7 @@ import path from 'node:path';
  * using the tagged-template `db.raw.sql` form with bound params, never a
  * `*Unsafe` variant.
  *
- * See `openspec/specs/admin-data-access/spec.md`. Sibling of the
+ * See `spec: admin-data-access`. Sibling of the
  * `src/app/admin/(dashboard)/page.spec.ts` "Admin UI foundations" guard.
  */
 

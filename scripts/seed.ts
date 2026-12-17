@@ -12,7 +12,7 @@
  *
  * Does NOT create an admin account — every admin's credentials should be
  * chosen by whoever needs them, not hardcoded here. Use `npm run admin:create`
- * (see DEVENVIRONMENT.md) after seeding. `StoreConfig` is seeded separately
+ * (see docs/setup.md) after seeding. `StoreConfig` is seeded separately
  * (`npm run seed:store-config`).
  */
 import 'dotenv/config';

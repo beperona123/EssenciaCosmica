@@ -5,7 +5,7 @@
 //
 // Usage: node scripts/perf/lighthouse-bench.mjs --base https://host --label prod-round0 [--runs 5]
 //        [--routes /,/produtos,/produtos/desejo] [--lighthouse <path to lighthouse bin>] [--out <dir>]
-// Uses CHROME_PATH, else Playwright's Chromium. DISPLAY is dropped: headless Chromium hangs with it (INCIDENTS.md).
+// Uses CHROME_PATH, else Playwright's Chromium. DISPLAY is dropped: headless Chromium hangs with it (docs/setup.md).
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

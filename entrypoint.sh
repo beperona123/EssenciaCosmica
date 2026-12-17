@@ -204,7 +204,7 @@ warn_if_vm_memory_tight() {
   # guarded by scripts/devenv-compose.spec.ts), so the VM needs at least 8 GB. On the 16 GB
   # reference host it must also stay at or below 8 GB: Windows uses ~9 GB on its own, and a
   # bigger VM makes Windows page itself to a standstill under a long agent run
-  # (INCIDENTS.md 2026-11-15). Warn only, never block the boot.
+  # (docs/setup.md 2026-11-15). Warn only, never block the boot.
   local meminfo="${DEVENV_MEMINFO_PATH:-/proc/meminfo}"
   local min_gib="${DEVENV_VM_MIN_GIB:-8}"
   local max_gib="${DEVENV_VM_MAX_GIB:-8}"
@@ -216,14 +216,14 @@ warn_if_vm_memory_tight() {
     echo "-----------------------------------------------------------------"
     echo "WARNING: this Docker VM has $(( total_kib / 1024 / 1024 )) GiB of RAM; the compose services alone may use 7.5 GB."
     echo "Give WSL2 ${min_gib} GB in %UserProfile%\\.wslconfig ([wsl2] memory=${min_gib}GB),"
-    echo "then 'wsl --shutdown' from PowerShell. See DEVENVIRONMENT.md, 'Host memory for the WSL2 VM'."
+    echo "then 'wsl --shutdown' from PowerShell. See docs/setup.md, 'Host memory for the WSL2 VM'."
     echo "-----------------------------------------------------------------"
   elif [ "$total_kib" -gt $(( max_gib * 1024 * 1024 * 105 / 100 )) ]; then
     echo "-----------------------------------------------------------------"
     echo "WARNING: this Docker VM has $(( total_kib / 1024 / 1024 )) GiB of RAM, more than the ${max_gib} GB this host can spare."
     echo "Under a long agent run the VM grows to its limit and Windows pages until it freezes."
     echo "Set [wsl2] memory=${max_gib}GB in %UserProfile%\\.wslconfig, then 'wsl --shutdown' from PowerShell."
-    echo "On a host with more RAM, raise DEVENV_VM_MAX_GIB instead. See DEVENVIRONMENT.md, 'Host memory for the WSL2 VM'."
+    echo "On a host with more RAM, raise DEVENV_VM_MAX_GIB instead. See docs/setup.md, 'Host memory for the WSL2 VM'."
     echo "-----------------------------------------------------------------"
   fi
 }
@@ -250,7 +250,7 @@ setup_gh_token_env
 
 sync_playwright_browser
 
-# Devenv memory watchdog (openspec fix-devenv-memory-freeze, DEVENVIRONMENT.md "Memory watchdog"):
+# Devenv memory watchdog (openspec fix-devenv-memory-freeze, docs/setup.md "Memory watchdog"):
 # stops test suites, then qa:dev, then pauses the orchestrator before the cgroup freezes. Detached so
 # it outlives this script; it refuses to start twice. Never fatal.
 start_memory_watchdog() {
@@ -262,7 +262,7 @@ start_memory_watchdog() {
 }
 start_memory_watchdog || true
 
-# T3 Code server (openspec devenv-t3code-serve, DEVENVIRONMENT.md "T3 Code"): lets the owner's T3 Code
+# T3 Code server (openspec devenv-t3code-serve, docs/setup.md "T3 Code"): lets the owner's T3 Code
 # desktop run agents in this container. Binds 0.0.0.0 inside the container because Docker's published
 # port (docker-compose.yml, host loopback only) reaches the container's interface, not its loopback.
 # Detached like the watchdog; skipped when t3 is missing, the port already answers (a restart that kept

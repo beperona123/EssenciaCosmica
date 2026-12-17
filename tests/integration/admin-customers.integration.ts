@@ -11,7 +11,7 @@ import { GET as userDetailGET } from '@/app/api/admin/users/[id]/route';
  * `name`/`email`, orders newest-first, counts, and pages entirely in the
  * database; neither endpoint returns credential material.
  *
- * Contract: `openspec/specs/admin-customers/spec.md`.
+ * Contract: `spec: admin-customers`.
  */
 
 const PASSWORD = 'Sup3r-S3cret!';

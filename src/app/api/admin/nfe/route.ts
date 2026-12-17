@@ -37,7 +37,7 @@ function fiscalFileUrl(
 
 /**
  * Standalone fiscal-document search — see
- * `openspec/changes/admin-nfe/specs/admin-nfe/spec.md`. Query building lives
+ * `change: admin-nfe`. Query building lives
  * in `FiscalSearchService`, per `admin-data-access`.
  */
 export const GET = apiHandler(async (req: NextRequest) => {

@@ -277,7 +277,7 @@ export function findLiveNextDevServers(options = {}) {
  * Playwright runs its `webServer` (`next start`) in a detached process group and tears it down
  * only on SIGINT. A SIGTERM kills Playwright on the spot, and a second SIGINT is a forced quit;
  * both skip the teardown and leave the server running with its port and 0.5-1 GB (verified
- * against @playwright/test, INCIDENTS.md 2026-11-15). So the wrapped runner gets its own group,
+ * against @playwright/test, docs/setup.md 2026-11-15). So the wrapped runner gets its own group,
  * any stop request reaches it once as SIGINT, and only a repeated request escalates to SIGKILL.
  */
 

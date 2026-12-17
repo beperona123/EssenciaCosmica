@@ -142,7 +142,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   // One retry policy for local runs, the gate and CI (openspec test-gate-retry-policy): one retry in
   // the same run, a test green only on the retry is flaky (CI fails on it, the gate names it), and 2
-  // workers unless PLAYWRIGHT_WORKERS says otherwise (DEVENVIRONMENT.md, WSL2 memory ceiling).
+  // workers unless PLAYWRIGHT_WORKERS says otherwise (docs/setup.md, WSL2 memory ceiling).
   retries: runPolicy.retries,
   failOnFlakyTests: runPolicy.failOnFlakyTests,
   workers: runPolicy.workers,

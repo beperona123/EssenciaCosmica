@@ -286,12 +286,12 @@ export class DadosJahService {
     return parseProviderResponse('Dados Jah', dadosJahCancelResultSchema, raw);
   }
 
-  /** One-time ops call — uploads the A1 certificate. Not exercised by any test; see DEVENVIRONMENT.md. */
+  /** One-time ops call — uploads the A1 certificate. Not exercised by any test; see docs/setup.md. */
   static async uploadCertificate(payload: Record<string, unknown>): Promise<unknown> {
     return request('uploadCertificate', '/certificate', { method: 'POST', body: JSON.stringify(payload) });
   }
 
-  /** One-time ops call — defines the emitter/company config. Not exercised by any test; see DEVENVIRONMENT.md. */
+  /** One-time ops call — defines the emitter/company config. Not exercised by any test; see docs/setup.md. */
   static async defineEmitter(payload: Record<string, unknown>): Promise<unknown> {
     return request('defineEmitter', '/emit', { method: 'POST', body: JSON.stringify(payload) });
   }

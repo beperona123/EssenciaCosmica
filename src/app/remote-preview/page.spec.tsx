@@ -34,7 +34,7 @@ describe('RemotePreviewPage', () => {
     // <img> broken since the browser never retries it. The fix (assigning
     // `window.location.href`) and that it resolves the broken image are verified
     // live via a real browser — see this task's notes in
-    // openspec/changes/public-asset-lowercase-naming/tasks.md.
+    // change: public-asset-lowercase-naming
     render(<RemotePreviewPage />);
     await user.type(screen.getByLabelText('Senha'), 'correct-passcode');
     await user.click(screen.getByRole('button', { name: 'Entrar' }));

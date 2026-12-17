@@ -21,7 +21,7 @@ function likePattern(q: string): string {
  * catalogue never loads every row into the route. Each row carries its
  * `categoryId` plus the related `Category.name` as the `category` display string.
  *
- * Contract: `openspec/specs/admin-products/spec.md`.
+ * Contract: `spec: admin-products`.
  */
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);
@@ -56,7 +56,7 @@ export const GET = apiHandler(async (req: NextRequest) => {
  * Create a product from its descriptive fields. `price` and `stock` are
  * defaulted to 0 — they are managed through the `admin-batches` capability.
  *
- * Contract: `openspec/specs/admin-products/spec.md`.
+ * Contract: `spec: admin-products`.
  */
 export const POST = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);

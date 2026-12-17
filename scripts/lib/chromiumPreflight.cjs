@@ -46,7 +46,7 @@ async function runChromiumPreflight({ launchBrowser = defaultLaunchBrowser, rafT
       rafTimeoutMs,
     );
     if (fired === true) return { ok: true, message: '' };
-    return { ok: false, message: `${PREFIX} requestAnimationFrame did not fire within ${rafTimeoutMs}ms (restart the devcontainer; INCIDENTS.md 2026-11-13)` };
+    return { ok: false, message: `${PREFIX} requestAnimationFrame did not fire within ${rafTimeoutMs}ms (restart the devcontainer; docs/setup.md 2026-11-13)` };
   } catch (err) {
     return { ok: false, message: `${PREFIX} probe page failed (${err instanceof Error ? err.message : String(err)})` };
   } finally {

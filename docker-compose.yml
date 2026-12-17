@@ -16,7 +16,7 @@ services:
       # Guarded by scripts/devenv-compose.spec.ts.
       - "127.0.0.1:3774:3773"
     volumes:
-      # Named volume, not a host bind mount (openspec/changes/
+      # Named volume, not a host bind mount (changes/
       # devcontainer-native-filesystem): the source tree lives entirely inside
       # Docker-managed storage now, avoiding the 9p host-filesystem penalty.
       # On a fresh/empty volume, entrypoint.sh prints the command to clone it
@@ -31,7 +31,7 @@ services:
       # /root; CLAUDE_CONFIG_DIR below keeps all of Claude's state in here.
       - claude_config:/home/node/.claude
       # Home state that used to die on every `up --force-recreate`
-      # (openspec/changes/persist-devenv-home-state, incident 2026-11-11):
+      # (change: persist-devenv-home-state, incident 2026-11-11):
       # Gemini/Antigravity CLI history + OAuth token + agy binary, the AO
       # engine's state and worktrees, and the orchestrator's ledger/inbox.
       - gemini_data:/home/node/.gemini
@@ -54,12 +54,12 @@ services:
       # will fail to start; comment it and PULSE_SERVER out in that case.
       # Bound once at container start: after a host reboot this container can
       # start before WSLg populates /mnt/wslg, so entrypoint.sh exits (and the
-      # restart policy retries) until the socket is visible — see INCIDENTS.md.
+      # restart policy retries) until the socket is visible — see docs/setup.md.
       - /mnt/wslg:/mnt/wslg
     command: sleep infinity
     # PID 1 must reap orphans: with `sleep infinity` as PID 1, every child reparented to it
     # (Chromium, next, npm, esbuild...) stays a zombie forever, eating the pids_limit until
-    # nothing can fork (openspec fix-devcontainer-zombie-reaping; INCIDENTS.md 2026-11-13 and
+    # nothing can fork (openspec fix-devcontainer-zombie-reaping; docs/setup.md 2026-11-13 and
     # 2026-11-15). Docker's init (tini) reaps them. Applied on recreate (`docker compose up -d`),
     # not on `docker restart`.
     init: true
@@ -72,17 +72,17 @@ services:
       - PULSE_SERVER=unix:/mnt/wslg/PulseServer
       - CLAUDE_CONFIG_DIR=/home/node/.claude
       # entrypoint.sh starts the T3 Code server (`t3 serve`) when this is 1; set 0 to start it only on
-      # demand (DEVENVIRONMENT.md, "T3 Code").
+      # demand (docs/setup.md, "T3 Code").
       - DEVENV_T3_AUTOSTART=1
     depends_on:
       - db
       - redis
-    # Resource ceiling (openspec/changes/fix-devcontainer-resource-guardrails):
+    # Resource ceiling (change: fix-devcontainer-resource-guardrails):
     # devenv limited to 5632m (5.5g) RAM + 2g swap (memswap_limit 7680m, fix-devenv-memory-freeze), 4096 pids and 3.5 CPUs so all compose services
     # sum to <= 7.5 GB RAM and 5.0 CPUs inside the 8 GB WSL2 VM, reserving 0.5 GB RAM and
     # 1.0 CPU for the VM kernel and Docker Desktop's backend. The VM itself stays at 8 GB on a
-    # 16 GB host because Windows uses ~9 GB on its own (DEVENVIRONMENT.md, "Host memory for
-    # the WSL2 VM"; INCIDENTS.md 2026-11-15).
+    # 16 GB host because Windows uses ~9 GB on its own (docs/setup.md, "Host memory for
+    # the WSL2 VM"; docs/setup.md 2026-11-15).
     memswap_limit: 7680m
     pids_limit: 4096
     deploy:

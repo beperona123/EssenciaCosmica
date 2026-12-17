@@ -69,7 +69,7 @@ jest.mock('@/services/shipping/shipping-quote.service', () => ({
 // which imports the real @/lib/redis singleton — unmocked, that opens a real
 // connection just from this spec importing order.service.ts, whether or not
 // releaseCartHolds() is ever called. See
-// openspec/specs/test-suite-integrity/spec.md.
+// spec: test-suite-integrity.
 jest.mock('@/services/cart/reservation.service', () => ({
   ReservationService: { releaseCartHolds: jest.fn() },
 }));

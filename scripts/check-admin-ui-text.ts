@@ -4,7 +4,7 @@
  * `<h1>`–`<h4>`) instead of the shared `Typography` component
  * (`src/reusable/ui/typography.tsx`).
  *
- * Contract: `openspec/specs/admin-shipping/spec.md` — "Admin UI foundations".
+ * Contract: `spec: admin-shipping` — "Admin UI foundations".
  *
  * Scope, deliberately: this only flags a raw text tag that carries *literal*
  * text — a JSX text child, or a `{...}` expression that is itself a string /

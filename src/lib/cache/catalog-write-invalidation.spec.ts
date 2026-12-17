@@ -8,7 +8,7 @@ import path from 'node:path';
  * invalidate the affected catalog tags after the write commits.
  * An automated check SHALL fail when a write path does not.
  *
- * See `openspec/specs/storefront-live-data/spec.md`.
+ * See `spec: storefront-live-data`.
  */
 
 const SCAN_ROOT = 'src';

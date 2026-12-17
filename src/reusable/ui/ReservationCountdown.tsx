@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
  * nothing when `secondsLeft` is `null` (the cart has no live holds), so it can
  * be dropped into checkout and the mini-cart unconditionally.
  *
- * Contract: `openspec/specs/cart-stock-reservation/spec.md`.
+ * Contract: `spec: cart-stock-reservation`.
  */
 
 export interface ReservationCountdownProps {

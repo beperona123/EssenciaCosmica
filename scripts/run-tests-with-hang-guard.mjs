@@ -19,8 +19,8 @@
  * `dot`, e.g. `--reporter=list,blob`); `blob` or `html` alone print none, so the
  * guard would never arm.
  *
- * See openspec/specs/test-suite-integrity/spec.md and
- * openspec/changes/test-suite-hang-hardening/design.md D3.
+ * See spec: test-suite-integrity and
+ * change: test-suite-hang-hardening D3.
  */
 import { spawn } from 'node:child_process';
 

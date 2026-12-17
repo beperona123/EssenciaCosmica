@@ -50,7 +50,7 @@ function likePattern(q: string): string {
 
 /**
  * Fiscal-document search backing `GET /api/admin/nfe` — see
- * `openspec/changes/admin-nfe/specs/admin-nfe/spec.md`. Reads only; no change
+ * `change: admin-nfe`. Reads only; no change
  * to emission/cancellation (`FiscalService`).
  */
 export class FiscalSearchService {

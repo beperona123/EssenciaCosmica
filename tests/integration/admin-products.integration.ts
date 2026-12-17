@@ -56,7 +56,7 @@ const DESCRIPTIVE_REQUIRED_TEXT_FIELDS = [
  * `admin-products`: the list endpoint filters (`q` on name/category) and pages
  * (`LIMIT`/`OFFSET`, capped at 100) in the database, newest first.
  *
- * Contract: `openspec/specs/admin-products/spec.md`.
+ * Contract: `spec: admin-products`.
  */
 
 const PASSWORD = 'Sup3r-S3cret!';

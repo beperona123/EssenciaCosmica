@@ -12,8 +12,8 @@ import path from 'node:path';
  *   - `src/proxy.ts` — middleware; framework-level server-side request handling.
  *   - `*.spec.*` / `__tests__` — tests may stub or drive `fetch` directly.
  *
- * See `openspec/specs/frontend-http-client/spec.md` and
- * `openspec/changes/harden-storefront-frontend/`.
+ * See `spec: frontend-http-client` and
+ * `change: harden-storefront-frontend`.
  */
 
 const ROOTS = ['src/features', 'src/app'];

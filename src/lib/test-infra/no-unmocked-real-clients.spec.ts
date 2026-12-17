@@ -13,7 +13,7 @@ import path from 'node:path';
  * anywhere in the spec file's own text — so this check walks each spec's
  * *transitive* import graph, not just its own source.
  *
- * See `openspec/specs/test-suite-integrity/spec.md`. Sibling of
+ * See `spec: test-suite-integrity`. Sibling of
  * `admin-no-raw-sql.spec.ts` and `src/app/admin/(dashboard)/page.spec.ts`.
  *
  * A module `jest.setup.ts` itself mocks (`jest.config.ts`'s `setupFiles`, which

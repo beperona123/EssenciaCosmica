@@ -17,7 +17,7 @@ function likePattern(q: string): string {
  * database — a large customer base never loads every row into the route. Order
  * counts for the page are a single grouped aggregate, not one query per row.
  *
- * Contract: `openspec/specs/admin-customers/spec.md`.
+ * Contract: `spec: admin-customers`.
  */
 export const GET = apiHandler(async (req: NextRequest) => {
   await requireAdmin(req);

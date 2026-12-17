@@ -174,7 +174,7 @@ function run(env) {
   // The wrapped command gets its own process group, and any stop request reaches it once, as
   // SIGINT: Playwright tears its `webServer` down only on SIGINT. A SIGTERM (pr-gate's
   // `process.kill(-pid)`, a killed agent session) killed it on the spot and left `next start`
-  // running with its port and memory (openspec fix-gate-orphan-webserver; INCIDENTS.md 2026-11-15).
+  // running with its port and memory (openspec fix-gate-orphan-webserver; docs/setup.md 2026-11-15).
   const detached = process.platform !== 'win32';
   const child = spawn(command, args, { stdio: 'inherit', env, shell: false, detached });
   installSignalForwarding(process, child, { detached });
@@ -298,7 +298,7 @@ if (isDirectExecution) {
   }
   if (runsPlaywright && !reapedBefore) await reapLeftoverWebServers('antes do e2e');
   // Local Playwright runs: check headless Chromium still fires frames, inside the slots so another
-  // worktree's build does not starve the launch (e2e-chromium-health-preflight; INCIDENTS.md 2026-11-13).
+  // worktree's build does not starve the launch (e2e-chromium-health-preflight; docs/setup.md 2026-11-13).
   if (runsPlaywright && !process.env.CI && process.env.SKIP_CHROMIUM_PREFLIGHT !== '1') {
     const preflight = await runChromiumPreflight();
     if (!preflight.ok) {

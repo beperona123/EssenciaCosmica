@@ -5,7 +5,7 @@ import path from 'node:path';
  * Detects drift between the database `npm run dev` talks to and the contract the code was
  * built for. Tests never see this drift: every worktree's test DB is rebuilt from the
  * current contract (`worktree:test-env`), while the owner's `mydb` only moves when someone
- * runs `prisma db migrate` (INCIDENTS.md, 2026-11-10).
+ * runs `prisma db migrate` (docs/setup.md, 2026-11-10).
  */
 
 export interface MigrationEdge {

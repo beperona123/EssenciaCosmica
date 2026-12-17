@@ -14,7 +14,7 @@ import { Button } from '@/reusable/ui/button';
  * Presentational: pass `status`, `secondsLeft` and `ttlSeconds` from
  * `useCartReservations`.
  *
- * Contract: `openspec/specs/cart-stock-reservation/spec.md`.
+ * Contract: `spec: cart-stock-reservation`.
  */
 
 const RADIUS = 28;

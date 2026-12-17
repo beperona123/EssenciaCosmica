@@ -2,7 +2,7 @@
  * `predev` / `predev:remote` hook: refuses to start `next dev` when the database in
  * DATABASE_URL is not at the contract the code expects, and says which migrations are
  * missing and what to run. Without it, a stale `mydb` surfaces as a SqlQueryError on every
- * page from `src/proxy.ts` (INCIDENTS.md, 2026-11-10).
+ * page from `src/proxy.ts` (docs/setup.md, 2026-11-10).
  *
  * Read-only: one SELECT on `prisma_contract.marker`. An unreachable database only warns.
  * Escape hatch: SKIP_DB_SCHEMA_CHECK=1.
