@@ -56,7 +56,7 @@ O ambiente real é controlado exclusivamente por `APP_ENV` e validado no boot (`
 |---|---|---|---|
 | `dev` | Dev Container local (`.env`) | Sandboxes gratuitos reais + RustFS local (`s3-local`) | Recusa qualquer flag `MOCK_*`; exige credenciais de sandbox; seed idempotente no boot |
 | `test` | Jest e Playwright (`.env.test`) | Mocks determinísticos (`MOCK_*=1`) validados pelos mesmos schemas Zod dos provedores reais | Único tier que permite `MOCK_*`; recusa `SENTRY_DSN` e `S3_ENDPOINT` |
-| `staging` | Railway staging (escala para 0 fora de uso) | Sandboxes reais + Cloudflare R2 staging | Protegido por Cloudflare Access e `noindex`; ligado/desligado pelo gate ou `npm run staging:up`/`down` |
+| `staging` | Railway staging (escala para 0 fora de uso) | Sandboxes reais + Cloudflare R2 staging | Protegido por Cloudflare Access e `noindex`; ligado e desligado sob demanda pelo gate de staging |
 | `production` | Railway produção (2 réplicas) | Endpoints pagos/reais + Cloudflare R2 produção | Recusa overrides de URL de debug (`SUPERFRETE_API_BASE`, `DADOSJAH_API_BASE`) e qualquer `MOCK_*` |
 
 ---

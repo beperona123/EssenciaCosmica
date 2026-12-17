@@ -79,7 +79,6 @@ O script `predev` (`scripts/check-db-schema.ts`) verifica automaticamente se há
 | Comando | Finalidade |
 |---|---|
 | `npm run dev` | Servidor de desenvolvimento em `http://localhost:3000` |
-| `npm run dev:webhooks` | Túnel ngrok permanente para receber webhooks de sandbox localmente |
 | `npm run admin:create` | Cria/atualiza conta administradora no banco local |
 | `npm run contract:emit` | Regera `contract.json` e `contract.d.ts` após editar `src/prisma/contract.prisma` |
 | `npm run openapi:generate` | Regera `docs/openapi.yaml` a partir das rotas e schemas Zod |
