@@ -52,6 +52,8 @@ Ao iniciar, o servidor registra no log um banner listando todos os provedores mo
 
 ### Criar uma conta de administrador local
 
+O seed automático **não cria conta de administrador** por segurança (sem este passo, `/admin/login` retorna `401`). Crie um admin local apontando para o mesmo `DATABASE_URL` do seu `.env`:
+
 ```bash
 npm run admin:create -- --name 'Admin Demo' --email admin@demo.local --password 'SenhaForte123!'
 ```
@@ -83,7 +85,9 @@ Com o servidor rodando em `http://localhost:3000` e `OFFLINE_DEMO=1`:
 
 O contrato **OpenAPI 3.1** cobre 100% dos Route Handlers de `src/app/api/**` (`docs/openapi.yaml`, validado por `npm run openapi:check`).
 
-- **Interface interativa (Swagger UI):** após logar em `http://localhost:3000/admin/login`, clique em **API / Swagger** no menu lateral (seção *Sistema*) ou abra diretamente **`http://localhost:3000/admin/api-docs`**.
-- **Especificação JSON bruta em `dev`:** `http://localhost:3000/api/openapi.json` (acessível diretamente em `APP_ENV=dev`).
-- **Proteção em `staging` e `production`:** não existe rota `/api-docs` pública. Tanto `/admin/api-docs` quanto `GET /api/openapi.json` exigem IP em `ADMIN_IP_ALLOWLIST` e sessão administrativa válida (retornando `404`/`401` para qualquer outro acesso).
+> **Por que `/api-docs` retorna `404` e o Swagger exige login admin mesmo no modo demo?**
+> Por segurança e paridade com produção, **não existe rota `/api-docs` pública na raiz** em nenhum ambiente. A interface do Swagger UI vive dentro do painel administrativo (`/admin/api-docs`) e herda a mesma proteção (`ADMIN_IP_ALLOWLIST` + sessão admin com MFA) tanto em `dev`/`OFFLINE_DEMO=1` quanto em `staging` e `production`.
+
+- **Interface interativa (Swagger UI):** crie seu admin com `npm run admin:create`, faça login em `http://localhost:3000/admin/login` (MFA `123456` no modo demo) e clique em **API / Swagger** no menu lateral (seção *Sistema*) ou abra **`http://localhost:3000/admin/api-docs`**.
+- **Especificação JSON bruta em `dev`:** `http://localhost:3000/api/openapi.json` (em `APP_ENV=dev` abre direto sem login; em `staging` e `production` exige `requireAdmin`).
 - **Leitura estática no GitHub (sem subir o servidor):** consulte diretamente [openapi.yaml](openapi.yaml).
