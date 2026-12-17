@@ -29,22 +29,7 @@ Este documento descreve os fluxos de negócio implementados em `src/services/**`
 
 ## 3. Checkout, Promoções e Pagamento Pix (AbacatePay)
 
-```mermaid
-sequenceDiagram
-  participant C as Cliente
-  participant API as /api/orders
-  participant SVC as OrderService + PixChargeService
-  participant AP as AbacatePay
-  participant WH as /api/webhooks/payment-confirmation
-
-  C->>API: POST /api/orders (Idempotency-Key + expectedTotal)
-  API->>SVC: Recalcula preços, cupons e frete no servidor
-  SVC->>AP: Cria cobrança Pix (QR Code + copia-e-cola)
-  API-->>C: 201 Pedido (AWAITING_PAYMENT) + payload Pix
-  AP->>WH: Webhook assinado (pagamento confirmado)
-  WH->>SVC: Deduplica em PaymentWebhookEvent e aprova pedido
-  SVC->>SVC: Dispara FulfilmentOrchestrator (NF-e + rascunho de envio + e-mail)
-```
+<p align="center"><img src="media/checkout-pix-flow.svg" alt="Fluxo sequencial de checkout, cobrança Pix via AbacatePay, confirmação por webhook assinado, deduplicação em PaymentWebhookEvent e disparo do FulfilmentOrchestrator" width="100%"></p>
 
 - **Cálculo server-side (`src/services/orders/order.service.ts`, `src/services/promotions/*`):** o servidor sempre recalcula subtotal, descontos de cupons (`compute.ts`, `counting-redemptions.ts`) e frete travado na `ShippingQuote`. Se o total divergir de `expectedTotal`, retorna `409 PRICE_CHANGED` com a cotação atualizada.
 - **Proteção contra duplicidade:** usa `withIdempotency` (`src/lib/idempotency.ts`), `enforceOrderRateLimit` e retry de serialização (`serializationRetry.ts`).

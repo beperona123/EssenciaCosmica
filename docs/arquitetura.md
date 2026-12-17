@@ -24,19 +24,7 @@ Produção roda em **Cloudflare** (DNS, TLS, WAF, cache de borda, R2) à frente 
 
 ## 2. Arquitetura Interna da Aplicação
 
-```mermaid
-flowchart LR
-  Browser["Navegador / Cliente"] --> Proxy["src/proxy.ts (Borda, Auth, IP Admin, Origin Lock)"]
-  Proxy --> Pages["src/app/** (Páginas SSR + Features)"]
-  Proxy --> API["src/app/api/** (Route Handlers + apiHandler)"]
-  Pages --> Actions["src/actions/** (Server Actions)"]
-  Pages --> Features["src/features/** + src/reusable/**"]
-  API --> Services["src/services/** (Regra de Negócio)"]
-  Actions --> Services
-  Services --> DB["src/prisma/db.ts (Prisma 8 -> PostgreSQL)"]
-  Services --> Redis["src/lib/redis.ts (ioredis -> Redis)"]
-  Services --> External["Provedores Externos (Pix, Frete, NF-e, E-mail, S3/R2)"]
-```
+<p align="center"><img src="media/app-layers.svg" alt="Arquitetura interna da aplicação Next.js 16: Navegador, src/proxy.ts, páginas SSR, features/reusable, Server Actions, Route Handlers com apiHandler, src/services/**, PostgreSQL via Prisma 8, Redis e provedores externos" width="100%"></p>
 
 ### Camadas e Convenções de Pasta
 
@@ -68,7 +56,7 @@ O ambiente real é controlado exclusivamente por `APP_ENV` e validado no boot (`
 |---|---|---|---|
 | `dev` | Dev Container local (`.env`) | Sandboxes gratuitos reais + RustFS local (`s3-local`) | Recusa qualquer flag `MOCK_*`; exige credenciais de sandbox; seed idempotente no boot |
 | `test` | Jest e Playwright (`.env.test`) | Mocks determinísticos (`MOCK_*=1`) validados pelos mesmos schemas Zod dos provedores reais | Único tier que permite `MOCK_*`; recusa `SENTRY_DSN` e `S3_ENDPOINT` |
-| `staging` | Railway staging (escala para 0 fora de uso) | Sandboxes reais + Cloudflare R2 staging | Protegido por Cloudflare Access e `noindex`; ligado/desligado pelo gate ou `npm run staging:up`/`down` |
+| `staging` | Railway staging (escala para 0 fora de uso) | Sandboxes reais + Cloudflare R2 staging | Protegido por Cloudflare Access e `noindex`; ligado e desligado sob demanda pelo gate de staging |
 | `production` | Railway produção (2 réplicas) | Endpoints pagos/reais + Cloudflare R2 produção | Recusa overrides de URL de debug (`SUPERFRETE_API_BASE`, `DADOSJAH_API_BASE`) e qualquer `MOCK_*` |
 
 ---
@@ -77,17 +65,7 @@ O ambiente real é controlado exclusivamente por `APP_ENV` e validado no boot (`
 
 Os workflows reais em `.github/workflows/` funcionam em três camadas:
 
-```mermaid
-flowchart TD
-  PR["Pull Request -> main"] --> PRChecks["pr-checks.yml (lint, typecheck, unit com .env.ci)"]
-  Weekly["Agendamento semanal / Manual"] --> CICD["ci-cd.yml (suite completa: lint, typecheck, unit, integration, e2e)"]
-  Manual["Disparo manual (workflow_dispatch)"] --> Gate["staging-gate.yml"]
-  Gate --> S1["Liga staging na Railway (Postgres + Redis + App)"]
-  S1 --> S2["Cleanup + Seed + Cron-tick + Live checks"]
-  S2 --> S3["Jornada Playwright (tests/journey/) + Benchmark k6 (scripts/load-test/staging-load-check.js)"]
-  S3 --> S4["Cleanup + Desliga staging (always)"]
-  S3 -- "verdict=success e promote_to_production=true" --> Prod["deploy-production (avança branch production na Railway)"]
-```
+<p align="center"><img src="media/cicd-pipeline.svg" alt="Pipeline de CI/CD e promoção: pr-checks.yml em PRs, ci-cd.yml semanal/manual e staging-gate.yml com staging sob demanda na Railway, jornada Playwright, k6, cleanup always e deploy-production" width="100%"></p>
 
 - **`.github/workflows/pr-checks.yml`:** roda em PRs contra `main` (`lint`, `typecheck`, `test:unit` usando `.env.ci`).
 - **`.github/workflows/ci-cd.yml`:** roda semanalmente (`schedule`) ou manualmente (`workflow_dispatch`) sem triggers automáticos de `push`/`pull_request`, executando a malha completa incluindo integração e E2E.
