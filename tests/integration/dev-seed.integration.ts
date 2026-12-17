@@ -81,6 +81,30 @@ describe('seedDevData (DB integration)', () => {
     expect((await db.orm.public.Batch.where({ id: batch!.id }).first())?.availableQuantity).toBe(7);
     expect(await db.orm.public.Category.where({ name: 'Categoria do dev' }).first()).toBeTruthy();
   });
+
+  it('creates an already-launched StoreConfig in OFFLINE_DEMO=1 only when missing', async () => {
+    const prevAppEnv = process.env.APP_ENV;
+    const prevOffline = process.env.OFFLINE_DEMO;
+    try {
+      await db.runtime().execute(db.raw.sql`TRUNCATE TABLE "StoreConfig" CASCADE`.affectedCount().build());
+      process.env.APP_ENV = 'dev';
+      process.env.OFFLINE_DEMO = '1';
+
+      await seedDevData();
+      const first = await db.orm.public.StoreConfig.first({ id: 'store' });
+      expect(first?.isLaunched).toBe(true);
+
+      await db.orm.public.StoreConfig.where({ id: 'store' }).update({ isLaunched: false });
+      await seedDevData();
+      const second = await db.orm.public.StoreConfig.first({ id: 'store' });
+      expect(second?.isLaunched).toBe(false);
+    } finally {
+      process.env.APP_ENV = prevAppEnv;
+      if (prevOffline === undefined) delete process.env.OFFLINE_DEMO;
+      else process.env.OFFLINE_DEMO = prevOffline;
+      await db.runtime().execute(db.raw.sql`TRUNCATE TABLE "StoreConfig" CASCADE`.affectedCount().build());
+    }
+  });
 });
 
 describe('manual seed commands refuse to run outside dev/test', () => {

@@ -1,7 +1,18 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { InfrastructureError } from './errors';
-import { APP_TIERS, getTier, isMockEnabled, isSandboxTier, mockOtp, parseEnv, pixExpiresInSeconds, publicAppUrl } from './env';
+import {
+  APP_TIERS,
+  getTier,
+  isMockEnabled,
+  isOfflineDemoEnabled,
+  isSandboxTier,
+  listActiveMocks,
+  mockOtp,
+  parseEnv,
+  pixExpiresInSeconds,
+  publicAppUrl,
+} from './env';
 
 /** A complete, valid set of provider settings every non-test tier requires. */
 const PROVIDERS = {
@@ -473,5 +484,106 @@ describe('parseEnv — SENTRY_DSN (error-monitoring "Only production and staging
   it.each(['dev', 'test'])('%s accepts a blank or missing DSN', (tier) => {
     expect(() => parseEnv({ ...FULL, APP_ENV: tier, SENTRY_DSN: '' })).not.toThrow();
     expect(() => parseEnv({ ...FULL, APP_ENV: tier })).not.toThrow();
+  });
+});
+
+describe('parseEnv & isMockEnabled — OFFLINE_DEMO=1 (dev offline demo mode)', () => {
+  const MINIMAL_CORE = {
+    DATABASE_URL: 'postgresql://u:p@db:5432/x',
+    REDIS_URL: 'redis://redis:6379',
+    JWT_SECRET: 'dev-demo-local-jwt-secret-only',
+    NEXT_PUBLIC_APP_URL: 'http://localhost:3000',
+  };
+
+  const ORIGINAL = { ...process.env };
+  afterEach(() => {
+    process.env = { ...ORIGINAL };
+  });
+
+  it('dev with OFFLINE_DEMO=1 and MOCK_* succeeds without external provider credentials', () => {
+    const source = {
+      ...MINIMAL_CORE,
+      APP_ENV: 'dev',
+      OFFLINE_DEMO: '1',
+      MOCK_ABACATEPAY: '1',
+      MOCK_SUPERFRETE: '1',
+      MOCK_DADOSJAH: '1',
+      MOCK_S3: '1',
+      MOCK_OTP: '123456',
+      MOCK_GOOGLE_AUTH: '1',
+    };
+    expect(parseEnv(source).APP_ENV).toBe('dev');
+  });
+
+  it('dev with MOCK_* and no OFFLINE_DEMO=1 still fails startup naming the mock', () => {
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'dev', MOCK_ABACATEPAY: '1' }))).toContain('MOCK_ABACATEPAY');
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'dev', OFFLINE_DEMO: '', MOCK_ABACATEPAY: '1' }))).toContain(
+      'MOCK_ABACATEPAY',
+    );
+  });
+
+  it.each(['0', 'true', 'yes'])('dev rejects invalid OFFLINE_DEMO=%s naming OFFLINE_DEMO', (bad) => {
+    expect(messageOf(() => parseEnv({ ...FULL, APP_ENV: 'dev', OFFLINE_DEMO: bad }))).toContain('OFFLINE_DEMO');
+  });
+
+  it.each(['staging', 'production'])('%s refuses OFFLINE_DEMO=1 even with full credentials and no mocks', (tier) => {
+    const message = messageOf(() => parseEnv({ ...FULL, APP_ENV: tier, OFFLINE_DEMO: '1' }));
+    expect(message).toContain('OFFLINE_DEMO');
+  });
+
+  it('test tier refuses OFFLINE_DEMO=1 naming OFFLINE_DEMO', () => {
+    expect(messageOf(() => parseEnv({ ...MINIMAL_CORE, APP_ENV: 'test', OFFLINE_DEMO: '1' }))).toContain('OFFLINE_DEMO');
+  });
+
+  it('isOfflineDemoEnabled and isMockEnabled allow mocks in dev only when OFFLINE_DEMO=1', () => {
+    process.env.APP_ENV = 'dev';
+    process.env.OFFLINE_DEMO = '1';
+    process.env.MOCK_ABACATEPAY = '1';
+    process.env.MOCK_OTP = ' 123456 ';
+    expect(isOfflineDemoEnabled()).toBe(true);
+    expect(isMockEnabled('MOCK_ABACATEPAY')).toBe(true);
+    expect(mockOtp()).toBe('123456');
+
+    delete process.env.OFFLINE_DEMO;
+    expect(isOfflineDemoEnabled()).toBe(false);
+    expect(isMockEnabled('MOCK_ABACATEPAY')).toBe(false);
+    expect(mockOtp()).toBeUndefined();
+
+    process.env.APP_ENV = 'production';
+    process.env.OFFLINE_DEMO = '1';
+    expect(isOfflineDemoEnabled()).toBe(false);
+    expect(isMockEnabled('MOCK_ABACATEPAY')).toBe(false);
+  });
+
+  it('listActiveMocks returns sorted active MOCK_* variable names', () => {
+    expect(
+      listActiveMocks({
+        APP_ENV: 'dev',
+        OFFLINE_DEMO: '1',
+        MOCK_S3: '1',
+        MOCK_ABACATEPAY: '1',
+        MOCK_OTP: '123456',
+        MOCK_CEP_LOOKUP: '   ',
+        MOCK_EMPTY: '',
+      }),
+    ).toEqual(['MOCK_ABACATEPAY', 'MOCK_OTP', 'MOCK_S3']);
+  });
+
+  it('.env.demo.example parses cleanly in dev and fails in staging/production', () => {
+    const raw = readFileSync(join(process.cwd(), '.env.demo.example'), 'utf8');
+    const demoEnv: Record<string, string> = {};
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const value = trimmed.slice(eq + 1).trim().replace(/^"(.*)"$/, '$1');
+      demoEnv[key] = value;
+    }
+
+    expect(parseEnv(demoEnv).APP_ENV).toBe('dev');
+    expect(messageOf(() => parseEnv({ ...demoEnv, APP_ENV: 'staging' }))).toContain('OFFLINE_DEMO');
+    expect(messageOf(() => parseEnv({ ...demoEnv, APP_ENV: 'production' }))).toContain('OFFLINE_DEMO');
   });
 });

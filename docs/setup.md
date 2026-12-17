@@ -54,7 +54,9 @@ cp .env.example .env
 cp .env.example .env.test
 ```
 
-- **`.env` (`APP_ENV=dev`):** preencha segredos locais (`JWT_SECRET`, `CRON_SECRET`, `ADMIN_IP_ALLOWLIST="127.0.0.1,::1"`) e credenciais de sandbox dos provedores (AbacatePay, SuperFrete, Dados Jah, Brevo, Google OAuth). Para o storage local RustFS (`s3-local`, console em `http://localhost:9001`), use as chaves locais descritas em `.env.example` — nunca chaves de produção.
+- **`.env` (`APP_ENV=dev`):**
+  - **Modo demo offline (sem contas externas):** copie `.env.demo.example` (`cp .env.demo.example .env`) e siga o roteiro completo em [testar.md](testar.md) (inclui configuração de `ADMIN_IP_ALLOWLIST` no Docker, `NEXT_PUBLIC_APP_URL`, Pix/NF-e/SuperFrete mockados e Swagger UI em `/admin/api-docs`).
+  - **Modo sandbox real:** copie `.env.example` e preencha segredos locais (`JWT_SECRET`, `CRON_SECRET`, `ADMIN_IP_ALLOWLIST` incluindo seu IP/bridge Docker) e credenciais de sandbox dos provedores (AbacatePay, SuperFrete, Dados Jah, Brevo, Google OAuth). Para o storage local RustFS (`s3-local`, console em `http://localhost:9001`), use as chaves locais descritas em `.env.example` — nunca chaves de produção.
 - **`.env.test` (`APP_ENV=test`):** usa as flags `MOCK_*=1` para execução determinística das suítes automatizadas.
 
 ---

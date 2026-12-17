@@ -1,7 +1,11 @@
+import crypto from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { ExternalServiceError, InfrastructureError } from '@/lib/errors';
-import { getTier, isMockEnabled } from '@/lib/env';
+import { getTier, isMockEnabled, isOfflineDemoEnabled } from '@/lib/env';
 import { parseProviderResponse } from '@/lib/providerContract';
 import { objectBodySchema, signedUrlSchema } from './s3.schema';
 
@@ -65,6 +69,19 @@ export interface S3ObjectWithMetadata {
 }
 
 const mockObjects = new Map<string, S3ObjectWithMetadata>();
+const MOCK_S3_DISK_DIR = join(tmpdir(), 'essencia-mock-s3');
+
+function shouldPersistMockToDisk(): boolean {
+  return isOfflineDemoEnabled();
+}
+
+function mockDiskPaths(bucket: string, key: string): { bodyPath: string; metaPath: string } {
+  const hash = crypto.createHash('sha256').update(`${bucket}\0${key}`).digest('hex');
+  return {
+    bodyPath: join(MOCK_S3_DISK_DIR, `${hash}.bin`),
+    metaPath: join(MOCK_S3_DISK_DIR, `${hash}.meta.json`),
+  };
+}
 
 function normalizeMetadata(raw: Record<string, string> | undefined): Record<string, string> {
   if (!raw) return {};
@@ -78,6 +95,10 @@ function normalizeMetadata(raw: Record<string, string> | undefined): Record<stri
 }
 
 export class S3Service {
+  static __clearInMemoryMockObjectsForTests(): void {
+    mockObjects.clear();
+  }
+
   static async putObject(
     key: string,
     body: Buffer | Uint8Array | string,
@@ -86,10 +107,15 @@ export class S3Service {
   ): Promise<void> {
     const cfg = config();
     if (isMocked()) {
-      mockObjects.set(key, {
-        body: Buffer.isBuffer(body) ? Buffer.from(body) : Buffer.from(body),
-        metadata: normalizeMetadata(options?.metadata),
-      });
+      const buf = Buffer.isBuffer(body) ? Buffer.from(body) : Buffer.from(body);
+      const metadata = normalizeMetadata(options?.metadata);
+      mockObjects.set(key, { body: buf, metadata });
+      if (shouldPersistMockToDisk()) {
+        const { bodyPath, metaPath } = mockDiskPaths(cfg.bucket, key);
+        await mkdir(MOCK_S3_DISK_DIR, { recursive: true });
+        await writeFile(bodyPath, buf);
+        await writeFile(metaPath, JSON.stringify(metadata), 'utf8');
+      }
       return;
     }
     const s3 = client(cfg);
@@ -133,6 +159,11 @@ export class S3Service {
     const cfg = config();
     if (isMocked()) {
       mockObjects.delete(key);
+      if (shouldPersistMockToDisk()) {
+        const { bodyPath, metaPath } = mockDiskPaths(cfg.bucket, key);
+        await rm(bodyPath, { force: true });
+        await rm(metaPath, { force: true });
+      }
       return;
     }
     try {
@@ -150,7 +181,17 @@ export class S3Service {
   static async getObjectWithMetadata(key: string): Promise<S3ObjectWithMetadata> {
     const cfg = config();
     if (isMocked()) {
-      const stored = mockObjects.get(key);
+      let stored = mockObjects.get(key);
+      if (!stored && shouldPersistMockToDisk()) {
+        const { bodyPath, metaPath } = mockDiskPaths(cfg.bucket, key);
+        try {
+          const [diskBody, rawMeta] = await Promise.all([readFile(bodyPath), readFile(metaPath, 'utf8')]);
+          stored = { body: diskBody, metadata: normalizeMetadata(JSON.parse(rawMeta) as Record<string, string>) };
+          mockObjects.set(key, stored);
+        } catch {
+          // Arquivo ainda não gravado neste diretório temporário; cai no fallback de mock abaixo
+        }
+      }
       const bytes = stored?.body ?? Buffer.from('mock-object-body');
       return {
         body: Buffer.from(parseProviderResponse('S3', objectBodySchema, bytes)),

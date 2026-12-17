@@ -18,7 +18,7 @@ import { safeReturnTo, withReturnTo } from '@/lib/auth/returnTo';
 import { isNeverCachePageRoute, setNeverCacheHeaders } from '@/lib/cache/never-cache-routes';
 import type { SessionRealm } from '@/lib/auth/jwt';
 import { isUuidShaped } from '@/lib/products/slug';
-import { logError } from '@/lib/log';
+import { logError, logWarn } from '@/lib/log';
 import { resolveMediaRewriteDestination } from '@/lib/mediaRewrites';
 import { buildInternalLoopbackUrl } from '@/lib/internalLoopbackUrl';
 import { isStoreLaunched } from '@/services/config/store-config.service';
@@ -289,7 +289,14 @@ export async function proxy(request: NextRequest) {
   const isAdminLogin = pathname === '/admin/login';
 
   // Exige IP em ADMIN_IP_ALLOWLIST antes de validar sessão (fail-closed) e retorna 404 para ocultar a área admin
-  if (requiresAdmin && !isAllowedAdminIp(getClientIp(request))) {
+  const clientIp = requiresAdmin ? getClientIp(request) : '';
+  if (requiresAdmin && !isAllowedAdminIp(clientIp)) {
+    if (tier === 'dev') {
+      logWarn(
+        'admin-ip-allowlist',
+        `Acesso a ${pathname} recusado para IP ${clientIp || '(vazio)'}. Adicione este IP em ADMIN_IP_ALLOWLIST no .env.`,
+      );
+    }
     return new NextResponse('Not Found', { status: 404 });
   }
 

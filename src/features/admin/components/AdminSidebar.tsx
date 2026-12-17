@@ -24,6 +24,7 @@ import {
   Tags,
   Rocket,
   Activity,
+  BookOpen,
   Menu,
   X,
 } from 'lucide-react';
@@ -71,6 +72,7 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { label: 'Lançamento', href: '/admin/lancamento', icon: <Rocket className="w-4 h-4" /> },
       { label: 'Monitoramento', href: '/admin/monitoring', icon: <Activity className="w-4 h-4" /> },
+      { label: 'API / Swagger', href: '/admin/api-docs', icon: <BookOpen className="w-4 h-4" /> },
       { label: 'Configurações', href: '/admin/config', icon: <Settings className="w-4 h-4" /> },
     ],
   },
