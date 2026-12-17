@@ -18,6 +18,13 @@ describe('AdminSidebar', () => {
     expect(link).toHaveAttribute('href', '/admin/nfe');
   });
 
+  it('renders an "API / Swagger" nav entry linking to /admin/api-docs', () => {
+    render(<AdminSidebar />);
+
+    const link = screen.getByRole('link', { name: /api \/ swagger/i });
+    expect(link).toHaveAttribute('href', '/admin/api-docs');
+  });
+
   it('renders a "Lançamento" nav entry linking to /admin/lancamento', () => {
     render(<AdminSidebar />);
 

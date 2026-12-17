@@ -1,5 +1,5 @@
-import { parseEnv } from '@/lib/env';
-import { logError } from '@/lib/log';
+import { isOfflineDemoEnabled, listActiveMocks, parseEnv } from '@/lib/env';
+import { logError, logWarn } from '@/lib/log';
 
 function stop(message: string): void {
   logError('environment-tiers', message);
@@ -40,6 +40,11 @@ export async function registerNode(): Promise<void> {
   if (tier === 'staging' || tier === 'production') await startMonitoring();
 
   if (tier !== 'dev') return;
+  if (isOfflineDemoEnabled()) {
+    const mocks = listActiveMocks();
+    const list = mocks.length > 0 ? mocks.join(', ') : '(nenhum MOCK_* ativo)';
+    logWarn('environment-tiers', `[OFFLINE_DEMO=1] Modo demonstração offline ativo — mocks habilitados: ${list}`);
+  }
   try {
     const { seedDevData } = await import('@/prisma/seed/devSeed');
     const created = await seedDevData();

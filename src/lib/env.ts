@@ -97,6 +97,7 @@ const pixExpiry = {
 const S3_ENDPOINT_NOT_IN_TEST = 'não permitido em APP_ENV=test; testes usam MOCK_S3';
 const SENTRY_DSN_ONLY_IN_PUBLIC_TIERS = 'não permitido em dev nem test; só staging e production reportam erros';
 const API_BASE_NOT_IN_PRODUCTION = 'não permitido em produção; o endpoint vem do APP_ENV';
+const OFFLINE_DEMO_ONLY_IN_DEV = 'não permitido fora de APP_ENV=dev; modo demo offline é exclusivo de dev';
 
 const publicS3Endpoint = z.preprocess(
   blankAsUnset,
@@ -179,7 +180,32 @@ const tierSchemas = {
   }),
 } satisfies Record<AppTier, z.ZodType>;
 
-export type AppEnv = z.infer<(typeof tierSchemas)[AppTier]>;
+const optionalProviders = Object.fromEntries(
+  Object.keys(providers).map((key) => [key, optional]),
+) as Record<keyof typeof providers, typeof optional>;
+
+const optionalWebhookSecrets = Object.fromEntries(
+  Object.keys(webhookSecrets).map((key) => [key, optional]),
+) as Record<keyof typeof webhookSecrets, typeof optional>;
+
+const devOfflineDemoSchema = z.object({
+  APP_ENV: z.literal('dev'),
+  OFFLINE_DEMO: z.literal('1'),
+  ...core,
+  ...storeConfigFallbacks,
+  ...pixExpiry,
+  ...optionalProviders,
+  ...optionalWebhookSecrets,
+  R2_TOKEN: optional,
+  ORIGIN_VERIFY_SECRET: optional,
+  FISCAL_DOCS_ENCRYPTION_KEYS: optional,
+  S3_ENDPOINT: optional,
+  SUPERFRETE_API_BASE: sandboxSuperFreteApiBase,
+  DADOSJAH_API_BASE: optional,
+  SENTRY_DSN: forbidden(SENTRY_DSN_ONLY_IN_PUBLIC_TIERS),
+});
+
+export type AppEnv = z.infer<(typeof tierSchemas)[AppTier]> | z.infer<typeof devOfflineDemoSchema>;
 
 type EnvSource = Record<string, string | undefined>;
 
@@ -246,6 +272,17 @@ function validatePublicTierContract(tier: 'staging' | 'production', source: EnvS
   }
 }
 
+export function listActiveMocks(source: EnvSource = process.env): string[] {
+  return Object.entries(source)
+    .filter(([name, value]) => name.startsWith('MOCK_') && blankAsUnset(value) !== undefined)
+    .map(([name]) => name)
+    .sort();
+}
+
+export function isOfflineDemoEnabled(source: EnvSource = process.env): boolean {
+  return source.APP_ENV === 'dev' && blankAsUnset(source.OFFLINE_DEMO) === '1';
+}
+
 export function parseEnv(source: EnvSource = process.env): AppEnv {
   const tier = tierSchema.safeParse(source.APP_ENV);
   if (!tier.success) {
@@ -253,10 +290,18 @@ export function parseEnv(source: EnvSource = process.env): AppEnv {
   }
 
   const problems: string[] = [];
-  if (tier.data !== 'test') {
+  const rawOfflineDemo = blankAsUnset(source.OFFLINE_DEMO);
+  if (tier.data !== 'dev' && rawOfflineDemo !== undefined) {
+    problems.push(`OFFLINE_DEMO: ${OFFLINE_DEMO_ONLY_IN_DEV}`);
+  } else if (tier.data === 'dev' && rawOfflineDemo !== undefined && rawOfflineDemo !== '1') {
+    problems.push('OFFLINE_DEMO: valor aceito é "1" (ou deixe vazio para desativar)');
+  }
+
+  const offlineDemo = tier.data === 'dev' && rawOfflineDemo === '1';
+  if (tier.data !== 'test' && !offlineDemo) {
     for (const [name, value] of Object.entries(source)) {
       if (name.startsWith('MOCK_') && blankAsUnset(value) !== undefined) {
-        problems.push(`${name}: mocks só são permitidos em APP_ENV=test`);
+        problems.push(`${name}: mocks só são permitidos em APP_ENV=test ou em APP_ENV=dev com OFFLINE_DEMO=1`);
       }
     }
   }
@@ -265,7 +310,8 @@ export function parseEnv(source: EnvSource = process.env): AppEnv {
     validatePublicTierContract(tier.data, source, problems);
   }
 
-  const parsed = tierSchemas[tier.data].safeParse(source);
+  const schema = offlineDemo ? devOfflineDemoSchema : tierSchemas[tier.data];
+  const parsed = schema.safeParse(source);
   if (!parsed.success) {
     problems.push(...parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`));
   }
@@ -291,9 +337,10 @@ export function isSandboxTier(): boolean {
   return getTier() !== 'production';
 }
 
-// Gate único de mocks em runtime: só ativa em APP_ENV=test, protegendo scripts que pulam parseEnv
+// Gate único de mocks em runtime: só ativa em APP_ENV=test ou em APP_ENV=dev com OFFLINE_DEMO=1
 export function isMockEnabled(name: `MOCK_${string}`): boolean {
-  return process.env.APP_ENV === 'test' && blankAsUnset(process.env[name]) !== undefined;
+  const allowed = process.env.APP_ENV === 'test' || isOfflineDemoEnabled();
+  return allowed && blankAsUnset(process.env[name]) !== undefined;
 }
 
 export function pixExpiresInSeconds(): number {

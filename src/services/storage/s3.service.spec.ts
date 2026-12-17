@@ -334,5 +334,22 @@ describe('S3Service', () => {
       expect(mockGetSignedUrl).not.toHaveBeenCalled();
       expect(url).toContain('nfe/abc.pdf');
     });
+
+    it('persists objects on disk in dev offline demo so downloads survive module reloads', async () => {
+      process.env.APP_ENV = 'dev';
+      process.env.OFFLINE_DEMO = '1';
+      const key = `nfe/dev-demo-${Date.now()}.pdf`;
+      const payload = Buffer.from('%PDF-1.4\n%%EOF');
+
+      await S3Service.putObject(key, payload, 'application/pdf', { metadata: { 'key-version': 'v1' } });
+      S3Service.__clearInMemoryMockObjectsForTests();
+
+      const fetched = await S3Service.getObjectWithMetadata(key);
+      expect(fetched.body).toEqual(payload);
+      expect(fetched.metadata).toEqual({ 'key-version': 'v1' });
+
+      await S3Service.deleteObject(key);
+      delete process.env.OFFLINE_DEMO;
+    });
   });
 });

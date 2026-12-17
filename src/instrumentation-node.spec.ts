@@ -1,5 +1,11 @@
 const mockParseEnv = jest.fn();
-jest.mock('@/lib/env', () => ({ parseEnv: () => mockParseEnv() }));
+const mockIsOfflineDemoEnabled = jest.fn(() => false);
+const mockListActiveMocks = jest.fn<string[], []>(() => []);
+jest.mock('@/lib/env', () => ({
+  parseEnv: () => mockParseEnv(),
+  isOfflineDemoEnabled: () => mockIsOfflineDemoEnabled(),
+  listActiveMocks: () => mockListActiveMocks(),
+}));
 
 const mockSeedDevData = jest.fn();
 jest.mock('@/prisma/seed/devSeed', () => ({ seedDevData: () => mockSeedDevData() }));
@@ -12,6 +18,8 @@ import { registerNode } from './instrumentation-node';
 describe('registerNode — startup seeding policy (environment-tiers)', () => {
   beforeEach(() => {
     mockParseEnv.mockReset();
+    mockIsOfflineDemoEnabled.mockReset().mockReturnValue(false);
+    mockListActiveMocks.mockReset().mockReturnValue([]);
     mockInitServerMonitoring.mockReset().mockReturnValue(true);
     mockSeedDevData
       .mockReset()
@@ -24,6 +32,19 @@ describe('registerNode — startup seeding policy (environment-tiers)', () => {
     await registerNode();
 
     expect(mockSeedDevData).toHaveBeenCalledTimes(1);
+  });
+
+  it('dev startup with OFFLINE_DEMO=1 logs active mocks banner', async () => {
+    mockParseEnv.mockReturnValue({ APP_ENV: 'dev' });
+    mockIsOfflineDemoEnabled.mockReturnValue(true);
+    mockListActiveMocks.mockReturnValue(['MOCK_ABACATEPAY', 'MOCK_DADOSJAH']);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await registerNode();
+
+    expect(warn.mock.calls.flat().join(' ')).toContain('OFFLINE_DEMO=1');
+    expect(warn.mock.calls.flat().join(' ')).toContain('MOCK_ABACATEPAY, MOCK_DADOSJAH');
+    warn.mockRestore();
   });
 
   it.each(['test', 'staging', 'production'])('%s never auto-seeds', async (tier) => {
@@ -67,6 +88,8 @@ describe('registerNode — startup seeding policy (environment-tiers)', () => {
 describe('registerNode — error monitoring start (error-monitoring)', () => {
   beforeEach(() => {
     mockParseEnv.mockReset();
+    mockIsOfflineDemoEnabled.mockReset().mockReturnValue(false);
+    mockListActiveMocks.mockReset().mockReturnValue([]);
     mockInitServerMonitoring.mockReset().mockReturnValue(true);
     mockSeedDevData.mockReset().mockResolvedValue({});
   });

@@ -21,4 +21,5 @@
 | [dados.md](dados.md) | Modelo de dados PostgreSQL (28 modelos em `src/prisma/contract.prisma`), fluxo Prisma 8 contract-first, migrações e uso do Redis |
 | [sistemas.md](sistemas.md) | Subsistemas críticos: autenticação e MFA admin, reservas de estoque, checkout/Pix, frete/embalagens, emissão de NF-e, e-mail transacional e crons |
 | [setup.md](setup.md) | Configuração do ambiente local com Dev Container, variáveis `.env`, banco, seed e integração com T3 Code |
+| [testar.md](testar.md) | Guia dedicado para testar localmente com `OFFLINE_DEMO=1` (sem credenciais externas), configurar `ADMIN_IP_ALLOWLIST` / Docker e abrir o Swagger UI (`/admin/api-docs`) |
 | [openapi.yaml](openapi.yaml) | Contrato OpenAPI 3.1 gerado a partir dos schemas Zod v4 para todas as rotas de `src/app/api/**` (também navegável no Swagger UI em `/admin/api-docs`) |

@@ -152,6 +152,52 @@ async function request(operation: string, path: string, init: RequestInit): Prom
   return json.data;
 }
 
+function escapePdfText(text: string): string {
+  return text.replaceAll('\\', '\\\\').replaceAll('(', '\\(').replaceAll(')', '\\)').replace(/[^\x20-\x7e]/g, ' ');
+}
+
+/** Gera um PDF 1.4 mínimo válido (com tabela xref exata) para o DANFE simulado em modo MOCK_DADOSJAH. */
+function buildMockDanfePdfBase64(idExternal: string): string {
+  const safeRef = escapePdfText(idExternal).slice(0, 64);
+  const content = [
+    'BT',
+    '/F1 18 Tf',
+    '50 760 Td',
+    '(DANFE SIMULADA - OFFLINE DEMO) Tj',
+    '/F1 12 Tf',
+    '0 -28 Td',
+    '(Essencia Cosmica - Documento auxiliar de teste sem valor fiscal) Tj',
+    '0 -22 Td',
+    `(Referencia do pedido: ${safeRef}) Tj`,
+    '0 -22 Td',
+    '(Ambiente: Homologacao / MOCK_DADOSJAH=1) Tj',
+    'ET',
+  ].join('\n');
+
+  const objects = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n',
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+    `5 0 obj\n<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream\nendobj\n`,
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(pdf, 'latin1'));
+    pdf += obj;
+  }
+  const xrefOffset = Buffer.byteLength(pdf, 'latin1');
+  pdf += `xref\n0 ${offsets.length}\n`;
+  pdf += '0000000000 65535 f \n';
+  for (let i = 1; i < offsets.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(pdf, 'latin1').toString('base64');
+}
+
 /** `MOCK_DADOSJAH`'s canned consult body — the raw payload, validated like a real one. */
 function mockConsultResult(idExternal: string): unknown {
   return {
@@ -166,8 +212,8 @@ function mockConsultResult(idExternal: string): unknown {
         xMotivo: 'Autorizado o uso da NF-e',
         nProt: `mock-protocolo-${idExternal}`,
         dhRecbto: new Date().toISOString(),
-        xml: '<nfeProc mock="true"></nfeProc>',
-        pdf: 'JVBERi1tb2NrLWRhbmZl',
+        xml: `<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00" mock="true"><NFe><infNFe Id="NFe-mock-${idExternal}"><ide><xJust>NF-e simulada em modo OFFLINE_DEMO</xJust></ide></infNFe></NFe></nfeProc>`,
+        pdf: buildMockDanfePdfBase64(idExternal),
       },
     ],
   };

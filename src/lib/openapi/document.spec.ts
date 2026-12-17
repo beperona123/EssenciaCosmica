@@ -14,6 +14,7 @@ describe('OpenAPI 3.1 generator', () => {
 
     expect(doc.openapi).toBe('3.1.0');
     expect(doc.info.title).toContain('Essência Cósmica');
+    expect(doc.servers).toEqual([{ url: '/', description: 'Servidor atual (mesma origem)' }]);
     expect(Object.keys(doc.components.securitySchemes)).toEqual(
       expect.arrayContaining([
         'customerCookieAuth',

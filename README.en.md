@@ -134,6 +134,7 @@ Technical documentation lives in `docs/` (maintained in Portuguese, with public 
 | [docs/dados.md](docs/dados.md) | 28-model PostgreSQL data model, Prisma 8 contract-first workflow, and Redis key spaces (in Portuguese) |
 | [docs/sistemas.md](docs/sistemas.md) | Deep dive into auth, stock reservations, Pix checkout, shipping, NF-e, transactional email, and crons (in Portuguese) |
 | [docs/setup.md](docs/setup.md) | Local development setup with Docker Dev Container, environment variables, and database seeding (in Portuguese) |
+| [docs/testar.md](docs/testar.md) | Local testing walkthrough with offline demo mode (`OFFLINE_DEMO=1`), `ADMIN_IP_ALLOWLIST` setup, and Swagger UI access (in Portuguese) |
 | [docs/openapi.yaml](docs/openapi.yaml) | OpenAPI 3.1 contract generated from Zod schemas for all 102 HTTP operations |
 | [docs/ai-workflow.md](docs/ai-workflow.md) | Human-in-the-loop AI-assisted engineering workflow and concrete architectural decisions |
 

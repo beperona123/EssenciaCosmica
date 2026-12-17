@@ -134,6 +134,7 @@ A documentação técnica viva fica em `docs/` (padronizada em português, com g
 | [docs/dados.md](docs/dados.md) | Modelo de dados PostgreSQL (28 modelos), fluxo Prisma 8 contract-first e uso do Redis |
 | [docs/sistemas.md](docs/sistemas.md) | Detalhamento de autenticação, reservas de estoque, checkout Pix, frete, NF-e, e-mail transacional e crons |
 | [docs/setup.md](docs/setup.md) | Configuração do ambiente local com Dev Container, variáveis de ambiente e seed do banco |
+| [docs/testar.md](docs/testar.md) | Roteiro para testar localmente em modo demo offline (`OFFLINE_DEMO=1`), configurar `ADMIN_IP_ALLOWLIST` e acessar o Swagger UI |
 | [docs/openapi.yaml](docs/openapi.yaml) | Contrato OpenAPI 3.1 gerado a partir dos schemas Zod cobrindo todas as 102 operações HTTP |
 | [docs/ai-workflow.md](docs/ai-workflow.md) | Fluxo de engenharia assistida por IA sob revisão humana e decisões arquiteturais (em inglês) |
 

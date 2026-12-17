@@ -21,6 +21,11 @@ import { subDays } from 'date-fns';
 import { db } from '@/prisma/db';
 import { hashPassword } from '@/lib/auth/password';
 import { slugify } from '@/lib/products/slug';
+import { isOfflineDemoEnabled } from '@/lib/env';
+import {
+  PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL,
+  PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
+} from '@/services/config/store-config.service';
 
 const uid = () => crypto.randomUUID();
 const rand = (min: number, max: number) => Math.floor(Math.random() * (max - min + 1)) + min;
@@ -329,6 +334,50 @@ export async function seedDevData(): Promise<DevSeedSummary> {
       updatedAt: new Date(),
     });
     created.packaging++;
+  }
+
+  // --- Offline demo store launch state (only when StoreConfig does not exist yet) ---
+  if (isOfflineDemoEnabled()) {
+    const existingStoreConfig = await db.orm.public.StoreConfig.first({ id: 'store' });
+    if (!existingStoreConfig) {
+      const now = new Date();
+      await db.orm.public.StoreConfig.create({
+        id: 'store',
+        singleton: true,
+        cnpj: '',
+        razaoSocial: '',
+        nomeFantasia: null,
+        inscricaoEstadual: '',
+        regimeTributario: 1,
+        logradouro: '',
+        numero: '',
+        complemento: null,
+        bairro: '',
+        municipio: '',
+        municipioIbge: null,
+        cep: '',
+        uf: '',
+        nfeSerie: 1,
+        superFreteFromCep: '',
+        superFretePlatformName: PLACEHOLDER_SUPERFRETE_PLATFORM_NAME,
+        superFreteContactEmail: PLACEHOLDER_SUPERFRETE_CONTACT_EMAIL,
+        defaultServiceIds: '1,2',
+        insuranceDefaultEnabled: false,
+        adminNotificationEmail: null,
+        whatsappUrl: null,
+        instagramUrl: null,
+        tiktokUrl: null,
+        contactEmail: null,
+        packingFillFactor: '1.30',
+        packingMaxBoxes: 3,
+        walletLowBalanceThreshold: null,
+        concurrentLabelCap: 5,
+        isLaunched: true,
+        launchedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
   }
 
   return created;

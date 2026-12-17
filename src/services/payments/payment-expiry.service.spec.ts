@@ -4,15 +4,20 @@ jest.mock('@/services/payments/abacatepay.service', () => ({
 jest.mock('@/services/orders/order.service', () => ({
   OrderService: { cancelOrder: jest.fn(), confirmPayment: jest.fn() },
 }));
+jest.mock('@/services/orders/fulfilmentOrchestrator', () => ({
+  FulfilmentOrchestrator: { onPaymentApproved: jest.fn().mockResolvedValue(undefined) },
+}));
 
 import { AbacatePayService } from '@/services/payments/abacatepay.service';
 import { OrderService } from '@/services/orders/order.service';
+import { FulfilmentOrchestrator } from '@/services/orders/fulfilmentOrchestrator';
 import { PaymentExpiryService } from './payment-expiry.service';
 import { PIX_EXPIRY_CANCELLATION_REASON } from '@/lib/constants/order-status';
 
 const mockCheckCharge = AbacatePayService.checkCharge as jest.Mock;
 const mockCancelOrder = OrderService.cancelOrder as jest.Mock;
 const mockConfirmPayment = OrderService.confirmPayment as jest.Mock;
+const mockOnPaymentApproved = FulfilmentOrchestrator.onPaymentApproved as jest.Mock;
 
 const PAST = new Date(Date.now() - 60_000).toISOString();
 const FUTURE = new Date(Date.now() + 60_000).toISOString();
@@ -84,6 +89,7 @@ describe('PaymentExpiryService.reconcile', () => {
 
     expect(mockCheckCharge).toHaveBeenCalledWith('charge-1');
     expect(mockConfirmPayment).toHaveBeenCalledWith('order-1');
+    expect(mockOnPaymentApproved).toHaveBeenCalledWith('order-1');
     expect(mockCancelOrder).not.toHaveBeenCalled();
     expect(result).toEqual(confirmed);
   });
@@ -95,6 +101,45 @@ describe('PaymentExpiryService.reconcile', () => {
     await expect(PaymentExpiryService.reconcile(o)).resolves.toBe(o);
     expect(mockCancelOrder).not.toHaveBeenCalled();
     expect(mockConfirmPayment).not.toHaveBeenCalled();
+  });
+
+  describe('offline demo immediate mock PIX settlement (OFFLINE_DEMO=1 + MOCK_ABACATEPAY=1)', () => {
+    const ORIGINAL_ENV = { ...process.env };
+    afterEach(() => {
+      process.env = { ...ORIGINAL_ENV };
+    });
+
+    it('confirms an unexpired order immediately when the mock charge is PAID in dev offline demo', async () => {
+      process.env.APP_ENV = 'dev';
+      process.env.OFFLINE_DEMO = '1';
+      process.env.MOCK_ABACATEPAY = '1';
+      const o = order({ paymentExpiresAt: FUTURE });
+      mockCheckCharge.mockResolvedValue({ id: 'charge-1', status: 'PAID', expiresAt: FUTURE });
+      const confirmed = { ...o, status: 'PAYMENT_APPROVED' };
+      mockConfirmPayment.mockResolvedValue({ order: confirmed, changed: true });
+
+      const result = await PaymentExpiryService.reconcile(o);
+
+      expect(mockCheckCharge).toHaveBeenCalledWith('charge-1');
+      expect(mockConfirmPayment).toHaveBeenCalledWith('order-1');
+      expect(mockCancelOrder).not.toHaveBeenCalled();
+      expect(result).toEqual(confirmed);
+    });
+
+    it('leaves an unexpired order awaiting payment without cancelling while mock charge is still PENDING', async () => {
+      process.env.APP_ENV = 'dev';
+      process.env.OFFLINE_DEMO = '1';
+      process.env.MOCK_ABACATEPAY = '1';
+      const o = order({ paymentExpiresAt: FUTURE });
+      mockCheckCharge.mockResolvedValue({ id: 'charge-1', status: 'PENDING', expiresAt: FUTURE });
+
+      const result = await PaymentExpiryService.reconcile(o);
+
+      expect(mockCheckCharge).toHaveBeenCalledWith('charge-1');
+      expect(mockConfirmPayment).not.toHaveBeenCalled();
+      expect(mockCancelOrder).not.toHaveBeenCalled();
+      expect(result).toBe(o);
+    });
   });
 });
 

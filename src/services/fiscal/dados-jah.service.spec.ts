@@ -265,6 +265,11 @@ describe('DadosJahService', () => {
       expect(global.fetch).not.toHaveBeenCalled();
       expect(consultResult.NFe[0].cStat).toBe('100');
       expect(consultResult.NFe[0].chDfe).toBeTruthy();
+
+      const pdfBytes = Buffer.from(consultResult.NFe[0].pdf ?? '', 'base64').toString('latin1');
+      expect(pdfBytes.startsWith('%PDF-1.4')).toBe(true);
+      expect(pdfBytes.trimEnd().endsWith('%%EOF')).toBe(true);
+      expect(pdfBytes).toContain('DANFE SIMULADA');
     });
   });
 });

@@ -1091,8 +1091,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
         'Contrato OpenAPI 3.1 gerado a partir dos schemas Zod v4 e das rotas em `src/app/api/**`. Cobre storefront, checkout/Pix, webhooks, crons e painel administrativo.',
     },
     servers: [
-      { url: 'http://localhost:3000', description: 'Desenvolvimento local (Dev Container)' },
-      { url: 'https://lojaessenciacosmica.com.br', description: 'Produção' },
+      { url: '/', description: 'Servidor atual (mesma origem)' },
     ],
     tags: [
       { name: 'Loja e Catálogo', description: 'Produtos públicos e status de lançamento da loja.' },

@@ -1410,4 +1410,30 @@ describe('proxy route gating', () => {
       });
     });
   });
+
+  describe('dev-only ADMIN_IP_ALLOWLIST refusal diagnostic log', () => {
+    it('logs the observed client IP in APP_ENV=dev when /admin is refused, and stays silent in production', async () => {
+      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        process.env.APP_ENV = 'dev';
+        delete process.env.ORIGIN_VERIFY_SECRET;
+        process.env.ADMIN_IP_ALLOWLIST = '127.0.0.1';
+
+        const devRes = (await proxy(makeRequest('/admin/api-docs', {}, '172.18.0.1'))) as unknown as { status: number };
+        expect(devRes.status).toBe(404);
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('172.18.0.1'));
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('ADMIN_IP_ALLOWLIST'));
+
+        warnSpy.mockClear();
+        process.env.APP_ENV = 'production';
+        process.env.ORIGIN_VERIFY_SECRET = ORIGIN_SECRET;
+
+        const prodRes = (await proxy(makeRequest('/admin/api-docs', {}, DISALLOWED_IP))) as unknown as { status: number };
+        expect(prodRes.status).toBe(404);
+        expect(warnSpy).not.toHaveBeenCalled();
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+  });
 });
