@@ -85,9 +85,11 @@ Com o servidor rodando em `http://localhost:3000` e `OFFLINE_DEMO=1`:
 
 O contrato **OpenAPI 3.1** cobre 100% dos Route Handlers de `src/app/api/**` (`docs/openapi.yaml`, validado por `npm run openapi:check`).
 
-> **Por que `/api-docs` retorna `404` e o Swagger exige login admin mesmo no modo demo?**
-> Por segurança e paridade com produção, **não existe rota `/api-docs` pública na raiz** em nenhum ambiente. A interface do Swagger UI vive dentro do painel administrativo (`/admin/api-docs`) e herda a mesma proteção (`ADMIN_IP_ALLOWLIST` + sessão admin com MFA) tanto em `dev`/`OFFLINE_DEMO=1` quanto em `staging` e `production`.
+Para acessar o Swagger UI, você precisa estar autenticado como administrador:
 
-- **Interface interativa (Swagger UI):** crie seu admin com `npm run admin:create`, faça login em `http://localhost:3000/admin/login` (MFA `123456` no modo demo) e clique em **API / Swagger** no menu lateral (seção *Sistema*) ou abra **`http://localhost:3000/admin/api-docs`**.
-- **Especificação JSON bruta em `dev`:** `http://localhost:3000/api/openapi.json` (em `APP_ENV=dev` abre direto sem login; em `staging` e `production` exige `requireAdmin`).
+1. Use uma conta de administrador já existente no banco ou crie uma conta local com `npm run admin:create` (veja a seção 2).
+2. Faça login em **`http://localhost:3000/admin/login`** (no modo demo, informe o código MFA **`123456`**).
+3. Clique em **API / Swagger** no menu lateral (seção *Sistema*) ou abra diretamente **`http://localhost:3000/admin/api-docs`**.
+
+- **Especificação JSON bruta em `dev`:** `http://localhost:3000/api/openapi.json` (em `staging` e `production` exige sessão admin).
 - **Leitura estática no GitHub (sem subir o servidor):** consulte diretamente [openapi.yaml](openapi.yaml).
